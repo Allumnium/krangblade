@@ -4495,7 +4495,7 @@ func _sync_tactical_alerts(state: Dictionary) -> void:
 		alert_tracker.reset()
 		notice_ui.clear_hit_rects()
 		return
-	alert_tracker.sync(state, _me(), Time.get_ticks_msec(), territory_view.region_graph, territory_view.friendly_sectors, _alert_off_camera, _ship_visible, _ship_kind_name, _poi_name, Callable(sound_mixer, "play_cue"))
+	alert_tracker.sync(state, _me(), Time.get_ticks_msec(), _alert_off_camera, _ship_kind_name, Callable(sound_mixer, "play_cue"))
 
 var publication_profile: Dictionary = {}
 var _profiling_publication: bool = false
