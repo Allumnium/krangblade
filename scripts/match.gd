@@ -4466,6 +4466,7 @@ func _sync_upgrade_audio(state: Dictionary) -> void:
 
 func _sync_world_audio(state: Dictionary) -> void:
 	if state.is_empty() or str(session.get("phase")) != "match":
+		sound_mixer.set_mining_gain(0.0)
 		return
 	var center: Vector2 = _camera_world_center()
 	var radius: float = clampf(_projection_size().length() / maxf(0.0001, _fit() * camera.zoom) * 0.55, 650.0, 9000.0)

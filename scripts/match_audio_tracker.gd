@@ -81,6 +81,15 @@ func sync_world_audio(state: Dictionary, local_player: int, center: Vector2, rad
 	if not reward_cue.is_empty() and not initial:
 		sound_mixer.play_cue(reward_cue)
 	sound_objectives = notices
+	# One shared continuous layer, driven by the loudest visible active miner.
+	# Evaluate even without a new simulation timestamp so pause/camera changes
+	# stop or attenuate the loop rather than retriggering a one-shot.
+	var mining_gain: float = 0.0
+	if int(state.get("time_speed", 1)) > 0 and state.get("match_result", {}).is_empty():
+		for ship in state["ships"]:
+			if bool(ship.get("mining_active", false)) and ship_visible.call(state, ship):
+				mining_gain = maxf(mining_gain, _sound_gain(ship["position"], center, radius, zoom_level))
+	sound_mixer.set_mining_gain(mining_gain if mining_gain >= 0.015 else 0.0)
 	if advanced:
 		# Timestamp edges, not visual-frame repeats. A sampled volley can
 		# represent several actual shots between network snapshots.
@@ -88,10 +97,9 @@ func sync_world_audio(state: Dictionary, local_player: int, center: Vector2, rad
 			var laser: bool = maxf(float(ship.get("laser_until", -1.0)), float(ship.get("yard_laser_until", -1.0))) > sound_elapsed + 0.2 + ECONOMY.EPS
 			var blaster: bool = float(ship.get("blaster_fired", -1.0)) > sound_elapsed + ECONOMY.EPS
 			var missile: bool = float(ship.get("missile_until", -1.0)) > sound_elapsed + 0.65 + ECONOMY.EPS
-			var mining: bool = bool(ship.get("mining_active", false))
 			var repair: bool = ship.has("repair_target")
 			var tractor: bool = bool(ship.get("tractor_active", false))
-			if not (laser or blaster or missile or mining or repair or tractor) or not ship_visible.call(state, ship):
+			if not (laser or blaster or missile or repair or tractor) or not ship_visible.call(state, ship):
 				continue
 			var gain: float = _sound_gain(ship["position"], center, radius, zoom_level)
 			if gain < 0.035:
@@ -102,8 +110,6 @@ func sync_world_audio(state: Dictionary, local_player: int, center: Vector2, rad
 				sound_mixer.offer("blaster", gain)
 			if missile:
 				sound_mixer.offer("missile", gain)
-			if mining:
-				sound_mixer.offer("mining", gain)
 			if repair:
 				sound_mixer.offer("repair", gain)
 			if tractor:
