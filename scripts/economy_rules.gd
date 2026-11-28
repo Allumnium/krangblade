@@ -145,7 +145,7 @@ const FARM_VARIATION: float = 0.05
 const FARM_CYCLE_SECONDS: float = 100.0
 const START_YEAR: int = 2850
 const SYSTEM_WORLD_RADIUS: float = 1800.0
-const STATION_ORBIT_RADIUS: float = 435.0
+const STATION_ORBIT_RADIUS: float = MAP.STATION_ORBIT_RADIUS
 const CARGO_CAPACITY: float = 100.0
 const FREIGHTER_BAY_COUNT: int = 10
 const FREIGHTER_BAY_CAPACITY: float = CARGO_CAPACITY / FREIGHTER_BAY_COUNT
@@ -187,7 +187,7 @@ const PROBE_HP: float = 10.0
 const MINER_REPAIR_SEARCH: float = LASER_RANGE * 2.0
 const MINER_RATE: float = 0.5
 const SHIP_SPEED: float = MAP.TRAVEL_SPEED # Map-scale reference speed.
-const MINER_SPEED: float = SHIP_SPEED * 0.8
+const MINER_SPEED: float = MAP.MINER_TRAVEL_SPEED
 const FREIGHTER_SPEED: float = SHIP_SPEED * 1.1
 const FIGHTER_SPEED: float = FREIGHTER_SPEED * 1.2
 const AUTOCAST_COOLDOWN_YEARS: float = 30.0
@@ -495,28 +495,27 @@ static func _spawn_starting_fleets(state: Dictionary, planets: Array, ordered: A
 			_finish(state, index, planets[index], {"id": id, "kind": kind, "population_allocated": CREW_COSTS[kind], "spawn_offset": offset, "starting_fleet": true})
 			slot += 1
 
-static func _starting_survey_regions(map_data: Dictionary, planets: Array, ordered: Array[int]) -> Array:
+static func _starting_survey_regions(map_data: Dictionary, _planets: Array, ordered: Array[int]) -> Array:
 	var survey_regions: Array = []
-	var base_radius: float = territory_base_radius(map_data)
 	for index in range(ordered.size()):
-		var weight: int = system_presence_weight(planets[index])
-		var development: float = clampf(float(weight) / 150.0, 0.0, 1.0)
-		var peak: float = lerpf(0.88, 1.65, development) * 64.0
-		var claim_radius: float = territory_kernel_reach(base_radius, weight) * sqrt(1.0 - sqrt(19.0 / peak))
-		survey_regions.append({"owner": ordered[index], "center": map_data["points"][index], "radius": claim_radius * 3.0})
+		survey_regions.append({"owner": ordered[index], "center": map_data["points"][index], "radius": TERRITORY_CLAIM_RADIUS * 3.0})
 	return survey_regions
 
 # Client presentation vision is separate from strategic route discovery.
 const VISION_CELL: float = 80.0
 const TERRITORY_VISION_MARGIN: float = 160.0
-const RADIAL_TERRITORY_BASE_RADIUS: float = 4200.0
+# Fixed world-space claim geometry; independent of map spacing, asteroid
+# radius, population and infrastructure count. The kernel's 19/64 contour
+# is the visible claim; its outer support still blends neighboring claims.
+const TERRITORY_CLAIM_RADIUS: float = 1500.0
+const TERRITORY_SCORE_SCALE: float = 64.0
+const TERRITORY_CLAIM_THRESHOLD: int = 19
 
-static func territory_base_radius(map_data: Dictionary) -> float:
-	# Strategic navigation sectors remain large; visual building claims do not.
-	return minf(RADIAL_TERRITORY_BASE_RADIUS, sector_base_radius(map_data)) if map_data.has("imperial_system") else sector_base_radius(map_data)
+static func territory_base_radius(_map_data: Dictionary) -> float:
+	return TERRITORY_CLAIM_RADIUS / sqrt(1.0 - sqrt(float(TERRITORY_CLAIM_THRESHOLD) / TERRITORY_SCORE_SCALE))
 
-static func territory_kernel_reach(base_radius: float, weight: int) -> float:
-	return base_radius * lerpf(1.12, 1.52, clampf(float(weight) / 150.0, 0.0, 1.0))
+static func territory_kernel_reach(base_radius: float, _weight: int) -> float:
+	return base_radius
 const STATION_SIGHT: float = 1500.0
 const YARD_SIGHT: float = 1000.0
 const PDS_SIGHT: float = 1000.0
