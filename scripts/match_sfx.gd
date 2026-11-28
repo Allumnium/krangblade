@@ -7,7 +7,7 @@ const UI_VOICES: int = 4
 const MINING_LOOP_PATH: String = "res://assets/sfx/ElevenLabs_audio_elevenlabs-sound-effects-v3_Continuous spac_2026-11-28T20_38_06.mp3"
 const MINING_LOOP = preload("res://assets/sfx/ElevenLabs_audio_elevenlabs-sound-effects-v3_Continuous spac_2026-11-28T20_38_06.mp3")
 const WORLD_GAIN: float = 0.60
-const MINING_LOOP_GAIN: float = 0.65
+const MINING_LOOP_GAIN: float = 1.30
 const WEAPON_GAIN: float = 0.85
 const WEAPON_CUE_THRESHOLD: float = 0.012
 # duration, nominal gain, max simultaneous voices, priority
