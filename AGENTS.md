@@ -6,6 +6,8 @@
 
 **Lighting asset regression:** Every new ship or structure art asset must be registered in the common hull renderer and direction regression roster (or add a real-render fixture for a separate renderer) in the same versioned change. Test actual rendered star-facing response, not only synthetic normals; keep all prior asset types covered.
 
+- v0.126.1: Moderately increase hull-local self-lighting (authored fill 0.075–0.13 to 0.115–0.19, vector fill 0.10 to 0.14), leaving spherical surfaces, asteroid lighting, world lights and star-facing shading unchanged. No extra light sources or per-frame work. Static shader review only; actual rendered lighting regression and peer validation pending.
+
 - v0.126.0: Replace the Harvester Auto-Mine command with independent Metal (existing G binding) and Crystal (I) autocast buttons, both enabled by default; both off disables automatic mining. Preserve legacy aggregate mine commands, per-hull flags, authority validation and owner-specific candidate caches; filter selection/extraction and abandon disallowed automatic jobs, keeping carried cargo. Explicit asteroid orders override automation filters; field policies still apply. Update contextual hotkey editor and Codex, add resource filter assertions. Static review only; Godot UI, economy and multiplayer checks pending.
 
 - v0.125.0: Integrate supplied continuous thrust MP3 as one shared spatial SFX loop with cruise/acceleration intensity from existing visible ship poses, 10 Hz updates, distance/zoom attenuation, fade and silence on pause, mute or stale updates. Initial gain 0.45; no per-ship voices. Static review only; import, audible mix, Godot and peer validation pending.
