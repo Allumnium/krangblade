@@ -18,6 +18,8 @@ func _initialize() -> void:
 		call_deferred("_run")
 
 func _run() -> void:
+	var menu_theme := load("res://assets/music/Orbital Cadence - menu.mp3") as AudioStreamMP3
+	assert(menu_theme != null and menu_theme.get_length() > 0.0 and menu_theme.loop)
 	var sfx = preload("res://scripts/match_sfx.gd")
 	var mining_loop := load(sfx.MINING_LOOP_PATH) as AudioStreamMP3
 	assert(mining_loop != null and mining_loop.get_length() > 0.0 and mining_loop.loop)
