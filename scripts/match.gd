@@ -5373,7 +5373,7 @@ func _draw_map_content() -> void:
 				for sign in ([-1.0, 1.0] if not nozzle.is_zero_approx() else [0.0]):
 					world_batches.queue_lamp_glow(plume_center + engine_axis.normalized().orthogonal() * nozzle.y * sign * scale, (9.0 + 8.0 * thrust) * scale, empire, (0.16 if sign != 0.0 else 0.25) * thrust)
 		if bool(ship.get("mining_active", false)) and ship.get("mining_mode", "") == "mining" and not ECONOMY.salvage_active(ship) and not bool(ship.get("holding", false)) and ship.has("mining_rock") and viewport_bounds.grow(maxf(32.0, 14.0 * scale)).has_point(point) and scale >= 0.65:
-			var rock: Vector2 = _screen_point(ship["mining_rock"])
+			var rock: Vector2 = _screen_point(ECONOMY.mining_visual_rock(state, ship, celestial_view.orbit_time(state)))
 			for sign in [-1.0, 1.0]:
 				var emitter: Vector2 = point + direction * WORLD_EFFECTS.MINER_MUZZLE.x + side * sign * WORLD_EFFECTS.MINER_MUZZLE.y
 				var impact: Vector2 = rock + side * sign * 2.0

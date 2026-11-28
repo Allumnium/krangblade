@@ -1,5 +1,7 @@
 # Warbound — active thoughts
 
+- v0.124.1: Double asteroid mining reach from the former 12-unit surface standoff to a 24-unit surface range (12-unit approach). Predict a fixed outward/forward interception point using orbital cohort speed and miner travel time; mine stationary until the rock leaves range, then reposition without resetting mining stay. Aim at the actual continuously evaluated asteroid and render the mining beam against the same visual orbital clock. Combat laser range and extraction rate unchanged. Update Codex and add lead/range assertions. Static review only; runtime movement, economy and multiplayer checks pending.
+
 - v0.124.0: Split gameplay SFX and UI audio into independently saved volume/mute controls in shared main-menu and match settings. Route spatial voices/mining to SFX and nonspatial feedback (clicks, selection, orders, notifications and rewards) to UI; music unchanged. Legacy profiles inherit existing SFX volume/mute for UI until saved independently. Increase settings dialog height for the third row. Add audio preference migration, bus routing and mute isolation assertions to solo smoke. Codex reviewed; no affected audio article. Static review only; Godot execution and audible/peer checks pending.
 
 - v0.123.13: Double mining laser loop gain from 0.65 to 1.30 (+6.02 dB), including the debug preview, without changing other sound effects, attenuation or SFX preferences. Codex unaffected. Static review only; audible mix, clipping and Godot/peer checks pending.
