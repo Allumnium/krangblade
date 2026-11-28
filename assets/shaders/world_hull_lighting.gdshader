@@ -96,7 +96,7 @@ void vertex() {
 	modulation = COLOR;
 	illumination = vec3(0.16, 0.17, 0.19);
 	// Cheap local fill for vector hulls; never emit a world light.
-	if (!authored_sprite && !spherical_surface) { illumination += vec3(0.10); }
+	if (!authored_sprite && !spherical_surface) { illumination += vec3(0.14); }
 	// Legacy vector hulls retain the inexpensive per-instance path.
 	if (!authored_sprite && !spherical_surface) {
 		for (int i = 0; i < 16; i++) {
@@ -170,7 +170,7 @@ void fragment() {
 		lit = surface_lighting(ship_pos, ship_axis_x, ship_axis_y, n, n, (UV - vec2(0.5)) * vec2(2.0, -2.0), base.rgb, specular * 0.45, vec3(0.16, 0.17, 0.19), ao);
 		// Soft hull-local fill preserves silhouettes in deep space without
 		// illuminating nearby objects or consuming a world light slot.
-		lit += base.rgb * (0.075 + 0.055 * max(0.0, n.z));
+		lit += base.rgb * (0.115 + 0.075 * max(0.0, n.z));
 	}
 	COLOR = vec4(clamp(compress_highlights(lit), vec3(0.0), vec3(1.0)), base.a) * modulation;
 }
