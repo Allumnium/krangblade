@@ -69,10 +69,10 @@ func build(owner_node: Control, session_node: Node, player_query: Callable, colo
 	split.add_theme_constant_override("separation", 12)
 	content.add_child(split)
 	var diplomacy_scroll := ScrollContainer.new()
-	diplomacy_scroll.custom_minimum_size.x = 240
+	diplomacy_scroll.custom_minimum_size.x = 360
 	diplomacy_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	diplomacy_scroll.size_flags_stretch_ratio = 0.8
-	diplomacy_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	diplomacy_scroll.size_flags_stretch_ratio = 1.0
+	diplomacy_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	split.add_child(diplomacy_scroll)
 	diplomacy_rows = VBoxContainer.new()
 	diplomacy_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -81,7 +81,7 @@ func build(owner_node: Control, session_node: Node, player_query: Callable, colo
 	split.add_child(VSeparator.new())
 	var fleet := VBoxContainer.new()
 	fleet.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	fleet.size_flags_stretch_ratio = 1.4
+	fleet.size_flags_stretch_ratio = 1.2
 	split.add_child(fleet)
 	fleet.add_child(_label("Fleet targets", 18))
 	var scroll := ScrollContainer.new()
@@ -126,21 +126,34 @@ func confirm_war(other: int, ids: Array = [], target: int = -1) -> void:
 	parent.add_child(dialog)
 	dialog.confirmed.connect(func() -> void:
 		if ids.is_empty():
-			session.call("request_diplomacy", "declare_war", other)
+			session.call("request_diplomacy", "hostile", other, true)
 		else:
 			session.call("request_confirmed_attack", other, ids, target)
 		dialog.queue_free())
 	dialog.canceled.connect(dialog.queue_free)
 	dialog.popup_centered(Vector2i(360, 160))
 
-func _diplomacy_button(row: Container, title: String, action: Callable, disabled: bool = false) -> Button:
-	var button := Button.new()
-	button.text = title
-	button.disabled = disabled
-	HUD.action(button)
-	row.add_child(button)
-	button.pressed.connect(action)
-	return button
+# Checkboxes show confirmed state, not optimistic client-side mutations.
+# Restore the displayed value until the next authoritative publication.
+func _stance_checkbox(grid: GridContainer, checked: bool, disabled: bool, hint: String, action: Callable) -> void:
+	var box := CheckBox.new()
+	box.button_pressed = checked
+	box.disabled = disabled
+	box.tooltip_text = hint
+	box.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	grid.add_child(box)
+	box.toggled.connect(func(_enabled: bool) -> void:
+		box.set_pressed_no_signal(checked)
+		action.call())
+
+func _diplomacy_heading(grid: GridContainer, value: String, width: float, centered: bool = true) -> void:
+	var label := _label(value, 12)
+	label.autowrap_mode = TextServer.AUTOWRAP_OFF
+	label.custom_minimum_size.x = width
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER if centered else HORIZONTAL_ALIGNMENT_LEFT
+	label.modulate = HUD.MUTED
+	grid.add_child(label)
 
 func _refresh_diplomacy_rows(state: Dictionary) -> void:
 	if not is_instance_valid(diplomacy_rows):
@@ -166,60 +179,69 @@ func _refresh_diplomacy_rows(state: Dictionary) -> void:
 	for child in diplomacy_rows.get_children():
 		diplomacy_rows.remove_child(child)
 		child.queue_free()
-	var heading := _label("Diplomacy", 18)
-	diplomacy_rows.add_child(heading)
+	diplomacy_rows.add_child(_label("Diplomacy", 18))
+	var grid := GridContainer.new()
+	grid.columns = 5
+	grid.add_theme_constant_override("h_separation", 6)
+	grid.add_theme_constant_override("v_separation", 8)
+	diplomacy_rows.add_child(grid)
+	_diplomacy_heading(grid, "Force", 115, false)
+	_diplomacy_heading(grid, "Hostile", 53)
+	_diplomacy_heading(grid, "Open\nBorders", 61)
+	_diplomacy_heading(grid, "Vision", 48)
+	_diplomacy_heading(grid, "Trade", 48)
 	for data in rows:
 		var other: int = int(data[0])
 		var relation: String = str(data[2])
 		var entry: Dictionary = data[3]
 		var inactive: bool = bool(data[4]) or state.get("eliminated", []).has(me) or not state.get("match_result", {}).is_empty()
-		var panel := PanelContainer.new()
-		diplomacy_rows.add_child(panel)
-		var column := VBoxContainer.new()
-		panel.add_child(column)
-		var title_row := HBoxContainer.new()
-		column.add_child(title_row)
-		var name_label := _label(str(data[1]), 15)
+		var hostile: bool = relation == ECONOMY.DIPLO_WAR
+		var allied: bool = relation == ECONOMY.DIPLO_ALLIED
+		var truce: bool = relation == ECONOMY.DIPLO_TRUCE
+		var peace_offer: int = int(entry.get("peace_offer", 0))
+		var cooperation_offer: int = int(entry.get("alliance_offer", 0))
+		var name_cell := VBoxContainer.new()
+		name_cell.add_theme_constant_override("separation", 0)
+		name_cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		grid.add_child(name_cell)
+		var name_label := _label(str(data[1]), 14)
 		name_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 		name_label.clip_text = true
+		name_label.tooltip_text = str(data[1])
 		name_label.modulate = empire_color.call(other)
-		name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		title_row.add_child(name_label)
-		var status: String = "Eliminated" if bool(data[4]) else relation.capitalize()
-		if relation == ECONOMY.DIPLO_TRUCE:
+		name_cell.add_child(name_label)
+		var status: String = "Hostile" if hostile else ("Cooperating" if allied else "Neutral")
+		if bool(data[4]):
+			status = "Eliminated"
+		elif truce:
 			status = "Truce until %d" % (ECONOMY.START_YEAR + ceili(float(entry.get("until", 0.0))))
-		var status_label := _label(status, 13)
+		elif hostile and peace_offer != 0:
+			status = "Peace offered" if peace_offer == me else "Peace requested"
+		elif not hostile and not allied and cooperation_offer != 0:
+			status = "Offer sent" if cooperation_offer == me else "Offer received"
+		var status_label := _label(status, 11)
 		status_label.autowrap_mode = TextServer.AUTOWRAP_OFF
-		status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		title_row.add_child(status_label)
-		if inactive:
-			continue
-		var actions := HFlowContainer.new()
-		actions.add_theme_constant_override("h_separation", 4)
-		actions.add_theme_constant_override("v_separation", 4)
-		column.add_child(actions)
-		if relation != ECONOMY.DIPLO_WAR:
-			var grant: bool = ECONOMY.open_borders(state, me, other)
-			var incoming: bool = ECONOMY.open_borders(state, other, me)
-			var border_button: Button = _diplomacy_button(actions, "Open Borders: " + ("On" if grant else "Off"), _diplomacy_action.bind("open_borders", other, not grant))
-			border_button.tooltip_text = "Allow their ships through your future walls. Their permission: " + ("Open" if incoming else "Closed") + ". Does not authorize attacks."
-		match relation:
-			ECONOMY.DIPLO_NEUTRAL:
-				var proposer: int = int(entry.get("alliance_offer", 0))
-				_diplomacy_button(actions, "Accept alliance" if proposer == other else ("Alliance offered" if proposer == me else "Offer alliance"), _diplomacy_action.bind("alliance", other, true), proposer == me)
-				_diplomacy_button(actions, "Declare war", confirm_war.bind(other, [], -1))
-			ECONOMY.DIPLO_WAR:
-				var proposer: int = int(entry.get("peace_offer", 0))
-				_diplomacy_button(actions, "Accept peace" if proposer == other else ("Peace offered" if proposer == me else "Offer peace"), _diplomacy_action.bind("peace", other, true), proposer == me)
-			ECONOMY.DIPLO_ALLIED:
-				for permission in ["vision", "trade"]:
-					var local_enabled: bool = bool(entry.get(permission, {}).get(me, true))
-					var effective: bool = ECONOMY.diplomacy_allows(state, me, other, permission)
-					var button: Button = _diplomacy_button(actions, "%s: %s" % [permission.capitalize(), "On" if local_enabled else "Off"], _diplomacy_action.bind(permission, other, not local_enabled))
-					button.tooltip_text = "Enabled for both empires" if effective else "Disabled by one or both empires"
-				_diplomacy_button(actions, "Leave alliance", _diplomacy_action.bind("break_alliance", other, true))
-				column.add_child(_label("Repair: On · trade settlement pending", 12))
-	diplomacy_rows.add_child(HSeparator.new())
+		status_label.clip_text = true
+		status_label.tooltip_text = status + (" · Repair shared" if allied else "")
+		status_label.modulate = Color("#e48a8a") if hostile else HUD.MUTED
+		name_cell.add_child(status_label)
+		var hostile_action: Callable = _diplomacy_action.bind("hostile", other, false) if hostile else confirm_war.bind(other, [], -1)
+		var hostile_hint: String = "Request or accept peace (requires mutual consent)." if hostile else "Declare war (confirmation required)."
+		if truce:
+			hostile_hint = status
+		_stance_checkbox(grid, hostile, inactive or truce or (hostile and peace_offer == me), hostile_hint, hostile_action)
+		var grant: bool = ECONOMY.open_borders(state, me, other)
+		var incoming: bool = ECONOMY.open_borders(state, other, me)
+		_stance_checkbox(grid, grant, inactive or hostile, "Allow their ships through your walls. Their permission: " + ("Open" if incoming else "Closed"), _diplomacy_action.bind("open_borders", other, not grant))
+		for permission in ["vision", "trade"]:
+			var local_enabled: bool = allied and bool(entry.get(permission, {}).get(me, true))
+			var effective: bool = ECONOMY.diplomacy_allows(state, me, other, permission)
+			var hint: String = "%s: %s" % [permission.capitalize(), "Mutually enabled" if effective else "Not mutually enabled"]
+			var action: Callable = _diplomacy_action.bind(permission, other, not local_enabled)
+			if not allied:
+				hint = "Request or accept cooperation; mutual acceptance enables vision, trade and repair."
+				action = _diplomacy_action.bind("alliance", other, true)
+			_stance_checkbox(grid, local_enabled, inactive or hostile or truce or (not allied and cooperation_offer == me), hint, action)
 
 func _empire_window_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel"):
@@ -243,47 +265,59 @@ func refresh(state: Dictionary) -> void:
 		for child in empire_rows.get_children():
 			empire_rows.remove_child(child)
 			child.queue_free()
+		var header := HBoxContainer.new()
+		empire_rows.add_child(header)
+		var ship_header := _label("Ship", 12)
+		ship_header.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		ship_header.modulate = HUD.MUTED
+		header.add_child(ship_header)
+		var count_header := _label("Active / queued", 12)
+		count_header.modulate = HUD.MUTED
+		header.add_child(count_header)
+		var target_header := _label("Target", 12)
+		target_header.custom_minimum_size.x = 86
+		target_header.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		target_header.modulate = HUD.MUTED
+		header.add_child(target_header)
 		for kind in visible_kinds:
 			var panel := PanelContainer.new()
+			panel.add_theme_stylebox_override("panel", HUD.surface(Color("#0c1928"), Color("#284661"), 4, 3))
 			empire_rows.add_child(panel)
 			var row := HBoxContainer.new()
+			row.add_theme_constant_override("separation", 6)
 			panel.add_child(row)
 			var portrait := TextureRect.new()
 			portrait.texture = portrait_icon.call(kind)
-			portrait.custom_minimum_size = Vector2(28, 28)
+			portrait.custom_minimum_size = Vector2(23, 23)
 			portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 			row.add_child(portrait)
-			var body := VBoxContainer.new()
-			body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			row.add_child(body)
-			var top := HBoxContainer.new()
-			body.add_child(top)
-			var name_label := Label.new()
-			name_label.text = UI_TEXT.ship_kind_name(kind)
-			name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			top.add_child(name_label)
-			var counter := Label.new()
-			top.add_child(counter)
+			var name_label := _label(UI_TEXT.ship_kind_name(kind), 13)
+			name_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+			name_label.clip_text = true
+			name_label.tooltip_text = UI_TEXT.ship_kind_name(kind)
+			name_label.custom_minimum_size.x = 104
+			row.add_child(name_label)
+			var slider := HSlider.new()
+			slider.max_value = ECONOMY.EMPIRE_TARGET_STEPS.size() - 1
+			slider.step = 0.005
+			slider.tick_count = 0
+			slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			slider.custom_minimum_size.x = 45
+			slider.tooltip_text = "Fleet target: drag from 0 to 500 ships, or enter an exact number."
+			row.add_child(slider)
+			var counter := _label("", 12)
+			counter.custom_minimum_size.x = 68
+			counter.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			row.add_child(counter)
 			var target_input := SpinBox.new()
 			target_input.min_value = 0
 			target_input.max_value = 500
 			target_input.step = 1
 			target_input.tooltip_text = "Target ships"
-			top.add_child(target_input)
-			var slider := HSlider.new()
-			slider.max_value = ECONOMY.EMPIRE_TARGET_STEPS.size() - 1
-			slider.step = 0.005
-			slider.tick_count = 0
-			slider.ticks_on_borders = true
-			slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			body.add_child(slider)
-			var tick_labels := Control.new()
-			tick_labels.custom_minimum_size.y = 11
-			tick_labels.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			body.add_child(tick_labels)
-			tick_labels.draw.connect(_draw_empire_tick_labels.bind(tick_labels, slider))
-			tick_labels.resized.connect(tick_labels.queue_redraw)
+			target_input.get_line_edit().add_theme_font_size_override("font_size", 13)
+			row.add_child(target_input)
 			slider.drag_ended.connect(_empire_slider_released.bind(kind, slider))
 			slider.value_changed.connect(_empire_preview.bind(kind, slider, counter))
 			slider.value_changed.connect(func(value: float) -> void: target_input.set_value_no_signal(ECONOMY.empire_target_at_tick(value)))
@@ -302,24 +336,13 @@ func refresh(state: Dictionary) -> void:
 		var counter: Label = entry["counter"]
 		_empire_preview(slider.value, kind, slider, counter)
 
-func _draw_empire_tick_labels(labels: Control, slider: HSlider) -> void:
-	var font: Font = ThemeDB.fallback_font
-	var inset: float = slider.get_theme_icon("grabber").get_size().x * 0.5
-	var steps: Array = ECONOMY.EMPIRE_TARGET_STEPS
-	for index in range(steps.size()):
-		if int(steps[index]) not in [0, 10, 50, 100, 300, 500]:
-			continue
-		var caption: String = str(steps[index])
-		var width: float = font.get_string_size(caption, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
-		var x: float = lerpf(inset, labels.size.x - inset, float(index) / float(steps.size() - 1))
-		labels.draw_string(font, Vector2(clampf(x - width * 0.5, 0.0, maxf(0.0, labels.size.x - width)), 11.0), caption, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#b8d9ef"))
-
 func _empire_preview(value: float, kind: String, _slider: HSlider, counter: Label) -> void:
 	var counts: Dictionary = ECONOMY.empire_fleet_counts(_state(), _me())
 	var live: int = int(counts["live"].get(kind, 0))
 	var queued: int = int(counts["queued"].get(kind, 0))
 	var desired: int = ECONOMY.empire_target_at_tick(value)
-	counter.text = "%d active · %d queued" % [live, queued]
+	counter.text = "%d / %d" % [live, queued]
+	counter.tooltip_text = "%d active · %d queued" % [live, queued]
 	counter.modulate = Color("#8ee2a9") if live + queued >= desired else Color("#e9cb7c")
 
 func _empire_slider_released(changed: bool, kind: String, slider: HSlider) -> void:
