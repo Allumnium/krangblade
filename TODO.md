@@ -1,5 +1,7 @@
 # Warbound — development TODO
 
+- [ ] v0.123.7: Simplify all eleven Codex topics into concise player actions, rules and compact reference tables. Shorten navigation titles, remove category rows/indentation, widen navigation and allow horizontal article scrolling if content exceeds viewport. Remove redundant charts/flows and implementation-detail prose; retain dynamic economy/ship costs, key requirements and normal-speed timing. Static review; in-game visual/scroll and peer validation pending.
+
 - [ ] v0.123.6: Add Settings and Codex to main menu, reusing existing dialogs and persisted audio/camera/hotkey preferences. Centralize command key metadata independently of live button bindings, preserve IDs/defaults and expose Planet/Neutral System scopes in both hotkey editors. Share mute icon helper, hide match-only Codex note on menu. Menu music continues while dialogs open. Add metadata/override/attachment assertions; static review, runtime visual and peer checks pending.
 
 - [ ] v0.123.5: Restore audible combat and mining lasers with separate tactical weapon attenuation, lower weapon cue threshold, stronger laser/blaster and continuous mining gain. Track per-emitter shot timestamps including exact substep boundaries without replaying initial shots, include cannon beams, refresh fog before audio visibility checks. Keep quiet ambient/service and UI/music gains unchanged. Add edge/gain assertions; static review, runtime audition/peer checks pending.
