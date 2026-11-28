@@ -149,6 +149,8 @@ var hotkeys := COMMAND_HOTKEYS.new()
 var match_settings := MATCH_SETTINGS.new()
 var notice_ui := MATCH_NOTICE_UI.new()
 var station_commands: VBoxContainer
+var planet_command_grid: GridContainer
+var planet_build_buttons: Dictionary = {}
 var station_primary_grid: GridContainer
 var station_select_yards_button: Button
 var station_upgrade_buttons: Dictionary = {}
@@ -820,6 +822,7 @@ func _build_station_interaction(body: VBoxContainer) -> void:
 	hotkeys.register(send_colony_button, KEY_C, "Neutral System", "colonize", "Colonize")
 	command_card_ui.fill_grid(neutral_grid)
 	_build_station_command_card(body)
+	_build_planet_command_card(body)
 
 
 func _build_trade_controls() -> void:
@@ -977,7 +980,7 @@ func _layout_command_grids() -> void:
 	var slot_width: float = maxf(36.0, floorf((inspector_panel.custom_minimum_size.x - padding.x - 9.0) / 4.0))
 	var slot_height: float = floorf((inspector_slot.size.y - padding.y - 9.0) / 4.0) if inspector_slot.size.y > 0.0 else 52.0
 	var slot_size := Vector2(slot_width, maxf(32.0, slot_height))
-	for grid in [command_card, field_command_grid, yard_command_grid, station_primary_grid, constructor_build_grid]:
+	for grid in [command_card, field_command_grid, yard_command_grid, station_primary_grid, constructor_build_grid, planet_command_grid]:
 		if not is_instance_valid(grid):
 			continue
 		for slot in grid.get_children():
@@ -1294,6 +1297,62 @@ func _build_station_command_card(parent: Container) -> void:
 	station_commands.add_child(station_trade)
 	_sync_station_card()
 	station_commands.hide()
+
+func _build_planet_command_card(parent: Container) -> void:
+	planet_command_grid = command_card_ui.create_grid(parent)
+	for key in ECONOMY.RESOURCES + ["habitation", "pds"]:
+		var caption: String = str(ECONOMY.ECONOMY_BUILDINGS[key]["name"]).replace(" ", "\n") if key in ECONOMY.RESOURCES else ("Habitation" if key == "habitation" else "PDS")
+		var button: Button = _station_button(planet_command_grid, caption, key, _planet_build.bind(key))
+		planet_build_buttons[key] = button
+		hotkeys.register(button, {"Metals": KEY_R, "Organics": KEY_G, "Crystals": KEY_C, "habitation": KEY_H, "pds": KEY_P}[key], "Planet", "planet_build_" + key, caption.replace("\n", " "))
+	command_card_ui.fill_grid(planet_command_grid)
+	planet_command_grid.hide()
+
+func _planet_build(key: String) -> void:
+	if not planet_command_grid.visible or selected_body < 0 or not planet_build_buttons.has(key) or planet_build_buttons[key].disabled:
+		return
+	session.call("request_operation", selected, "planet_build", "%d:%s" % [selected_body, key])
+
+func _refresh_planet_commands(p: Dictionary) -> void:
+	var bodies: Array = celestial_view.system_visual(selected, _state())["bodies"]
+	for key in planet_build_buttons:
+		var button: Button = planet_build_buttons[key]
+		var site_ok: bool = ECONOMY.planet_build_site_available(p, bodies, selected_body, key)
+		button.visible = site_ok or key == "pds"
+		var recipe: Dictionary = {}
+		var description: String = ""
+		var work: float = 30.0
+		var level: int = 0
+		var can_build: bool = false
+		if key in ECONOMY.RESOURCES:
+			recipe = ECONOMY.building_cost(p, key)
+			level = ECONOMY.planet_building_level(p, bodies, selected_body, key)
+			description = "%s %s\nPopulation: %s required / %s present\n%s" % [str(ECONOMY.ECONOMY_BUILDINGS[key]["name"]), UI_TEXT.roman_level(ECONOMY.next_building_level(p, key)), UI_TEXT.compact_amount(float(ECONOMY.building_population(key, ECONOMY.next_building_level(p, key)))), UI_TEXT.compact_amount(float(p["population"])), UI_TEXT.economy_building_effect(p, key)]
+			can_build = ECONOMY.building_available(p, key)
+		elif key == "habitation":
+			level = ECONOMY.planet_building_level(p, bodies, selected_body, key)
+			recipe = ECONOMY.habitation_cost(p)
+			work = ECONOMY.nominal_work(key, int(p.get("habitation_level", 0)) + 1)
+			description = "Habitation · doubles system housing capacity"
+			can_build = ECONOMY.habitation_available(p)
+		else:
+			level = 1 if p.get("pds", {}).has(selected_body) else 0
+			recipe = ECONOMY.base_recipe_cost("pds", 1)
+			work = ECONOMY.nominal_work("pds", 1)
+			description = "Planetary Defense System (PDS)\nDefends this planet"
+			can_build = ECONOMY.pds_job(p).is_empty()
+		can_build = site_ok and can_build and ECONOMY.station_queue_count(p) < ECONOMY.STATION_QUEUE_LIMIT and ECONOMY.construction_affordable(_state(), p, recipe)
+		button.disabled = not can_build
+		command_card_ui.set_level_badge(button, level)
+		command_card_ui.set_build_available(button, can_build)
+		(button.get_meta("portrait") as TextureRect).modulate = Color.WHITE if can_build else Color(0.55, 0.55, 0.55)
+		_set_cost_tooltip(button, description + "\n%.1f s · %s" % [work, _body_name(selected, selected_body)], recipe, 0.0, _available_cost_resources(p))
+		if ECONOMY.station_queue_count(p) >= ECONOMY.STATION_QUEUE_LIMIT:
+			command_card_ui.add_build_blocker(button, "Station queue full")
+		if key == "pds" and not site_ok:
+			command_card_ui.add_build_blocker(button, "PDS already installed")
+		elif key == "pds" and not ECONOMY.pds_job(p).is_empty():
+			command_card_ui.add_build_blocker(button, "PDS already queued")
 
 func _station_card_to(card: String) -> void:
 	station_card = card
@@ -1733,9 +1792,12 @@ func _refresh_body_overview(system: Dictionary) -> void:
 	var lines: PackedStringArray = []
 	for resource in ECONOMY.ACTIVE_PRODUCTION:
 		var sources: Array = planet_traffic.production_sources(bodies, resource)
-		if not sources.has(selected_body):
+		var total_level: int = int(system.get("buildings", {}).get(resource, 0))
+		var local_level: int = ECONOMY.planet_building_level(system, bodies, selected_body, resource)
+		if (total_level > 0 and local_level <= 0) or (total_level <= 0 and not sources.has(selected_body)):
 			continue
-		var output: float = planet_traffic.production_rate(system, resource) / float(sources.size())
+		var share: float = float(local_level) / float(total_level) if total_level > 0 else 1.0 / float(sources.size())
+		var output: float = planet_traffic.production_rate(system, resource) * share
 		lines.append("%s · %.2f/s" % [resource, output])
 	if lines.is_empty():
 		lines.append("No resource production")
@@ -2928,12 +2990,14 @@ func _refresh() -> void:
 	_refresh_building_group(state)
 	var own_system: bool = system_live and int(p.get("owner", -1)) == _me()
 	var owned_station: bool = not other_selected and not body_selected and not yard_selected and own_system and ECONOMY.has_station(p)
-	var right_needed: bool = (field_selected and selected_rock < 0) or (ship_selected and state["ships"].any(func(craft: Dictionary) -> bool: return selected_units.has(int(craft["id"])) and int(craft["owner"]) == _me())) or (yard_selected and not _selected_yards(state, true).is_empty()) or owned_station or (not other_selected and not yard_selected and not body_selected and not grouped_buildings and not p.is_empty() and int(p["owner"]) == 0)
+	var owned_planet: bool = body_selected and not grouped_buildings and own_system and ECONOMY.has_station(p) and phase == "match"
+	var right_needed: bool = owned_planet or (field_selected and selected_rock < 0) or (ship_selected and state["ships"].any(func(craft: Dictionary) -> bool: return selected_units.has(int(craft["id"])) and int(craft["owner"]) == _me())) or (yard_selected and not _selected_yards(state, true).is_empty()) or owned_station or (not other_selected and not yard_selected and not body_selected and not grouped_buildings and not p.is_empty() and int(p["owner"]) == 0)
 	console_right_body.visible = right_needed
 	inspector_panel.self_modulate.a = 1.0
 	inspector_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	console_profile.queue_redraw()
 	station_commands.visible = owned_station
+	planet_command_grid.visible = owned_planet
 	var station_index: int = selected if owned_station else -1
 	if station_index != station_selected_index:
 		station_selected_index = station_index
@@ -2970,6 +3034,8 @@ func _refresh() -> void:
 	if body_selected:
 		if not grouped_buildings:
 			_refresh_body_overview(p)
+		if owned_planet:
+			_refresh_planet_commands(p)
 		return
 	if field_selected:
 		_refresh_field_panels(state)

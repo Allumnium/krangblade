@@ -29,13 +29,21 @@ func _initialize() -> void:
 		E.step(state, 1.0)
 	assert(is_equal_approx(float(p["population"]), 150.0))
 	assert(p["stock"]["Metals"] == 165.0 and p["stock"]["Crystals"] == 0.0 and p["stock"]["Organics"] < 30.0)
-	assert(E.enqueue(state, 1, 0, "economy", "Organics"))
+	var bodies: Array = E.system_bodies(p, int(state["map"]["seed"]), 0)
+	var site: int = E.planetary_resource_slot(bodies, "Organics")
+	var before_stock: Dictionary = p["stock"].duplicate()
+	assert(not E.authority_operation_for(state, 1, 0, "planet_build", "%d:Organics" % bodies.size()))
+	assert(p["stock"] == before_stock and p["queue"].is_empty())
+	assert(E.authority_operation_for(state, 1, 0, "planet_build", "%d:Organics" % site))
+	assert(int(p["queue"][0]["planet_slot"]) == site)
+	assert(E.planetary_upgrade_slot(state, 0, p["queue"][0]) == site)
 	for year in range(30):
 		E.step(state, 1.0)
 	assert(E.rate(p, "Organics") == 0.0)
 	for year in range(4):
 		E.step(state, 1.0)
 	assert(E.rate(p, "Organics") > 0.0 and E.rate(p, "Metals") == 0.0 and E.rate(p, "Crystals") == 0.0)
+	assert(E.planet_building_level(p, bodies, site, "Organics") == 1)
 	assert(E.enqueue(state, 1, 0, "economy", "Metals"))
 	assert(E.enqueue(state, 1, 0, "economy", "Crystals"))
 	for year in range(65):
