@@ -3145,7 +3145,7 @@ func _open_codex() -> void:
 
 func _open_menu() -> void:
 	drag_button = 0
-	match_menu.popup_centered(Vector2i(460, 350))
+	match_menu.popup_centered(Vector2i(460, 410))
 
 func _menu_action(action: StringName) -> void:
 	if action == &"leave":

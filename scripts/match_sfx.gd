@@ -65,7 +65,7 @@ func _ready() -> void:
 		streams[kind] = variants
 	for i in range(WORLD_VOICES + UI_VOICES):
 		var player := AudioStreamPlayer.new()
-		player.bus = "SFX"
+		player.bus = "SFX" if i < WORLD_VOICES else "UI"
 		add_child(player)
 		var voice: Dictionary = {"player": player, "kind": "", "gain": 0.0, "priority": 0}
 		if i < WORLD_VOICES:
@@ -196,7 +196,7 @@ func flush() -> void:
 func play_cue(kind: String, gain: float = 1.0, spatial: bool = false) -> void:
 	if not streams.has(kind) or gain <= 0.0:
 		return
-	var bus_index: int = AudioServer.get_bus_index("SFX")
+	var bus_index: int = AudioServer.get_bus_index("SFX" if spatial else "UI")
 	if bus_index >= 0 and AudioServer.is_bus_mute(bus_index):
 		return
 	if not spatial:
