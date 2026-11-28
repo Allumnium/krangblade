@@ -1,5 +1,7 @@
 # Warbound — active thoughts
 
+- v0.123.1: Remove approaching enemy combat alerts and their client scan, retain damage/wages/defection alerts. Add inexpensive hull-local diffuse fill (vector and authored hulls; planets/asteroids unchanged); shared vector material also affects vector structures. Pirates already hostile to all empires; armed pirates select nearby hostile hulls from combat cells independently of hunt/roam/retreat navigation, preserve cooldowns and wall interception, neutral defectors remain noncombatant until recruitment. Add defensive fire regression and update Codex. Static review; Godot, visual and ENet checks pending.
+
 - v0.123.0: Owned planet command card offers eligible resource buildings, habitation and PDS using existing system tiers, costs and station queue. Authority validates explicit body slots through existing operation RPC; completed production levels retain delivery site and split displayed output by local tier. Untargeted station construction retains deterministic automatic site, including existing first-body fallback when no matching art exists. Targeted repeat remains station-only. Static review; Godot visual, parse and peer validation pending.
 
 - v0.122.19: Remove the calendar HUD tile; present rates and durations in normal-speed game seconds, including local tooltips, Codex, upkeep, scan and truce countdown. Preserve simulation timing and balance. Static review; runtime and multiplayer checks pending.

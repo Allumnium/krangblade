@@ -1306,12 +1306,39 @@ static func _work_pirate(state: Dictionary, ship: Dictionary, dt: float) -> void
 	_navigate(ship, destination, ship_speed(str(ship["kind"])) * dt)
 
 static func _pirate_fire(state: Dictionary, ship: Dictionary, positions: Dictionary, by_id: Dictionary, cells: Dictionary, teams: Dictionary, damage: Dictionary, killed_by: Dictionary, health: Dictionary, slots: Dictionary, hull_health: PackedFloat64Array, dt: float) -> void:
-	var target: int = int(ship.get("pirate_target", -1))
 	var id: int = int(ship["id"])
-	if ship.get("pirate_phase", "") != "hunt" or not armed(ship) or not by_id.has(target) or int(by_id[target]["owner"]) <= 0:
+	if not armed(ship):
 		ship["combat_target"] = -1
 		return
-	var range_to: float = (positions[id] as Vector2).distance_to(positions[target])
+	# Hunting/retreating controls navigation, never weapon permission.
+	# Use the frozen combat cells, and choose the nearest hostile within
+	# the longest mounted weapon range. Defectors still escaping are neutral.
+	var kind: String = str(ship["kind"])
+	var reach: float = RAILGUN_RANGE if railgun_count(kind) > 0 else (MISSILE_RANGE if missile_count(kind) > 0 else LASER_RANGE)
+	var point: Vector2 = positions[id]
+	var cell := Vector2i(floori(point.x / LASER_RANGE), floori(point.y / LASER_RANGE))
+	var steps: int = ceili(reach / LASER_RANGE)
+	var target: int = -1
+	var best: float = reach * reach
+	# Retain compatibility with the assigned hunt target even if a caller
+	# has not supplied it in a bucket.
+	var hunt: int = int(ship.get("pirate_target", -1))
+	if by_id.has(hunt) and positions.has(hunt) and empires_hostile(state, PIRATE_OWNER, int(by_id[hunt]["owner"])):
+		var distance: float = point.distance_squared_to(positions[hunt])
+		if distance <= best:
+			best = distance
+			target = hunt
+	for x in range(-steps, steps + 1):
+		for y in range(-steps, steps + 1):
+			for candidate in cells.get(cell + Vector2i(x, y), []):
+				var candidate_id: int = int(candidate["id"])
+				if not empires_hostile(state, PIRATE_OWNER, int(candidate["owner"])) or not positions.has(candidate_id):
+					continue
+				var distance: float = point.distance_squared_to(positions[candidate_id])
+				if distance < best or (distance == best and (target == -1 or candidate_id < target)):
+					best = distance
+					target = candidate_id
+	var range_to: float = sqrt(best) if target != -1 else INF
 	var in_range: bool = range_to <= LASER_RANGE
 	ship["combat_target"] = target if in_range else -1
 	var cooldown: float = maxf(0.0, float(ship.get("laser_cooldown", 0.0)) - dt)

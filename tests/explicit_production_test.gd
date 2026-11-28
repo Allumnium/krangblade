@@ -61,5 +61,24 @@ func _initialize() -> void:
 	assert(founded["population"] == 250.0 and founded["yards"].size() == 1 and founded["yards"][0]["level"] == 1 and founded["stock"]["Organics"] == 20.0)
 	for resource in E.RESOURCES:
 		assert(E.rate(founded, resource) == 0.0)
-	print("PASS: free Small shipyards, base income, stock-fed population, explicit production and colony conservation")
+	# A roaming/retreating pirate must shoot nearby players without a hunt
+	# assignment, while ignoring closer pirates and neutral escapees.
+	assert(E.empires_hostile(state, E.PIRATE_OWNER, 1))
+	assert(E.empires_hostile(state, 1, E.PIRATE_OWNER))
+	assert(not E.empires_hostile(state, E.PIRATE_OWNER, 0))
+	var pirate: Dictionary = {"id": 9001, "owner": E.PIRATE_OWNER, "kind": "fighter", "rogue": true}
+	var enemy: Dictionary = {"id": 9002, "owner": 1, "kind": "fighter"}
+	var friendly: Dictionary = {"id": 9003, "owner": E.PIRATE_OWNER, "kind": "fighter"}
+	var neutral: Dictionary = {"id": 9004, "owner": 0, "kind": "fighter"}
+	var positions: Dictionary = {9001: Vector2.ZERO, 9002: Vector2(80, 0), 9003: Vector2(10, 0), 9004: Vector2(20, 0)}
+	var roster: Dictionary = {9001: pirate, 9002: enemy, 9003: friendly, 9004: neutral}
+	var cells: Dictionary = {Vector2i.ZERO: [pirate, enemy, friendly, neutral]}
+	for phase in ["roam", "retreat"]:
+		pirate["pirate_phase"] = phase
+		pirate["blaster_cooldown"] = 0.0
+		var damage: Dictionary = {}
+		E._pirate_fire(state, pirate, positions, roster, cells, {}, damage, {}, {}, {}, PackedFloat64Array(), 0.1)
+		assert(float(damage.get(9002, 0.0)) > 0.0 and damage.size() == 1)
+		assert(int(pirate["combat_target"]) == 9002 and pirate["pirate_phase"] == phase)
+	print("PASS: free Small shipyards, base income, stock-fed population, explicit production, colony conservation and pirate defensive fire")
 	quit(0)
