@@ -43,7 +43,7 @@ func draw_destination_ghost(kind: String, point: Vector2, heading: Vector2, tint
 	if HULL_ART.has_authored_sprite(kind):
 		var texture: Texture2D = hull_art.hull_texture(kind, tint, true)
 		var half: float = hull_art.texture_half_size(kind) * scale
-		surface.draw_set_transform(point, axis.angle() + HULL_ART.sprite_heading_offset(kind))
+		surface.draw_set_transform(point, axis.angle() + HULL_ART.canvas_sprite_heading_offset(kind))
 		surface.draw_texture_rect(texture, Rect2(Vector2(-half, -half), Vector2(half * 2.0, half * 2.0)), false, Color(tint.lightened(0.35), 0.65))
 		surface.draw_set_transform(Vector2.ZERO)
 		return
