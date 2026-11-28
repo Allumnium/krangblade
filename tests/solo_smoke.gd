@@ -55,6 +55,12 @@ func _run() -> void:
 	assert(not ECON.mining_in_range(Vector2(30, 0), Vector2.ZERO, 10.0, true))
 	assert(not ECON.mining_in_range(Vector2(35, 0), Vector2.ZERO, 10.0))
 	var sfx = preload("res://scripts/match_sfx.gd")
+	assert(sfx.thrust_spatial_gain(1.0, 0.0, 1000.0, 0.25) == 0.0)
+	assert(is_equal_approx(sfx.thrust_spatial_gain(1.0, 0.0, 1000.0, 1.0), 1.0))
+	assert(sfx.thrust_spatial_gain(1.0, 125.0, 1000.0, 1.0) < 0.5)
+	assert(sfx.thrust_spatial_gain(1.0, 250.0, 1000.0, 1.0) == 0.0)
+	assert(sfx.thrust_spatial_gain(1.0, 100.0, 100.0, 2.0) == 0.0)
+	assert(sfx.thrust_spatial_gain(0.0, 0.0, 1000.0, 2.0) == 0.0)
 	var mining_loop := load(sfx.MINING_LOOP_PATH) as AudioStreamMP3
 	assert(mining_loop != null and mining_loop.get_length() > 0.0 and mining_loop.loop)
 	assert(not sfx.CUES.has("mining"))
