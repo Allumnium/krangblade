@@ -7043,6 +7043,10 @@ func _test_map_layouts() -> void:
 				assert(galaxy["points"].size() == player_count * 5 + 1)
 				var points: Array = galaxy["points"]
 				var map_size: Vector2 = galaxy["size"]
+				# Compact the interstellar layout, not the physical systems or belts.
+				var expected_inner: float = maxf(33000.0, 22500.0 / (2.0 * sin(PI / float(player_count * 2))))
+				var expected_home: float = expected_inner + 45000.0
+				assert(absf(map_size.x - expected_home * 3.0) < 0.1 and is_equal_approx(map_size.x, map_size.y))
 				var galaxy_center: Vector2 = map_size * 0.5
 				assert(galaxy["imperial_system"] == player_count and points[player_count] == galaxy_center)
 				assert(not galaxy["planetless"].has(player_count))
@@ -7070,6 +7074,7 @@ func _test_map_layouts() -> void:
 							nearest = minf(nearest, (points[index] as Vector2).distance_to(points[other]))
 					assert(nearest >= MAP.RADIAL_STAR_SPACING - 0.1)
 					assert(float(ring["orbit_radius"]) <= nearest * 0.396 + 0.1)
+					assert(float(ring["orbit_radius"]) >= MAP.ORBIT_WORLD_RADIUS * 0.90 - 0.1)
 				for point in points:
 					var clearance: float = minf(minf(point.x, point.y), minf(map_size.x - point.x, map_size.y - point.y))
 					assert(clearance + 0.1 >= MAP.STAR_EDGE_BELT_RADII * max_belt_radius)

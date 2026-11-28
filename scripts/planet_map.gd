@@ -11,8 +11,8 @@ const MAX_CONNECTIONS: int = 3
 const EXTRA_LINK_CHANCE: float = 0.35
 const ANTIMATTER := "Raw antimatter"
 const LAYOUTS: Array[String] = ["Radial"]
-const RADIAL_STAR_SPACING: float = 30000.0
-const RADIAL_INNER_MIN: float = 44000.0
+const RADIAL_STAR_SPACING: float = 22500.0
+const RADIAL_INNER_MIN: float = 33000.0
 const FRONTIER_RADIUS_FACTOR: float = 1.5
 const DEFAULT_LAYOUT: String = "Radial"
 # Clearance from a starting system to the edge of a special field, before
@@ -107,7 +107,7 @@ static func generate(seed_value: int, player_count: int = 3, _layout: String = D
 		_add_edge(edges, degrees, [player, outer_start + player * 2])
 	# Protected Pulsars in the inner gap, outside the central belt.
 	var fields: Array = []
-	var pulsar_distance: float = maxf(22000.0, inner_radius * 0.50)
+	var pulsar_distance: float = inner_radius * 0.50
 	var needed: int = 1 if player_count <= 2 else 2
 	for step in range(64):
 		if fields.size() >= needed:
