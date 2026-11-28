@@ -2455,7 +2455,10 @@ static func construction_position(state: Dictionary, index: int, item: Dictionar
 		var bodies: Array = system_bodies(p, int(state["map"].get("seed", 0)), index)
 		var slot: int = int(item["delivery_slot"])
 		if slot >= 0 and slot < bodies.size():
-			var destination: Vector2 = (state["map"]["points"][index] as Vector2) + body_position(bodies[slot], system_world_radius(state, index), elapsed)
+			var radius: float = system_world_radius(state, index)
+			var destination: Vector2 = (state["map"]["points"][index] as Vector2) + body_position(bodies[slot], radius, elapsed)
+			if item["kind"] in ["economy_building", "production"]:
+				destination += planetary_building_offset(radius * float(bodies[slot]["size"]) * 0.55, str(item["target"]))
 			var fraction: float = 1.0 - clampf(float(item["delivery_remaining"]) / PLANET_UPGRADE_DELIVERY_TIME, 0.0, 1.0)
 			return station_position(state, index, elapsed).lerp(destination, fraction)
 	if item["kind"] == "yard":
@@ -2840,6 +2843,7 @@ static func local_flow(p: Dictionary, category: String, resource: String) -> flo
 	return float(p["flows"].get(category, {}).get(resource, 0.0)) / maxf(EPS, float(p.get("flow_dt", 1.0)))
 
 const PLANET_UPGRADE_DELIVERY_TIME: float = 3.0
+const PLANET_PRODUCTION_DISPLAY_CYCLE: float = 1.0
 
 # Planetary improvements retain their paid queue entry until the cargo arrives.
 # Station equipment, orbital housing and shipyards finish at their own site.
@@ -2852,10 +2856,17 @@ static func planetary_upgrade_slot(state: Dictionary, index: int, item: Dictiona
 	if item["kind"] == "pds":
 		return clampi(int(item["target"]), 0, bodies.size() - 1)
 	var resource: String = "Organics" if item["kind"] == "habitation" else str(item["target"])
+	return planetary_resource_slot(bodies, resource)
+
+static func planetary_resource_slot(bodies: Array, resource: String) -> int:
 	for slot in range(bodies.size()):
 		if bodies[slot]["resource"] == resource:
 			return slot
-	return 0
+	return 0 if not bodies.is_empty() else -1
+
+# Shared surface anchor for delivery and the persistent building.
+static func planetary_building_offset(body_radius: float, resource: String) -> Vector2:
+	return Vector2(float(RESOURCES.find(resource) - 1) * 0.45, -0.18) * body_radius
 
 static func _work_upgrade_deliveries(state: Dictionary, index: int, p: Dictionary, dt: float) -> void:
 	for item in p["queue"].duplicate():
@@ -2952,11 +2963,39 @@ static func _produce_planet_resources(state: Dictionary, p: Dictionary, dt: floa
 		var used: float = minf(demand, minf(maxf(0.0, stored), reserve) + potential)
 		var produced: float = minf(potential, used + maxf(0.0, capacity - stored))
 		_record_flow(p, "Production", resource, produced)
+		# Presentation accounting only: actual accepted planetary output,
+		# excluding orbital food as in the planet inspector.
+		if int(p.get("buildings", {}).get(resource, 0)) > 0:
+			var planetary: float = maxf(0.0, produced - (eco_organics(p) * dt if resource == "Organics" else 0.0))
+			_record_planet_production_cycle(p, resource, planetary, dt, float(state["elapsed"]))
 		var progress: Dictionary = objective_progress(state, int(p["owner"]))
 		var metric: String = "produced_" + resource.to_lower()
 		progress[metric] = float(progress.get(metric, 0.0)) + produced
 		_record_flow(p, "Population", resource, used)
 		p["stock"][resource] = maxf(0.0, stored + produced - used)
+
+# Continuous economy is unchanged. Group accepted output into one-year
+# visual cycles, pausing when production is blocked or cannot be stored.
+static func _record_planet_production_cycle(p: Dictionary, resource: String, amount: float, dt: float, elapsed: float) -> void:
+	if amount <= EPS or dt <= EPS:
+		return
+	var cycles: Dictionary = p.get("planet_production_cycles", {})
+	var cycle: Dictionary = cycles.get(resource, {"progress": 0.0, "amount": 0.0, "last_amount": 0.0, "completed_at": -1.0})
+	var before: float = float(cycle["progress"])
+	var total_time: float = before + dt
+	var rate_now: float = amount / dt
+	var completed: int = floori((total_time + EPS) / PLANET_PRODUCTION_DISPLAY_CYCLE)
+	if completed > 0:
+		var remainder: float = maxf(0.0, total_time - float(completed) * PLANET_PRODUCTION_DISPLAY_CYCLE)
+		cycle["last_amount"] = float(cycle["amount"]) + rate_now * (PLANET_PRODUCTION_DISPLAY_CYCLE - before) if completed == 1 else rate_now * PLANET_PRODUCTION_DISPLAY_CYCLE
+		cycle["completed_at"] = elapsed - remainder
+		cycle["amount"] = rate_now * remainder
+		cycle["progress"] = remainder
+	else:
+		cycle["progress"] = total_time
+		cycle["amount"] = float(cycle["amount"]) + amount
+	cycles[resource] = cycle
+	p["planet_production_cycles"] = cycles
 
 # Preserve active jobs. A started upgrade remains attached to its own yard even if blocked.
 static func _retain_yard_jobs(p: Dictionary) -> Dictionary:
@@ -9006,6 +9045,7 @@ static func _destroy_station(state: Dictionary, graph: Dictionary, index: int) -
 	p["warehouse_level"] = 0
 	p["levels"] = empty_stock()
 	p["buildings"] = {}
+	p.erase("planet_production_cycles")
 	p["yards"] = []
 	p["pds"] = {}
 	p["queue"] = []

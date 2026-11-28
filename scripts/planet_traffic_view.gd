@@ -1,5 +1,5 @@
 extends RefCounted
-## Planetary production inspector helpers and visual-only upgrade deliveries.
+## Planetary production inspector, surface buildings and upgrade deliveries.
 const ECONOMY = preload("res://scripts/economy_rules.gd")
 const HUD = preload("res://scripts/ui_theme.gd")
 const CELESTIAL_VIEW = preload("res://scripts/celestial_view.gd")
@@ -64,6 +64,8 @@ func draw_upgrade_deliveries(state: Dictionary, index: int, center: Vector2, rad
 		var fraction: float = 1.0 - clampf(float(item["delivery_remaining"]) / ECONOMY.PLANET_UPGRADE_DELIVERY_TIME, 0.0, 1.0)
 		var origin: Vector2 = screen_point.call(ECONOMY.station_position(state, index, elapsed))
 		var destination: Vector2 = center + celestial_view.body_position(bodies[slot], radius, elapsed)
+		if item["kind"] in ["economy_building", "production"]:
+			destination += ECONOMY.planetary_building_offset(radius * float(bodies[slot]["size"]) * 0.55, str(item["target"]))
 		var point: Vector2 = origin.lerp(destination, fraction)
 		var pod_size: float = clampf(radius * 0.025, 2.0, 8.0) * 0.75
 		var color: Color = HUD.COLORS.get(str(item["target"]), Color("#d7b774")) if item["kind"] in ["economy_building", "production"] else Color("#d7b774")
@@ -72,3 +74,41 @@ func draw_upgrade_deliveries(state: Dictionary, index: int, center: Vector2, rad
 		var icon_size: float = pod_size * 0.85
 		if icon_size >= 4.0:
 			map_canvas.draw_texture_rect(icon, Rect2(point - Vector2.ONE * icon_size * 0.5, Vector2.ONE * icon_size), false, Color(1.0, 1.0, 1.0, detail))
+
+# Surface structures follow their planet and grow from their delivery site.
+# No live resource effects are exposed for last-seen enemy worlds.
+func draw_planet_buildings(system: Dictionary, bodies: Array, slot: int, point: Vector2, radius: float, detail: float, elapsed: float, remembered: bool) -> void:
+	if radius < 5.0 or detail < 0.05 or int(system.get("owner", 0)) <= 0:
+		return
+	for resource in ECONOMY.RESOURCES:
+		var level: int = int(system.get("buildings", {}).get(resource, 0))
+		if level <= 0 or ECONOMY.planetary_resource_slot(bodies, resource) != slot:
+			continue
+		var anchor: Vector2 = point + ECONOMY.planetary_building_offset(radius, resource)
+		var width: float = maxf(2.0, radius * 0.24)
+		# Diminishing growth keeps advanced towers readable without hiding planets.
+		var height: float = maxf(3.0, radius * (0.26 + 0.22 * log(float(level))))
+		var tint: Color = HUD.COLORS[resource]
+		var rect := Rect2(anchor - Vector2(width * 0.5, height), Vector2(width, height))
+		map_canvas.draw_rect(rect, Color(tint.darkened(0.28), detail))
+		map_canvas.draw_rect(Rect2(rect.position, Vector2(width * 0.28, height)), Color(tint, detail))
+		var roof: float = maxf(1.0, width * 0.12)
+		map_canvas.draw_rect(Rect2(rect.position - Vector2(0.0, roof), Vector2(width, roof)), Color(tint.lightened(0.25), detail))
+		if remembered:
+			continue
+		var cycle: Dictionary = system.get("planet_production_cycles", {}).get(resource, {})
+		var progress: float = clampf(float(cycle.get("progress", 0.0)) / ECONOMY.PLANET_PRODUCTION_DISPLAY_CYCLE, 0.0, 1.0)
+		var bar_width: float = maxf(5.0, width)
+		var bar := Rect2(anchor + Vector2(-bar_width * 0.5, -height - 4.0), Vector2(bar_width, 2.0))
+		map_canvas.draw_rect(bar, Color(Color("#152331"), detail))
+		if progress > 0.0:
+			map_canvas.draw_rect(Rect2(bar.position, Vector2(bar_width * progress, 2.0)), Color(tint, detail))
+		var age: float = elapsed - float(cycle.get("completed_at", -1.0))
+		var amount: float = float(cycle.get("last_amount", 0.0))
+		if amount > ECONOMY.EPS and age >= 0.0 and age < 0.9:
+			var label: String = "+%s" % String.num(amount, 3)
+			var font: Font = ThemeDB.fallback_font
+			var label_width: float = font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
+			var text_at: Vector2 = anchor + Vector2(-label_width * 0.5, -height - 8.0 - age * 12.0)
+			map_canvas.draw_string_outline(font, text_at, label, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, 2, Color(Color("#0a111b"), detail * (1.0 - age / 0.9)))
+			map_canvas.draw_string(font, text_at, label, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(tint, detail * (1.0 - age / 0.9)))

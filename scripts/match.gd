@@ -3211,6 +3211,7 @@ func _draw_system(index: int, state: Dictionary, pos: Vector2, radius: float, ti
 		if Rect2(Vector2.ZERO, map_canvas.size).grow(body_radius).has_point(point):
 			celestial_view.draw_lit_body(map_canvas, Vector2i(index, slot), body, point, body_radius, 1.0, world_batches.planet_material(body))
 			if detail > 0.001:
+				planet_traffic.draw_planet_buildings(system, bodies, slot, point, body_radius, detail, float(state["elapsed"]), remembered)
 				if system.get("pds", {}).has(slot):
 					celestial_view.draw_pds_frame(point, body_radius, detail, map_canvas)
 					if detail >= 0.5:
