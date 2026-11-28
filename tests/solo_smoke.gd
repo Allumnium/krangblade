@@ -93,6 +93,8 @@ func _run() -> void:
 	for voice in audio_mixer.ui_pool:
 		assert(voice["player"].bus == &"UI")
 	assert(audio_mixer.mining_player.bus == &"SFX")
+	var blaster_sample: AudioStreamMP3 = audio_mixer.streams["blaster"][0] as AudioStreamMP3
+	assert(blaster_sample != null and not blaster_sample.loop and blaster_sample.get_length() > 0.0)
 	# Muting the world must not suppress interface playback, and vice versa.
 	audio_mixer.play_cue("laser", 1.0, true)
 	audio_mixer.play_cue("click")
