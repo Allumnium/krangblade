@@ -6,6 +6,8 @@
 
 **Lighting asset regression:** Every new ship or structure art asset must be registered in the common hull renderer and direction regression roster (or add a real-render fixture for a separate renderer) in the same versioned change. Test actual rendered star-facing response, not only synthetic normals; keep all prior asset types covered.
 
+- v0.123.10: Replace overflowing all-bindings hotkey dialog with a viewport-bounded Window, fixed Done header and Esc close, scrollable unit/structure selector and contextual command list. Reuse canonical IDs and existing conflict rules; derive ship capabilities from economy predicates, display shared-binding counts and affected categories, contextual transform titles, and retain construction/trade subcards. Settings save immediately as before. Static review only; actual Godot visual, parse and peer validation pending.
+
 - v0.123.9: Raise continuous mining MP3 gain from 0.12 to 0.65 and use dedicated spatial attenuation with an audible near-camera floor at overview zoom, a smooth distance cutoff, and no abrupt low-gain threshold. Match mining beam activity conditions; retain one loop, visibility, pause, stale snapshot and SFX mute behavior. Add gain and active-miner checks. Static review only; actual audio audition, Godot and peer checks pending.
 
 - v0.123.8: Arrange shared hotkey editor into one to four width-dependent compact columns, split long scopes with repeated headings, retain full command titles in tooltips, cap scroll area to viewport height and keep reset/status/Done outside it. Existing binding IDs, conflicts, persistence and dispatch unchanged. Static review only; Godot visual, parse and peer validation pending.

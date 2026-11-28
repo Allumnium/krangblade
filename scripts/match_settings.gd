@@ -9,7 +9,11 @@ var music_volume: float = 100.0
 var sfx_volume: float = 100.0
 var music_muted: bool = false
 var sfx_muted: bool = false
-var hotkey_dialog: AcceptDialog
+var hotkey_dialog: Window
+var hotkey_categories: ItemList
+var hotkey_rows: VBoxContainer
+var hotkey_heading: Label
+var hotkey_scroll: ScrollContainer
 var hotkey_status: Label
 var hotkey_pickers: Dictionary = {}
 var keyboard_pan_percent: float = 100.0
@@ -142,114 +146,138 @@ func _add_camera_setting(parent: Container, title_text: String, kind: String, in
 
 func _open_hotkey_editor() -> void:
 	if not is_instance_valid(hotkey_dialog):
-		hotkey_dialog = AcceptDialog.new()
+		hotkey_dialog = Window.new()
 		hotkey_dialog.title = "Hotkeys"
 		hotkey_dialog.borderless = true
 		hotkey_dialog.theme = match_menu.theme
-		hotkey_dialog.exclusive = true
 		hotkey_dialog.transient = true
+		hotkey_dialog.exclusive = true
 		hotkey_dialog.unresizable = true
-		hotkey_dialog.ok_button_text = "Done"
+		hotkey_dialog.wrap_controls = false
+		hotkey_dialog.hide()
 		match_menu.add_child(hotkey_dialog)
+		hotkey_dialog.close_requested.connect(hotkey_dialog.hide)
+		hotkey_dialog.window_input.connect(_hotkey_window_input)
+		var panel := PanelContainer.new()
+		panel.add_theme_stylebox_override("panel", HUD.surface(Color("#0c1928"), Color("#284661"), 12))
+		hotkey_dialog.add_child(panel)
+		panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		var body := VBoxContainer.new()
-		hotkey_dialog.add_child(body)
-		body.add_child(make_label.call("Hotkeys", 20))
-		body.add_child(make_label.call("Choose a key for each command. Keys may be reused on different cards.", 13))
-		var scroll := ScrollContainer.new()
-		scroll.name = "BindingScroll"
-		scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-		scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-		scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		body.add_child(scroll)
-		var columns := HBoxContainer.new()
-		columns.name = "BindingColumns"
-		columns.add_theme_constant_override("separation", 12)
-		columns.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		columns.theme = HUD.compact()
-		scroll.add_child(columns)
-		body.add_child(make_label.call("Fixed: arrow keys, Esc, 0–9 control groups and mouse gestures.", 12))
-		hotkey_status = make_label.call("", 13)
-		hotkey_status.custom_minimum_size.y = 20
-		body.add_child(hotkey_status)
-		make_button.call("Reset all to defaults", _reset_hotkeys, body)
-	var viewport_size: Vector2 = (viewport_rect.call() as Rect2).size
-	var scroll: ScrollContainer = hotkey_dialog.find_child("BindingScroll", true, false)
-	var columns: HBoxContainer = scroll.get_node("BindingColumns")
-	var available_width: float = maxf(180.0, viewport_size.x - 76.0)
-	var column_count: int = clampi(floori((available_width + 12.0) / 272.0), 1, 4)
-	var content_width: float = minf(available_width, float(column_count * 260 + (column_count - 1) * 12 + 16))
-	scroll.custom_minimum_size = Vector2(content_width, maxf(64.0, viewport_size.y - 224.0))
-	_build_hotkey_columns(columns, column_count)
+		body.add_theme_constant_override("separation", 8)
+		panel.add_child(body)
+		var header := HBoxContainer.new()
+		body.add_child(header)
+		var title_label: Label = make_label.call("Hotkeys", 20)
+		title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		header.add_child(title_label)
+		var close := Button.new()
+		close.text = "Done"
+		close.pressed.connect(hotkey_dialog.hide)
+		header.add_child(close)
+		HUD.action(close)
+		var split := HBoxContainer.new()
+		split.add_theme_constant_override("separation", 12)
+		split.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		body.add_child(split)
+		hotkey_categories = ItemList.new()
+		hotkey_categories.custom_minimum_size.x = 160
+		hotkey_categories.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		hotkey_categories.auto_height = false
+		split.add_child(hotkey_categories)
+		var category_names: Array = HOTKEYS.EDITOR_CATEGORIES.keys()
+		for category in category_names:
+			hotkey_categories.add_item(str(category))
+		hotkey_categories.item_selected.connect(_show_hotkey_category)
+		var right := VBoxContainer.new()
+		right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		split.add_child(right)
+		hotkey_heading = make_label.call("", 16)
+		right.add_child(hotkey_heading)
+		hotkey_scroll = ScrollContainer.new()
+		hotkey_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		hotkey_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+		hotkey_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		right.add_child(hotkey_scroll)
+		hotkey_rows = VBoxContainer.new()
+		hotkey_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		hotkey_rows.theme = HUD.compact()
+		hotkey_rows.add_theme_constant_override("separation", 3)
+		hotkey_scroll.add_child(hotkey_rows)
+		var footer := HBoxContainer.new()
+		body.add_child(footer)
+		hotkey_status = make_label.call("", 12)
+		hotkey_status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		hotkey_status.custom_minimum_size.y = 24
+		footer.add_child(hotkey_status)
+		var reset := Button.new()
+		reset.text = "Reset all"
+		reset.pressed.connect(_reset_hotkeys)
+		footer.add_child(reset)
+		hotkey_categories.select(0)
+		_show_hotkey_category(0)
+	var available: Vector2 = (viewport_rect.call() as Rect2).size
+	hotkey_dialog.popup_centered(Vector2i(maxi(320, mini(850, floori(available.x) - 32)), maxi(240, mini(560, floori(available.y) - 32))))
 	_refresh_hotkey_pickers()
-	hotkey_status.text = ""
-	hotkey_dialog.popup_centered(Vector2i(ceili(content_width + 32.0), 0))
+	hotkey_status.text = "Changes save automatically."
 
-func _build_hotkey_columns(columns: HBoxContainer, count: int) -> void:
-	for child in columns.get_children():
-		columns.remove_child(child)
+func _hotkey_window_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
+		hotkey_dialog.set_input_as_handled()
+		hotkey_dialog.hide()
+
+func _show_hotkey_category(index: int) -> void:
+	var category: String = str(HOTKEYS.EDITOR_CATEGORIES.keys()[index])
+	hotkey_heading.text = category
+	for child in hotkey_rows.get_children():
+		hotkey_rows.remove_child(child)
 		child.queue_free()
 	hotkey_pickers.clear()
-	# Keep scope order, but split long scopes across columns and repeat their heading.
-	var rows_per_column: int = ceili(float(hotkeys.entries.size() + HOTKEYS.SCOPES.size() + count - 1) / float(count))
-	var column := _new_hotkey_column(columns)
-	var used: int = 0
-	for scope in HOTKEYS.SCOPES:
-		if used >= rows_per_column - 1 and columns.get_child_count() < count:
-			column = _new_hotkey_column(columns)
-			used = 0
-		_add_hotkey_heading(column, scope)
-		used += 1
-		for id in hotkeys.entries:
-			var entry: Dictionary = hotkeys.entries[id]
-			if entry["scope"] != scope:
-				continue
-			if used >= rows_per_column and columns.get_child_count() < count:
-				column = _new_hotkey_column(columns)
-				_add_hotkey_heading(column, scope)
-				used = 1
-			var row := HBoxContainer.new()
-			column.add_child(row)
-			var caption: Label = make_label.call(str(entry["title"]), 13)
-			# Keep long descriptions available without increasing row height.
-			caption.tooltip_text = str(entry["title"])
-			match str(id):
-				"fleet_deliver_farm": caption.text = "Deliver Organics"
-				"fleet_guard": caption.text = "Guard sector"
-				"fleet_scan": caption.text = "Scan"
-				"fleet_transform": caption.text = "Transform into Station"
-				"fleet_upgrade_cannon": caption.text = "Upgrade Defense Cannon"
-				"fleet_cancel_site": caption.text = "Cancel construction"
-			caption.autowrap_mode = TextServer.AUTOWRAP_OFF
-			caption.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-			caption.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			row.add_child(caption)
-			var picker := OptionButton.new()
-			picker.custom_minimum_size.x = 82
-			var default_key: int = int(entry["default"])
-			if default_key == KEY_ESCAPE:
-				picker.add_item("Esc (fixed)", KEY_ESCAPE)
-				picker.disabled = true
-			else:
-				for key in range(KEY_A, KEY_Z + 1):
-					picker.add_item(hotkeys.key_name(key), key)
-				for key in range(KEY_F1, KEY_F12 + 1):
-					picker.add_item(hotkeys.key_name(key), key)
-			row.add_child(picker)
-			hotkey_pickers[id] = picker
-			picker.item_selected.connect(_hotkey_changed.bind(str(id), picker))
-			used += 1
-
-func _new_hotkey_column(parent: HBoxContainer) -> VBoxContainer:
-	var column := VBoxContainer.new()
-	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	column.add_theme_constant_override("separation", 2)
-	parent.add_child(column)
-	return column
-
-func _add_hotkey_heading(column: VBoxContainer, scope: String) -> void:
-	var heading: Label = make_label.call(scope.to_upper(), 13)
-	heading.add_theme_color_override("font_color", HUD.ACCENT)
-	column.add_child(heading)
+	hotkey_scroll.scroll_vertical = 0
+	if category == "Global":
+		var fixed: Label = make_label.call("Fixed: arrow keys, Esc, 0–9 control groups and mouse gestures.", 12)
+		hotkey_rows.add_child(fixed)
+	var previous_scope: String = ""
+	for id in hotkeys.entries:
+		if not HOTKEYS.editor_applies(category, str(id)):
+			continue
+		var entry: Dictionary = hotkeys.entries[id]
+		var scope: String = str(entry["scope"])
+		if scope != previous_scope and scope in ["Construction Build", "Station Trade"]:
+			var heading: Label = make_label.call(scope, 13)
+			heading.add_theme_color_override("font_color", HUD.ACCENT)
+			hotkey_rows.add_child(heading)
+		previous_scope = scope
+		var row := HBoxContainer.new()
+		hotkey_rows.add_child(row)
+		var caption: Label = make_label.call(HOTKEYS.editor_title(category, str(id)), 13)
+		caption.autowrap_mode = TextServer.AUTOWRAP_OFF
+		caption.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		caption.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		caption.tooltip_text = str(entry["title"])
+		row.add_child(caption)
+		var shared: Array[String] = HOTKEYS.editor_shared_categories(str(id))
+		if shared.size() > 1:
+			var link: Label = make_label.call("Shared · %d" % shared.size(), 11)
+			link.autowrap_mode = TextServer.AUTOWRAP_OFF
+			link.add_theme_color_override("font_color", HUD.ACCENT)
+			link.mouse_filter = Control.MOUSE_FILTER_STOP
+			link.tooltip_text = "Changing this key also affects:\n" + "\n".join(shared)
+			row.add_child(link)
+		var picker := OptionButton.new()
+		picker.custom_minimum_size.x = 86
+		var default_key: int = int(entry["default"])
+		if default_key == KEY_ESCAPE:
+			picker.add_item("Esc (fixed)", KEY_ESCAPE)
+			picker.disabled = true
+		else:
+			for key in range(KEY_A, KEY_Z + 1):
+				picker.add_item(hotkeys.key_name(key), key)
+			for key in range(KEY_F1, KEY_F12 + 1):
+				picker.add_item(hotkeys.key_name(key), key)
+		row.add_child(picker)
+		hotkey_pickers[id] = picker
+		picker.item_selected.connect(_hotkey_changed.bind(str(id), picker))
+	_refresh_hotkey_pickers()
 
 func _refresh_hotkey_pickers() -> void:
 	for id in hotkey_pickers:

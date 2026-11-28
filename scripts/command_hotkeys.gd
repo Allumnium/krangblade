@@ -3,6 +3,7 @@ extends RefCounted
 ## match_settings owns settings persistence and the editor dialog.
 # Command metadata is independent of live match controls. Menus and matches
 # load and validate the same saved override IDs and default keys.
+const ECONOMY = preload("res://scripts/economy_rules.gd")
 const SCOPES = ["General", "Fleet", "Shipyard", "Station", "Construction Build", "Station Trade", "Asteroid Field", "Planet", "Neutral System"]
 const DEFINITIONS = {
 	"stations": ["General", KEY_F1, "Select all stations"],
@@ -75,6 +76,80 @@ const DEFINITIONS = {
 	"planet_build_pds": ["Planet", KEY_P, "PDS"],
 	"colonize": ["Neutral System", KEY_C, "Colonize"],
 }
+# Navigation is a view of existing binding IDs, never a second binding registry.
+const EDITOR_CATEGORIES = {
+	"Global": "General",
+	"Fighter": "fighter",
+	"Scout": "scout",
+	"Cruiser": "cruiser",
+	"Destroyer": "destroyer",
+	"Railgun Ship": "railgun_ship",
+	"Harvester": "miner",
+	"Freighter": "ship",
+	"Colony Ship": "colony_ship",
+	"Science Vessel": "science_ship",
+	"Construction Ship": "construction_ship",
+	"Space Station": "Station",
+	"Shipyard": "Shipyard",
+	"Planet": "Planet",
+	"Warp Gate": "warp_gate",
+	"Asteroid Field": "Asteroid Field",
+	"Neutral System": "Neutral System",
+}
+const EDITOR_AUTOCAST = {
+	"fleet_auto_explore": "explore", "fleet_auto_wander": "wander",
+	"fleet_auto_mine": "mine", "fleet_auto_salvage": "salvage",
+	"fleet_auto_repair": "repair", "fleet_auto_trade": "trade",
+	"fleet_auto_farm": "farm", "fleet_collect": "collect", "fleet_auto_retreat": "retreat",
+}
+
+static func editor_applies(category: String, id: String) -> bool:
+	var kind: String = str(EDITOR_CATEGORIES.get(category, ""))
+	var scope: String = str(DEFINITIONS[id][0])
+	if kind == scope:
+		return true
+	if kind == "Station":
+		return scope == "Station Trade"
+	if kind == "construction_ship" and scope == "Construction Build":
+		return true
+	if kind == "warp_gate":
+		return id == "fleet_transform"
+	if scope != "Fleet" or not ECONOMY.SHIP_KINDS.has(kind):
+		return false
+	var hull: Dictionary = {"kind": kind}
+	if EDITOR_AUTOCAST.has(id):
+		return ECONOMY.supports_autocast(hull, str(EDITOR_AUTOCAST[id]))
+	match id:
+		"fleet_move", "fleet_stop", "fleet_hold": return true
+		"fleet_patrol", "fleet_guard": return kind in ECONOMY.MILITARY_KINDS
+		"fleet_attack": return ECONOMY.armed(hull)
+		"fleet_load", "fleet_unload": return ECONOMY.supports_autocast(hull, "salvage") or kind == "construction_ship"
+		"fleet_repair": return ECONOMY.supports_autocast(hull, "repair")
+		"fleet_deliver_farm": return kind == "colony_ship"
+		"fleet_transform": return kind in ["colony_ship", "science_ship"]
+		"fleet_scan": return kind == "science_ship"
+		"fleet_build", "fleet_cancel_site", "fleet_upgrade_cannon": return kind == "construction_ship"
+	return false
+
+static func editor_shared_categories(id: String) -> Array[String]:
+	var categories: Array[String] = []
+	for category in EDITOR_CATEGORIES:
+		if editor_applies(str(category), id):
+			categories.append(str(category))
+	return categories
+
+static func editor_title(category: String, id: String) -> String:
+	if id == "fleet_transform":
+		if category == "Science Vessel":
+			return "Deploy Warp Gate"
+		if category == "Warp Gate":
+			return "Cycle link destination"
+	match id:
+		"fleet_guard": return "Guard sector"
+		"fleet_scan": return "Scan"
+		"fleet_deliver_farm": return "Deliver Organics"
+	return str(DEFINITIONS[id][2])
+
 var entries: Dictionary = {}
 var overrides: Dictionary = {}
 var _buttons_by_key: Dictionary = {}
