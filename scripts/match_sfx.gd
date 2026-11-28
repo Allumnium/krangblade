@@ -6,6 +6,8 @@ const WORLD_VOICES: int = 20
 const UI_VOICES: int = 4
 const MINING_LOOP_PATH: String = "res://assets/sfx/ElevenLabs_audio_elevenlabs-sound-effects-v3_Continuous spac_2026-11-28T20_38_06.mp3"
 const MINING_LOOP = preload("res://assets/sfx/ElevenLabs_audio_elevenlabs-sound-effects-v3_Continuous spac_2026-11-28T20_38_06.mp3")
+const THRUST_LOOP = preload("res://assets/sfx/ElevenLabs_audio_elevenlabs-sound-effects-v3_Continuous spac_2026-11-28T22_19_51.mp3")
+const THRUST_GAIN: float = 0.45
 const WORLD_GAIN: float = 0.60
 const MINING_LOOP_GAIN: float = 1.30
 const WEAPON_GAIN: float = 0.85
@@ -44,6 +46,10 @@ var ui_pool: Array[Dictionary] = []
 var candidates: Dictionary = {}
 var last_played: Dictionary = {}
 var rng := RandomNumberGenerator.new()
+var thrust_player: AudioStreamPlayer
+var thrust_target: float = 0.0
+var thrust_level: float = 0.0
+var thrust_updated_ms: int = -100000
 var mining_player: AudioStreamPlayer
 var mining_target: float = 0.0
 var mining_level: float = 0.0
@@ -82,11 +88,42 @@ func _ready() -> void:
 	if loop.get_length() <= 0.0:
 		push_error("Mining laser MP3 has no playable duration.")
 
+	thrust_player = AudioStreamPlayer.new()
+	thrust_player.bus = "SFX"
+	thrust_player.volume_db = -80.0
+	var thrust_stream: AudioStreamMP3 = THRUST_LOOP.duplicate() as AudioStreamMP3
+	thrust_stream.loop = true
+	thrust_player.stream = thrust_stream
+	add_child(thrust_player)
+
+func set_thrust_gain(gain: float) -> void:
+	thrust_target = clampf(gain, 0.0, 1.0) * THRUST_GAIN
+	thrust_updated_ms = Time.get_ticks_msec()
+
+static func thrust_spatial_gain(intensity: float, distance: float, radius: float, zoom_level: float) -> float:
+	if intensity <= 0.035:
+		return 0.0
+	return mining_spatial_gain(distance, radius, zoom_level) * sqrt(clampf(intensity, 0.0, 1.0))
+
+func _update_thrust(delta: float) -> void:
+	if not is_instance_valid(thrust_player):
+		return
+	var bus: int = AudioServer.get_bus_index("SFX")
+	var muted: bool = bus >= 0 and AudioServer.is_bus_mute(bus)
+	var target: float = 0.0 if muted or Time.get_ticks_msec() - thrust_updated_ms > 500 else thrust_target
+	thrust_level = move_toward(thrust_level, target, THRUST_GAIN * delta / (0.15 if target > thrust_level else 0.35))
+	thrust_player.volume_db = linear_to_db(maxf(0.0001, thrust_level))
+	if target > 0.0 and not thrust_player.playing:
+		thrust_player.play()
+	elif target <= 0.0 and thrust_level <= 0.0001 and thrust_player.playing:
+		thrust_player.stop()
+
 func set_mining_gain(gain: float) -> void:
 	mining_target = clampf(gain, 0.0, 1.0) * MINING_LOOP_GAIN
 	mining_updated_ms = Time.get_ticks_msec()
 
 func _process(delta: float) -> void:
+	_update_thrust(delta)
 	if not is_instance_valid(mining_player) or mining_player.stream == null:
 		return
 	var bus: int = AudioServer.get_bus_index("SFX")
