@@ -6,6 +6,8 @@
 
 **Lighting asset regression:** Every new ship or structure art asset must be registered in the common hull renderer and direction regression roster (or add a real-render fixture for a separate renderer) in the same versioned change. Test actual rendered star-facing response, not only synthetic normals; keep all prior asset types covered.
 
+- v0.123.5: Restore audible combat and mining lasers with separate tactical weapon attenuation, lower weapon cue threshold, stronger laser/blaster and continuous mining gain. Track per-emitter shot timestamps including exact substep boundaries without replaying initial shots, include cannon beams, refresh fog before audio visibility checks. Keep quiet ambient/service and UI/music gains unchanged. Add edge/gain assertions; static review, runtime audition/peer checks pending.
+
 - v0.123.4: Replace synthesized menu score with supplied Orbital Cadence MP3, looping from start across menu/setup/lobby screens using existing Music bus settings and -3 dB player gain. Retain separate in-match playlist and existing scene lifecycle. Track looping MP3 import and asset smoke assertion. Static review; runtime playback/loop audition and peer checks pending.
 
 - v0.123.3: Tighten radial map dimensions by 25% per axis (43.75% less area): minimum inner radius 33000, interstellar spacing 22500, Pulsars remain halfway to the inner ring. Keep star count, symmetrical homes, frontier proportion, ship speeds, physical asteroid belt radius and edge clearance unchanged. Extend multi-seed 1–8-player map regression with extent and uncompressed belt checks. Static geometry review; actual map generation, FPS and peer checks pending.

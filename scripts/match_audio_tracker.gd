@@ -5,6 +5,7 @@ const ECONOMY = preload("res://scripts/economy_rules.gd")
 const SFX = preload("res://scripts/match_sfx.gd")
 
 var sound_elapsed: float = -1.0
+var weapon_stamps: Dictionary = {}
 var sound_destruction_sequence: int = 0
 var sound_objectives: Dictionary = {}
 var sound_hulls: Dictionary = {}
@@ -55,6 +56,18 @@ func sync_upgrade_audio(state: Dictionary, local_player: int, sound_mixer: Node)
 	sound_structures = structures
 	upgrade_audio_initialized = true
 
+# Compare each emitter's own shot timestamp, not a strict global elapsed
+# cutoff: a blaster can fire exactly at the start of the next substep.
+# Record hidden and initial shots too, to prevent replay when revealed.
+static func new_weapon_shot(stamp: float, previous: float, previous_elapsed: float) -> bool:
+	return stamp >= 0.0 and stamp > previous + ECONOMY.EPS and stamp + ECONOMY.EPS >= previous_elapsed
+
+func _weapon_edge(key: String, stamp: float, observed: Dictionary, initial: bool) -> bool:
+	if stamp < 0.0:
+		return false
+	observed[key] = stamp
+	return not initial and new_weapon_shot(stamp, float(weapon_stamps.get(key, -1.0)), sound_elapsed)
+
 func sync_world_audio(state: Dictionary, local_player: int, center: Vector2, radius: float, zoom_level: float, ship_visible: Callable, sound_mixer: Node) -> void:
 	var now: float = float(state["elapsed"])
 	var initial: bool = sound_elapsed < 0.0
@@ -88,48 +101,50 @@ func sync_world_audio(state: Dictionary, local_player: int, center: Vector2, rad
 	if int(state.get("time_speed", 1)) > 0 and state.get("match_result", {}).is_empty():
 		for ship in state["ships"]:
 			if bool(ship.get("mining_active", false)) and ship_visible.call(state, ship):
-				mining_gain = maxf(mining_gain, _sound_gain(ship["position"], center, radius, zoom_level))
+				mining_gain = maxf(mining_gain, SFX.weapon_spatial_gain((ship["position"] as Vector2).distance_to(center), radius, zoom_level))
 	sound_mixer.set_mining_gain(mining_gain if mining_gain >= 0.015 else 0.0)
-	if advanced:
+	if advanced or initial:
+		var observed: Dictionary = {}
 		# Timestamp edges, not visual-frame repeats. A sampled volley can
 		# represent several actual shots between network snapshots.
 		for ship in state["ships"]:
-			var laser: bool = maxf(float(ship.get("laser_until", -1.0)), float(ship.get("yard_laser_until", -1.0))) > sound_elapsed + 0.2 + ECONOMY.EPS
-			var blaster: bool = float(ship.get("blaster_fired", -1.0)) > sound_elapsed + ECONOMY.EPS
-			var missile: bool = float(ship.get("missile_until", -1.0)) > sound_elapsed + 0.65 + ECONOMY.EPS
-			var repair: bool = ship.has("repair_target")
-			var tractor: bool = bool(ship.get("tractor_active", false))
+			var key: String = "h:%d:" % int(ship["id"])
+			var laser: bool = _weapon_edge(key + "laser", float(ship.get("laser_until", -1.0)) - 0.2, observed, initial)
+			var yard_laser: bool = _weapon_edge(key + "yard", float(ship.get("yard_laser_until", -1.0)) - 0.2, observed, initial)
+			var cannon: bool = _weapon_edge(key + "cannon", float(ship.get("cannon_until", -1.0)) - 0.3, observed, initial)
+			laser = laser or yard_laser or cannon
+			var blaster: bool = _weapon_edge(key + "blaster", float(ship.get("blaster_fired", -1.0)), observed, initial)
+			var missile: bool = _weapon_edge(key + "missile", float(ship.get("missile_until", -1.0)) - 0.65, observed, initial)
+			var repair: bool = not initial and ship.has("repair_target")
+			var tractor: bool = not initial and bool(ship.get("tractor_active", false))
 			if not (laser or blaster or missile or repair or tractor) or not ship_visible.call(state, ship):
 				continue
 			var gain: float = _sound_gain(ship["position"], center, radius, zoom_level)
-			if gain < 0.035:
-				continue
+			var weapon_gain: float = SFX.weapon_spatial_gain((ship["position"] as Vector2).distance_to(center), radius, zoom_level)
 			if laser:
-				sound_mixer.offer("laser", gain)
+				sound_mixer.offer("laser", weapon_gain)
 			if blaster:
-				sound_mixer.offer("blaster", gain)
+				sound_mixer.offer("blaster", weapon_gain)
 			if missile:
-				sound_mixer.offer("missile", gain)
+				sound_mixer.offer("missile", weapon_gain)
 			if repair:
 				sound_mixer.offer("repair", gain)
 			if tractor:
 				sound_mixer.offer("tractor", gain)
 		for index in range(state["planets"].size()):
-			if not ECONOMY.discovered(state, local_player, "planets", index):
-				continue
 			var system: Dictionary = state["planets"][index]
 			var firing: bool = false
-			for weapon in system.get("station", {}).get("weapons", []):
-				if float(weapon.get("laser_until", -1.0)) > sound_elapsed + 0.2 + ECONOMY.EPS:
+			var weapons: Array = system.get("station", {}).get("weapons", [])
+			for slot in range(weapons.size()):
+				if _weapon_edge("s:%d:%d" % [index, slot], float(weapons[slot].get("laser_until", -1.0)) - 0.2, observed, initial):
 					firing = true
-					break
-			if not firing:
-				for battery in system.get("pds", {}).values():
-					if float(battery.get("laser_until", -1.0)) > sound_elapsed + 0.2 + ECONOMY.EPS:
-						firing = true
-						break
-			if firing:
-				sound_mixer.offer("laser", _sound_gain(state["map"]["points"][index], center, radius, zoom_level))
+			for slot in system.get("pds", {}):
+				var battery: Dictionary = system["pds"][slot]
+				if _weapon_edge("p:%d:%d" % [index, int(slot)], float(battery.get("laser_until", -1.0)) - 0.2, observed, initial):
+					firing = true
+			if firing and ECONOMY.discovered(state, local_player, "planets", index):
+				sound_mixer.offer("laser", SFX.weapon_spatial_gain((state["map"]["points"][index] as Vector2).distance_to(center), radius, zoom_level))
+		weapon_stamps = observed
 	sound_elapsed = now
 	sound_mixer.flush()
 

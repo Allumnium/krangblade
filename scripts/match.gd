@@ -4506,12 +4506,12 @@ func _on_economy_changed() -> void:
 	_profiling_publication = true
 	var state: Dictionary = _state()
 	var started: int = Time.get_ticks_usec()
+	_refresh_territory(state)
+	publication_profile["territory_fog"] = float(Time.get_ticks_usec() - started) / 1000.0
+	started = Time.get_ticks_usec()
 	_sync_upgrade_audio(state)
 	_sync_world_audio(state)
 	publication_profile["audio"] = float(Time.get_ticks_usec() - started) / 1000.0
-	started = Time.get_ticks_usec()
-	_refresh_territory(state)
-	publication_profile["territory_fog"] = float(Time.get_ticks_usec() - started) / 1000.0
 	started = Time.get_ticks_usec()
 	_sync_tactical_alerts(state)
 	notice_ui.sync_history(state, alert_tracker.alerts)

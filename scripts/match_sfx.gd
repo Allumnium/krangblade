@@ -6,11 +6,13 @@ const WORLD_VOICES: int = 20
 const UI_VOICES: int = 4
 const MINING_LOOP_PATH: String = "res://assets/sfx/ElevenLabs_audio_elevenlabs-sound-effects-v3_Continuous spac_2026-11-28T20_38_06.mp3"
 const WORLD_GAIN: float = 0.60
-const MINING_LOOP_GAIN: float = 0.065
+const MINING_LOOP_GAIN: float = 0.12
+const WEAPON_GAIN: float = 0.85
+const WEAPON_CUE_THRESHOLD: float = 0.012
 # duration, nominal gain, max simultaneous voices, priority
 const CUES: Dictionary = {
-	"laser": [0.22, 0.20, 4, 2],
-	"blaster": [0.12, 0.15, 4, 1],
+	"laser": [0.22, 0.32, 4, 2],
+	"blaster": [0.12, 0.25, 4, 1],
 	"missile": [0.62, 0.23, 3, 3],
 	"explosion": [0.55, 0.27, 4, 4],
 	"heavy_explosion": [1.0, 0.32, 2, 5],
@@ -115,9 +117,19 @@ static func spatial_gain(distance: float, radius: float, zoom_level: float) -> f
 	var edge: float = 1.0 - smoothstep(1.0, 1.8, relative)
 	return WORLD_GAIN * edge * pow(clampf(zoom_level / 8.0, 0.0, 1.0), 0.75) / (1.0 + 3.0 * relative * relative)
 
+static func weapon_spatial_gain(distance: float, radius: float, zoom_level: float) -> float:
+	# A visible nearby laser should remain audible at tactical zoom, while
+	# distant combat still falls silent at the same spatial boundary.
+	var relative: float = distance / maxf(1.0, radius)
+	if relative >= 1.8:
+		return 0.0
+	var edge: float = 1.0 - smoothstep(1.0, 1.8, relative)
+	return WEAPON_GAIN * edge * sqrt(clampf(zoom_level / 8.0, 0.0, 1.0)) / (1.0 + 3.0 * relative * relative)
+
 func offer(kind: String, gain: float) -> void:
 	# Keep only the loudest candidates for each cue during a snapshot.
-	if gain < 0.035:
+	var threshold: float = WEAPON_CUE_THRESHOLD if kind in ["laser", "blaster", "missile"] else 0.035
+	if gain < threshold:
 		return
 	var values: Array = candidates.get(kind, [])
 	var limit: int = int(CUES[kind][2])
