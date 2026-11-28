@@ -4,8 +4,8 @@ extends RefCounted
 const ECONOMY = preload("res://scripts/economy_rules.gd")
 const FIELD_RESOLUTION: int = 384
 const MAX_EMPIRES: int = 8
-const SCORE_SCALE: float = 64.0
-const CLAIM_THRESHOLD: int = 19
+const SCORE_SCALE: float = ECONOMY.TERRITORY_SCORE_SCALE
+const CLAIM_THRESHOLD: int = ECONOMY.TERRITORY_CLAIM_THRESHOLD
 
 var friendly_sectors: Array[int] = []
 var layer: Control
@@ -42,19 +42,18 @@ func build(parent: Control) -> void:
 	_mesh_root.hide()
 
 # Setup preview uses the actual starting infrastructure, without spawning fleets.
-func prepare_preview(map_data: Dictionary, players: Dictionary, ordered: Array[int], colors: Array[Color]) -> void:
+func prepare_preview(map_data: Dictionary, _players: Dictionary, ordered: Array[int], colors: Array[Color]) -> void:
 	_observed.clear()
 	_minimap_texture = null
 	if map_data.is_empty() or ordered.is_empty():
 		return
 	_extent = (map_data["size"] as Vector2).max(Vector2.ONE)
 	_base_radius = ECONOMY.territory_base_radius(map_data)
-	var state: Dictionary = ECONOMY.create(map_data, players, ordered, false)
 	var palette_by_owner: Dictionary = {}
 	for index in range(ordered.size()):
 		var owner: int = ordered[index]
 		palette_by_owner[owner] = colors[index]
-		_observed[index] = {"point": map_data["points"][index], "owner": owner, "weight": mini(150, ECONOMY.system_presence_weight(state["planets"][index]))}
+		_observed[index] = {"point": map_data["points"][index], "owner": owner, "weight": 1}
 	_rebuild_field(func(owner: int) -> Color: return palette_by_owner[owner])
 
 func _territory_material() -> ShaderMaterial:
@@ -146,7 +145,7 @@ func refresh(state: Dictionary, local_player: int, map_size: Vector2, empire_col
 		if owner <= 0 or weight <= 0:
 			_observed.erase(index)
 		else:
-			_observed[index] = {"point": points[index], "owner": owner, "weight": mini(weight, 150)}
+			_observed[index] = {"point": points[index], "owner": owner, "weight": 1}
 	var next_signature: Array = []
 	var sites: Array = _observed.keys()
 	sites.sort()
@@ -250,9 +249,8 @@ func _rebuild_field(empire_color: Callable) -> void:
 	_minimap_texture = ImageTexture.create_from_image(Image.create_from_data(dimensions.x, dimensions.y, false, Image.FORMAT_RGBA8, pixels))
 
 func _stamp_field(data: PackedByteArray, dimensions: Vector2i, source: Dictionary, channel: int) -> void:
-	var development: float = clampf(float(source["weight"]) / 150.0, 0.0, 1.0)
 	var reach: float = ECONOMY.territory_kernel_reach(_base_radius, int(source["weight"]))
-	var peak: float = lerpf(0.88, 1.65, development) * SCORE_SCALE
+	var peak: float = SCORE_SCALE
 	var scale: Vector2 = Vector2(dimensions) / _extent
 	var center: Vector2 = source["point"]
 	var start: Vector2i = Vector2i(((center - Vector2.ONE * reach) * scale).floor()).max(Vector2i.ZERO)

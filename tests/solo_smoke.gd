@@ -97,6 +97,11 @@ func _run() -> void:
 	var belt: Dictionary = initial_state["map"]["fields"][initial_state["map"]["imperial_system"]]
 	var patrol_count: int = 0
 	var belt_radius: float = float(belt["orbit_radius"])
+	assert(absf((MAP.ORBIT_WORLD_RADIUS - ECON.STATION_ORBIT_RADIUS) / ECON.MINER_SPEED - 12.0) < 0.001)
+	assert(belt_radius >= MAP.ORBIT_WORLD_RADIUS * 0.89 and belt_radius <= MAP.ORBIT_WORLD_RADIUS * 1.11)
+	var claim_base: float = ECON.territory_base_radius(initial_state["map"])
+	assert(ECON.territory_kernel_reach(claim_base, 1) == ECON.territory_kernel_reach(claim_base, 150))
+	assert(ECON.territory_base_radius({"size": Vector2(1000, 1000)}) == claim_base)
 	for craft in initial_state["ships"]:
 		if int(craft["owner"]) != imperial or ECON.is_static_structure(craft):
 			continue
