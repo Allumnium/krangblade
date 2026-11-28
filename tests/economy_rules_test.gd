@@ -7377,8 +7377,33 @@ func _test_building_population_requirements() -> void:
 			assert(ECON.cancel(state, 1, 0, int(p["queue"][0]["id"])))
 	print("PASS: production population requirements increase with each tier")
 
+func _test_stacked_economy_buildings() -> void:
+	var state: Dictionary = _funded_fixture(_planetary_fixture(827, 1, "Grid"), {1: {"team": 1}}, [1], false)
+	var p: Dictionary = state["planets"][0]
+	p["population"] = float(ECON.building_population("Metals", 3))
+	p["buildings"]["Metals"] = 0
+	for resource in ECON.RESOURCES:
+		p["stock"][resource] = 10000.0
+	var before: Dictionary = p["stock"].duplicate()
+	for level in [1, 2, 3]:
+		assert(ECON.next_building_level(p, "Metals") == level)
+		assert(ECON.enqueue(state, 1, 0, "economy", "Metals"))
+		assert(int(p["queue"].back()["level"]) == level)
+	assert(not ECON.enqueue(state, 1, 0, "economy", "Metals"))
+	var recipe: Dictionary = ECON.building_cost(p, "Metals")
+	for resource in recipe:
+		assert(is_equal_approx(float(p["stock"][resource]), float(before[resource]) - 3.0 * float(recipe[resource])))
+	assert(ECON.cancel(state, 1, 0, int(p["queue"][0]["id"])))
+	assert(int(p["queue"][0]["level"]) == 1 and int(p["queue"][1]["level"]) == 2)
+	ECON._work_station_queue(state, 0, 30.0)
+	assert(p["queue"][0].has("delivery_slot") and int(p["buildings"]["Metals"]) == 0)
+	assert(ECON.next_building_level(p, "Metals") == 3)
+	ECON._work_upgrade_deliveries(state, 0, p, ECON.PLANET_UPGRADE_DELIVERY_TIME)
+	assert(int(p["buildings"]["Metals"]) == 1)
+
 func _test_recovery_economy() -> void:
 	_test_building_population_requirements()
+	_test_stacked_economy_buildings()
 	var state: Dictionary = _funded_fixture(_planetary_fixture(827, 1, "Grid"), {1: {"team": 1}}, [1], false)
 	var p: Dictionary = state["planets"][0]
 	p["population"] = float(ECON.building_population("Metals", 1))

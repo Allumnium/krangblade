@@ -110,14 +110,18 @@ static func permanent_station_blocker(p: Dictionary, key: String) -> String:
 static func economy_building_effect(p: Dictionary, resource: String) -> String:
 	if not ECONOMY.production_available(p, resource):
 		return permanent_station_blocker(p, resource)
-	var preview: Dictionary = p.duplicate()
+	var baseline: Dictionary = p.duplicate()
 	var buildings: Dictionary = p.get("buildings", {}).duplicate()
-	buildings[resource] = int(buildings.get(resource, 0)) + 1
-	preview["buildings"] = buildings
-	var actual: float = ECONOMY.rate(preview, resource) - ECONOMY.rate(p, resource)
+	buildings[resource] = ECONOMY.next_building_level(p, resource) - 1
+	baseline["buildings"] = buildings
+	var preview: Dictionary = baseline.duplicate()
+	var upgraded: Dictionary = buildings.duplicate()
+	upgraded[resource] = int(buildings[resource]) + 1
+	preview["buildings"] = upgraded
+	var actual: float = ECONOMY.rate(preview, resource) - ECONOMY.rate(baseline, resource)
 	# A reference population makes increments comparable; agriculture has
 	# nonlinear labor scaling, so describe a reference rather than a ratio.
-	var reference: Dictionary = p.duplicate()
+	var reference: Dictionary = baseline.duplicate()
 	var reference_preview: Dictionary = preview.duplicate()
 	for sample in [reference, reference_preview]:
 		sample["population"] = ECONOMY.HOME_POPULATION
@@ -126,7 +130,7 @@ static func economy_building_effect(p: Dictionary, resource: String) -> String:
 	var base: float = ECONOMY.rate(reference_preview, resource) - ECONOMY.rate(reference, resource)
 	var result: String = "Yield: %s/yr\nReference: %s/yr %s 100 %s" % [signed_yield(actual), signed_yield(base), "at" if resource == "Organics" else "per", "planetary pop." if resource == "Organics" else "pop."]
 	if resource == "Organics":
-		result += "\n+%s food-supported population" % compact_amount(ECONOMY.population_capacity(preview) - ECONOMY.population_capacity(p))
+		result += "\n+%s food-supported population" % compact_amount(ECONOMY.population_capacity(preview) - ECONOMY.population_capacity(baseline))
 	if bool(p.get("planet_blockaded", false)):
 		result += "\nPlanetary production blockaded"
 	return result
