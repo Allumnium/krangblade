@@ -27,6 +27,12 @@ static func visual_scale(kind: String) -> float:
 static func sprite_heading_offset(kind: String) -> float:
 	return -PI * 0.5 if has_authored_sprite(kind) else 0.0
 
+# Canvas texture rectangles use the source image's top-down orientation,
+# unlike the existing QuadMesh hull path. Authored noses point up in the
+# source image; rotate UP onto the requested forward axis.
+static func canvas_sprite_heading_offset(kind: String) -> float:
+	return PI * 0.5 if has_authored_sprite(kind) else 0.0
+
 # Nozzle positions in forward/lateral hull-local units, measured from
 # the first diffuse atlas cells. Other hulls use their rear silhouette.
 static func paired_nozzle(kind: String) -> Vector2:
