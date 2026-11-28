@@ -84,22 +84,34 @@ func draw_planet_buildings(system: Dictionary, bodies: Array, slot: int, point: 
 		var level: int = int(system.get("buildings", {}).get(resource, 0))
 		if level <= 0 or ECONOMY.planetary_resource_slot(bodies, resource) != slot:
 			continue
-		var anchor: Vector2 = point + ECONOMY.planetary_building_offset(radius, resource)
+		var offset: Vector2 = ECONOMY.planetary_building_offset(radius, resource)
+		var anchor: Vector2 = point + offset
+		var outward: Vector2 = offset.normalized()
+		var tangent: Vector2 = outward.orthogonal()
 		var width: float = maxf(2.0, radius * 0.24)
 		# Diminishing growth keeps advanced towers readable without hiding planets.
 		var height: float = maxf(3.0, radius * (0.26 + 0.22 * log(float(level))))
 		var tint: Color = HUD.COLORS[resource]
-		var rect := Rect2(anchor - Vector2(width * 0.5, height), Vector2(width, height))
-		map_canvas.draw_rect(rect, Color(tint.darkened(0.28), detail))
-		map_canvas.draw_rect(Rect2(rect.position, Vector2(width * 0.28, height)), Color(tint, detail))
+		# Seat both bottom corners on the circumference.
+		var half: float = width * 0.5
+		var inset: float = radius - sqrt(maxf(0.0, radius * radius - half * half))
+		var foot: Vector2 = anchor - outward * inset
+		var top: Vector2 = anchor + outward * height
+		var left: Vector2 = tangent * half
+		var right: Vector2 = -left
+		map_canvas.draw_colored_polygon(PackedVector2Array([foot + left, foot + right, top + right, top + left]), Color(tint.darkened(0.28), detail))
+		var stripe: Vector2 = tangent * width * 0.28
+		map_canvas.draw_colored_polygon(PackedVector2Array([foot + left, foot + left - stripe, top + left - stripe, top + left]), Color(tint, detail))
 		var roof: float = maxf(1.0, width * 0.12)
-		map_canvas.draw_rect(Rect2(rect.position - Vector2(0.0, roof), Vector2(width, roof)), Color(tint.lightened(0.25), detail))
+		var roof_top: Vector2 = top + outward * roof
+		map_canvas.draw_colored_polygon(PackedVector2Array([top + left, top + right, roof_top + right, roof_top + left]), Color(tint.lightened(0.25), detail))
 		if remembered:
 			continue
 		var cycle: Dictionary = system.get("planet_production_cycles", {}).get(resource, {})
 		var progress: float = clampf(float(cycle.get("progress", 0.0)) / ECONOMY.PLANET_PRODUCTION_DISPLAY_CYCLE, 0.0, 1.0)
 		var bar_width: float = maxf(5.0, width)
-		var bar := Rect2(anchor + Vector2(-bar_width * 0.5, -height - 4.0), Vector2(bar_width, 2.0))
+		var indicator: Vector2 = roof_top + outward * (4.0 + bar_width * 0.35)
+		var bar := Rect2(indicator - Vector2(bar_width * 0.5, 1.0), Vector2(bar_width, 2.0))
 		map_canvas.draw_rect(bar, Color(Color("#152331"), detail))
 		if progress > 0.0:
 			map_canvas.draw_rect(Rect2(bar.position, Vector2(bar_width * progress, 2.0)), Color(tint, detail))
@@ -109,6 +121,6 @@ func draw_planet_buildings(system: Dictionary, bodies: Array, slot: int, point: 
 			var label: String = "+%s" % String.num(amount, 3)
 			var font: Font = ThemeDB.fallback_font
 			var label_width: float = font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
-			var text_at: Vector2 = anchor + Vector2(-label_width * 0.5, -height - 8.0 - age * 12.0)
+			var text_at: Vector2 = indicator + outward * (7.0 + age * 12.0) + Vector2(-label_width * 0.5, 3.0)
 			map_canvas.draw_string_outline(font, text_at, label, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, 2, Color(Color("#0a111b"), detail * (1.0 - age / 0.9)))
 			map_canvas.draw_string(font, text_at, label, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(tint, detail * (1.0 - age / 0.9)))
