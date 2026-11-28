@@ -1,5 +1,7 @@
 # Warbound — active thoughts
 
+- v0.122.18: Fix Fleet targets header character wrapping with non-wrapping labels, matching column widths and header padding; widen ship name column, preserve flexible sliders and allow horizontal scrolling on narrow windows. Presentation only; Godot visual and peer validation pending.
+
 - v0.122.17: Remove top-bar empire resource breakdown hover popups (including GC and population), retain selected-station local breakdowns, remove unused global breakdown formatter, preserve top-bar totals, net chevrons and unpaid-wage warning. Codex clarified. Static review only; runtime visual and multiplayer validation pending.
 
 - v0.122.16: Attach resource building bases to the planet circumference with distinct radial normals and outward-growing rotated art; delivery anchors share the same rim geometry, progress/text remain screen-upright. Cargo bar fixed five-unit graduations across fill and empty space, minimum width two pixels per division; retain resource colors and fractional fill. Harvester hold 5→15; extraction and transfer rates unchanged. Update handoff fixture for longer transfers and final partial load, rim anchor invariant and Codex. Runtime/visual/peer verification pending.

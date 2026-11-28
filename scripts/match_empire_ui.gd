@@ -86,7 +86,7 @@ func build(owner_node: Control, session_node: Node, player_query: Callable, colo
 	fleet.add_child(_label("Fleet targets", 18))
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	fleet.add_child(scroll)
 	empire_rows = VBoxContainer.new()
 	empire_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -265,16 +265,25 @@ func refresh(state: Dictionary) -> void:
 		for child in empire_rows.get_children():
 			empire_rows.remove_child(child)
 			child.queue_free()
+		var header_panel := PanelContainer.new()
+		header_panel.add_theme_stylebox_override("panel", HUD.surface(Color.TRANSPARENT, Color.TRANSPARENT, 4, 3))
+		empire_rows.add_child(header_panel)
 		var header := HBoxContainer.new()
-		empire_rows.add_child(header)
+		header.add_theme_constant_override("separation", 6)
+		header_panel.add_child(header)
 		var ship_header := _label("Ship", 12)
+		ship_header.autowrap_mode = TextServer.AUTOWRAP_OFF
 		ship_header.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		ship_header.modulate = HUD.MUTED
 		header.add_child(ship_header)
 		var count_header := _label("Active / queued", 12)
+		count_header.autowrap_mode = TextServer.AUTOWRAP_OFF
+		count_header.custom_minimum_size.x = 100
+		count_header.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		count_header.modulate = HUD.MUTED
 		header.add_child(count_header)
 		var target_header := _label("Target", 12)
+		target_header.autowrap_mode = TextServer.AUTOWRAP_OFF
 		target_header.custom_minimum_size.x = 86
 		target_header.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		target_header.modulate = HUD.MUTED
@@ -294,9 +303,9 @@ func refresh(state: Dictionary) -> void:
 			row.add_child(portrait)
 			var name_label := _label(UI_TEXT.ship_kind_name(kind), 13)
 			name_label.autowrap_mode = TextServer.AUTOWRAP_OFF
-			name_label.clip_text = true
+			name_label.clip_text = false
 			name_label.tooltip_text = UI_TEXT.ship_kind_name(kind)
-			name_label.custom_minimum_size.x = 104
+			name_label.custom_minimum_size.x = 134
 			row.add_child(name_label)
 			var slider := HSlider.new()
 			slider.max_value = ECONOMY.EMPIRE_TARGET_STEPS.size() - 1
@@ -308,13 +317,15 @@ func refresh(state: Dictionary) -> void:
 			slider.tooltip_text = "Fleet target: drag from 0 to 500 ships, or enter an exact number."
 			row.add_child(slider)
 			var counter := _label("", 12)
-			counter.custom_minimum_size.x = 68
+			counter.autowrap_mode = TextServer.AUTOWRAP_OFF
+			counter.custom_minimum_size.x = 100
 			counter.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 			row.add_child(counter)
 			var target_input := SpinBox.new()
 			target_input.min_value = 0
 			target_input.max_value = 500
 			target_input.step = 1
+			target_input.custom_minimum_size.x = 86
 			target_input.tooltip_text = "Target ships"
 			target_input.get_line_edit().add_theme_font_size_override("font_size", 13)
 			row.add_child(target_input)
