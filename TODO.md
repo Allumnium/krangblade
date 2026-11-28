@@ -1,5 +1,7 @@
 # Warbound — development TODO
 
+- [ ] v0.123.4: Replace synthesized menu score with supplied Orbital Cadence MP3, looping from start across menu/setup/lobby screens using existing Music bus settings and -3 dB player gain. Retain separate in-match playlist and existing scene lifecycle. Track looping MP3 import and asset smoke assertion. Static review; runtime playback/loop audition and peer checks pending.
+
 - [ ] v0.123.3: Tighten radial map dimensions by 25% per axis (43.75% less area): minimum inner radius 33000, interstellar spacing 22500, Pulsars remain halfway to the inner ring. Keep star count, symmetrical homes, frontier proportion, ship speeds, physical asteroid belt radius and edge clearance unchanged. Extend multi-seed 1–8-player map regression with extent and uncompressed belt checks. Static geometry review; actual map generation, FPS and peer checks pending.
 
 - [ ] v0.123.2: Use the supplied ElevenLabs continuous mining MP3 with one bounded SFX loop, strongest visible active miner gain, real-time fades, pause/match exit/stale snapshot silence, and no synthesized mining one-shots. Reduce spatial world cues to 60% of prior close gain (about -4.4 dB), stronger zoom attenuation, leave music/UI unchanged. Track MP3 loop import and add asset/gain smoke assertions. Runtime/audio audition and peer checks pending.
