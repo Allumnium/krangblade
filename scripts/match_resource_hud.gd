@@ -1,5 +1,5 @@
 extends RefCounted
-## Local resource header, storage strips and shared local/global hover presentation.
+## Local resource header, storage strips and station-only hover presentation.
 ## Reads simulation queries; never writes authoritative state.
 const ECONOMY = preload("res://scripts/economy_rules.gd")
 const HUD = preload("res://scripts/ui_theme.gd")
@@ -204,53 +204,6 @@ func build_hover(owner: Control) -> void:
 	scroll.add_child(resource_hover_label)
 	resource_hover_panel.hide()
 
-func _resource_breakdown(state: Dictionary, resource: String) -> String:
-	if resource == "credits":
-		var balance: float = ECONOMY.credit_balance(state, local_player.call())
-		var totals: Dictionary = ECONOMY.empire_totals(state, local_player.call())
-		var income: float = ECONOMY.resident_tax_income(state, int(local_player.call()))
-		var base_income: float = ECONOMY.base_galactic_income(state, int(local_player.call()))
-		var upkeep: float = float(totals["upkeep"])
-		var unpaid: int = int(totals["unpaid_ships"])
-		var details: String = "Galactic Credits · %.2f GC\nBase income: +%.2f GC/yr\nResident taxes (%.1f%%/yr): +%.2f GC/yr\nFleet upkeep: −%.2f GC/yr\nNet recurring income: %+.2f GC/yr" % [balance, base_income, ECONOMY.RESIDENT_TAX_RATE * 100.0, income, upkeep, base_income + income - upkeep]
-		if unpaid > 0:
-			details += "\nWARNING: %d ships have unpaid wages." % unpaid
-		return details
-	if resource == "population":
-		var population_totals: Dictionary = ECONOMY.empire_totals(state, local_player.call())
-		var lines: PackedStringArray = ["Population · %s people" % UI_TEXT.compact_amount(float(population_totals["population"])), "Residents: %s · Ships: %s · Embarking: %s" % [UI_TEXT.compact_amount(float(population_totals["resident_population"])), UI_TEXT.compact_amount(float(population_totals["ship_population"])), UI_TEXT.compact_amount(float(population_totals["embarking_population"]))], "System · Population · Growth/yr"]
-		var ceiling: float = 0.0
-		var demographic: float = 0.0
-		for system in state["planets"]:
-			if int(system["owner"]) == local_player.call():
-				ceiling += ECONOMY.sustainable_population_capacity(system)
-				demographic += float(system.get("demographic_rate", ECONOMY.population_growth(system)))
-		lines.insert(1, "Resident sustainable capacity: %s people" % UI_TEXT.compact_amount(ceiling))
-		lines.insert(2, "Population growth: %+.2f/yr" % demographic)
-		for i in range(state["planets"].size()):
-			var p: Dictionary = state["planets"][i]
-			if int(p["owner"]) != local_player.call():
-				continue
-			var growth: float = float(p.get("demographic_rate", ECONOMY.population_growth(p)))
-			var crew: float = float(p.get("crew_rate", 0.0))
-			lines.append("%s · %.0f · %+.2f/yr\n  %+.2f growth · %+.2f crew · %+.1f%% crowding · %+.1f%% food" % [system_name.call(i), float(p["population"]), growth - crew, growth, -crew, -100.0 * ECONOMY.overpopulation_penalty(p), -100.0 * (1.0 - ECONOMY.food_growth_multiplier(p))])
-		return "\n".join(lines)
-	var totals: Dictionary = ECONOMY.empire_totals(state, local_player.call())
-	var lines: PackedStringArray = ["%s · %.2f total" % [resource, float(totals["resources"][resource])],
-		"Stations: %.2f / %.0f · Ships: %.2f" % [float(totals["stock"][resource]), float(totals["storage_reference"][resource]), float(totals["cargo"][resource])],
-		"Net (storage-limited): %+.2f/yr" % _empire_resource_delta(state, resource)]
-	var food: bool = resource == "Organics"
-	lines.append("System · Net | Production | Food demand (/yr)" if food else "System · Net | Production (/yr)")
-	for i in range((state.get("planets", []) as Array).size()):
-		var p: Dictionary = state["planets"][i]
-		if int(p["owner"]) != local_player.call():
-			continue
-		var row: String = "%s  %+.2f | %.2f" % [system_name.call(i), ECONOMY.net_rate(p, resource), ECONOMY.rate(p, resource)]
-		if food:
-			row += " | %.2f" % ECONOMY.consumption(p, resource)
-		lines.append(row)
-	return "\n".join(lines)
-
 func _local_breakdown(p: Dictionary, resource: String, selected: int) -> String:
 	if resource == "population":
 		var growth: float = float(p.get("demographic_rate", ECONOMY.population_growth(p)))
@@ -270,10 +223,6 @@ func update_hover(owner: Control, codex: Window, station_details: VBoxContainer,
 		return
 	var mouse: Vector2 = owner.get_global_mouse_position()
 	var resource: String = ""
-	for key in global_resource_tiles:
-		if global_resource_tiles[key].is_visible_in_tree() and global_resource_tiles[key].get_global_rect().has_point(mouse):
-			resource = key
-			break
 	var local_visible: bool = station_details.is_visible_in_tree() and overview_panel.get_global_rect().has_point(mouse) and not planet_query.call().is_empty()
 	if resource.is_empty() and local_visible:
 		if population_label.is_visible_in_tree() and population_label.get_parent().get_global_rect().has_point(mouse):
@@ -289,27 +238,21 @@ func update_hover(owner: Control, codex: Window, station_details: VBoxContainer,
 		resource_hover_panel.hide()
 		hovered_resource = ""
 		return
-	var state: Dictionary = state_query.call()
-	var local: bool = resource.begins_with("local:")
-	if local and (planet_query.call().is_empty() or not station_details.is_visible_in_tree()):
+	if not resource.begins_with("local:") or planet_query.call().is_empty() or not station_details.is_visible_in_tree():
 		resource_hover_panel.hide()
 		hovered_resource = ""
 		return
-	var value: String = _local_breakdown(planet_query.call(), resource.trim_prefix("local:"), selected) if local else _resource_breakdown(state, resource)
+	var value: String = _local_breakdown(planet_query.call(), resource.trim_prefix("local:"), selected)
 	if resource_hover_label.text != value:
 		resource_hover_label.text = value
 	hovered_resource = resource
-	var tile_rect: Rect2
-	if local:
-		tile_rect = population_label.get_parent().get_global_rect() if resource == "local:population" else production_values[resource.trim_prefix("local:")]["row"].get_global_rect()
-	else:
-		tile_rect = global_resource_tiles[resource].get_global_rect()
+	var tile_rect: Rect2 = population_label.get_parent().get_global_rect() if resource == "local:population" else production_values[resource.trim_prefix("local:")]["row"].get_global_rect()
 	var viewport: Vector2 = owner.get_viewport_rect().size
 	var width: float = minf(420.0, viewport.x - 16.0)
-	var available: float = tile_rect.position.y - 8.0 if local else viewport.y - tile_rect.end.y - 8.0
+	var available: float = tile_rect.position.y - 8.0
 	var height: float = minf(maxf(40.0, available), maxf(105.0, 20.0 * float(value.count("\n") + 2)))
 	resource_hover_panel.size = Vector2(width, height).round()
-	var popup_y: float = tile_rect.position.y - height if local else tile_rect.end.y
+	var popup_y: float = tile_rect.position.y - height
 	resource_hover_panel.global_position = Vector2(clampf(tile_rect.position.x, 8.0, viewport.x - width - 8.0), clampf(popup_y, 8.0, maxf(8.0, viewport.y - height - 8.0))).round()
 	resource_hover_panel.show()
 
