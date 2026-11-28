@@ -7,8 +7,10 @@ const CARD_UI = preload("res://scripts/command_card_ui.gd")
 var settings := ConfigFile.new()
 var music_volume: float = 100.0
 var sfx_volume: float = 100.0
+var ui_volume: float = 100.0
 var music_muted: bool = false
 var sfx_muted: bool = false
+var ui_muted: bool = false
 var hotkey_dialog: Window
 var hotkey_categories: ItemList
 var hotkey_rows: VBoxContainer
@@ -41,31 +43,51 @@ func load_settings() -> void:
 	# Ignore obsolete scaling preferences from earlier releases.
 	if settings.has_section_key("interface", "scale"):
 		settings.erase_section_key("interface", "scale")
-	music_volume = clampf(float(settings.get_value("audio", "music", 100.0)), 0.0, 100.0)
-	sfx_volume = clampf(float(settings.get_value("audio", "sfx", 100.0)), 0.0, 100.0)
-	music_muted = bool(settings.get_value("audio", "music_muted", false))
-	sfx_muted = bool(settings.get_value("audio", "sfx_muted", false))
+	_read_audio_settings()
 	keyboard_pan_percent = clampf(float(settings.get_value("camera", "keyboard_pan", 100.0)), 0.0, 250.0)
 	mouse_pan_percent = clampf(float(settings.get_value("camera", "edge_pan", 100.0)), 0.0, 250.0)
 	wheel_zoom_percent = clampf(float(settings.get_value("camera", "wheel_zoom", 100.0)), 25.0, 250.0)
 
+func _read_audio_settings() -> void:
+	music_volume = clampf(float(settings.get_value("audio", "music", 100.0)), 0.0, 100.0)
+	sfx_volume = clampf(float(settings.get_value("audio", "sfx", 100.0)), 0.0, 100.0)
+	music_muted = bool(settings.get_value("audio", "music_muted", false))
+	sfx_muted = bool(settings.get_value("audio", "sfx_muted", false))
+	# Existing profiles used one channel for both effects; inherit it once.
+	ui_volume = clampf(float(settings.get_value("audio", "ui", sfx_volume)), 0.0, 100.0)
+	ui_muted = bool(settings.get_value("audio", "ui_muted", sfx_muted))
+
+func _audio_volume(channel: String) -> float:
+	match channel:
+		"Music": return music_volume
+		"UI": return ui_volume
+	return sfx_volume
+
+func _audio_muted(channel: String) -> bool:
+	match channel:
+		"Music": return music_muted
+		"UI": return ui_muted
+	return sfx_muted
+
 func apply_settings() -> void:
-	for bus_name in ["Music", "SFX"]:
+	for bus_name in ["Music", "SFX", "UI"]:
 		var index: int = AudioServer.get_bus_index(bus_name)
 		if index < 0:
 			AudioServer.add_bus()
 			index = AudioServer.bus_count - 1
 			AudioServer.set_bus_name(index, bus_name)
-		var volume: float = music_volume if bus_name == "Music" else sfx_volume
+		var volume: float = _audio_volume(bus_name)
 		AudioServer.set_bus_volume_db(index, linear_to_db(maxf(0.0001, volume / 100.0)))
-		AudioServer.set_bus_mute(index, music_muted if bus_name == "Music" else sfx_muted)
+		AudioServer.set_bus_mute(index, _audio_muted(bus_name))
 	background_music.bus = "Music"
 
 func _save_settings() -> void:
 	settings.set_value("audio", "music", music_volume)
 	settings.set_value("audio", "sfx", sfx_volume)
+	settings.set_value("audio", "ui", ui_volume)
 	settings.set_value("audio", "music_muted", music_muted)
 	settings.set_value("audio", "sfx_muted", sfx_muted)
+	settings.set_value("audio", "ui_muted", ui_muted)
 	settings.set_value("camera", "keyboard_pan", keyboard_pan_percent)
 	settings.set_value("camera", "edge_pan", mouse_pan_percent)
 	settings.set_value("camera", "wheel_zoom", wheel_zoom_percent)
@@ -83,7 +105,7 @@ func build_menu(menu: AcceptDialog, heading: String = "Menu") -> void:
 	options.custom_minimum_size.x = 340
 	match_menu.add_child(options)
 	options.add_child(make_label.call(heading, 20))
-	for channel in ["Music", "SFX"]:
+	for channel in ["Music", "SFX", "UI"]:
 		var row := HBoxContainer.new()
 		options.add_child(row)
 		row.add_theme_constant_override("separation", 10)
@@ -95,7 +117,7 @@ func build_menu(menu: AcceptDialog, heading: String = "Menu") -> void:
 		var volume := HSlider.new()
 		volume.max_value = 100.0
 		volume.step = 1.0
-		volume.value = music_volume if channel == "Music" else sfx_volume
+		volume.value = _audio_volume(channel)
 		volume.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		volume.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		volume.custom_minimum_size = Vector2(120, 24)
@@ -104,7 +126,7 @@ func build_menu(menu: AcceptDialog, heading: String = "Menu") -> void:
 		mute.toggle_mode = true
 		mute.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		mute.custom_minimum_size = Vector2(36, 30)
-		mute.button_pressed = music_muted if channel == "Music" else sfx_muted
+		mute.button_pressed = _audio_muted(channel)
 		_set_mute_icon(mute, mute.button_pressed)
 		row.add_child(mute)
 		volume.value_changed.connect(_audio_volume_changed.bind(channel))
@@ -316,16 +338,16 @@ func _set_mute_icon(button: Button, muted: bool) -> void:
 	button.add_theme_constant_override("icon_max_width", 24)
 
 func _audio_volume_changed(value: float, channel: String) -> void:
-	if channel == "Music":
-		music_volume = value
-	else:
-		sfx_volume = value
+	match channel:
+		"Music": music_volume = value
+		"SFX": sfx_volume = value
+		"UI": ui_volume = value
 	_save_settings()
 
 func _audio_mute_changed(value: bool, channel: String) -> void:
-	if channel == "Music":
-		music_muted = value
-	else:
-		sfx_muted = value
+	match channel:
+		"Music": music_muted = value
+		"SFX": sfx_muted = value
+		"UI": ui_muted = value
 	_save_settings()
 

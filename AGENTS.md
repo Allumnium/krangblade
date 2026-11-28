@@ -6,6 +6,8 @@
 
 **Lighting asset regression:** Every new ship or structure art asset must be registered in the common hull renderer and direction regression roster (or add a real-render fixture for a separate renderer) in the same versioned change. Test actual rendered star-facing response, not only synthetic normals; keep all prior asset types covered.
 
+- v0.124.0: Split gameplay SFX and UI audio into independently saved volume/mute controls in shared main-menu and match settings. Route spatial voices/mining to SFX and nonspatial feedback (clicks, selection, orders, notifications and rewards) to UI; music unchanged. Legacy profiles inherit existing SFX volume/mute for UI until saved independently. Increase settings dialog height for the third row. Add audio preference migration, bus routing and mute isolation assertions to solo smoke. Codex reviewed; no affected audio article. Static review only; Godot execution and audible/peer checks pending.
+
 - v0.123.13: Double mining laser loop gain from 0.65 to 1.30 (+6.02 dB), including the debug preview, without changing other sound effects, attenuation or SFX preferences. Codex unaffected. Static review only; audible mix, clipping and Godot/peer checks pending.
 
 - v0.123.12: Tighten radial maps another 20% in each dimension (36% less area) by reducing nominal stellar spacing from 22500 to 18000 and minimum inner radius from 33000 to 26400. Keep physical belt radii, star count, home symmetry, inner Pulsars, frontier proportion, ship speeds and four-belt edge clearance. Update the multi-seed 1–8-player map regression's expected dimensions; static geometry review only, Godot generation, gameplay pacing and multiplayer checks pending. Codex reviewed; no numerical map dimensions to update.

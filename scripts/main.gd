@@ -225,7 +225,7 @@ func _open_settings() -> void:
 		add_child(settings_dialog)
 		HUD.action(settings_dialog.get_ok_button())
 		menu_settings.build_menu(settings_dialog, "Settings")
-	settings_dialog.popup_centered(Vector2i(460, 350))
+	settings_dialog.popup_centered(Vector2i(460, 410))
 
 func _open_codex() -> void:
 	if not is_instance_valid(codex):
