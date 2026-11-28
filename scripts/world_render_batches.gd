@@ -14,10 +14,6 @@ var health_batch: MultiMeshInstance2D
 var ring_batch: MultiMeshInstance2D
 var health_entries: Array = []
 var ring_entries: Array = []
-var cargo_batch: MultiMeshInstance2D
-var cargo_glow_batch: MultiMeshInstance2D
-var cargo_entries: Array = []
-var cargo_glow_entries: Array = []
 var beam_batch: MultiMeshInstance2D
 var projectile_batch: MultiMeshInstance2D
 var beam_instances: Array = []
@@ -167,11 +163,6 @@ func build(canvas: Control) -> void:
 	health_batch = _build_effect_batch(false)
 	health_batch.z_index = 2
 	ring_batch = _build_ring_batch()
-	cargo_batch = _build_effect_batch(false)
-	cargo_glow_batch = _build_effect_batch(false)
-	cargo_glow_batch.texture = _resource_glow()
-	cargo_batch.z_index = 1
-	cargo_glow_batch.z_index = 1
 	ship_flag_batch = _build_effect_batch(true)
 	ship_flag_batch.z_index = 1
 
@@ -184,10 +175,6 @@ func begin_frame() -> void:
 	ring_entries.clear()
 	health_batch.hide()
 	ring_batch.hide()
-	cargo_entries.clear()
-	cargo_glow_entries.clear()
-	cargo_batch.hide()
-	cargo_glow_batch.hide()
 	beam_instances.clear()
 	projectile_instances.clear()
 	beam_batch.hide()
@@ -209,8 +196,6 @@ func flush_world(visual_clock: float, hull_art: HULL_ART) -> void:
 	_flush_effect_batch(beam_batch, beam_instances)
 	_flush_effect_batch(projectile_batch, projectile_instances)
 	_flush_overview_hulls(hull_art)
-	_flush_effect_batch(cargo_batch, cargo_entries)
-	_flush_effect_batch(cargo_glow_batch, cargo_glow_entries)
 	_flush_effect_batch(ship_flag_batch, ship_flag_entries)
 
 func flush_indicators() -> void:
@@ -341,30 +326,9 @@ func queue_lamp_glow(point: Vector2, radius: float, tint: Color, strength: float
 		return
 	lamp_glow_entries.append([Transform2D(0.0, Vector2.ONE * radius * 2.0, 0.0, point), Color(tint, strength)])
 
-func queue_cargo_light(point: Vector2, radius: float, tint: Color, strength: float) -> void:
-	if not Rect2(Vector2.ZERO, map_canvas.size).grow(radius).has_point(point):
-		return
-	cargo_glow_entries.append([Transform2D(0.0, Vector2.ONE * radius * 2.0, 0.0, point), Color(tint, strength)])
-
 func draw_resource_glow(point: Vector2, radius: float, tint: Color, strength: float) -> void:
 	var extent: float = maxf(1.5, radius)
 	map_canvas.draw_texture_rect(_resource_glow(), Rect2(point - Vector2.ONE * extent, Vector2.ONE * extent * 2.0), false, Color(tint.lightened(0.12), strength))
-
-func queue_cargo_rect(shape: PackedVector2Array, tint: Color) -> void:
-	var axis: Vector2 = shape[0] - shape[1]
-	var width: float = shape[1].distance_to(shape[2])
-	cargo_entries.append([Transform2D(axis.angle(), Vector2(axis.length(), width), 0.0, (shape[0] + shape[2]) * 0.5), tint])
-
-func draw_cargo_segment(shape: PackedVector2Array, tint: Color) -> void:
-	queue_cargo_rect(shape, tint.lightened(0.14))
-	var length: float = shape[0].distance_to(shape[1])
-	var width: float = shape[1].distance_to(shape[2])
-	if minf(length, width) < 0.8:
-		return
-	var center: Vector2 = (shape[0] + shape[2]) * 0.5
-	var extent: float = clampf(maxf(length, width) * 0.9, 2.0, 48.0)
-	var strength: float = 0.32 * clampf(length / maxf(width, 0.1), 0.25, 1.0)
-	cargo_glow_entries.append([Transform2D(0.0, Vector2.ONE * extent * 2.0, 0.0, center), Color(tint.lightened(0.12), strength)])
 
 # One GPU-instanced quad batch per cached overview texture. Keep detailed
 # hulls and gameplay/picking on their existing paths.
