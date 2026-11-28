@@ -1443,10 +1443,10 @@ func _check_diplomacy_peer() -> void:
 			session.call("request_diplomacy", "vision", 1, false)
 			diplomacy_stage = 2
 		elif diplomacy_stage == 2 and relation == ECON.DIPLO_WAR:
-			session.call("request_diplomacy", "peace", 1)
+			session.call("request_diplomacy", "hostile", 1, false)
 			diplomacy_stage = 3
 		elif diplomacy_stage == 3 and relation == ECON.DIPLO_TRUCE:
-			session.call("request_diplomacy", "declare_war", 1)
+			session.call("request_diplomacy", "hostile", 1, true)
 			# Reliable requests share a channel; ack follows the denied war.
 			session.call("request_thresholds", home_index, "Crystals", 12.0, 23.0)
 			diplomacy_stage = 4
@@ -1468,8 +1468,7 @@ func _check_diplomacy_host() -> void:
 				if not ECON.diplomacy_allows(state, 1, peer, "repair") or not ECON.diplomacy_allows(state, 1, peer, "trade"):
 					_fail("Alliance permission change affected unrelated permissions.")
 					return
-				session.call("request_diplomacy", "break_alliance", peer)
-				session.call("request_diplomacy", "declare_war", peer)
+				session.call("request_diplomacy", "hostile", peer, true)
 			diplomacy_stage = 2
 	elif diplomacy_stage == 2:
 		var all_offered: bool = true
@@ -1479,7 +1478,7 @@ func _check_diplomacy_host() -> void:
 				all_offered = false
 		if all_offered:
 			for peer in guests:
-				session.call("request_diplomacy", "peace", peer)
+				session.call("request_diplomacy", "hostile", peer, false)
 			diplomacy_stage = 3
 	elif diplomacy_stage == 3:
 		var acknowledged: int = 0

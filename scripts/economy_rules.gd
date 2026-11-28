@@ -12319,6 +12319,14 @@ static func authority_diplomacy_for(state: Dictionary, id: int, action: String, 
 	var changed: bool = false
 	match action:
 		"declare_war": changed = diplomacy_declare_war(state, id, other)
+		"hostile":
+			# A checked Hostile stance ends existing cooperation atomically.
+			# Unchecking requests peace; it cannot bypass reciprocal consent.
+			if enabled and _can_change_diplomacy(state, id, other) and empires_allied(state, id, other):
+				_write_diplomacy(state, id, other, {"relation": DIPLO_WAR})
+				changed = true
+			else:
+				changed = diplomacy_declare_war(state, id, other) if enabled else diplomacy_offer_peace(state, id, other)
 		"peace": changed = diplomacy_offer_peace(state, id, other)
 		"alliance": changed = diplomacy_offer_alliance(state, id, other)
 		"break_alliance": changed = diplomacy_break_alliance(state, id, other)
