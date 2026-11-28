@@ -74,8 +74,8 @@ static func ship_stats(kind: String) -> String:
 		"construction_ship": details = "Builds static structures by physical delivery · Cargo %.0f" % ECONOMY.CONSTRUCTION_SHIP_CAPACITY
 		"fighter": details = blaster_summary(kind)
 		"miner": details = "Damage %.1f · Range %.0f · Mining %.1f/s · Cargo %.0f" % [ECONOMY.MINER_LASER_DAMAGE, ECONOMY.LASER_RANGE, ECONOMY.MINER_RATE, ECONOMY.MINER_CAPACITY]
-		"science_ship": details = "Pulsar collector · 1 antimatter · %.0f s collection\nRepair %.0f HP/yr · Cloak detection R%.0f\nScan: %.0f yr lifetime / %.0f yr cooldown" % [ECONOMY.SCIENCE_COLLECTION_YEARS, ECONOMY.SCIENCE_REPAIR_RATE, ECONOMY.sight_radius(kind), ECONOMY.PROBE_LIFETIME, ECONOMY.SCAN_COOLDOWN]
-	return "%s\nHP %.0f · Speed %.0f/s · %s\nUpkeep: %.1f GC/yr" % [details, ECONOMY.ship_max_hp(kind), ECONOMY.ship_speed(kind), ECONOMY.size_name(ECONOMY.ship_size(kind)), ECONOMY.ship_upkeep(kind)]
+		"science_ship": details = "Pulsar collector · 1 antimatter · %.0f s collection\nRepair %.0f HP/s · Cloak detection R%.0f\nScan: %.0f s lifetime / %.0f s cooldown" % [ECONOMY.SCIENCE_COLLECTION_YEARS, ECONOMY.SCIENCE_REPAIR_RATE, ECONOMY.sight_radius(kind), ECONOMY.PROBE_LIFETIME, ECONOMY.SCAN_COOLDOWN]
+	return "%s\nHP %.0f · Speed %.0f/s · %s\nUpkeep: %.1f GC/s" % [details, ECONOMY.ship_max_hp(kind), ECONOMY.ship_speed(kind), ECONOMY.size_name(ECONOMY.ship_size(kind)), ECONOMY.ship_upkeep(kind)]
 
 static func system_bonus_text(p: Dictionary) -> String:
 	var lines: PackedStringArray = []
@@ -128,7 +128,7 @@ static func economy_building_effect(p: Dictionary, resource: String) -> String:
 		sample["eco_population"] = 0.0
 		sample["planet_blockaded"] = false
 	var base: float = ECONOMY.rate(reference_preview, resource) - ECONOMY.rate(reference, resource)
-	var result: String = "Yield: %s/yr\nReference: %s/yr %s 100 %s" % [signed_yield(actual), signed_yield(base), "at" if resource == "Organics" else "per", "planetary pop." if resource == "Organics" else "pop."]
+	var result: String = "Yield: %s/s\nReference: %s/s %s 100 %s" % [signed_yield(actual), signed_yield(base), "at" if resource == "Organics" else "per", "planetary pop." if resource == "Organics" else "pop."]
 	if resource == "Organics":
 		result += "\n+%s food-supported population" % compact_amount(ECONOMY.population_capacity(preview) - ECONOMY.population_capacity(baseline))
 	if bool(p.get("planet_blockaded", false)):

@@ -72,10 +72,10 @@ static func fill_info(label: RichTextLabel, description: String, costs_by_resour
 			label.push_color(Color("#9fe3b5"))
 			label.add_text(detail.trim_prefix("Yield: "))
 			label.pop()
-		elif detail.begins_with("Upkeep: ") and detail.ends_with(" GC/yr"):
+		elif detail.begins_with("Upkeep: ") and detail.ends_with(" GC/s"):
 			label.add_text("Upkeep: ")
 			label.add_image(HUD.resource_icon("GC", 24), 14, 14)
-			label.add_text(" " + detail.trim_prefix("Upkeep: ").trim_suffix(" GC/yr") + "/yr")
+			label.add_text(" " + detail.trim_prefix("Upkeep: ").trim_suffix(" GC/s") + "/s")
 		elif detail == "Insufficient local population" or unmet.has(detail):
 			label.push_color(Color("#ff7777"))
 			label.add_text(detail)

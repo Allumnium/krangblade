@@ -6,6 +6,8 @@
 
 **Lighting asset regression:** Every new ship or structure art asset must be registered in the common hull renderer and direction regression roster (or add a real-render fixture for a separate renderer) in the same versioned change. Test actual rendered star-facing response, not only synthetic normals; keep all prior asset types covered.
 
+- v0.122.19: Remove the calendar HUD tile; present rates and durations in normal-speed game seconds, including local tooltips, Codex, upkeep, scan and truce countdown. Preserve simulation timing and balance. Static review; runtime and multiplayer checks pending.
+
 - v0.122.18: Fix Fleet targets header character wrapping with non-wrapping labels, matching column widths and header padding; widen ship name column, preserve flexible sliders and allow horizontal scrolling on narrow windows. Presentation only; Godot visual and peer validation pending.
 
 - v0.122.17: Remove top-bar empire resource breakdown hover popups (including GC and population), retain selected-station local breakdowns, remove unused global breakdown formatter, preserve top-bar totals, net chevrons and unpaid-wage warning. Codex clarified. Static review only; runtime visual and multiplayer validation pending.

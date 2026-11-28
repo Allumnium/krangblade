@@ -214,7 +214,7 @@ func _refresh_diplomacy_rows(state: Dictionary) -> void:
 		if bool(data[4]):
 			status = "Eliminated"
 		elif truce:
-			status = "Truce until %d" % (ECONOMY.START_YEAR + ceili(float(entry.get("until", 0.0))))
+			status = "Truce · %ds left" % maxi(0, ceili(float(entry.get("until", 0.0)) - float(state.get("elapsed", 0.0))))
 		elif hostile and peace_offer != 0:
 			status = "Peace offered" if peace_offer == me else "Peace requested"
 		elif not hostile and not allied and cooperation_offer != 0:

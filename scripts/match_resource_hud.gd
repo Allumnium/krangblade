@@ -21,7 +21,6 @@ var resource_hover_label: Label
 var hovered_resource: String = ""
 var global_population_label: Label
 var global_credit_label: Label
-var year_label: Label
 
 func build(row: Container, label_factory: Callable, population_factory: Callable, snapshot_query: Callable, player_query: Callable, name_query: Callable) -> void:
 	make_label = label_factory
@@ -29,13 +28,12 @@ func build(row: Container, label_factory: Callable, population_factory: Callable
 	state_query = snapshot_query
 	local_player = player_query
 	system_name = name_query
-	year_label = _global_stat(row, "%d A.D." % ECONOMY.START_YEAR, HUD.ACCENT)
 	_build_credit_stat(row)
 	_build_global_bar(row)
 	global_population_label = _global_stat(row, "0", Color("#b9d9ed"), true)
 
 func is_built() -> bool:
-	return is_instance_valid(year_label)
+	return is_instance_valid(global_population_label)
 
 func hide_hover() -> void:
 	resource_hover_panel.hide()
@@ -186,7 +184,7 @@ static func _trend_count(annual: float, capacity: float) -> int:
 static func set_resource_delta(label: Label, annual: float, parentheses: bool = false) -> void:
 	var displayed: float = 0.0 if absf(annual) < 0.005 else annual
 	var amount: String = ("+" if displayed > 0.0 else "") + UI_TEXT.resource_amount(displayed, 2, true)
-	label.text = ("(%s/yr)" % amount if displayed != 0.0 else "") if parentheses else amount
+	label.text = ("(%s/s)" % amount if displayed != 0.0 else "") if parentheses else amount
 	label.visible = not parentheses or displayed != 0.0
 	label.add_theme_color_override("font_color", Color("#7cdb9b") if displayed > 0.0 else (Color("#eb8585") if displayed < 0.0 else Color.WHITE))
 
@@ -208,12 +206,12 @@ func _local_breakdown(p: Dictionary, resource: String, selected: int) -> String:
 	if resource == "population":
 		var growth: float = float(p.get("demographic_rate", ECONOMY.population_growth(p)))
 		var crew: float = float(p.get("crew_rate", 0.0))
-		return "%s · %.0f Pop\n%+.2f/yr net\n%+.2f demographic change\n%+.2f ship crews\nOverpopulation penalty: %+.1f%%\nFood reserve growth penalty: %+.1f%% (%.2f / %.0f for full growth)\nOrganics: %.2f produced / %.2f consumed per year\nEco-Housing: %.0f / %.0f Pop · +%.2f/yr Organics" % [system_name.call(selected), float(p["population"]), growth - crew, growth, -crew, -100.0 * ECONOMY.overpopulation_penalty(p), -100.0 * (1.0 - ECONOMY.food_growth_multiplier(p)), float(p["stock"]["Organics"]), ECONOMY.POPULATION_FOOD_RESERVE, ECONOMY.rate(p, "Organics"), ECONOMY.consumption(p, "Organics"), ECONOMY.eco_population(p), ECONOMY.eco_capacity(p), ECONOMY.eco_organics(p)]
+		return "%s · %.0f Pop\n%+.2f/s net\n%+.2f demographic change\n%+.2f ship crews\nOverpopulation penalty: %+.1f%%\nFood reserve growth penalty: %+.1f%% (%.2f / %.0f for full growth)\nOrganics: %.2f produced / %.2f consumed per second\nEco-Housing: %.0f / %.0f Pop · +%.2f/s Organics" % [system_name.call(selected), float(p["population"]), growth - crew, growth, -crew, -100.0 * ECONOMY.overpopulation_penalty(p), -100.0 * (1.0 - ECONOMY.food_growth_multiplier(p)), float(p["stock"]["Organics"]), ECONOMY.POPULATION_FOOD_RESERVE, ECONOMY.rate(p, "Organics"), ECONOMY.consumption(p, "Organics"), ECONOMY.eco_population(p), ECONOMY.eco_capacity(p), ECONOMY.eco_organics(p)]
 	var potential: float = ECONOMY.rate(p, resource)
 	if resource != "Organics":
-		return "%s · %.2f stored\nProduction: %.2f/yr\nNet: %+.2f/yr\nOutput: %.1f%%" % [resource, float(p["stock"][resource]), potential, ECONOMY.net_rate(p, resource), 100.0 * ECONOMY.production_modifier(p, resource)]
+		return "%s · %.2f stored\nProduction: %.2f/s\nNet: %+.2f/s\nOutput: %.1f%%" % [resource, float(p["stock"][resource]), potential, ECONOMY.net_rate(p, resource), 100.0 * ECONOMY.production_modifier(p, resource)]
 	var demand: float = ECONOMY.consumption(p, resource)
-	return "%s · %.2f stored\nProduction: %.2f/yr\nDemand: %.2f/yr\nNet: %+.2f/yr\nOutput: %.1f%%" % [resource, float(p["stock"][resource]), potential, demand, potential - demand, 100.0 * ECONOMY.production_modifier(p, resource)]
+	return "%s · %.2f stored\nProduction: %.2f/s\nDemand: %.2f/s\nNet: %+.2f/s\nOutput: %.1f%%" % [resource, float(p["stock"][resource]), potential, demand, potential - demand, 100.0 * ECONOMY.production_modifier(p, resource)]
 
 func update_hover(owner: Control, codex: Window, station_details: VBoxContainer, overview_panel: PanelContainer, population_label: Label, production_values: Dictionary, selected: int, planet_query: Callable) -> void:
 	if not is_instance_valid(resource_hover_panel):
@@ -257,7 +255,6 @@ func update_hover(owner: Control, codex: Window, station_details: VBoxContainer,
 	resource_hover_panel.show()
 
 func refresh(state: Dictionary) -> void:
-	year_label.text = "%d A.D." % ECONOMY.current_year(state)
 	var totals: Dictionary = ECONOMY.empire_totals(state, local_player.call())
 	var credit_income: float = ECONOMY.base_galactic_income(state, int(local_player.call())) + ECONOMY.resident_tax_income(state, int(local_player.call())) - float(totals["upkeep"])
 	var unpaid: int = int(totals["unpaid_ships"])
