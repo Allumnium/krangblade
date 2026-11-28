@@ -327,7 +327,7 @@ func _expansion() -> void:
 	_body("Colonies include a Small shipyard, but no free production. Supply food and materials. Planetless systems use orbital housing instead of planetary production.")
 	_body("Territory comes from completed stations, not ships. Territory alone does not block movement.")
 	_section("The Empire & pirates")
-	_body("The central Empire starts allied with every player. Pirates operate from frontier bases and attack vulnerable ships. Destroy a base to stop its reinforcements.")
+	_body("The central Empire starts allied with every player. Pirates fly dark red flags, operate from frontier bases and attack vulnerable ships. Destroy a base to stop its reinforcements.")
 
 func _infrastructure() -> void:
 	_body("Select a station to build infrastructure. Select a planet to place an eligible building or PDS on that planet. Both use the same station queue.")

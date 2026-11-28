@@ -18,7 +18,7 @@ const WEAPON_CUE_THRESHOLD: float = 0.012
 # duration, nominal gain, max simultaneous voices, priority
 const CUES: Dictionary = {
 	"laser": [0.22, 0.32, 4, 2],
-	"blaster": [0.12, 0.25, 4, 1],
+	"blaster": [0.12, 0.75, 4, 1],
 	"missile": [0.62, 0.23, 3, 3],
 	"explosion": [0.55, 0.27, 4, 4],
 	"heavy_explosion": [1.0, 0.32, 2, 5],
@@ -49,11 +49,16 @@ var ui_pool: Array[Dictionary] = []
 var candidates: Dictionary = {}
 var last_played: Dictionary = {}
 var rng := RandomNumberGenerator.new()
-var thrust_player: AudioStreamPlayer
+var world_center := Vector2.ZERO
+var world_radius: float = 1000.0
+var world_zoom: float = 1.0
+var world_projection: float = 1.0
+var mining_point: Variant = null
+var thrust_player: AudioStreamPlayer2D
 var thrust_target: float = 0.0
 var thrust_level: float = 0.0
 var thrust_updated_ms: int = -100000
-var mining_player: AudioStreamPlayer
+var mining_player: AudioStreamPlayer2D
 var mining_target: float = 0.0
 var mining_level: float = 0.0
 var mining_updated_ms: int = 0
@@ -76,36 +81,72 @@ func _ready() -> void:
 			for variant in range(5 if kind in ["laser", "blaster", "missile", "explosion", "heavy_explosion"] else (3 if kind in ["repair", "tractor", "click", "select"] else 1)):
 				variants.append(_synthesize(kind, variant))
 		streams[kind] = variants
-	for i in range(WORLD_VOICES + UI_VOICES):
+	for i in range(WORLD_VOICES):
+		world_pool.append({"player": _new_spatial_player(), "kind": "", "gain": 0.0, "priority": 0, "point": null})
+	for i in range(UI_VOICES):
 		var player := AudioStreamPlayer.new()
-		player.bus = "SFX" if i < WORLD_VOICES else "UI"
+		player.bus = "UI"
 		add_child(player)
-		var voice: Dictionary = {"player": player, "kind": "", "gain": 0.0, "priority": 0}
-		if i < WORLD_VOICES:
-			world_pool.append(voice)
-		else:
-			ui_pool.append(voice)
-	mining_player = AudioStreamPlayer.new()
-	mining_player.bus = "SFX"
+		ui_pool.append({"player": player, "kind": "", "gain": 0.0, "priority": 0})
+	mining_player = _new_spatial_player()
 	mining_player.volume_db = -80.0
-	add_child(mining_player)
 	var loop: AudioStreamMP3 = MINING_LOOP.duplicate() as AudioStreamMP3
 	loop.loop = true
 	mining_player.stream = loop
 	if loop.get_length() <= 0.0:
 		push_error("Mining laser MP3 has no playable duration.")
 
-	thrust_player = AudioStreamPlayer.new()
-	thrust_player.bus = "SFX"
+	thrust_player = _new_spatial_player()
 	thrust_player.volume_db = -80.0
 	var thrust_stream: AudioStreamMP3 = THRUST_LOOP.duplicate() as AudioStreamMP3
 	thrust_stream.loop = true
 	thrust_player.stream = thrust_stream
-	add_child(thrust_player)
+	
+func _new_spatial_player() -> AudioStreamPlayer2D:
+	var player := AudioStreamPlayer2D.new()
+	player.bus = "SFX"
+	# Godot supplies stereo panning; the mixer alone supplies volume falloff.
+	player.attenuation = 0.0
+	player.max_distance = 1000000.0
+	player.area_mask = 0
+	add_child(player)
+	return player
 
-func set_thrust_gain(gain: float) -> void:
+static func projected_audio_offset(point: Vector2, center: Vector2, projection: float) -> Vector2:
+	return (point - center) * projection
+
+func _position_voice(player: AudioStreamPlayer2D, point: Variant) -> void:
+	var viewport := get_viewport()
+	var offset: Vector2 = Vector2.ZERO if point == null else projected_audio_offset(point, world_center, world_projection)
+	# The RTS camera is a manual projection, not a Camera2D. Map world
+	# sources into the viewport canvas so the default listener pans correctly.
+	# Bound distant silent sources to avoid the native max-distance cutoff.
+	var screen: Vector2 = viewport.get_visible_rect().get_center() + offset.limit_length(100000.0)
+	player.global_position = viewport.get_canvas_transform().affine_inverse() * screen
+
+func set_world_view(center: Vector2, radius: float, zoom_level: float, projection: float) -> void:
+	world_center = center
+	world_radius = radius
+	world_zoom = zoom_level
+	world_projection = projection
+	for voice in world_pool:
+		var player: AudioStreamPlayer2D = voice["player"]
+		if not player.playing or voice["point"] == null:
+			continue
+		var point: Vector2 = voice["point"]
+		_position_voice(player, point)
+		var kind: String = voice["kind"]
+		var distance: float = point.distance_to(center)
+		var gain: float = weapon_spatial_gain(distance, radius, zoom_level) if kind in ["laser", "blaster", "missile"] else spatial_gain(distance, radius, zoom_level)
+		var loudness: float = clampf(gain, 0.0, 1.0) * float(CUES[kind][1])
+		voice["gain"] = loudness
+		player.volume_db = linear_to_db(maxf(0.0001, loudness))
+
+func set_thrust_gain(gain: float, point: Variant = null) -> void:
 	thrust_target = clampf(gain, 0.0, THRUST_SIZE_GAINS.back()) * THRUST_GAIN
 	thrust_updated_ms = Time.get_ticks_msec()
+	if gain > 0.0:
+		_position_voice(thrust_player, point)
 
 static func thrust_size_gain(size_class: int) -> float:
 	return THRUST_SIZE_GAINS[clampi(size_class, 1, 3) - 1]
@@ -133,7 +174,9 @@ func _update_thrust(delta: float) -> void:
 	elif target <= 0.0 and thrust_level <= 0.0001 and thrust_player.playing:
 		thrust_player.stop()
 
-func set_mining_gain(gain: float) -> void:
+func set_mining_gain(gain: float, point: Variant = null) -> void:
+	if gain > 0.0:
+		mining_point = point
 	mining_target = clampf(gain, 0.0, 1.0) * MINING_LOOP_GAIN
 	mining_updated_ms = Time.get_ticks_msec()
 
@@ -147,6 +190,9 @@ func _process(delta: float) -> void:
 	var target: float = 0.0 if muted or now - mining_updated_ms > 2500 else mining_target
 	if not muted and now < mining_preview_until_ms:
 		target = MINING_LOOP_GAIN
+		_position_voice(mining_player, null)
+	else:
+		_position_voice(mining_player, mining_point)
 	mining_level = move_toward(mining_level, target, MINING_LOOP_GAIN * delta / (0.12 if target > mining_level else 0.40))
 	mining_player.volume_db = linear_to_db(maxf(0.0001, mining_level))
 	if target > 0.0 and not mining_player.playing:
@@ -209,7 +255,7 @@ static func mining_spatial_gain(distance: float, radius: float, zoom_level: floa
 	var altitude: float = lerpf(0.35, 1.0, sqrt(clampf(zoom_level / 8.0, 0.0, 1.0)))
 	return edge * altitude / (1.0 + 2.0 * relative * relative)
 
-func offer(kind: String, gain: float) -> void:
+func offer(kind: String, gain: float, point: Variant = null) -> void:
 	# Keep only the loudest candidates for each cue during a snapshot.
 	var threshold: float = WEAPON_CUE_THRESHOLD if kind in ["laser", "blaster", "missile"] else 0.035
 	if gain < threshold:
@@ -217,14 +263,14 @@ func offer(kind: String, gain: float) -> void:
 	var values: Array = candidates.get(kind, [])
 	var limit: int = int(CUES[kind][2])
 	if values.size() < limit:
-		values.append(gain)
+		values.append([gain, point])
 	else:
 		var weakest: int = 0
 		for i in range(1, values.size()):
-			if float(values[i]) < float(values[weakest]):
+			if float(values[i][0]) < float(values[weakest][0]):
 				weakest = i
-		if gain > float(values[weakest]):
-			values[weakest] = gain
+		if gain > float(values[weakest][0]):
+			values[weakest] = [gain, point]
 	candidates[kind] = values
 
 func flush() -> void:
@@ -239,13 +285,12 @@ func flush() -> void:
 		if now - int(last_played.get(kind, -100000)) < gap:
 			continue
 		last_played[kind] = now
-		values.sort()
-		values.reverse()
-		for gain in values:
-			play_cue(kind, float(gain), true)
+		values.sort_custom(func(a: Array, b: Array) -> bool: return float(a[0]) > float(b[0]))
+		for candidate in values:
+			play_cue(kind, float(candidate[0]), true, candidate[1])
 	candidates.clear()
 
-func play_cue(kind: String, gain: float = 1.0, spatial: bool = false) -> void:
+func play_cue(kind: String, gain: float = 1.0, spatial: bool = false, point: Variant = null) -> void:
 	if not streams.has(kind) or gain <= 0.0:
 		return
 	var bus_index: int = AudioServer.get_bus_index("SFX" if spatial else "UI")
@@ -265,7 +310,7 @@ func play_cue(kind: String, gain: float = 1.0, spatial: bool = false) -> void:
 	var same: Dictionary = {}
 	var active: int = 0
 	for voice in pool:
-		var player: AudioStreamPlayer = voice["player"]
+		var player: Variant = voice["player"]
 		if not player.playing:
 			if free.is_empty():
 				free = voice
@@ -285,7 +330,7 @@ func play_cue(kind: String, gain: float = 1.0, spatial: bool = false) -> void:
 		chosen = weakest
 		if chosen.is_empty() or float(priority) * 0.07 + loudness <= _score(chosen):
 			return
-	var player: AudioStreamPlayer = chosen["player"]
+	var player: Variant = chosen["player"]
 	var variants: Array = streams[kind]
 	player.stop()
 	player.stream = variants[rng.randi_range(0, variants.size() - 1)]
@@ -294,6 +339,9 @@ func play_cue(kind: String, gain: float = 1.0, spatial: bool = false) -> void:
 	chosen["kind"] = kind
 	chosen["gain"] = loudness
 	chosen["priority"] = priority
+	if spatial:
+		chosen["point"] = point
+		_position_voice(player, point)
 	player.play()
 
 func _score(voice: Dictionary) -> float:

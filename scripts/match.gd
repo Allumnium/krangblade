@@ -4478,6 +4478,7 @@ func _sync_world_audio(state: Dictionary) -> void:
 		return
 	var center: Vector2 = _camera_world_center()
 	var radius: float = clampf(_projection_size().length() / maxf(0.0001, _fit() * camera.zoom) * 0.55, 650.0, 9000.0)
+	sound_mixer.set_world_view(center, radius, camera.zoom, _fit() * camera.zoom)
 	audio_tracker.sync_world_audio(state, _me(), center, radius, camera.zoom, _ship_visible, sound_mixer)
 	_sync_mining_view()
 
@@ -4486,10 +4487,12 @@ func _sync_mining_view() -> void:
 		sound_mixer.set_mining_gain(0.0)
 		return
 	var radius: float = SFX.mining_audible_radius(_projection_size(), _fit() * camera.zoom)
+	sound_mixer.set_world_view(_camera_world_center(), clampf(radius, 650.0, 9000.0), camera.zoom, _fit() * camera.zoom)
 	audio_tracker.sync_mining_view(_camera_world_center(), radius, camera.zoom, sound_mixer)
 
 func _sync_thrust_audio(state: Dictionary, poses: Dictionary) -> void:
 	var gain: float = 0.0
+	var strongest: Variant = null
 	if int(state.get("time_speed", 1)) > 0 and state.get("match_result", {}).is_empty() and str(session.get("phase")) == "match":
 		var center: Vector2 = _camera_world_center()
 		var projection_scale: float = _fit() * camera.zoom
@@ -4500,8 +4503,11 @@ func _sync_thrust_audio(state: Dictionary, poses: Dictionary) -> void:
 				continue
 			var intensity: float = ship_motion.thrust_for(int(id))
 			if intensity > 0.035:
-				gain = maxf(gain, SFX.thrust_spatial_gain(intensity, (pose["world"] as Vector2).distance_to(center), radius, projection_scale) * SFX.thrust_size_gain(ECONOMY.ship_size(str(pose["kind"]))))
-	sound_mixer.set_thrust_gain(gain)
+				var candidate: float = SFX.thrust_spatial_gain(intensity, (pose["world"] as Vector2).distance_to(center), radius, projection_scale) * SFX.thrust_size_gain(ECONOMY.ship_size(str(pose["kind"])))
+				if candidate > gain:
+					gain = candidate
+					strongest = pose["world"]
+	sound_mixer.set_thrust_gain(gain, strongest)
 
 func _mining_audio_debug(preview: bool) -> String:
 	if preview:
@@ -5448,9 +5454,10 @@ func _draw_map_content() -> void:
 			world_batches.queue_overview_hull(hull_art.shield_texture(kind), point, direction.angle(), (half_size + 8.0) * scale, cloaked)
 		var art_angle: float = direction.angle() + HULL_ART.sprite_heading_offset(kind)
 		world_batches.queue_overview_hull(texture, point, art_angle, half_size * scale, cloaked)
-		if logistics_view.ship_flags_enabled and owner > 0 and not bool(ship.get("rogue", false)) and not ECONOMY.is_static_structure(ship) and kind != "probe":
+		if logistics_view.ship_flags_enabled and (owner == ECONOMY.PIRATE_OWNER or (owner > 0 and not bool(ship.get("rogue", false)))) and not ECONOMY.is_static_structure(ship) and kind != "probe":
 			var flag_at: Vector2 = point + direction * float(metrics["flag_offset"])
-			world_batches.queue_ship_flag(flag_at, WORLD_RENDER_BATCHES.SHIP_FLAG_RADIUS, Color(empire.lightened(0.18), 0.45 if cloaked else 1.0))
+			var flag_tint: Color = Color("#8b2028") if owner == ECONOMY.PIRATE_OWNER else empire.lightened(0.18)
+			world_batches.queue_ship_flag(flag_at, WORLD_RENDER_BATCHES.SHIP_FLAG_RADIUS, Color(flag_tint, 0.45 if cloaked else 1.0))
 	world_effects.draw_destructions(viewport_bounds, visual_clock, _ship_scale, _screen_point, world_batches)
 	world_batches.flush_world(visual_clock, hull_art)
 	var transfer_poses: Dictionary = poses

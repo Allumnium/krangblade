@@ -89,10 +89,16 @@ func _run() -> void:
 	var audio_mixer = sfx.new()
 	root.add_child(audio_mixer)
 	for voice in audio_mixer.world_pool:
-		assert(voice["player"].bus == &"SFX")
+		assert(voice["player"] is AudioStreamPlayer2D)
+		assert(voice["player"].bus == &"SFX" and voice["player"].attenuation == 0.0)
 	for voice in audio_mixer.ui_pool:
+		assert(voice["player"] is AudioStreamPlayer)
 		assert(voice["player"].bus == &"UI")
 	assert(audio_mixer.mining_player.bus == &"SFX")
+	assert(audio_mixer.mining_player is AudioStreamPlayer2D and audio_mixer.thrust_player is AudioStreamPlayer2D)
+	assert(is_equal_approx(float(sfx.CUES["blaster"][1]), 0.75))
+	assert(sfx.projected_audio_offset(Vector2(110, 50), Vector2(100, 50), 2.0) == Vector2(20, 0))
+	assert(sfx.projected_audio_offset(Vector2(110, 50), Vector2(120, 50), 2.0) == Vector2(-20, 0))
 	var blaster_sample: AudioStreamMP3 = audio_mixer.streams["blaster"][0] as AudioStreamMP3
 	assert(blaster_sample != null and not blaster_sample.loop and blaster_sample.get_length() > 0.0)
 	# Muting the world must not suppress interface playback, and vice versa.
@@ -101,7 +107,9 @@ func _run() -> void:
 	assert(audio_mixer.world_pool[0]["kind"] == "" and audio_mixer.ui_pool[0]["kind"] == "click")
 	AudioServer.set_bus_mute(world_bus, false)
 	AudioServer.set_bus_mute(ui_bus, true)
-	audio_mixer.play_cue("laser", 1.0, true)
+	audio_mixer.set_world_view(Vector2.ZERO, 1000.0, 8.0, 2.0)
+	audio_mixer.play_cue("laser", 1.0, true, Vector2(50, 0))
+	assert(audio_mixer.world_pool[0]["point"] == Vector2(50, 0))
 	audio_mixer.play_cue("notice")
 	assert(audio_mixer.world_pool[0]["kind"] == "laser" and not audio_mixer.last_played.has("notice"))
 	# Restore neutral mixer state before continuing gameplay fixtures.
