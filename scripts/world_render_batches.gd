@@ -5,6 +5,7 @@ const HUD = preload("res://scripts/ui_theme.gd")
 const HULL_ART = preload("res://scripts/hull_art.gd")
 const CELESTIAL_VIEW = preload("res://scripts/celestial_view.gd")
 const CLOAK_OPACITY: float = 0.30
+const EXHAUST_SIZE_MULTIPLIER: float = 2.0
 
 var map_canvas: Control
 const SHIP_FLAG_RADIUS: float = 2.0
@@ -389,16 +390,16 @@ func engine_center(kind: String, point: Vector2, direction: Vector2, scale: floa
 
 func exhaust_center(kind: String, point: Vector2, direction: Vector2, scale: float, thrust: float) -> Vector2:
 	var extent: Vector2 = _exhaust_extent(kind)
-	var plume_length: float = extent.y * lerpf(3.0, 14.0, thrust) * scale
+	var plume_length: float = extent.y * lerpf(3.0, 14.0, thrust) * scale * EXHAUST_SIZE_MULTIPLIER
 	return engine_center(kind, point, direction, scale) - direction.normalized() * plume_length * 0.5
 
 func queue_exhaust(kind: String, point: Vector2, direction: Vector2, scale: float, thrust: float, id: int, bounds: Rect2, tint: Color = Color.WHITE) -> void:
 	var extent: Vector2 = _exhaust_extent(kind)
 	var engine: Vector2 = engine_center(kind, point, direction, scale)
-	var plume_length: float = extent.y * lerpf(3.0, 14.0, thrust) * scale
+	var plume_length: float = extent.y * lerpf(3.0, 14.0, thrust) * scale * EXHAUST_SIZE_MULTIPLIER
 	var nozzle: Vector2 = HULL_ART.paired_nozzle(kind)
 	var paired: bool = not nozzle.is_zero_approx()
-	var plume_width: float = extent.y * lerpf(0.65, 1.35, thrust) * scale * (0.62 if paired else 1.0)
+	var plume_width: float = extent.y * lerpf(0.65, 1.35, thrust) * scale * EXHAUST_SIZE_MULTIPLIER * (0.62 if paired else 1.0)
 	if not bounds.grow(maxf(24.0, plume_length + nozzle.y * scale + 8.0)).has_point(engine):
 		return
 	var center: Vector2 = exhaust_center(kind, point, direction, scale, thrust)

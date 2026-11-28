@@ -6,6 +6,8 @@
 
 **Lighting asset regression:** Every new ship or structure art asset must be registered in the common hull renderer and direction regression roster (or add a real-render fixture for a separate renderer) in the same versioned change. Test actual rendered star-facing response, not only synthetic normals; keep all prior asset types covered.
 
+- v0.126.3: Double moving exhaust plume length and width, keeping nozzle attachment, shared light center and existing instanced shader. Scale thrust audio by canonical Small/Medium/Large hull class (0.70/1.00/1.40), preserving medium baseline, local attenuation, shared loop and other sound channels. Remove analytic solar limb sparks and unused count; preserve photosphere, corona, star rotation and world lights. Add size-gain ordering assertions; Codex unaffected. Static review only; Godot rendered exhaust, solar appearance, audible mix and multiplayer checks pending.
+
 - v0.126.2: Reduce thrust loop gain from 0.45 to 0.18 (40% of former amplitude), decouple from mining attenuation. Thrust is silent below 0.25 projected pixels/world unit and reaches full zoom gain at 1.0; cap audible reach at 250 world units or 60% of viewport-relative mining radius, with steep squared smooth distance falloff. Other sounds and SFX/UI/music preferences unchanged. Add attenuation assertions; Codex unaffected. Static review only; actual audible mix and Godot/peer checks pending.
 
 - v0.126.1: Moderately increase hull-local self-lighting (authored fill 0.075–0.13 to 0.115–0.19, vector fill 0.10 to 0.14), leaving spherical surfaces, asteroid lighting, world lights and star-facing shading unchanged. No extra light sources or per-frame work. Static shader review only; actual rendered lighting regression and peer validation pending.

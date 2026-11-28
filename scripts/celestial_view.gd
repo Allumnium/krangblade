@@ -10,7 +10,6 @@ const PLANET_FADE_FULL: float = 100.0
 const PLANET_FADE_SECONDS: float = 0.22
 const STAR_TEXTURE_SIZE: int = 256
 const STAR_TEXTURE_CORE: float = 74.0
-const STAR_SPARK_COUNT: int = 9
 
 const ROCK_ATLAS = preload("res://assets/sprites/asteroids/pixellab-rocky-realistic-asteroids-of-b-1793247758903_d.png")
 const ROCK_LIGHTING = preload("res://assets/shaders/asteroid_lighting.gdshader")
@@ -419,24 +418,6 @@ func draw_star(index: int, pos: Vector2, radius: float, tint: Color, cool: bool,
 	map_canvas.draw_set_transform(pos, rotation)
 	map_canvas.draw_texture_rect(texture, Rect2(-Vector2.ONE * extent, Vector2.ONE * extent * 2.0), false, modulation)
 	map_canvas.draw_set_transform(Vector2.ZERO)
-	# Analytic, short-lived plasma sparks drift away from the limb.
-	# Fade in only at detail zoom; fixed count, no persistent emitters.
-	var detail: float = smoothstep(10.0, 32.0, radius)
-	if detail <= 0.001:
-		return
-	for i in range(STAR_SPARK_COUNT):
-		var phase: float = float(i) * 0.618034 + float(index) * 0.137
-		var age: float = fposmod(visual_clock * (0.16 + float(i % 3) * 0.025) + phase, 1.0)
-		var angle: float = phase * TAU * 3.0 + rotation + age * 0.15
-		var axis: Vector2 = Vector2.from_angle(angle)
-		var point: Vector2 = pos + axis * radius * lerpf(0.98, 1.36, age)
-		if not viewport.grow(4.0).has_point(point):
-			continue
-		var fade: float = sin(age * PI) * detail * opacity
-		var spark_size: float = clampf(radius * 0.021, 0.65, 2.1)
-		var spark_color: Color = tint.lightened(0.48)
-		map_canvas.draw_line(point - axis * minf(5.0, radius * 0.045), point, Color(spark_color, fade * 0.26), maxf(0.7, spark_size * 0.65), true)
-		map_canvas.draw_circle(point, spark_size, Color(spark_color, fade * 0.54), true, -1.0, true)
 
 # Thin metallic latitude/longitude ribs, clipped to the planet silhouette.
 func draw_pds_frame(center: Vector2, radius: float, opacity: float, map_canvas: Control) -> void:

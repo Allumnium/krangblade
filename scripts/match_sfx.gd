@@ -8,6 +8,7 @@ const MINING_LOOP_PATH: String = "res://assets/sfx/ElevenLabs_audio_elevenlabs-s
 const MINING_LOOP = preload("res://assets/sfx/ElevenLabs_audio_elevenlabs-sound-effects-v3_Continuous spac_2026-11-28T20_38_06.mp3")
 const THRUST_LOOP = preload("res://assets/sfx/ElevenLabs_audio_elevenlabs-sound-effects-v3_Continuous spac_2026-11-28T22_19_51.mp3")
 const THRUST_GAIN: float = 0.18
+const THRUST_SIZE_GAINS: Array[float] = [0.70, 1.0, 1.40]
 const THRUST_MAX_DISTANCE: float = 250.0
 const WORLD_GAIN: float = 0.60
 const MINING_LOOP_GAIN: float = 1.30
@@ -98,8 +99,11 @@ func _ready() -> void:
 	add_child(thrust_player)
 
 func set_thrust_gain(gain: float) -> void:
-	thrust_target = clampf(gain, 0.0, 1.0) * THRUST_GAIN
+	thrust_target = clampf(gain, 0.0, THRUST_SIZE_GAINS.back()) * THRUST_GAIN
 	thrust_updated_ms = Time.get_ticks_msec()
+
+static func thrust_size_gain(size_class: int) -> float:
+	return THRUST_SIZE_GAINS[clampi(size_class, 1, 3) - 1]
 
 static func thrust_spatial_gain(intensity: float, distance: float, radius: float, pixels_per_world_unit: float) -> float:
 	if intensity <= 0.035:

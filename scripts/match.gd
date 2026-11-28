@@ -4500,7 +4500,7 @@ func _sync_thrust_audio(state: Dictionary, poses: Dictionary) -> void:
 				continue
 			var intensity: float = ship_motion.thrust_for(int(id))
 			if intensity > 0.035:
-				gain = maxf(gain, SFX.thrust_spatial_gain(intensity, (pose["world"] as Vector2).distance_to(center), radius, projection_scale))
+				gain = maxf(gain, SFX.thrust_spatial_gain(intensity, (pose["world"] as Vector2).distance_to(center), radius, projection_scale) * SFX.thrust_size_gain(ECONOMY.ship_size(str(pose["kind"]))))
 	sound_mixer.set_thrust_gain(gain)
 
 func _mining_audio_debug(preview: bool) -> String:
