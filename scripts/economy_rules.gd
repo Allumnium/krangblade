@@ -2020,6 +2020,14 @@ static func building_population(resource: String, level: int) -> int:
 	var tier: int = maxi(1, level)
 	return 100 if tier == 1 else int(ECONOMY_BUILDINGS[resource]["population"]) * tier * tier
 
+# Include paid orders still being built or delivered.
+static func next_building_level(p: Dictionary, resource: String) -> int:
+	var level: int = int(p.get("buildings", {}).get(resource, 0)) + 1
+	for item in p.get("queue", []):
+		if item["kind"] == "economy_building" and item["target"] == resource:
+			level += 1
+	return level
+
 static func building_available(p: Dictionary, resource: String) -> bool:
 	return building_blocker(p, resource).is_empty()
 
@@ -2028,9 +2036,7 @@ static func building_blocker(p: Dictionary, resource: String) -> String:
 		return "Unknown building"
 	if not production_available(p, resource):
 		return "No suitable planetary resource deposit" if has_planets(p) else "Requires a planet"
-	if _has_job(p, "economy_building", resource):
-		return "Upgrade already queued"
-	if float(p["population"]) + EPS < float(building_population(resource, int(p.get("buildings", {}).get(resource, 0)) + 1)):
+	if float(p["population"]) + EPS < float(building_population(resource, next_building_level(p, resource))):
 		return "Insufficient local population"
 	return ""
 
@@ -2180,7 +2186,7 @@ static func _resolve_enqueue(p: Dictionary, kind: String, target: String) -> Dic
 					if not building_available(p, target):
 						return {}
 					kind = "economy_building"
-					level = int(p.get("buildings", {}).get(target, 0)) + 1
+					level = next_building_level(p, target)
 		"production":
 			if not production_unlocked(p, target) or _has_job(p, kind, target):
 				return {}
@@ -2501,6 +2507,12 @@ static func cancel(state: Dictionary, player: int, index: int, job_id: int) -> b
 		_refund_credits(state, player, float(item.get("credit_cost", 0.0)))
 		if item["kind"] == "yard":
 			_compact_shipyard_orders(state, p, int(item["level"]))
+		elif item["kind"] == "economy_building":
+			var level: int = int(p["buildings"].get(item["target"], 0))
+			for queued in p["queue"]:
+				if queued["kind"] == "economy_building" and queued["target"] == item["target"]:
+					level += 1
+					queued["level"] = level
 		return true
 	return false
 

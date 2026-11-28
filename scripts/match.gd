@@ -1434,7 +1434,10 @@ func _refresh_station_build(p: Dictionary, owned: bool) -> void:
 			recipe = ECONOMY.building_cost(p, key)
 			eligible = ECONOMY.production_available(p, key)
 			available = ECONOMY.building_available(p, key)
-			description = "Population: %s required / %s present\n%s" % [UI_TEXT.compact_amount(float(ECONOMY.building_population(key, current_level + 1))), UI_TEXT.compact_amount(float(p["population"])), UI_TEXT.economy_building_effect(p, key)]
+			var next_level: int = ECONOMY.next_building_level(p, key)
+			description = "Population: %s required / %s present\n%s" % [UI_TEXT.compact_amount(float(ECONOMY.building_population(key, next_level))), UI_TEXT.compact_amount(float(p["population"])), UI_TEXT.economy_building_effect(p, key)]
+			if next_level > current_level + 1:
+				description += "\n%d queued" % (next_level - current_level - 1)
 		elif key == "warehouse":
 			var level: int = int(p.get("warehouse_level", 0))
 			current_level = level
@@ -1492,7 +1495,7 @@ func _refresh_station_build(p: Dictionary, owned: bool) -> void:
 			description = "Defends one planet · %.0f damage · Range %.0f\nInvulnerable until station destroyed" % [ECONOMY.PDS_DAMAGE, ECONOMY.PDS_RANGE]
 		command_card_ui.set_level_badge(button, current_level)
 		if key != "yard":
-			name_text += " " + UI_TEXT.roman_level(current_level + (1 if eligible else 0))
+			name_text += " " + UI_TEXT.roman_level(ECONOMY.next_building_level(p, key) if key in ECONOMY.RESOURCES else current_level + (1 if eligible else 0))
 		var repeat_targets: Dictionary = _station_repeat_targets(state, key, indices)
 		var auto: bool = not repeat_targets.is_empty()
 		for index in repeat_targets:
@@ -1513,10 +1516,8 @@ func _refresh_station_build(p: Dictionary, owned: bool) -> void:
 		if not permanent_reason.is_empty():
 			command_card_ui.add_build_blocker(button, permanent_reason)
 		elif key in ECONOMY.RESOURCES:
-			if float(p["population"]) + ECONOMY.EPS < float(ECONOMY.building_population(key, current_level + 1)):
+			if float(p["population"]) + ECONOMY.EPS < float(ECONOMY.building_population(key, ECONOMY.next_building_level(p, key))):
 				command_card_ui.add_build_blocker(button, description.get_slice("\n", 0))
-			if ECONOMY.has_queued_job(p, "economy_building", key):
-				command_card_ui.add_build_blocker(button, "Upgrade already queued")
 		elif key == "warehouse" or kind == "habitation":
 			if not eligible:
 				command_card_ui.add_build_blocker(button, "Maximum level reached")
