@@ -1,9 +1,12 @@
 extends Node
-## Client-only, bounded one-shot mixer. Replace assets/sfx/<cue>.wav to
+## Client-only, bounded one-shot mixer and one continuous mining loop. Replace assets/sfx/<cue>.wav to
 ## override the original synthesized fallback without touching gameplay.
 const SAMPLE_RATE: int = 22050
 const WORLD_VOICES: int = 20
 const UI_VOICES: int = 4
+const MINING_LOOP_PATH: String = "res://assets/sfx/ElevenLabs_audio_elevenlabs-sound-effects-v3_Continuous spac_2026-11-28T20_38_06.mp3"
+const WORLD_GAIN: float = 0.60
+const MINING_LOOP_GAIN: float = 0.065
 # duration, nominal gain, max simultaneous voices, priority
 const CUES: Dictionary = {
 	"laser": [0.22, 0.20, 4, 2],
@@ -11,7 +14,6 @@ const CUES: Dictionary = {
 	"missile": [0.62, 0.23, 3, 3],
 	"explosion": [0.55, 0.27, 4, 4],
 	"heavy_explosion": [1.0, 0.32, 2, 5],
-	"mining": [0.28, 0.085, 2, 0],
 	"repair": [0.25, 0.085, 2, 0],
 	"tractor": [0.22, 0.075, 2, 0],
 	"select": [0.075, 0.21, 2, 1],
@@ -39,6 +41,10 @@ var ui_pool: Array[Dictionary] = []
 var candidates: Dictionary = {}
 var last_played: Dictionary = {}
 var rng := RandomNumberGenerator.new()
+var mining_player: AudioStreamPlayer
+var mining_target: float = 0.0
+var mining_level: float = 0.0
+var mining_updated_ms: int = 0
 
 func _ready() -> void:
 	rng.randomize()
@@ -50,7 +56,7 @@ func _ready() -> void:
 			if replacement != null:
 				variants.append(replacement)
 		if variants.is_empty():
-			for variant in range(5 if kind in ["laser", "blaster", "missile", "explosion", "heavy_explosion"] else (3 if kind in ["mining", "repair", "tractor", "click", "select"] else 1)):
+			for variant in range(5 if kind in ["laser", "blaster", "missile", "explosion", "heavy_explosion"] else (3 if kind in ["repair", "tractor", "click", "select"] else 1)):
 				variants.append(_synthesize(kind, variant))
 		streams[kind] = variants
 	for i in range(WORLD_VOICES + UI_VOICES):
@@ -62,6 +68,33 @@ func _ready() -> void:
 			world_pool.append(voice)
 		else:
 			ui_pool.append(voice)
+	mining_player = AudioStreamPlayer.new()
+	mining_player.bus = "SFX"
+	mining_player.volume_db = -80.0
+	add_child(mining_player)
+	if ResourceLoader.exists(MINING_LOOP_PATH, "AudioStream"):
+		var loop := load(MINING_LOOP_PATH) as AudioStreamMP3
+		if loop != null:
+			loop.loop = true
+			mining_player.stream = loop
+
+func set_mining_gain(gain: float) -> void:
+	mining_target = clampf(gain, 0.0, 1.0) * MINING_LOOP_GAIN
+	mining_updated_ms = Time.get_ticks_msec()
+
+func _process(delta: float) -> void:
+	if not is_instance_valid(mining_player) or mining_player.stream == null:
+		return
+	var bus: int = AudioServer.get_bus_index("SFX")
+	var muted: bool = bus >= 0 and AudioServer.is_bus_mute(bus)
+	var target: float = 0.0 if muted or Time.get_ticks_msec() - mining_updated_ms > 2500 else mining_target
+	mining_level = move_toward(mining_level, target, MINING_LOOP_GAIN * delta / (0.25 if target > mining_level else 0.40))
+	if target > 0.0 and not mining_player.playing:
+		mining_player.volume_db = -80.0
+		mining_player.play()
+	mining_player.volume_db = linear_to_db(maxf(0.0001, mining_level))
+	if target <= 0.0 and mining_level <= 0.0001 and mining_player.playing:
+		mining_player.stop()
 
 static func objective_cue(event: Dictionary, local_player: int) -> String:
 	if int(event.get("player", -1)) != local_player:
@@ -80,7 +113,7 @@ static func spatial_gain(distance: float, radius: float, zoom_level: float) -> f
 	if relative >= 1.8:
 		return 0.0
 	var edge: float = 1.0 - smoothstep(1.0, 1.8, relative)
-	return edge * sqrt(clampf(zoom_level / 8.0, 0.04, 1.0)) / (1.0 + 3.0 * relative * relative)
+	return WORLD_GAIN * edge * pow(clampf(zoom_level / 8.0, 0.0, 1.0), 0.75) / (1.0 + 3.0 * relative * relative)
 
 func offer(kind: String, gain: float) -> void:
 	# Keep only the loudest candidates for each cue during a snapshot.
@@ -100,14 +133,14 @@ func offer(kind: String, gain: float) -> void:
 	candidates[kind] = values
 
 func flush() -> void:
-	for kind in ["heavy_explosion", "explosion", "missile", "laser", "blaster", "mining", "repair", "tractor"]:
+	for kind in ["heavy_explosion", "explosion", "missile", "laser", "blaster", "repair", "tractor"]:
 		var values: Array = candidates.get(kind, [])
 		if values.is_empty():
 			continue
 		# Real time, not simulation speed. Collapse dense volleys into a few
 		# voices and leave room for explosions / UI even at 5x.
 		var now: int = Time.get_ticks_msec()
-		var gap: int = 350 if kind in ["mining", "repair", "tractor"] else 85
+		var gap: int = 350 if kind in ["repair", "tractor"] else 85
 		if now - int(last_played.get(kind, -100000)) < gap:
 			continue
 		last_played[kind] = now
@@ -222,11 +255,9 @@ func _synthesize(kind: String, variant: int) -> AudioStreamWAV:
 				frequency = lerpf(100.0 if heavy else 160.0, 32.0 if heavy else 55.0, u)
 				var debris: float = grit * pow(maxf(0.0, sin(TAU * (17.0 + variant * 3.0) * t)), 6.0) * exp(-2.4 * u)
 				sample = (sin(phase) * 0.32 + sin(phase * 0.57) * 0.18 + low * 2.4 + noise * 0.42 * exp(-14.0 * u)) * exp(-4.6 * u) + debris * 0.55
-			"mining", "repair", "tractor":
-				frequency = 120.0 + 90.0 * u if kind == "mining" else (520.0 + 250.0 * u if kind == "repair" else 280.0 - 100.0 * u)
-				if kind == "mining":
-					sample = (grit * 0.8 + sin(phase) * 0.28 + sin(phase * 3.17) * 0.13) * (0.6 + 0.4 * sin(TAU * 23.0 * t))
-				elif kind == "repair":
+			"repair", "tractor":
+				frequency = 520.0 + 250.0 * u if kind == "repair" else 280.0 - 100.0 * u
+				if kind == "repair":
 					sample = sin(phase + 0.7 * sin(phase * 2.0)) * 0.42 + sin(phase * 1.5) * 0.17 + grit * 0.12
 				else:
 					sample = (sin(phase) * 0.42 + sin(phase * 0.5) * 0.25 + low * 0.3) * (0.7 + 0.3 * sin(TAU * 11.0 * t))

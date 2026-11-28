@@ -18,6 +18,12 @@ func _initialize() -> void:
 		call_deferred("_run")
 
 func _run() -> void:
+	var sfx = preload("res://scripts/match_sfx.gd")
+	var mining_loop := load(sfx.MINING_LOOP_PATH) as AudioStreamMP3
+	assert(mining_loop != null and mining_loop.get_length() > 0.0 and mining_loop.loop)
+	assert(not sfx.CUES.has("mining"))
+	assert(sfx.spatial_gain(0.0, 1000.0, 1.0) < sfx.spatial_gain(0.0, 1000.0, 8.0))
+	assert(sfx.spatial_gain(1800.0, 1000.0, 8.0) == 0.0)
 	var art = HULL_ART.new()
 	var first: Image = HULL_ART.sprite_cell(HULL_ART.FIGHTER_SPRITE, HULL_ART.FIGHTER_GRID, HULL_ART.FIGHTER_GRID, 0)
 	var fighter: Image = HULL_ART.sprite_image("fighter")
