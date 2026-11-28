@@ -18,6 +18,20 @@ func _initialize() -> void:
 		call_deferred("_run")
 
 func _run() -> void:
+	# Hotkey metadata must be editable before creating any match controls.
+	var menu_keys = preload("res://scripts/command_hotkeys.gd").new()
+	var card_ui = preload("res://scripts/command_card_ui.gd").new()
+	var config := ConfigFile.new()
+	config.set_value("hotkeys", "planet_build_Crystals", KEY_F12)
+	menu_keys.load_overrides(config, card_ui)
+	assert(menu_keys.value("planet_build_Crystals", menu_keys.overrides) == KEY_F12)
+	assert(menu_keys.value("fleet_move", menu_keys.overrides) == KEY_M)
+	assert(menu_keys.entries.has("focus") and not menu_keys.entries["fleet_move"].has("button"))
+	var move_button := Button.new()
+	menu_keys.register(move_button, "fleet_move")
+	menu_keys.sync_bindings(card_ui)
+	assert(move_button.get_meta("hotkey") == "M")
+	move_button.free()
 	var menu_theme := load("res://assets/music/Orbital Cadence - menu.mp3") as AudioStreamMP3
 	assert(menu_theme != null and menu_theme.get_length() > 0.0 and menu_theme.loop)
 	var sfx = preload("res://scripts/match_sfx.gd")
