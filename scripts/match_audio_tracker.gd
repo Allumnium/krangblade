@@ -85,7 +85,7 @@ func sync_world_audio(state: Dictionary, local_player: int, center: Vector2, rad
 		if not initial:
 			var gain: float = _sound_gain(event["position"], center, radius, zoom_level)
 			var heavy: bool = event["kind"] in ["station", "shipyard", "cruiser", "destroyer"]
-			sound_mixer.offer("heavy_explosion" if heavy else "explosion", gain)
+			sound_mixer.offer("heavy_explosion" if heavy else "explosion", gain, event["position"])
 	var notices: Dictionary = {}
 	var reward_cue: String = ""
 	for event in state.get("objective_events", []):
@@ -125,15 +125,15 @@ func sync_world_audio(state: Dictionary, local_player: int, center: Vector2, rad
 			var gain: float = _sound_gain(ship["position"], center, radius, zoom_level)
 			var weapon_gain: float = SFX.weapon_spatial_gain((ship["position"] as Vector2).distance_to(center), radius, zoom_level)
 			if laser:
-				sound_mixer.offer("laser", weapon_gain)
+				sound_mixer.offer("laser", weapon_gain, ship["position"])
 			if blaster:
-				sound_mixer.offer("blaster", weapon_gain)
+				sound_mixer.offer("blaster", weapon_gain, ship["position"])
 			if missile:
-				sound_mixer.offer("missile", weapon_gain)
+				sound_mixer.offer("missile", weapon_gain, ship["position"])
 			if repair:
-				sound_mixer.offer("repair", gain)
+				sound_mixer.offer("repair", gain, ship["position"])
 			if tractor:
-				sound_mixer.offer("tractor", gain)
+				sound_mixer.offer("tractor", gain, ship["position"])
 		for index in range(state["planets"].size()):
 			var system: Dictionary = state["planets"][index]
 			var firing: bool = false
@@ -146,17 +146,21 @@ func sync_world_audio(state: Dictionary, local_player: int, center: Vector2, rad
 				if _weapon_edge("p:%d:%d" % [index, int(slot)], float(battery.get("laser_until", -1.0)) - 0.2, observed, initial):
 					firing = true
 			if firing and ECONOMY.discovered(state, local_player, "planets", index):
-				sound_mixer.offer("laser", SFX.weapon_spatial_gain((state["map"]["points"][index] as Vector2).distance_to(center), radius, zoom_level))
+				sound_mixer.offer("laser", SFX.weapon_spatial_gain((state["map"]["points"][index] as Vector2).distance_to(center), radius, zoom_level), state["map"]["points"][index])
 		weapon_stamps = observed
 	sound_elapsed = now
 	sound_mixer.flush()
 
 func sync_mining_view(center: Vector2, radius: float, zoom_level: float, sound_mixer: Node) -> void:
 	var gain: float = 0.0
+	var strongest: Variant = null
 	if Time.get_ticks_msec() - mining_snapshot_ms <= 2500:
 		for point in mining_points:
-			gain = maxf(gain, SFX.mining_spatial_gain(point.distance_to(center), radius, zoom_level))
-	sound_mixer.set_mining_gain(gain)
+			var candidate: float = SFX.mining_spatial_gain(point.distance_to(center), radius, zoom_level)
+			if candidate > gain:
+				gain = candidate
+				strongest = point
+	sound_mixer.set_mining_gain(gain, strongest)
 
 func _sound_gain(point: Vector2, center: Vector2, radius: float, zoom_level: float) -> float:
 	return SFX.spatial_gain(point.distance_to(center), radius, zoom_level)
