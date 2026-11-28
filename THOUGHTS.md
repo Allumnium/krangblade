@@ -1,5 +1,7 @@
 # Warbound — active thoughts
 
+- v0.123.9: Raise continuous mining MP3 gain from 0.12 to 0.65 and use dedicated spatial attenuation with an audible near-camera floor at overview zoom, a smooth distance cutoff, and no abrupt low-gain threshold. Match mining beam activity conditions; retain one loop, visibility, pause, stale snapshot and SFX mute behavior. Add gain and active-miner checks. Static review only; actual audio audition, Godot and peer checks pending.
+
 - v0.123.8: Arrange shared hotkey editor into one to four width-dependent compact columns, split long scopes with repeated headings, retain full command titles in tooltips, cap scroll area to viewport height and keep reset/status/Done outside it. Existing binding IDs, conflicts, persistence and dispatch unchanged. Static review only; Godot visual, parse and peer validation pending.
 
 - v0.123.7: Simplify all eleven Codex topics into concise player actions, rules and compact reference tables. Shorten navigation titles, remove category rows/indentation, widen navigation and allow horizontal article scrolling if content exceeds viewport. Remove redundant charts/flows and implementation-detail prose; retain dynamic economy/ship costs, key requirements and normal-speed timing. Static review; in-game visual/scroll and peer validation pending.
