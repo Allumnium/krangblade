@@ -300,8 +300,8 @@ func _population() -> void:
 	_body("Each completed shipyard or orbital housing module supports %.0f Pop without terrestrial food demand. Dedicated orbital housing produces %.2f Organics/s." % [E.ORBITAL_HOUSING_POPULATION, E.ECO_HOUSING_ORGANICS])
 
 func _mining() -> void:
-	_body("Select a Harvester and right-click an asteroid to mine it. Auto-Mine finds deposits and delivers cargo to owned storage or nearby Freighters.")
-	_table(["Mining", "Value"], [["Harvester hold", "%.0f" % E.MINER_CAPACITY], ["Extraction", "%.1f/s" % E.MINER_RATE], ["Freighter hold", "%.0f" % E.CARGO_CAPACITY]])
+	_body("Select a Harvester and right-click an asteroid to mine it. Auto-Mine finds deposits and delivers cargo to owned storage or nearby Freighters. Harvesters lead moving rocks, then mine in place until out of range.")
+	_table(["Mining", "Value"], [["Harvester hold", "%.0f" % E.MINER_CAPACITY], ["Extraction", "%.1f/s" % E.MINER_RATE], ["Mining range (rock surface)", "%.0f" % E.MINING_RANGE], ["Freighter hold", "%.0f" % E.CARGO_CAPACITY]])
 	_body("Freighters with Auto-Trade support miners and transport resources. Asteroids do not block movement.")
 	_section("Salvage & repair")
 	_body("Auto-Salvage collects nearby wreck debris. Harvesters prioritize salvage over mining. Freighters can salvage too.")

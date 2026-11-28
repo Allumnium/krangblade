@@ -34,6 +34,17 @@ func _run() -> void:
 	move_button.free()
 	var menu_theme := load("res://assets/music/Orbital Cadence - menu.mp3") as AudioStreamMP3
 	assert(menu_theme != null and menu_theme.get_length() > 0.0 and menu_theme.loop)
+	# Mining uses a fixed lead point and two different distance thresholds.
+	var orbit_field: Dictionary = {"orbit_center": Vector2.ZERO, "orbit_rate": 0.003}
+	var orbit_rock: Dictionary = {"position": Vector2(1300, 0), "orbit_offset": Vector2(1300, 0), "rotation": 5.0, "radius": 10.0}
+	var intercept: Vector2 = ECON.mining_intercept(Vector2(1000, 0), orbit_field, orbit_rock, 0.0)
+	var arrival: float = Vector2(1000, 0).distance_to(intercept) / ECON.MINER_SPEED
+	var arriving_rock: Vector2 = ECON.mining_rock_position(orbit_field, orbit_rock, arrival)
+	assert(ECON.mining_in_range(intercept, arriving_rock, 10.0, true))
+	assert(intercept.y > arriving_rock.y)
+	assert(ECON.mining_in_range(Vector2(30, 0), Vector2.ZERO, 10.0))
+	assert(not ECON.mining_in_range(Vector2(30, 0), Vector2.ZERO, 10.0, true))
+	assert(not ECON.mining_in_range(Vector2(35, 0), Vector2.ZERO, 10.0))
 	var sfx = preload("res://scripts/match_sfx.gd")
 	var mining_loop := load(sfx.MINING_LOOP_PATH) as AudioStreamMP3
 	assert(mining_loop != null and mining_loop.get_length() > 0.0 and mining_loop.loop)

@@ -241,6 +241,9 @@ const STATION_QUEUE_LIMIT = 4
 const MAX_SHIPYARD_LEVEL = 3
 const CREW_COSTS = {"ship": 25.0, "colony_ship": COLONY_POPULATION, "fighter": 10.0, "miner": 15.0, "science_ship": 25.0, "scout": 5.0, "cruiser": 25.0, "destroyer": 75.0, "railgun_ship": 50.0, "construction_ship": 20.0}
 const MINING_STAY: float = 5.0
+# Former fixed standoff was 12 world units from the rock surface.
+const MINING_RANGE: float = 24.0
+const MINING_APPROACH_RANGE: float = MINING_RANGE * 0.5
 const SHIP_HP: float = 20.0
 const YARD_HP: float = 150.0
 const FREIGHTER_HP: float = SHIP_HP * 2.0
@@ -4883,7 +4886,7 @@ static func _choose_field(state: Dictionary, ship: Dictionary, teams: Array[int]
 	_validate_mining_assignment(state, ship)
 	var best: Dictionary = _best_mining_chunk(state, ship, teams, cache, int(ship.get("assigned_field", -1)), int(ship.get("assigned_chunk", -1)), profile)
 	if not best.is_empty():
-		_assign_mining_chunk(ship, int(best["field"]), int(best["anchor"]), best["chunk"])
+		_assign_mining_chunk(state, ship, int(best["field"]), int(best["anchor"]), best["chunk"])
 
 # Drop explicit field or rock assignments that no longer have usable ore.
 static func _validate_mining_assignment(state: Dictionary, ship: Dictionary) -> void:
@@ -4991,17 +4994,15 @@ static func _best_mining_chunk(state: Dictionary, ship: Dictionary, teams: Array
 		profile["Miner candidate distances"] = int(profile.get("Miner candidate distances", 0)) + scoring_usec
 	return best
 
-static func _assign_mining_chunk(ship: Dictionary, field_index: int, anchor: int, chunk: Dictionary) -> void:
+static func _assign_mining_chunk(state: Dictionary, ship: Dictionary, field_index: int, anchor: int, chunk: Dictionary) -> void:
 	ship.erase("last_mining_field")
 	ship["field"] = field_index
 	ship["mining_anchor"] = anchor
 	ship["chunk"] = int(chunk["id"])
-	var rock: Vector2 = chunk["position"]
-	var radial: Vector2 = ((ship["position"] as Vector2) - rock).normalized()
-	if radial.is_zero_approx():
-		radial = Vector2.RIGHT
-	ship["mining_rock"] = rock
-	ship["mining_target"] = rock + radial * (float(chunk.get("radius", 0.0)) + 12.0)
+	var field: Dictionary = state["map"]["fields"][field_index]
+	_update_mining_rock(ship, field, chunk, float(state["elapsed"]))
+	ship["mining_target"] = mining_intercept(ship["position"], field, chunk, float(state["elapsed"]))
+	ship.erase("mining_repositioning")
 	ship["mining_mode"] = "outbound"
 	ship["route"] = []
 	ship["leg"] = 0.0
@@ -5182,28 +5183,77 @@ static func _miner_delivery(state: Dictionary, ship: Dictionary, teams: Array[in
 	if arrived or _move(state, ship, dt, Vector2.INF, -1, STATION_DOCK_RANGE):
 		_unload_miner(state, ship, teams, cache, dt)
 
-static func _follow_mining_rock(ship: Dictionary, chunk: Dictionary) -> Vector2:
-	var rock: Vector2 = chunk["position"]
-	var old_rock: Vector2 = ship.get("mining_rock", rock)
-	var target: Vector2 = ship["mining_target"]
-	if rock != old_rock:
-		target += rock - old_rock
-		ship["mining_rock"] = rock
-		ship["mining_target"] = target
+static func mining_orbit_rate(field: Dictionary, chunk: Dictionary) -> float:
+	if not field.has("orbit_center") or not chunk.has("orbit_offset"):
+		return 0.0
+	return float(field["orbit_rate"]) * [-1.1, 0.55, 1.1][MAP.asteroid_orbit_group(chunk)]
+
+static func mining_rock_position(field: Dictionary, chunk: Dictionary, elapsed: float) -> Vector2:
+	if not field.has("orbit_center") or not chunk.has("orbit_offset"):
+		return chunk["position"]
+	return (field["orbit_center"] as Vector2) + (chunk["orbit_offset"] as Vector2).rotated(fposmod(maxf(0.0, elapsed) * mining_orbit_rate(field, chunk), TAU))
+
+static func mining_intercept(position: Vector2, field: Dictionary, chunk: Dictionary, elapsed: float) -> Vector2:
+	var rock_radius: float = float(chunk.get("radius", 0.0))
+	var rate: float = mining_orbit_rate(field, chunk)
+	var rock: Vector2 = mining_rock_position(field, chunk, elapsed)
+	if is_zero_approx(rate):
+		var radial: Vector2 = rock.direction_to(position)
+		if radial.is_zero_approx():
+			radial = Vector2.RIGHT
+		return rock + radial * (rock_radius + MINING_APPROACH_RANGE)
+	# Solve the travel-time lead with a bounded fixed-point iteration. Offset
+	# outward and forward so the asteroid passes beside, not through, the hull.
+	var center: Vector2 = field["orbit_center"]
+	var eta: float = position.distance_to(rock) / MINER_SPEED
+	var target: Vector2 = rock
+	var outward: float = rock_radius + MINING_APPROACH_RANGE * 0.5
+	var forward: float = sqrt(maxf(0.0, pow(rock_radius + MINING_APPROACH_RANGE, 2.0) - outward * outward))
+	for iteration in range(4):
+		var future: Vector2 = mining_rock_position(field, chunk, elapsed + eta)
+		var radial: Vector2 = center.direction_to(future)
+		target = future + radial * outward + radial.rotated(PI * 0.5) * signf(rate) * forward
+		eta = position.distance_to(target) / MINER_SPEED
 	return target
+
+static func _update_mining_rock(ship: Dictionary, field: Dictionary, chunk: Dictionary, elapsed: float) -> Vector2:
+	var rock: Vector2 = mining_rock_position(field, chunk, elapsed)
+	ship["mining_rock"] = rock
+	ship["mining_rock_rate"] = mining_orbit_rate(field, chunk)
+	ship["mining_rock_time"] = elapsed
+	return rock
+
+static func mining_visual_rock(state: Dictionary, ship: Dictionary, elapsed: float) -> Vector2:
+	var rock: Vector2 = ship["mining_rock"]
+	var rate: float = float(ship.get("mining_rock_rate", 0.0))
+	var fields: Array = state["map"]["fields"]
+	var index: int = int(ship.get("field", -1))
+	if is_zero_approx(rate) or index < 0 or index >= fields.size() or not fields[index].has("orbit_center"):
+		return rock
+	var center: Vector2 = fields[index]["orbit_center"]
+	return center + (rock - center).rotated(rate * (elapsed - float(ship.get("mining_rock_time", elapsed))))
+
+static func mining_in_range(position: Vector2, rock: Vector2, radius: float, approach: bool = false) -> bool:
+	var reach: float = radius + (MINING_APPROACH_RANGE if approach else MINING_RANGE)
+	return position.distance_squared_to(rock) <= pow(reach + 0.1, 2.0)
 
 static func _miner_outbound(state: Dictionary, ship: Dictionary, field: Dictionary, field_index: int, origin: Vector2, dt: float) -> void:
 	var chunk: Dictionary = _find_chunk(field, int(ship["chunk"]))
 	if chunk.is_empty() or not _mining_resources(state, int(ship["owner"]), field_index).has(str(chunk["resource"])):
 		ship["mining_mode"] = "return"
 		return
-	var target: Vector2 = _follow_mining_rock(ship, chunk) if field.has("orbit_center") else ship["mining_target"]
+	var elapsed: float = float(state["elapsed"])
+	var rock: Vector2 = _update_mining_rock(ship, field, chunk, elapsed)
+	var target: Vector2 = ship["mining_target"]
 	var span: Vector2 = target - origin
-	_navigate(ship, target, ship_speed(str(ship.get("kind", "ship"))) * dt)
+	_navigate(ship, target, MINER_SPEED * dt)
 	ship["field_leg"] = clampf(((ship["position"] as Vector2) - origin).dot(span) / maxf(EPS, span.length_squared()), 0.0, 1.0)
-	if (ship["position"] as Vector2) == target:
-		ship["mining_mode"] = "mining"
-		ship["mining_years"] = 0.0
+	if (ship["position"] as Vector2).distance_to(target) <= 0.1:
+		if mining_in_range(ship["position"], rock, float(chunk.get("radius", 0.0)), true):
+			ship["mining_mode"] = "mining"
+			ship["mining_years"] = 0.0
+		else:
+			ship["mining_target"] = mining_intercept(ship["position"], field, chunk, elapsed)
 
 static func _miner_extract(state: Dictionary, ship: Dictionary, field: Dictionary, field_index: int, budgets: Array, dt: float) -> void:
 	ship["mining_years"] = float(ship.get("mining_years", 0.0)) + dt
@@ -5215,12 +5265,26 @@ static func _miner_extract(state: Dictionary, ship: Dictionary, field: Dictionar
 	var chunk: Dictionary = _find_chunk(field, int(ship["chunk"]))
 	var available: bool = not chunk.is_empty() and resources.has(str(chunk["resource"]))
 	if available:
-		if field.has("orbit_center"):
-			var target: Vector2 = _follow_mining_rock(ship, chunk)
-			if (ship["position"] as Vector2).distance_to(target) > 1.0:
-				_navigate(ship, target, ship_speed(str(ship.get("kind", "ship"))) * dt)
-				if (ship["position"] as Vector2).distance_to(target) > 1.0:
-					return
+		var elapsed: float = float(state["elapsed"])
+		var rock: Vector2 = _update_mining_rock(ship, field, chunk, elapsed)
+		var radius: float = float(chunk.get("radius", 0.0))
+		if not bool(ship.get("mining_repositioning", false)) and not mining_in_range(ship["position"], rock, radius):
+			ship["mining_repositioning"] = true
+			ship["mining_target"] = mining_intercept(ship["position"], field, chunk, elapsed)
+		if bool(ship.get("mining_repositioning", false)):
+			var target: Vector2 = ship["mining_target"]
+			_navigate(ship, target, MINER_SPEED * dt)
+			if (ship["position"] as Vector2).distance_to(target) > 0.1:
+				return
+			if not mining_in_range(ship["position"], rock, radius, true):
+				ship["mining_target"] = mining_intercept(ship["position"], field, chunk, elapsed)
+				return
+			ship.erase("mining_repositioning")
+		# Keep the ship stationary while the asteroid remains in range.
+		ship["navigation_target"] = ship["position"]
+		var aim: Vector2 = (ship["position"] as Vector2).direction_to(rock)
+		if not aim.is_zero_approx():
+			ship["heading"] = aim
 		var resource: String = str(chunk["resource"])
 		var free: float = MINER_CAPACITY - _cargo_total(ship)
 		var amount: float = minf(free, minf(float(chunk["remaining"]), minf(MINER_RATE * _player_factor(state, int(ship["owner"]), "rank_extraction", 0.10) * float(field[resource]) * dt, float(budgets[field_index][resource]))))
@@ -6437,6 +6501,7 @@ static func _interrupt_work(ship: Dictionary) -> void:
 		ship["dest"] = -1
 		if ship["kind"] == "miner":
 			ship["mining_mode"] = "delivery" if _cargo_total(ship) > EPS else "idle"
+			ship.erase("mining_repositioning")
 			ship["field"] = -1
 			ship["next_mining_search"] = 0.0
 			ship["next_unload_search"] = 0.0
