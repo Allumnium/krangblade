@@ -154,7 +154,7 @@ const ANTIMATTER = MAP.ANTIMATTER
 const FIELD_RESOURCES = ["Metals", "Crystals", ANTIMATTER]
 # Provisional per-resource ceilings, independent of unlimited upgrade levels.
 const FIELD_MINING_LIMIT: float = 20.0
-const MINER_CAPACITY: float = 5.0
+const MINER_CAPACITY: float = 15.0
 const FIGHTER_CAPACITY: float = 0.0
 const COLONY_CAPACITY: float = 25.0
 const COLONY_FARM_RATE: float = 0.5
@@ -2866,7 +2866,9 @@ static func planetary_resource_slot(bodies: Array, resource: String) -> int:
 
 # Shared surface anchor for delivery and the persistent building.
 static func planetary_building_offset(body_radius: float, resource: String) -> Vector2:
-	return Vector2(float(RESOURCES.find(resource) - 1) * 0.45, -0.18) * body_radius
+	# Stable distinct rim sites, shared by deliveries and the renderer.
+	var angle: float = -PI * 0.5 + float(RESOURCES.find(resource) - 1) * PI * 0.65
+	return Vector2.from_angle(angle) * body_radius
 
 static func _work_upgrade_deliveries(state: Dictionary, index: int, p: Dictionary, dt: float) -> void:
 	for item in p["queue"].duplicate():

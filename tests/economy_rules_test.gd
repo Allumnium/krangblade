@@ -5592,7 +5592,7 @@ func _test_resource_handoff() -> void:
 	assert(freighter["route"] == [1] and miner["route"] == [1])
 	miner["mining_mode"] = "delivery"
 	miner["cargo_order"] = {"kind": "deposit", "target": -2}
-	assert(ECON._miner_handoff(state, graph, miner, [freighter], threats, 1.0) > 0.0)
+	assert(ECON._miner_handoff(state, graph, miner, [freighter], threats, 2.0) > 0.0)
 	assert(not miner.has("cargo_order") and miner["route"].is_empty() and miner["mining_mode"] == "idle")
 	assert(not miner.has("_handoff_delivery") and float(miner["next_mining_search"]) == 0.0)
 	assert(miner["navigation_target"] == miner["position"])
@@ -5603,15 +5603,16 @@ func _test_resource_handoff() -> void:
 	miner["route"] = []
 	miner["mining_mode"] = "delivery"
 	freighter["resource_stage"] = saved_stage
-	assert(ECON.MINER_CAPACITY == 5.0 and ECON.CARGO_CAPACITY == 100.0)
-	var loads: int = int(ECON.CARGO_CAPACITY / ECON.MINER_CAPACITY)
+	assert(ECON.MINER_CAPACITY == 15.0 and ECON.CARGO_CAPACITY == 100.0)
+	var loads: int = ceili(ECON.CARGO_CAPACITY / ECON.MINER_CAPACITY)
 	for load in range(loads):
-		state["elapsed"] += 1.0
-		miner["cargo"]["Metals"] = ECON.MINER_CAPACITY
-		assert(is_equal_approx(ECON._miner_handoff(state, graph, miner, [freighter], threats, 1.0), ECON.MINER_CAPACITY))
+		state["elapsed"] += 2.0
+		var amount: float = minf(ECON.MINER_CAPACITY, ECON.cargo_free(freighter))
+		miner["cargo"]["Metals"] = amount
+		assert(is_equal_approx(ECON._miner_handoff(state, graph, miner, [freighter], threats, 2.0), amount))
 		assert(is_zero_approx(ECON._cargo_total(miner)))
 		assert(not miner.has("_handoff_delivery") and miner["route"].is_empty())
-		assert(is_equal_approx(ECON._cargo_total(freighter), ECON.MINER_CAPACITY * float(load + 1)))
+		assert(is_equal_approx(ECON._cargo_total(freighter), minf(ECON.CARGO_CAPACITY, ECON.MINER_CAPACITY * float(load + 1))))
 		if load < loads - 1:
 			assert(float(freighter["resource_loaded_at"]) == float(state["elapsed"]))
 			assert(freighter.has("resource_stage") and not freighter.get("salvage_delivery", false))
@@ -7408,6 +7409,8 @@ func _test_stacked_economy_buildings() -> void:
 	assert(float(cycle["completed_at"]) == 1.0)
 	assert(ECON.planetary_resource_slot([{"resource": "Organics"}, {"resource": "Metals"}], "Metals") == 1)
 	assert(ECON.planetary_building_offset(20.0, "Metals") != ECON.planetary_building_offset(20.0, "Organics"))
+	for resource in ECON.RESOURCES:
+		assert(is_equal_approx(ECON.planetary_building_offset(20.0, resource).length(), 20.0))
 
 func _test_recovery_economy() -> void:
 	_test_building_population_requirements()

@@ -2416,8 +2416,10 @@ func _draw_damage_bar(point: Vector2, radius: float, fraction: float, shield: fl
 	if show_cargo:
 		# Place cargo above the damage rows, or at their usual anchor when
 		# neither row is needed. Use the same unrotated screen-space batch.
-		var cargo_base: Vector2 = base - Vector2(0.0, 5.0) if show_health or show_shield else base
-		_draw_cargo_bar(cargo_base, width, cargo, capacity)
+		# Maintain at least two screen pixels per five-unit division.
+		var cargo_width: float = maxf(width, ceilf(capacity / 5.0) * 2.0)
+		var cargo_base: Vector2 = base - Vector2((cargo_width - width) * 0.5, 5.0 if show_health or show_shield else 0.0)
+		_draw_cargo_bar(cargo_base, cargo_width, cargo, capacity)
 
 func _draw_cargo_bar(base: Vector2, width: float, cargo: Dictionary, capacity: float) -> void:
 	world_batches.queue_health_rect(Rect2(base - Vector2.ONE, Vector2(width + 2.0, 5.0)), Color("#0a111b"))
@@ -2439,6 +2441,11 @@ func _draw_cargo_bar(base: Vector2, width: float, cargo: Dictionary, capacity: f
 		if length > 0.0:
 			world_batches.queue_health_rect(Rect2(base + Vector2(offset, 0.0), Vector2(length, 3.0)), HUD.COLORS[resources[i]])
 			offset += length
+	# Fixed five-unit ticks, independent of resource color boundaries.
+	var tick_width: float = minf(0.7, width * 5.0 / capacity * 0.32)
+	for unit in range(5, ceili(capacity), 5):
+		var x: float = width * float(unit) / capacity
+		world_batches.queue_health_rect(Rect2(base + Vector2(x - tick_width * 0.5, 0.0), Vector2(tick_width, 3.0)), Color(0.025, 0.055, 0.085, 0.85))
 
 func _shield_fraction(entity: Dictionary) -> float:
 	var maximum: float = float(entity.get("shield_max", 0.0))
