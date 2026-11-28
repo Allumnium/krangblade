@@ -1,5 +1,7 @@
 # Warbound — development TODO
 
+- [ ] v0.123.13: Double mining laser loop gain from 0.65 to 1.30 (+6.02 dB), including the debug preview, without changing other sound effects, attenuation or SFX preferences. Codex unaffected. Static review only; audible mix, clipping and Godot/peer checks pending.
+
 - [ ] v0.123.12: Tighten radial maps another 20% in each dimension (36% less area) by reducing nominal stellar spacing from 22500 to 18000 and minimum inner radius from 33000 to 26400. Keep physical belt radii, star count, home symmetry, inner Pulsars, frontier proportion, ship speeds and four-belt edge clearance. Update the multi-seed 1–8-player map regression's expected dimensions; static geometry review only, Godot generation, gameplay pacing and multiplayer checks pending. Codex reviewed; no numerical map dimensions to update.
 
 - [ ] v0.123.11: Address recurrent silent mining audio: preload the actual imported MP3 instead of silently skipping an optional resource, use a separate viewport-relative audible radius without the combat cap, cache active visible miners per snapshot and update camera attenuation at 10 Hz while retaining stale/paused silence. Add debug /miningaudio status and /testmining eight-second nonspatial preview on SFX bus, and stream/active-state/radius checks. No gain increase or simulation changes. Static review and MP3 frame inspection only; root cause of user's silence and actual playback/peer checks remain unverified.
