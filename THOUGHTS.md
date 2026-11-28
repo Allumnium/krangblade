@@ -1,5 +1,7 @@
 # Warbound — active thoughts
 
+- v0.122.19: Remove the calendar HUD tile; present rates and durations in normal-speed game seconds, including local tooltips, Codex, upkeep, scan and truce countdown. Preserve simulation timing and balance. Static review; runtime and multiplayer checks pending.
+
 - v0.122.18: Fix Fleet targets header character wrapping with non-wrapping labels, matching column widths and header padding; widen ship name column, preserve flexible sliders and allow horizontal scrolling on narrow windows. Presentation only; Godot visual and peer validation pending.
 
 - v0.122.17: Remove top-bar empire resource breakdown hover popups (including GC and population), retain selected-station local breakdowns, remove unused global breakdown formatter, preserve top-bar totals, net chevrons and unpaid-wage warning. Codex clarified. Static review only; runtime visual and multiplayer validation pending.

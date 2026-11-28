@@ -431,7 +431,6 @@ func _build_match_header() -> void:
 	row.move_child(leave, 0)
 	row.move_child(help, 1)
 	resource_hud.build(row, _label, _population_row, _state, _me, _system_name)
-	row.move_child(resource_hud.year_label.get_parent(), 2)
 	header_panel.minimum_size_changed.connect(_layout_match_header)
 	_layout_match_header()
 
@@ -1074,7 +1073,7 @@ func _build_production_summary() -> void:
 	var blank := Control.new()
 	blank.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(blank)
-	for column in [["Stock", 48], ["Lv", 18], ["/yr", 44], ["Bonus", 36]]:
+	for column in [["Stock", 48], ["Lv", 18], ["/s", 44], ["Bonus", 36]]:
 		var title_label := _label(str(column[0]), 10)
 		title_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 		title_label.custom_minimum_size.x = float(column[1])
@@ -1473,7 +1472,7 @@ func _refresh_station_build(p: Dictionary, owned: bool) -> void:
 				available = ECONOMY.orbital_housing_available(p)
 				var preview: Dictionary = p.duplicate()
 				preview["orbital_housing"] = current_level + 1
-				description = "+%s housing and residents\n+%.2f/yr Organics" % [UI_TEXT.compact_amount(ECONOMY.ORBITAL_HOUSING_POPULATION), ECONOMY.eco_organics(preview) - ECONOMY.eco_organics(p)]
+				description = "+%s housing and residents\n+%.2f/s Organics" % [UI_TEXT.compact_amount(ECONOMY.ORBITAL_HOUSING_POPULATION), ECONOMY.eco_organics(preview) - ECONOMY.eco_organics(p)]
 		elif key == "yard":
 			var slot: int = ECONOMY.next_shipyard_slot(p)
 			name_text = "Build Shipyard"
@@ -1737,7 +1736,7 @@ func _refresh_body_overview(system: Dictionary) -> void:
 		if not sources.has(selected_body):
 			continue
 		var output: float = planet_traffic.production_rate(system, resource) / float(sources.size())
-		lines.append("%s · %.2f/yr" % [resource, output])
+		lines.append("%s · %.2f/s" % [resource, output])
 	if lines.is_empty():
 		lines.append("No resource production")
 	if bool(system.get("planet_blockaded", false)):
@@ -2507,7 +2506,7 @@ func _refresh_field_panels(state: Dictionary) -> void:
 	var stock: Dictionary = ECONOMY.field_inventory(field)
 	var total: float = float(stock["Metals"]) + float(stock["Crystals"])
 	if special:
-		ship_detail.text = "Science vessels collect 1 unit / 30 yr" if float(stock[ECONOMY.ANTIMATTER]) >= 1.0 - ECONOMY.EPS else "Depleted"
+		ship_detail.text = "Science vessels collect 1 unit / 30 s" if float(stock[ECONOMY.ANTIMATTER]) >= 1.0 - ECONOMY.EPS else "Depleted"
 	elif total <= ECONOMY.EPS:
 		ship_detail.text = "Depleted"
 	else:
@@ -2563,9 +2562,9 @@ func _refresh_ship_panels(state: Dictionary, ship: Dictionary) -> void:
 		var destination: Dictionary = ECONOMY.warp_gate(state, owner, int(ship.get("warp_destination", -1)))
 		status = "Linked to %s" % _system_name(int(destination["at"])) if not destination.is_empty() else "Unlinked · deploy another gate"
 	if owner == _me() and ECONOMY.hull_upkeep(state, ship) > 0.0:
-		status += "\nUpkeep: %.0f GC/yr" % ECONOMY.hull_upkeep(state, ship)
+		status += "\nUpkeep: %.0f GC/s" % ECONOMY.hull_upkeep(state, ship)
 		if ship.has("unpaid_since"):
-			status += " · Unpaid %.1f yr" % ECONOMY.unpaid_wage_years(state, ship)
+			status += " · Unpaid %.1f s" % ECONOMY.unpaid_wage_years(state, ship)
 	var morphing: bool = ECONOMY.colony_morphing(ship)
 	if morphing:
 		ship_title.text = "Morphing · Space Station"
@@ -2627,7 +2626,7 @@ func _refresh_ship_panels(state: Dictionary, ship: Dictionary) -> void:
 	var scan: Button = command_buttons["scan"]
 	scan.visible = command_kind == "science_ship"
 	scan.disabled = not scan.visible or not _selected_ship_entries(state).any(func(craft: Dictionary) -> bool: return _command_entry(craft) and ECONOMY.science_scan_ready(state, craft))
-	command_card_ui.set_hint(scan, "Scan [Q] · %.0f-year cloaked probe · %.0f-year cooldown" % [ECONOMY.PROBE_LIFETIME, ECONOMY.SCAN_COOLDOWN])
+	command_card_ui.set_hint(scan, "Scan [Q] · %.0f-second cloaked probe · %.0f-second cooldown" % [ECONOMY.PROBE_LIFETIME, ECONOMY.SCAN_COOLDOWN])
 	var transform: Button = command_buttons["transform"]
 	var transform_extra: Control = command_card.get_child(17)
 	var transform_slot: Control = transform_extra if has_repairers else command_card.get_child(7)
@@ -3032,7 +3031,7 @@ func _refresh_local_resources(p: Dictionary) -> void:
 	raw_antimatter_label.tooltip_text = "%.0f / 1 item stored locally" % raw
 	population_label.text = "%s" % UI_TEXT.compact_amount(population)
 	var change: float = float(p.get("demographic_rate", ECONOMY.population_growth(p))) - float(p.get("crew_rate", 0.0))
-	population_delta_label.text = "(%s%s/yr)" % ["+" if change >= 0.0 else "-", UI_TEXT.compact_amount(absf(change))]
+	population_delta_label.text = "(%s%s/s)" % ["+" if change >= 0.0 else "-", UI_TEXT.compact_amount(absf(change))]
 	population_delta_label.add_theme_color_override("font_color", Color("#7cdb9b") if change >= 0.0 else Color("#eb8585"))
 	population_label.tooltip_text = ""
 

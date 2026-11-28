@@ -199,7 +199,7 @@ func submit_command(raw: String) -> void:
 			console_clear.call()
 		"/status":
 			var state: Dictionary = session.get("economy")
-			_dev_console_print("Ships: %d | Speed: %dx | Elapsed years: %.1f" % [state.get("ships", []).size(), int(state.get("time_speed", 1)), float(state.get("elapsed", 0.0))])
+			_dev_console_print("Ships: %d | Speed: %dx | Elapsed seconds: %.1f" % [state.get("ships", []).size(), int(state.get("time_speed", 1)), float(state.get("elapsed", 0.0))])
 		"/speed":
 			if not dev_mode:
 				_dev_console_print("Enable /devmode first.")
