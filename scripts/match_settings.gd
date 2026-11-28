@@ -155,51 +155,101 @@ func _open_hotkey_editor() -> void:
 		hotkey_dialog.add_child(body)
 		body.add_child(make_label.call("Hotkeys", 20))
 		body.add_child(make_label.call("Choose a key for each command. Keys may be reused on different cards.", 13))
-		var viewport_size: Vector2 = (viewport_rect.call() as Rect2).size
 		var scroll := ScrollContainer.new()
-		scroll.custom_minimum_size = Vector2(minf(510.0, viewport_size.x - 70.0), clampf(viewport_size.y - 230.0, 120.0, 380.0))
+		scroll.name = "BindingScroll"
 		scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-		scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_ALWAYS
+		scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 		scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		body.add_child(scroll)
-		var rows := VBoxContainer.new()
-		rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		scroll.add_child(rows)
-		for scope in HOTKEYS.SCOPES:
-			var heading: Label = make_label.call(scope.to_upper(), 13)
-			heading.add_theme_color_override("font_color", HUD.ACCENT)
-			rows.add_child(heading)
-			for id in hotkeys.entries:
-				var entry: Dictionary = hotkeys.entries[id]
-				if entry["scope"] != scope:
-					continue
-				var row := HBoxContainer.new()
-				rows.add_child(row)
-				var caption: Label = make_label.call(str(entry["title"]), 13)
-				caption.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-				row.add_child(caption)
-				var picker := OptionButton.new()
-				picker.custom_minimum_size.x = 92
-				var default_key: int = int(entry["default"])
-				if default_key == KEY_ESCAPE:
-					picker.add_item("Esc (fixed)", KEY_ESCAPE)
-					picker.disabled = true
-				else:
-					for key in range(KEY_A, KEY_Z + 1):
-						picker.add_item(hotkeys.key_name(key), key)
-					for key in range(KEY_F1, KEY_F12 + 1):
-						picker.add_item(hotkeys.key_name(key), key)
-				row.add_child(picker)
-				hotkey_pickers[id] = picker
-				picker.item_selected.connect(_hotkey_changed.bind(str(id), picker))
+		var columns := HBoxContainer.new()
+		columns.name = "BindingColumns"
+		columns.add_theme_constant_override("separation", 12)
+		columns.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		columns.theme = HUD.compact()
+		scroll.add_child(columns)
 		body.add_child(make_label.call("Fixed: arrow keys, Esc, 0–9 control groups and mouse gestures.", 12))
 		hotkey_status = make_label.call("", 13)
-		hotkey_status.custom_minimum_size.y = 26
+		hotkey_status.custom_minimum_size.y = 20
 		body.add_child(hotkey_status)
 		make_button.call("Reset all to defaults", _reset_hotkeys, body)
+	var viewport_size: Vector2 = (viewport_rect.call() as Rect2).size
+	var scroll: ScrollContainer = hotkey_dialog.find_child("BindingScroll", true, false)
+	var columns: HBoxContainer = scroll.get_node("BindingColumns")
+	var available_width: float = maxf(180.0, viewport_size.x - 76.0)
+	var column_count: int = clampi(floori((available_width + 12.0) / 272.0), 1, 4)
+	var content_width: float = minf(available_width, float(column_count * 260 + (column_count - 1) * 12 + 16))
+	scroll.custom_minimum_size = Vector2(content_width, maxf(64.0, viewport_size.y - 224.0))
+	_build_hotkey_columns(columns, column_count)
 	_refresh_hotkey_pickers()
 	hotkey_status.text = ""
-	hotkey_dialog.popup_centered()
+	hotkey_dialog.popup_centered(Vector2i(ceili(content_width + 32.0), 0))
+
+func _build_hotkey_columns(columns: HBoxContainer, count: int) -> void:
+	for child in columns.get_children():
+		columns.remove_child(child)
+		child.queue_free()
+	hotkey_pickers.clear()
+	# Keep scope order, but split long scopes across columns and repeat their heading.
+	var rows_per_column: int = ceili(float(hotkeys.entries.size() + HOTKEYS.SCOPES.size() + count - 1) / float(count))
+	var column := _new_hotkey_column(columns)
+	var used: int = 0
+	for scope in HOTKEYS.SCOPES:
+		if used >= rows_per_column - 1 and columns.get_child_count() < count:
+			column = _new_hotkey_column(columns)
+			used = 0
+		_add_hotkey_heading(column, scope)
+		used += 1
+		for id in hotkeys.entries:
+			var entry: Dictionary = hotkeys.entries[id]
+			if entry["scope"] != scope:
+				continue
+			if used >= rows_per_column and columns.get_child_count() < count:
+				column = _new_hotkey_column(columns)
+				_add_hotkey_heading(column, scope)
+				used = 1
+			var row := HBoxContainer.new()
+			column.add_child(row)
+			var caption: Label = make_label.call(str(entry["title"]), 13)
+			# Keep long descriptions available without increasing row height.
+			caption.tooltip_text = str(entry["title"])
+			match str(id):
+				"fleet_deliver_farm": caption.text = "Deliver Organics"
+				"fleet_guard": caption.text = "Guard sector"
+				"fleet_scan": caption.text = "Scan"
+				"fleet_transform": caption.text = "Transform into Station"
+				"fleet_upgrade_cannon": caption.text = "Upgrade Defense Cannon"
+				"fleet_cancel_site": caption.text = "Cancel construction"
+			caption.autowrap_mode = TextServer.AUTOWRAP_OFF
+			caption.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+			caption.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			row.add_child(caption)
+			var picker := OptionButton.new()
+			picker.custom_minimum_size.x = 82
+			var default_key: int = int(entry["default"])
+			if default_key == KEY_ESCAPE:
+				picker.add_item("Esc (fixed)", KEY_ESCAPE)
+				picker.disabled = true
+			else:
+				for key in range(KEY_A, KEY_Z + 1):
+					picker.add_item(hotkeys.key_name(key), key)
+				for key in range(KEY_F1, KEY_F12 + 1):
+					picker.add_item(hotkeys.key_name(key), key)
+			row.add_child(picker)
+			hotkey_pickers[id] = picker
+			picker.item_selected.connect(_hotkey_changed.bind(str(id), picker))
+			used += 1
+
+func _new_hotkey_column(parent: HBoxContainer) -> VBoxContainer:
+	var column := VBoxContainer.new()
+	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	column.add_theme_constant_override("separation", 2)
+	parent.add_child(column)
+	return column
+
+func _add_hotkey_heading(column: VBoxContainer, scope: String) -> void:
+	var heading: Label = make_label.call(scope.to_upper(), 13)
+	heading.add_theme_color_override("font_color", HUD.ACCENT)
+	column.add_child(heading)
 
 func _refresh_hotkey_pickers() -> void:
 	for id in hotkey_pickers:
