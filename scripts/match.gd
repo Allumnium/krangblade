@@ -2388,10 +2388,18 @@ func _set_rally_at(point: Vector2) -> void:
 		for ref in yards:
 			session.call("request_shipyard_rally", ref.x, ref.y, node, world)
 
-func _draw_damage_bar(point: Vector2, radius: float, fraction: float, shield: float = -1.0) -> void:
+func _draw_damage_bar(point: Vector2, radius: float, fraction: float, shield: float = -1.0, cargo: Dictionary = {}, capacity: float = 0.0, show_empty_cargo: bool = false) -> void:
 	var show_health: bool = fraction < 1.0
 	var show_shield: bool = shield >= 0.0 and shield < 1.0
-	if not show_health and not show_shield:
+	var show_cargo: bool = false
+	if capacity > ECONOMY.EPS:
+		show_cargo = show_empty_cargo
+		if not show_cargo:
+			for resource in ECONOMY.RESOURCES + [ECONOMY.ANTIMATTER]:
+				if float(cargo.get(resource, 0.0)) > ECONOMY.EPS:
+					show_cargo = true
+					break
+	if not show_health and not show_shield and not show_cargo:
 		return
 	var width: float = clampf(radius * 2.0, 18.0, 100.0)
 	var base: Vector2 = point + Vector2(-width * 0.5, -maxf(8.0, radius) - 6.0)
@@ -2404,6 +2412,32 @@ func _draw_damage_bar(point: Vector2, radius: float, fraction: float, shield: fl
 		world_batches.queue_health_rect(Rect2(shield_base - Vector2.ONE, Vector2(width + 2.0, 5.0)), Color("#0a111b"))
 		world_batches.queue_health_rect(Rect2(shield_base, Vector2(width, 3.0)), Color("#203f5c"))
 		world_batches.queue_health_rect(Rect2(shield_base, Vector2(width * clampf(shield, 0.0, 1.0), 3.0)), Color("#6fbaff"))
+	if show_cargo:
+		# Place cargo above the damage rows, or at their usual anchor when
+		# neither row is needed. Use the same unrotated screen-space batch.
+		var cargo_base: Vector2 = base - Vector2(0.0, 5.0) if show_health or show_shield else base
+		_draw_cargo_bar(cargo_base, width, cargo, capacity)
+
+func _draw_cargo_bar(base: Vector2, width: float, cargo: Dictionary, capacity: float) -> void:
+	world_batches.queue_health_rect(Rect2(base - Vector2.ONE, Vector2(width + 2.0, 5.0)), Color("#0a111b"))
+	world_batches.queue_health_rect(Rect2(base, Vector2(width, 3.0)), Color("#283748"))
+	# Preserve proportional capacity, with a one-pixel minimum so a single
+	# antimatter item is not invisible in a large hold at ordinary zoom.
+	var resources: Array = ECONOMY.RESOURCES + [ECONOMY.ANTIMATTER]
+	var lengths: Array[float] = []
+	var total: float = 0.0
+	for resource in resources:
+		var amount: float = maxf(0.0, float(cargo.get(resource, 0.0)))
+		var length: float = maxf(1.0, width * amount / capacity) if amount > ECONOMY.EPS else 0.0
+		lengths.append(length)
+		total += length
+	var fit: float = minf(1.0, width / maxf(1.0, total))
+	var offset: float = 0.0
+	for i in range(resources.size()):
+		var length: float = minf(width - offset, lengths[i] * fit)
+		if length > 0.0:
+			world_batches.queue_health_rect(Rect2(base + Vector2(offset, 0.0), Vector2(length, 3.0)), HUD.COLORS[resources[i]])
+			offset += length
 
 func _shield_fraction(entity: Dictionary) -> float:
 	var maximum: float = float(entity.get("shield_max", 0.0))
@@ -4902,40 +4936,6 @@ func _draw_salvage(state: Dictionary, poses: Dictionary, viewport_bounds: Rect2,
 			var remaining: float = maxf(0.0, float(pile.get("expires_at", float(pile["born"]) + ECONOMY.SALVAGE_MAX_LIFETIME)) - float(state["elapsed"]))
 			map_canvas.draw_string(font, point + Vector2(9, -9), "%s · %.1f · %ds%s" % [pile["resource"], float(pile["amount"]), ceili(remaining), " · Claimed" if claimant >= 0 else ""], HORIZONTAL_ALIGNMENT_LEFT, -1, 12, tint.lightened(0.35))
 
-# Bays represent equal shares of each hull’s capacity, with partial resource-colored fills.
-# Preserve the authored bay geometry independently of cargo balance.
-func _draw_other_cargo(ship: Dictionary, point: Vector2, forward: Vector2, lateral: Vector2) -> void:
-	var kind: String = str(ship["kind"])
-	var capacity: float = ECONOMY.cargo_capacity(kind)
-	if capacity <= ECONOMY.EPS:
-		return
-	var count: int = 2 if kind == "miner" else 5 if kind == "colony_ship" else 1
-	var bays: Array = ECONOMY.cargo_bays(ship.get("cargo", {}), capacity, count)
-	var per_bay: float = capacity / float(count)
-	for k in range(count):
-		var center: Vector2
-		var half_length: float = 1.05
-		var half_width: float = 1.35
-		if kind == "miner":
-			center = Vector2(5.7, -4.8 if k == 0 else 4.8)
-			half_length = 0.85
-		elif kind == "colony_ship":
-			center = Vector2(4.0 - float(k) * 2.65, 0.0)
-			half_length = 1.15
-		else:
-			center = [Vector2(-4.4, 4.7), Vector2(-4.4, -4.7), Vector2(-7.0, 0.0)][k]
-		var module: Vector2 = point + forward * center.x + lateral * center.y
-		var corners := PackedVector2Array([module + forward * half_length + lateral * half_width, module - forward * half_length + lateral * half_width, module - forward * half_length - lateral * half_width, module + forward * half_length - lateral * half_width])
-		world_batches.queue_cargo_rect(corners, Color("#182333"))
-		var start: float = -half_length
-		for segment in bays[k]:
-			var end: float = minf(half_length, start + 2.0 * half_length * float(segment["amount"]) / per_bay)
-			# Fractional tonnes can project to a degenerate polygon.
-			if (end - start) * forward.length() >= 0.1:
-				var fill := PackedVector2Array([module + forward * end + lateral * half_width, module + forward * start + lateral * half_width, module + forward * start - lateral * half_width, module + forward * end - lateral * half_width])
-				world_batches.draw_cargo_segment(fill, HUD.COLORS[segment["resource"]])
-			start = end
-
 func _transfer_anchor(state: Dictionary, poses: Dictionary, refs: Dictionary, id: int, resource: String, bay: int) -> Vector2:
 	var ref: Dictionary = refs.get(id, {})
 	if ref.get("kind", "") == "station":
@@ -5299,13 +5299,13 @@ func _draw_map_content() -> void:
 		# All zoom levels use the same world-space hull and rear flag anchor.
 		var metrics: Dictionary = ship_metrics_cache.get(kind, {})
 		if metrics.is_empty():
-			metrics = {"radius": hull_art.ui_radius(kind), "max_hp": ECONOMY.ship_max_hp(kind), "half_size": hull_art.texture_half_size(kind), "flag_offset": hull_art.ship_flag_offset(kind)}
+			metrics = {"radius": hull_art.ui_radius(kind), "max_hp": ECONOMY.ship_max_hp(kind), "half_size": hull_art.texture_half_size(kind), "flag_offset": hull_art.ship_flag_offset(kind), "cargo_capacity": ECONOMY.cargo_capacity(kind) if kind in ECONOMY.SHIP_KINDS else 0.0}
 			ship_metrics_cache[kind] = metrics
 		var radius: float = float(metrics["radius"])
 		var maximum_hp: float = ECONOMY.hull_max_hp(ship) if ECONOMY.is_static_structure(ship) else float(metrics["max_hp"])
 		var half_size: float = float(metrics["half_size"])
 		var shield: float = _shield_fraction(ship)
-		_draw_damage_bar(point, radius * scale, float(ship.get("hp", maximum_hp)) / maximum_hp, shield)
+		_draw_damage_bar(point, radius * scale, float(ship.get("hp", maximum_hp)) / maximum_hp, shield, ship.get("cargo", {}), float(metrics["cargo_capacity"]), ship_id == selected_ship_id or selected_lookup.has(ship_id))
 		if kind == "colony_ship" and ship.has("colony_transform_progress"):
 			structure_view.draw_colony_transform(ship, point, direction.normalized(), scale, empire, float(state["elapsed"]))
 			continue
@@ -5335,32 +5335,6 @@ func _draw_map_content() -> void:
 		if logistics_view.ship_flags_enabled and owner > 0 and not bool(ship.get("rogue", false)) and not ECONOMY.is_static_structure(ship) and kind != "probe":
 			var flag_at: Vector2 = point + direction * float(metrics["flag_offset"])
 			world_batches.queue_ship_flag(flag_at, WORLD_RENDER_BATCHES.SHIP_FLAG_RADIUS, Color(empire.lightened(0.18), 0.45 if cloaked else 1.0))
-		if kind == "ship" and scale >= 0.42:
-			# Foreground bay fills on the authored hull. Preserve fractional cargo
-			# and ten independent display bays in the existing cargo batch.
-			var bays: Array = ECONOMY.freighter_cargo_bays(ship["cargo"])
-			for k in range(bays.size()):
-				var offset: Vector2 = hull_art.freighter_bay_center(k)
-				var bay_center: Vector2 = point + direction * offset.x + side * offset.y
-				var start: float = -3.0
-				for segment in bays[k]:
-					var end: float = minf(3.0, start + 6.0 * float(segment["amount"]) / ECONOMY.FREIGHTER_BAY_CAPACITY)
-					if (end - start) * scale >= 0.1:
-						var corners := PackedVector2Array([bay_center + direction * end + side * 3.0, bay_center + direction * start + side * 3.0, bay_center + direction * start - side * 3.0, bay_center + direction * end - side * 3.0])
-						world_batches.draw_cargo_segment(corners, HUD.COLORS[segment["resource"]])
-					start = end
-		elif kind == "science_ship":
-			if float(ship.get("cargo", {}).get(ECONOMY.ANTIMATTER, 0.0)) >= 1.0 - ECONOMY.EPS:
-				var tint: Color = HUD.COLORS[ECONOMY.ANTIMATTER]
-				var pulse: float = 0.5 + 0.5 * sin(visual_clock * 4.0)
-				# The cargo sits above the sprite, not underneath its opaque panels.
-				world_batches.queue_cargo_light(point, maxf(2.0, 8.0 * scale), tint, 0.7 + 0.3 * pulse)
-				world_batches.queue_cargo_light(point, maxf(1.0, (2.5 + pulse) * scale), tint.lightened(0.5), 1.0)
-				for k in range(3):
-					var angle: float = visual_clock * 2.0 + TAU * float(k) / 3.0
-					world_batches.queue_cargo_light(point + Vector2.from_angle(angle) * 5.0 * scale, maxf(0.7, scale), tint, 1.0)
-		elif scale >= 0.42:
-			_draw_other_cargo(ship, point, direction, side)
 	world_effects.draw_destructions(viewport_bounds, visual_clock, _ship_scale, _screen_point, world_batches)
 	world_batches.flush_world(visual_clock, hull_art)
 	var transfer_poses: Dictionary = poses
