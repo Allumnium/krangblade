@@ -7400,6 +7400,14 @@ func _test_stacked_economy_buildings() -> void:
 	assert(ECON.next_building_level(p, "Metals") == 3)
 	ECON._work_upgrade_deliveries(state, 0, p, ECON.PLANET_UPGRADE_DELIVERY_TIME)
 	assert(int(p["buildings"]["Metals"]) == 1)
+	ECON._record_planet_production_cycle(p, "Metals", 0.25, 0.25, 0.25)
+	ECON._record_planet_production_cycle(p, "Metals", 1.5, 0.75, 1.0)
+	var cycle: Dictionary = p["planet_production_cycles"]["Metals"]
+	assert(is_equal_approx(float(cycle["last_amount"]), 1.75) and is_zero_approx(float(cycle["progress"])))
+	ECON._record_planet_production_cycle(p, "Metals", 0.0, 1.0, 2.0)
+	assert(float(cycle["completed_at"]) == 1.0)
+	assert(ECON.planetary_resource_slot([{"resource": "Organics"}, {"resource": "Metals"}], "Metals") == 1)
+	assert(ECON.planetary_building_offset(20.0, "Metals") != ECON.planetary_building_offset(20.0, "Organics"))
 
 func _test_recovery_economy() -> void:
 	_test_building_population_requirements()
