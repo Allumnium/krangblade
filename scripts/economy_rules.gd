@@ -193,7 +193,7 @@ const FIGHTER_SPEED: float = FREIGHTER_SPEED * 1.2
 const AUTOCAST_COOLDOWN_YEARS: float = 30.0
 const MINING_SALVAGE_COOLDOWN_YEARS: float = 5.0
 const MOVE_ARRIVAL_WAIT_YEARS: float = AUTOCAST_COOLDOWN_YEARS
-const AUTOCAST_MODES = ["explore", "wander", "mine", "salvage", "repair", "trade", "farm", "collect", "retreat"]
+const AUTOCAST_MODES = ["explore", "wander", "mine", "mine_metal", "mine_crystal", "salvage", "repair", "trade", "farm", "collect", "retreat"]
 const SHIP_SIZE: int = 1 # Legacy small-class reference.
 const SHIP_SIZES = {"fighter": 1, "miner": 1, "ship": 2, "colony_ship": 2, "science_ship": 3, "scout": 1, "cruiser": 2, "destroyer": 3, "railgun_ship": 3, "construction_ship": 1}
 const STATION_STORAGE_BAYS: int = 3
@@ -4898,7 +4898,7 @@ static func _validate_mining_assignment(state: Dictionary, ship: Dictionary) -> 
 	var usable: bool = false
 	var preferred_usable: bool = false
 	for chunk in state["map"].get("fields", [])[assigned].get("chunks", []):
-		if float(chunk["remaining"]) > EPS and _mining_resources(state, owner, assigned).has(str(chunk["resource"])):
+		if float(chunk["remaining"]) > EPS and _mining_resources(state, owner, assigned).has(str(chunk["resource"])) and mining_resource_allowed(ship, str(chunk["resource"])):
 			usable = true
 			if int(chunk["id"]) == preferred:
 				preferred_usable = true
@@ -4937,6 +4937,8 @@ static func _best_mining_chunk(state: Dictionary, ship: Dictionary, teams: Array
 		# each search because earlier hulls may consume the same rock.
 		var eligible_chunks: Array = []
 		for chunk in field_candidates["chunks"]:
+			if not mining_resource_allowed(ship, str(chunk["resource"])):
+				continue
 			if preferred >= 0 and int(chunk["id"]) != preferred:
 				continue
 			if float(chunk["remaining"]) <= EPS:
@@ -5239,7 +5241,7 @@ static func mining_in_range(position: Vector2, rock: Vector2, radius: float, app
 
 static func _miner_outbound(state: Dictionary, ship: Dictionary, field: Dictionary, field_index: int, origin: Vector2, dt: float) -> void:
 	var chunk: Dictionary = _find_chunk(field, int(ship["chunk"]))
-	if chunk.is_empty() or not _mining_resources(state, int(ship["owner"]), field_index).has(str(chunk["resource"])):
+	if chunk.is_empty() or not _mining_resources(state, int(ship["owner"]), field_index).has(str(chunk["resource"])) or not mining_resource_allowed(ship, str(chunk["resource"])):
 		ship["mining_mode"] = "return"
 		return
 	var elapsed: float = float(state["elapsed"])
@@ -5264,6 +5266,10 @@ static func _miner_extract(state: Dictionary, ship: Dictionary, field: Dictionar
 	var resources: Array[String] = _mining_resources(state, int(ship["owner"]), field_index)
 	var chunk: Dictionary = _find_chunk(field, int(ship["chunk"]))
 	var available: bool = not chunk.is_empty() and resources.has(str(chunk["resource"]))
+	if available and not mining_resource_allowed(ship, str(chunk["resource"])):
+		ship["mining_mode"] = "return"
+		ship.erase("mining_repositioning")
+		return
 	if available:
 		var elapsed: float = float(state["elapsed"])
 		var rock: Vector2 = _update_mining_rock(ship, field, chunk, elapsed)
@@ -6245,7 +6251,7 @@ static func supports_autocast(ship: Dictionary, mode: String) -> bool:
 	match mode:
 		"explore": return ship.get("kind", "") == "scout"
 		"wander": return SHIP_KINDS.has(ship.get("kind", ""))
-		"mine": return ship.get("kind", "") == "miner"
+		"mine", "mine_metal", "mine_crystal": return ship.get("kind", "") == "miner"
 		"repair": return ship.get("kind", "") in ["miner", "science_ship"]
 		"salvage": return ship.get("kind", "") in ["ship", "miner"]
 		"trade": return ship.get("kind", "") == "ship"
@@ -6254,13 +6260,27 @@ static func supports_autocast(ship: Dictionary, mode: String) -> bool:
 		"retreat": return not is_static_structure(ship) and armed(ship)
 	return false
 
+static func mining_resource_enabled(ship: Dictionary, resource: String) -> bool:
+	var mode: String = "mine_metal" if resource == "Metals" else "mine_crystal"
+	return resource in MINED_RESOURCES and bool(ship.get(mode + "_auto", ship.get("mine_auto", true)))
+
+static func mining_resource_allowed(ship: Dictionary, resource: String) -> bool:
+	# Explicit rock orders override automation; field orders still filter ore.
+	return resource in MINED_RESOURCES and ((bool(ship.get("manual_mine", false)) and int(ship.get("assigned_chunk", -1)) >= 0) or mining_resource_enabled(ship, resource))
+
 static func autocast_enabled(ship: Dictionary, mode: String) -> bool:
-	return not bool(ship.get("rogue", false)) and supports_autocast(ship, mode) and bool(ship.get(mode + "_auto", mode not in ["collect", "retreat", "explore"]))
+	if bool(ship.get("rogue", false)) or not supports_autocast(ship, mode):
+		return false
+	match mode:
+		"mine": return mining_resource_enabled(ship, "Metals") or mining_resource_enabled(ship, "Crystals")
+		"mine_metal": return mining_resource_enabled(ship, "Metals")
+		"mine_crystal": return mining_resource_enabled(ship, "Crystals")
+	return bool(ship.get(mode + "_auto", mode not in ["collect", "retreat", "explore"]))
 
 static func autocast_duration(mode: String) -> float:
 	match mode:
 		"repair", "farm", "retreat", "explore": return 0.0
-		"mine", "salvage": return MINING_SALVAGE_COOLDOWN_YEARS
+		"mine", "mine_metal", "mine_crystal", "salvage": return MINING_SALVAGE_COOLDOWN_YEARS
 	return AUTOCAST_COOLDOWN_YEARS
 
 static func autocast_remaining(state: Dictionary, ship: Dictionary, mode: String = "") -> float:
@@ -6287,6 +6307,25 @@ static func set_autocast(state: Dictionary, player: int, ids: Array, mode: Strin
 	if mode == "repair":
 		return set_repair_auto(state, player, ids, enabled)
 	for ship in units:
+		if mode in ["mine_metal", "mine_crystal"]:
+			# Materialize both values before changing the legacy aggregate.
+			ship["mine_metal_auto"] = mining_resource_enabled(ship, "Metals")
+			ship["mine_crystal_auto"] = mining_resource_enabled(ship, "Crystals")
+			ship[mode + "_auto"] = enabled
+			ship["mine_auto"] = autocast_enabled(ship, "mine")
+			ship["next_mining_search"] = 0.0
+			if enabled:
+				ship.erase("stop_until")
+			if not bool(ship.get("manual_mine", false)) and not bool(ship["mine_auto"]) and ship.get("mining_mode", "idle") in ["approach", "outbound", "mining", "return"]:
+				_interrupt_work(ship)
+				ship["route"] = []
+				ship["leg"] = 0.0
+				ship["mining_active"] = false
+				ship["navigation_target"] = ship["position"]
+			continue
+		if mode == "mine":
+			ship["mine_metal_auto"] = enabled
+			ship["mine_crystal_auto"] = enabled
 		ship[mode + "_auto"] = enabled
 		if enabled:
 			ship.erase("stop_until")

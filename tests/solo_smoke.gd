@@ -34,6 +34,15 @@ func _run() -> void:
 	move_button.free()
 	var menu_theme := load("res://assets/music/Orbital Cadence - menu.mp3") as AudioStreamMP3
 	assert(menu_theme != null and menu_theme.get_length() > 0.0 and menu_theme.loop)
+	var resource_miner: Dictionary = {"kind": "miner"}
+	assert(ECON.autocast_enabled(resource_miner, "mine_metal") and ECON.autocast_enabled(resource_miner, "mine_crystal"))
+	resource_miner["mine_crystal_auto"] = false
+	assert(ECON.mining_resource_allowed(resource_miner, "Metals") and not ECON.mining_resource_allowed(resource_miner, "Crystals"))
+	resource_miner["mine_metal_auto"] = false
+	assert(not ECON.autocast_enabled(resource_miner, "mine"))
+	resource_miner["manual_mine"] = true
+	resource_miner["assigned_chunk"] = 7
+	assert(ECON.mining_resource_allowed(resource_miner, "Crystals"))
 	# Mining uses a fixed lead point and two different distance thresholds.
 	var orbit_field: Dictionary = {"orbit_center": Vector2.ZERO, "orbit_rate": 0.003}
 	var orbit_rock: Dictionary = {"position": Vector2(1300, 0), "orbit_offset": Vector2(1300, 0), "rotation": 5.0, "radius": 10.0}

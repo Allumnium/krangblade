@@ -28,7 +28,8 @@ const UI_COMMAND_DETAILS = {
 	"transform": "Establish a station in an eligible neutral system.",
 	"auto_wander": "Roam locally when idle.",
 	"auto_explore": "Explore connected sectors away from allies when idle.",
-	"auto_mine": "Automatically mine enabled asteroid resources and deliver cargo.",
+	"auto_mine": "Automatically mine Metals and deliver cargo.",
+	"auto_mine_crystal": "Automatically mine Crystals and deliver cargo.",
 	"auto_salvage": "Collect nearby floating resources when safe and cargo space is available.",
 	"auto_repair": "Automatically repair nearby eligible damaged friendly units and structures.",
 	"auto_trade": "Move surplus cargo between stations and collect from mining or salvage sites.",
@@ -65,7 +66,7 @@ const OVERVIEW_WIDTH: float = 286.0
 const YARD_WIDTH: float = 252.0
 const HEADER_HEIGHT: float = 54.0
 const LENS_STRIP_WIDTH: float = 32.0
-const AUTOCAST_SLOTS = {"auto_explore": "explore", "auto_wander": "wander", "auto_mine": "mine", "auto_salvage": "salvage", "auto_repair": "repair", "auto_trade": "trade", "auto_farm": "farm", "collect": "collect", "auto_retreat": "retreat"}
+const AUTOCAST_SLOTS = {"auto_explore": "explore", "auto_wander": "wander", "auto_mine": "mine_metal", "auto_mine_crystal": "mine_crystal", "auto_salvage": "salvage", "auto_repair": "repair", "auto_trade": "trade", "auto_farm": "farm", "collect": "collect", "auto_retreat": "retreat"}
 const TRADE_MAX_EXTRA_HEIGHT: float = 48.0
 # Projected system radius in logical screen pixels, independent of selection.
 
@@ -2106,15 +2107,17 @@ func _build_command_card(parent: VBoxContainer) -> void:
 	unload_button = _command_slot("unload", "Drop Cargo", _arm_command.bind("unload"))
 	_command_slot("repair", "Repair target", _arm_command.bind("repair"))
 	_command_slot("deliver_farm", "Deliver Organics to nearest station", _deliver_farm_selected)
-	for id in ["collect", "auto_farm", "auto_trade", "auto_repair", "auto_mine", "auto_salvage", "auto_wander", "auto_retreat", "auto_explore"]:
+	for id in ["collect", "auto_farm", "auto_trade", "auto_repair", "auto_mine", "auto_salvage", "auto_wander", "auto_retreat", "auto_explore", "auto_mine_crystal"]:
 		if id == "auto_retreat":
 			command_card_ui.fill_grid(command_card)
 			_command_slot("guard", "Guard sector · return to the chosen point after combat", _arm_command.bind("guard"))
 			_command_slot("transform", "Transform into Space Station", _transform_selected)
 		var mode: String = AUTOCAST_SLOTS[id]
-		var title_text: String = "Collect Antimatter" if mode == "collect" else (mode.capitalize() if mode in ["wander", "explore"] else "Auto-" + mode.capitalize())
+		var title_text: String = _autocast_title(mode)
 		var action: Callable = _arm_command.bind("collect") if mode == "collect" else _toggle_autocast.bind(mode)
-		var button: Button = _command_slot(id, title_text, action)
+		var button: Button = _command_slot(id, title_text, action, command_card.get_child(9) if mode == "mine_crystal" else null)
+		if mode in ["mine_metal", "mine_crystal"]:
+			button.icon = HUD.resource_icon("Metals" if mode == "mine_metal" else "Crystals", 32)
 		button.gui_input.connect(_autocast_input.bind(mode, button))
 		var mask := Control.new()
 		mask.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -2154,6 +2157,14 @@ func _constructor_card_to(open: bool) -> void:
 	command_card.visible = not command_kind.is_empty() and not constructor_build_open
 	constructor_build_grid.visible = constructor_build_open
 	_refresh_command_mode()
+
+func _autocast_title(mode: String) -> String:
+	match mode:
+		"mine_metal": return "Auto-Mine Metal"
+		"mine_crystal": return "Auto-Mine Crystal"
+		"collect": return "Collect Antimatter"
+		"wander", "explore": return mode.capitalize()
+	return "Auto-" + mode.capitalize()
 
 func _autocast_units(state: Dictionary, mode: String) -> Array:
 	var units: Array = []
@@ -2263,7 +2274,7 @@ func _refresh_autocast_cards() -> void:
 		var duration: float = ECONOMY.autocast_duration(mode)
 		mask.set_meta("fraction", remaining / duration if duration > 0.0 else 0.0)
 		mask.queue_redraw()
-		var title_text: String = "Collect Antimatter" if mode == "collect" else (mode.capitalize() if mode in ["wander", "explore"] else "Auto-" + mode.capitalize())
+		var title_text: String = _autocast_title(mode)
 		var status: String = "Off" if enabled_count == 0 else ("On" if enabled_count == units.size() else "%d/%d on" % [enabled_count, units.size()])
 		var speed: float = maxf(1.0, float(state.get("time_speed", 1)))
 		if remaining > ECONOMY.EPS:
@@ -2272,7 +2283,7 @@ func _refresh_autocast_cards() -> void:
 		command_card_ui.set_hint(button, "%s · %s\nToggle [%s]" % [title_text, status, shortcut])
 		if duration > 0.0:
 			command_card_ui.set_hint(button, command_card_ui.hint(button) + "\nCooldown: %.1f s" % duration)
-		if mode in ["mine", "salvage", "repair", "trade", "wander", "explore"]:
+		if mode in ["mine_metal", "mine_crystal", "salvage", "repair", "trade", "wander", "explore"]:
 			command_card_ui.set_hint(button, command_card_ui.hint(button) + "\n" + UI_COMMAND_DETAILS.get(id, ""))
 		if mode == "collect":
 			command_card_ui.set_hint(button, "%s · Auto: %s\n[%s] Select Pulsar · Right-click: Auto\n1 antimatter / %.0f s · Cooldown %.0f s" % [title_text, status, shortcut, ECONOMY.SCIENCE_COLLECTION_YEARS, duration])

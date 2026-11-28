@@ -24,7 +24,8 @@ const DEFINITIONS = {
 	"fleet_auto_farm": ["Fleet", KEY_N, "Auto-Farm"],
 	"fleet_auto_trade": ["Fleet", KEY_T, "Auto-Trade"],
 	"fleet_auto_repair": ["Fleet", KEY_B, "Auto-Repair"],
-	"fleet_auto_mine": ["Fleet", KEY_G, "Auto-Mine"],
+	"fleet_auto_mine": ["Fleet", KEY_G, "Auto-Mine Metal"],
+	"fleet_auto_mine_crystal": ["Fleet", KEY_I, "Auto-Mine Crystal"],
 	"fleet_auto_salvage": ["Fleet", KEY_V, "Auto-Salvage"],
 	"fleet_auto_wander": ["Fleet", KEY_W, "Wander"],
 	"fleet_guard": ["Fleet", KEY_U, "Guard sector · return to the chosen point after combat"],
@@ -98,7 +99,7 @@ const EDITOR_CATEGORIES = {
 }
 const EDITOR_AUTOCAST = {
 	"fleet_auto_explore": "explore", "fleet_auto_wander": "wander",
-	"fleet_auto_mine": "mine", "fleet_auto_salvage": "salvage",
+	"fleet_auto_mine": "mine_metal", "fleet_auto_mine_crystal": "mine_crystal", "fleet_auto_salvage": "salvage",
 	"fleet_auto_repair": "repair", "fleet_auto_trade": "trade",
 	"fleet_auto_farm": "farm", "fleet_collect": "collect", "fleet_auto_retreat": "retreat",
 }
