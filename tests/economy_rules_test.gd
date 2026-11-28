@@ -7044,8 +7044,8 @@ func _test_map_layouts() -> void:
 				var points: Array = galaxy["points"]
 				var map_size: Vector2 = galaxy["size"]
 				# Compact the interstellar layout, not the physical systems or belts.
-				var expected_inner: float = maxf(33000.0, 22500.0 / (2.0 * sin(PI / float(player_count * 2))))
-				var expected_home: float = expected_inner + 45000.0
+				var expected_inner: float = maxf(26400.0, 18000.0 / (2.0 * sin(PI / float(player_count * 2))))
+				var expected_home: float = expected_inner + 36000.0
 				assert(absf(map_size.x - expected_home * 3.0) < 0.1 and is_equal_approx(map_size.x, map_size.y))
 				var galaxy_center: Vector2 = map_size * 0.5
 				assert(galaxy["imperial_system"] == player_count and points[player_count] == galaxy_center)

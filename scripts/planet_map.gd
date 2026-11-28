@@ -11,8 +11,8 @@ const MAX_CONNECTIONS: int = 3
 const EXTRA_LINK_CHANCE: float = 0.35
 const ANTIMATTER := "Raw antimatter"
 const LAYOUTS: Array[String] = ["Radial"]
-const RADIAL_STAR_SPACING: float = 22500.0
-const RADIAL_INNER_MIN: float = 33000.0
+const RADIAL_STAR_SPACING: float = 18000.0
+const RADIAL_INNER_MIN: float = 26400.0
 const FRONTIER_RADIUS_FACTOR: float = 1.5
 const DEFAULT_LAYOUT: String = "Radial"
 # Clearance from a starting system to the edge of a special field, before
