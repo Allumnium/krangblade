@@ -10,6 +10,7 @@ func _initialize() -> void:
 func _run() -> void:
 	_test_asteroid_memory()
 	_test_static_structure_vision()
+	_test_coarse_mask_deltas()
 	# Art variant assignment is independent of observation, resource and time.
 	var tiles: Dictionary = {}
 	for id in range(64):
@@ -61,14 +62,7 @@ func _run() -> void:
 				assert(fog.is_visible(rock["position"], size) and bool(rock.get("surveyed", false)))
 			for rock in view.get("hidden", []):
 				assert(not fog.is_visible(rock["position"], size) and bool(rock.get("surveyed", false)))
-		var image: Image = fog._mask_image
-		var dimensions: Vector2i = image.get_size()
-		for y in range(dimensions.y):
-			for x in range(dimensions.x):
-				var cell := Vector2i(x, y)
-				var alpha: float = image.get_pixelv(cell).a
-				var expected_alpha: float = 0.0 if expected.has(cell) else (0.48 if fog._explored.has(cell) else 1.0)
-				assert(absf(alpha - expected_alpha) <= 1.0 / 255.0 + 0.00001, "Fog mask differs")
+		_assert_mask_parity(fog, expected)
 		# Identical coverage at a new publication must still observe current visible data.
 		var visible_index: int = -1
 		for i in range(state["planets"].size()):
@@ -85,6 +79,53 @@ func _run() -> void:
 	print("PASS: exact static and orbital vision cache, detached masks, diplomacy, ownership, geometry, fog pixels and live observation")
 	quit()
 
+
+
+# Independent coarse aggregation reference, including large radial maps.
+func _assert_mask_parity(fog: RefCounted, expected: Dictionary) -> void:
+	var image: Image = fog._mask_image
+	var dimensions: Vector2i = image.get_size()
+	var stride: int = fog._mask_stride
+	var live_pixels: Dictionary = {}
+	var explored_pixels: Dictionary = {}
+	for cell in expected:
+		var pixel := Vector2i(floori(float(cell.x) / float(stride)), floori(float(cell.y) / float(stride)))
+		live_pixels[pixel] = true
+	for cell in fog._explored:
+		var pixel := Vector2i(floori(float(cell.x) / float(stride)), floori(float(cell.y) / float(stride)))
+		explored_pixels[pixel] = true
+	for y in range(dimensions.y):
+		for x in range(dimensions.x):
+			var pixel := Vector2i(x, y)
+			var expected_alpha: float = 0.0 if live_pixels.has(pixel) else (0.48 if explored_pixels.has(pixel) else 1.0)
+			assert(absf(image.get_pixelv(pixel).a - expected_alpha) <= 1.0 / 255.0 + 0.00001, "Fog mask differs")
+
+func _test_coarse_mask_deltas() -> void:
+	var fog = FOG.new()
+	var size := Vector2(200000, 200000)
+	var a := Vector2i(12, 12)
+	var b := Vector2i(13, 12)
+	var c := Vector2i(15, 12)
+	var prior: Dictionary = {}
+	for cells in [[a, b], [b], [a], [c], [], [a, c]]:
+		var next: Dictionary = {}
+		for cell in cells:
+			next[cell] = true
+		fog._live = next
+		fog._explored.merge(next, true)
+		fog._update_mask(prior, size)
+		assert(fog._mask_stride == 3)
+		var expected_counts: Dictionary = {}
+		for cell in next:
+			var pixel: Vector2i = fog._mask_cell(cell)
+			expected_counts[pixel] = int(expected_counts.get(pixel, 0)) + 1
+		assert(fog._mask_live == expected_counts, "Coarse live counts differ")
+		prior = next
+	_assert_mask_parity(fog, prior)
+	# Geometry/stride change must rebuild rather than reusing old counts.
+	fog._update_mask(prior, Vector2(2000, 2000))
+	assert(fog._mask_stride == 1)
+	_assert_mask_parity(fog, prior)
 
 # Exact coverage parity when moving hulls overlap static wall sensors,
 # including source ownership, position and removal changes.

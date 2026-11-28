@@ -8,7 +8,7 @@ var _live: Dictionary = {}
 var observing: bool = false
 var revealed: bool = false
 var _mask_stride: int = 1
-var _mask_live: Dictionary = {}
+var _mask_live: Dictionary = {} # Coarse pixel -> count of live exact cells.
 var _ship_vision_cache: Dictionary = {}
 var _explored: Dictionary = {}
 var texture: ImageTexture
@@ -112,7 +112,7 @@ func discovered(state: Dictionary, player: int, kind: String, index: int) -> boo
 		return index >= 0 and ((kind == "planets" and index < state.get("planets", []).size()) or (kind == "fields" and index < state.get("map", {}).get("fields", []).size()))
 	return ECONOMY.discovered(state, player, kind, index)
 
-func _update_mask(_prior_live: Dictionary, map_size: Vector2) -> void:
+func _update_mask(prior_live: Dictionary, map_size: Vector2) -> void:
 	# Bound presentation texture uploads independently of exact gameplay sight.
 	# A coarse texel is transparent when any of its exact vision cells is live.
 	# Entity visibility and picking still use the original 80-unit cells.
@@ -123,31 +123,50 @@ func _update_mask(_prior_live: Dictionary, map_size: Vector2) -> void:
 	var bounds := Rect2i(Vector2i.ZERO, dimensions)
 	var explored_color := Color(0.015, 0.025, 0.04, 0.48)
 	var live_color := Color(0.0, 0.0, 0.0, 0.0)
-	var next_live: Dictionary = {}
-	for key in _live:
-		next_live[_mask_cell(key)] = true
 	var rebuild: bool = stride_changed or _mask_image == null or _mask_image.get_size() != dimensions
 	var changed: bool = rebuild
 	if rebuild:
+		_mask_live.clear()
 		_mask_image = Image.create(dimensions.x, dimensions.y, false, Image.FORMAT_RGBA8)
 		_mask_image.fill(Color(0.015, 0.025, 0.04, 1.0))
 		for key in _explored:
 			var pixel: Vector2i = _mask_cell(key)
 			if bounds.has_point(pixel):
 				_mask_image.set_pixelv(pixel, explored_color)
-		for pixel in next_live:
+		for key in _live:
+			var pixel: Vector2i = _mask_cell(key)
 			if bounds.has_point(pixel):
-				_mask_image.set_pixelv(pixel, live_color)
-	else:
+				_mask_live[pixel] = int(_mask_live.get(pixel, 0)) + 1
 		for pixel in _mask_live:
-			if not next_live.has(pixel) and bounds.has_point(pixel):
-				_mask_image.set_pixelv(pixel, explored_color)
-				changed = true
-		for pixel in next_live:
-			if not _mask_live.has(pixel) and bounds.has_point(pixel):
-				_mask_image.set_pixelv(pixel, live_color)
-				changed = true
-	_mask_live = next_live
+			_mask_image.set_pixelv(pixel, live_color)
+	else:
+		# Only convert changed exact cells into coarse coordinates. Accumulate
+		# net deltas first, so moves inside a single texel never flicker or
+		# trigger a full texture upload.
+		var deltas: Dictionary = {}
+		for key in prior_live:
+			if not _live.has(key):
+				var pixel: Vector2i = _mask_cell(key)
+				if bounds.has_point(pixel):
+					deltas[pixel] = int(deltas.get(pixel, 0)) - 1
+		for key in _live:
+			if not prior_live.has(key):
+				var pixel: Vector2i = _mask_cell(key)
+				if bounds.has_point(pixel):
+					deltas[pixel] = int(deltas.get(pixel, 0)) + 1
+		for pixel in deltas:
+			var old_count: int = int(_mask_live.get(pixel, 0))
+			var next_count: int = old_count + int(deltas[pixel])
+			if next_count <= 0:
+				_mask_live.erase(pixel)
+				if old_count > 0:
+					_mask_image.set_pixelv(pixel, explored_color)
+					changed = true
+			else:
+				_mask_live[pixel] = next_count
+				if old_count == 0:
+					_mask_image.set_pixelv(pixel, live_color)
+					changed = true
 	if texture == null or texture.get_size() != Vector2(dimensions):
 		texture = ImageTexture.create_from_image(_mask_image)
 	elif changed:
