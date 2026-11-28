@@ -2085,11 +2085,16 @@ static func shipyard_queue_count(p: Dictionary, slot: int) -> int:
 			count += 1
 	return count
 
-static func enqueue(state: Dictionary, player: int, index: int, kind: String, target: String = "", yard_slot: int = -1) -> bool:
+static func enqueue(state: Dictionary, player: int, index: int, kind: String, target: String = "", yard_slot: int = -1, planet_slot: int = -1) -> bool:
 	var p: Dictionary = _get_owned(state, player, index)
 	if p.is_empty() or not _enqueue_admissible(p, kind, yard_slot):
 		return false
-	var resolved: Dictionary = _resolve_enqueue(p, kind, target)
+	if planet_slot != -1:
+		var bodies: Array = system_bodies(p, int(state["map"].get("seed", 0)), index)
+		var key: String = "pds" if kind == "pds" else target if kind == "economy" else ""
+		if not planet_build_site_available(p, bodies, planet_slot, key):
+			return false
+	var resolved: Dictionary = _resolve_enqueue(p, kind, target, planet_slot)
 	if resolved.is_empty():
 		return false
 	kind = resolved["kind"]
@@ -2110,6 +2115,8 @@ static func enqueue(state: Dictionary, player: int, index: int, kind: String, ta
 		"progress": 0.0, "allocated": paid, "population_cost": float(CREW_COSTS.get(kind, 0.0)), "population_allocated": 0.0, "size": ship_size(kind) if SHIP_KINDS.has(kind) else 0})
 	if kind == "yard":
 		p["queue"][-1]["station_slot"] = resolved["station_slot"]
+	if planet_slot >= 0:
+		p["queue"][-1]["planet_slot"] = planet_slot
 	return true
 
 # Yard fit, crew, population and queue-capacity gates checked before any recipe resolution or payment.
@@ -2132,7 +2139,7 @@ static func _enqueue_admissible(p: Dictionary, kind: String, yard_slot: int) -> 
 	return true
 
 # Returns the canonical queued kind, target, level and station port, or {} when the request is invalid.
-static func _resolve_enqueue(p: Dictionary, kind: String, target: String) -> Dictionary:
+static func _resolve_enqueue(p: Dictionary, kind: String, target: String, planet_slot: int = -1) -> Dictionary:
 	var level: int = 1
 	var station_slot: int = 0
 	match kind:
@@ -2164,7 +2171,7 @@ static func _resolve_enqueue(p: Dictionary, kind: String, target: String) -> Dic
 		"pds":
 			if not target.is_empty():
 				return {}
-			var slot: int = next_pds(p)
+			var slot: int = planet_slot if planet_slot >= 0 else next_pds(p)
 			if slot < 0 or slot >= int(p.get("planet_count", 0)) or p.get("pds", {}).has(slot) or not pds_job(p).is_empty():
 				return {}
 			target = str(slot)
@@ -2710,9 +2717,12 @@ static func _finish(state: Dictionary, index: int, p: Dictionary, item: Dictiona
 	match str(item["kind"]):
 		"economy_building":
 			p["buildings"][item["target"]] = int(p["buildings"].get(item["target"], 0)) + 1
+			_record_planet_building(p, item, str(item["target"]))
 		"warehouse", "habitation":
 			var kind: String = item["kind"]
 			p[kind + "_level"] = int(item["level"])
+			if kind == "habitation":
+				_record_planet_building(p, item, kind)
 			if int(item["level"]) >= 3:
 				p["continuous"][kind] = false
 		"orbital_housing":
@@ -2855,6 +2865,9 @@ static func planetary_upgrade_slot(state: Dictionary, index: int, item: Dictiona
 		return -1
 	if item["kind"] == "pds":
 		return clampi(int(item["target"]), 0, bodies.size() - 1)
+	var requested: int = int(item.get("planet_slot", -1))
+	if requested >= 0 and requested < bodies.size():
+		return requested
 	var resource: String = "Organics" if item["kind"] == "habitation" else str(item["target"])
 	return planetary_resource_slot(bodies, resource)
 
@@ -2863,6 +2876,44 @@ static func planetary_resource_slot(bodies: Array, resource: String) -> int:
 		if bodies[slot]["resource"] == resource:
 			return slot
 	return 0 if not bodies.is_empty() else -1
+
+# When a resource has no matching seeded body art, retain the existing
+# first-body fallback. All sites use the same system eligibility and costs.
+static func planet_build_site_available(p: Dictionary, bodies: Array, slot: int, key: String) -> bool:
+	if slot < 0 or slot >= bodies.size() or not has_station(p):
+		return false
+	if key == "habitation":
+		return true
+	if key == "pds":
+		return not p.get("pds", {}).has(slot)
+	if not RESOURCES.has(key) or not production_available(p, key):
+		return false
+	if bodies[slot]["resource"] == key:
+		return true
+	for body in bodies:
+		if body["resource"] == key:
+			return false
+	return slot == 0
+
+# Untracked prebuilt tiers remain at their original deterministic site.
+static func planet_building_level(p: Dictionary, bodies: Array, slot: int, key: String) -> int:
+	var total: int = int(p.get("habitation_level", 0)) if key == "habitation" else int(p.get("buildings", {}).get(key, 0))
+	var placements: Dictionary = p.get("planet_building_levels", {}).get(key, {})
+	var recorded: int = 0
+	for count in placements.values():
+		recorded += int(count)
+	var fallback: int = planetary_resource_slot(bodies, "Organics" if key == "habitation" else key)
+	return int(placements.get(slot, 0)) + (maxi(0, total - recorded) if slot == fallback else 0)
+
+static func _record_planet_building(p: Dictionary, item: Dictionary, key: String) -> void:
+	var slot: int = int(item.get("delivery_slot", -1))
+	if slot < 0:
+		return
+	var all_levels: Dictionary = p.get("planet_building_levels", {})
+	var placements: Dictionary = all_levels.get(key, {})
+	placements[slot] = int(placements.get(slot, 0)) + 1
+	all_levels[key] = placements
+	p["planet_building_levels"] = all_levels
 
 # Shared surface anchor for delivery and the persistent building.
 static func planetary_building_offset(body_radius: float, resource: String) -> Vector2:
@@ -9047,6 +9098,7 @@ static func _destroy_station(state: Dictionary, graph: Dictionary, index: int) -
 	p["warehouse_level"] = 0
 	p["levels"] = empty_stock()
 	p["buildings"] = {}
+	p.erase("planet_building_levels")
 	p.erase("planet_production_cycles")
 	p["yards"] = []
 	p["pds"] = {}
@@ -12407,6 +12459,12 @@ static func authority_repair_auto_for(state: Dictionary, id: int, ids: Array, en
 static func authority_operation_for(state: Dictionary, id: int, index: int, kind: String, target: String) -> bool:
 	if not _authority_active_player(state, id) or kind == "production":
 		return false
+	if kind == "planet_build":
+		var parts: PackedStringArray = target.split(":")
+		if parts.size() != 2 or not parts[0].is_valid_int() or int(parts[0]) < 0:
+			return false
+		var slot: int = int(parts[0])
+		return enqueue(state, id, index, "pds" if parts[1] == "pds" else "economy", "" if parts[1] == "pds" else parts[1], -1, slot)
 	if kind == "shipyard_build":
 		var parts: PackedStringArray = target.split(":")
 		if parts.size() == 2 and parts[0].is_valid_int() and int(parts[0]) >= 0 and SHIP_KINDS.has(parts[1]) and enqueue(state, id, index, parts[1], "", int(parts[0])):

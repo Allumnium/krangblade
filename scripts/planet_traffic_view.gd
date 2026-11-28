@@ -81,8 +81,8 @@ func draw_planet_buildings(system: Dictionary, bodies: Array, slot: int, point: 
 	if radius < 5.0 or detail < 0.05 or int(system.get("owner", 0)) <= 0:
 		return
 	for resource in ECONOMY.RESOURCES:
-		var level: int = int(system.get("buildings", {}).get(resource, 0))
-		if level <= 0 or ECONOMY.planetary_resource_slot(bodies, resource) != slot:
+		var level: int = ECONOMY.planet_building_level(system, bodies, slot, resource)
+		if level <= 0:
 			continue
 		var offset: Vector2 = ECONOMY.planetary_building_offset(radius, resource)
 		var anchor: Vector2 = point + offset
@@ -116,7 +116,7 @@ func draw_planet_buildings(system: Dictionary, bodies: Array, slot: int, point: 
 		if progress > 0.0:
 			map_canvas.draw_rect(Rect2(bar.position, Vector2(bar_width * progress, 2.0)), Color(tint, detail))
 		var age: float = elapsed - float(cycle.get("completed_at", -1.0))
-		var amount: float = float(cycle.get("last_amount", 0.0))
+		var amount: float = float(cycle.get("last_amount", 0.0)) * float(level) / maxf(1.0, float(system.get("buildings", {}).get(resource, 0)))
 		if amount > ECONOMY.EPS and age >= 0.0 and age < 0.9:
 			var label: String = "+%s" % String.num(amount, 3)
 			var font: Font = ThemeDB.fallback_font
