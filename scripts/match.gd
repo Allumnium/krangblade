@@ -98,6 +98,7 @@ var minimap_view := MINIMAP_VIEW.new()
 var logistics_view := LOGISTICS_VIEW.new()
 var selection_inspector := SELECTION_INSPECTOR.new()
 var sound_mixer: Node
+var mining_audio_elapsed: float = 0.0
 var audio_tracker := MATCH_AUDIO_TRACKER.new()
 var alert_tracker := TACTICAL_ALERTS.new()
 var background_music: AudioStreamPlayer
@@ -286,6 +287,7 @@ func _ready() -> void:
 	session = get_node("/root/GameSession")
 	developer_tools.session = session
 	developer_tools.reveal_requested = _reveal_debug_map
+	developer_tools.mining_audio_requested = _mining_audio_debug
 	session.connect("phase_changed", _refresh)
 	session.connect("status_changed", _refresh)
 	session.connect("economy_changed", _on_economy_changed)
@@ -4466,6 +4468,19 @@ func _sync_world_audio(state: Dictionary) -> void:
 	var center: Vector2 = _camera_world_center()
 	var radius: float = clampf(_projection_size().length() / maxf(0.0001, _fit() * camera.zoom) * 0.55, 650.0, 9000.0)
 	audio_tracker.sync_world_audio(state, _me(), center, radius, camera.zoom, _ship_visible, sound_mixer)
+	_sync_mining_view()
+
+func _sync_mining_view() -> void:
+	if str(session.get("phase")) != "match" or _state().is_empty():
+		sound_mixer.set_mining_gain(0.0)
+		return
+	var radius: float = SFX.mining_audible_radius(_projection_size(), _fit() * camera.zoom)
+	audio_tracker.sync_mining_view(_camera_world_center(), radius, camera.zoom, sound_mixer)
+
+func _mining_audio_debug(preview: bool) -> String:
+	if preview:
+		sound_mixer.preview_mining()
+	return "Visible active miners: %d | snapshot age %d ms | %s%s" % [audio_tracker.mining_points.size(), Time.get_ticks_msec() - audio_tracker.mining_snapshot_ms, sound_mixer.mining_diagnostics(), " | preview for 8 seconds" if preview else ""]
 
 func _alert_off_camera(point: Vector2) -> bool:
 	return not Rect2(Vector2(0, HEADER_HEIGHT), (_projection_size() - Vector2(0, HEADER_HEIGHT)).max(Vector2.ONE)).has_point(_screen_point(point))
@@ -4799,6 +4814,10 @@ func _process(delta: float) -> void:
 		celestial_view.update_planet_detail(state, delta, _fit(), camera.zoom)
 		var poses: Dictionary = _ship_poses(state, delta)
 		_follow_selection(state, poses)
+		mining_audio_elapsed += delta
+		if mining_audio_elapsed >= 0.1:
+			mining_audio_elapsed = 0.0
+			_sync_mining_view()
 		if is_instance_valid(space_backdrop):
 			space_backdrop.call("set_camera_pose", _camera_world_center(), _fit() * camera.zoom, camera.zoom)
 		world_effects.sync_destructions(state, visual_clock, _empire_color, hull_art)
