@@ -4492,14 +4492,15 @@ func _sync_thrust_audio(state: Dictionary, poses: Dictionary) -> void:
 	var gain: float = 0.0
 	if int(state.get("time_speed", 1)) > 0 and state.get("match_result", {}).is_empty() and str(session.get("phase")) == "match":
 		var center: Vector2 = _camera_world_center()
-		var radius: float = SFX.mining_audible_radius(_projection_size(), _fit() * camera.zoom)
+		var projection_scale: float = _fit() * camera.zoom
+		var radius: float = SFX.mining_audible_radius(_projection_size(), projection_scale) * 0.6
 		for id in poses:
 			var pose: Dictionary = poses[id]
 			if not ECONOMY.SHIP_KINDS.has(pose["kind"]):
 				continue
 			var intensity: float = ship_motion.thrust_for(int(id))
 			if intensity > 0.035:
-				gain = maxf(gain, SFX.thrust_spatial_gain(intensity, (pose["world"] as Vector2).distance_to(center), radius, camera.zoom))
+				gain = maxf(gain, SFX.thrust_spatial_gain(intensity, (pose["world"] as Vector2).distance_to(center), radius, projection_scale))
 	sound_mixer.set_thrust_gain(gain)
 
 func _mining_audio_debug(preview: bool) -> String:

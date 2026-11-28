@@ -1,5 +1,7 @@
 # Warbound — active thoughts
 
+- v0.126.2: Reduce thrust loop gain from 0.45 to 0.18 (40% of former amplitude), decouple from mining attenuation. Thrust is silent below 0.25 projected pixels/world unit and reaches full zoom gain at 1.0; cap audible reach at 250 world units or 60% of viewport-relative mining radius, with steep squared smooth distance falloff. Other sounds and SFX/UI/music preferences unchanged. Add attenuation assertions; Codex unaffected. Static review only; actual audible mix and Godot/peer checks pending.
+
 - v0.126.1: Moderately increase hull-local self-lighting (authored fill 0.075–0.13 to 0.115–0.19, vector fill 0.10 to 0.14), leaving spherical surfaces, asteroid lighting, world lights and star-facing shading unchanged. No extra light sources or per-frame work. Static shader review only; actual rendered lighting regression and peer validation pending.
 
 - v0.126.0: Replace the Harvester Auto-Mine command with independent Metal (existing G binding) and Crystal (I) autocast buttons, both enabled by default; both off disables automatic mining. Preserve legacy aggregate mine commands, per-hull flags, authority validation and owner-specific candidate caches; filter selection/extraction and abandon disallowed automatic jobs, keeping carried cargo. Explicit asteroid orders override automation filters; field policies still apply. Update contextual hotkey editor and Codex, add resource filter assertions. Static review only; Godot UI, economy and multiplayer checks pending.
