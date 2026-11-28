@@ -6,7 +6,7 @@ const WORLD_VOICES: int = 20
 const UI_VOICES: int = 4
 const MINING_LOOP_PATH: String = "res://assets/sfx/ElevenLabs_audio_elevenlabs-sound-effects-v3_Continuous spac_2026-11-28T20_38_06.mp3"
 const WORLD_GAIN: float = 0.60
-const MINING_LOOP_GAIN: float = 0.12
+const MINING_LOOP_GAIN: float = 0.65
 const WEAPON_GAIN: float = 0.85
 const WEAPON_CUE_THRESHOLD: float = 0.012
 # duration, nominal gain, max simultaneous voices, priority
@@ -125,6 +125,14 @@ static func weapon_spatial_gain(distance: float, radius: float, zoom_level: floa
 		return 0.0
 	var edge: float = 1.0 - smoothstep(1.0, 1.8, relative)
 	return WEAPON_GAIN * edge * sqrt(clampf(zoom_level / 8.0, 0.0, 1.0)) / (1.0 + 3.0 * relative * relative)
+
+static func mining_spatial_gain(distance: float, radius: float, zoom_level: float) -> float:
+	var relative: float = distance / maxf(1.0, radius)
+	if relative >= 1.8:
+		return 0.0
+	var edge: float = 1.0 - smoothstep(1.0, 1.8, relative)
+	var altitude: float = lerpf(0.35, 1.0, sqrt(clampf(zoom_level / 8.0, 0.0, 1.0)))
+	return edge * altitude / (1.0 + 2.0 * relative * relative)
 
 func offer(kind: String, gain: float) -> void:
 	# Keep only the loudest candidates for each cue during a snapshot.

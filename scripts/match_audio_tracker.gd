@@ -68,6 +68,9 @@ func _weapon_edge(key: String, stamp: float, observed: Dictionary, initial: bool
 	observed[key] = stamp
 	return not initial and new_weapon_shot(stamp, float(weapon_stamps.get(key, -1.0)), sound_elapsed)
 
+static func mining_beam_active(ship: Dictionary) -> bool:
+	return bool(ship.get("mining_active", false)) and ship.get("mining_mode", "") == "mining" and not ECONOMY.salvage_active(ship) and not bool(ship.get("holding", false)) and ship.has("mining_rock")
+
 func sync_world_audio(state: Dictionary, local_player: int, center: Vector2, radius: float, zoom_level: float, ship_visible: Callable, sound_mixer: Node) -> void:
 	var now: float = float(state["elapsed"])
 	var initial: bool = sound_elapsed < 0.0
@@ -100,9 +103,9 @@ func sync_world_audio(state: Dictionary, local_player: int, center: Vector2, rad
 	var mining_gain: float = 0.0
 	if int(state.get("time_speed", 1)) > 0 and state.get("match_result", {}).is_empty():
 		for ship in state["ships"]:
-			if bool(ship.get("mining_active", false)) and ship_visible.call(state, ship):
-				mining_gain = maxf(mining_gain, SFX.weapon_spatial_gain((ship["position"] as Vector2).distance_to(center), radius, zoom_level))
-	sound_mixer.set_mining_gain(mining_gain if mining_gain >= 0.015 else 0.0)
+			if mining_beam_active(ship) and ship_visible.call(state, ship):
+				mining_gain = maxf(mining_gain, SFX.mining_spatial_gain((ship["position"] as Vector2).distance_to(center), radius, zoom_level))
+	sound_mixer.set_mining_gain(mining_gain)
 	if advanced or initial:
 		var observed: Dictionary = {}
 		# Timestamp edges, not visual-frame repeats. A sampled volley can
