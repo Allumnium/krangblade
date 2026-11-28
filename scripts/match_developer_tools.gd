@@ -9,6 +9,7 @@ var dev_speed_row: HBoxContainer
 var console_output: Callable
 var console_clear: Callable
 var reveal_requested: Callable
+var mining_audio_requested: Callable
 var diagnostic_label: Label
 var diagnostic_panel: VBoxContainer
 var diagnostic_bars: VBoxContainer
@@ -193,8 +194,11 @@ func submit_command(raw: String) -> void:
 			if reveal_requested.is_valid():
 				reveal_requested.call()
 				_dev_console_print("Entire map revealed locally for this match.")
+		"/miningaudio", "/testmining":
+			if mining_audio_requested.is_valid():
+				_dev_console_print(str(mining_audio_requested.call(words[0].to_lower() == "/testmining")))
 		"/help":
-			_dev_console_print("/help · /clear · /status · /devmode · /reveal" + (" · /speed <0|1|2|5> (host/solo)" if dev_mode else ""))
+			_dev_console_print("/help · /clear · /status · /devmode · /reveal · /miningaudio · /testmining" + (" · /speed <0|1|2|5> (host/solo)" if dev_mode else ""))
 		"/clear":
 			console_clear.call()
 		"/status":

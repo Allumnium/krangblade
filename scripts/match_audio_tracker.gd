@@ -5,6 +5,8 @@ const ECONOMY = preload("res://scripts/economy_rules.gd")
 const SFX = preload("res://scripts/match_sfx.gd")
 
 var sound_elapsed: float = -1.0
+var mining_points := PackedVector2Array()
+var mining_snapshot_ms: int = -100000
 var weapon_stamps: Dictionary = {}
 var sound_destruction_sequence: int = 0
 var sound_objectives: Dictionary = {}
@@ -97,15 +99,13 @@ func sync_world_audio(state: Dictionary, local_player: int, center: Vector2, rad
 	if not reward_cue.is_empty() and not initial:
 		sound_mixer.play_cue(reward_cue)
 	sound_objectives = notices
-	# One shared continuous layer, driven by the loudest visible active miner.
-	# Evaluate even without a new simulation timestamp so pause/camera changes
-	# stop or attenuate the loop rather than retriggering a one-shot.
-	var mining_gain: float = 0.0
+	# Cache visible active emitters once per snapshot, not once per frame.
+	mining_points.clear()
+	mining_snapshot_ms = Time.get_ticks_msec()
 	if int(state.get("time_speed", 1)) > 0 and state.get("match_result", {}).is_empty():
 		for ship in state["ships"]:
 			if mining_beam_active(ship) and ship_visible.call(state, ship):
-				mining_gain = maxf(mining_gain, SFX.mining_spatial_gain((ship["position"] as Vector2).distance_to(center), radius, zoom_level))
-	sound_mixer.set_mining_gain(mining_gain)
+				mining_points.append(ship["position"])
 	if advanced or initial:
 		var observed: Dictionary = {}
 		# Timestamp edges, not visual-frame repeats. A sampled volley can
@@ -150,6 +150,13 @@ func sync_world_audio(state: Dictionary, local_player: int, center: Vector2, rad
 		weapon_stamps = observed
 	sound_elapsed = now
 	sound_mixer.flush()
+
+func sync_mining_view(center: Vector2, radius: float, zoom_level: float, sound_mixer: Node) -> void:
+	var gain: float = 0.0
+	if Time.get_ticks_msec() - mining_snapshot_ms <= 2500:
+		for point in mining_points:
+			gain = maxf(gain, SFX.mining_spatial_gain(point.distance_to(center), radius, zoom_level))
+	sound_mixer.set_mining_gain(gain)
 
 func _sound_gain(point: Vector2, center: Vector2, radius: float, zoom_level: float) -> float:
 	return SFX.spatial_gain(point.distance_to(center), radius, zoom_level)

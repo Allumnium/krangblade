@@ -5,6 +5,7 @@ const SAMPLE_RATE: int = 22050
 const WORLD_VOICES: int = 20
 const UI_VOICES: int = 4
 const MINING_LOOP_PATH: String = "res://assets/sfx/ElevenLabs_audio_elevenlabs-sound-effects-v3_Continuous spac_2026-11-28T20_38_06.mp3"
+const MINING_LOOP = preload("res://assets/sfx/ElevenLabs_audio_elevenlabs-sound-effects-v3_Continuous spac_2026-11-28T20_38_06.mp3")
 const WORLD_GAIN: float = 0.60
 const MINING_LOOP_GAIN: float = 0.65
 const WEAPON_GAIN: float = 0.85
@@ -47,6 +48,7 @@ var mining_player: AudioStreamPlayer
 var mining_target: float = 0.0
 var mining_level: float = 0.0
 var mining_updated_ms: int = 0
+var mining_preview_until_ms: int = 0
 
 func _ready() -> void:
 	rng.randomize()
@@ -74,11 +76,11 @@ func _ready() -> void:
 	mining_player.bus = "SFX"
 	mining_player.volume_db = -80.0
 	add_child(mining_player)
-	if ResourceLoader.exists(MINING_LOOP_PATH, "AudioStream"):
-		var loop := load(MINING_LOOP_PATH) as AudioStreamMP3
-		if loop != null:
-			loop.loop = true
-			mining_player.stream = loop
+	var loop: AudioStreamMP3 = MINING_LOOP.duplicate() as AudioStreamMP3
+	loop.loop = true
+	mining_player.stream = loop
+	if loop.get_length() <= 0.0:
+		push_error("Mining laser MP3 has no playable duration.")
 
 func set_mining_gain(gain: float) -> void:
 	mining_target = clampf(gain, 0.0, 1.0) * MINING_LOOP_GAIN
@@ -89,14 +91,35 @@ func _process(delta: float) -> void:
 		return
 	var bus: int = AudioServer.get_bus_index("SFX")
 	var muted: bool = bus >= 0 and AudioServer.is_bus_mute(bus)
-	var target: float = 0.0 if muted or Time.get_ticks_msec() - mining_updated_ms > 2500 else mining_target
-	mining_level = move_toward(mining_level, target, MINING_LOOP_GAIN * delta / (0.25 if target > mining_level else 0.40))
-	if target > 0.0 and not mining_player.playing:
-		mining_player.volume_db = -80.0
-		mining_player.play()
+	var now: int = Time.get_ticks_msec()
+	var target: float = 0.0 if muted or now - mining_updated_ms > 2500 else mining_target
+	if not muted and now < mining_preview_until_ms:
+		target = MINING_LOOP_GAIN
+	mining_level = move_toward(mining_level, target, MINING_LOOP_GAIN * delta / (0.12 if target > mining_level else 0.40))
 	mining_player.volume_db = linear_to_db(maxf(0.0001, mining_level))
+	if target > 0.0 and not mining_player.playing:
+		mining_player.play()
 	if target <= 0.0 and mining_level <= 0.0001 and mining_player.playing:
 		mining_player.stop()
+
+func preview_mining() -> void:
+	if OS.is_debug_build():
+		mining_preview_until_ms = Time.get_ticks_msec() + 8000
+
+func mining_diagnostics() -> String:
+	var bus: int = AudioServer.get_bus_index("SFX")
+	if not is_instance_valid(mining_player) or mining_player.stream == null:
+		return "Mining audio: stream missing"
+	return "Mining MP3 %.2fs | playing %s | position %.2fs | gain %.3f → %.3f | player %.1f dB | SFX %.1f dB | muted %s" % [
+		mining_player.stream.get_length(), str(mining_player.playing), mining_player.get_playback_position(),
+		mining_level, mining_target, mining_player.volume_db,
+		AudioServer.get_bus_volume_db(bus) if bus >= 0 else 0.0,
+		str(AudioServer.is_bus_mute(bus)) if bus >= 0 else "bus missing"]
+
+static func mining_audible_radius(viewport_size: Vector2, pixels_per_world_unit: float) -> float:
+	# Use the viewport's half diagonal, not the combat radius cap. A miner
+	# visible near a screen edge must not be excluded by map dimensions.
+	return maxf(1.0, viewport_size.length() * 0.55 / maxf(0.0001, pixels_per_world_unit))
 
 static func objective_cue(event: Dictionary, local_player: int) -> String:
 	if int(event.get("player", -1)) != local_player:
