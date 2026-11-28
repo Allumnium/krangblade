@@ -22,6 +22,7 @@ var navigation: ItemList
 var article_scroll: ScrollContainer
 var article: VBoxContainer
 var active_topic: int = 0
+var in_match: bool = true
 
 func _ready() -> void:
 	title = "Warbound Codex"
@@ -84,7 +85,8 @@ func _ready() -> void:
 	navigation.add_theme_stylebox_override("hovered", _flat(Color("#172c3d"), 4))
 	navigation.add_theme_constant_override("v_separation", 8)
 	nav.add_child(navigation)
-	_label(nav, "Match continues while reading.", 11, HUD.MUTED)
+	if in_match:
+		_label(nav, "Match continues while reading.", 11, HUD.MUTED)
 	var pane := _panel(split, Color("#0b1622"), 8)
 	pane.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	pane.size_flags_vertical = Control.SIZE_EXPAND_FILL

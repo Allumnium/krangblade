@@ -146,3 +146,10 @@ static func section(parent: Container, title_text: String, dense: bool = false) 
 	title.add_theme_font_size_override("font_size", 12)
 	body.add_child(title)
 	return body
+
+static func command_icon(path: String, pixels: int = 32) -> Texture2D:
+	var image := Image.new()
+	var svg: String = '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32"><g fill="none" stroke="#c5e5f5" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">' + path + '</g></svg>'
+	image.load_svg_from_string(svg, float(pixels) / 32.0)
+	return ImageTexture.create_from_image(image)
+

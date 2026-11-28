@@ -294,7 +294,7 @@ func _ready() -> void:
 	music_rng.randomize()
 	background_music.finished.connect(_play_next_music)
 	add_child(background_music)
-	match_settings.configure(background_music, hotkeys, command_card_ui, _label, _button, _command_icon, get_viewport_rect)
+	match_settings.configure(background_music, hotkeys, command_card_ui, _label, _button, get_viewport_rect)
 	match_settings.load_settings()
 	match_settings.apply_settings()
 	add_child(sound_mixer)
@@ -303,7 +303,6 @@ func _ready() -> void:
 	_build_ui()
 	if OS.is_debug_build():
 		developer_tools.build_chat_controls(notice_ui.match_chat_content, _button, notice_ui.local_console_notice, notice_ui.clear_history)
-	hotkeys.entries["focus"] = {"scope": "General", "title": "Focus selection", "default": KEY_F}
 	hotkeys.load_overrides(match_settings.settings, command_card_ui)
 	resource_hud.build_hover(self)
 	match_settings.apply_settings()
@@ -819,7 +818,7 @@ func _build_station_interaction(body: VBoxContainer) -> void:
 	send_colony_button = _station_button(neutral_grid, "Colonize", "transform", _send_colony)
 	send_colony_button.gui_input.connect(_colonize_autocast_input)
 	command_card_ui.set_hint(send_colony_button, "Send the nearest available Colony to this sector. Right-click to send a Colony as soon as one is available.")
-	hotkeys.register(send_colony_button, KEY_C, "Neutral System", "colonize", "Colonize")
+	hotkeys.register(send_colony_button, "colonize")
 	command_card_ui.fill_grid(neutral_grid)
 	_build_station_command_card(body)
 	_build_planet_command_card(body)
@@ -1166,22 +1165,21 @@ func _build_yard_command_card(parent: VBoxContainer) -> void:
 		button.set_meta("auto_border", border)
 		grid.add_child(button)
 		yard_commands[kind] = button
-		hotkeys.register(button, {"ship": KEY_D, "colony_ship": KEY_C, "fighter": KEY_A, "miner": KEY_S, "science_ship": KEY_V, "scout": KEY_Q, "cruiser": KEY_E, "destroyer": KEY_F, "railgun_ship": KEY_G, "construction_ship": KEY_H}[kind], "Shipyard", "yard_" + kind, UI_TEXT.ship_kind_name(kind))
+		hotkeys.register(button, "yard_" + kind)
 	# Rows 1–3: Small, Medium and Large. A locked class shows only
 	# its next eligible upgrade; unlocked ships begin in column one.
 	for target_level in [2, 3]:
 		var upgrade: Button = _button("", _upgrade_selected_yards.bind(target_level), grid, true)
-		var class_name_text: String = ECONOMY.size_name(target_level)
 		command_card_ui.set_face(upgrade, "Upgrade", command_card_ui.icon("upgrade"))
 		yard_upgrades[target_level] = upgrade
-		hotkeys.register(upgrade, KEY_U if target_level == 2 else KEY_I, "Shipyard", "yard_upgrade" if target_level == 2 else "yard_upgrade_large", "Upgrade to " + class_name_text)
+		hotkeys.register(upgrade, "yard_upgrade" if target_level == 2 else "yard_upgrade_large")
 	yard_top_slots.assign([yard_commands["scout"], yard_commands["fighter"], yard_commands["miner"], yard_commands["construction_ship"]])
 	for i in range(8):
 		yard_row_spacers.append(command_card_ui.add_spacer(grid))
 	var station_button := _button("", _select_yard_station, grid)
 	command_card_ui.set_face(station_button, "Station", command_card_ui.icon("select_station"))
 	command_card_ui.set_hint(station_button, "Select parent station")
-	hotkeys.register(station_button, KEY_Z, "Shipyard", "yard_station", "Select Space Station")
+	hotkeys.register(station_button, "yard_station")
 	var station_spacer: Control = command_card_ui.add_spacer(grid)
 	var clear := _button("", func() -> void:
 		pending_command = ""
@@ -1191,7 +1189,7 @@ func _build_yard_command_card(parent: VBoxContainer) -> void:
 	command_card_ui.set_face(clear, "Clear", command_card_ui.icon("clear_rally"))
 	command_card_ui.set_hint(clear, "Clear Rally")
 	yard_commands["clear"] = clear
-	hotkeys.register(clear, KEY_X, "Shipyard", "yard_clear", "Clear Rally")
+	hotkeys.register(clear, "yard_clear")
 	var rally_button := CostButton.new()
 	command_card_ui.set_face(rally_button, "Rally", command_card_ui.icon("rally"))
 	rally_button.toggle_mode = true
@@ -1199,7 +1197,7 @@ func _build_yard_command_card(parent: VBoxContainer) -> void:
 	rally_button.pressed.connect(_arm_command.bind("rally"))
 	grid.add_child(rally_button)
 	yard_commands["rally"] = rally_button
-	hotkeys.register(rally_button, KEY_Y, "Shipyard", "yard_rally", "Rally")
+	hotkeys.register(rally_button, "yard_rally")
 	yard_bottom_slots.assign([station_button, station_spacer, clear, rally_button])
 	_layout_yard_classes(1, true, false)
 	yard_command_scroll.hide()
@@ -1262,7 +1260,7 @@ func _build_station_command_card(parent: Container) -> void:
 	for key in ECONOMY.RESOURCES + ["warehouse", "housing", "pds", "yard"]:
 		var button: Button = _station_button(station_primary_grid, captions[key], "habitation" if key == "housing" else key, _station_build.bind(key))
 		station_build_buttons[key] = button
-		hotkeys.register(button, {"Metals": KEY_R, "Organics": KEY_G, "Crystals": KEY_C, "warehouse": KEY_W, "housing": KEY_H, "pds": KEY_P, "yard": KEY_X}[key], "Station", "build_" + key, captions[key].replace("\n", " "))
+		hotkeys.register(button, "build_" + key)
 		if key in ECONOMY.RESOURCES or key in ["warehouse", "housing", "pds", "yard"]:
 			button.gui_input.connect(_station_repeat_input.bind(key, button))
 			var border := Control.new()
@@ -1277,8 +1275,8 @@ func _build_station_command_card(parent: Container) -> void:
 		command_card_ui.add_spacer(station_primary_grid)
 	station_upgrade_buttons["reinforced_plating"] = _station_button(station_primary_grid, "Plating", "reinforced_plating", _station_upgrade_pressed.bind("reinforced_plating"))
 	station_upgrade_buttons["laser_matrix"] = _station_button(station_primary_grid, "Lasers", "laser_matrix", _station_upgrade_pressed.bind("laser_matrix"))
-	hotkeys.register(station_upgrade_buttons["reinforced_plating"], KEY_V, "Station", "station_plating", "Plating")
-	hotkeys.register(station_upgrade_buttons["laser_matrix"], KEY_L, "Station", "station_matrix", "Lasers")
+	hotkeys.register(station_upgrade_buttons["reinforced_plating"], "station_plating")
+	hotkeys.register(station_upgrade_buttons["laser_matrix"], "station_matrix")
 	var dyson_button: Button = _station_button(station_primary_grid, "Dyson\nSphere", "dyson_sphere", _station_upgrade_pressed.bind("dyson_sphere"))
 	var dyson_slot: Control = command_card_ui.add_spacer(station_primary_grid)
 	dyson_slot.custom_minimum_size = dyson_button.custom_minimum_size
@@ -1288,9 +1286,9 @@ func _build_station_command_card(parent: Container) -> void:
 	command_card_ui.add_spacer(station_primary_grid)
 	# Bottom row: Shipyards, empty, Trade, empty.
 	station_select_yards_button = _station_button(station_primary_grid, "Shipyards", "yard", _station_select_yards)
-	hotkeys.register(station_select_yards_button, KEY_Z, "Station", "station_port_1", "Select Shipyards")
+	hotkeys.register(station_select_yards_button, "station_port_1")
 	command_card_ui.add_spacer(station_primary_grid)
-	hotkeys.register(_station_button(station_primary_grid, "Trade", "trade", _station_card_to.bind("trade")), KEY_T, "Station", "station_trade", "Trade")
+	hotkeys.register(_station_button(station_primary_grid, "Trade", "trade", _station_card_to.bind("trade")), "station_trade")
 	command_card_ui.add_spacer(station_primary_grid)
 	station_trade = VBoxContainer.new()
 	station_trade.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -1304,7 +1302,7 @@ func _build_planet_command_card(parent: Container) -> void:
 		var caption: String = str(ECONOMY.ECONOMY_BUILDINGS[key]["name"]).replace(" ", "\n") if key in ECONOMY.RESOURCES else ("Habitation" if key == "habitation" else "PDS")
 		var button: Button = _station_button(planet_command_grid, caption, key, _planet_build.bind(key))
 		planet_build_buttons[key] = button
-		hotkeys.register(button, {"Metals": KEY_R, "Organics": KEY_G, "Crystals": KEY_C, "habitation": KEY_H, "pds": KEY_P}[key], "Planet", "planet_build_" + key, caption.replace("\n", " "))
+		hotkeys.register(button, "planet_build_" + key)
 	command_card_ui.fill_grid(planet_command_grid)
 	planet_command_grid.hide()
 
@@ -2027,7 +2025,7 @@ func _build_field_command_card(parent: Container) -> void:
 		border.hide()
 		button.set_meta("mode_border", border)
 		field_commands[key] = button
-		hotkeys.register(button, {"enabled": KEY_G, "Metals": KEY_M, "Crystals": KEY_C}[key], "Asteroid Field", "field_" + key, caption)
+		hotkeys.register(button, "field_" + key)
 	command_card_ui.fill_grid(field_command_grid)
 	field_command_grid.hide()
 
@@ -2068,10 +2066,7 @@ func _refresh_field_commands(state: Dictionary, special: bool) -> void:
 		command_card_ui.set_hint(button, "%s · %s\n%s\nClick to toggle [%s]" % [caption, "On" if enabled else "Off", detail, hint])
 
 func _command_icon(path: String, pixels: int = 32) -> Texture2D:
-	var image := Image.new()
-	var svg: String = '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32"><g fill="none" stroke="#c5e5f5" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">' + path + '</g></svg>'
-	image.load_svg_from_string(svg, float(pixels) / 32.0)
-	return ImageTexture.create_from_image(image)
+	return HUD.command_icon(path, pixels)
 
 func _command_slot(id: String, hint: String, action: Callable, existing_slot: Control = null) -> Button:
 	var button := CostButton.new()
@@ -2095,7 +2090,7 @@ func _command_slot(id: String, hint: String, action: Callable, existing_slot: Co
 	active_border.draw.connect(_draw_active_command.bind(active_border))
 	active_border.visible = false
 	button.set_meta("active_border", active_border)
-	hotkeys.register(button, {"move": KEY_M, "stop": KEY_S, "hold": KEY_H, "patrol": KEY_P, "attack": KEY_A, "load": KEY_L, "unload": KEY_D, "repair": KEY_R, "auto_explore": KEY_X, "auto_wander": KEY_W, "auto_mine": KEY_G, "auto_salvage": KEY_V, "auto_repair": KEY_B, "auto_trade": KEY_T, "auto_farm": KEY_N, "deliver_farm": KEY_E, "collect": KEY_C, "guard": KEY_U, "transform": KEY_J, "auto_retreat": KEY_K, "scan": KEY_Q, "build_depot": KEY_F, "cancel_site": KEY_Y, "build_cannon": KEY_I, "upgrade_cannon": KEY_O, "build_wall": KEY_Z, "build": KEY_B}[id], "Construction Build" if id in ["build_depot", "build_cannon", "build_wall"] else "Fleet", "fleet_" + id, hint)
+	hotkeys.register(button, "fleet_" + id)
 	return button
 
 func _build_command_card(parent: VBoxContainer) -> void:
@@ -2146,7 +2141,7 @@ func _build_command_card(parent: VBoxContainer) -> void:
 		command_card_ui.set_face(button, entry[1], command_card_ui.icon(id))
 	while constructor_build_grid.get_child_count() < 15:
 		command_card_ui.add_spacer(constructor_build_grid)
-	hotkeys.register(_station_button(constructor_build_grid, "Return", "return", _constructor_card_to.bind(false)), KEY_ESCAPE, "Construction Build", "constructor_build_return", "Return")
+	hotkeys.register(_station_button(constructor_build_grid, "Return", "return", _constructor_card_to.bind(false)), "constructor_build_return")
 	constructor_build_grid.hide()
 
 func _constructor_card_to(open: bool) -> void:
@@ -2775,7 +2770,7 @@ func _inspector_page(title_text: String) -> GridContainer:
 	station_trade_back = _button("", _station_card_to.bind("primary"), footer)
 	command_card_ui.set_face(station_trade_back, "Return", command_card_ui.icon("return"))
 	command_card_ui.set_hint(station_trade_back, "Return")
-	hotkeys.register(station_trade_back, KEY_ESCAPE, "Station Trade", "trade_return", "Return")
+	hotkeys.register(station_trade_back, "trade_return")
 	station_trade_back.size_flags_horizontal = Control.SIZE_SHRINK_END
 	return page
 
@@ -4620,16 +4615,16 @@ func _build_global_selection_strip() -> void:
 	global_selection_strip.z_index = 5
 	global_selection_strip.add_theme_constant_override("separation", 3)
 	add_child(global_selection_strip)
-	for entry in [["stations", "Stations", "station", KEY_F1], ["army", "Army", "fighter", KEY_F2], ["shipyards", "Shipyards", "shipyard", KEY_F3]]:
+	for entry in [["stations", "Stations", "station"], ["army", "Army", "fighter"], ["shipyards", "Shipyards", "shipyard"]]:
 		var action: Callable = _select_all_military if entry[0] == "army" else _select_all_buildings.bind(entry[2])
 		var button: Button = _button("", action, global_selection_strip)
 		command_card_ui.set_face(button, entry[1], hull_art.selection_portrait_icon(entry[2]))
 		command_card_ui.set_hint(button, "Select all owned " + str(entry[1]).to_lower())
-		hotkeys.register(button, int(entry[3]), "General", entry[0], "Select all " + str(entry[1]).to_lower())
+		hotkeys.register(button, entry[0])
 	var empire_button: Button = _button("", _open_empire, global_selection_strip)
 	command_card_ui.set_face(empire_button, "Empire", _command_icon('<circle cx="16" cy="16" r="6"/><circle cx="5" cy="6" r="3"/><circle cx="27" cy="6" r="3"/><circle cx="16" cy="28" r="2"/><path d="M8 9L12 12M24 9L20 12M16 22V26"/>'))
 	command_card_ui.set_hint(empire_button, "Empire\nFleet management & diplomacy")
-	hotkeys.register(empire_button, KEY_F4, "General", "empire", "Empire")
+	hotkeys.register(empire_button, "empire")
 	empire_ui.build(self, session, _me, _empire_color, hull_art.selection_portrait_icon, _label)
 	for button in global_selection_strip.get_children():
 		button.custom_minimum_size = Vector2(52, 40)

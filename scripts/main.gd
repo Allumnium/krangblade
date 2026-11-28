@@ -7,6 +7,10 @@ const TERRITORY = preload("res://scripts/territory_view.gd")
 const CELESTIAL = preload("res://scripts/celestial_view.gd")
 const HUD = preload("res://scripts/ui_theme.gd")
 const BACKDROP = preload("res://scripts/space_background.gd")
+const SETTINGS = preload("res://scripts/match_settings.gd")
+const HOTKEYS = preload("res://scripts/command_hotkeys.gd")
+const CARD_UI = preload("res://scripts/command_card_ui.gd")
+const CODEX = preload("res://scripts/codex.gd")
 const TEXT := HUD.TEXT
 const MUTED := HUD.MUTED
 
@@ -56,6 +60,11 @@ class MapPreview:
 
 const MENU_THEME = preload("res://assets/music/Orbital Cadence - menu.mp3")
 var menu_music: AudioStreamPlayer
+var menu_settings := SETTINGS.new()
+var menu_hotkeys := HOTKEYS.new()
+var menu_cards := CARD_UI.new()
+var settings_dialog: AcceptDialog
+var codex: CODEX
 var network: Node
 var screen: String = ""
 var saved_ip: String = "127.0.0.1"
@@ -97,18 +106,12 @@ func _ready() -> void:
 func _start_menu_music() -> void:
 	if not is_inside_tree() or is_instance_valid(menu_music):
 		return
-	var config := ConfigFile.new()
-	config.load("user://warbound_settings.cfg")
-	var bus: int = AudioServer.get_bus_index("Music")
-	if bus < 0:
-		AudioServer.add_bus()
-		bus = AudioServer.bus_count - 1
-		AudioServer.set_bus_name(bus, "Music")
-	AudioServer.set_bus_volume_db(bus, linear_to_db(maxf(0.0001, clampf(float(config.get_value("audio", "music", 100.0)), 0.0, 100.0) / 100.0)))
-	AudioServer.set_bus_mute(bus, bool(config.get_value("audio", "music_muted", false)))
 	menu_music = AudioStreamPlayer.new()
 	add_child(menu_music)
-	menu_music.bus = "Music"
+	menu_settings.configure(menu_music, menu_hotkeys, menu_cards, _settings_label, _settings_button, get_viewport_rect)
+	menu_settings.load_settings()
+	menu_hotkeys.load_overrides(menu_settings.settings, menu_cards)
+	menu_settings.apply_settings()
 	menu_music.volume_db = -3.0
 	var track := MENU_THEME.duplicate() as AudioStreamMP3
 	track.loop = true
@@ -120,7 +123,7 @@ func _root() -> VBoxContainer:
 	if screen != "multiplayer":
 		network.call("stop_lobby_browser")
 	for child in get_children():
-		if child == menu_music:
+		if child == menu_music or child == settings_dialog or child == codex:
 			continue
 		remove_child(child)
 		child.queue_free()
@@ -189,12 +192,49 @@ func _show_menu() -> void:
 	center.add_child(actions)
 	actions.add_child(_button("SINGLE PLAYER", _show_solo_setup))
 	actions.add_child(_button("MULTIPLAYER", _show_multiplayer))
+	actions.add_child(_button("SETTINGS", _open_settings))
+	actions.add_child(_button("CODEX", _open_codex))
 	actions.add_child(_button("QUIT", func() -> void: get_tree().quit()))
 	col.add_spacer(false)
 	var version_label := _text("v%s" % str(ProjectSettings.get_setting("application/config/version")), 12, MUTED)
 	version_label.name = "GameVersion"
 	version_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	col.add_child(version_label)
+
+func _settings_label(value: String, font_size: int = 14) -> Label:
+	var label: Label = _text(value, font_size)
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	return label
+
+func _settings_button(title_text: String, action: Callable, parent: Container) -> Button:
+	var button: Button = _button(title_text, action)
+	parent.add_child(button)
+	return button
+
+func _open_settings() -> void:
+	if not is_instance_valid(settings_dialog):
+		settings_dialog = AcceptDialog.new()
+		settings_dialog.title = "Settings"
+		settings_dialog.borderless = true
+		settings_dialog.theme = theme
+		settings_dialog.transient = true
+		settings_dialog.exclusive = true
+		settings_dialog.dialog_close_on_escape = true
+		settings_dialog.unresizable = true
+		settings_dialog.ok_button_text = "Done"
+		add_child(settings_dialog)
+		HUD.action(settings_dialog.get_ok_button())
+		menu_settings.build_menu(settings_dialog, "Settings")
+	settings_dialog.popup_centered(Vector2i(460, 350))
+
+func _open_codex() -> void:
+	if not is_instance_valid(codex):
+		codex = CODEX.new()
+		codex.in_match = false
+		codex.hide()
+		add_child(codex)
+	var available: Vector2 = get_viewport_rect().size
+	codex.popup_centered(Vector2i(mini(1180, floori(available.x * 0.78)), mini(760, floori(available.y * 0.78))))
 
 func _setup_header(col: VBoxContainer, title_text: String) -> void:
 	var header := HBoxContainer.new()

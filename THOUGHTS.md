@@ -1,5 +1,7 @@
 # Warbound — active thoughts
 
+- v0.123.6: Add Settings and Codex to main menu, reusing existing dialogs and persisted audio/camera/hotkey preferences. Centralize command key metadata independently of live button bindings, preserve IDs/defaults and expose Planet/Neutral System scopes in both hotkey editors. Share mute icon helper, hide match-only Codex note on menu. Menu music continues while dialogs open. Add metadata/override/attachment assertions; static review, runtime visual and peer checks pending.
+
 - v0.123.5: Restore audible combat and mining lasers with separate tactical weapon attenuation, lower weapon cue threshold, stronger laser/blaster and continuous mining gain. Track per-emitter shot timestamps including exact substep boundaries without replaying initial shots, include cannon beams, refresh fog before audio visibility checks. Keep quiet ambient/service and UI/music gains unchanged. Add edge/gain assertions; static review, runtime audition/peer checks pending.
 
 - v0.123.4: Replace synthesized menu score with supplied Orbital Cadence MP3, looping from start across menu/setup/lobby screens using existing Music bus settings and -3 dB player gain. Retain separate in-match playlist and existing scene lifecycle. Track looping MP3 import and asset smoke assertion. Static review; runtime playback/loop audition and peer checks pending.

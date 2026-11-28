@@ -22,16 +22,14 @@ var background_music: AudioStreamPlayer
 var match_menu: AcceptDialog
 var make_label: Callable
 var make_button: Callable
-var make_icon: Callable
 var viewport_rect: Callable
 
-func configure(music: AudioStreamPlayer, bindings: HOTKEYS, cards: CARD_UI, label_factory: Callable, button_factory: Callable, icon_factory: Callable, viewport_query: Callable) -> void:
+func configure(music: AudioStreamPlayer, bindings: HOTKEYS, cards: CARD_UI, label_factory: Callable, button_factory: Callable, viewport_query: Callable) -> void:
 	background_music = music
 	hotkeys = bindings
 	command_card_ui = cards
 	make_label = label_factory
 	make_button = button_factory
-	make_icon = icon_factory
 	viewport_rect = viewport_query
 
 func load_settings() -> void:
@@ -74,13 +72,13 @@ func _save_settings() -> void:
 	settings.save("user://warbound_settings.cfg")
 	apply_settings()
 
-func build_menu(menu: AcceptDialog) -> void:
+func build_menu(menu: AcceptDialog, heading: String = "Menu") -> void:
 	match_menu = menu
 	var options := VBoxContainer.new()
 	options.add_theme_constant_override("separation", 12)
 	options.custom_minimum_size.x = 340
 	match_menu.add_child(options)
-	options.add_child(make_label.call("Menu", 20))
+	options.add_child(make_label.call(heading, 20))
 	for channel in ["Music", "SFX"]:
 		var row := HBoxContainer.new()
 		options.add_child(row)
@@ -167,7 +165,7 @@ func _open_hotkey_editor() -> void:
 		var rows := VBoxContainer.new()
 		rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		scroll.add_child(rows)
-		for scope in ["General", "Fleet", "Shipyard", "Station", "Construction Build", "Station Trade", "Asteroid Field"]:
+		for scope in HOTKEYS.SCOPES:
 			var heading: Label = make_label.call(scope.to_upper(), 13)
 			heading.add_theme_color_override("font_color", HUD.ACCENT)
 			rows.add_child(heading)
@@ -234,7 +232,7 @@ func _reset_hotkeys() -> void:
 
 func _set_mute_icon(button: Button, muted: bool) -> void:
 	var speaker: String = '<path d="M4 12H10L17 6V26L10 20H4Z"/>'
-	button.icon = make_icon.call(speaker + ('<path d="M4 29L29 4"/>' if muted else '<path d="M21 11Q27 16 21 21M25 7Q32 16 25 25"/>'))
+	button.icon = HUD.command_icon(speaker + ('<path d="M4 29L29 4"/>' if muted else '<path d="M21 11Q27 16 21 21M25 7Q32 16 25 25"/>'))
 	command_card_ui.set_hint(button, "Unmute" if muted else "Mute")
 	button.expand_icon = true
 	button.add_theme_constant_override("icon_max_width", 24)
