@@ -58,7 +58,7 @@ class MapPreview:
 			if home:
 				draw_arc(position, 6.0, 0.0, TAU, 20, colors[index], 1.0, true)
 
-const MENU_THEME = preload("res://assets/music/Orbital Cadence - menu.mp3")
+const MENU_THEME = preload("res://assets/music/Orbital Cadence-menu.mp3")
 var menu_music: AudioStreamPlayer
 var menu_settings := SETTINGS.new()
 var menu_hotkeys := HOTKEYS.new()

@@ -102,32 +102,9 @@ var sound_mixer: Node
 var mining_audio_elapsed: float = 0.0
 var audio_tracker := MATCH_AUDIO_TRACKER.new()
 var alert_tracker := TACTICAL_ALERTS.new()
+const MUSIC_DIRECTOR = preload("res://scripts/music_director.gd")
+var music_director := MUSIC_DIRECTOR.new()
 var background_music: AudioStreamPlayer
-const MATCH_TRACKS = [preload("res://assets/music/peaceful3.mp3"), preload("res://assets/music/Frontier Echoes.mp3")]
-var music_order: Array[int] = []
-var last_music_track: int = -1
-var music_rng := RandomNumberGenerator.new()
-
-func _play_next_music() -> void:
-	if not is_inside_tree() or session == null or str(session.get("phase")) != "match":
-		return
-	if music_order.is_empty():
-		for index in range(MATCH_TRACKS.size()):
-			music_order.append(index)
-		for index in range(music_order.size() - 1, 0, -1):
-			var other: int = music_rng.randi_range(0, index)
-			var saved: int = music_order[index]
-			music_order[index] = music_order[other]
-			music_order[other] = saved
-		if music_order.size() > 1 and music_order.back() == last_music_track:
-			var saved: int = music_order[0]
-			music_order[0] = music_order.back()
-			music_order[music_order.size() - 1] = saved
-	last_music_track = music_order.pop_back()
-	var track := MATCH_TRACKS[last_music_track].duplicate() as AudioStreamMP3
-	track.loop = false
-	background_music.stream = track
-	background_music.play()
 
 var map_canvas: Control
 var space_backdrop: ColorRect
@@ -304,9 +281,8 @@ func _ready() -> void:
 	session.connect("economy_changed", _on_economy_changed)
 	sound_mixer = SFX.new()
 	background_music = AudioStreamPlayer.new()
-	music_rng.randomize()
-	background_music.finished.connect(_play_next_music)
 	add_child(background_music)
+	music_director.configure(self, background_music)
 	match_settings.configure(background_music, hotkeys, command_card_ui, _label, _button, get_viewport_rect)
 	match_settings.load_settings()
 	match_settings.apply_settings()
@@ -327,8 +303,7 @@ func _exit_tree() -> void:
 		get_tree().node_added.disconnect(_sound_button_added)
 	if Input.mouse_mode == Input.MOUSE_MODE_CONFINED:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	if is_instance_valid(background_music):
-		background_music.stop()
+	music_director.stop()
 
 func _label(value: String, font_size: int = 14) -> Label:
 	var label := Label.new()
@@ -2948,10 +2923,10 @@ func _refresh() -> void:
 	ship_motion.invalidate_poses()
 	_sync_command_kind(state)
 	var phase: String = str(session.get("phase"))
-	if phase == "match" and not background_music.playing:
-		_play_next_music()
-	elif phase != "match" and background_music.playing:
-		background_music.stop()
+	if phase == "match":
+		music_director.start()
+	else:
+		music_director.stop()
 	var seconds: int = maxi(0, floori(float(state.get("elapsed", 0.0))))
 	var clock: String = "%02d:%02d" % [floori(float(seconds) / 60.0), seconds % 60]
 	if match_timer_label.text != clock:
@@ -4905,6 +4880,8 @@ func _process(delta: float) -> void:
 	game_visual_clock += delta * float(_state().get("time_speed", 1))
 	ship_motion.advance(delta)
 	var state: Dictionary = _state()
+	if not state.is_empty() and str(session.get("phase")) == "match":
+		music_director.advance(delta, state, _me(), fog_state)
 	if not state.is_empty():
 		celestial_view.update_orbit_clock(state, delta)
 		celestial_view.update_planet_detail(state, delta, _fit(), camera.zoom)

@@ -1,0 +1,239 @@
+extends RefCounted
+## Local presentation only. No authoritative state or network messages.
+const ECON = preload("res://scripts/economy_rules.gd")
+const MUSIC_DIR: String = "res://assets/music/"
+const SAMPLE_SECONDS: float = 1.0
+const RISE_SECONDS: float = 3.0
+const FALL_SECONDS: float = 20.0
+const FADE_SECONDS: float = 4.0
+const SILENT_DB: float = -80.0
+const STATION_THREAT_RADIUS: float = 1800.0
+
+var intensity: int = 1
+var scenario_intensity: int = 0
+var playing_level: int = 0
+var _pending: int = 1
+var _pending_seconds: float = 0.0
+var _sample_elapsed: float = 0.0
+var _active: bool = false
+var _players: Array[AudioStreamPlayer] = []
+var _current: int = 0
+var _fade: float = -1.0
+var _tracks: Dictionary = {}
+var _last_track: String = ""
+var _rng := RandomNumberGenerator.new()
+var _health: Dictionary = {}
+var _last_destruction: int = -1
+var _combat_hold: float = 0.0
+var _crisis_hold: float = 0.0
+
+static func track_level(filename: String) -> int:
+	if filename.get_extension().to_lower() != "mp3":
+		return 0
+	var suffix: String = filename.get_basename().get_slice("-", filename.get_basename().get_slice_count("-") - 1)
+	if not suffix.is_valid_int():
+		return 0
+	var level: int = int(suffix)
+	return level if level >= 1 and level <= 5 else 0
+
+static func should_switch(from_level: int, to_level: int) -> bool:
+	return abs(from_level - to_level) >= 2
+
+func configure(parent: Node, first: AudioStreamPlayer) -> void:
+	var second := AudioStreamPlayer.new()
+	parent.add_child(second)
+	_players = [first, second]
+	_rng.randomize()
+	# ResourceLoader lists imported resources in exported builds too.
+	for filename in ResourceLoader.list_directory(MUSIC_DIR):
+		var level: int = track_level(filename)
+		if level == 0:
+			continue
+		if not _tracks.has(level):
+			_tracks[level] = []
+		_tracks[level].append(MUSIC_DIR + filename)
+	for level in _tracks:
+		_tracks[level].sort()
+
+func start() -> void:
+	if _active or _players.is_empty():
+		return
+	_active = true
+	_current = 0
+	_play_level(intensity, false)
+
+func stop() -> void:
+	if not _active:
+		return
+	_active = false
+	for player in _players:
+		if is_instance_valid(player):
+			player.stop()
+	intensity = 1
+	scenario_intensity = 0
+	playing_level = 0
+	_pending = 1
+	_pending_seconds = 0.0
+	_sample_elapsed = 0.0
+	_fade = -1.0
+	_health.clear()
+	_last_destruction = -1
+	_combat_hold = 0.0
+	_crisis_hold = 0.0
+	_last_track = ""
+
+func observe_level(raw: int, seconds: float) -> void:
+	raw = clampi(raw, 1, 5)
+	if raw == intensity:
+		_pending = raw
+		_pending_seconds = 0.0
+		return
+	if raw != _pending:
+		_pending = raw
+		_pending_seconds = 0.0
+	_pending_seconds += seconds
+	if _pending_seconds >= (RISE_SECONDS if raw > intensity else FALL_SECONDS):
+		intensity = raw
+		_pending_seconds = 0.0
+
+func _available_level(wanted: int) -> int:
+	if _tracks.has(wanted) and not _tracks[wanted].is_empty():
+		return wanted
+	for distance in range(1, 5):
+		for level in [wanted - distance, wanted + distance]:
+			if _tracks.has(level) and not _tracks[level].is_empty():
+				return level
+	return 0
+
+func _play_level(wanted: int, crossfade: bool) -> void:
+	var level: int = _available_level(wanted)
+	if level == 0:
+		return
+	var choices: Array = _tracks[level].duplicate()
+	if choices.size() > 1:
+		choices.erase(_last_track)
+	var path: String = choices[_rng.randi_range(0, choices.size() - 1)]
+	var stream := load(path) as AudioStreamMP3
+	if stream == null:
+		_tracks[level].erase(path)
+		return
+	var track := stream.duplicate() as AudioStreamMP3
+	track.loop = false
+	var next: int = 1 - _current if crossfade else _current
+	var player: AudioStreamPlayer = _players[next]
+	player.stop()
+	player.bus = "Music"
+	player.volume_db = SILENT_DB if crossfade else 0.0
+	player.stream = track
+	player.play()
+	_current = next
+	playing_level = level
+	_last_track = path
+	_fade = 0.0 if crossfade else -1.0
+
+func _set_gain(player: AudioStreamPlayer, gain: float) -> void:
+	player.volume_db = linear_to_db(maxf(0.0001, gain))
+
+func advance(delta: float, state: Dictionary, player: int, fog: RefCounted) -> void:
+	if not _active:
+		start()
+	if not _active:
+		return
+	_sample_elapsed += delta
+	if _sample_elapsed >= SAMPLE_SECONDS:
+		var elapsed: float = _sample_elapsed
+		_sample_elapsed = 0.0
+		observe_level(_sample(state, player, fog, elapsed), minf(elapsed, SAMPLE_SECONDS))
+	if _fade >= 0.0:
+		_fade += delta
+		var fraction: float = clampf(_fade / FADE_SECONDS, 0.0, 1.0)
+		_set_gain(_players[_current], sin(fraction * PI * 0.5))
+		_set_gain(_players[1 - _current], cos(fraction * PI * 0.5))
+		if fraction >= 1.0:
+			_players[1 - _current].stop()
+			_fade = -1.0
+		return
+	if not _players[_current].playing:
+		_play_level(intensity, false)
+	elif should_switch(playing_level, intensity) and _available_level(intensity) != playing_level:
+		_play_level(intensity, true)
+
+func _sample(state: Dictionary, player: int, fog: RefCounted, seconds: float) -> int:
+	var now: float = float(state.get("elapsed", 0.0))
+	var team: int = ECON.combat_group(state, player)
+	var size: Vector2 = state["map"]["size"]
+	var current_health: Dictionary = {}
+	var stations: Array[Vector2] = []
+	var engagements: int = 0
+	var station_hit: bool = false
+	var threats: int = 0
+	var station_threat: bool = false
+	for index in range(state["planets"].size()):
+		var system: Dictionary = state["planets"][index]
+		if int(system.get("owner", 0)) != player or not ECON.has_station(system):
+			continue
+		var station: Dictionary = system["station"]
+		var key: int = -index - 1
+		var hp: float = float(station.get("hp", 0.0)) + float(station.get("shield", 0.0))
+		current_health[key] = hp
+		if _health.has(key) and hp < float(_health[key]) - ECON.EPS:
+			station_hit = true
+		stations.append(ECON.station_position(state, index, now))
+		for weapon in station.get("weapons", []):
+			if float(weapon.get("laser_until", -INF)) >= now:
+				engagements += 1
+				break
+		if float(station.get("missile_until", -INF)) >= now:
+			engagements += 1
+	for craft in state["ships"]:
+		var owner: int = int(craft["owner"])
+		var id: int = int(craft["id"])
+		if owner == player:
+			var hp: float = float(craft.get("hp", 0.0)) + float(craft.get("shield", 0.0))
+			current_health[id] = hp
+			var damaged: bool = _health.has(id) and hp < float(_health[id]) - ECON.EPS
+			var firing: bool = float(craft.get("stance_hit_time", -INF)) >= now - 1.0 or float(craft.get("cannon_until", -INF)) >= now
+			for shot in craft.get("mounted_shots", []):
+				if float(shot.get("until", -INF)) >= now:
+					firing = true
+					break
+			if damaged or firing:
+				engagements += 1
+			continue
+		if fog.observing or not ECON.empires_hostile(state, player, owner) or not ECON.armed(craft):
+			continue
+		var point: Vector2 = craft.get("position", Vector2.INF)
+		if not point.is_finite():
+			continue
+		if not fog.is_sensor_contact(id) and not (fog.is_visible(point, size) and ECON.ship_visible_to_team(state, craft, team)):
+			continue
+		threats += 1
+		if not station_threat:
+			for station_point in stations:
+				if point.distance_squared_to(station_point) <= STATION_THREAT_RADIUS * STATION_THREAT_RADIUS:
+					station_threat = true
+					break
+	var losses: int = 0
+	var latest: int = _last_destruction
+	for event in state.get("ship_destructions", []):
+		var sequence: int = int(event.get("sequence", 0))
+		if _last_destruction >= 0 and sequence > _last_destruction and int(event.get("owner", 0)) == player:
+			losses += 1
+		latest = maxi(latest, sequence)
+	_last_destruction = maxi(0, latest)
+	_health = current_health
+	_combat_hold = maxf(0.0, _combat_hold - seconds)
+	_crisis_hold = maxf(0.0, _crisis_hold - seconds)
+	if engagements > 0 or losses > 0:
+		_combat_hold = 5.0
+	if station_hit or engagements >= 5 or losses >= 2:
+		_crisis_hold = 8.0
+	var raw: int = 1
+	if threats > 0:
+		raw = 2
+	if _combat_hold > 0.0:
+		raw = 3
+	if _crisis_hold > 0.0 or station_threat:
+		raw = 4
+	# Future scenario controller can set 5 explicitly. Normal play never does.
+	return maxi(raw, clampi(scenario_intensity, 0, 5))

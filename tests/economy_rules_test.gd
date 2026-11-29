@@ -1496,6 +1496,26 @@ func _test_motion_sleep_wake() -> void:
 	assert(ECON._motion_sleep_modes.is_empty())
 	print("PASS: persistent motion sleep, exact hold state, stop deadline and wake guards")
 
+func _test_music_policy() -> void:
+	var director = preload("res://scripts/music_director.gd").new()
+	assert(director.track_level("Dust and Drift-1.mp3") == 1)
+	assert(director.track_level("frontier standoff-round-two-5.mp3") == 5)
+	assert(director.track_level("Orbital Cadence-menu.mp3") == 0)
+	assert(director.track_level("other-6.mp3") == 0)
+	assert(not director.should_switch(1, 2) and director.should_switch(1, 3))
+	assert(not director.should_switch(4, 3) and director.should_switch(4, 2))
+	for i in range(2):
+		director.observe_level(3, 1.0)
+	assert(director.intensity == 1)
+	director.observe_level(3, 1.0)
+	assert(director.intensity == 3)
+	for i in range(19):
+		director.observe_level(1, 1.0)
+	assert(director.intensity == 3)
+	director.observe_level(1, 1.0)
+	assert(director.intensity == 1)
+	print("PASS: adaptive music suffix, hysteresis and dwell policy")
+
 func _test_direct_control() -> void:
 	var state: Dictionary = _funded_fixture(_planetary_fixture(426), {1: {"team": 1}, 2: {"team": 2}}, [1, 2])
 	var craft: Dictionary = {}
@@ -3654,6 +3674,7 @@ func _initialize() -> void:
 	_test_ai_strategic_diplomacy()
 	_test_stop_order()
 	_test_motion_sleep_wake()
+	_test_music_policy()
 	_test_direct_control()
 	_test_direct_order_dispatch()
 	_test_deadline_calendars()
