@@ -1258,8 +1258,7 @@ func _test_manual_conversion_and_stats() -> void:
 	colony["unit_order"] = {"kind": "colonize", "target": 1}
 	assert(not ECON._work_colony(state, colony, 0.1))
 	assert(int(state["planets"][1]["owner"]) == 0)
-	ECON._grow_colony_cargo(colony, 1.0)
-	assert(is_equal_approx(float(colony["food_produced"]), ECON.COLONY_FARM_RATE))
+	assert(ECON.cargo_total(colony) == 0.0 and not ECON.supports_autocast(colony, "farm"))
 	assert(not ECON.issue_unit_order(state, 2, [90001], {"kind": "transform"}, false))
 	assert(ECON.issue_unit_order(state, 1, [90001], {"kind": "transform"}, false))
 	assert(not state["ships"].is_empty() and int(state["planets"][1]["owner"]) == 0)
@@ -3678,7 +3677,7 @@ func _initialize() -> void:
 	_test_salvage()
 	_test_opportunistic_salvage()
 	_test_remote_salvage()
-	_test_colony_farm()
+	_test_colony_no_farm()
 	_test_civilian_waiting_movement()
 	_test_depleted_field_routes()
 	_test_wide_patrol_rally_and_conquest()
@@ -3689,8 +3688,6 @@ func _initialize() -> void:
 	_test_orbital_housing()
 	_test_eco_regrowth()
 	_test_antimatter_extraction()
-	assert(is_equal_approx(ECON.habitation_capacity({"size_factor": 1.0}), 5000.0))
-	assert(is_equal_approx(ECON.habitation_capacity({"size_factor": 1.5, "habitation_level": 1}), 15000.0))
 	var bounds: Dictionary = _funded_fixture(_planetary_fixture(827, 1, "Grid"), {1: {"team": 1}}, [1])
 	var world: Dictionary = bounds["planets"][0]
 	world["abundance"]["Metals"] = 0.1
@@ -3898,13 +3895,15 @@ func _initialize() -> void:
 	totals_state["ships"].append({"owner": 2, "kind": "resource_depot", "cargo": depot_stock.duplicate(), "build_progress": 1.0})
 	var with_depot: Dictionary = ECON.empire_totals(totals_state, 1)
 	assert(with_depot["storage_reference"] == totals["storage_reference"])
-	assert(is_equal_approx(float(with_depot["population_capacity_reference"]), ECON.habitation_capacity(totals_state["planets"][0]) + ECON.eco_capacity(totals_state["planets"][0]) + ECON.habitation_capacity(totals_state["planets"][3]) + ECON.eco_capacity(totals_state["planets"][3])))
+	assert(not with_depot.has("population_capacity_reference"))
+	assert(with_depot["resident_population"] == totals["resident_population"])
 	assert(is_equal_approx(float(with_depot["depot_cargo"]["Metals"]), 19.0))
 	assert(is_equal_approx(float(with_depot["cargo"]["Metals"]) - float(with_depot["depot_cargo"]["Metals"]), 7.0))
 	assert(is_equal_approx(float(with_depot["resources"]["Metals"]), float(totals["resources"]["Metals"]) + 19.0))
 	totals_state["ships"][0]["crew"] = 40.0
 	var with_crew: Dictionary = ECON.empire_totals(totals_state, 1)
-	assert(is_equal_approx(float(with_crew["population_capacity_reference"]), float(with_depot["population_capacity_reference"])))
+	assert(with_crew["resident_population"] == with_depot["resident_population"])
+	assert(is_equal_approx(float(with_crew["ship_population"]), float(with_depot["ship_population"]) + 20.0))
 	assert(is_equal_approx(float(with_crew["population"]), float(with_depot["population"]) + 20.0))
 	var resource_hud = preload("res://scripts/match_resource_hud.gd")
 	assert(is_equal_approx(resource_hud.station_capacity_fill(60.0, 100.0), 0.6))
@@ -4050,122 +4049,61 @@ func _initialize() -> void:
 	rolling["planets"][0]["stock"]["Metals"] -= 50.0
 	ECON.sample_resource_rates(rolling, history)
 	assert(is_equal_approx(float(rolling["resource_rates"][1]["Metals"]), -12.0))
-	# Starting growth is exponential when well below a food-supported plateau.
+	# Flat station/habitation growth, scaled by empire Food storage.
 	var demographics: Dictionary = _funded_fixture(graph, players, ids, false)
 	var home: Dictionary = demographics["planets"][0]
-	# Isolate terrestrial demographic formulas from independent orbital habitats.
-	home["yards"].clear()
+	home["population"] = ECON.HOME_POPULATION
 	home["eco_population"] = 0.0
-	home["population"] = ECON.HOME_POPULATION
-	home["bonuses"]["Organics"] = 1.0
+	home["habitation_level"] = 0
+	home["orbital_housing"] = 0
+	home["habitable_growth"] = false
+	home["buildings"] = {}
+	home["levels"] = ECON.empty_stock()
 	home["abundance"]["Metals"] = 1.0
-	var capacity: float = ECON.population_capacity(home)
-	assert(is_equal_approx(float(home["population"]), 10000.0))
-	assert(is_equal_approx(capacity, 100000.0))
-	assert(is_equal_approx(ECON.population_multiplier(home), 1.0))
-	assert(is_zero_approx(ECON.population_growth(home)))
-	var baseline: float = ECON.rate(home, "Metals")
-	assert(is_equal_approx(baseline, 4.0))
-	assert(is_equal_approx(ECON.farm_potential(home), 4.0))
-	assert(is_equal_approx(ECON.organics_demand(home), 0.4))
-	assert(is_equal_approx(ECON.MINER_RATE, 3.0))
-	assert(is_equal_approx(ECON.dropoff_rate("miner"), 120.0))
-	assert(is_equal_approx(ECON.dropoff_rate("ship"), 60.0))
-	assert(is_equal_approx(ECON.dropoff_rate("colony_ship"), 100.0))
-	assert(is_equal_approx(ECON.FIELD_MINING_LIMIT, 200.0))
-	home["population"] = ECON.HOME_POPULATION * 0.5
-	assert(is_equal_approx(ECON.rate(home, "Metals"), baseline))
-	home["population"] = ECON.HOME_POPULATION
-	assert(ECON.rate(home, "Organics") > ECON.organics_demand(home))
-	home["stock"]["Organics"] = ECON.POPULATION_FOOD_RESERVE
-	assert(ECON.POPULATION_DOUBLING_YEARS == 60.0)
-	for i in range(600):
-		ECON._update_population(home, 0.1)
-	assert(float(home["population"]) > 19500.0 and float(home["population"]) <= 20000.01)
-	for i in range(600):
-		ECON._update_population(home, 0.1)
-	assert(float(home["population"]) > 39000.0 and float(home["population"]) <= 40000.02)
-	# Food reserve affects only positive terrestrial growth, independently of storage tier.
-	for fraction in [0.0, 0.25, 0.5, 0.75, 1.0, 2.0]:
-		var sample: Dictionary = home.duplicate(true)
-		sample["population"] = ECON.HOME_POPULATION
-		sample["population_velocity"] = 1000.0
-		sample["stock"]["Organics"] = fraction * ECON.POPULATION_FOOD_RESERVE
-		var expected: float = minf(fraction, 1.0)
-		assert(is_equal_approx(ECON.food_growth_multiplier(sample), expected))
-		sample["warehouse_level"] = 3
-		assert(is_equal_approx(ECON.food_growth_multiplier(sample), expected))
-		var growth_constant: float = log(2.0) / 60.0 * expected * (1.0 - ECON.overpopulation_penalty(sample))
-		ECON._update_population(sample, 1.0)
-		assert(is_equal_approx(float(sample["population"]), ECON.HOME_POPULATION * exp(growth_constant)))
-	# Convergence is damped from either side; no overshoot for fixed capacity.
-	var prior: float = float(home["population"])
-	for i in range(300):
-		ECON._update_population(home, 1.0)
-		var next: float = float(home["population"])
-		assert(next >= prior - ECON.EPS and next <= capacity + ECON.EPS)
-		prior = next
-	assert(absf(float(home["population"]) - capacity) < 0.1)
-	home["population"] = capacity * 1.5
-	home["population_velocity"] = 0.0
-	prior = float(home["population"])
-	for i in range(300):
-		ECON._update_population(home, 1.0)
-		var next: float = float(home["population"])
-		assert(next <= prior + ECON.EPS and next >= capacity - ECON.EPS)
-		prior = next
-	assert(absf(float(home["population"]) - capacity) < 0.1)
-
-	# Actual stock rises or falls by farming output minus consumption.
-	home["population"] = capacity * 0.5
-	home["population_velocity"] = 0.0
-	home["stock"]["Organics"] = 100.0
-	assert(ECON.current_year(demographics) == 2850)
-	ECON.step(demographics, 1.0)
-	assert(ECON.current_year(demographics) == 2851)
-	assert(is_equal_approx(float(home["stock"]["Organics"]), 100.0 + ECON.rate(home, "Organics") - ECON.organics_demand(home)))
-	assert(ECON.population_growth(home) > 0.0)
-	home["population"] = capacity * 1.5
-	home["population_velocity"] = 0.0
+	assert(is_zero_approx(ECON.rate(home, "Metals")))
+	assert(is_zero_approx(ECON.rate(home, "Organics")))
+	assert(is_equal_approx(ECON.organics_demand(home), ECON.HOME_POPULATION / ECON.POPULATION_PER_ORGANICS_RATE))
+	for tier in [0, 1, 3]:
+		for fraction in [0.0, 0.25, 0.5, 0.75, 1.0]:
+			var sample: Dictionary = home.duplicate(true)
+			sample["warehouse_level"] = tier
+			var cap: float = ECON.storage_capacity(sample, "Organics")
+			sample["stock"]["Organics"] = fraction * cap
+			var modifier: float = lerpf(-1.0, ECON.FOOD_GROWTH_BONUS, minf(fraction / ECON.FOOD_GROWTH_THRESHOLD, 1.0))
+			assert(is_equal_approx(ECON.food_growth_modifier(fraction * cap, cap), modifier))
+			ECON._update_population(sample, 10.0)
+			assert(is_equal_approx(float(sample["population"]), ECON.HOME_POPULATION + 10.0 * ECON.STATION_POPULATION_GROWTH * (1.0 + modifier)))
+	home["stock"]["Organics"] = ECON.storage_capacity(home, "Organics")
+	home["population"] = 1000000.0
+	var initial: float = float(home["population"])
+	ECON._update_population(home, 10.0)
+	assert(is_equal_approx(float(home["population"]), initial + 10.0 * ECON.STATION_POPULATION_GROWTH * (1.0 + ECON.FOOD_GROWTH_BONUS)))
+	home["habitation_level"] = 2
+	home["habitable_growth"] = true
+	assert(is_equal_approx(ECON.station_population_growth(home), (ECON.STATION_POPULATION_GROWTH + 2.0 * ECON.HABITATION_POPULATION_GROWTH) * (1.0 + ECON.HABITABLE_GROWTH_BONUS)))
+	# Food is shared across stations of the same empire; draw demand from
+	# pre-growth resident population, not ship crew or another empire's stock.
+	var remote_food: Dictionary = demographics["planets"][3]
+	remote_food["owner"] = 1
+	remote_food["station"] = {"hp": ECON.STATION_HP}
+	remote_food["population"] = 250.0
+	home["population"] = 250.0
 	home["stock"]["Organics"] = 0.0
-	ECON.step(demographics, 1.0)
-	assert(is_zero_approx(float(home["stock"]["Organics"])))
-	assert(ECON.population_growth(home) < 0.0)
-	# A farming failure cannot allow positive growth despite prior momentum.
-	home["levels"]["Organics"] = 0
-	home["population"] = ECON.HOME_POPULATION
-	home["population_velocity"] = 1000.0
-	ECON._update_population(home, 0.1)
-	assert(float(home["population"]) <= ECON.HOME_POPULATION)
-	assert(ECON.population_growth(home) <= 0.0)
-	home["levels"]["Organics"] = 1
-	home["population"] = capacity
-	home["population_velocity"] = 0.0
-	home["stock"]["Metals"] = 1000.0
-	home["stock"]["Organics"] = ECON.POPULATION_FOOD_RESERVE
-	assert(ECON.enqueue(demographics, 1, 0, "production", "Organics"))
-	# Construction completes first; the planetary delivery pod then travels.
-	ECON.step(demographics, 20.0)
-	ECON.step(demographics, ECON.PLANET_UPGRADE_DELIVERY_TIME)
-	assert(int(home["levels"]["Organics"]) == 2)
-	assert(is_equal_approx(ECON.population_capacity(home), 200000.0 * float(home["farm_factor"])))
-	ECON.step(demographics, 1.0)
-	assert(float(home["population"]) > capacity)
-	home["bonuses"]["Organics"] = 1.5
-	assert(is_equal_approx(ECON.population_capacity(home), 300000.0 * float(home["farm_factor"])))
-	assert(is_zero_approx(float(demographics["planets"][3]["population"])))
-	for i in range(300):
-		ECON.step(demographics, 1.0)
-	var smallest: float = INF
-	var largest: float = -INF
-	for i in range(100):
-		ECON.step(demographics, 1.0)
-		smallest = minf(smallest, float(home["population"]))
-		largest = maxf(largest, float(home["population"]))
-	assert(largest - smallest > 1000.0 and largest - smallest < 30000.0)
-	assert(smallest > 270000.0 and largest < 330000.0)
-	assert(ECON.current_year(demographics) == 3273 + int(ECON.PLANET_UPGRADE_DELIVERY_TIME))
-	print("PASS: 60-year doubling, food reserve modifier, warehouse independence, damped population, food shortage, farm upgrades and year clock")
+	remote_food["stock"]["Organics"] = ECON.storage_capacity(remote_food, "Organics")
+	var combined_food: float = float(remote_food["stock"]["Organics"])
+	var combined_capacity: float = ECON.storage_capacity(home, "Organics") + ECON.storage_capacity(remote_food, "Organics")
+	var shared_modifier: float = ECON.food_growth_modifier(combined_food, combined_capacity)
+	var expected_growth: float = ECON.station_population_growth(home, shared_modifier)
+	var food_state: Dictionary = ECON._begin_empire_demographics(demographics, 1.0, {})
+	ECON._finish_empire_food(food_state)
+	assert(is_equal_approx(float(home["population"]), 250.0 + expected_growth))
+	assert(is_equal_approx(float(remote_food["stock"]["Organics"]), combined_food - 500.0 / ECON.POPULATION_PER_ORGANICS_RATE))
+	home["stock"]["Organics"] = 0.0
+	remote_food["stock"]["Organics"] = 0.0
+	initial = float(home["population"])
+	ECON._begin_empire_demographics(demographics, 1.0, {})
+	assert(float(home["population"]) == initial and ECON.population_growth(home) == 0.0)
+	print("PASS: fixed population growth, Food storage modifier, shared consumption, habitation and no starvation or population cap")
 
 	# Visual planet count loosely follows system richness, without modifying state.
 	var poor: Dictionary = {"abundance": {"Metals": 0.0, "Crystals": 0.0}, "bonuses": {"Organics": 1.0}}
@@ -6543,43 +6481,28 @@ func _test_salvage() -> void:
 		assert(ECON.cargo_bays(craft["cargo"], capacity, 4)[0][0]["amount"] > 0.0)
 	print("PASS: wreck recovery, drift, ownership, exclusive claim, partial pickup, physical delivery, cargo-capable hulls")
 
-func _test_colony_farm() -> void:
+func _test_colony_no_farm() -> void:
 	var map: Dictionary = {"seed": 42, "points": [Vector2.ZERO, Vector2(5000, 0)], "edges": [[0, 1]], "fields": []}
 	var state: Dictionary = _funded_fixture(map, {1: {"team": 1}, 2: {"team": 2}}, [1, 2], false)
 	var home: Dictionary = state["planets"][0]
-	ECON._finish(state, 0, home, {"id": 901, "kind": "colony_ship"})
+	ECON._finish(state, 0, home, {"id": 901, "kind": "colony_ship", "population_allocated": ECON.COLONY_POPULATION})
 	var ship: Dictionary = state["ships"][0]
-	var graph: Dictionary = ECON.military_graph(state)
-	assert(ECON.COLONY_CAPACITY == 25.0 and not ECON.supports_autocast(ship, "salvage"))
-	assert(not ECON.set_autocast(state, 2, [901], "farm", false))
-	assert(ECON.set_autocast(state, 1, [901], "farm", false))
-	ECON._grow_colony_cargo(ship, 10.0)
-	assert(ECON._cargo_total(ship) == 0.0)
-	assert(ECON.set_autocast(state, 1, [901], "farm", true))
+	assert(not ECON.supports_autocast(ship, "farm") and not ECON.supports_autocast(ship, "salvage"))
+	assert(not ECON.set_autocast(state, 1, [901], "farm", true))
+	assert(not ECON.set_autocast(state, 2, [901], "farm", true))
+	assert(not ECON._work_colony(state, ship, 50.0))
+	assert(ECON.cargo_total(ship) == 0.0)
+	assert(not ECON.command_unload_cargo(state, 1, [901]))
+	# Existing carried cargo remains deliverable even though colonies do not farm.
+	ship["cargo"]["Organics"] = 5.0
 	home["stock"]["Organics"] = 0.0
-	ECON._grow_colony_cargo(ship, 10.0)
-	assert(ship["cargo"]["Organics"] == 5.0 and home["stock"]["Organics"] == 0.0)
-	assert(not ECON._begin_farm_delivery(state, ship))
 	assert(not ECON.command_unload_cargo(state, 2, [901]))
-	assert(ECON.issue_unit_order(state, 1, [901], {"kind": "unload"}, false))
+	assert(ECON.command_unload_cargo(state, 1, [901]))
 	ship["position"] = ECON.station_position(state, 0, float(state["elapsed"]))
-	assert(ECON._work_salvage(state, graph, ship, 0.1))
-	assert(is_equal_approx(float(home["stock"]["Organics"]), ECON.dropoff_rate("colony_ship") * 0.1))
-	assert(ECON._work_salvage(state, graph, ship, 5.0))
-	assert(home["stock"]["Organics"] == 5.0 and ECON._cargo_total(ship) == 0.0)
-	ship.erase("unit_order")
-	ECON._grow_colony_cargo(ship, 50.0)
-	assert(ship["cargo"]["Organics"] == 25.0)
-	assert(ECON._begin_farm_delivery(state, ship))
-	home["stock"]["Organics"] = ECON.storage_capacity(home)
-	assert(ECON._work_salvage(state, graph, ship, 1.0))
-	assert(ECON._cargo_total(ship) == 25.0)
-	home["stock"]["Organics"] -= 25.0
-	state["elapsed"] += 1.0
-	assert(ECON._work_salvage(state, graph, ship, 100.0))
-	assert(ECON._cargo_total(ship) <= ECON.EPS)
-	assert(home["stock"]["Organics"] == ECON.storage_capacity(home))
-	print("PASS: colony farming, cap, authority, manual and auto delivery, full warehouse")
+	ECON._work_salvage(state, ECON.military_graph(state), ship, 5.0)
+	assert(is_equal_approx(float(home["stock"]["Organics"]), 5.0))
+	assert(ECON.cargo_total(ship) <= ECON.EPS)
+	print("PASS: colony farming removed, ownership validation and carried cargo delivery")
 
 func _test_remote_salvage() -> void:
 	var map: Dictionary = {"seed": 42, "points": [Vector2.ZERO, Vector2(1000, 0), Vector2(2000, 0), Vector2(3000, 0)], "edges": [[0, 1], [1, 2], [2, 3]], "fields": []}
@@ -6617,7 +6540,6 @@ func _test_opportunistic_salvage() -> void:
 		var carries_cargo: bool = ECON.supports_autocast(ship, "salvage")
 		var expected: float = (ECON.FREIGHTER_TRACTOR_RATE if ship["kind"] == "ship" else ECON.TRACTOR_RATE) * 0.1 if carries_cargo else 0.0
 		if ship["kind"] == "colony_ship":
-			expected = ECON.COLONY_FARM_RATE * 0.1
 			assert(is_zero_approx(float(ship["cargo"]["Metals"])))
 		assert(is_equal_approx(ECON._cargo_total(ship), expected))
 		assert(ship["holding"] and ship["route"].is_empty())
@@ -7449,85 +7371,49 @@ func _test_orbital_housing() -> void:
 	assert(ECON.eco_population(p) == ECON.COLONY_POPULATION)
 	state["ships"].erase(settlement)
 	for resource in ECON.ORBITAL_HOUSING_COST:
-		p["stock"][resource] = float(ECON.ORBITAL_HOUSING_COST[resource]) * 2.0
+		p["stock"][resource] = float(ECON.ORBITAL_HOUSING_COST[resource]) * 3.0
 	assert(not ECON.enqueue(state, 2, index, "economy", "orbital_housing"))
 	for purchase in range(2):
 		assert(ECON.enqueue(state, 1, index, "economy", "orbital_housing"))
 		assert(int(p["orbital_housing"]) == purchase and p["queue"][-1]["kind"] == "orbital_housing")
-		ECON._work_planet(state, index, 1.0)
-		assert(int(p["orbital_housing"]) == purchase)
-		ECON._work_planet(state, index, ECON._work("orbital_housing", 1) - 1.0)
-		assert(float(p["population"]) == ECON.COLONY_POPULATION + ECON.ORBITAL_HOUSING_POPULATION * (purchase + 1))
+		var item: Dictionary = p["queue"][-1]
+		var population_before: float = float(p["population"])
+		ECON._work_station_queue(state, index, p, float(item["work"]) + 1.0)
 		assert(int(p["orbital_housing"]) == purchase + 1)
-	assert(not ECON.enqueue(state, 1, index, "economy", "orbital_housing"))
+		assert(float(p["population"]) == population_before)
 	assert(not ECON.enqueue(state, 1, index, "pds"))
 	assert(not ECON.production_available(p, "Organics"))
 	assert(not ECON.production_available(p, "Metals"))
 	assert(not ECON.production_available(p, "Crystals"))
-	assert(ECON.overpopulation_penalty(p) == 0.0)
-	var stock: Dictionary = p["stock"].duplicate()
-	for tick in range(30):
-		ECON._work_planet(state, index, 1.0)
-	assert(float(p["population"]) == ECON.COLONY_POPULATION + 2.0 * ECON.ORBITAL_HOUSING_POPULATION)
-	for resource in ECON.RESOURCES:
-		var expected: float = float(stock[resource]) + (2.0 * ECON.ECO_HOUSING_ORGANICS * 30.0 if resource == "Organics" else 0.0)
-		assert(is_equal_approx(float(p["stock"][resource]), expected))
-	for resource in ECON.RESOURCES:
-		assert(ECON.consumption(p, resource) == 0.0)
-		assert(ECON.local_flow(p, "Population", resource) == 0.0)
+	assert(is_equal_approx(ECON.rate(p, "Organics"), 2.0 * ECON.ECO_HOUSING_ORGANICS))
+	assert(is_equal_approx(ECON.station_population_growth(p), ECON.STATION_POPULATION_GROWTH + 2.0 * ECON.HABITATION_POPULATION_GROWTH))
+	assert(is_equal_approx(ECON.consumption(p, "Organics"), float(p["population"]) / ECON.POPULATION_PER_ORGANICS_RATE))
 	var colony: Dictionary = {"owner": 1, "kind": "colony_ship", "at": 0, "route": []}
 	assert(not ECON.colony_path(state, 1, colony, galaxy["planetless"][1]).is_empty())
-	print("PASS: planetless station colonization and prepaid repeatable self-sufficient orbital housing")
+	print("PASS: planetless station colonization, repeatable orbital housing, growth and food consumption")
 
 func _test_eco_regrowth() -> void:
 	var galaxy: Dictionary = MAP.generate(827, 1, "Grid")
 	var state: Dictionary = _funded_fixture(galaxy, {1: {"team": 1}}, [1], false)
-	var home: Dictionary = state["planets"][0]
-	assert(ECON.eco_capacity(home) == 0.0)
-	assert(ECON.eco_population(home) == 0.0 and ECON.planetary_population(home) == 150.0)
-	assert(ECON.eco_organics(home) == 0.0)
-	assert(is_equal_approx(ECON.organics_demand(home), 150.0 / ECON.POPULATION_PER_ORGANICS_RATE))
-	assert(not ECON.enqueue(state, 1, 0, "economy", "orbital_housing"))
 	var index: int = galaxy["planetless"][0]
 	var p: Dictionary = state["planets"][index]
 	p["owner"] = 1
 	p["station"] = {"hp": ECON.STATION_HP}
-	for resource in ECON.RESOURCES:
-		p["stock"][resource] = 2000.0
-	assert(ECON.enqueue(state, 1, index, "yard"))
-	var job: Dictionary = p["queue"][0]
-	assert(ECON.eco_capacity(p) == 0.0 and float(p["population"]) == 0.0)
-	assert(ECON._advance(p, job, float(job["work"])))
-	ECON._finish(state, index, p, job)
-	assert(ECON.eco_population(p) == 50.0 and ECON.eco_capacity(p) == 50.0)
-	assert(ECON.shipyard_operational(p, 0))
-	assert(ECON.rate(p, "Organics") == 0.0)
-	assert(ECON.enqueue(state, 1, index, "economy", "orbital_housing"))
-	ECON._work_planet(state, index, ECON._work("orbital_housing", 1))
-	assert(ECON.eco_capacity(p) == 100.0 and float(p["population"]) == 100.0)
-	assert(is_equal_approx(ECON.rate(p, "Organics"), 0.02))
-	assert(ECON.enqueue(state, 1, index, "fighter"))
-	job = p["queue"][0]
-	assert(ECON._advance(p, job, float(job["work"])))
-	# Crew is the recipe's population cost (doubled in v0.82.0), drawn from eco residents first.
-	var crew: float = float(job["population_cost"])
-	var remaining: float = 100.0 - crew
-	assert(float(p["population"]) == remaining and float(job["eco_allocated"]) == crew)
-	ECON._finish(state, index, p, job)
-	for resource in ECON.RESOURCES:
-		p["stock"][resource] = 0.0
-	assert(ECON.food_growth_multiplier(p) == 1.0)
-	ECON._update_population(p, 1.0)
-	assert(is_equal_approx(float(p["population"]), remaining * exp(log(2.0) / 60.0)))
+	p["population"] = 100.0
+	p["orbital_housing"] = 1
+	p["stock"]["Organics"] = ECON.storage_capacity(p, "Organics")
+	assert(ECON.eco_population(p) == 100.0 and ECON.planetary_population(p) == 0.0)
+	var growth: float = (ECON.STATION_POPULATION_GROWTH + ECON.HABITATION_POPULATION_GROWTH) * (1.0 + ECON.FOOD_GROWTH_BONUS)
 	ECON._update_population(p, 60.0)
-	assert(float(p["population"]) == 100.0)
-	assert(ECON.consumption(p, "Organics") == 0.0)
-	assert(ECON.overpopulation_penalty(p) == 0.0)
-	assert(is_equal_approx(ECON.rate(p, "Organics"), 0.02))
-	# Level upgrades do not create another housing module.
-	ECON._finish(state, index, p, {"kind": "yard_upgrade", "target": "0", "level": 2})
-	assert(ECON.eco_capacity(p) == 100.0 and float(p["population"]) == 100.0)
-	print("PASS: shipyard and orbital housing, shared crew, independent regeneration, net organic surplus")
+	assert(is_equal_approx(float(p["population"]), 100.0 + 60.0 * growth))
+	assert(ECON.eco_population(p) == float(p["population"]))
+	p["stock"]["Organics"] = 0.0
+	var remaining: float = float(p["population"])
+	ECON._update_population(p, 60.0)
+	assert(float(p["population"]) == remaining and ECON.population_growth(p) == 0.0)
+	assert(is_equal_approx(ECON.rate(p, "Organics"), ECON.ECO_HOUSING_ORGANICS))
+	assert(is_equal_approx(ECON.consumption(p, "Organics"), remaining / ECON.POPULATION_PER_ORGANICS_RATE))
+	print("PASS: uncapped orbital resident growth, empty Food pauses growth without deaths")
 
 func _test_antimatter_extraction() -> void:
 	for player_count in range(1, 9):
@@ -7649,21 +7535,17 @@ func _test_match_elimination() -> void:
 func _test_building_population_requirements() -> void:
 	var state: Dictionary = _funded_fixture(_planetary_fixture(827, 1, "Grid"), {1: {"team": 1}}, [1], false)
 	var p: Dictionary = state["planets"][0]
+	p["population"] = 1.0
 	for resource in ECON.RESOURCES:
+		p["abundance"][resource] = 1.0
 		for level in [1, 2, 3, 10]:
 			p["buildings"][resource] = level - 1
-			var required: int = ECON.building_population(resource, level)
-			assert(required == level * level * 300)
-			p["population"] = float(required) - 1.0
-			assert(not ECON.building_available(p, resource))
-			assert(not ECON.enqueue(state, 1, 0, "economy", resource))
-			p["population"] = float(required)
 			for material in ECON.RESOURCES:
-				p["stock"][material] = 1000.0
+				p["stock"][material] = 10000.0
 			assert(ECON.building_available(p, resource))
 			assert(ECON.enqueue(state, 1, 0, "economy", resource))
 			assert(ECON.cancel(state, 1, 0, int(p["queue"][0]["id"])))
-	print("PASS: production population requirements increase with each tier")
+	print("PASS: production construction has no minimum resident gate")
 
 func _test_stacked_economy_buildings() -> void:
 	var state: Dictionary = _funded_fixture(_planetary_fixture(827, 1, "Grid"), {1: {"team": 1}}, [1], false)
@@ -7685,7 +7567,7 @@ func _test_stacked_economy_buildings() -> void:
 	assert(ECON.cancel(state, 1, 0, int(p["queue"][0]["id"])))
 	assert(int(p["queue"][0]["level"]) == 1 and int(p["queue"][1]["level"]) == 2)
 	assert(is_equal_approx(float(p["queue"][0]["work"]), 6.0) and is_equal_approx(float(p["queue"][1]["work"]), 12.0))
-	ECON._work_station_queue(state, 0, 6.0)
+	ECON._work_station_queue(state, 0, p, 6.0)
 	assert(p["queue"][0].has("delivery_slot") and int(p["buildings"]["Metals"]) == 0)
 	assert(ECON.next_building_level(p, "Metals") == 3)
 	ECON._work_upgrade_deliveries(state, 0, p, ECON.PLANET_UPGRADE_DELIVERY_TIME)
@@ -7706,65 +7588,33 @@ func _test_recovery_economy() -> void:
 	_test_stacked_economy_buildings()
 	var state: Dictionary = _funded_fixture(_planetary_fixture(827, 1, "Grid"), {1: {"team": 1}}, [1], false)
 	var p: Dictionary = state["planets"][0]
-	p["population"] = float(ECON.building_population("Metals", 1))
-	for resource in ECON.RESOURCES:
-		assert(not ECON.building_cost(p, resource).has(resource))
-		assert(ECON.building_available(p, resource))
-	p["population"] = ECON.COLONY_MIN_ORIGIN_POPULATION - 1.0
-	p["yards"][0]["level"] = 2
-	assert(not ECON.enqueue(state, 1, 0, "colony_ship"))
-	p["population"] = ECON.COLONY_MIN_ORIGIN_POPULATION
-	assert(ECON.enqueue(state, 1, 0, "colony_ship"))
-	var colony_job: Dictionary = p["queue"][0]
-	p["population"] = ECON.COLONY_POPULATION - 1.0
-	var starting: float = float(p["population"])
-	assert("Population" in ECON.construction_blockers(p, colony_job))
-	assert(not ECON._advance(p, colony_job, 6.0))
-	assert(float(p["population"]) == starting and float(colony_job["progress"]) == 0.0)
-	p["population"] = ECON.COLONY_MIN_ORIGIN_POPULATION
-	for resource in ECON.RESOURCES:
-		p["stock"][resource] = ECON.storage_capacity(p)
-	var half: float = float(colony_job["work"]) * 0.5
-	assert(not ECON._advance(p, colony_job, half))
-	assert(float(p["population"]) < ECON.COLONY_MIN_ORIGIN_POPULATION)
-	assert(ECON._advance(p, colony_job, half))
-	assert(is_equal_approx(float(p["population"]), ECON.COLONY_MIN_ORIGIN_POPULATION - ECON.COLONY_POPULATION))
-	assert(ECON.cancel(state, 1, 0, int(colony_job["id"])))
-	assert(is_equal_approx(float(p["population"]), ECON.COLONY_MIN_ORIGIN_POPULATION))
-	p["warehouse_level"] = 0
+	p["abundance"]["Metals"] = 1.0
+	p["abundance"]["Crystals"] = 1.0
 	p["population"] = 1000000.0
+	p["warehouse_level"] = 0
 	p["stock"] = ECON.empty_stock()
-	for resource in ["Metals"]:
-		assert(ECON.rate(p, resource) > 0.0)
+	p["levels"] = ECON.empty_stock()
+	p["buildings"] = {}
+	for resource in ECON.RESOURCES:
+		assert(is_zero_approx(ECON.rate(p, resource)))
+	# Explicit production is necessary; high population does not suppress it.
+	p["buildings"]["Metals"] = 1
+	assert(ECON.rate(p, "Metals") > 0.0)
+	var before: float = float(p["population"])
 	for i in range(120):
 		ECON._work_planet(state, 0, 1.0)
-	for resource in ["Metals"]:
-		assert(float(p["stock"][resource]) > 0.0)
-	assert(is_equal_approx(ECON.overpopulation_penalty(p), pow(clampf(ECON.planetary_population(p) / ECON.habitation_capacity(p), 0.0, 1.0), 3.0)))
-	# A depleted economy can recover enough to prepay a building.
-	for i in range(1200):
-		if ECON.affordable(p, ECON.building_cost(p, "Organics")):
-			break
-		ECON._work_planet(state, 0, 1.0)
-	assert(ECON.enqueue(state, 1, 0, "economy", "Organics"))
-	for i in range(1200):
-		ECON._work_planet(state, 0, 1.0)
-		if int(p["buildings"].get("Organics", 0)) > 0:
-			break
-	assert(int(p["buildings"].get("Organics", 0)) == 1)
-	p["population"] = ECON.habitation_capacity(p) + ECON.eco_population(p)
-	assert(is_equal_approx(ECON.overpopulation_penalty(p), 1.0))
-	# Derive the incubator population gate and recipe from the rules (v0.89.46).
-	p["population"] = float(ECON.building_population("Crystals", 1))
-	var incubator_cost: Dictionary = ECON.building_cost(p, "Crystals")
+	assert(float(p["stock"]["Metals"]) > 0.0)
+	assert(float(p["population"]) == before and ECON.population_growth(p) == 0.0)
+	# Fund an incubator explicitly and check that it produces crystals.
+	var recipe: Dictionary = ECON.building_cost(p, "Crystals")
 	for resource in ECON.RESOURCES:
-		p["stock"][resource] = maxf(500.0, float(incubator_cost.get(resource, 0.0)))
+		p["stock"][resource] = maxf(100.0, float(recipe.get(resource, 0.0)))
 	assert(ECON.enqueue(state, 1, 0, "economy", "Crystals"))
 	var job: Dictionary = p["queue"][0]
-	assert(ECON._advance(p, job, float(job["work"])))
-	ECON._finish(state, 0, p, job)
+	ECON._work_station_queue(state, 0, p, float(job["work"]) + 1.0)
+	ECON._work_upgrade_deliveries(state, 0, p, ECON.PLANET_UPGRADE_DELIVERY_TIME + 1.0)
 	assert(ECON.rate(p, "Crystals") > 0.0)
-	print("PASS: no self-cost recipes, depleted stock recovery, crystal bootstrap, overpopulation curve")
+	print("PASS: explicit production, no population cap, crystal bootstrap")
 
 func _test_opening_pacing() -> void:
 	# Allied AI isolates economic pacing from variable battle casualties.
@@ -7997,8 +7847,10 @@ func _test_ai_strategic_diplomacy() -> void:
 func _test_radial_territory_and_reveal() -> void:
 	var map: Dictionary = MAP.generate(827, 2)
 	var state: Dictionary = ECON.create(map, {1: {"team": 1}, 2: {"team": 2}}, [1, 2], false)
-	assert(ECON.territory_base_radius(map) <= ECON.RADIAL_TERRITORY_BASE_RADIUS)
-	assert(ECON.territory_base_radius(map) < ECON.sector_base_radius(map))
+	var support: float = ECON.territory_base_radius(map)
+	assert(is_equal_approx(support, ECON.territory_base_radius({"size": Vector2(100, 100)})))
+	var normalized: float = ECON.TERRITORY_CLAIM_RADIUS / support
+	assert(is_equal_approx(pow(1.0 - normalized * normalized, 2.0) * ECON.TERRITORY_SCORE_SCALE, float(ECON.TERRITORY_CLAIM_THRESHOLD)))
 	var cells: Dictionary = ECON.team_vision(state, 1)
 	for rock in map["fields"][0]["chunks"]:
 		assert(cells.has(ECON.vision_cell(rock["position"])))
