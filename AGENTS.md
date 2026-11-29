@@ -1,5 +1,7 @@
 # Warbound — standing project instructions
 
+- v0.136.5: Each warehouse level adds 500 Metals and 500 Crystals to existing base station capacity (400 Metals, 200 Crystals); existing three-level cap and mineral storage rewards retained. Food capacity equals current resident population, independent of warehouse and storage rewards; pooled empire capacity follows resident totals. Preserve existing excess stock policy. Imperial initial Food fill and survivor population transfer account for population-dependent capacity. Warehouse UI, Codex and focused regression assertions updated. Godot runtime, balance and ENet validation pending.
+
 - v0.136.4: Remove the tactical base-speed cap on guard escorts and leaders; leader cruise is limited by escort maximum with 10% catch-up headroom. Use moving-slot relative approach braking and preserve stationary braking, swept navigation, retreat and combat release. Codex and focused regression assertions updated; Godot runtime, performance and ENet validation pending.
 
 - v0.136.3: Uniform GC-only economic building tier prices (10, 25, 75, 150, 300, 500; repeatable tiers above six remain 500). Applies to refinery, farm, incubator, habitation, warehouse, orbital housing and legacy production; preserve existing level limits, work, eligibility, unique station technology and shipyard/PDS prices. Shared UI/AI/authority queries, cancellation refund checks and Codex updated. Godot runtime, balance and ENet validation pending.

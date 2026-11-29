@@ -1453,14 +1453,14 @@ func _refresh_station_build(p: Dictionary, owned: bool) -> void:
 			eligible = level < ECONOMY.WAREHOUSE_COSTS.size()
 			available = ECONOMY.warehouse_available(p, _state())
 			work = ECONOMY.nominal_work("warehouse", level + 1)
-			description = "Storage: %s Metals · %s other resources" % [UI_TEXT.resource_amount(ECONOMY.storage_capacity(p, "Metals"), 0), UI_TEXT.resource_amount(ECONOMY.storage_capacity(p), 0)]
+			description = "Storage: %s Metals · %s Crystals" % [UI_TEXT.resource_amount(ECONOMY.storage_capacity(p, "Metals"), 0), UI_TEXT.resource_amount(ECONOMY.storage_capacity(p, "Crystals"), 0)]
 			if eligible:
 				recipe = ECONOMY.base_recipe_cost("warehouse", level + 1)
 				var preview: Dictionary = p.duplicate()
 				preview["warehouse_level"] = level + 1
 				var previous: Dictionary = p.duplicate()
 				previous["warehouse_level"] = level
-				description = "+%s Metals · +%s other resources (%s each total)" % [UI_TEXT.resource_amount(ECONOMY.storage_capacity(preview, "Metals") - ECONOMY.storage_capacity(previous, "Metals"), 0), UI_TEXT.resource_amount(ECONOMY.storage_capacity(preview) - ECONOMY.storage_capacity(previous), 0), UI_TEXT.resource_amount(ECONOMY.storage_capacity(preview), 0)]
+				description = "+%s Metals · +%s Crystals\nFood capacity equals population" % [UI_TEXT.resource_amount(ECONOMY.storage_capacity(preview, "Metals") - ECONOMY.storage_capacity(previous, "Metals"), 0), UI_TEXT.resource_amount(ECONOMY.storage_capacity(preview, "Crystals") - ECONOMY.storage_capacity(previous, "Crystals"), 0)]
 				if level > current_level:
 					description += "\n%d queued" % (level - current_level)
 		elif key == "housing":
