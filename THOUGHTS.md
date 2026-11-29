@@ -1,5 +1,7 @@
 # Warbound — active thoughts
 
+- v0.139.6: Freighter load/unload oscillation addressed using two opposite-direction deadlines refreshed only on actual transfer. Same-direction throughput unaffected. Guards precede cargo/payment mutations and wait at existing jobs. User asked freighter cooldown; other hull types unchanged. Existing automatic trade fixture now advances simulation time before unloading. Runtime/ENet validation pending.
+
 - v0.139.5: Repeated role orientation corrections came from mixed conventions in one flag shader: common Y inversion plus a separate wrench 180° inversion. Normalize all glyphs to centered UV; preserve previously approved geometry and rotate Colony flag as requested. This is a source-level finding, not a verified GPU/driver issue. Verify actual on-screen orientation and use asymmetric previews for future glyphs.
 
 - v0.139.4: Science Vessel cargo now physically receives up to 10 Crystals, or holds one Antimatter exclusively. Keep actual item count separate from occupied capacity; manual deposits retain normal ownership, range and transfer rules. No automatic science supply/resupply or research consumption until separate implementation. Need playtest around supplying moving vessels, emptying Crystal holds before collecting Antimatter and UI display. Runtime/ENet pending.

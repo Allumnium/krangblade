@@ -3341,9 +3341,26 @@ static func _cargo_stat(ship: Dictionary, key: String, resource: String, amount:
 	if ship.has("kind") and cargo_capacity(str(ship["kind"])) > EPS and resource != ANTIMATTER and amount > EPS:
 		ship[key] = float(ship.get(key, 0.0)) + amount
 
+const FREIGHTER_TRANSFER_REVERSE_COOLDOWN: float = 3.0
+
+# Only successful transfers refresh the opposite direction's deadline.
+# The same direction remains available continuously, including multi-resource loads.
+static func freighter_transfer_ready(state: Dictionary, ship: Dictionary, loading: bool) -> bool:
+	if ship.get("kind", "") != "ship":
+		return true
+	var key: String = "cargo_load_ready_at" if loading else "cargo_unload_ready_at"
+	return float(state.get("elapsed", 0.0)) + EPS >= float(ship.get(key, 0.0))
+
+static func _mark_freighter_transfer(state: Dictionary, ship: Dictionary, loading: bool) -> void:
+	if ship.get("kind", "") == "ship":
+		var key: String = "cargo_unload_ready_at" if loading else "cargo_load_ready_at"
+		ship[key] = float(state.get("elapsed", 0.0)) + FREIGHTER_TRANSFER_REVERSE_COOLDOWN
+
 static func _record_transfer(state: Dictionary, source_id: int, source: Dictionary, target_id: int, target: Dictionary, resource: String, amount: float) -> void:
 	if amount <= EPS:
 		return
+	_mark_freighter_transfer(state, source, false)
+	_mark_freighter_transfer(state, target, true)
 	_cargo_stat(source, "tons_dropped", resource, amount)
 	_cargo_stat(target, "tons_picked", resource, amount)
 	var events: Dictionary = state.get("cargo_transfers", {})
@@ -5510,6 +5527,8 @@ static func _miner_handoff(state: Dictionary, graph: Dictionary, miner: Dictiona
 	var total: float = 0.0
 	var budget: float = _dropoff_budget(miner, dt)
 	for freighter in receivers:
+		if not freighter_transfer_ready(state, freighter, true):
+			continue
 		if int(freighter["owner"]) != owner or freighter.get("kind", "") != "ship" or not autocast_enabled(freighter, "trade") or bool(freighter.get("retreating", false)) or _engaged(freighter) or freighter.has("cargo_order"):
 			continue
 		if (freighter["position"] as Vector2).distance_to(point) > RESOURCE_HANDOFF_RANGE or not _salvage_safe(state, graph, owner, freighter["position"], local_sector(graph, freighter), threats):
@@ -5570,6 +5589,8 @@ static func _search_idle_trade(state: Dictionary, ship: Dictionary, teams: Array
 # Revalidate and settle cargo at physical arrival, not route assignment.
 # A purchase settles at the foreign pickup; an export settles at delivery.
 static func _load_international_trade(state: Dictionary, ship: Dictionary, source: int, dest: int) -> float:
+	if not freighter_transfer_ready(state, ship, true):
+		return 0.0
 	var planets: Array = state["planets"]
 	var seller: Dictionary = planets[source]
 	var buyer: Dictionary = planets[dest]
@@ -5649,6 +5670,8 @@ static func _choose_carried_export(state: Dictionary, ship: Dictionary, teams: A
 	return true
 
 static func _sell_international_cargo(state: Dictionary, ship: Dictionary, dest: int, dt: float) -> float:
+	if not freighter_transfer_ready(state, ship, false):
+		return 0.0
 	var buyer: Dictionary = state["planets"][dest]
 	var owner: int = int(ship["owner"])
 	var buyer_id: int = int(buyer["owner"])
@@ -5685,6 +5708,8 @@ static func _work_international_trade(state: Dictionary, ship: Dictionary, teams
 	var source: int = int(ship.get("source", -1))
 	var dest: int = int(ship.get("dest", -1))
 	if source == here and dest >= 0 and dest < planets.size() and _cargo_total(ship) <= EPS:
+		if not freighter_transfer_ready(state, ship, true):
+			return
 		ship.erase("trade_export_partner")
 		var loaded: float = _load_international_trade(state, ship, here, dest)
 		ship["source"] = -1
@@ -5699,6 +5724,8 @@ static func _work_international_trade(state: Dictionary, ship: Dictionary, teams
 		ship["dest"] = -1
 	if _cargo_total(ship) > EPS:
 		if dest == here and has_station(planets[here]):
+			if not freighter_transfer_ready(state, ship, false):
+				return
 			if int(planets[here]["owner"]) == owner:
 				ship.erase("trade_export_partner")
 				_unload_salvage(state, ship, here, dt)
@@ -5804,6 +5831,8 @@ static func _work_ship(state: Dictionary, ship: Dictionary, teams: Array[int], c
 	var source: int = int(ship["source"])
 	var dest: int = int(ship["dest"])
 	if source == here and dest >= 0 and teams[here] == team and teams[dest] == team:
+		if not freighter_transfer_ready(state, ship, true):
+			return
 		# No reservations: actual arrival decides which surplus remains.
 		var free: float = CARGO_CAPACITY - _cargo_total(ship)
 		for resource in RESOURCES:
@@ -5824,6 +5853,8 @@ static func _work_ship(state: Dictionary, ship: Dictionary, teams: Array[int], c
 		ship["source"] = -1
 		ship["dest"] = -1
 	if int(ship["dest"]) == here and teams[here] == team and _cargo_total(ship) > EPS:
+		if not freighter_transfer_ready(state, ship, false):
+			return
 		var budget: float = dropoff_rate("ship") * float(ship.get("reward_loading_factor", 1.0)) * maxf(0.0, dt)
 		for resource in RESOURCES + [ANTIMATTER]:
 			var capacity: float = storage_free(planets[here], resource) if resource == ANTIMATTER and int(planets[here]["owner"]) == int(ship["owner"]) else (0.0 if resource == ANTIMATTER else _need(planets[here], resource))
@@ -7615,6 +7646,7 @@ static func _drop_carried(state: Dictionary, ship: Dictionary) -> void:
 		rng.seed = int(state["map"].get("seed", 0)) + id * 15485863
 		var angle: float = rng.randf_range(0.0, TAU)
 		piles[id] = {"id": id, "resource": resource, "amount": amount, "origin": pos, "position": pos, "drift": Vector2.from_angle(angle) * rng.randf_range(4.0, 10.0), "born": born, "expires_at": born + rng.randf_range(SALVAGE_MIN_LIFETIME, SALVAGE_MAX_LIFETIME), "claim": -1, "dropped_by": ship["id"]}
+		_mark_freighter_transfer(state, ship, false)
 		_cargo_stat(ship, "tons_dropped", resource, amount)
 		ship["cargo"][resource] = 0.0
 	state["salvage"] = piles
@@ -7648,6 +7680,10 @@ static func _work_cargo_order(state: Dictionary, graph: Dictionary, ship: Dictio
 	elif not _manual_travel(state, graph, ship, node, point, dt, reach):
 		return true
 	if not drop and (ship["position"] as Vector2).distance_to(point) > reach + EPS:
+		return true
+	if not freighter_transfer_ready(state, ship, false):
+		return true
+	if not drop and ref.get("kind", "") == "ship" and not freighter_transfer_ready(state, ref["entity"], true):
 		return true
 	if drop:
 		_drop_carried(state, ship)
@@ -9560,6 +9596,8 @@ static func _work_construction_freight(state: Dictionary, graph: Dictionary, shi
 	var node: int = patrol_node(state, graph, owner, point)
 	if node < 0 or not _manual_travel(state, graph, ship, node, point, dt, TRACTOR_RANGE):
 		return true
+	if not freighter_transfer_ready(state, ship, false):
+		return true
 	var budget: float = _dropoff_budget(ship, dt)
 	for resource in site["build_recipe"]:
 		var remaining: float = maxf(0.0, float(site["build_recipe"][resource]) - float(site["build_delivered"].get(resource, 0.0)) - float(builder["cargo"].get(resource, 0.0)))
@@ -9614,6 +9652,8 @@ static func _work_depot_freight(state: Dictionary, graph: Dictionary, ship: Dict
 	var storage: Dictionary = depot["cargo"] if at_depot else p["stock"]
 	var entity: Dictionary = depot if at_depot else p
 	var entity_id: int = int(depot["id"]) if at_depot else station_target_id(state, index)
+	if not freighter_transfer_ready(state, ship, not loaded):
+		return true
 	if not loaded:
 		var available: float = _depot_freight_amount(p, depot, resource, to_depot, state)
 		var amount: float = minf(budget, minf(cargo_free(ship), available))
@@ -9722,6 +9762,8 @@ static func _work_depot_pickup(state: Dictionary, graph: Dictionary, ship: Dicti
 		ship.erase("depot_pickup")
 		return false
 	if not _manual_travel(state, graph, ship, node, point, dt, TRACTOR_RANGE):
+		return true
+	if not freighter_transfer_ready(state, ship, true):
 		return true
 	var budget: float = _dropoff_budget(ship, dt)
 	for resource in RESOURCES:
@@ -11014,8 +11056,10 @@ static func _approach_salvage(state: Dictionary, graph: Dictionary, ship: Dictio
 # Tractor the claimed pile; idle civilians keep collecting or switch to delivery.
 static func _finish_salvage_pickup(state: Dictionary, ship: Dictionary, piles: Dictionary, best: int, civilian: bool, idle: bool, dt: float) -> bool:
 	var pile: Dictionary = piles[best]
+	if not freighter_transfer_ready(state, ship, true):
+		return civilian and idle
 	var before_pickup: float = _cargo_total(ship)
-	_collect_salvage(ship, pile, dt)
+	_collect_salvage(ship, pile, dt, state)
 	if ship.has("resource_stage") and _cargo_total(ship) > before_pickup + EPS:
 		ship["resource_loaded_at"] = float(state["elapsed"])
 	if civilian and idle:
@@ -11034,7 +11078,9 @@ static func _finish_salvage_pickup(state: Dictionary, ship: Dictionary, piles: D
 			piles.erase(best)
 	return false
 
-static func _collect_salvage(ship: Dictionary, pile: Dictionary, dt: float) -> void:
+static func _collect_salvage(ship: Dictionary, pile: Dictionary, dt: float, state: Dictionary = {}) -> void:
+	if not state.is_empty() and not freighter_transfer_ready(state, ship, true):
+		return
 	var rate: float = (FREIGHTER_TRACTOR_RATE if ship.get("kind", "") == "ship" else TRACTOR_RATE) * float(ship.get("reward_loading_factor", 1.0))
 	var resource: String = pile["resource"]
 	var amount: float = _transfer_quantity(resource, float(pile["amount"]), cargo_resource_free(ship, resource), rate * dt)
@@ -11042,6 +11088,8 @@ static func _collect_salvage(ship: Dictionary, pile: Dictionary, dt: float) -> v
 		return
 	if not ship.has("cargo"):
 		ship["cargo"] = empty_stock()
+	if not state.is_empty():
+		_mark_freighter_transfer(state, ship, true)
 	_cargo_stat(ship, "tons_picked", resource, amount)
 	ship["cargo"][resource] = float(ship["cargo"].get(resource, 0.0)) + amount
 	pile["amount"] -= amount
@@ -11200,7 +11248,9 @@ static func _salvage_pickup(state: Dictionary, graph: Dictionary, ship: Dictiona
 			return false
 		_manual_travel(state, graph, ship, node, point, dt, TRACTOR_RANGE * 0.85)
 		return true
-	_collect_salvage(ship, pile, dt)
+	if not freighter_transfer_ready(state, ship, true):
+		return true
+	_collect_salvage(ship, pile, dt, state)
 	if _transfer_quantity(str(pile["resource"]), float(pile["amount"]), cargo_resource_free(ship, str(pile["resource"])), 1.0) <= EPS:
 		pile["claim"] = -1
 		if float(pile["amount"]) <= EPS:
@@ -11281,6 +11331,8 @@ static func _salvage_depot(state: Dictionary, graph: Dictionary, ship: Dictionar
 	return int(ship["salvage_depot"])
 
 static func _unload_salvage(state: Dictionary, ship: Dictionary, depot: int, dt: float) -> float:
+	if not freighter_transfer_ready(state, ship, false):
+		return 0.0 # wait at the existing berth rather than replan
 	var p: Dictionary = state["planets"][depot]
 	var budget: float = _dropoff_budget(ship, dt)
 	for resource in RESOURCES + [ANTIMATTER]:
@@ -13556,6 +13608,8 @@ static func _work_armada_trade(state: Dictionary, frame: STEP_FRAME, ship: Dicti
 	var done: Dictionary = plan["done"]
 	var id: int = int(ship["id"])
 	if not arrived or done.has(id) or dt <= EPS:
+		return
+	if not freighter_transfer_ready(state, ship, int(plan["source"]) >= 0):
 		return
 	if int(plan["source"]) >= 0:
 		_load_international_trade(state, ship, node, int(plan["dest"]))

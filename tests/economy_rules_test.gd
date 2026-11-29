@@ -2744,6 +2744,27 @@ func _test_imperial_combat_favor() -> void:
 	assert(not ECON._award_combat_favor(state, 1, 3, "wall_segment"))
 	print("PASS: combat favor, aggression attribution through peace offer, civilian and Imperial penalties")
 
+func _test_freighter_reverse_cooldown() -> void:
+	var state: Dictionary = {"elapsed": 0.0}
+	var ship: Dictionary = {"kind": "ship", "cargo": ECON.empty_stock()}
+	assert(ECON.freighter_transfer_ready(state, ship, true) and ECON.freighter_transfer_ready(state, ship, false))
+	ECON._mark_freighter_transfer(state, ship, true)
+	assert(ECON.freighter_transfer_ready(state, ship, true) and not ECON.freighter_transfer_ready(state, ship, false))
+	state["elapsed"] = 1.0
+	ECON._mark_freighter_transfer(state, ship, true)
+	state["elapsed"] = 3.0
+	assert(not ECON.freighter_transfer_ready(state, ship, false))
+	state["elapsed"] = 4.0
+	assert(ECON.freighter_transfer_ready(state, ship, false))
+	ECON._mark_freighter_transfer(state, ship, false)
+	var pile: Dictionary = {"resource": "Crystals", "amount": 5.0}
+	ECON._collect_salvage(ship, pile, 1.0, state)
+	assert(pile["amount"] == 5.0)
+	state["elapsed"] = 7.0
+	ECON._collect_salvage(ship, pile, 1.0, state)
+	assert(pile["amount"] < 5.0 and not ECON.freighter_transfer_ready(state, ship, false))
+	print("PASS: freighter direction cooldown, continuous loading and blocked salvage reversal")
+
 func _test_imperial_trade_favor() -> void:
 	var state: Dictionary = _funded_fixture(_planetary_fixture(426), {1: {"team": 1}, 2: {"team": 2}, 3: {"team": 3}}, [1, 2, 3], false)
 	# Treat fixture owner 2 as the Empire; ordinary player 3 remains neutral.
@@ -2785,6 +2806,7 @@ func _test_imperial_trade_favor() -> void:
 	quote = ECON.trade_price(state, 1, 2, "Metals")
 	buyer_gc = ECON.credit_balance(state, 2)
 	seller_gc = ECON.credit_balance(state, 1)
+	state["elapsed"] += ECON.FREIGHTER_TRANSFER_REVERSE_COOLDOWN
 	var sold: float = ECON._sell_international_cargo(state, freighter, 1, 100.0)
 	assert(is_equal_approx(sold, 10.0))
 	assert(is_equal_approx(ECON.credit_balance(state, 2), buyer_gc - sold * quote))
@@ -3929,6 +3951,7 @@ func _initialize() -> void:
 	_test_retired_conquest_and_favor()
 	_test_imperial_favor_decay()
 	_test_imperial_trade_favor()
+	_test_freighter_reverse_cooldown()
 	_test_imperial_combat_favor()
 	_test_endless_conquest()
 	_test_sfx_rules()
@@ -4375,6 +4398,8 @@ func _initialize() -> void:
 	assert(load > ECON.EPS and ECON.credit_balance(market, 1) == seller_gc)
 	assert(is_equal_approx(float(ECON.empire_station_stock(market, 1)["Metals"]), market_before_stock - load))
 	var price: float = ECON.market_price(market, "Metals")
+	assert(ECON._sell_international_cargo(market, trading, 1, 100.0) == 0.0)
+	market["elapsed"] += ECON.FREIGHTER_TRANSFER_REVERSE_COOLDOWN
 	assert(is_equal_approx(ECON._sell_international_cargo(market, trading, 1, 100.0), load))
 	assert(is_equal_approx(ECON.credit_balance(market, 2), buyer_gc - load * price))
 	assert(is_equal_approx(ECON.credit_balance(market, 1), seller_gc + load * price * (1.0 + ECON.TRADE_EXPORT_BONUS)))
