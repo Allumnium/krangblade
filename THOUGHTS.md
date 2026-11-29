@@ -1,5 +1,7 @@
 # Warbound — active thoughts
 
+- v0.128.27: Place GC immediately after Population in the top HUD. Double sustained ship cruise ceiling from 2.5× to 5× tactical speed, retain close-range movement and initial acceleration curve; double probe movement speed. Halve all ship and structure hull HP (including reinforced station bonus, shipyard tiers, PDS, pirate bases, gates, wall nodes/segments, depots and cannon tiers); preserve 46% automatic retreat threshold and existing damage/repair rates. Double station sight radius 1,500→3,000, leave other sight and territory unchanged. Codex and static regression assertions updated; Godot runtime and multiplayer validation pending.
+
 ## Deferred design — ship locomotion (2026-11-29)
 
 Status: discussion only; user explicitly deferred implementation. Revisit before coding.

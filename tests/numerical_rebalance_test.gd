@@ -24,7 +24,7 @@ func _initialize() -> void:
 	assert(E.cargo_capacity("miner") == 5.0 and E.cargo_capacity("construction_ship") == 20.0 and E.cargo_capacity("colony_ship") == 25.0)
 	assert(E.depot_capacity("Metals") == 200.0 and E.depot_capacity("Organics") == 400.0 and E.depot_capacity("Crystals") == 50.0 and E.depot_capacity(E.ANTIMATTER) == 0.0)
 	assert(E.COLONY_POPULATION == 250.0 and E.COLONY_MIN_ORIGIN_POPULATION == 500.0)
-	assert(E.ship_max_hp("fighter") == 20.0 and E.STATION_HP == 500.0)
+	assert(E.ship_max_hp("fighter") == 10.0 and E.STATION_HP == 250.0)
 	assert(U.resource_amount(25.0) == "25" and U.resource_amount(0.02, 2) == "0.02")
 	assert(E.OBJECTIVE_SPECS["metals"][2] == 300 and E.OBJECTIVE_SPECS["population"][2] == 800)
 	assert(home["yards"].size() == 1 and home["yards"][0]["level"] == 1 and home["pds"].is_empty() and home["buildings"].is_empty())

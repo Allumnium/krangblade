@@ -32,9 +32,9 @@ func build(row: Container, label_factory: Callable, population_factory: Callable
 	state_query = snapshot_query
 	local_player = player_query
 	system_name = name_query
-	_build_credit_stat(row)
 	_build_global_bar(row)
 	global_population_label = _global_stat(row, "0", Color("#b9d9ed"), true)
+	_build_credit_stat(row)
 
 func is_built() -> bool:
 	return is_instance_valid(global_population_label)
