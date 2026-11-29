@@ -301,7 +301,7 @@ func _population() -> void:
 
 func _mining() -> void:
 	_body("Select a Harvester and right-click an asteroid to mine it. Auto-Mine Metal starts enabled; Auto-Mine Crystal starts disabled. Direct asteroid orders override the filters. Up to two Harvesters can claim an asteroid; extra direct orders wait for a slot. Manual mining orders redirect partial loads; full holds unload first. Cargo goes to owned storage or nearby Freighters. Harvesters lead moving rocks, then mine in place until out of range.")
-	_table(["Mining", "Value"], [["Harvester hold", "%.0f" % E.MINER_CAPACITY], ["Extraction", "%.1f/s" % E.MINER_RATE], ["Mining range (rock surface)", "%.0f" % E.MINING_RANGE], ["Freighter hold", "%.0f" % E.CARGO_CAPACITY]])
+	_table(["Mining", "Value"], [["Tractor range", "%.0f" % E.TRACTOR_RANGE], ["Station transfer range", "%.0f" % E.STATION_DOCK_RANGE], ["Harvester hold", "%.0f" % E.MINER_CAPACITY], ["Extraction", "%.1f/s" % E.MINER_RATE], ["Mining range (rock surface)", "%.0f" % E.MINING_RANGE], ["Freighter hold", "%.0f" % E.CARGO_CAPACITY]])
 	_body("Freighters with Auto-Trade support miners and transport resources. Full mining holds wait for storage or pickup; resources are not discarded. Asteroids do not block movement.")
 	_section("Salvage & repair")
 	_body("Auto-Salvage collects nearby wreck debris. Harvesters prioritize salvage over mining. Freighters can salvage too.")
@@ -341,6 +341,7 @@ func _infrastructure() -> void:
 	_body("Cancel unfinished sites to refund undelivered stock. Delivered materials become salvage. Static structures do not create territory.")
 
 func _ships() -> void:
+	_body("Ship flags show empire color and role: crossed swords = combat, rings = specialist, cube = economy. Toggle flags using the lens.")
 	_body("Ships accelerate rapidly into travel, then gradually reach up to 2.5× their former cruising speed. Close maneuvers remain slower.")
 	_body("Select a Shipyard to build ships. Upgrade to Medium or Large to unlock more hulls. Construction reserves local materials, GC and crew.")
 	var rows: Array = []

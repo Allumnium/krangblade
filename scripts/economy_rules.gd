@@ -146,7 +146,7 @@ const START_YEAR: int = 2850
 const SYSTEM_WORLD_RADIUS: float = 1800.0
 const STATION_ORBIT_RADIUS: float = MAP.STATION_ORBIT_RADIUS
 const STATION_VISUAL_RADIUS: float = 116.0
-const SHIPYARD_PORT_RADIUS: float = 133.0
+const SHIPYARD_PORT_RADIUS: float = 150.0
 const CARGO_CAPACITY: float = 100.0
 const FREIGHTER_BAY_COUNT: int = 10
 const FREIGHTER_BAY_CAPACITY: float = CARGO_CAPACITY / FREIGHTER_BAY_COUNT
@@ -159,7 +159,7 @@ const MINER_CAPACITY: float = 15.0
 const FIGHTER_CAPACITY: float = 0.0
 const COLONY_CAPACITY: float = 25.0
 const COLONY_FARM_RATE: float = 0.5
-const TRACTOR_RANGE: float = 90.0
+const TRACTOR_RANGE: float = 180.0
 const TRACTOR_RATE: float = 2.0
 const FREIGHTER_TRACTOR_RATE: float = 1.0
 const RESOURCE_HANDOFF_RANGE: float = TRACTOR_RANGE * 2.0
@@ -197,7 +197,6 @@ const MOVE_ARRIVAL_WAIT_YEARS: float = AUTOCAST_COOLDOWN_YEARS
 const AUTOCAST_MODES = ["explore", "wander", "mine", "mine_metal", "mine_crystal", "salvage", "repair", "trade", "farm", "collect", "retreat"]
 const SHIP_SIZE: int = 1 # Legacy small-class reference.
 const SHIP_SIZES = {"fighter": 1, "miner": 1, "ship": 2, "colony_ship": 2, "science_ship": 3, "scout": 1, "cruiser": 2, "destroyer": 3, "railgun_ship": 3, "construction_ship": 1}
-const STATION_STORAGE_BAYS: int = 3
 const TRANSFER_EVENT_LIMIT: int = 192
 const TRANSFER_EVENT_YEARS: float = 6.0
 const MAX_SHIPYARDS: int = 3
@@ -273,7 +272,7 @@ const FORMATION_SPACING: float = 28.0
 const SHIP_SEPARATION_RADIUS: float = 45.0
 const SHIP_CLEARANCE: float = 32.0
 # Service within the station footprint; contact correction need not permit exact center arrival.
-const STATION_DOCK_RANGE: float = 128.0
+const STATION_DOCK_RANGE: float = 256.0
 const SHIP_CLEARANCE_PASSES: int = 1
 const FOLLOW_DISTANCE: float = SHIP_SEPARATION_RADIUS * 2.0
 # Float32 positions cannot close sub-unit gaps at large map coordinates, so the
@@ -2982,9 +2981,9 @@ static func cargo_bay_count(kind: String) -> int:
 	return FREIGHTER_BAY_COUNT if kind == "ship" else (2 if kind == "miner" else (5 if kind == "colony_ship" else 1))
 
 static func _transfer_bay(entity: Dictionary, resource: String, amount: float, outgoing: bool) -> int:
+	# Stations have one central transfer anchor; retain the event bay field for compatibility.
 	if entity.has("stock"):
-		var quantity: float = float(entity["stock"].get(resource, 0.0)) + amount * (-0.5 if outgoing else 0.5)
-		return clampi(floori(quantity / maxf(EPS, storage_capacity(entity, resource)) * STATION_STORAGE_BAYS), 0, STATION_STORAGE_BAYS - 1)
+		return 0
 	var kind: String = str(entity["kind"])
 	var cargo: Dictionary = entity.get("cargo", {})
 	var offset: float = 0.0
