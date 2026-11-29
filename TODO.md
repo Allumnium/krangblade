@@ -1,5 +1,7 @@
 # Warbound — development TODO
 
+- [ ] v0.136.4: Remove the tactical base-speed cap on guard escorts and leaders; leader cruise is limited by escort maximum with 10% catch-up headroom. Use moving-slot relative approach braking and preserve stationary braking, swept navigation, retreat and combat release. Codex and focused regression assertions updated; Godot runtime, performance and ENet validation pending.
+
 - [ ] v0.136.3: Uniform GC-only economic building tier prices (10, 25, 75, 150, 300, 500; repeatable tiers above six remain 500). Applies to refinery, farm, incubator, habitation, warehouse, orbital housing and legacy production; preserve existing level limits, work, eligibility, unique station technology and shipyard/PDS prices. Shared UI/AI/authority queries, cancellation refund checks and Codex updated. Godot runtime, balance and ENet validation pending.
 
 - [ ] v0.136.2: Round displayed global resource and credit rates, station production rates and station resource hover production to the nearest tenth; normalize rounded zero before applying sign colors. Simulation precision unchanged; Codex reviewed. Godot visual/runtime and ENet validation pending.
