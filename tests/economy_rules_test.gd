@@ -2760,10 +2760,13 @@ func _test_station_crystals() -> void:
 	ECON._work_planet(state, 0, 3.0)
 	assert(is_equal_approx(float(home["stock"]["Crystals"]), 0.0))
 	home["levels"]["Crystals"] = 1
-	var expected: float = ECON.CRYSTALS_PER_LEVEL * ECON.production_modifier(home, "Crystals") * ECON.population_multiplier(home)
+	var expected: float = ECON.CRYSTALS_PER_LEVEL * ECON.production_modifier(home, "Crystals")
 	assert(is_equal_approx(ECON.rate(home, "Crystals"), expected))
 	home["planet_blockaded"] = true
-	assert(ECON.rate(home, "Crystals") == 0.0)
+	assert(is_equal_approx(ECON.rate(home, "Crystals"), expected))
+	home["population"] = 0.0
+	assert(is_equal_approx(ECON.rate(home, "Crystals"), expected))
+	assert(ECON.building_available(home, "Crystals"))
 	home["planetless"] = true
 	assert(ECON.rate(home, "Crystals") == 0.0)
 	home["station"] = {}
@@ -3896,7 +3899,7 @@ func _initialize() -> void:
 	assert(is_equal_approx(ECON.dropoff_rate("colony_ship"), 100.0))
 	assert(is_equal_approx(ECON.FIELD_MINING_LIMIT, 200.0))
 	home["population"] = ECON.HOME_POPULATION * 0.5
-	assert(is_equal_approx(ECON.rate(home, "Metals"), baseline * 0.5))
+	assert(is_equal_approx(ECON.rate(home, "Metals"), baseline))
 	home["population"] = ECON.HOME_POPULATION
 	assert(ECON.rate(home, "Organics") > ECON.organics_demand(home))
 	home["stock"]["Organics"] = ECON.POPULATION_FOOD_RESERVE

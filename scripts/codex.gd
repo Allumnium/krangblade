@@ -288,7 +288,7 @@ func _resources() -> void:
 	_body("Select a Science Vessel → Collect Antimatter → Pulsar. Right-click the command to automate. Each collection takes 30 s in range and fills one antimatter slot.")
 
 func _population() -> void:
-	_body("Population grows automatically with food and housing. Residents work and pay taxes; ship crews count toward total population but not local labor or housing capacity.")
+	_body("Population grows automatically with food and housing. Residents pay taxes; ship crews count toward total population but not housing capacity.")
 	_table(["To grow faster", "Action"], [["Food", "Build Farms to support more residents."], ["Reserves", "Keep at least %.0f Organics in storage." % E.POPULATION_FOOD_RESERVE], ["Housing", "Build Habitation when nearing capacity; each upgrade doubles it."]])
 	_section("Growth under ideal conditions")
 	var rows: Array = []
@@ -308,7 +308,7 @@ func _mining() -> void:
 	_table(["Repair ship", "HP/s"], [["Harvester", "%.0f" % E.MINER_REPAIR_RATE], ["Science Vessel", "%.0f" % E.SCIENCE_REPAIR_RATE]])
 
 func _trade() -> void:
-	_body("Construction draws from all owned station stock. The top bar shows spendable resources only, excluding ship cargo and resource depots. Production and owned-station deposits use combined warehouse capacity. Destroyed warehouses drop resources that no longer fit. Hostile blockades stop planetary output.")
+	_body("Construction draws from all owned station stock. The top bar shows spendable resources only, excluding ship cargo and resource depots. Production and owned-station deposits use combined warehouse capacity. Destroyed warehouses drop resources that no longer fit. Blockades do not stop planetary output.")
 	_body("Enable Auto-Trade on Freighters to support mining and move surplus to stations that need it.")
 	_section("Station Trade settings")
 	_table(["Setting", "Effect"], [["Import", "Request stock below the minimum (default %.0f%%)." % E.DEFAULT_IMPORT_PERCENT], ["Export", "Offer surplus above the maximum (default %.0f%%)." % E.DEFAULT_EXPORT_PERCENT]])
@@ -333,7 +333,7 @@ func _infrastructure() -> void:
 	_body("Select a station to build infrastructure. Select a planet to place an eligible building or PDS on that planet. Both use the same station queue.")
 	_body("Right-click eligible station build commands to repeat them automatically. Orders wait until affordable. You can queue multiple production tiers.")
 	_table(["Building", "Purpose"], [["Refinery", "Produces Metals"], ["Farm", "Produces Organics and supports population"], ["Incubator", "Produces Crystals"], ["Habitation", "Doubles housing"], ["Warehouse", "Expands storage"], ["PDS", "Defends a planet"], ["Shipyard", "Builds ships and adds orbital housing"]])
-	_body("Production requires local residents and suitable planets or deposits. Hover commands for the next tier's cost, output and population requirement.")
+	_body("Buildings produce fixed output based on their level and planetary deposits, independent of population. Hover commands for cost and output.")
 	_note("Station and shipyard queues each hold %d jobs. Canceling returns prepaid credits; canceled ship materials drop at the yard." % E.STATION_QUEUE_LIMIT)
 	_section("Static structures")
 	_body("Select a Construction Ship → Build → choose a structure → click the map. Constructors must deliver materials; Freighters can resupply them.")

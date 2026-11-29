@@ -1328,7 +1328,7 @@ func _refresh_planet_commands(p: Dictionary) -> void:
 		if key in ECONOMY.RESOURCES:
 			recipe = ECONOMY.building_cost(p, key)
 			level = ECONOMY.planet_building_level(p, bodies, selected_body, key)
-			description = "%s %s\nPopulation: %s required / %s present\n%s" % [str(ECONOMY.ECONOMY_BUILDINGS[key]["name"]), UI_TEXT.roman_level(ECONOMY.next_building_level(p, key)), UI_TEXT.compact_amount(float(ECONOMY.building_population(key, ECONOMY.next_building_level(p, key)))), UI_TEXT.compact_amount(float(p["population"])), UI_TEXT.economy_building_effect(p, key)]
+			description = "%s %s\n%s" % [str(ECONOMY.ECONOMY_BUILDINGS[key]["name"]), UI_TEXT.roman_level(ECONOMY.next_building_level(p, key)), UI_TEXT.economy_building_effect(p, key)]
 			can_build = ECONOMY.building_available(p, key)
 		elif key == "habitation":
 			level = ECONOMY.planet_building_level(p, bodies, selected_body, key)
@@ -1494,7 +1494,7 @@ func _refresh_station_build(p: Dictionary, owned: bool) -> void:
 			eligible = ECONOMY.production_available(p, key)
 			available = ECONOMY.building_available(p, key)
 			var next_level: int = ECONOMY.next_building_level(p, key)
-			description = "Population: %s required / %s present\n%s" % [UI_TEXT.compact_amount(float(ECONOMY.building_population(key, next_level))), UI_TEXT.compact_amount(float(p["population"])), UI_TEXT.economy_building_effect(p, key)]
+			description = UI_TEXT.economy_building_effect(p, key)
 			if next_level > current_level + 1:
 				description += "\n%d queued" % (next_level - current_level - 1)
 		elif key == "warehouse":
@@ -1509,7 +1509,7 @@ func _refresh_station_build(p: Dictionary, owned: bool) -> void:
 				recipe = ECONOMY.WAREHOUSE_COSTS[level]
 				var preview: Dictionary = p.duplicate()
 				preview["warehouse_level"] = level + 1
-				description = "Requires %s population\n+%s Metals · +%s other resources (%s each total)" % [UI_TEXT.compact_amount(ECONOMY.WAREHOUSE_POPULATIONS[level]), UI_TEXT.resource_amount(ECONOMY.storage_capacity(preview, "Metals") - ECONOMY.storage_capacity(p, "Metals"), 0), UI_TEXT.resource_amount(ECONOMY.storage_capacity(preview) - ECONOMY.storage_capacity(p), 0), UI_TEXT.resource_amount(ECONOMY.storage_capacity(preview), 0)]
+				description = "+%s Metals · +%s other resources (%s each total)" % [UI_TEXT.resource_amount(ECONOMY.storage_capacity(preview, "Metals") - ECONOMY.storage_capacity(p, "Metals"), 0), UI_TEXT.resource_amount(ECONOMY.storage_capacity(preview) - ECONOMY.storage_capacity(p), 0), UI_TEXT.resource_amount(ECONOMY.storage_capacity(preview), 0)]
 		elif key == "housing":
 			kind = "habitation" if ECONOMY.has_planets(p) else "orbital_housing"
 			var caption: Label = button.get_meta("caption")
@@ -1574,16 +1574,11 @@ func _refresh_station_build(p: Dictionary, owned: bool) -> void:
 		_set_cost_tooltip(button, name_text + (" · %.1f s" % work if not recipe.is_empty() else "") + "\n" + description, recipe, 0.0, _available_cost_resources(p))
 		if not permanent_reason.is_empty():
 			command_card_ui.add_build_blocker(button, permanent_reason)
-		elif key in ECONOMY.RESOURCES:
-			if float(p["population"]) + ECONOMY.EPS < float(ECONOMY.building_population(key, ECONOMY.next_building_level(p, key))):
-				command_card_ui.add_build_blocker(button, description.get_slice("\n", 0))
 		elif key == "warehouse" or kind == "habitation":
 			if not eligible:
 				command_card_ui.add_build_blocker(button, "Maximum level reached")
 			elif ECONOMY.has_queued_job(p, kind, ""):
 				command_card_ui.add_build_blocker(button, "Upgrade already queued")
-			if key == "warehouse" and eligible and float(p["population"]) + ECONOMY.EPS < float(ECONOMY.WAREHOUSE_POPULATIONS[current_level]):
-				command_card_ui.add_build_blocker(button, description.get_slice("\n", 0))
 		elif key == "pds":
 			if not eligible:
 				command_card_ui.add_build_blocker(button, "All planets already defended")
@@ -1802,8 +1797,6 @@ func _refresh_body_overview(system: Dictionary) -> void:
 		lines.append("%s · %.2f/s" % [resource, output])
 	if lines.is_empty():
 		lines.append("No resource production")
-	if bool(system.get("planet_blockaded", false)):
-		lines.append("Planetary production blockaded")
 	if has_battery:
 		lines.append("PDS · Operational")
 	body_status.text = "\n".join(lines)
