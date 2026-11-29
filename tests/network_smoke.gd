@@ -258,7 +258,7 @@ func _phase_changed() -> void:
 				target["owner"] = ordered[1]
 				target["station"] = {"hp": ECON.LASER_DAMAGE}
 				target["stock"]["Metals"] = 100.0
-				var assault: Dictionary = {"id": 960000, "kind": "fighter", "owner": ordered[0], "origin": 0, "at": target_index, "dest": target_index, "operation_target": target_index, "route": [], "leg": 0.0, "position": ECON.station_position(state, target_index, 0.0), "heading": Vector2.UP, "hp": ECON.SHIP_HP, "holding": true, "cargo": ECON.empty_stock()}
+				var assault: Dictionary = {"id": 960000, "kind": "fighter", "aggressive_auto": true, "owner": ordered[0], "origin": 0, "at": target_index, "dest": target_index, "operation_target": target_index, "route": [], "leg": 0.0, "position": ECON.station_position(state, target_index, 0.0), "heading": Vector2.UP, "hp": ECON.SHIP_HP, "holding": true, "cargo": ECON.empty_stock()}
 				state["ships"].append(assault)
 				# A safe neutral system isolates cargo handoff from home-sector
 				# hostilities and the station assault.
@@ -304,7 +304,7 @@ func _phase_changed() -> void:
 				var combat_point: Vector2 = state["map"]["points"][combat_site]
 				for slot in range(2):
 					var kind: String = "miner" if slot == 0 else "ship"
-					var hull: Dictionary = {"id": 970000 + slot, "kind": kind, "owner": ordered[slot], "origin": slot, "at": combat_site, "dest": -1, "source": -1, "route": [], "leg": 0.0, "position": combat_point + Vector2.RIGHT * 100.0 * slot, "heading": Vector2.UP, "hp": ECON.SHIP_HP, "holding": true, "cargo": ECON.empty_stock()}
+					var hull: Dictionary = {"id": 970000 + slot, "kind": kind, "aggressive_auto": slot == 0, "owner": ordered[slot], "origin": slot, "at": combat_site, "dest": -1, "source": -1, "route": [], "leg": 0.0, "position": combat_point + Vector2.RIGHT * 100.0 * slot, "heading": Vector2.UP, "hp": ECON.SHIP_HP, "holding": true, "cargo": ECON.empty_stock()}
 					hull["cargo"]["Metals"] = ECON.cargo_capacity(kind)
 					state["ships"].append(hull)
 				for system in state["planets"]:

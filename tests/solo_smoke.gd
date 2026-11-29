@@ -29,6 +29,20 @@ func _initialize() -> void:
 	assert(is_equal_approx(LIGHT_BATCHES.ship_flag_opacity(0.1), 1.0))
 	assert(is_equal_approx(LIGHT_BATCHES.ship_flag_opacity(0.6), 0.5))
 	assert(is_zero_approx(LIGHT_BATCHES.ship_flag_opacity(1.0)))
+	var defensive_fixture: Dictionary = {"id": 1, "kind": "fighter", "owner": 1, "route": []}
+	assert(ECON.supports_autocast(defensive_fixture, "aggressive"))
+	assert(not ECON.autocast_enabled(defensive_fixture, "aggressive"))
+	assert(not ECON._allows_initiative({}, defensive_fixture))
+	defensive_fixture["aggressive_auto"] = true
+	assert(ECON.autocast_enabled(defensive_fixture, "aggressive") and ECON._allows_initiative({}, defensive_fixture))
+	defensive_fixture["aggressive_auto"] = false
+	defensive_fixture["attack_order"] = 2
+	assert(ECON._allows_initiative({}, defensive_fixture))
+	var scout_threats: Array[Vector2] = [Vector2(4000, 0)]
+	assert(not ECON._scout_route_safe(Vector2.ZERO, Vector2(8000, 0), scout_threats))
+	assert(ECON._scout_route_safe(Vector2.ZERO, Vector2(0, 8000), scout_threats))
+	assert(ECON._scout_route_safe(Vector2(3000, 0), Vector2(-1000, 0), scout_threats))
+	assert(not ECON._scout_route_safe(Vector2(3000, 0), Vector2(8000, 0), scout_threats))
 	assert(ECON.sight_radius("scout") == 5400.0 and ECON.sight_radius("fighter") == 2000.0)
 	assert(ECON.sight_radius("cruiser") == 3000.0 and ECON.sight_radius("miner") == 1700.0)
 	assert(ECON.sight_radius("warp_gate") == 1200.0 and ECON.sensor_radius("warp_gate") == 0.0)

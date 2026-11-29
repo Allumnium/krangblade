@@ -266,7 +266,7 @@ func _overview() -> void:
 	_body("Complete objectives to earn conquest points (CP). Spend each point on one of three offered upgrades. Tech objectives unlock after three economic goals or first antimatter collection.")
 	_body("Purple UNIQUE upgrades can only be claimed by one player. Competing offers refresh without spending CP.")
 	_section("Exploration")
-	_body("Use Scouts to explore. Ship sensors reach twice as far as vision and show ship flags through fog without revealing terrain or hulls. Explored space darkens when vision is lost.")
+	_body("Toggle Explore on a Scout to immediately replace its orders with scouting. Scouts seek nearby unexplored space first, then refresh dark areas, and avoid sensor-detected hostiles. Sensors reach twice as far as vision and show flags through fog.")
 	_section("Victory")
 	_body("An empire is defeated when it loses its stations and cannot establish a new colony. Defeated players can observe the full map.")
 
@@ -358,7 +358,8 @@ func _ships() -> void:
 	_table(["Ship", "Upkeep"], rows)
 
 func _combat() -> void:
-	_table(["Command", "Effect"], [["Attack Move", "Engage enemies along the route."], ["Move", "Prioritize destination; fire in range."], ["Guard", "Defend a point and return after combat."], ["Hold", "Maintain position and fire in range."], ["Auto-Retreat", "Withdraw damaged armed ships for repairs."]])
+	_body("Defensive is the default stance: return fire after damage without chasing. Aggressive initiates combat and pursues hostiles. Click the stance card to switch. Explicit attack, attack-move, guard and patrol orders authorize combat. Exploring Scouts avoid hostiles regardless of stance.")
+	_table(["Command", "Effect"], [["Attack Move", "Engage enemies along the route."], ["Move", "Prioritize destination; defensive ships only return fire."], ["Guard", "Defend a point and return after combat."], ["Hold", "Maintain position; fire according to stance."], ["Auto-Retreat", "Withdraw damaged armed ships for repairs."]])
 	_section("Weapons")
 	_table(["Weapon", "Damage", "Range"], [["Blaster", "%.1f" % E.BLASTER_DAMAGE, "%.0f" % E.LASER_RANGE], ["Capital laser", "%.0f" % E.LASER_DAMAGE, "%.0f" % E.LASER_RANGE], ["Mining laser", "%.1f" % E.MINER_LASER_DAMAGE, "%.0f" % E.LASER_RANGE], ["Missile", "%.0f" % E.MISSILE_DAMAGE, "%.0f" % E.MISSILE_RANGE], ["Railgun", "%.0f" % E.RAILGUN_DAMAGE, "%.0f" % E.RAILGUN_RANGE], ["PDS", "%.0f" % E.PDS_DAMAGE, "%.0f" % E.PDS_RANGE]])
 	_section("Defenses")

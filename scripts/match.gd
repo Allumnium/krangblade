@@ -27,7 +27,8 @@ const UI_COMMAND_DETAILS = {
 	"guard": "Choose a sector position to defend.",
 	"transform": "Establish a station in an eligible neutral system.",
 	"auto_wander": "Roam locally when idle.",
-	"auto_explore": "Explore connected sectors away from allies when idle.",
+	"auto_explore": "Start exploring immediately; seek unexplored fog, then refresh vision. Avoid sensor-detected hostiles.",
+	"stance": "Defensive: return fire without chasing. Aggressive: initiate combat and pursue.",
 	"auto_mine": "Automatically mine Metals and deliver cargo.",
 	"auto_mine_crystal": "Automatically mine Crystals and deliver cargo.",
 	"auto_salvage": "Collect nearby floating resources when safe and cargo space is available.",
@@ -2040,7 +2041,8 @@ func _command_slot(id: String, hint: String, action: Callable, existing_slot: Co
 	active_border.draw.connect(_draw_active_command.bind(active_border))
 	active_border.visible = false
 	button.set_meta("active_border", active_border)
-	hotkeys.register(button, "fleet_" + id)
+	if id != "stance":
+		hotkeys.register(button, "fleet_" + id)
 	return button
 
 func _build_command_card(parent: VBoxContainer) -> void:
@@ -2054,6 +2056,9 @@ func _build_command_card(parent: VBoxContainer) -> void:
 	unload_button = _command_slot("unload", "Drop Cargo", _arm_command.bind("unload"))
 	_command_slot("repair", "Repair target", _arm_command.bind("repair"))
 	_command_slot("deliver_farm", "Deliver Food to nearest station", _deliver_farm_selected)
+	var stance: Button = _command_slot("stance", "Defensive stance", _toggle_autocast.bind("aggressive"), command_card.get_child(8))
+	stance.set_meta("stance_art", command_card_ui.set_face(stance, "Defensive", command_card_ui.icon("hold")))
+	stance.hide()
 	for id in ["collect", "auto_farm", "auto_trade", "auto_repair", "auto_mine", "auto_salvage", "auto_wander", "auto_retreat", "auto_explore", "auto_mine_crystal"]:
 		if id == "auto_farm":
 			command_card_ui.add_spacer(command_card)
@@ -2156,6 +2161,22 @@ func _draw_autocast_cooldown(mask: Control) -> void:
 
 func _refresh_autocast_cards() -> void:
 	var state: Dictionary = _state()
+	if command_buttons.has("stance"):
+		var stance: Button = command_buttons["stance"]
+		var units: Array = _autocast_units(state, "aggressive")
+		var aggressive_count: int = 0
+		for ship in units:
+			aggressive_count += int(ECONOMY.autocast_enabled(ship, "aggressive"))
+		var aggressive: bool = not units.is_empty() and aggressive_count == units.size()
+		var mixed: bool = aggressive_count > 0 and not aggressive
+		stance.visible = not units.is_empty()
+		stance.disabled = units.is_empty()
+		stance.set_pressed_no_signal(aggressive)
+		var caption: Label = stance.get_meta("caption")
+		caption.text = "Mixed" if mixed else ("Aggressive" if aggressive else "Defensive")
+		var art: TextureRect = stance.get_meta("stance_art")
+		art.texture = command_card_ui.icon("attack" if aggressive else "hold")
+		command_card_ui.set_hint(stance, caption.text + " stance · click to switch\n" + UI_COMMAND_DETAILS["stance"])
 	# Wander always occupies bottom-right; reuse the repair slot for Trade
 	# when the active hull type does not support Repair.
 	if command_buttons.has("auto_trade") and command_buttons.has("auto_repair"):
