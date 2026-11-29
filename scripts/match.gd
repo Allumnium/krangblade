@@ -2068,7 +2068,7 @@ func _build_command_card(parent: VBoxContainer) -> void:
 	var stance: Button = _command_slot("stance", "Defensive stance", _toggle_autocast.bind("aggressive"), command_card.get_child(8))
 	stance.set_meta("stance_art", command_card_ui.set_face(stance, "Defensive", command_card_ui.icon("hold")))
 	stance.hide()
-	for id in ["collect", "auto_farm", "auto_trade", "auto_repair", "auto_mine", "auto_salvage", "auto_wander", "auto_retreat", ""auto_explore", "auto_mine_crystal", "auto_research"]:
+	for id in ["collect", "auto_farm", "auto_trade", "auto_repair", "auto_mine", "auto_salvage", "auto_wander", "auto_retreat", "auto_explore", "auto_mine_crystal", "auto_research"]:
 		if id == "auto_farm":
 			command_card_ui.add_spacer(command_card)
 			continue

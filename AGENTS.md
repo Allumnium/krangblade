@@ -1,5 +1,7 @@
 # Warbound — standing project instructions
 
+- v0.139.8: Remove extra quote before auto_explore in match command-card list; parser/runtime and ENet validation pending.
+
 - v0.139.7: Science Vessel Auto-Research toggle (Z, off by default) prepares physically supplied Crystals, nearby owned miner/freighter handoff and owned dock resupply. Honor freighter directional cooldown, explicit orders, holding, direct control and Armada membership. No project or Crystal consumption yet. Codex, semantic and ENet request assertions updated; parser/runtime/visual validation pending.
 
 - v0.139.6: Three simulation-second freighter cargo reversal cooldown, successful transfers refresh only opposite deadline; include passive handoff, manual, salvage, station/depot, construction and Armada trade. Preserve same-direction throughput and forced destruction drops. Semantic regression assertions/Codex updated; runtime/ENet pending.
