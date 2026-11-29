@@ -1514,6 +1514,7 @@ static func _pirate_decisions(state: Dictionary) -> void:
 			continue
 		_spatial_insert(pirate_cells, point, PIRATE_GROUP_RANGE, craft)
 	var assigned: Dictionary = {}
+	var used_armadas: Dictionary = {}
 	var defense_cache: Dictionary = {}
 	for leader in pirates:
 		var leader_id: int = int(leader["id"])
@@ -1522,6 +1523,7 @@ static func _pirate_decisions(state: Dictionary) -> void:
 		var center: Vector2 = leader["position"]
 		var cell := Vector2i(floori(center.x / PIRATE_GROUP_RANGE), floori(center.y / PIRATE_GROUP_RANGE))
 		var group: Array = _pirate_gather_group(leader, cell, pirate_cells, assigned)
+		_sync_pirate_armada(state, group, used_armadas)
 		var power: float = _pirate_power(leader)
 		for k in range(1, group.size()):
 			power += _pirate_power(group[k])
@@ -1563,7 +1565,7 @@ static func _pirate_gather_group(leader: Dictionary, cell: Vector2i, pirate_cell
 				var mate_id: int = int(mate["id"])
 				if group.size() >= 12:
 					break
-				if assigned.has(mate_id) or int(mate.get("pirate_faction", -1)) != int(leader.get("pirate_faction", -1)) or center.distance_squared_to(mate["position"]) > PIRATE_GROUP_RANGE * PIRATE_GROUP_RANGE:
+				if int(mate["owner"]) != PIRATE_OWNER or assigned.has(mate_id) or int(mate.get("pirate_faction", -1)) != int(leader.get("pirate_faction", -1)) or center.distance_squared_to(mate["position"]) > PIRATE_GROUP_RANGE * PIRATE_GROUP_RANGE:
 					continue
 				assigned[mate_id] = true
 				group.append(mate)
@@ -1598,14 +1600,43 @@ static func _pirate_patrol_point(center: Vector2, cell: Vector2i, pirate_cells: 
 		destination = _pirate_escape_point(center + direction * 1100.0, claims, bounds, leader_id)
 	return destination
 
+# Reuse the canonical Armada ID for surviving nearby members; never share
+# an ID between split groups or mix unrecruited rogues into a pirate fleet.
+static func _sync_pirate_armada(state: Dictionary, group: Array, used: Dictionary) -> void:
+	var id: int = 0
+	if group.size() >= 2:
+		for mate in group:
+			var previous: int = armada_id(mate)
+			if previous > 0 and not used.has(previous):
+				id = previous
+				break
+		if id <= 0:
+			id = _new_armada_id(state)
+		used[id] = true
+	for craft in group:
+		if armada_id(craft) != id:
+			_leave_armada(craft)
+		if id > 0:
+			_join_armada(craft, id)
+
 static func _pirate_assign_group(group: Array, phase: String, target_id: int, destination: Vector2, bounds: Vector2) -> void:
+	var center: Vector2 = _armada_centroid(group)
+	var axis: Vector2 = center.direction_to(destination)
+	if axis.is_zero_approx():
+		axis = Vector2.RIGHT
+	var slots: Dictionary = armada_slots(group, axis)
+	var pace: float = INF
+	for craft in group:
+		pace = minf(pace, base_ship_speed(str(craft["kind"])) * CRUISE_SPEED_MULTIPLIER)
 	for i in range(group.size()):
 		var craft: Dictionary = group[i]
 		craft["pirate_phase"] = phase
 		craft["pirate_target"] = target_id
 		craft["pirate_group_leader"] = int(group[0]["id"])
 		craft["pirate_group_slot"] = i
-		craft["pirate_goal"] = (destination + Vector2.from_angle(float(i) * 2.399963) * (0.0 if i == 0 else 65.0)).clamp(Vector2.ZERO, bounds)
+		craft["pirate_formation_offset"] = slots[int(craft["id"])]
+		craft["pirate_formation_pace"] = pace
+		craft["pirate_goal"] = (destination + (slots[int(craft["id"])] as Vector2)).clamp(Vector2.ZERO, bounds)
 		if phase != "hunt":
 			craft["combat_target"] = -1
 			craft["laser_until"] = -1.0
@@ -1614,32 +1645,36 @@ static func _pirate_assign_group(group: Array, phase: String, target_id: int, de
 static func _pirate_pursuit_goal(ship: Dictionary, target: Dictionary, dt: float) -> Vector2:
 	var point: Vector2 = ship["position"]
 	var live: Vector2 = target["position"]
-	var reach: float = preferred_engagement_range(str(ship["kind"])) * COMBAT_STANDOFF_RATIO if armed(ship) else LASER_RANGE * 2.0
-	var velocity: Vector2 = target.get("motion_velocity", Vector2.ZERO)
-	if point.distance_to(live) > reach:
-		live += velocity * minf(dt, 0.25)
-	return live.move_toward(point, reach)
+	if armed(ship):
+		return _tactical_goal(ship, live, target, dt)
+	return live.move_toward(point, LASER_RANGE * 2.0)
 
-static func _work_pirate(state: Dictionary, ship: Dictionary, dt: float) -> void:
+static func _work_pirate(state: Dictionary, ship: Dictionary, dt: float, frame: STEP_FRAME = null) -> void:
 	var point: Vector2 = ship["position"]
 	var destination: Vector2 = ship.get("pirate_goal", point)
+	var pace: float = float(ship.get("pirate_formation_pace", INF)) if armada_id(ship) > 0 else INF
 	if ship.get("pirate_phase", "") == "hunt":
-		var target: Dictionary = _hulls_by_id.get(int(ship.get("pirate_target", -1)), {})
+		var target_id: int = int(ship.get("pirate_target", -1))
+		var target: Dictionary = _hulls_by_id.get(target_id, {})
 		if not target.is_empty() and int(target["owner"]) > 0 and float(target.get("hp", 1.0)) > EPS:
-			var live: Vector2 = target["position"]
-			destination = _pirate_pursuit_goal(ship, target, dt).clamp(Vector2.ZERO, state["map"]["size"])
-			var velocity: Vector2 = target.get("motion_velocity", Vector2.ZERO)
-			var direction: Vector2 = point.direction_to(destination)
-			var receding: bool = velocity.dot(direction) > EPS
-			var pace: float = _cruise_travel_speed(ship, INF if receding else point.distance_to(destination), dt, direction)
+			var live: Vector2 = frame.combat_positions.get(target_id, target["position"]) if frame != null else target["position"]
+			var velocity: Vector2 = frame.motion_velocities.get(target_id, Vector2.ZERO) if frame != null else target.get("motion_velocity", Vector2.ZERO)
+			var motion: Dictionary = {"kind": target["kind"], "position": live, "motion_velocity": velocity}
+			destination = _pirate_pursuit_goal(ship, motion, dt)
+			# Transit in role slots; release to independent pursuit within contact.
+			if armada_id(ship) > 0 and point.distance_to(live) > AI_TASK_FORCE_CONTACT:
+				destination = live + velocity * 0.5 + (ship.get("pirate_formation_offset", Vector2.ZERO) as Vector2)
+			else:
+				pace = INF
+			destination = destination.clamp(Vector2.ZERO, state["map"]["size"])
 			if armed(ship) and not point.is_equal_approx(live):
 				ship["motion_facing_target"] = point.direction_to(live) if point.distance_to(live) > preferred_engagement_range(str(ship["kind"])) * 1.1 else _best_weapon_heading(str(ship["kind"]), ship.get("heading", Vector2.UP), live - point)
-			_navigate(ship, destination, minf(pace * dt, point.distance_to(destination)), true, true, velocity)
+			_navigate(ship, destination, minf(pace * dt, _combat_navigation_budget(ship, destination, velocity, dt)), true, true, velocity)
 			return
 		ship["pirate_target"] = -1
 		ship["pirate_phase"] = "roam"
 		destination = point
-	_navigate(ship, destination, _navigation_budget(ship, destination, dt))
+	_navigate(ship, destination, minf(pace * dt, _navigation_budget(ship, destination, dt)))
 
 static func _pirate_fire(state: Dictionary, ship: Dictionary, positions: Dictionary, by_id: Dictionary, cells: Dictionary, teams: Dictionary, damage: Dictionary, killed_by: Dictionary, health: Dictionary, slots: Dictionary, hull_health: PackedFloat64Array, dt: float) -> void:
 	var id: int = int(ship["id"])
@@ -4579,7 +4614,7 @@ static func _reset_cruise(ship: Dictionary) -> void:
 	ship.erase("cruise_heading")
 	ship.erase("_cruise_requested")
 
-static func _cruise_travel_speed(ship: Dictionary, remaining: float, dt: float, _direction: Vector2 = Vector2.ZERO) -> float:
+static func _cruise_travel_speed(ship: Dictionary, remaining: float, dt: float, direction: Vector2 = Vector2.ZERO, target_velocity: Vector2 = Vector2.ZERO) -> float:
 	var kind: String = str(ship.get("kind", "ship"))
 	var nominal: float = base_ship_speed(kind)
 	if not SHIP_KINDS.has(kind) or nominal <= EPS or _trajectory_tick < 0:
@@ -4589,7 +4624,7 @@ static func _cruise_travel_speed(ship: Dictionary, remaining: float, dt: float, 
 	ship["_cruise_requested"] = true
 	var multiplier: float = maxf(1.0, cruise_multiplier(kind, float(ship.get("cruise_time", 0.0)) + dt * 0.5))
 	var braking: float = float(locomotion_profile(kind)["braking"])
-	var approach_cap: float = maxf(nominal, LOCOMOTION.safe_approach_speed(remaining, braking, nominal * CRUISE_SPEED_MULTIPLIER))
+	var approach_cap: float = maxf(nominal, LOCOMOTION.moving_approach_speed(remaining, braking, nominal * CRUISE_SPEED_MULTIPLIER, target_velocity.dot(direction)))
 	return minf(nominal * multiplier, approach_cap)
 
 # Direct navigation callers use the same ramp; deliberate work/formation
@@ -7032,7 +7067,8 @@ const BLASTER_SHOTS: int = 4
 const BLASTER_BURST: float = 1.0
 const BLASTER_PAUSE: float = 0.5
 const BLASTER_SHOT_INTERVAL: float = BLASTER_BURST / BLASTER_SHOTS
-const BLASTER_TRAVEL: float = 0.45
+const BLASTER_TRAVEL: float = 0.225
+const BLASTER_VISUAL_HISTORY: float = 0.6
 
 static func blaster_count(kind: String) -> int:
 	return int({"scout": 1, "fighter": 2, "cruiser": 3, "destroyer": 4}.get(kind, 0))
@@ -11304,7 +11340,8 @@ static func _fire_blaster(state: Dictionary, ship: Dictionary, target: int, posi
 			ship["blaster_shot"] = 0
 		return
 	while next < dt - EPS:
-		ship["blaster_origin"] = positions[ship["id"]]
+		ship["blaster_origin"] = (positions[ship["id"]] as Vector2) + (ship.get("motion_velocity", Vector2.ZERO) as Vector2) * maxf(0.0, next)
+		ship["blaster_heading"] = ship.get("heading", Vector2.UP)
 		ship["blaster_endpoint"] = _weapon_hit(state, positions[ship["id"]], positions[target], target, ship, BLASTER_DAMAGE * mounts, damage, killed_by, health, hull_slots, hull_health)
 		ship["blaster_fired"] = float(state["elapsed"]) - dt + next
 		ship["blaster_visual_shot"] = shot
@@ -11942,12 +11979,15 @@ static func _fire_mounted_weapons(state: Dictionary, frame: COMBAT_FRAME, ship: 
 	var blaster_next: float = float(ship.get("blaster_cooldown", 0.0))
 	var shot: int = int(ship.get("blaster_shot", 0))
 	var blaster_targets: Array = []
+	var blaster_mount: int = -1
 	var blaster_fired: bool = false
 	var laser_fired: bool = false
 	var missile_fired: bool = false
 	var rail_fired: bool = false
 	for mount in weapon_mounts(kind):
 		var type: String = mount["type"]
+		if type == "blaster":
+			blaster_mount += 1
 		if (type == "laser" and laser_cd > EPS) or (type == "missile" and missile_cd > EPS) or (type == "railgun" and rail_cd > EPS) or (type == "blaster" and blaster_next > dt):
 			continue
 		var target: int = -1
@@ -11967,7 +12007,7 @@ static func _fire_mounted_weapons(state: Dictionary, frame: COMBAT_FRAME, ship: 
 				continue
 			endpoint = frame.positions[target]
 		if type == "blaster":
-			blaster_targets.append({"target": target, "endpoint": endpoint})
+			blaster_targets.append({"target": target, "endpoint": endpoint, "mount": blaster_mount})
 			continue
 		var impact: Vector2 = endpoint
 		var duration: float = 0.2
@@ -11998,8 +12038,10 @@ static func _fire_mounted_weapons(state: Dictionary, frame: COMBAT_FRAME, ship: 
 			for entry in blaster_targets:
 				var impact: Vector2 = _direct_weapon_impact(state, frame, ship, pos, entry["endpoint"], int(entry["target"]), BLASTER_DAMAGE)
 				var fired: float = now - dt + blaster_next
-				events.append({"type": "blaster", "origin": pos, "endpoint": impact, "until": fired + BLASTER_TRAVEL + 0.18, "started": fired})
-				ship["blaster_origin"] = pos
+				var origin: Vector2 = pos + (ship.get("motion_velocity", Vector2.ZERO) as Vector2) * maxf(0.0, blaster_next)
+				events.append({"type": "blaster", "origin": origin, "endpoint": impact, "until": fired + BLASTER_VISUAL_HISTORY, "started": fired, "heading": heading, "mount": entry["mount"]})
+				ship["blaster_origin"] = origin
+				ship["blaster_heading"] = heading
 				ship["blaster_endpoint"] = impact
 				ship["blaster_fired"] = fired
 				ship["blaster_visual_shot"] = shot
@@ -14588,7 +14630,9 @@ static func _tactical_goal(ship: Dictionary, opponent: Vector2, enemy: Dictionar
 	var preferred: float = preferred_engagement_range(str(ship["kind"]))
 	if preferred <= EPS:
 		return position
-	var desired: float = preferred * COMBAT_STANDOFF_RATIO
+	var velocity: Vector2 = enemy.get("motion_velocity", Vector2.ZERO)
+	var receding: float = maxf(0.0, velocity.dot(-axis))
+	var desired: float = preferred * lerpf(COMBAT_STANDOFF_RATIO, 0.65, clampf(receding / maxf(EPS, base_ship_speed(str(ship["kind"]))), 0.0, 1.0))
 	var enemy_range: float = preferred_engagement_range(str(enemy.get("kind", "")))
 	# Compare effective reach rather than forcing all ships to orbit.
 	var budget: float = base_ship_speed(str(ship["kind"])) * dt
@@ -14600,7 +14644,19 @@ static func _tactical_goal(ship: Dictionary, opponent: Vector2, enemy: Dictionar
 	if enemy_range > preferred + EPS and distance <= preferred * 1.1:
 		var side: float = -1.0 if int(ship["id"]) % 2 == 0 else 1.0
 		axis = axis.rotated(side * minf(0.35, budget * 0.65 / maxf(desired, distance)))
-	return opponent + axis * next_radius
+	# Lead a moving target, with a bounded look-ahead that contracts near firing range.
+	var closing: float = maxf(base_ship_speed(str(ship["kind"])), (ship.get("motion_velocity", Vector2.ZERO) as Vector2).dot(-axis) - receding)
+	var lead: float = clampf((distance - desired) / maxf(EPS, closing), 0.0, 0.75)
+	lead = maxf(minf(dt, 0.15), lead)
+	return opponent + velocity * lead + axis * next_radius
+
+static func _combat_navigation_budget(ship: Dictionary, goal: Vector2, velocity: Vector2, dt: float) -> float:
+	var point: Vector2 = ship["position"]
+	return _cruise_travel_speed(ship, point.distance_to(goal), dt, point.direction_to(goal), velocity) * dt
+
+static func _combat_motion_enemy(frame: STEP_FRAME, id: int, enemy: Dictionary = {}) -> Dictionary:
+	# Read the pre-movement velocity, not the earlier hull's newly integrated pose.
+	return {"kind": enemy.get("kind", ""), "motion_velocity": frame.motion_velocities.get(id, Vector2.ZERO)}
 
 static func _tactical_maneuver(ship: Dictionary, opponent: Vector2, enemy: Dictionary, dt: float) -> void:
 	var goal: Vector2 = _tactical_goal(ship, opponent, enemy, dt)
@@ -14610,7 +14666,8 @@ static func _tactical_maneuver(ship: Dictionary, opponent: Vector2, enemy: Dicti
 		ship["motion_facing_target"] = (ship["position"] as Vector2).direction_to(opponent)
 	else:
 		ship["motion_facing_target"] = _best_weapon_heading(str(ship["kind"]), ship.get("heading", Vector2.UP), opponent - (ship["position"] as Vector2))
-	_navigate(ship, goal, _navigation_budget(ship, goal, dt))
+	var velocity: Vector2 = enemy.get("motion_velocity", Vector2.ZERO)
+	_navigate(ship, goal, _combat_navigation_budget(ship, goal, velocity, dt), true, true, velocity)
 
 static func _siege_standoff(ship: Dictionary, opponent: Vector2, dt: float) -> void:
 	_tactical_maneuver(ship, opponent, {}, dt)
@@ -14620,13 +14677,9 @@ static func _maneuver_fighter(ship: Dictionary, opponent: Vector2, dt: float) ->
 
 # Close on escaping prey instead of spending the travel budget tangentially.
 # Keep a firing standoff; beyond it, use the full available speed.
-static func _pursue_fighter(ship: Dictionary, opponent: Vector2, dt: float) -> void:
-	var position: Vector2 = ship["position"]
-	var separation: Vector2 = opponent - position
-	var travel: float = maxf(0.0, separation.length() - preferred_engagement_range(str(ship["kind"])) * COMBAT_STANDOFF_RATIO)
+static func _pursue_fighter(ship: Dictionary, opponent: Vector2, dt: float, enemy: Dictionary = {}) -> void:
 	var duration: float = minf(dt, float(ship.get("pursuit_left", 0.0)))
-	var goal: Vector2 = position + separation.normalized() * travel
-	_navigate(ship, goal, _navigation_budget(ship, goal, duration))
+	_tactical_maneuver(ship, opponent, enemy, duration)
 	ship["pursuit_left"] = maxf(0.0, float(ship["pursuit_left"]) - duration)
 
 # Idle ships remain in their current sector. Up to three same-owner,
@@ -16362,6 +16415,7 @@ static func _step_formations(state: Dictionary, frame: STEP_FRAME, dt: float) ->
 		combat_positions[id] = craft["position"]
 		if not is_static_structure(craft):
 			frame.motion_headings[id] = craft.get("heading", Vector2.UP)
+			frame.motion_velocities[id] = craft.get("motion_velocity", Vector2.ZERO)
 	if frame.persistent_avoidance_enabled:
 		_begin_persistent_ship_avoidance(state, combat_positions)
 	else:
@@ -16524,7 +16578,7 @@ static func _step_hull_active(state: Dictionary, frame: STEP_FRAME, ship: Dictio
 static func _step_hull_overrides(state: Dictionary, frame: STEP_FRAME, ship: Dictionary, initial_position: Vector2, dt: float) -> bool:
 	var combat_graph: Dictionary = frame.graph
 	if bool(ship.get("rogue", false)):
-		_work_pirate(state, ship, dt)
+		_work_pirate(state, ship, dt, frame)
 		return true
 	if ship.get("kind", "") == "warp_gate":
 		return true
@@ -16575,8 +16629,10 @@ static func _step_hull_overrides(state: Dictionary, frame: STEP_FRAME, ship: Dic
 			var point: Vector2 = ref["position"]
 			var node: int = int(ref["node"]) if int(ref["node"]) >= 0 else _attack_destination(combat_graph, ref["entity"])
 			var preferred: float = preferred_engagement_range(str(ship["kind"]))
-			if preferred > 0.0 and (ship["position"] as Vector2).distance_to(point) <= _stance_weapon_range(ship):
-				_tactical_maneuver(ship, point, ref["entity"], dt)
+			var enemy: Dictionary = _combat_motion_enemy(frame, int(ship["attack_order"]), ref["entity"])
+			var velocity: Vector2 = enemy["motion_velocity"]
+			if preferred > 0.0 and ((ship["position"] as Vector2).distance_to(point) <= _stance_weapon_range(ship) or not velocity.is_zero_approx()):
+				_tactical_maneuver(ship, point, enemy, dt)
 			elif node >= 0:
 				ship["motion_facing_target"] = (ship["position"] as Vector2).direction_to(point)
 				_manual_travel(state, combat_graph, ship, node, point, dt, preferred * COMBAT_STANDOFF_RATIO)
@@ -16698,7 +16754,9 @@ static func _work_stance_motion(state: Dictionary, frame: STEP_FRAME, ship: Dict
 	var ref: Dictionary = frame.service_refs.get(target, {})
 	if target != -1 and not ref.is_empty() and _hostile_hull(state, int(ship["owner"]), ref):
 		var opponent: Vector2 = ref["position"]
-		var goal: Vector2 = _tactical_goal(ship, opponent, ref["entity"], dt)
+		var enemy: Dictionary = _combat_motion_enemy(frame, target, ref["entity"])
+		var velocity: Vector2 = enemy["motion_velocity"]
+		var goal: Vector2 = _tactical_goal(ship, opponent, enemy, dt)
 		if (ship["position"] as Vector2).distance_to(opponent) > preferred_engagement_range(str(ship["kind"])) * 1.1:
 			ship["motion_facing_target"] = (ship["position"] as Vector2).direction_to(opponent)
 		else:
@@ -16706,7 +16764,7 @@ static func _work_stance_motion(state: Dictionary, frame: STEP_FRAME, ship: Dict
 		if ship.has("stance_anchor"):
 			var anchor: Vector2 = ship["stance_anchor"]
 			goal = anchor + (goal - anchor).limit_length(float(ship.get("stance_leash", DEFENSIVE_CHASE_RADIUS)))
-		_navigate(ship, goal, _navigation_budget(ship, goal, dt))
+		_navigate(ship, goal, _combat_navigation_budget(ship, goal, velocity, dt), true, true, velocity)
 		return
 	ship.erase("stance_target")
 	var rescue: Dictionary = frame.service_refs.get(int(ship.get("stance_rescue", -1)), {})
@@ -16738,24 +16796,22 @@ static func _step_military_motion(state: Dictionary, frame: STEP_FRAME, ship: Di
 		_work_stance_motion(state, frame, ship, dt)
 	elif ship.has("combat_focus") and frame.service_refs.has(int(ship["combat_focus"])) and not bool(ship.get("passing_fire", false)):
 		var ref: Dictionary = frame.service_refs[int(ship["combat_focus"])]
-		_tactical_maneuver(ship, ref["position"], ref["entity"], dt)
+		_tactical_maneuver(ship, ref["position"], _combat_motion_enemy(frame, int(ship["combat_focus"]), ref["entity"]), dt)
 	elif ship.get("kind", "") == "railgun_ship" and ship.has("railgun_target_point") and not bool(ship.get("passing_fire", false)):
 		_siege_standoff(ship, ship["railgun_target_point"], dt)
 	elif bool(ship.get("attack_local", false)) and combat_positions.has(int(ship.get("attack_order", -1))):
 		var opponent: Vector2 = combat_positions[int(ship["attack_order"])]
-		if (ship["position"] as Vector2).distance_to(opponent) <= LASER_RANGE:
-			_maneuver_fighter(ship, opponent, dt)
-		else:
-			_navigate(ship, opponent, _navigation_budget(ship, opponent, dt))
+		var id: int = int(ship["attack_order"])
+		_tactical_maneuver(ship, opponent, _combat_motion_enemy(frame, id, _hulls_by_id.get(id, {})), dt)
 	elif frame.coordinated.has(int(ship["id"])):
 		pass # Already moved as a group this tick.
 	elif combat_positions.has(pursuit_id):
-		_pursue_fighter(ship, combat_positions[pursuit_id], dt)
+		_pursue_fighter(ship, combat_positions[pursuit_id], dt, _combat_motion_enemy(frame, pursuit_id, _hulls_by_id.get(pursuit_id, {})))
 		ship["leg"] = _lane_progress(combat_graph["points"], ship)
 	elif combat_positions.has(target_id) and not bool(ship.get("passing_fire", false)):
 		ship["pursuit_target"] = -1
 		ship["pursuit_left"] = 0.0
-		_maneuver_fighter(ship, combat_positions[target_id], dt)
+		_tactical_maneuver(ship, combat_positions[target_id], _combat_motion_enemy(frame, target_id, _hulls_by_id.get(target_id, {})), dt)
 		ship["leg"] = _lane_progress(combat_graph["points"], ship)
 	else:
 		if not bool(ship.get("passing_fire", false)):
