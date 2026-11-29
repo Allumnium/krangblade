@@ -342,7 +342,7 @@ func _infrastructure() -> void:
 	_body("System resource modifiers still determine output. Rich worlds accept both metal and organic buildings.")
 	_section("Static structures")
 	_body("Select a Construction Ship → Build → choose a structure → click the map. Placed blueprints remain visible and fill as Constructors deliver materials. Freighters can resupply them.")
-	_table(["Structure", "Use"], [["Resource Depot", "Store physical resources; configure automatic receiving and dispatch. Freighters retrieve needed stock before imports and prefer exports before storing excess."], ["Wall", "Click to place nodes or drag a connected chain. Closed walls block hostile movement and weapons."], ["Defense Cannon", "Automatically fires at visible hostile targets. Upgrade with a Constructor."]])
+	_table(["Structure", "Use"], [["Resource Depot", "Store physical resources; configure automatic receiving and dispatch. Freighters retrieve needed stock before imports and prefer exports before storing excess."], ["Wall", "Click to place nodes or drag a connected chain. Closed walls block hostile movement and weapons."], ["Defensive Laser", "Rotates toward hostile targets and fires two forward lasers (5 damage each, 1000 range). Upgrade durability with a Constructor."]])
 	_body("Cancel unfinished sites to refund undelivered stock. Delivered materials become salvage. Static structures do not create territory.")
 
 func _ships() -> void:

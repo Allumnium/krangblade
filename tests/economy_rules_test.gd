@@ -3222,6 +3222,9 @@ func _test_fleet_upkeep() -> void:
 	assert(float(ECON.empire_totals(state, 1)["upkeep"]) == 8.5)
 	assert(ECON.ship_upkeep("scout") == 1.0 and ECON.ship_upkeep("destroyer") == 20.0)
 	assert(ECON._pirate_power({"kind": "ship", "hp": ECON.ship_max_hp("ship")}) == 0.0)
+	for level in range(1, 4):
+		assert(ECON.cannon_damage({"structure_level": level}) == 5.0 and ECON.cannon_range({"structure_level": level}) == 1000.0)
+	assert(ECON.CANNON_EMITTERS == 2)
 	var fighter: Dictionary = {"owner": 1, "kind": "fighter"}
 	var miner: Dictionary = {"owner": 1, "kind": "miner"}
 	var gate: Dictionary = {"owner": 1, "kind": "warp_gate"}

@@ -237,8 +237,11 @@ const WALL_MAX_SEGMENTS: int = 24
 const WALL_NODE_HP: float = 87.5
 const WALL_SEGMENT_HP: float = 150.0
 const CANNON_HP = [50.0, 87.5, 137.5]
-const CANNON_DAMAGE = [10.0, 15.0, 20.0]
-const CANNON_RANGE = [600.0, 800.0, 1000.0]
+const CANNON_DAMAGE = [5.0, 5.0, 5.0] # per emitter
+const CANNON_RANGE = [1000.0, 1000.0, 1000.0]
+const CANNON_EMITTERS: int = 2
+const CANNON_TURN_SPEED: float = PI / 2.0
+const CANNON_AIM_TOLERANCE: float = PI / 18.0
 const CANNON_COOLDOWN: float = 2.0
 const DEPOT_HP: float = 62.5
 const SCIENCE_CAPACITY: float = 1.0
@@ -11905,7 +11908,7 @@ static func _fire_defense_cannon(state: Dictionary, frame: COMBAT_FRAME, cannon:
 		return
 	var cooldown: float = maxf(0.0, float(cannon.get("cannon_cooldown", 0.0)) - dt)
 	cannon["cannon_cooldown"] = cooldown
-	if peaceful or cooldown > EPS:
+	if peaceful:
 		return
 	var pos: Vector2 = cannon["position"]
 	var team: int = _combat_group(state, int(cannon["owner"]))
@@ -11925,7 +11928,23 @@ static func _fire_defense_cannon(state: Dictionary, frame: COMBAT_FRAME, cannon:
 					target = id
 	if target == -1:
 		return
-	cannon["cannon_endpoint"] = _weapon_hit(state, pos, frame.positions[target], target, cannon, cannon_damage(cannon), frame.damage, frame.killed_by, frame.health, frame.hull_slots, frame.hull_health)
+	var aim: Vector2 = pos.direction_to(frame.positions[target])
+	if aim.is_zero_approx():
+		aim = cannon.get("heading", Vector2.UP)
+	var heading: Vector2 = cannon.get("heading", Vector2.UP)
+	var turn: float = clampf(heading.angle_to(aim), -CANNON_TURN_SPEED * dt, CANNON_TURN_SPEED * dt)
+	heading = heading.rotated(turn).normalized()
+	cannon["heading"] = heading
+	if cooldown > EPS or absf(heading.angle_to(aim)) > CANNON_AIM_TOLERANCE:
+		return
+	# Resolve each beam independently through the same wall and damage path.
+	var endpoints: Array = []
+	for emitter in range(CANNON_EMITTERS):
+		var offset: float = -4.0 if emitter == 0 else 4.0
+		var origin: Vector2 = pos + heading * 22.0 + heading.orthogonal() * offset
+		endpoints.append(_weapon_hit(state, origin, frame.positions[target], target, cannon, cannon_damage(cannon), frame.damage, frame.killed_by, frame.health, frame.hull_slots, frame.hull_health))
+	cannon["cannon_endpoints"] = endpoints
+	cannon["cannon_endpoint"] = endpoints[0]
 	cannon["cannon_cooldown"] = CANNON_COOLDOWN
 	cannon["cannon_until"] = float(state["elapsed"]) + 0.3
 

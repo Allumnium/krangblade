@@ -2101,11 +2101,11 @@ func _build_command_card(parent: VBoxContainer) -> void:
 	command_card_ui.set_face(build, "Build", command_card_ui.icon("build"))
 	build.hide()
 	_command_slot("cancel_site", "Cancel unfinished construction", _arm_command.bind("cancel_site"), command_card.get_child(8)).hide()
-	_command_slot("upgrade_cannon", "Upgrade completed Defense Cannon", _arm_command.bind("upgrade_cannon"), command_card.get_child(7)).hide()
+	_command_slot("upgrade_cannon", "Upgrade completed Defensive Laser", _arm_command.bind("upgrade_cannon"), command_card.get_child(7)).hide()
 	var direct: Button = _command_slot("direct_control", "Direct Control · W/S thrust, A/D turn, Q/E strafe, LMB fire, Esc exit", _toggle_direct_control, command_card.get_child(10))
 	command_card_ui.set_face(direct, "Direct\nControl", command_card_ui.icon("direct_control"))
 	constructor_build_grid = command_card_ui.create_grid(parent)
-	for entry in [["build_depot", "Resource\nDepot", "Build Resource Depot · 600 Metals, 40 Crystals"], ["build_cannon", "Defense\nCannon", "Build Defense Cannon · 500 Metals, 60 Crystals"], ["build_wall", "Wall", "Build Wall · click node or drag a connected chain"]]:
+	for entry in [["build_depot", "Resource\nDepot", "Build Resource Depot · 600 Metals, 40 Crystals"], ["build_cannon", "Defensive\nLaser", "Build Defensive Laser · 500 Metals, 60 Crystals"], ["build_wall", "Wall", "Build Wall · click node or drag a connected chain"]]:
 		var id: String = entry[0]
 		var button: Button = _command_slot(id, entry[2], _arm_command.bind(id), command_card_ui.add_spacer(constructor_build_grid))
 		command_card_ui.set_face(button, entry[1], command_card_ui.icon(id))
@@ -2754,7 +2754,7 @@ func _refresh_ship_panels(state: Dictionary, ship: Dictionary) -> void:
 	if ECONOMY.is_static_structure(ship):
 		status = "Construction: %.0f%%" % (float(ship.get("build_progress", 0.0)) * 100.0)
 		if kind == "defense_cannon":
-			status = "Defense Cannon Lv %d · %.0f damage · R%.0f" % [ECONOMY.cannon_level(ship), ECONOMY.cannon_damage(ship), ECONOMY.cannon_range(ship)]
+			status = "Defensive Laser Lv %d · 2 × %.0f damage · R%.0f" % [ECONOMY.cannon_level(ship), ECONOMY.cannon_damage(ship), ECONOMY.cannon_range(ship)]
 			if not ECONOMY.static_complete(ship):
 				status += "\nConstruction: %.0f%%" % (float(ship.get("build_progress", 0.0)) * 100.0)
 		elif kind in ["wall_node", "wall_segment"]:
@@ -5483,7 +5483,14 @@ func _draw_map_content() -> void:
 		if not poses.has(shooter):
 			continue
 		if float(ship.get("cannon_until", -1.0)) >= float(state["elapsed"]) and ship.has("cannon_endpoint"):
-			world_batches.queue_beam(poses[shooter]["point"], _screen_point(ship["cannon_endpoint"]), Color("#f4be64"), 3.0)
+			var pose: Dictionary = poses[shooter]
+			var direction: Vector2 = pose["direction"]
+			var scale: float = _ship_scale() * HULL_ART.visual_scale("defense_cannon")
+			var endpoints: Array = ship.get("cannon_endpoints", [ship["cannon_endpoint"], ship["cannon_endpoint"]])
+			for emitter in range(endpoints.size()):
+				var offset: float = -4.0 if emitter == 0 else 4.0
+				var origin: Vector2 = (pose["point"] as Vector2) + (direction * 22.0 + direction.orthogonal() * offset) * scale
+				_draw_owned_laser(origin, _screen_point(endpoints[emitter]), int(ship["owner"]), 1.5)
 		if not ECONOMY.weapon_mounts(str(ship["kind"])).is_empty():
 			world_effects.draw_mounted_shots(state, ship, poses[shooter], celestial_view, _screen_point, _empire_color, _ship_scale, world_batches)
 		else:
