@@ -4190,7 +4190,71 @@ static func _trade_opportunity_masks(planets: Array, teams: Array[int], team: in
 		earlier_destinations |= destination_mask
 	return {"sources": sources, "destinations": destinations, "possible": possible}
 
+# International freight always has one domestic and one foreign endpoint.
+# Routes are advisory: stock, policy, credits and permission are rechecked
+# at the actual dock, with no speculative inventory or money reservation.
+static func _choose_international_delivery(state: Dictionary, ship: Dictionary, teams: Array[int], team: int, cache: Dictionary, exports_only: bool = false) -> void:
+	var owner: int = int(ship["owner"])
+	if _cargo_total(ship) > EPS or team <= 0:
+		return
+	var planets: Array = state["planets"]
+	var own: Array[int] = []
+	var foreign: Array[int] = []
+	var opportunities: Dictionary = {}
+	for i in range(planets.size()):
+		var station: Dictionary = planets[i]
+		var partner: int = int(station["owner"])
+		if not has_station(station):
+			continue
+		if partner == owner:
+			own.append(i)
+		elif diplomacy_allows(state, owner, partner, "trade"):
+			if not opportunities.has(partner):
+				var exports: bool = false
+				var imports: bool = false
+				for resource in RESOURCES:
+					exports = exports or market_trade_quantity(state, owner, partner, resource) > EPS
+					imports = imports or (not exports_only and market_trade_quantity(state, partner, owner, resource) > EPS)
+				opportunities[partner] = [exports, imports]
+			if opportunities[partner][0] or opportunities[partner][1]:
+				foreign.append(i)
+	var best: float = INF
+	var source: int = -1
+	var dest: int = -1
+	var route: Array[int] = []
+	var now: float = float(state["elapsed"])
+	for local in own:
+		var local_point: Vector2 = station_position(state, local, now)
+		for remote in foreign:
+			var partner: int = int(planets[remote]["owner"])
+			var remote_point: Vector2 = station_position(state, remote, now)
+			for exporting in [true, false]:
+				if not opportunities[partner][0 if exporting else 1]:
+					continue
+				var a: int = local if exporting else remote
+				var b: int = remote if exporting else local
+				var first: Array[int] = _path(state, teams, team, int(ship["at"]), a, cache)
+				if first.is_empty() or _path(state, teams, team, a, b, cache).is_empty():
+					continue
+				var pickup: Vector2 = local_point if exporting else remote_point
+				var score: float = (ship["position"] as Vector2).distance_to(pickup) + local_point.distance_to(remote_point)
+				# Prefer a valid pickup at the current dock to an empty leg.
+				if a == int(ship["at"]) and (ship["position"] as Vector2).distance_to(pickup) <= STATION_DOCK_RANGE + EPS:
+					score *= 0.5
+				if score < best:
+					best = score
+					source = a
+					dest = b
+					route = first
+	if source >= 0:
+		ship["source"] = source
+		ship["dest"] = dest
+		_set_route(ship, route)
+
 static func _choose_delivery(state: Dictionary, ship: Dictionary, teams: Array[int], team: int, cache: Dictionary, activity_fast_paths: bool = true) -> void:
+	if state.has("diplomacy"):
+		_choose_international_delivery(state, ship, teams, team, cache)
+		return
 	var planets: Array = state["planets"]
 	var here: int = int(ship["at"])
 	var source_nodes: Array = range(planets.size())
@@ -4286,6 +4350,7 @@ static func _clear_resource_stage(ship: Dictionary) -> void:
 	ship.erase("resource_loaded_at")
 
 static func _resource_haul(ship: Dictionary) -> void:
+	ship.erase("trade_export_partner")
 	var stage: Dictionary = ship.get("resource_stage", {})
 	if not stage.is_empty() and not bool(stage.get("salvage_site", false)):
 		ship["resource_haul_node"] = int(stage["node"])
@@ -4820,12 +4885,116 @@ static func _search_idle_trade(state: Dictionary, ship: Dictionary, teams: Array
 	if scheduled and int(ship.get("source", -1)) < 0:
 		ship["_next_trade_search"] = now + IDLE_TRADE_RETRY_YEARS
 
+# Revalidate and settle cargo at physical arrival, not route assignment.
+# A purchase settles at the foreign pickup; an export settles at delivery.
+static func _load_international_trade(state: Dictionary, ship: Dictionary, source: int, dest: int) -> float:
+	var planets: Array = state["planets"]
+	var seller: Dictionary = planets[source]
+	var buyer: Dictionary = planets[dest]
+	var owner: int = int(ship["owner"])
+	var seller_id: int = int(seller["owner"])
+	var buyer_id: int = int(buyer["owner"])
+	if not has_station(seller) or not has_station(buyer) or (seller_id != owner and buyer_id != owner) or seller_id == buyer_id:
+		return 0.0
+	var exporting: bool = seller_id == owner
+	var loaded: float = 0.0
+	for resource in RESOURCES:
+		var quantity: float = minf(cargo_free(ship), market_trade_quantity(state, seller_id, buyer_id, resource))
+		if quantity <= EPS:
+			continue
+		var price: float = market_price(state, resource)
+		if not exporting and not _pay_credits(state, buyer_id, quantity * price):
+			continue
+		_spend_empire_material(state, seller, "Trade exports", resource, quantity)
+		ship["cargo"][resource] = float(ship["cargo"].get(resource, 0.0)) + quantity
+		_record_transfer(state, station_target_id(state, source), seller, int(ship["id"]), ship, resource, quantity)
+		if not exporting:
+			_refund_credits(state, seller_id, quantity * price)
+			_move_market_price(state, resource, quantity, true)
+		loaded += quantity
+	if exporting and loaded > EPS:
+		ship["trade_export_partner"] = buyer_id
+	return loaded
+
+static func _sell_international_cargo(state: Dictionary, ship: Dictionary, dest: int, dt: float) -> float:
+	var buyer: Dictionary = state["planets"][dest]
+	var owner: int = int(ship["owner"])
+	var buyer_id: int = int(buyer["owner"])
+	if not has_station(buyer) or buyer_id != int(ship.get("trade_export_partner", -1)) or not diplomacy_allows(state, owner, buyer_id, "trade") or state.get("eliminated", []).has(buyer_id):
+		return 0.0
+	var sold: float = 0.0
+	var budget: float = _dropoff_budget(ship, dt)
+	for resource in RESOURCES:
+		var price: float = market_price(state, resource)
+		var quantity: float = minf(budget, minf(float(ship["cargo"].get(resource, 0.0)), minf(empire_import_need(state, buyer_id, resource), credit_balance(state, buyer_id) / maxf(EPS, price))))
+		if quantity <= EPS or not _pay_credits(state, buyer_id, quantity * price):
+			continue
+		var accepted: float = deposit_station_stock(state, buyer, resource, quantity)
+		if accepted < quantity:
+			_refund_credits(state, buyer_id, (quantity - accepted) * price)
+		if accepted <= EPS:
+			continue
+		_record_transfer(state, int(ship["id"]), ship, station_target_id(state, dest), buyer, resource, accepted)
+		ship["cargo"][resource] -= accepted
+		_refund_credits(state, owner, accepted * price * (1.0 + TRADE_EXPORT_BONUS))
+		_move_market_price(state, resource, accepted, false)
+		_record_flow(buyer, "Trade imports", resource, accepted)
+		sold += accepted
+		budget -= accepted
+	return sold
+
+static func _work_international_trade(state: Dictionary, ship: Dictionary, teams: Array[int], team: int, cache: Dictionary, dt: float, scheduled: bool) -> void:
+	var planets: Array = state["planets"]
+	var owner: int = int(ship["owner"])
+	var here: int = int(ship["at"])
+	var source: int = int(ship.get("source", -1))
+	var dest: int = int(ship.get("dest", -1))
+	if source == here and dest >= 0 and dest < planets.size() and _cargo_total(ship) <= EPS:
+		ship.erase("trade_export_partner")
+		var loaded: float = _load_international_trade(state, ship, here, dest)
+		ship["source"] = -1
+		if loaded > EPS:
+			var route: Array[int] = _path(state, teams, team, here, dest, cache)
+			if not route.is_empty():
+				_set_route(ship, route)
+				return
+		ship["dest"] = -1
+	elif source >= 0:
+		ship["source"] = -1
+		ship["dest"] = -1
+	if _cargo_total(ship) > EPS:
+		if dest == here and has_station(planets[here]):
+			if int(planets[here]["owner"]) == owner:
+				ship.erase("trade_export_partner")
+				_unload_salvage(state, ship, here, dt)
+				if _cargo_total(ship) > EPS:
+					return
+			elif ship.has("trade_export_partner"):
+				var sold: float = _sell_international_cargo(state, ship, here, dt)
+				if sold > EPS and _cargo_total(ship) > EPS:
+					return
+		if _cargo_total(ship) > EPS:
+			# Unsold cargo remains ours; an embargo, depleted buyer or
+			# interrupted route can never give it away or double-settle.
+			ship.erase("trade_export_partner")
+			ship["source"] = -1
+			ship["dest"] = -1
+			_resource_haul(ship)
+			return
+	ship.erase("trade_export_partner")
+	ship["source"] = -1
+	ship["dest"] = -1
+	# Arrival immediately considers both directions, including pickup
+	# at the same foreign station following an export delivery.
+	_search_idle_trade(state, ship, teams, team, cache, scheduled)
+
 static func _work_ship(state: Dictionary, ship: Dictionary, teams: Array[int], cache: Dictionary, dt: float, scheduled: bool = false) -> void:
 	# Active work, a new order or a cargo arrival invalidates an idle retry.
 	if not ship["route"].is_empty() or int(ship.get("source", -1)) >= 0 or int(ship.get("dest", -1)) >= 0 or _cargo_total(ship) > EPS or not scheduled:
 		ship.erase("_next_trade_search")
 	var team: int = _combat_group(state, int(ship["owner"]))
 	if state.has("diplomacy") and not _civilian_route_safe(state, ship, teams, team):
+		ship.erase("trade_export_partner")
 		_evacuate_civilian(state, ship, teams)
 		return
 	if not autocast_ready(state, ship, "trade"):
@@ -4841,6 +5010,9 @@ static func _work_ship(state: Dictionary, ship: Dictionary, teams: Array[int], c
 	var here: int = int(ship["at"])
 	if (not _civilian_transit_allowed(state, team, teams[here]) if state.has("diplomacy") else teams[here] != team):
 		_evacuate_civilian(state, ship, teams)
+		return
+	if state.has("diplomacy"):
+		_work_international_trade(state, ship, teams, team, cache, dt, scheduled)
 		return
 	var source: int = int(ship["source"])
 	var dest: int = int(ship["dest"])
@@ -6706,7 +6878,7 @@ static func _work_miner_repair(state: Dictionary, graph: Dictionary, ship: Dicti
 # A manual command interrupts civilian work, retaining cargo and player
 # mining preferences. On completion automation chooses a fresh legal job.
 static func _interrupt_work(ship: Dictionary) -> void:
-	for key in ["construction_target", "construction_loading", "construction_supply_builder", "construction_supply_site", "construction_supply_loaded", "depot_freight", "_wall_detour"]:
+	for key in ["construction_target", "construction_loading", "construction_supply_builder", "construction_supply_site", "construction_supply_loaded", "depot_freight", "trade_export_partner", "_wall_detour"]:
 		ship.erase(key)
 	ship.erase("_next_trade_search")
 	_clear_resource_stage(ship)
