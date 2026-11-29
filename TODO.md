@@ -1,5 +1,7 @@
 # Warbound — development TODO
 
+- [ ] v0.136.13: Reduce AI strategy work without changing selection policy: share exact defense evaluations by position only within each pirate decision epoch, avoid allocating a priority dictionary per sampled victim, and resolve only explicit task-force target service refs (none for sector-only forces). Maintain sample order, ties, defense math, mutation timing and fallback. Add cached/reference target parity assertions. Performance.md records proposed comparable measurement; no measured speedup or Godot/ENet acceptance.
+
 - [ ] v0.136.12: Migrate selected stale economy regression fixtures to current GC-only tier prices, material recipes, doubled wages, explicit production, stacked warehouse/production jobs and population-dependent Food capacity; restore Science Vessel-only physical Antimatter checks. No gameplay changes. Static ECON member inventory reports no missing identifiers; Godot parser, full suite and ENet still require execution; other legacy assertions may remain.
 
 - [ ] v0.136.11: Integrate AI trade convoys into Armada membership using stable IDs for compatible nearby freighters and assigned escorts. Preserve each freighter's independent logistics orders and guard target, detach stale/split memberships, do not conscript convoy escorts into offensive task forces. Bounded membership, no manual player changes. Codex and focused membership assertions updated; convoy gameplay/runtime and ENet validation pending.

@@ -3424,6 +3424,12 @@ func _test_rogue_defection() -> void:
 	assert(ECON._pirate_pick_target(Vector2.ZERO, 1.0, [undefended, nearer], {}, [], 0, 0, undefended) == undefended)
 	assert(ECON._pirate_pick_target(Vector2.ZERO, 1.0, [undefended, nearer], {}, [], 0, 0) == nearer)
 	assert(not ECON._pirate_safe_victim(1.0, undefended, defenders, []))
+	var defense_cache: Dictionary = {}
+	var prey: Array = [undefended, nearer]
+	for seed_value in range(4):
+		assert(ECON._pirate_pick_target(Vector2.ZERO, 1.0, prey, defenders, [], 0, seed_value, {}, defense_cache) == ECON._pirate_pick_target(Vector2.ZERO, 1.0, prey, defenders, [], 0, seed_value))
+	assert(defense_cache.size() == 2)
+	assert(is_equal_approx(ECON._pirate_cached_defense(undefended["position"], defenders, [], defense_cache), ECON._pirate_defense(undefended["position"], defenders, [])))
 	var hunter: Dictionary = {"id": 779, "kind": "fighter", "position": Vector2.ZERO}
 	var fleeing: Dictionary = {"id": 780, "kind": "ship", "position": Vector2(5000, 0), "motion_velocity": Vector2.RIGHT * 100.0}
 	var first_goal: Vector2 = ECON._pirate_pursuit_goal(hunter, fleeing, 0.1)
