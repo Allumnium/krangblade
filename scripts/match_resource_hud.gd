@@ -61,8 +61,8 @@ func _draw_resource_fill(strip: Control, resource: String) -> void:
 
 func _draw_trend(strip: Control, resource: String) -> void:
 	var annual: float = float(global_resource_trends.get(resource, 0.0))
-	var displayed: float = 0.0 if absf(annual) < 0.005 else annual
-	var caption: String = ("%+.2f" % displayed if displayed != 0.0 else "0") + "/s"
+	var displayed: float = roundf(annual * 10.0) / 10.0
+	var caption: String = ("%+.1f" % displayed if displayed != 0.0 else "0") + "/s"
 	var tint: Color = Color("#8ee2a9") if displayed > 0.0 else (Color("#f49a9a") if displayed < 0.0 else Color.WHITE)
 	strip.draw_string(ThemeDB.fallback_font, Vector2(0.0, 11.0), caption, HORIZONTAL_ALIGNMENT_CENTER, strip.size.x, 11, tint)
 
@@ -174,8 +174,8 @@ static func resource_delta(p: Dictionary, resource: String) -> float:
 	return ECONOMY.rate(p, resource) - ECONOMY.consumption(p, resource)
 
 static func set_resource_delta(label: Label, annual: float, parentheses: bool = false) -> void:
-	var displayed: float = 0.0 if absf(annual) < 0.005 else annual
-	var amount: String = ("+" if displayed > 0.0 else "") + UI_TEXT.resource_amount(displayed, 2, true)
+	var displayed: float = roundf(annual * 10.0) / 10.0
+	var amount: String = ("+" if displayed > 0.0 else "") + "%.1f" % displayed
 	label.text = ("(%s/s)" % amount if displayed != 0.0 else "") if parentheses else amount
 	label.visible = not parentheses or displayed != 0.0
 	label.add_theme_color_override("font_color", Color("#7cdb9b") if displayed > 0.0 else (Color("#eb8585") if displayed < 0.0 else Color.WHITE))
@@ -211,7 +211,7 @@ func build_hover(owner: Control) -> void:
 func _local_breakdown(p: Dictionary, resource: String, selected: int) -> String:
 	if resource == "population":
 		return "%s · Population growth: +%.2f/s\nHabitable/Rich bonus: +%.0f%%\nFood bonus applies empire-wide." % [system_name.call(selected), ECONOMY.station_population_growth(p), (ECONOMY.system_population_modifier(p) - 1.0) * 100.0]
-	return "%s · %.2f/s production\nWarehouse contribution: %.0f\nOutput: %.1f%%" % [HUD.resource_name(resource), ECONOMY.rate(p, resource), ECONOMY.storage_capacity(p, resource), 100.0 * ECONOMY.production_modifier(p, resource)]
+	return "%s · %.1f/s production\nWarehouse contribution: %.0f\nOutput: %.1f%%" % [HUD.resource_name(resource), ECONOMY.rate(p, resource), ECONOMY.storage_capacity(p, resource), 100.0 * ECONOMY.production_modifier(p, resource)]
 
 func update_hover(owner: Control, codex: Window, station_details: VBoxContainer, overview_panel: PanelContainer, population_label: Label, production_values: Dictionary, selected: int, planet_query: Callable) -> void:
 	if not is_instance_valid(resource_hover_panel):
