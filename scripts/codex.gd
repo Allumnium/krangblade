@@ -376,4 +376,4 @@ func _multiplayer() -> void:
 	_body("Up to eight independent players or AI empires. Open Empire (F4) to manage diplomacy and fleet targets.")
 	_table(["Setting", "Effect"], [["Hostile", "Declare war; clear to offer or accept peace."], ["Open Borders", "Allow the other empire through your walls."], ["Vision", "Request cooperation and shared vision."], ["Trade", "Allow trade with a non-hostile empire; either side may close it."]])
 	_body("Neutral attacks require confirmation. Mutual peace starts a 100 s truce. Opening the in-game menu or Codex does not pause the match.")
-	_body("All displayed rates and durations use normal (1×) game speed.")
+	_body("All displayed rates and durations use normal (1×) game speed. Station buildings and upgrades require 6 seconds per target level (before bonuses); planetary deliveries add their separate travel time. Ship production times depend on the hull and shipyard.")

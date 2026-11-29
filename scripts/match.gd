@@ -1265,11 +1265,12 @@ func _refresh_planet_commands(p: Dictionary) -> void:
 		button.visible = site_ok or key == "pds"
 		var recipe: Dictionary = {}
 		var description: String = ""
-		var work: float = 30.0
+		var work: float = ECONOMY.nominal_work("economy_building", 1)
 		var level: int = 0
 		var can_build: bool = false
 		if key in ECONOMY.RESOURCES:
 			recipe = ECONOMY.building_cost(p, key)
+			work = ECONOMY.nominal_work("economy_building", ECONOMY.next_building_level(p, key))
 			level = ECONOMY.planet_building_level(p, bodies, selected_body, key)
 			description = "%s %s\n%s" % [str(ECONOMY.ECONOMY_BUILDINGS[key]["name"]), UI_TEXT.roman_level(ECONOMY.next_building_level(p, key)), UI_TEXT.economy_building_effect(p, key)]
 			can_build = ECONOMY.building_available(p, key)
@@ -1425,7 +1426,7 @@ func _refresh_station_build(p: Dictionary, owned: bool) -> void:
 		var recipe: Dictionary = {}
 		var name_text: String = ""
 		var description: String = ""
-		var work: float = 30.0
+		var work: float = ECONOMY.nominal_work("economy_building", 1)
 		var eligible: bool = true
 		var available: bool = false
 		var current_level: int = 0
@@ -1437,6 +1438,7 @@ func _refresh_station_build(p: Dictionary, owned: bool) -> void:
 			eligible = ECONOMY.production_available(p, key)
 			available = ECONOMY.building_available(p, key)
 			var next_level: int = ECONOMY.next_building_level(p, key)
+			work = ECONOMY.nominal_work("economy_building", next_level)
 			description = UI_TEXT.economy_building_effect(p, key)
 			if next_level > current_level + 1:
 				description += "\n%d queued" % (next_level - current_level - 1)

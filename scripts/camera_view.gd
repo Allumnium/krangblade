@@ -24,20 +24,14 @@ func fit(projection_size: Vector2, map_size: Vector2) -> float:
 func world_center(map_size: Vector2) -> Vector2:
 	return world if world.is_finite() else map_size * 0.5
 
-# Allow a modest margin beyond the map without panning into empty space.
-# At close range an edge object can still be centered. When a whole axis
-# fits, center that axis rather than letting the map drift off-screen.
-func set_world_center(point: Vector2, projection_size: Vector2, map_size: Vector2) -> void:
+# Constrain the camera center, not the viewport edges. The visible
+# rectangle can extend outside the playable map at any zoom level.
+func set_world_center(point: Vector2, _projection_size: Vector2, map_size: Vector2) -> void:
 	if not point.is_finite():
 		return
 	var extent: Vector2 = map_size.max(Vector2.ONE)
-	var half_view: Vector2 = projection_size.max(Vector2.ONE) * 0.5 / (fit(projection_size, extent) * maxf(MIN_ZOOM, zoom))
-	var inset: Vector2 = (half_view - extent * MAP_EDGE_MARGIN).clamp(Vector2.ZERO, extent * 0.5)
-	if half_view.x >= extent.x * 0.5:
-		inset.x = extent.x * 0.5
-	if half_view.y >= extent.y * 0.5:
-		inset.y = extent.y * 0.5
-	world = point.clamp(inset, extent - inset)
+	var margin: Vector2 = extent * MAP_EDGE_MARGIN
+	world = point.clamp(-margin, extent + margin)
 
 func constrain(projection_size: Vector2, map_size: Vector2) -> void:
 	if world.is_finite():
