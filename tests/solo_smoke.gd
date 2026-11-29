@@ -11,6 +11,20 @@ func _initialize() -> void:
 	var fit: float = 0.015
 	for zoom in [0.91, 1.0, 8.0, 64.0, 512.0]:
 		assert(is_equal_approx(camera_script.ship_art_scale(fit, float(zoom)) / (fit * float(zoom)), camera_script.SHIP_WORLD_SCALE))
+	var edge_camera = camera_script.new()
+	var projection := Vector2(1000.0, 700.0)
+	var map_extent := Vector2(20000.0, 20000.0)
+	var edge_focus := Vector2(19000.0, 1000.0)
+	edge_camera.zoom = 32.0
+	edge_camera.set_world_center(edge_focus, projection, map_extent)
+	edge_camera.zoom = camera_script.MIN_ZOOM
+	edge_camera.constrain(projection, map_extent)
+	assert(edge_camera.world_center(map_extent).is_equal_approx(edge_focus))
+	assert(edge_camera.world_point(projection, projection, map_extent).x > map_extent.x)
+	var cursor := Vector2(420.0, 310.0)
+	var anchor_world: Vector2 = edge_camera.world_point(cursor, projection, map_extent)
+	edge_camera.zoom_at(cursor, 1.0, 1000.0, projection, map_extent)
+	assert(edge_camera.world_point(cursor, projection, map_extent).is_equal_approx(anchor_world))
 	assert(is_equal_approx(LIGHT_BATCHES.SHIP_FLAG_RADIUS, 4.0))
 	var territory_lens_test = preload("res://scripts/territory_view.gd").new()
 	assert(territory_lens_test.display_mode == 0)

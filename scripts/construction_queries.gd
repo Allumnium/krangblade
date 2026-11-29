@@ -2,6 +2,8 @@ extends RefCounted
 ## Stateless base construction recipes and nominal work. EconomyRules owns
 ## discounts, staffing, credit reservations, queue admission and all mutations.
 
+const STATION_WORK_PER_LEVEL: float = 6.0
+
 static func base_work(kind: String, level: int) -> float:
 	match kind:
 		"ship": return 48.0
@@ -14,15 +16,8 @@ static func base_work(kind: String, level: int) -> float:
 		"destroyer": return 180.0
 		"railgun_ship": return 120.0
 		"construction_ship": return 48.0
-		"yard": return 30.0
-		"pds": return 36.0
-		"dyson_sphere": return 300.0
-		"reinforced_plating", "laser_matrix": return 60.0
-		"yard_upgrade": return 15.0 * level
-		"production": return 10.0 * level
-		"warehouse": return 10.0 + 10.0 * level
-		"habitation": return 12.0 + 12.0 * level
-		"orbital_housing": return 30.0
+		"yard", "pds", "dyson_sphere", "reinforced_plating", "laser_matrix", "yard_upgrade", "production", "warehouse", "habitation", "orbital_housing", "economy_building":
+			return STATION_WORK_PER_LEVEL * maxi(1, level)
 	return 1.0
 
 static func base_cost(kind: String, level: int, _crystal_multiplier: float, upgrade_factor: float, warehouse_costs: Array, orbital_housing_cost: Dictionary) -> Dictionary:

@@ -578,6 +578,10 @@ func _cancelled_material(state: Dictionary, job_id: int, resource: String) -> fl
 	return result
 
 func _test_station_construction_queue() -> void:
+	for kind in ["economy_building", "warehouse", "habitation", "production", "yard", "yard_upgrade", "pds", "orbital_housing", "reinforced_plating", "laser_matrix", "dyson_sphere"]:
+		for tier in [1, 2, 3]:
+			assert(is_equal_approx(ECON.nominal_work(kind, tier), 6.0 * tier))
+	assert(is_equal_approx(ECON.nominal_work("fighter", 1), 36.0))
 	var state: Dictionary = _funded_fixture(_planetary_fixture(827, 2), {1: {"team": 1}, 2: {"team": 2}}, [1, 2], false)
 	var p: Dictionary = state["planets"][0]
 	for resource in ECON.RESOURCES:
@@ -5074,9 +5078,9 @@ func _initialize() -> void:
 	timed_home["population"] = float(ECON.building_population("Metals", 1))
 	assert(ECON.enqueue(timed_state, 1, 0, "economy", "Metals"))
 	var timed_building: Dictionary = timed_home["queue"][0]
-	assert(is_equal_approx(float(timed_building["work"]), 30.0))
-	ECON._work_planet(timed_state, 0, 29.0)
-	assert(is_equal_approx(float(timed_building["progress"]), 29.0))
+	assert(is_equal_approx(float(timed_building["work"]), 6.0))
+	ECON._work_planet(timed_state, 0, 5.0)
+	assert(is_equal_approx(float(timed_building["progress"]), 5.0))
 	assert(int(timed_home["buildings"].get("Metals", 0)) == 0)
 	ECON._work_planet(timed_state, 0, 1.0)
 	assert(int(timed_home["buildings"].get("Metals", 0)) == 0 and timed_building.has("delivery_slot"))
@@ -7600,13 +7604,15 @@ func _test_stacked_economy_buildings() -> void:
 		assert(ECON.next_building_level(p, "Metals") == level)
 		assert(ECON.enqueue(state, 1, 0, "economy", "Metals"))
 		assert(int(p["queue"].back()["level"]) == level)
+		assert(is_equal_approx(float(p["queue"].back()["work"]), 6.0 * level))
 	assert(not ECON.enqueue(state, 1, 0, "economy", "Metals"))
 	var recipe: Dictionary = ECON.building_cost(p, "Metals")
 	for resource in recipe:
 		assert(is_equal_approx(float(p["stock"][resource]), float(before[resource]) - 3.0 * float(recipe[resource])))
 	assert(ECON.cancel(state, 1, 0, int(p["queue"][0]["id"])))
 	assert(int(p["queue"][0]["level"]) == 1 and int(p["queue"][1]["level"]) == 2)
-	ECON._work_station_queue(state, 0, 30.0)
+	assert(is_equal_approx(float(p["queue"][0]["work"]), 6.0) and is_equal_approx(float(p["queue"][1]["work"]), 12.0))
+	ECON._work_station_queue(state, 0, 6.0)
 	assert(p["queue"][0].has("delivery_slot") and int(p["buildings"]["Metals"]) == 0)
 	assert(ECON.next_building_level(p, "Metals") == 3)
 	ECON._work_upgrade_deliveries(state, 0, p, ECON.PLANET_UPGRADE_DELIVERY_TIME)

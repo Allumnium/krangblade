@@ -2212,7 +2212,7 @@ static func enqueue(state: Dictionary, player: int, index: int, kind: String, ta
 	var id: int = int(state["next_id"])
 	state["next_id"] = id + 1
 	p["queue"].append({"id": id, "kind": kind, "target": target, "yard_slot": yard_slot, "level": level,
-		"cost": cost, "credit_cost": gc, "work": 30.0 if kind == "economy_building" else _work(kind, level),
+		"cost": cost, "credit_cost": gc, "work": _work(kind, level),
 		"progress": 0.0, "allocated": paid, "population_cost": float(CREW_COSTS.get(kind, 0.0)), "population_allocated": 0.0, "size": ship_size(kind) if SHIP_KINDS.has(kind) else 0})
 	if kind == "yard":
 		p["queue"][-1]["station_slot"] = resolved["station_slot"]
@@ -2623,7 +2623,12 @@ static func cancel(state: Dictionary, player: int, index: int, job_id: int) -> b
 			for queued in p["queue"]:
 				if queued["kind"] == "economy_building" and queued["target"] == item["target"]:
 					level += 1
-					queued["level"] = level
+					if int(queued["level"]) != level:
+						# Preserve completed work fraction when a queued tier is renumbered.
+						var fraction: float = clampf(float(queued["progress"]) / maxf(EPS, float(queued["work"])), 0.0, 1.0)
+						queued["level"] = level
+						queued["work"] = _work("economy_building", level)
+						queued["progress"] = fraction * float(queued["work"])
 		return true
 	return false
 
