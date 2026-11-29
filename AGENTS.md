@@ -1,5 +1,7 @@
 # Warbound — standing project instructions
 
+- v0.139.3: Apply approved combat favor on directly destroyed hulls, stations and yards; station/PDS laser hits use existing lethal attribution, retain initiating party through peace offers. Defenders 20%, Imperial assets triple, pirate kills positive; no scoring for unspecified kinds or indirect yard losses from station destruction. Codex and semantic assertions updated. Runtime and ENet pending.
+
 - v0.139.2: Imperial bilateral trade quote ±25% at favor extremes, award 1 favor/100 GC settled excluding existing export bonus, update affordability, carried export scoring and UI quote tooltip. No ordinary trade favor. Record agreed combat, succession, continuous voting and science logistics design in TODO/THOUGHTS. Parser, economy, visual and ENet validation pending.
 
 - v0.139.1: Bounded authority-only favor adjustment and one-point-per-simulation-minute neutral decay; pause/speed use existing simulation dt. Record user-approved favor, succession and cooperative research decisions in TODO/THOUGHTS. No new live scoring, cargo, voting, sanctions or succession yet. Codex and semantic tests updated; parser/runtime and ENet validation pending.

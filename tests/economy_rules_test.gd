@@ -2720,6 +2720,30 @@ func _test_empire_targets() -> void:
 	assert(int(counts["live"].get("fighter", 0)) + int(counts["queued"].get("fighter", 0)) <= 5)
 	assert(ECON.set_empire_target(state, 1, "fighter", 0))
 
+func _test_imperial_combat_favor() -> void:
+	var state: Dictionary = _funded_fixture(_planetary_fixture(426), {1: {"team": 1}, 2: {"team": 2}, 3: {"team": 3}}, [1, 2, 3], false)
+	ECON.initialize_diplomacy(state)
+	assert(ECON._award_combat_favor(state, 1, ECON.PIRATE_OWNER, "pirate_base"))
+	assert(ECON.imperial_favor(state, 1) == 10.0)
+	assert(not ECON._award_combat_favor(state, 1, 2, "fighter"))
+	assert(ECON.diplomacy_declare_war(state, 1, 2))
+	assert(ECON._award_combat_favor(state, 1, 2, "colony_ship"))
+	assert(ECON.imperial_favor(state, 1) == 0.0)
+	assert(ECON._award_combat_favor(state, 2, 1, "colony_ship"))
+	assert(ECON.imperial_favor(state, 2) == -2.0)
+	assert(ECON.diplomacy_offer_peace(state, 2, 1))
+	assert(ECON._award_combat_favor(state, 2, 1, "station"))
+	assert(ECON.imperial_favor(state, 2) == -5.0)
+	assert(ECON.diplomacy_offer_peace(state, 1, 2))
+	assert(not ECON._award_combat_favor(state, 1, 2, "fighter"))
+	state["imperial_owner"] = 3
+	assert(ECON.diplomacy_declare_war(state, 1, 3))
+	assert(ECON._award_combat_favor(state, 1, 3, "station"))
+	assert(ECON.imperial_favor(state, 1) == -45.0)
+	assert(not ECON._award_combat_favor(state, 3, ECON.PIRATE_OWNER, "fighter"))
+	assert(not ECON._award_combat_favor(state, 1, 3, "wall_segment"))
+	print("PASS: combat favor, aggression attribution through peace offer, civilian and Imperial penalties")
+
 func _test_imperial_trade_favor() -> void:
 	var state: Dictionary = _funded_fixture(_planetary_fixture(426), {1: {"team": 1}, 2: {"team": 2}, 3: {"team": 3}}, [1, 2, 3], false)
 	# Treat fixture owner 2 as the Empire; ordinary player 3 remains neutral.
@@ -3905,6 +3929,7 @@ func _initialize() -> void:
 	_test_retired_conquest_and_favor()
 	_test_imperial_favor_decay()
 	_test_imperial_trade_favor()
+	_test_imperial_combat_favor()
 	_test_endless_conquest()
 	_test_sfx_rules()
 	_test_station_crystals()

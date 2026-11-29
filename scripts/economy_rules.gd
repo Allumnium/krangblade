@@ -6948,6 +6948,9 @@ static func _write_diplomacy(state: Dictionary, a: int, b: int, entry: Dictionar
 	var previous: Dictionary = state["diplomacy"].get(_diplomacy_pair(a, b), {})
 	if not entry.has("trade") and previous.has("trade"):
 		entry["trade"] = previous["trade"].duplicate()
+	if entry.get("relation", "") == DIPLO_WAR:
+		# Keep the original aggressor through unilateral peace offers.
+		entry["aggressor"] = int(previous.get("aggressor", 0)) if previous.get("relation", "") == DIPLO_WAR else a
 	state["diplomacy"][_diplomacy_pair(a, b)] = entry
 	state["diplomacy_revision"] = int(state.get("diplomacy_revision", 0)) + 1
 
@@ -11306,17 +11309,23 @@ static func _wall_laser_hit(state: Dictionary, origin: Vector2, endpoint: Vector
 		attacker.erase("wall_laser_endpoint")
 		attacker.erase("wall_laser_until")
 
-static func _station_laser_hit(state: Dictionary, origin: Vector2, endpoint: Vector2, owner: int, target: int, amount: float, damage: Dictionary, weapon: Dictionary, attacker_id: int = -1) -> void:
+static func _station_laser_hit(state: Dictionary, origin: Vector2, endpoint: Vector2, owner: int, target: int, amount: float, damage: Dictionary, weapon: Dictionary, attacker_id: int = -1, frame: COMBAT_FRAME = null) -> void:
 	var hit: Dictionary = wall_first_hit(state, _combat_wall_grid, owner, origin, endpoint, false)
 	if hit.is_empty():
 		_record_stance_hit(damage, target, attacker_id, amount)
-		damage[target] = float(damage.get(target, 0.0)) + amount
+		if frame != null:
+			COMBAT_KERNELS.ship_hit(damage, frame.killed_by, frame.health, target, {"owner": owner, "id": attacker_id}, amount, frame.hull_slots, frame.hull_health, EPS)
+		else:
+			damage[target] = float(damage.get(target, 0.0)) + amount
 		weapon.erase("wall_laser_endpoint")
 	else:
 		weapon["wall_laser_endpoint"] = hit["point"]
 		if empires_hostile(state, owner, int(hit["owner"])):
 			var wall_id: int = int(hit["id"])
-			damage[wall_id] = float(damage.get(wall_id, 0.0)) + amount
+			if frame != null:
+				COMBAT_KERNELS.ship_hit(damage, frame.killed_by, frame.health, wall_id, {"owner": owner, "id": attacker_id}, amount, frame.hull_slots, frame.hull_health, EPS)
+			else:
+				damage[wall_id] = float(damage.get(wall_id, 0.0)) + amount
 
 # Transient damage attribution for the current simultaneous combat pass.
 static var _stance_damage_frame: Dictionary = {}
@@ -12644,7 +12653,7 @@ static func _fire_station_weapons(state: Dictionary, frame: COMBAT_FRAME, dt: fl
 			weapon["target"] = target
 			var cooldown: float = maxf(0.0, float(weapon["cooldown"]) - dt)
 			if target >= 0 and cooldown <= EPS:
-				_station_laser_hit(state, origin, positions[target], int(system["owner"]), target, LASER_DAMAGE, damage, weapon, station_target_id(state, index))
+				_station_laser_hit(state, origin, positions[target], int(system["owner"]), target, LASER_DAMAGE, damage, weapon, station_target_id(state, index), frame)
 				cooldown = 1.0
 				weapon["laser_until"] = float(state["elapsed"]) + 0.2
 			weapon["cooldown"] = cooldown
@@ -12687,7 +12696,7 @@ static func _fire_planetary_defenses(state: Dictionary, graph: Dictionary, frame
 			battery["target"] = target
 			var cooldown: float = maxf(0.0, float(battery["cooldown"]) - dt)
 			if target >= 0 and cooldown <= EPS:
-				_station_laser_hit(state, origin, positions[target], int(system["owner"]), target, PDS_DAMAGE, damage, battery, station_target_id(state, index))
+				_station_laser_hit(state, origin, positions[target], int(system["owner"]), target, PDS_DAMAGE, damage, battery, station_target_id(state, index), frame)
 				cooldown = 1.0
 				battery["laser_until"] = float(state["elapsed"]) + 0.2
 			battery["cooldown"] = cooldown
@@ -12718,6 +12727,8 @@ static func _resolve_combat_damage(state: Dictionary, graph: Dictionary, frame: 
 				ship["defend_until"] = float(state["elapsed"]) + 18.0
 			_apply_reward_damage(ship, hull_max_hp(ship), float(damage[id]), float(state["elapsed"]))
 			if float(ship["hp"]) <= EPS:
+				if killed_by.has(id):
+					_award_combat_favor(state, int(killed_by[id]["owner"]), int(ship["owner"]), str(ship["kind"]))
 				if killed_by.has(id) and SHIP_KINDS.has(ship["kind"]) and state.get("objectives", {}).has(int(killed_by[id]["owner"])):
 					var attacker: Dictionary = killed_by[id]
 					var progress: Dictionary = state["objectives"][int(attacker["owner"])]
@@ -12726,7 +12737,7 @@ static func _resolve_combat_damage(state: Dictionary, graph: Dictionary, frame: 
 					_refund_site(state, ship, true)
 				_record_ship_destruction(state, graph, ship)
 				_remove_indexed_hull(state, ship)
-	_resolve_shipyard_damage(state, graph, frame.yard_targets, damage)
+	_resolve_shipyard_damage(state, graph, frame.yard_targets, damage, killed_by)
 	for id in frame.station_targets:
 		if not damage.has(id):
 			continue
@@ -12734,10 +12745,12 @@ static func _resolve_combat_damage(state: Dictionary, graph: Dictionary, frame: 
 		var station: Dictionary = state["planets"][index]["station"]
 		_apply_reward_damage(station, station_max_hp(state["planets"][index]), float(damage[id]), float(state["elapsed"]))
 		if float(station["hp"]) <= EPS:
+			if killed_by.has(id):
+				_award_combat_favor(state, int(killed_by[id]["owner"]), int(state["planets"][index]["owner"]), "station")
 			_destroy_station(state, graph, index)
 
 # Remove in reverse slot order to preserve indices during compaction.
-static func _resolve_shipyard_damage(state: Dictionary, graph: Dictionary, yard_targets: Dictionary, damage: Dictionary) -> void:
+static func _resolve_shipyard_damage(state: Dictionary, graph: Dictionary, yard_targets: Dictionary, damage: Dictionary, killed_by: Dictionary = {}) -> void:
 	var destroyed: Array[int] = []
 	for id in yard_targets:
 		if not damage.has(id):
@@ -12751,6 +12764,8 @@ static func _resolve_shipyard_damage(state: Dictionary, graph: Dictionary, yard_
 	for id in destroyed:
 		var location: Vector2i = yard_targets[id]
 		var planet: Dictionary = state["planets"][location.x]
+		if killed_by.has(id):
+			_award_combat_favor(state, int(killed_by[id]["owner"]), int(planet["owner"]), "shipyard")
 		_record_ship_destruction(state, graph, {"id": id, "kind": "shipyard", "owner": planet["owner"], "position": shipyard_position(state, location.x, location.y, float(state["elapsed"])), "heading": Vector2.UP})
 		var job_id: int = int(planet["yards"][location.y]["job"])
 		for item in planet["queue"].duplicate():
@@ -16926,6 +16941,17 @@ static func _step_settle_movement(state: Dictionary, frame: STEP_FRAME, dt: floa
 const IMPERIAL_FAVOR_MIN: float = -100.0
 const IMPERIAL_FAVOR_MAX: float = 100.0
 const IMPERIAL_FAVOR_DECAY_PER_SECOND: float = 1.0 / 60.0
+const IMPERIAL_DEFENDER_PENALTY_FACTOR: float = 0.20
+const IMPERIAL_ASSET_PENALTY_FACTOR: float = 3.0
+# [pirate destruction award, rival destruction penalty magnitude]
+const IMPERIAL_COMBAT_FAVOR = {
+	"scout": [1.0, 1.0], "fighter": [1.0, 1.0],
+	"cruiser": [5.0, 5.0], "destroyer": [5.0, 5.0], "railgun_ship": [5.0, 5.0],
+	"miner": [2.0, 3.0], "ship": [2.0, 4.0], "construction_ship": [2.0, 4.0],
+	"science_ship": [3.0, 5.0], "colony_ship": [5.0, 10.0],
+	"station": [10.0, 15.0], "shipyard": [3.0, 5.0],
+	"defense_cannon": [1.0, 1.0], "pirate_base": [10.0, 0.0]
+}
 const MISSION_CATEGORIES = ["Discovery", "Empire", "Other"]
 
 static func imperial_favor(state: Dictionary, player: int) -> float:
@@ -16956,6 +16982,24 @@ static func _decay_imperial_favor(state: Dictionary, dt: float) -> void:
 		var value: float = imperial_favor(state, id)
 		if value != 0.0:
 			scores[player] = move_toward(value, 0.0, amount)
+
+# Called only for actual destruction in the simultaneous damage resolver.
+# Unknown asset kinds remain unscored until their values are agreed.
+static func _award_combat_favor(state: Dictionary, attacker: int, victim: int, kind: String) -> bool:
+	if attacker == victim or not IMPERIAL_COMBAT_FAVOR.has(kind):
+		return false
+	var values: Array = IMPERIAL_COMBAT_FAVOR[kind]
+	if victim == PIRATE_OWNER:
+		return adjust_imperial_favor(state, attacker, float(values[0]))
+	if not state.get("teams", {}).has(victim) or not empires_hostile(state, attacker, victim):
+		return false
+	var penalty: float = float(values[1])
+	var relation: Dictionary = state.get("diplomacy", {}).get(_diplomacy_pair(attacker, victim), {})
+	if int(relation.get("aggressor", 0)) == victim:
+		penalty *= IMPERIAL_DEFENDER_PENALTY_FACTOR
+	if is_imperial_owner(state, victim):
+		penalty *= IMPERIAL_ASSET_PENALTY_FACTOR
+	return adjust_imperial_favor(state, attacker, -penalty)
 
 # Legacy reward calculations and isolated fixtures retained for the research review.
 # Neither live simulation nor authority requests may award Conquest Points.
