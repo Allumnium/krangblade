@@ -312,6 +312,7 @@ func _mining() -> void:
 func _trade() -> void:
 	_body("Construction draws from all owned station stock. The top bar shows spendable resources only, excluding ship cargo and resource depots. Production and owned-station deposits use combined warehouse capacity. Destroyed warehouses drop resources that no longer fit. Blockades do not stop planetary output. Trade permission defaults to open with non-hostile empires.")
 	_body("Auto-Trade Freighters support mining and carry imports and exports between non-hostile empires. Imports pay at pickup; exports pay at delivery and earn a 10% {credit} bonus. Shared prices rise on purchases and fall on sales.")
+	_body("Trading Armadas choose one pickup and delivery route for their combined cargo. Freighters dock individually and may support mining or salvage locally in friendly territory. The fleet reforms before shared travel.")
 	_section("Empire Trade settings")
 	_table(["Setting", "Effect"], [["Import", "Request stock below the minimum (default %.0f%%)." % E.DEFAULT_IMPORT_PERCENT], ["Export", "Offer surplus above the maximum (default %.0f%%)." % E.DEFAULT_EXPORT_PERCENT]])
 	_body("Enable Import and Export separately for each resource. Full stations cannot accept more cargo.")
@@ -331,7 +332,7 @@ func _expansion() -> void:
 	_body("Colonies include a Small shipyard, but no free production. Supply food and materials. Planetless systems use orbital housing instead of planetary production.")
 	_body("Territory comes from completed stations, not ships. Pirate-controlled stations mark dark-red territory. Territory alone does not block movement. Territory lens defaults to None; click to cycle Full, Outline and None on the map and minimap.")
 	_section("The Empire & pirates")
-	_body("The central Empire starts allied with every player. Pirates fly dark red flags, pursue safe prey until destroyed or defended, establish frontier bases and claim neutral stars. Destroy their bases or stations to stop reinforcements. AI factions hunt detected pirates and group compatible freighters and their escorts into convoy Armadas, retaining independent loading and delivery orders.")
+	_body("The central Empire starts allied with every player. Pirates fly dark red flags, pursue safe prey until destroyed or defended, establish frontier bases and claim neutral stars. Destroy their bases or stations to stop reinforcements. AI factions hunt detected pirates and group compatible freighters and escorts into convoy Armadas.")
 
 func _infrastructure() -> void:
 	_body("Select a station to build infrastructure. Select a planet to place an eligible building or PDS on that planet. Both use the same station queue.")

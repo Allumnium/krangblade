@@ -1566,9 +1566,27 @@ func _test_shared_cruise_and_standoff() -> void:
 	assert(convoy_id > 0 and ECON.armada_id(cargo_b) == convoy_id and ECON.armada_id(escort) == convoy_id)
 	ECON._sync_ai_convoy_armadas(convoy, 1, {99001: cargo_a, 99002: cargo_b}, [escort])
 	assert(ECON.armada_id(cargo_a) == convoy_id)
+	# Local docking or a distinct physical arrival must not split a shared trade plan.
+	cargo_a["armada_trade_plan"] = {"armada": convoy_id, "phase": "dock"}
+	cargo_b["armada_trade_plan"] = cargo_a["armada_trade_plan"]
 	cargo_b["dest"] = 2
+	cargo_b["position"] = Vector2(5000, 0)
+	ECON._sync_ai_convoy_armadas(convoy, 1, {99001: cargo_a, 99002: cargo_b}, [escort])
+	assert(ECON.armada_id(cargo_a) == convoy_id and ECON.armada_id(cargo_b) == convoy_id)
+	cargo_a.erase("armada_trade_plan")
+	cargo_b.erase("armada_trade_plan")
 	ECON._sync_ai_convoy_armadas(convoy, 1, {99001: cargo_a, 99002: cargo_b}, [escort])
 	assert(ECON.armada_id(cargo_a) == convoy_id and ECON.armada_id(cargo_b) == 0 and int(escort["unit_order"]["target"]) == 99001)
+	cargo_a["cargo"] = ECON.empty_stock()
+	cargo_b["cargo"] = ECON.empty_stock()
+	cargo_a["cargo"]["Metals"] = 70.0
+	cargo_b["cargo"]["Metals"] = 60.0
+	cargo_b["cargo"]["Crystals"] = 15.0
+	var combined: Dictionary = ECON._armada_trade_cargo([cargo_a, cargo_b])
+	assert(combined["Metals"] == 130.0 and combined["Crystals"] == 15.0 and cargo_a["cargo"]["Metals"] == 70.0)
+	assert(ECON._armada_trade_available(escort, [cargo_a, escort]))
+	escort["holding"] = true
+	assert(not ECON._armada_trade_available(escort, [cargo_a, escort]))
 	for unit in armada_units:
 		unit["position"] = Vector2(500, 500) + east[int(unit["id"])]
 	assert(ECON._armada_assembled(armada_units, Vector2(500, 500), Vector2.RIGHT, Vector2(1000, 1000)))

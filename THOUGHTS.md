@@ -1,5 +1,7 @@
 # Warbound — active thoughts
 
+- v0.137.0: Trading Armadas use one authority-owned pickup/delivery plan chosen from aggregate cargo and group position, with individual physical dock settlement, rally/role slots and shared transit pace. Idle freighters can independently support mining and salvage on friendly segments; AI convoy membership survives distinct local arrivals. Explicit orders, cooldowns, combat/withdrawal remain higher priority. Local static construction/depot supply is not yet integrated into the shared controller. Codex and focused aggregate cargo/membership/availability assertions updated; Godot parser, full trade cycle, balance and actual ENet validation pending.
+
 - v0.136.16: Auto-Trade and Science Vessel Collect use the existing five-second mining/salvage automation cooldown, making Wander the only 30-second autocast mode. Preserve immediate repair, retreat, explore and stance; explicit Stop pause and active orders remain unchanged. Shared authority/UI duration, Codex and focused order/arrival deadline boundary assertions updated. Godot runtime and ENet validation pending.
 
 - v0.136.15: Give Colony Ships a distinct owner-tinted flag-on-pole overview glyph, including sensor-only contacts; retain existing role glyphs, zoom fade, selection and Armada aggregation. Re-encode six batch roles within the normalized custom-data range; Codex legend updated. Presentation only; shader/runtime, visual and ENet validation pending.

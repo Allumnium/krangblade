@@ -41,6 +41,7 @@ var idle_targets: Dictionary = {}
 var coordinated: Dictionary = {}
 var service_refs: Dictionary = {}
 var guard_slots: Dictionary = {}
+var armada_trade: Dictionary = {} # per-substep shared trade movement intents
 var damaged_cells: Dictionary = {}
 # Frozen repair candidates only; target damage and friendliness stay live.
 var repair_neighborhoods: Dictionary = {}
