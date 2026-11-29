@@ -4,6 +4,8 @@ const ECONOMY = preload("res://scripts/economy_rules.gd")
 const SCIENCE_SPRITE = preload("res://assets/sprites/science-vessel/pixellab-top-down-science-vessel-space--1795754091586_d.png")
 const FIGHTER_SPRITE = preload("res://assets/sprites/fighters/pixellab-top-down-white-large-space-shi-1795757475423_d.png")
 const FREIGHTER_SPRITE = preload("res://assets/sprites/freighters/pixellab-top-down-white-large-space-shi-1795760979407_d.png")
+const HARVESTER_SPRITE = preload("res://assets/sprites/harvester/pixellab-top-down-white-large-space-shi-1795933972030_d.png")
+const HARVESTER_GRID: int = 4
 const FREIGHTER_GRID: int = 4
 const FIGHTER_GRID: int = 4
 # Default to the first (top-left) design for every hull. Other variants
@@ -12,7 +14,7 @@ const DEFAULT_SPRITE_VARIANT: int = 0
 var sprite_textures: Dictionary = {}
 var sprite_kinds: Dictionary = {}
 
-const AUTHORED_SPRITE_KINDS: Array[String] = ["science_ship", "fighter", "ship"]
+const AUTHORED_SPRITE_KINDS: Array[String] = ["science_ship", "fighter", "ship", "miner"]
 
 static func has_authored_sprite(kind: String) -> bool:
 	return kind in AUTHORED_SPRITE_KINDS
@@ -55,6 +57,8 @@ static func sprite_image(kind: String) -> Image:
 		return sprite_cell(FIGHTER_SPRITE, FIGHTER_GRID, FIGHTER_GRID)
 	if kind == "ship":
 		return sprite_cell(FREIGHTER_SPRITE, FREIGHTER_GRID, FREIGHTER_GRID)
+	if kind == "miner":
+		return sprite_cell(HARVESTER_SPRITE, HARVESTER_GRID, HARVESTER_GRID)
 	return SCIENCE_SPRITE.get_image()
 
 func sprite_texture(kind: String, empire: Color) -> Texture2D:
@@ -71,8 +75,8 @@ func sprite_texture(kind: String, empire: Color) -> Texture2D:
 					var value: float = maxf(c.r, maxf(c.g, c.b))
 					var accent := Color(empire.r * value, empire.g * value, empire.b * value, c.a)
 					# Recolor the authored decals, not neutral hull plating.
-					# Fighter/Freighter trim is red; Science Vessel trim is cyan.
-					var trim: bool = c.r > maxf(c.g, c.b) * 1.20 and c.r - minf(c.g, c.b) > 0.08 if kind in ["fighter", "ship"] else minf(c.g, c.b) > c.r * 1.16 and maxf(c.g, c.b) - c.r > 0.07
+					# Fighter/Freighter/Harvester trim is red; Science Vessel trim is cyan.
+					var trim: bool = c.r > maxf(c.g, c.b) * 1.20 and c.r - minf(c.g, c.b) > 0.08 if kind in ["fighter", "ship", "miner"] else minf(c.g, c.b) > c.r * 1.16 and maxf(c.g, c.b) - c.r > 0.07
 					if trim:
 						image.set_pixel(x, y, c.lerp(accent, 0.94))
 		var texture: Texture2D = ImageTexture.create_from_image(image)
@@ -100,7 +104,7 @@ const HULL_OUTLINES: Dictionary = {
 	"destroyer": [Vector2(44, 0), Vector2(38, 7), Vector2(32, 7), Vector2(29, 18), Vector2(20, 20), Vector2(8, 16), Vector2(1, 10), Vector2(-12, 10), Vector2(-18, 23), Vector2(-32, 23), Vector2(-40, 17), Vector2(-40, 9), Vector2(-44, 6), Vector2(-44, 0), Vector2(-44, -6), Vector2(-40, -9), Vector2(-40, -17), Vector2(-32, -23), Vector2(-18, -23), Vector2(-12, -10), Vector2(1, -10), Vector2(8, -16), Vector2(20, -20), Vector2(29, -18), Vector2(32, -7), Vector2(38, -7)],
 	"science_ship": [Vector2(14, 0), Vector2(12, 7), Vector2(7, 12), Vector2(0, 14), Vector2(-7, 12), Vector2(-12, 7), Vector2(-14, 0), Vector2(-12, -7), Vector2(-7, -12), Vector2(0, -14), Vector2(7, -12), Vector2(12, -7)],
 	"fighter": [Vector2(10, 3), Vector2(5, 5), Vector2(3, 9), Vector2(5, 11), Vector2(-2, 14), Vector2(-7, 11), Vector2(-6, 5), Vector2(-11, 4), Vector2(-11, -4), Vector2(-6, -5), Vector2(-7, -11), Vector2(-2, -14), Vector2(5, -11), Vector2(3, -9), Vector2(5, -5), Vector2(10, -3)],
-	"miner": [Vector2(10, 5), Vector2(6, 5), Vector2(3, 7), Vector2(-5, 7), Vector2(-8, 4), Vector2(-8, -4), Vector2(-5, -7), Vector2(3, -7), Vector2(6, -5), Vector2(10, -5), Vector2(10, -2.5), Vector2(5, -2.5), Vector2(4, 0), Vector2(5, 2.5), Vector2(10, 2.5)],
+	"miner": [Vector2(9.7, 1.8), Vector2(5.5, 2.5), Vector2(1, 4.5), Vector2(-1, 7), Vector2(-6, 7), Vector2(-7.5, 4), Vector2(-9, 3), Vector2(-9, -3), Vector2(-7.5, -4), Vector2(-6, -7), Vector2(-1, -7), Vector2(1, -4.5), Vector2(5.5, -2.5), Vector2(9.7, -1.8), Vector2(5.5, -0.8), Vector2(5.5, 0.8)],
 	"colony_ship": [Vector2(13, 0), Vector2(8, 3), Vector2(5, 3.5), Vector2(3, 6.5), Vector2(-5, 7), Vector2(-9, 4), Vector2(-11, 3), Vector2(-11, -3), Vector2(-9, -4), Vector2(-5, -7), Vector2(3, -6.5), Vector2(5, -3.5), Vector2(8, -3)]
 }
 const HULL_PANELS: Dictionary = {
@@ -219,6 +223,9 @@ func ship_flag_offset(kind: String) -> float:
 		rear = minf(rear, (vertex as Vector2).x)
 	return rear * 0.70
 
+static func harvester_bay_center(index: int) -> Vector2:
+	return Vector2(-4.0, -5.5 if index == 0 else 5.5)
+
 func freighter_bay_center(index: int) -> Vector2:
 	return Vector2(14.0 - float(floori(float(index) / 2.0)) * 7.0, -3.5 if index % 2 == 0 else 3.5)
 
@@ -248,6 +255,8 @@ func texture_half_size(kind: String) -> float:
 		return 18.0
 	if kind == "ship":
 		return 32.0
+	if kind == "miner":
+		return 10.0
 	return 50.0 if kind == "destroyer" else 40.0
 
 func production_icon(kind: String, tint: Color, pixels: int = 64) -> Texture2D:
