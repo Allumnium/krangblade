@@ -3971,6 +3971,10 @@ func _select_at(point: Vector2, additive: bool = false, double_click: bool = fal
 		if distance <= maxf(5.0, hull_art.ui_radius(str(poses[id]["kind"])) * _ship_scale() * HULL_ART.visual_scale(str(poses[id]["kind"]))) and distance < ship_distance:
 			ship_distance = distance
 			ship_hit = int(id)
+	var marker_hit: Dictionary = _armada_marker_hit(state, poses, point, ship_distance)
+	if not marker_hit.is_empty():
+		ship_hit = int(marker_hit["id"])
+		ship_distance = float(marker_hit["distance"])
 	var next_ship: int = ship_hit
 	var body_hit: Vector2i = _body_hit(point, state) if not additive else Vector2i(-1, -1)
 	var yard_hit: Vector2i = _yard_hit(point, state) if not additive else Vector2i(-1, -1)
@@ -4103,6 +4107,11 @@ func _select_box(rect: Rect2, additive: bool) -> void:
 		var id: int = int(craft["id"])
 		if poses.has(id) and rect.has_point(poses[id]["point"]) and not selected_units.has(id):
 			selected_units.append(id)
+	if logistics_view.ship_flags_enabled and WORLD_RENDER_BATCHES.ship_flag_opacity(_ship_scale()) > 0.001:
+		for marker in _armada_markers(state, poses).values():
+			var id: int = int(marker["id"])
+			if commandable.has(id) and rect.has_point(marker["point"]) and not selected_units.has(id):
+				selected_units.append(id)
 	_expand_armada_selection(state)
 	selected_ship_id = selected_units[0] if not selected_units.is_empty() else -1
 	camera.following = false
@@ -5389,6 +5398,42 @@ func _prepare_world_lighting(state: Dictionary, points: Array, poses: Dictionary
 		world_batches.queue_lamp_glow(entry[0], float(entry[1]) * 0.55, entry[2], 0.85)
 	world_batches.set_world_lights((stars + impacts + mining_lights + flag_lights + lamps).slice(0, 16), blockers, station_blockers)
 
+const ARMADA_FLAG_RADIUS: float = 7.0
+
+# Only poses already admitted by fog may contribute. Sensor contacts never
+# reveal additional group members or a hidden formation center.
+func _armada_markers(state: Dictionary, poses: Dictionary, overrides: Dictionary = {}) -> Dictionary:
+	var markers: Dictionary = {}
+	for ship in state["ships"]:
+		var group: int = ECONOMY.armada_id(ship)
+		var id: int = int(ship["id"])
+		if group <= 0 or not poses.has(id) or not _ship_has_flag(ship) or ECONOMY.colony_morphing(ship):
+			continue
+		var pose: Dictionary = overrides.get(id, poses[id])
+		var key := Vector2i(int(ship["owner"]), group)
+		if not markers.has(key):
+			markers[key] = {"point": Vector2.ZERO, "count": 0, "id": id, "owner": ship["owner"]}
+		var marker: Dictionary = markers[key]
+		marker["point"] += pose["point"]
+		marker["count"] += 1
+		marker["id"] = mini(int(marker["id"]), id)
+	for marker in markers.values():
+		marker["point"] /= float(marker["count"])
+	return markers
+
+func _armada_marker_hit(state: Dictionary, poses: Dictionary, point: Vector2, nearest: float) -> Dictionary:
+	if not logistics_view.ship_flags_enabled or WORLD_RENDER_BATCHES.ship_flag_opacity(_ship_scale()) <= 0.001:
+		return {}
+	var result: Dictionary = {}
+	for marker in _armada_markers(state, poses).values():
+		if int(marker["owner"]) != _me() or int(marker["count"]) < 2:
+			continue
+		var distance: float = point.distance_to(marker["point"])
+		if distance <= ARMADA_FLAG_RADIUS + 5.0 and distance < nearest:
+			nearest = distance
+			result = {"id": marker["id"], "distance": distance}
+	return result
+
 func _ship_has_flag(ship: Dictionary) -> bool:
 	var owner: int = int(ship["owner"])
 	return (owner == ECONOMY.PIRATE_OWNER or (owner > 0 and not bool(ship.get("rogue", false)))) and not ECONOMY.is_static_structure(ship) and str(ship["kind"]) != "probe"
@@ -5640,6 +5685,7 @@ func _draw_map_content() -> void:
 					world_batches.queue_beam(muzzle, endpoint, Color("#59e8a4"), 1.4)
 	var ship_scale: float = _ship_scale()
 	var flag_opacity: float = WORLD_RENDER_BATCHES.ship_flag_opacity(ship_scale)
+	var armada_markers: Dictionary = _armada_markers(state, poses, pose_overrides) if logistics_view.ship_flags_enabled and flag_opacity > 0.001 else {}
 	var ship_metrics_cache: Dictionary = {}
 	var owner_color_cache: Dictionary = {}
 	var hull_texture_cache: Dictionary = {}
@@ -5738,10 +5784,20 @@ func _draw_map_content() -> void:
 			world_batches.queue_overview_hull(hull_art.shield_texture(kind), point, direction.angle(), (half_size + 8.0) * scale, cloaked, draw_order - 0.1)
 		var art_angle: float = direction.angle() + HULL_ART.sprite_heading_offset(kind)
 		world_batches.queue_overview_hull(texture, point, art_angle, half_size * scale, cloaked, draw_order, 0.0 if cloaked else 1.0)
-		if visible_flag_opacity > 0.001:
+		var group_key := Vector2i(owner, ECONOMY.armada_id(ship))
+		if visible_flag_opacity > 0.001 and int(armada_markers.get(group_key, {}).get("count", 0)) < 2:
 			var flag_at: Vector2 = point
 			var flag_tint: Color = Color("#8b2028") if owner == ECONOMY.PIRATE_OWNER else empire.lightened(0.18)
 			world_batches.queue_ship_flag(flag_at, WORLD_RENDER_BATCHES.SHIP_FLAG_RADIUS, Color(flag_tint, visible_flag_opacity), WORLD_RENDER_BATCHES.ship_flag_role(kind))
+	for marker in armada_markers.values():
+		if int(marker["count"]) < 2:
+			continue
+		var center: Vector2 = marker["point"]
+		if not viewport_bounds.grow(32.0).has_point(center):
+			continue
+		var tint: Color = _empire_color(int(marker["owner"])).lightened(0.18)
+		world_batches.queue_ship_flag(center, ARMADA_FLAG_RADIUS, Color(tint, flag_opacity), WORLD_RENDER_BATCHES.FLAG_COMBAT)
+		map_canvas.draw_string(font, center + Vector2(-20.0, 17.0), str(marker["count"]), HORIZONTAL_ALIGNMENT_CENTER, 40.0, 12, Color(tint.lightened(0.3), flag_opacity))
 	# Sensor-only contacts never enter hull poses, picking, effects or lighting.
 	if logistics_view.ship_flags_enabled and not fog_state.observing:
 		for ship in state["ships"]:
