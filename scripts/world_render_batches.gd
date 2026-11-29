@@ -3,12 +3,16 @@ extends RefCounted
 ## The match decides draw order and submits projected geometry; no gameplay state.
 const HUD = preload("res://scripts/ui_theme.gd")
 const HULL_ART = preload("res://scripts/hull_art.gd")
+const ECONOMY = preload("res://scripts/economy_rules.gd")
 const CELESTIAL_VIEW = preload("res://scripts/celestial_view.gd")
 const CLOAK_OPACITY: float = 0.30
 const EXHAUST_SIZE_MULTIPLIER: float = 2.0
 
 var map_canvas: Control
 const SHIP_FLAG_RADIUS: float = 4.0
+const FLAG_COMBAT: int = 0
+const FLAG_SPECIALIST: int = 1
+const FLAG_ECONOMY: int = 2
 const FLAG_LIGHT_RADIUS: float = 95.0
 const FLAG_LIGHT_STRENGTH: float = 0.85
 var mobile_hulls: Node2D
@@ -189,18 +193,63 @@ func build(canvas: Control) -> void:
 	ring_batch = _build_ring_batch()
 	mobile_hulls = Node2D.new()
 	map_canvas.add_child(mobile_hulls)
-	ship_flag_batch = _build_effect_batch(false)
+	ship_flag_batch = _build_effect_batch(false, true)
 	ship_flag_batch.z_index = 1
-	# One instanced quad per flag: a solid empire core and soft white halo.
+	# One instanced quad per flag: a role glyph in empire color and a soft halo.
 	var flag_shader := Shader.new()
 	flag_shader.code = """
 shader_type canvas_item;
 render_mode unshaded;
+varying float role;
+void vertex() {
+	role = INSTANCE_CUSTOM.x;
+}
+float segment_distance(vec2 p, vec2 a, vec2 b) {
+	vec2 ab = b - a;
+	return length(p - a - ab * clamp(dot(p - a, ab) / dot(ab, ab), 0.0, 1.0));
+}
+float sword(vec2 p) {
+	float blade = segment_distance(p, vec2(-0.52, 0.52), vec2(0.70, -0.70));
+	float guard = segment_distance(p, vec2(-0.70, 0.18), vec2(-0.18, 0.70));
+	return min(blade, guard);
+}
+float cube(vec2 p) {
+	vec2 top = vec2(0.0, -0.78);
+	vec2 left = vec2(-0.70, -0.38);
+	vec2 right = vec2(0.70, -0.38);
+	vec2 mid = vec2(0.0, 0.02);
+	vec2 bottom = vec2(0.0, 0.82);
+	vec2 low_left = vec2(-0.70, 0.42);
+	vec2 low_right = vec2(0.70, 0.42);
+	float d = segment_distance(p, top, left);
+	d = min(d, segment_distance(p, top, right));
+	d = min(d, segment_distance(p, left, mid));
+	d = min(d, segment_distance(p, right, mid));
+	d = min(d, segment_distance(p, mid, bottom));
+	d = min(d, segment_distance(p, left, low_left));
+	d = min(d, segment_distance(p, right, low_right));
+	d = min(d, segment_distance(p, low_left, bottom));
+	return min(d, segment_distance(p, low_right, bottom));
+}
 void fragment() {
-	float r = length(UV * 2.0 - 1.0);
-	float core = 1.0 - smoothstep(0.18, 0.2, r);
-	float halo = 0.42 * pow(max(0.0, 1.0 - r), 2.0);
-	COLOR = vec4(mix(vec3(1.0), COLOR.rgb, core), COLOR.a * max(core, halo));
+	vec2 uv = UV * 2.0 - 1.0;
+	vec2 p = uv * 2.65;
+	float d;
+	if (role < 0.25) {
+		d = min(sword(p), sword(vec2(-p.x, p.y)));
+	} else if (role < 0.75) {
+		d = min(abs(length(p) - 0.72), abs(length(p) - 0.30));
+	} else {
+		d = cube(p);
+	}
+	float aa = max(0.055, fwidth(d));
+	float ink = 1.0 - smoothstep(0.095, 0.095 + aa, d);
+	float backing = 1.0 - smoothstep(0.22, 0.22 + aa, d);
+	float halo = 0.42 * pow(max(0.0, 1.0 - length(uv)), 2.0);
+	vec3 tint = mix(COLOR.rgb, vec3(1.0), 0.15);
+	vec3 rgb = mix(vec3(1.0), vec3(0.035, 0.055, 0.08), backing);
+	rgb = mix(rgb, tint, ink);
+	COLOR = vec4(rgb, COLOR.a * max(backing * 0.95, max(ink, halo)));
 }
 """
 	var flag_material := ShaderMaterial.new()
@@ -243,19 +292,27 @@ func flush_indicators() -> void:
 	_flush_effect_batch(health_batch, health_entries)
 	_flush_effect_batch(ring_batch, ring_entries)
 
-func queue_ship_flag(point: Vector2, radius: float, tint: Color) -> void:
-	ship_flag_entries.append([Transform2D(0.0, Vector2.ONE * radius * 10.0, 0.0, point), tint])
+static func ship_flag_role(kind: String) -> int:
+	if kind in ["fighter", "cruiser", "destroyer", "railgun_ship"]:
+		return FLAG_COMBAT
+	if kind in ["science_ship", "scout"]:
+		return FLAG_SPECIALIST
+	return FLAG_ECONOMY
+
+func queue_ship_flag(point: Vector2, radius: float, tint: Color, role: int = FLAG_ECONOMY) -> void:
+	ship_flag_entries.append([Transform2D(0.0, Vector2.ONE * radius * 10.0, 0.0, point), tint, float(role) * 0.5])
 
 func queue_health_rect(rect: Rect2, tint: Color) -> void:
 	if rect.size.x <= 0.0 or not rect.intersects(Rect2(Vector2.ZERO, map_canvas.size), true):
 		return
 	health_entries.append([Transform2D(0.0, rect.size, 0.0, rect.get_center()), tint])
 
-func _build_effect_batch(round_sprite: bool) -> MultiMeshInstance2D:
+func _build_effect_batch(round_sprite: bool, custom_data: bool = false) -> MultiMeshInstance2D:
 	var batch := MultiMeshInstance2D.new()
 	var mesh := MultiMesh.new()
 	mesh.transform_format = MultiMesh.TRANSFORM_2D
 	mesh.use_colors = true
+	mesh.use_custom_data = custom_data
 	var quad := QuadMesh.new()
 	quad.size = Vector2.ONE
 	mesh.mesh = quad
@@ -298,12 +355,13 @@ func _flush_effect_batch(batch: MultiMeshInstance2D, entries: Array) -> void:
 	var mesh: MultiMesh = batch.multimesh
 	if mesh.instance_count < entries.size():
 		mesh.instance_count = maxi(entries.size(), maxi(64, mesh.instance_count * 2))
+	var stride: int = 16 if mesh.use_custom_data else 12
 	var buffer := PackedFloat32Array()
-	buffer.resize(mesh.instance_count * 12)
+	buffer.resize(mesh.instance_count * stride)
 	for i in range(entries.size()):
 		var t: Transform2D = entries[i][0]
 		var tint: Color = entries[i][1]
-		var offset: int = i * 12
+		var offset: int = i * stride
 		buffer[offset] = t.x.x
 		buffer[offset + 1] = t.y.x
 		buffer[offset + 3] = t.origin.x
@@ -314,6 +372,8 @@ func _flush_effect_batch(batch: MultiMeshInstance2D, entries: Array) -> void:
 		buffer[offset + 9] = tint.g
 		buffer[offset + 10] = tint.b
 		buffer[offset + 11] = tint.a
+		if mesh.use_custom_data:
+			buffer[offset + 12] = float(entries[i][2])
 	mesh.buffer = buffer
 	mesh.visible_instance_count = entries.size()
 	batch.show()

@@ -1,5 +1,5 @@
 extends RefCounted
-## Per-match station and shipyard presentation, including construction and cargo bays.
+## Per-match station and shipyard presentation, including construction and job overlays.
 ## Match owns selection, picking and visibility; authoritative rules own construction.
 const ECONOMY = preload("res://scripts/economy_rules.gd")
 const HUD = preload("res://scripts/ui_theme.gd")
@@ -36,11 +36,6 @@ const STATION_TEXTURE_EXTENT: float = 1.10
 
 static func station_angle(elapsed: float) -> float:
 	return fposmod(elapsed * STATION_ROTATION_RATE, TAU)
-
-static func bay_point(center: Vector2, radius: float, elapsed: float, resource: String, bay: int) -> Vector2:
-	var resources: Array = ECONOMY.RESOURCES + [ECONOMY.ANTIMATTER]
-	var slot: int = resources.find(resource) * ECONOMY.STATION_STORAGE_BAYS + bay
-	return center + Vector2.from_angle((float(slot) + 0.5) * TAU / float(resources.size() * ECONOMY.STATION_STORAGE_BAYS) + station_angle(elapsed)) * radius * 0.71
 
 # Show current production lanes, not queued future yard work.
 func _draw_station_jobs(system: Dictionary, center: Vector2, radius: float, tint: Color) -> void:
@@ -115,7 +110,7 @@ func _draw_shipyard_construction(state: Dictionary, index: int, job: Dictionary,
 	var port: int = int(job.get("station_slot", job["level"]))
 	var point: Vector2 = screen_point.call(ECONOMY.shipyard_port_position(state, index, port, elapsed))
 	var scale: float = ship_scale.call(true)
-	if not Rect2(Vector2.ZERO, map_canvas.size).grow(maxf(16.0, 32.0 * scale)).has_point(point):
+	if not Rect2(Vector2.ZERO, map_canvas.size).grow(maxf(16.0, (HULL_ART.SHIPYARD_HALF_LENGTH + 12.0) * scale)).has_point(point):
 		return
 	var u: float = clampf(float(job["progress"]) / maxf(ECONOMY.EPS, float(job["work"])), 0.0, 1.0)
 	var angle: float = float(port - 1) * TAU / 3.0 + station_angle(elapsed)
@@ -139,15 +134,15 @@ func draw_shipyards(state: Dictionary, index: int, tint: Color, elapsed: float, 
 		var axis: Vector2 = Vector2.from_angle(angle)
 		var side: Vector2 = axis.orthogonal()
 		var point: Vector2 = screen_point.call(ECONOMY.shipyard_position(state, index, slot, elapsed))
-		if not Rect2(Vector2.ZERO, map_canvas.size).grow(maxf(16.0, 32.0 * scale)).has_point(point):
+		if not Rect2(Vector2.ZERO, map_canvas.size).grow(maxf(16.0, (HULL_ART.SHIPYARD_HALF_LENGTH + 12.0) * scale)).has_point(point):
 			continue
 		var conversion: float = clampf((elapsed - float(yard.get("converted_at", -100.0))) / 3.0, 0.0, 1.0)
 		var half: float = HULL_ART.SHIPYARD_HALF_LENGTH * scale * lerpf(0.35, 1.0, smoothstep(0.0, 1.0, conversion))
 		world_batches.queue_overview_hull(hull_art.hull_texture("shipyard", tint, true), point, side.angle(), half)
 		if (selected == index and selected_yard == slot) or (building_selection_kind == "shipyard" and selected_buildings.has(Vector2i(index, slot))):
-			world_batches.draw_selection_ring(point, maxf(9.0, 23.0 * scale))
+			world_batches.draw_selection_ring(point, maxf(9.0, 42.0 * scale))
 		var health: float = float(yard.get("hp", ECONOMY.YARD_HP * int(yard["level"]))) / (ECONOMY.YARD_HP * int(yard["level"]))
-		draw_damage_bar.call(point, maxf(8.0, 22.0 * scale), health, -1.0)
+		draw_damage_bar.call(point, maxf(8.0, 40.0 * scale), health, -1.0)
 		for job in planet["queue"]:
 			if int(job["id"]) != int(yard["job"]):
 				continue

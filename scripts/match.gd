@@ -4953,13 +4953,13 @@ func _draw_salvage(state: Dictionary, poses: Dictionary, viewport_bounds: Rect2,
 			var remaining: float = maxf(0.0, float(pile.get("expires_at", float(pile["born"]) + ECONOMY.SALVAGE_MAX_LIFETIME)) - float(state["elapsed"]))
 			map_canvas.draw_string(font, point + Vector2(9, -9), "%s · %.1f · %ds%s" % [pile["resource"], float(pile["amount"]), ceili(remaining), " · Claimed" if claimant >= 0 else ""], HORIZONTAL_ALIGNMENT_LEFT, -1, 12, tint.lightened(0.35))
 
-func _transfer_anchor(state: Dictionary, poses: Dictionary, refs: Dictionary, id: int, resource: String, bay: int) -> Vector2:
+func _transfer_anchor(state: Dictionary, poses: Dictionary, refs: Dictionary, id: int, _resource: String, bay: int) -> Vector2:
 	var ref: Dictionary = refs.get(id, {})
 	if ref.get("kind", "") == "station":
 		var node: int = int(ref["node"])
 		if not fog_state.discovered(state, _me(), "planets", node):
 			return Vector2.INF
-		return STRUCTURE_VIEW.bay_point(_screen_point(ECONOMY.station_position(state, node, float(state["elapsed"]))), _station_radius(), float(state["elapsed"]), resource, bay)
+		return _screen_point(ECONOMY.station_position(state, node, celestial_view.orbit_time(state)))
 	if not poses.has(id):
 		return Vector2.INF
 	var pose: Dictionary = poses[id]
@@ -5366,7 +5366,7 @@ func _draw_map_content() -> void:
 		if has_flag:
 			var flag_at: Vector2 = point
 			var flag_tint: Color = Color("#8b2028") if owner == ECONOMY.PIRATE_OWNER else empire.lightened(0.18)
-			world_batches.queue_ship_flag(flag_at, WORLD_RENDER_BATCHES.SHIP_FLAG_RADIUS, Color(flag_tint, 0.45 if cloaked else 1.0))
+			world_batches.queue_ship_flag(flag_at, WORLD_RENDER_BATCHES.SHIP_FLAG_RADIUS, Color(flag_tint, 0.45 if cloaked else 1.0), WORLD_RENDER_BATCHES.ship_flag_role(kind))
 	world_effects.draw_destructions(viewport_bounds, visual_clock, _ship_scale, _screen_point, world_batches)
 	world_batches.flush_world(visual_clock, hull_art)
 	var transfer_poses: Dictionary = poses
