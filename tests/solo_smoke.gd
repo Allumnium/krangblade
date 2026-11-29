@@ -1020,5 +1020,7 @@ func _test_locomotion_foundation() -> void:
 	assert(is_equal_approx(L.safe_approach_speed(25.0, 200.0, 200.0), 100.0))
 	var limited: Vector2 = L.directional_limit(Vector2(100, 60), Vector2.RIGHT, 100.0, 50.0, 60.0)
 	assert(is_equal_approx(Vector2(limited.x / 100.0, limited.y / 60.0).length(), 1.0))
+	assert(L.linear_step(Vector2.ZERO, Vector2(100, 0), 200.0, 300.0, 0.1) == Vector2(20, 0))
+	assert(L.linear_step(Vector2(100, 0), Vector2.ZERO, 200.0, 300.0, 0.1) == Vector2(70, 0))
 	var turn: Vector2 = L.angular_step(0.0, 0.0, PI * 0.5, PI, TAU, 0.1)
 	assert(turn.x > 0.0 and turn.y <= TAU * 0.1 + ECON.EPS)

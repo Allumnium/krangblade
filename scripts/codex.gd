@@ -346,6 +346,7 @@ func _infrastructure() -> void:
 	_body("Cancel unfinished sites to refund undelivered stock. Delivered materials become salvage. Static structures do not create territory.")
 
 func _ships() -> void:
+	_body("Ships accelerate, brake and rotate according to hull size. Short move orders can strafe; cruise is forward-only.")
 	_body("Ship flags show empire color and role: swords = combat, rings = specialist, cube = economy. Visible ship flags fade when zooming in. Sensor-only flags remain visible at every zoom. Toggle using the lens.")
 	_body("Ships accelerate during sustained travel up to %.0f× their tactical speed. Sharp turns restart acceleration; combat and close approaches use tactical speed." % E.CRUISE_SPEED_MULTIPLIER)
 	_body("Select a Shipyard to build ships. Upgrade to Medium or Large to unlock more hulls. Construction reserves local materials, {credit} and crew.")
