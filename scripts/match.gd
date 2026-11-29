@@ -1284,7 +1284,7 @@ func _refresh_planet_commands(p: Dictionary) -> void:
 			level = 1 if p.get("pds", {}).has(selected_body) else 0
 			recipe = ECONOMY.base_recipe_cost("pds", 1)
 			work = ECONOMY.nominal_work("pds", 1)
-			description = "Planetary Defense System (PDS)\nDefends this planet"
+			description = "Planetary Defense System (PDS)\nLaser attacks nearby hostiles"
 			can_build = ECONOMY.pds_job(p).is_empty()
 		can_build = site_ok and can_build and ECONOMY.station_queue_count(p) < ECONOMY.STATION_QUEUE_LIMIT and ECONOMY.construction_affordable(_state(), p, recipe)
 		button.disabled = not can_build
@@ -1496,7 +1496,7 @@ func _refresh_station_build(p: Dictionary, owned: bool) -> void:
 			available = eligible and ECONOMY.pds_job(p).is_empty()
 			recipe = ECONOMY.base_recipe_cost("pds", 1)
 			work = ECONOMY.nominal_work("pds", 1)
-			description = "Defends one planet · %.0f damage · Range %.0f\nInvulnerable until station destroyed" % [ECONOMY.PDS_DAMAGE, ECONOMY.PDS_RANGE]
+			description = "Planet-mounted laser attacks nearby hostiles · %.0f damage · Range %.0f\nInvulnerable until station destroyed" % [ECONOMY.PDS_DAMAGE, ECONOMY.PDS_RANGE]
 		command_card_ui.set_level_badge(button, current_level)
 		if key != "yard":
 			name_text += " " + UI_TEXT.roman_level(ECONOMY.next_building_level(p, key) if key in ECONOMY.RESOURCES else current_level + (1 if eligible else 0))
@@ -4983,6 +4983,7 @@ func _draw_map() -> void:
 func _prepare_world_lighting(state: Dictionary, points: Array, poses: Dictionary, bounds: Rect2, render_scale: float) -> void:
 	var stars: Array = []
 	var lamps: Array = []
+	var flag_lights: Array = []
 	var center: Vector2 = bounds.get_center()
 	var radius: float = 10800.0 * render_scale
 	var blockers: Array = []
@@ -5015,6 +5016,10 @@ func _prepare_world_lighting(state: Dictionary, points: Array, poses: Dictionary
 		var hull_scale: float = scale * HULL_ART.visual_scale(str(ship["kind"]))
 		if hull_scale <= 0.0 or not bounds.grow(120.0 * hull_scale).has_point(pos):
 			continue
+		if logistics_view.ship_flags_enabled and _ship_has_flag(ship):
+			var flag_radius: float = WORLD_RENDER_BATCHES.FLAG_LIGHT_RADIUS * hull_scale
+			if bounds.grow(flag_radius).has_point(pos):
+				_keep_near_light(flag_lights, [pos, flag_radius, Color.WHITE, WORLD_RENDER_BATCHES.FLAG_LIGHT_STRENGTH, center.distance_squared_to(pos)])
 		var direction: Vector2 = pose["direction"]
 		var thrust: float = ship_motion.thrust_for(id) if running else 0.0
 		if thrust <= 0.035:
@@ -5026,14 +5031,18 @@ func _prepare_world_lighting(state: Dictionary, points: Array, poses: Dictionary
 			_keep_near_light(lamps, [pos, radius_px, _empire_color(int(ship["owner"])), strength, center.distance_squared_to(pos)])
 	var impacts: Array = world_effects.impact_lights(state, poses, _frame_service_refs(state), bounds, scale, celestial_view.orbit_time(state), _screen_point, _fog_visible, _empire_color)
 	# Keep the total 16-source shader budget. Combat impacts retain priority;
-	# active mining impacts then take priority over exhaust lights.
+	# active mining impacts then flags take priority over exhaust lights.
 	var remaining: int = maxi(0, 16 - stars.size() - impacts.size())
 	var mining_lights: Array = world_effects.mining_lights(state, poses, bounds, scale, celestial_view.orbit_time(state), _screen_point, _fog_visible, _empire_color).slice(0, remaining)
 	for entry in impacts:
 		world_batches.queue_lamp_glow(entry[0], float(entry[1]) * 0.55, entry[2], minf(0.9, float(entry[3])))
 	for entry in mining_lights:
 		world_batches.queue_lamp_glow(entry[0], float(entry[1]) * 0.55, entry[2], 0.85)
-	world_batches.set_world_lights((stars + impacts + mining_lights + lamps.slice(0, maxi(0, remaining - mining_lights.size()))).slice(0, 16), blockers)
+	world_batches.set_world_lights((stars + impacts + mining_lights + flag_lights + lamps).slice(0, 16), blockers)
+
+func _ship_has_flag(ship: Dictionary) -> bool:
+	var owner: int = int(ship["owner"])
+	return (owner == ECONOMY.PIRATE_OWNER or (owner > 0 and not bool(ship.get("rogue", false)))) and not ECONOMY.is_static_structure(ship) and str(ship["kind"]) != "probe"
 
 func _keep_near_light(lights: Array, entry: Array) -> void:
 	if lights.size() >= 8 and float(entry[4]) >= float(lights.back()[4]):
@@ -5348,11 +5357,13 @@ func _draw_map_content() -> void:
 		if texture == null:
 			texture = hull_art.hull_texture(kind, empire, true)
 			owner_textures[owner] = texture
+		var draw_order: float = -1.0 if ECONOMY.is_static_structure(ship) else float(ECONOMY.ship_size(kind)) * 1000.0 + half_size * HULL_ART.visual_scale(kind)
+		var has_flag: bool = logistics_view.ship_flags_enabled and _ship_has_flag(ship)
 		if shield > 0.0:
-			world_batches.queue_overview_hull(hull_art.shield_texture(kind), point, direction.angle(), (half_size + 8.0) * scale, cloaked)
+			world_batches.queue_overview_hull(hull_art.shield_texture(kind), point, direction.angle(), (half_size + 8.0) * scale, cloaked, draw_order - 0.1)
 		var art_angle: float = direction.angle() + HULL_ART.sprite_heading_offset(kind)
-		world_batches.queue_overview_hull(texture, point, art_angle, half_size * scale, cloaked)
-		if logistics_view.ship_flags_enabled and (owner == ECONOMY.PIRATE_OWNER or (owner > 0 and not bool(ship.get("rogue", false)))) and not ECONOMY.is_static_structure(ship) and kind != "probe":
+		world_batches.queue_overview_hull(texture, point, art_angle, half_size * scale, cloaked, draw_order, 1.0 if has_flag and not cloaked else 0.0)
+		if has_flag:
 			var flag_at: Vector2 = point
 			var flag_tint: Color = Color("#8b2028") if owner == ECONOMY.PIRATE_OWNER else empire.lightened(0.18)
 			world_batches.queue_ship_flag(flag_at, WORLD_RENDER_BATCHES.SHIP_FLAG_RADIUS, Color(flag_tint, 0.45 if cloaked else 1.0))

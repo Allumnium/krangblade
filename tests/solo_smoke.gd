@@ -27,6 +27,8 @@ func _initialize() -> void:
 	assert(edge_camera.world_point(cursor, projection, map_extent).is_equal_approx(anchor_world))
 	assert(is_equal_approx(LIGHT_BATCHES.SHIP_FLAG_RADIUS, 4.0))
 	var territory_lens_test = preload("res://scripts/territory_view.gd").new()
+	assert(territory_lens_test.display_mode == 2)
+	territory_lens_test.set_display_mode(0)
 	assert(territory_lens_test.display_mode == 0)
 	territory_lens_test.set_display_mode(1)
 	assert(territory_lens_test.display_mode == 1)
@@ -263,6 +265,20 @@ func _run() -> void:
 		assert(is_equal_approx(ECON.production_modifier(home_system, "Metals"), 1.0))
 		assert(is_equal_approx(ECON.production_modifier(home_system, "Organics"), 1.0))
 		assert(is_equal_approx(ECON.production_modifier(home_system, "Crystals"), 0.5))
+		for resource in ECON.ACTIVE_PRODUCTION:
+			var production_test: Dictionary = home_system.duplicate(true)
+			production_test["levels"][resource] = 0
+			production_test["buildings"][resource] = 0
+			var modifier: float = ECON.production_modifier(production_test, resource)
+			var zero_rate: float = ECON.rate(production_test, resource)
+			production_test["buildings"][resource] = 1
+			var increment: float = ECON.rate(production_test, resource) - zero_rate
+			assert(increment > 0.0)
+			production_test["buildings"][resource] = 3
+			assert(is_equal_approx(ECON.production_modifier(production_test, resource), modifier))
+			assert(is_equal_approx(ECON.rate(production_test, resource) - zero_rate, 3.0 * increment))
+			production_test["levels"][resource] = 2
+			assert(is_equal_approx(ECON.rate(production_test, resource) - zero_rate, 5.0 * increment))
 	var roster: Dictionary = session.get("players")
 	if int(initial_state["map"]["seed"]) != 827 or initial_state["map"]["layout"] != "Radial":
 		push_error("Solo seed or layout was not preserved by the session.")

@@ -9,6 +9,9 @@ const EXHAUST_SIZE_MULTIPLIER: float = 2.0
 
 var map_canvas: Control
 const SHIP_FLAG_RADIUS: float = 4.0
+const FLAG_LIGHT_RADIUS: float = 95.0
+const FLAG_LIGHT_STRENGTH: float = 0.85
+var mobile_hulls: Node2D
 var ship_flag_batch: MultiMeshInstance2D
 var ship_flag_entries: Array = []
 var health_batch: MultiMeshInstance2D
@@ -147,17 +150,19 @@ func light_level(point: Vector2, normal: Vector2 = Vector2.ZERO, _receiver: Vect
 class HullInstanceStream:
 	var buffer := PackedFloat32Array()
 	var count: int = 0
+	var draw_order: float = -1.0
 
-	func append_transform(t: Transform2D) -> void:
-		if count * 8 >= buffer.size():
-			buffer.resize(maxi(64, count * 2) * 8)
-		var offset: int = count * 8
+	func append_transform(t: Transform2D, flag_light: float = 0.0) -> void:
+		if count * 12 >= buffer.size():
+			buffer.resize(maxi(64, count * 2) * 12)
+		var offset: int = count * 12
 		buffer[offset] = t.x.x
 		buffer[offset + 1] = t.y.x
 		buffer[offset + 3] = t.origin.x
 		buffer[offset + 4] = t.x.y
 		buffer[offset + 5] = t.y.y
 		buffer[offset + 7] = t.origin.y
+		buffer[offset + 8] = flag_light
 		count += 1
 
 func build(canvas: Control) -> void:
@@ -182,6 +187,8 @@ func build(canvas: Control) -> void:
 	health_batch = _build_effect_batch(false)
 	health_batch.z_index = 2
 	ring_batch = _build_ring_batch()
+	mobile_hulls = Node2D.new()
+	map_canvas.add_child(mobile_hulls)
 	ship_flag_batch = _build_effect_batch(false)
 	ship_flag_batch.z_index = 1
 	# One instanced quad per flag: a solid empire core and soft white halo.
@@ -191,8 +198,8 @@ shader_type canvas_item;
 render_mode unshaded;
 void fragment() {
 	float r = length(UV * 2.0 - 1.0);
-	float core = 1.0 - smoothstep(0.36, 0.4, r);
-	float halo = 0.26 * pow(max(0.0, 1.0 - r), 2.0);
+	float core = 1.0 - smoothstep(0.18, 0.2, r);
+	float halo = 0.42 * pow(max(0.0, 1.0 - r), 2.0);
 	COLOR = vec4(mix(vec3(1.0), COLOR.rgb, core), COLOR.a * max(core, halo));
 }
 """
@@ -237,7 +244,7 @@ func flush_indicators() -> void:
 	_flush_effect_batch(ring_batch, ring_entries)
 
 func queue_ship_flag(point: Vector2, radius: float, tint: Color) -> void:
-	ship_flag_entries.append([Transform2D(0.0, Vector2.ONE * radius * 5.0, 0.0, point), tint])
+	ship_flag_entries.append([Transform2D(0.0, Vector2.ONE * radius * 10.0, 0.0, point), tint])
 
 func queue_health_rect(rect: Rect2, tint: Color) -> void:
 	if rect.size.x <= 0.0 or not rect.intersects(Rect2(Vector2.ZERO, map_canvas.size), true):
@@ -470,12 +477,13 @@ func _flush_exhaust(visual_clock: float) -> void:
 	(exhaust_batch.material as ShaderMaterial).set_shader_parameter("visual_time", visual_clock)
 	exhaust_batch.show()
 
-func queue_overview_hull(texture: Texture2D, point: Vector2, angle: float, extent: float, cloaked: bool = false) -> void:
+func queue_overview_hull(texture: Texture2D, point: Vector2, angle: float, extent: float, cloaked: bool = false, draw_order: float = -1.0, flag_light: float = 0.0) -> void:
 	var instances: Dictionary = cloaked_overview_instances if cloaked else overview_instances
 	if not instances.has(texture):
 		instances[texture] = HullInstanceStream.new()
 	var stream: HullInstanceStream = instances[texture]
-	stream.append_transform(Transform2D(angle, Vector2.ONE * extent * 2.0, 0.0, point))
+	stream.draw_order = draw_order
+	stream.append_transform(Transform2D(angle, Vector2.ONE * extent * 2.0, 0.0, point), flag_light)
 
 func _flush_overview_hulls(hull_art: HULL_ART) -> void:
 	_flush_hull_batches(hull_art, overview_instances, overview_batches, 1.0)
@@ -492,12 +500,13 @@ func _flush_hull_batches(hull_art: HULL_ART, instances: Dictionary, batches: Dic
 			quad.size = Vector2.ONE
 			var mm := MultiMesh.new()
 			mm.transform_format = MultiMesh.TRANSFORM_2D
+			mm.use_custom_data = true
 			mm.mesh = quad
 			instance.multimesh = mm
 			instance.texture = texture
 			instance.self_modulate = Color(1.0, 1.0, 1.0, opacity)
 			if hull_art.is_shield_texture(texture):
-				instance.z_index = 1
+				instance.z_index = 0 if stream.draw_order >= 0.0 else 1
 			elif not hull_art.sprite_kind(texture).is_empty():
 				var kind: String = hull_art.sprite_kind(texture)
 				instance.material = authored_lighting.get(kind, vector_lighting)
@@ -507,7 +516,17 @@ func _flush_hull_batches(hull_art: HULL_ART, instances: Dictionary, batches: Dic
 				instance.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 			else:
 				instance.material = vector_lighting
-			map_canvas.add_child(instance)
+			if stream.draw_order >= 0.0:
+				# Sort only at batch creation, across all owners and cloak states.
+				# Keep all mobile hulls below flags and fog, regardless of size.
+				instance.set_meta("draw_order", stream.draw_order)
+				mobile_hulls.add_child(instance)
+				for sibling in mobile_hulls.get_children():
+					if sibling != instance and float(sibling.get_meta("draw_order")) < stream.draw_order:
+						mobile_hulls.move_child(instance, sibling.get_index())
+						break
+			else:
+				map_canvas.add_child(instance)
 			# Late discovery/recolor must not put a station above an existing yard.
 			if hull_art.sprite_kind(texture) == "station":
 				var background: Node = map_canvas.get_node_or_null("CelestialBackground")
@@ -515,7 +534,7 @@ func _flush_hull_batches(hull_art: HULL_ART, instances: Dictionary, batches: Dic
 			batches[texture] = instance
 		var batch: MultiMeshInstance2D = batches[texture]
 		var mesh: MultiMesh = batch.multimesh
-		var capacity: int = stream.buffer.size() >> 3
+		var capacity: int = stream.buffer.size() / 12
 		if mesh.instance_count != capacity:
 			mesh.instance_count = capacity
 		mesh.buffer = stream.buffer

@@ -36,6 +36,7 @@ varying vec2 surface_position;
 varying vec2 surface_axis_x;
 varying vec2 surface_axis_y;
 varying vec4 modulation;
+varying float local_flag_light;
 // Every point light contributes its own diffuse and specular terms, in
 // the same canvas space as the submitted light coordinates. A finite
 // height prevents singularities at the projected source center.
@@ -94,6 +95,7 @@ void vertex() {
 	surface_axis_x = normalize(transform[0].xy);
 	surface_axis_y = normalize(transform[1].xy);
 	modulation = COLOR;
+	local_flag_light = INSTANCE_CUSTOM.x;
 	illumination = vec3(0.16, 0.17, 0.19);
 	// Cheap local fill for vector hulls; never emit a world light.
 	if (!authored_sprite && !spherical_surface) { illumination += vec3(0.14); }
@@ -171,6 +173,12 @@ void fragment() {
 		// Soft hull-local fill preserves silhouettes in deep space without
 		// illuminating nearby objects or consuming a world light slot.
 		lit += base.rgb * (0.115 + 0.075 * max(0.0, n.z));
+	}
+	// Every flagged mobile hull gets a centered local light, even when
+	// its nearby-world-light slot is omitted by the bounded light budget.
+	if (!spherical_surface) {
+		float flag_falloff = max(0.0, 1.0 - length(UV - vec2(0.5)));
+		lit += base.rgb * (0.48 * local_flag_light * flag_falloff * flag_falloff);
 	}
 	COLOR = vec4(clamp(compress_highlights(lit), vec3(0.0), vec3(1.0)), base.a) * modulation;
 }

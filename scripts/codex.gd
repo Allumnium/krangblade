@@ -325,15 +325,15 @@ func _expansion() -> void:
 	_table(["Colony requirement", "Amount"], [["Settlers", "%.0f Pop" % E.COLONY_POPULATION], ["Cost", _recipe(E._cost("colony_ship", 1), "colony_ship")]])
 	_section("New systems")
 	_body("Colonies include a Small shipyard, but no free production. Supply food and materials. Planetless systems use orbital housing instead of planetary production.")
-	_body("Territory comes from completed stations, not ships. Territory alone does not block movement. Click the Territory lens to cycle Full, Outline and None on the map and minimap.")
+	_body("Territory comes from completed stations, not ships. Territory alone does not block movement. Territory lens defaults to None; click to cycle Full, Outline and None on the map and minimap.")
 	_section("The Empire & pirates")
 	_body("The central Empire starts allied with every player. Pirates fly dark red flags, operate from frontier bases and attack vulnerable ships. Destroy a base to stop its reinforcements.")
 
 func _infrastructure() -> void:
 	_body("Select a station to build infrastructure. Select a planet to place an eligible building or PDS on that planet. Both use the same station queue.")
 	_body("Right-click eligible station build commands to repeat them automatically. Orders wait until affordable. You can queue multiple production tiers.")
-	_table(["Building", "Purpose"], [["Refinery", "Produces Metals"], ["Farm", "Produces Organics and supports population"], ["Incubator", "Produces Crystals"], ["Habitation", "Doubles housing"], ["Warehouse", "Expands storage"], ["PDS", "Defends a planet"], ["Shipyard", "Builds ships and adds orbital housing"]])
-	_body("Buildings produce fixed output based on their level and planetary deposits, independent of population. Hover commands for cost and output.")
+	_table(["Building", "Purpose"], [["Refinery", "Produces Metals"], ["Farm", "Produces Organics and supports population"], ["Incubator", "Produces Crystals"], ["Habitation", "Doubles housing"], ["Warehouse", "Expands storage"], ["PDS", "Planetary Defense System: laser attacks nearby hostiles"], ["Shipyard", "Builds ships and adds orbital housing"]])
+	_body("Each production level adds fixed base output, multiplied by the system’s fixed resource modifier. Population does not affect output. Hover commands for cost and output.")
 	_note("Station and shipyard queues each hold %d jobs. Canceling returns prepaid credits; canceled ship materials drop at the yard." % E.STATION_QUEUE_LIMIT)
 	_section("Static structures")
 	_body("Select a Construction Ship → Build → choose a structure → click the map. Constructors must deliver materials; Freighters can resupply them.")
@@ -363,7 +363,7 @@ func _combat() -> void:
 	_section("Weapons")
 	_table(["Weapon", "Damage", "Range"], [["Blaster", "%.1f" % E.BLASTER_DAMAGE, "%.0f" % E.LASER_RANGE], ["Capital laser", "%.0f" % E.LASER_DAMAGE, "%.0f" % E.LASER_RANGE], ["Mining laser", "%.1f" % E.MINER_LASER_DAMAGE, "%.0f" % E.LASER_RANGE], ["Missile", "%.0f" % E.MISSILE_DAMAGE, "%.0f" % E.MISSILE_RANGE], ["Railgun", "%.0f" % E.RAILGUN_DAMAGE, "%.0f" % E.RAILGUN_RANGE], ["PDS", "%.0f" % E.PDS_DAMAGE, "%.0f" % E.PDS_RANGE]])
 	_section("Defenses")
-	_body("Stations have defensive weapons. Upgrade Plating for HP, Lasers for more weapons, or build a Planetary Defense System (PDS).")
+	_body("Stations have defensive weapons. Upgrade Plating for HP, Lasers for more weapons, or arm a planet with a Planetary Defense System (PDS) laser that attacks nearby hostiles.")
 	_body("Military shields absorb damage before hulls. Cloaked Scouts can be detected by Science Vessels and stations. Science Vessel Scan reveals an area temporarily.")
 	_note("Protect civilian ships and retreat before losing hulls and crew.")
 

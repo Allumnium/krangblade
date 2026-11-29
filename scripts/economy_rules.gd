@@ -113,7 +113,6 @@ const SHIP_UPKEEP_GC = {"scout": 0.5, "miner": 1.0, "fighter": 1.5, "ship": 2.5,
 const CONSTRUCTION_CREDIT_FRACTION: float = 0.5
 const CONSTRUCTION_REFERENCE_VALUES = {"Metals": 2.0, "Organics": 1.0, "Crystals": 8.0}
 const WARP_GATE_CREDIT_COST: float = 100.0
-const BUILDING_BONUS: float = 0.25
 const UPGRADE_COST_FACTOR: float = 3.0
 # Provisional repeatable local production infrastructure; no self-input recipes.
 const ECONOMY_BUILDINGS = {
@@ -1794,11 +1793,8 @@ static func _work_colony(state: Dictionary, ship: Dictionary, dt: float) -> bool
 static func current_year(state: Dictionary) -> int:
 	return START_YEAR + floori(float(state.get("elapsed", 0.0)) + EPS)
 
-static func building_multiplier(planet: Dictionary, resource: String) -> float:
-	return 1.0 + BUILDING_BONUS * int(planet.get("buildings", {}).get(resource, 0))
-
 static func production_level(planet: Dictionary, resource: String) -> int:
-	return maxi(int(planet["levels"][resource]), 1 if int(planet.get("buildings", {}).get(resource, 0)) > 0 else 0)
+	return int(planet["levels"][resource]) + int(planet.get("buildings", {}).get(resource, 0))
 
 static func has_planets(system: Dictionary) -> bool:
 	return not bool(system.get("planetless", false))
@@ -2323,7 +2319,7 @@ static func production_modifier(system: Dictionary, resource: String) -> float:
 	var modifier: float = float(system["bonuses"].get(resource, 1.0))
 	if MINED_RESOURCES.has(resource):
 		modifier *= float(system["abundance"].get(resource, 0.0))
-	return clampf(modifier, 0.1, 4.0) * building_multiplier(system, resource)
+	return clampf(modifier, 0.1, 4.0)
 
 static func _continuous_target(p: Dictionary, key: String) -> Array:
 	if SHIP_KINDS.has(key):
@@ -11678,7 +11674,7 @@ static func _ai_station_goal(state: Dictionary, player: int, home: int, index: i
 	var owned: Array[int] = census["owned"]
 	var counts: Dictionary = census["counts"]
 	var useful_fields: int = census["useful_fields"]
-	var level: int = production_level(p, "Metals") + int(p.get("buildings", {}).get("Metals", 0))
+	var level: int = production_level(p, "Metals")
 	var abundance: float = float(p["abundance"].get("Metals", 0.0))
 	var action: String = ""
 	var target: String = ""
@@ -11725,9 +11721,9 @@ static func _ai_late_station_goal(p: Dictionary, home: int, index: int, census: 
 	var owned: Array[int] = census["owned"]
 	var counts: Dictionary = census["counts"]
 	var useful_fields: int = census["useful_fields"]
-	var level: int = production_level(p, "Metals") + int(p.get("buildings", {}).get("Metals", 0))
+	var level: int = production_level(p, "Metals")
 	var abundance: float = float(p["abundance"].get("Metals", 0.0))
-	var farm: int = production_level(p, "Organics") + int(p.get("buildings", {}).get("Organics", 0))
+	var farm: int = production_level(p, "Organics")
 	var has_yard: bool = operational_shipyards(p) > 0
 	var action: String = ""
 	var target: String = ""
