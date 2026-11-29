@@ -53,7 +53,9 @@ func _run() -> void:
 	assert(intercept.y > arriving_rock.y)
 	assert(ECON.mining_in_range(Vector2(30, 0), Vector2.ZERO, 10.0))
 	assert(not ECON.mining_in_range(Vector2(30, 0), Vector2.ZERO, 10.0, true))
-	assert(not ECON.mining_in_range(Vector2(35, 0), Vector2.ZERO, 10.0))
+	assert(ECON.mining_in_range(Vector2(45, 0), Vector2.ZERO, 10.0))
+	assert(not ECON.mining_in_range(Vector2(47, 0), Vector2.ZERO, 10.0))
+	assert(ECON.mining_in_range(Vector2(28, 0), Vector2.ZERO, 10.0, true))
 	var sfx = preload("res://scripts/match_sfx.gd")
 	assert(sfx.thrust_size_gain(1) < sfx.thrust_size_gain(2))
 	assert(sfx.thrust_size_gain(2) < sfx.thrust_size_gain(3))
@@ -164,6 +166,21 @@ func _run() -> void:
 	var harvester_texture: Texture2D = art.hull_texture("miner", Color.WHITE, true)
 	assert(HULL_ART.has_authored_sprite("miner") and art.sprite_kind(harvester_texture) == "miner")
 	assert(art.production_icon("miner", Color.WHITE) == harvester_texture and art.hull_texture("miner", Color.WHITE, false) == harvester_texture)
+	var authored_station_texture: Texture2D = art.hull_texture("station", Color.WHITE, true)
+	assert(HULL_ART.has_authored_sprite("station") and art.sprite_kind(authored_station_texture) == "station")
+	assert(art.production_icon("station", Color.WHITE) == authored_station_texture)
+	var mining_effects = preload("res://scripts/world_effects.gd").new()
+	var light_ship: Dictionary = {"id": 77, "owner": 1, "kind": "miner", "mining_active": true, "mining_mode": "mining", "mining_rock": Vector2(50, 50)}
+	var light_state: Dictionary = {"ships": [light_ship], "map": {"fields": []}}
+	var light_bounds := Rect2(0, 0, 100, 100)
+	var project_light: Callable = func(point: Vector2) -> Vector2: return point
+	var visible_light: Callable = func(_point: Vector2) -> bool: return true
+	var hidden_light: Callable = func(_point: Vector2) -> bool: return false
+	var light_color: Callable = func(_owner: int) -> Color: return Color.WHITE
+	assert(mining_effects.mining_lights(light_state, {77: {}}, light_bounds, 1.0, 0.0, project_light, visible_light, light_color).size() == 1)
+	assert(mining_effects.mining_lights(light_state, {77: {}}, light_bounds, 1.0, 0.0, project_light, hidden_light, light_color).is_empty())
+	light_ship["mining_active"] = false
+	assert(mining_effects.mining_lights(light_state, {77: {}}, light_bounds, 1.0, 0.0, project_light, visible_light, light_color).is_empty())
 	# Test the effect contract, not exact visual dimensions or tuning.
 	var motion = MOTION_VIEW.new()
 	var cruise: float = MOTION_VIEW.cruise_thrust(1.0)

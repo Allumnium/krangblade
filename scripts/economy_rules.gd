@@ -247,7 +247,7 @@ const MAX_SHIPYARD_LEVEL = 3
 const CREW_COSTS = {"ship": 25.0, "colony_ship": COLONY_POPULATION, "fighter": 10.0, "miner": 15.0, "science_ship": 25.0, "scout": 5.0, "cruiser": 25.0, "destroyer": 75.0, "railgun_ship": 50.0, "construction_ship": 20.0}
 const MINING_STAY: float = 5.0
 # Former fixed standoff was 12 world units from the rock surface.
-const MINING_RANGE: float = 24.0
+const MINING_RANGE: float = 36.0
 const MINING_APPROACH_RANGE: float = MINING_RANGE * 0.5
 const SHIP_HP: float = 20.0
 const YARD_HP: float = 150.0
