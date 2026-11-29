@@ -1,5 +1,7 @@
 # Warbound — development TODO
 
+- [ ] v0.139.8: Correct reported match.gd Auto-Explore command-card syntax error; verify parser and ENet.
+
 - [ ] v0.139.7: Add Auto-Research (Z, default off) to Science Vessels using existing validated autocast dispatch. Opted-in idle vessels receive nearby same-owner miner/freighter Crystal cargo respecting freighter reversal deadlines and explicit orders; when empty travel to owned station with actual local stock, load physically, wait when supplied. Armada members excluded from autonomous research logistics pending coordination design; manual supply remains legal. No project active or consumption until voting/research project implementation. Codex, semantic and ENet assertions updated; runtime and visual validation pending.
 
 - [ ] v0.139.6: Freighter transfer direction cooldown: successful loading blocks unloading for 3 simulation seconds and successful unloading blocks loading for 3 seconds. Same-direction transfers continue; movement/orders remain legal. Apply to station trade, depot/construction freight, manual deposits/drop, miner handoffs, salvage and Armada trade. Destruction cargo drops exempt. Verify no job abandonment, economic/ENet fixtures and dock loops; runtime pending.

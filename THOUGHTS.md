@@ -1,5 +1,7 @@
 # Warbound — active thoughts
 
+- v0.139.8: Correct reported duplicate quote in Auto-Explore list, no gameplay change. Codex unchanged; runtime validation pending.
+
 - v0.139.7: Auto-Research is opt-in and currently prepares cargo only; actual research must wait for project state and agreed voting edge cases. Nearby physical supply uses spatial receiver index and existing throughput/cooldown, station resupply consumes actual local stock. Armada formation and explicit orders take priority; further AI research and project integration needed. Godot validation pending.
 
 - v0.139.6: Freighter load/unload oscillation addressed using two opposite-direction deadlines refreshed only on actual transfer. Same-direction throughput unaffected. Guards precede cargo/payment mutations and wait at existing jobs. User asked freighter cooldown; other hull types unchanged. Existing automatic trade fixture now advances simulation time before unloading. Runtime/ENet validation pending.
