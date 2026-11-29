@@ -3865,10 +3865,10 @@ func _initialize() -> void:
 	assert(ECON.shipyard_operational(local_yard, 0))
 	assert(ECON.enqueue(shared_people, 1, 0, "fighter"))
 	assert(is_equal_approx(ECON.empire_residents(shared_people, 1, true), 1000.0 - crew))
-	var crew_job: Dictionary = local_yard["queue"][0]
-	assert(ECON._advance(local_yard, crew_job, float(crew_job["work"]), 0, shared_people))
+	var shared_crew_job: Dictionary = local_yard["queue"][0]
+	assert(ECON._advance(local_yard, shared_crew_job, float(shared_crew_job["work"]), 0, shared_people))
 	assert(is_equal_approx(ECON.empire_residents(shared_people, 1), 1000.0 - crew))
-	assert(ECON.cancel(shared_people, 1, 0, int(crew_job["id"])))
+	assert(ECON.cancel(shared_people, 1, 0, int(shared_crew_job["id"])))
 	assert(is_equal_approx(ECON.empire_residents(shared_people, 1), 1000.0))
 
 	# Market quotes are shared, bounded and recover; either neutral party
