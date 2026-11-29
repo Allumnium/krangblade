@@ -5179,7 +5179,7 @@ func _draw_map() -> void:
 	_draw_projection_active = false
 
 # Client-only light sources, using the already visibility-filtered hull poses.
-func _prepare_world_lighting(state: Dictionary, points: Array, poses: Dictionary, bounds: Rect2, render_scale: float) -> void:
+func _prepare_world_lighting(state: Dictionary, points: Array, poses: Dictionary, bounds: Rect2, render_scale: float, remembered_state: Dictionary) -> void:
 	var stars: Array = []
 	var lamps: Array = []
 	var flag_lights: Array = []
@@ -5187,7 +5187,6 @@ func _prepare_world_lighting(state: Dictionary, points: Array, poses: Dictionary
 	var radius: float = 10800.0 * render_scale
 	var blockers: Array = []
 	var station_blockers: Array = []
-	var remembered_state: Dictionary = fog_state.observed_state(state, _map_size())
 	for index in range(points.size()):
 		if not fog_state.discovered(state, _me(), "planets", index) or not fog_state.is_explored(points[index], _map_size()):
 			continue
@@ -5252,7 +5251,7 @@ func _prepare_world_lighting(state: Dictionary, points: Array, poses: Dictionary
 	# Keep the total 16-source shader budget. Combat impacts retain priority;
 	# active mining impacts then flags take priority over exhaust lights.
 	var remaining: int = maxi(0, 16 - stars.size() - impacts.size())
-	var mining_lights: Array = world_effects.mining_lights(state, poses, bounds, scale, celestial_view.orbit_time(state), _screen_point, _fog_visible, _empire_color).slice(0, remaining)
+	var mining_lights: Array = world_effects.mining_lights(state, poses, bounds, scale, celestial_view.orbit_time(state), _screen_point, _fog_visible, _empire_color).slice(0, remaining) if remaining > 0 else []
 	for entry in impacts:
 		world_batches.queue_lamp_glow(entry[0], float(entry[1]) * 0.55, entry[2], minf(0.9, float(entry[3])))
 	for entry in mining_lights:
@@ -5291,11 +5290,11 @@ func _draw_map_content() -> void:
 	var render_scale: float = _fit() * camera.zoom
 	var points: Array = state["map"]["points"]
 	var poses: Dictionary = _ship_poses(state)
-	_prepare_world_lighting(state, points, poses, viewport_bounds, render_scale)
+	var remembered_state: Dictionary = fog_state.observed_state(state, _map_size())
+	_prepare_world_lighting(state, points, poses, viewport_bounds, render_scale, remembered_state)
 	celestial_view.set_asteroid_lights(map_canvas, world_batches.world_lights)
 	var font: Font = ThemeDB.fallback_font
 	var fields: Array = state["map"].get("fields", [])
-	var remembered_state: Dictionary = fog_state.observed_state(state, _map_size())
 	for field_index in range(fields.size()):
 		var field: Dictionary = fields[field_index]
 		var center: Vector2 = _screen_point(field["position"])

@@ -11271,10 +11271,18 @@ static func _stance_candidates(frame: COMBAT_FRAME, pos: Vector2, radius: float)
 			frame.stance_cells[cell].append(id)
 	var center := Vector2i(floori(pos.x / STANCE_CELL), floori(pos.y / STANCE_CELL))
 	var reach: int = ceili(radius / STANCE_CELL)
+	# Same cell and reach imply identical ordered candidates. Exact range,
+	# arc and visibility checks still run per consumer against frozen poses.
+	var key := Vector3i(center.x, center.y, reach)
+	if frame.stance_neighborhoods.has(key):
+		return frame.stance_neighborhoods[key]
 	var result: Array = []
 	for x in range(-reach, reach + 1):
 		for y in range(-reach, reach + 1):
 			result.append_array(frame.stance_cells.get(center + Vector2i(x, y), []))
+	if frame.stance_neighborhoods.size() < 256 and frame.stance_neighborhood_entries + result.size() <= 65536:
+		frame.stance_neighborhoods[key] = result
+		frame.stance_neighborhood_entries += result.size()
 	return result
 
 static func _stance_nearest(state: Dictionary, frame: COMBAT_FRAME, pos: Vector2, team: int, radius: float) -> int:
@@ -11517,7 +11525,8 @@ static func _direct_weapon_impact(state: Dictionary, frame: COMBAT_FRAME, ship: 
 static func _fire_mounted_weapons(state: Dictionary, frame: COMBAT_FRAME, ship: Dictionary, pos: Vector2, team: int, dt: float, focus: int, allow_fallback: bool, manual_aim: Vector2 = Vector2.INF) -> void:
 	var kind: String = str(ship["kind"])
 	var heading: Vector2 = ship.get("heading", Vector2.UP)
-	var candidates: Array = _stance_candidates(frame, pos, _stance_weapon_range(ship)) if allow_fallback else []
+	var candidates: Array = []
+	var candidates_ready: bool = not allow_fallback
 	var now: float = float(state["elapsed"])
 	var events: Array = ship.get("mounted_shots", [])
 	for i in range(events.size() - 1, -1, -1):
@@ -11535,7 +11544,7 @@ static func _fire_mounted_weapons(state: Dictionary, frame: COMBAT_FRAME, ship: 
 	var rail_fired: bool = false
 	for mount in weapon_mounts(kind):
 		var type: String = mount["type"]
-		if (type == "laser" and laser_cd > EPS) or (type == "missile" and missile_cd > EPS) or (type == "railgun" and rail_cd > EPS):
+		if (type == "laser" and laser_cd > EPS) or (type == "missile" and missile_cd > EPS) or (type == "railgun" and rail_cd > EPS) or (type == "blaster" and blaster_next > dt):
 			continue
 		var target: int = -1
 		var endpoint: Vector2
@@ -11546,6 +11555,9 @@ static func _fire_mounted_weapons(state: Dictionary, frame: COMBAT_FRAME, ship: 
 			target = int(ray["target"])
 			endpoint = ray["endpoint"]
 		else:
+			if not candidates_ready:
+				candidates = _stance_candidates(frame, pos, _stance_weapon_range(ship))
+				candidates_ready = true
 			target = _mount_target(state, frame, candidates, mount, pos, heading, team, focus)
 			if target == -1:
 				continue
@@ -15511,7 +15523,7 @@ static func _step_settle_movement(state: Dictionary, frame: STEP_FRAME, dt: floa
 			ship.erase("wander_cooldown_override")
 	# Expired cooldowns read as zero before and after erasure. Settlement
 	# has no cross-hull dependency on these keys; retire only due IDs here,
-	# before separation and contact use the settled state.
+	# before the final motion sample.
 	if frame.deadline_schedule_enabled:
 		_expire_auto_cooldowns(state)
 	_end_ship_avoidance()

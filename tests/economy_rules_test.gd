@@ -1554,6 +1554,14 @@ func _test_direct_control() -> void:
 	frame.by_id[target] = {"kind": "fighter", "owner": 2}
 	frame.team_by_id[target] = ECON._combat_group(state, 2)
 	frame.health[target] = 100.0
+	# A cooling mount should not build a candidate index. The first
+	# actual query is cached only within this frozen combat frame.
+	craft["laser_cooldown"] = 1.0
+	ECON._fire_mounted_weapons(state, frame, craft, origin, ECON._combat_group(state, 1), 0.1, -1, true)
+	assert(not frame.stance_cells_ready and frame.damage.is_empty())
+	var candidates: Array = ECON._stance_candidates(frame, origin, ECON.LASER_RANGE)
+	assert(candidates.has(target) and is_same(candidates, ECON._stance_candidates(frame, origin, ECON.LASER_RANGE)))
+	assert(not ECON.COMBAT_FRAME.new().stance_cells_ready)
 	ECON._combat_wall_grid = {}
 	craft["laser_cooldown"] = 0.0
 	ECON._fire_mounted_weapons(state, frame, craft, origin, ECON._combat_group(state, 1), 0.1, -1, false, origin + Vector2(100, 40))

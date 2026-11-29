@@ -1,5 +1,7 @@
 # Warbound — active thoughts
 
+- v0.130.1: Reuse ordered, read-only stance candidate neighborhoods per frozen combat frame (bounded cache); build them for mounted weapons only when a mount needs target selection, skipping blasters whose next shot is strictly beyond this tick. Preserve cooldown boundary, per-mount arc/visibility/tie checks and manual aim. Share the frame's observed-system view between lighting and map rendering; skip mining light collection when its budget is exhausted. No intended balance, visibility, shader budget or wire change. Add cooldown/cache assertions; runtime, comparative benchmarks, visual and ENet validation pending.
+
 - v0.130.0: Allow overlapping hulls. Remove both post-movement separation and contact-correction passes from live authority settlement, including their spatial staging; retain bounded forward steering (maximum 32.4°), formations, wall/exclusion sweeps and weapon hit geometry. Old standalone geometry kernels retained only for reference/native parity coverage. Add shared-hold overlap and bounded-steering assertions; Codex updated. Compare same-seed swarm/dispersed and live FPS before/after; Godot parser, benchmark, visual and ENet validation pending.
 
 - v0.129.4: Add station ring markers using the existing flag batch, empire tint and zoom fade; specialist ships use an eye and construction ships a wrench. Preserve combat/economy roles, sensor contacts and existing fog visibility. Codex and lens hint updated; Godot shader, visual and ENet validation pending.

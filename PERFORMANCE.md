@@ -1,5 +1,9 @@
 # Fleet performance baseline
 
+## v0.130.1 — combat and lighting work reduction (unmeasured)
+
+Compare identical `battle` and `swarm` fixtures against v0.130.0; the per-combat-frame candidate cache is capped at 256 neighborhoods and 65,536 entries, and cooling mounts avoid unused candidate construction. Also compare real match draw timings with identical fog, camera and lighting conditions. No measured speedup or runtime acceptance yet.
+
 ## v0.130.0 — overlap movement experiment (unmeasured)
 
 The live movement phase no longer builds or runs post-movement separation/contact batches. Existing capped navigation steering and formations remain; steering deflection is bounded to 32.4 degrees. Compare v0.129.4 and v0.130.0 using the same Godot build, hardware, backend, seed and options. Start with `--ships=500 --scenario=swarm --ticks=100 --speed=1`, then repeat with `--ships=2000` and `--scenario=dispersed`; compare movement phase p50/p95, total deadline misses and live match FPS with identical zoom and lenses. This changes gameplay trajectories, so compare deterministic replays within each version, not hashes across versions. No measured result yet.
