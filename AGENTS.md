@@ -1,5 +1,7 @@
 # Warbound — standing project instructions
 
+- v0.136.8: Render observed pirate-owned stations as dark-red territory, with two extra ownership channels for eight players plus Imperial and pirate factions. Preserve last-seen fog memory, map/minimap winner agreement and existing authoritative diplomacy/navigation. No claims from pirate ships or frontier bases. Codex updated; Godot shader, fog, visuals, performance and ENet validation pending.
+
 - v0.136.7: Greedy pirate hunting retains a live safe assigned victim through strategic updates, prioritizes nearby and damaged vulnerable hulls, pursues live targets at every distance rather than stale decision points or trailing leaders, and focuses assigned prey with mounted weapons when eligible. Keep existing strength advantage, defended claims, retreat and recruit rules. Codex and regression assertions updated; pursuit, balance, performance and ENet validation pending.
 
 - v0.136.6: Treat each selected Armada as one movement layout element. Single Armada click shows role-based member ghosts and drag rotates around the anchor; mixed selections and multiple Armadas distribute group centers along the stroke. Shared authority offsets, explicit heading, per-hull validation and whole-group preview acceptance; remove numeric Armada title. Generic Stop/Hold include all selected owned hulls. Codex and focused assertions updated. Godot UI/runtime and ENet validation pending.
