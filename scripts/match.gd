@@ -5433,7 +5433,9 @@ func _prepare_world_lighting(state: Dictionary, points: Array, poses: Dictionary
 		world_batches.queue_lamp_glow(entry[0], float(entry[1]) * 0.55, entry[2], 0.85)
 	world_batches.set_world_lights((stars + impacts + mining_lights + flag_lights + lamps).slice(0, 16), blockers, station_blockers)
 
-const ARMADA_FLAG_RADIUS: float = 9.0
+# Each visible member adds 5% of the standard ship marker radius.
+func _armada_flag_radius(count: int) -> float:
+	return WORLD_RENDER_BATCHES.SHIP_FLAG_RADIUS * minf(1.5, 1.0 + float(count) * 0.05)
 
 # Only poses already admitted by fog may contribute. Sensor contacts never
 # reveal additional group members or a hidden formation center.
@@ -5468,7 +5470,7 @@ func _armada_marker_hit(state: Dictionary, poses: Dictionary, point: Vector2, ne
 		if int(marker["owner"]) != _me() or int(marker["count"]) < 2:
 			continue
 		var distance: float = point.distance_to(marker["point"])
-		if distance <= ARMADA_FLAG_RADIUS + 5.0 and distance < nearest:
+		if distance <= _armada_flag_radius(int(marker["count"])) + 5.0 and distance < nearest:
 			nearest = distance
 			result = {"id": marker["id"], "distance": distance}
 	return result
@@ -5835,8 +5837,11 @@ func _draw_map_content() -> void:
 		if not viewport_bounds.grow(32.0).has_point(center):
 			continue
 		var tint: Color = _empire_color(int(marker["owner"])).lightened(0.18)
-		world_batches.queue_ship_flag(center, ARMADA_FLAG_RADIUS, Color(tint, flag_opacity), int(marker["role"]))
-		map_canvas.draw_string(font, center + Vector2(ARMADA_FLAG_RADIUS + 5.0, 5.0), str(marker["count"]), HORIZONTAL_ALIGNMENT_LEFT, -1.0, 13, Color(tint.lightened(0.3), flag_opacity))
+		var radius: float = _armada_flag_radius(int(marker["count"]))
+		world_batches.queue_ship_flag(center, radius, Color(tint, flag_opacity), int(marker["role"]))
+		var count_text: String = str(marker["count"])
+		var text_width: float = font.get_string_size(count_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
+		map_canvas.draw_string(font, center + Vector2(-text_width * 0.5, -radius - 4.0), count_text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 13, Color(tint.lightened(0.3), flag_opacity))
 	# Sensor-only contacts never enter hull poses, picking, effects or lighting.
 	if logistics_view.ship_flags_enabled and not fog_state.observing:
 		for ship in state["ships"]:

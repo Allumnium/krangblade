@@ -7483,6 +7483,12 @@ func _test_map_layouts() -> void:
 				for index in range(points.size()):
 					var ring: Dictionary = galaxy["fields"][index]
 					assert(ring["orbit_center"] == points[index])
+					var star: Vector2 = points[index]
+					var expected_station_radius: float = float(ring["orbit_radius"]) * 0.5
+					for axis in [Vector2.RIGHT, Vector2.UP, Vector2.LEFT, Vector2.DOWN]:
+						var approach: Vector2 = ECON.colony_approach_position({"map": galaxy}, index, star + axis * 1000.0)
+						assert(absf(approach.distance_to(star) - expected_station_radius) < 0.02)
+						assert((approach - star).normalized().is_equal_approx(axis))
 					assert(ring["chunks"].size() >= MAP.ORBIT_ROCK_MIN and ring["chunks"].size() <= MAP.ORBIT_ROCK_MAX)
 					max_belt_radius = maxf(max_belt_radius, float(ring["orbit_radius"]))
 					var nearest: float = INF
