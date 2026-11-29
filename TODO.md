@@ -1,5 +1,7 @@
 # Warbound — development TODO
 
+- [ ] v0.139.6: Freighter transfer direction cooldown: successful loading blocks unloading for 3 simulation seconds and successful unloading blocks loading for 3 seconds. Same-direction transfers continue; movement/orders remain legal. Apply to station trade, depot/construction freight, manual deposits/drop, miner handoffs, salvage and Armada trade. Destruction cargo drops exempt. Verify no job abandonment, economic/ENet fixtures and dock loops; runtime pending.
+
 - [ ] v0.139.5: Rotate Colony flag glyph 180 degrees relative to previous rendering; normalize shared role shader to centered UV and migrate existing geometry without changing other icons. Confirm visually at all zooms for single ships, Armadas and sensor-only contacts; Godot parser/render and ENet smoke pending.
 
 ## Galactic politics and events (approved direction; staged implementation)
