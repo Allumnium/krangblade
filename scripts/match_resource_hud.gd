@@ -290,25 +290,16 @@ func refresh(state: Dictionary) -> void:
 		global_resource_segments[resource] = []
 		global_resource_strips[resource].queue_redraw()
 		tile.tooltip_text = ""
-	var population_total: float = float(totals["population"])
-	var population_segments: Array = []
+	var population_total: float = ECONOMY.empire_residents(state, int(local_player.call()), true)
 	var population_net: float = 0.0
 	var population_ceiling: float = float(totals["population_capacity_reference"])
-	for i in range(state.get("planets", []).size()):
-		var p: Dictionary = state["planets"][i]
-		if int(p["owner"]) != local_player.call():
-			continue
-		population_net += float(p.get("demographic_rate", ECONOMY.population_growth(p)))
-		if population_total > 0.0 and float(p["population"]) > 0.0:
-			population_segments.append({"name": system_name.call(i), "share": float(p["population"]) / population_total, "index": i})
-	var fleet_population: float = float(totals["ship_population"]) + float(totals["embarking_population"])
-	if fleet_population > 0.0 and population_total > 0.0:
-		population_segments.append({"name": "Fleet", "share": fleet_population / population_total, "index": -1, "color": Color("#5b90ba")})
-	population_segments.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["share"] > b["share"] if a["share"] != b["share"] else a["index"] < b["index"])
+	for p in state.get("planets", []):
+		if int(p["owner"]) == local_player.call():
+			population_net += float(p.get("demographic_rate", 0.0)) - float(p.get("crew_rate", 0.0))
 	global_population_label.text = UI_TEXT.compact_amount(population_total)
 	global_resource_trends["population"] = _trend_count(population_net, population_ceiling)
 	global_population_label.tooltip_text = ""
-	global_resource_segments["population"] = population_segments
+	global_resource_segments["population"] = []
 	global_resource_fills["population"] = station_capacity_fill(population_total, population_ceiling)
 	global_resource_strips["population"].queue_redraw()
 

@@ -3791,7 +3791,7 @@ func _initialize() -> void:
 	totals_state["ships"].append({"owner": 2, "kind": "resource_depot", "cargo": depot_stock.duplicate(), "build_progress": 1.0})
 	var with_depot: Dictionary = ECON.empire_totals(totals_state, 1)
 	assert(with_depot["storage_reference"] == totals["storage_reference"])
-	assert(is_equal_approx(float(with_depot["population_capacity_reference"]), ECON.sustainable_population_capacity(totals_state["planets"][0]) + ECON.sustainable_population_capacity(totals_state["planets"][3])))
+	assert(is_equal_approx(float(with_depot["population_capacity_reference"]), ECON.habitation_capacity(totals_state["planets"][0]) + ECON.eco_capacity(totals_state["planets"][0]) + ECON.habitation_capacity(totals_state["planets"][3]) + ECON.eco_capacity(totals_state["planets"][3])))
 	assert(is_equal_approx(float(with_depot["depot_cargo"]["Metals"]), 19.0))
 	assert(is_equal_approx(float(with_depot["cargo"]["Metals"]) - float(with_depot["depot_cargo"]["Metals"]), 7.0))
 	assert(is_equal_approx(float(with_depot["resources"]["Metals"]), float(totals["resources"]["Metals"]) + 19.0))
@@ -3852,6 +3852,24 @@ func _initialize() -> void:
 	assert(is_equal_approx(ECON.deposit_station_stock(warehouse, dock, "Metals", 20.0), 12.0))
 	assert(is_equal_approx(float(second["stock"]["Metals"]), ECON.storage_capacity(second, "Metals")))
 	assert(ECON.deposit_station_stock(warehouse, dock, "Metals", 1.0) == 0.0)
+
+	# Crew reservation and recruitment work even at an empty local station.
+	var shared_people: Dictionary = _funded_fixture(graph, players, ids, false)
+	var local_yard: Dictionary = shared_people["planets"][0]
+	var other_home: Dictionary = shared_people["planets"][3]
+	other_home["owner"] = 1
+	other_home["station"] = {"hp": ECON.STATION_HP}
+	local_yard["population"] = 0.0
+	other_home["population"] = 1000.0
+	var crew: float = float(ECON.CREW_COSTS["fighter"])
+	assert(ECON.shipyard_operational(local_yard, 0))
+	assert(ECON.enqueue(shared_people, 1, 0, "fighter"))
+	assert(is_equal_approx(ECON.empire_residents(shared_people, 1, true), 1000.0 - crew))
+	var crew_job: Dictionary = local_yard["queue"][0]
+	assert(ECON._advance(local_yard, crew_job, float(crew_job["work"]), 0, shared_people))
+	assert(is_equal_approx(ECON.empire_residents(shared_people, 1), 1000.0 - crew))
+	assert(ECON.cancel(shared_people, 1, 0, int(crew_job["id"])))
+	assert(is_equal_approx(ECON.empire_residents(shared_people, 1), 1000.0))
 
 	# Rolling window measures net holdings, not internal cargo transfers.
 	var history: Dictionary = {}

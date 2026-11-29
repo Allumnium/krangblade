@@ -927,19 +927,29 @@ static func _crew_staff_reserve(p: Dictionary, kind: String, yard_slot: int) -> 
 			reserve = minf(reserve, yard_staff_required(p, slot))
 	return reserve
 
-static func available_crew_population(p: Dictionary, yard_slot: int = -1, kind: String = "") -> float:
-	var staff: float = yard_staff_required(p, yard_slot) if yard_slot >= 0 and kind.is_empty() else _crew_staff_reserve(p, kind, yard_slot)
-	return maxf(0.0, float(p.get("population", 0.0)) - reserved_construction_population(p) - staff)
+# Residents are a shared pool, backed by existing station dictionaries.
+# Pending crew reservations are subtracted once, irrespective of shipyard.
+static func empire_residents(state: Dictionary, player: int, subtract_reserved: bool = false) -> float:
+	var total: float = 0.0
+	for system in state.get("planets", []):
+		if int(system["owner"]) == player and has_station(system):
+			total += float(system.get("population", 0.0))
+			if subtract_reserved:
+				total -= reserved_construction_population(system)
+	return maxf(0.0, total)
 
-static func ship_crew_available(p: Dictionary, kind: String, yard_slot: int = -1) -> bool:
+static func available_crew_population(p: Dictionary, _yard_slot: int = -1, _kind: String = "", state: Dictionary = {}) -> float:
+	return empire_residents(state, int(p["owner"]), true) if not state.is_empty() else maxf(0.0, float(p.get("population", 0.0)) - reserved_construction_population(p))
+
+static func ship_crew_available(p: Dictionary, kind: String, yard_slot: int = -1, state: Dictionary = {}) -> bool:
 	var crew: float = float(CREW_COSTS.get(kind, 0.0))
-	return crew <= EPS or (available_crew_population(p, yard_slot, kind) + EPS >= crew)
+	return crew <= EPS or (available_crew_population(p, yard_slot, kind, state) + EPS >= crew)
 
 static func construction_affordable(state: Dictionary, p: Dictionary, cost: Dictionary, kind: String = "", yard_slot: int = -1) -> bool:
-	return ship_origin_population_met(p, kind) and ship_crew_available(p, kind, yard_slot) and affordable(p, cost, state) and can_pay_credits(state, int(p["owner"]), construction_credit_cost(cost, kind))
+	return ship_crew_available(p, kind, yard_slot, state) and affordable(p, cost, state) and can_pay_credits(state, int(p["owner"]), construction_credit_cost(cost, kind))
 
-static func ship_origin_population_met(p: Dictionary, kind: String) -> bool:
-	return kind != "colony_ship" or float(p.get("population", 0.0)) + EPS >= COLONY_MIN_ORIGIN_POPULATION
+static func ship_origin_population_met(p: Dictionary, kind: String, state: Dictionary = {}) -> bool:
+	return ship_crew_available(p, kind, -1, state)
 
 static func base_galactic_income(state: Dictionary, player: int) -> float:
 	return BASE_GALACTIC_INCOME if player > 0 and state.get("galactic_credits", {}).has(player) and not state.get("eliminated", []).has(player) else 0.0
@@ -1468,7 +1478,7 @@ static func empire_totals(state: Dictionary, player: int) -> Dictionary:
 		embarking_population += embarked_construction_population(planet)
 		var station: bool = has_station(planet)
 		if station:
-			population_capacity_reference += sustainable_population_capacity(planet)
+			population_capacity_reference += habitation_capacity(planet) + eco_capacity(planet)
 		for resource in RESOURCES:
 			stock[resource] = float(stock[resource]) + float(planet["stock"].get(resource, 0.0))
 			if station:
@@ -1989,7 +1999,7 @@ static func _get_owned(state: Dictionary, player: int, index: int) -> Dictionary
 const SHIPYARD_POPULATION = [5.0, 50.0, 200.0]
 
 static func shipyard_operational(p: Dictionary, index: int) -> bool:
-	return index >= 0 and index < (p.get("yards", []) as Array).size() and float(p["population"]) + EPS >= yard_staff_required(p, index)
+	return index >= 0 and index < (p.get("yards", []) as Array).size()
 
 static func operational_shipyards(p: Dictionary) -> int:
 	var count: int = 0
@@ -2162,7 +2172,7 @@ static func shipyard_queue_count(p: Dictionary, slot: int) -> int:
 
 static func enqueue(state: Dictionary, player: int, index: int, kind: String, target: String = "", yard_slot: int = -1, planet_slot: int = -1) -> bool:
 	var p: Dictionary = _get_owned(state, player, index)
-	if p.is_empty() or not _enqueue_admissible(p, kind, yard_slot):
+	if p.is_empty() or not _enqueue_admissible(p, kind, yard_slot, state):
 		return false
 	if planet_slot != -1:
 		var bodies: Array = system_bodies(p, int(state["map"].get("seed", 0)), index)
@@ -2195,10 +2205,10 @@ static func enqueue(state: Dictionary, player: int, index: int, kind: String, ta
 	return true
 
 # Yard fit, crew, population and queue-capacity gates checked before any recipe resolution or payment.
-static func _enqueue_admissible(p: Dictionary, kind: String, yard_slot: int) -> bool:
+static func _enqueue_admissible(p: Dictionary, kind: String, yard_slot: int, state: Dictionary = {}) -> bool:
 	if yard_slot != -1 and (not SHIP_KINDS.has(kind) or not shipyard_operational(p, yard_slot) or not yard_fits(p, yard_slot, kind)):
 		return false
-	if not ship_origin_population_met(p, kind) or not ship_crew_available(p, kind, yard_slot):
+	if not ship_crew_available(p, kind, yard_slot, state):
 		return false
 	if SHIP_KINDS.has(kind) and not has_fitting_yard(p, kind):
 		return false
@@ -2422,7 +2432,7 @@ static func _refill_continuous(state: Dictionary, index: int, p: Dictionary, cen
 			_refill_station_repeat(state, index, p, str(key), order)
 			continue
 		if SHIP_KINDS.has(order[0]):
-			if not ship_origin_population_met(p, str(order[0])) or not ship_crew_available(p, str(order[0])):
+			if not ship_crew_available(p, str(order[0]), -1, state):
 				continue
 			if hull_waiting_for_funds or not has_fitting_yard(p, str(order[0])) or cycle.has(key) or manual_hulls.has(key):
 				continue
@@ -2469,7 +2479,7 @@ static func _refresh_repeat_cycle(state: Dictionary, index: int, p: Dictionary, 
 	var manual_hulls: Dictionary = queue_state["manual_hulls"]
 	var all_turns: bool = true
 	for key in keys:
-		if SHIP_KINDS.has(key) and ship_origin_population_met(p, str(key)) and ship_crew_available(p, str(key)) and _maintain_needed(state, index, p, str(key), census) and not manual_hulls.has(key) and not cycle.has(key):
+		if SHIP_KINDS.has(key) and ship_crew_available(p, str(key), -1, state) and _maintain_needed(state, index, p, str(key), census) and not manual_hulls.has(key) and not cycle.has(key):
 			all_turns = false
 	if not bool(queue_state["waiting"]) and bool(queue_state["idle"]) and all_turns:
 		cycle.clear()
@@ -2518,7 +2528,7 @@ static func _refill_yard_autobuild(state: Dictionary, index: int, p: Dictionary)
 		if automatic.is_empty() or not shipyard_operational(p, slot):
 			continue
 		for kind in automatic:
-			if not yard_fits(p, slot, kind) or not ship_origin_population_met(p, kind) or not ship_crew_available(p, kind, slot):
+			if not yard_fits(p, slot, kind) or not ship_crew_available(p, kind, slot, state):
 				continue
 			var exists: bool = false
 			for item in p["queue"]:
@@ -2635,7 +2645,7 @@ static func _spend_material(p: Dictionary, category: String, resource: String, a
 	pending[category][resource] = float(pending[category].get(resource, 0.0)) + amount
 	p["pending_spending"] = pending
 
-static func _possible(p: Dictionary, item: Dictionary, yard_slot: int = -1) -> float:
+static func _possible(p: Dictionary, item: Dictionary, _yard_slot: int = -1, state: Dictionary = {}) -> float:
 	var work: float = float(item["work"])
 	var possible: float = work - float(item["progress"])
 	var crew: float = _remaining_crew(item)
@@ -2643,38 +2653,47 @@ static func _possible(p: Dictionary, item: Dictionary, yard_slot: int = -1) -> f
 	# admitted. A reserved crew cannot be claimed by a new order.
 	# Actual resident losses after admission can still postpone embarkation.
 	if crew > EPS:
-		var slot: int = yard_slot if yard_slot >= 0 else int(item.get("yard_slot", -1))
-		var reserve: float = _crew_staff_reserve(p, str(item["kind"]), slot)
-		if float(p["population"]) + EPS < crew + reserve:
+		var residents: float = float(p["population"]) if state.is_empty() else empire_residents(state, int(p["owner"]))
+		if residents + EPS < crew:
 			return 0.0
 	return maxf(0.0, possible)
 
 static func _remaining_crew(item: Dictionary) -> float:
 	return maxf(0.0, float(item.get("population_cost", 0.0)) - float(item.get("population_allocated", 0.0)))
 
-static func construction_blockers(p: Dictionary, item: Dictionary, yard_slot: int = -1) -> Array[String]:
+static func construction_blockers(p: Dictionary, item: Dictionary, yard_slot: int = -1, state: Dictionary = {}) -> Array[String]:
 	var missing: Array[String] = []
 	if float(item["work"]) - float(item["progress"]) <= EPS:
 		return missing
 	var slot: int = yard_slot if yard_slot >= 0 else int(item.get("yard_slot", -1))
 	if slot < 0 and int(item.get("size", 0)) > 0 and not p["yards"].is_empty():
 		slot = 0
-	if _possible(p, item, slot) <= EPS or (int(item.get("size", 0)) > 0 and slot >= 0 and not shipyard_operational(p, slot)) or (item["kind"] == "yard_upgrade" and not shipyard_operational(p, int(item["target"]))):
+	if _possible(p, item, slot, state) <= EPS or (int(item.get("size", 0)) > 0 and slot >= 0 and not shipyard_operational(p, slot)) or (item["kind"] == "yard_upgrade" and not shipyard_operational(p, int(item["target"]))):
 		missing.append("Population")
 	return missing
 
-static func _advance(p: Dictionary, item: Dictionary, work_budget: float, yard_slot: int = -1) -> bool:
-	var amount: float = minf(work_budget, _possible(p, item, yard_slot))
+static func _advance(p: Dictionary, item: Dictionary, work_budget: float, yard_slot: int = -1, state: Dictionary = {}) -> bool:
+	var amount: float = minf(work_budget, _possible(p, item, yard_slot, state))
 	if amount <= 0.0:
 		return float(item["progress"]) >= float(item["work"]) - EPS
 	# All remaining reserved residents embark on the first positive work.
 	var crew: float = _remaining_crew(item)
-	var eco: float = eco_population(p)
-	var eco_crew: float = minf(eco, crew)
-	p["eco_population"] = eco - eco_crew
-	item["eco_allocated"] = float(item.get("eco_allocated", 0.0)) + eco_crew
-	p["population"] = maxf(0.0, float(p["population"]) - crew)
-	p["crew_rate"] = float(p.get("crew_rate", 0.0)) + crew / maxf(EPS, float(p.get("flow_dt", 1.0)))
+	var remaining: float = crew
+	var sources: Array = [p]
+	for system in state.get("planets", []):
+		if not is_same(system, p) and int(system["owner"]) == int(p["owner"]) and has_station(system):
+			sources.append(system)
+	for system in sources:
+		if remaining <= EPS:
+			break
+		var recruited: float = minf(remaining, maxf(0.0, float(system["population"])))
+		var eco: float = eco_population(system)
+		var eco_crew: float = minf(eco, recruited)
+		system["eco_population"] = eco - eco_crew
+		item["eco_allocated"] = float(item.get("eco_allocated", 0.0)) + eco_crew
+		system["population"] = maxf(0.0, float(system["population"]) - recruited)
+		system["crew_rate"] = float(system.get("crew_rate", 0.0)) + recruited / maxf(EPS, float(system.get("flow_dt", 1.0)))
+		remaining -= recruited
 	item["population_allocated"] = float(item.get("population_allocated", 0.0)) + crew
 	item["progress"] = float(item["progress"]) + amount
 	return float(item["progress"]) >= float(item["work"]) - EPS
@@ -2819,7 +2838,6 @@ static func _finish(state: Dictionary, index: int, p: Dictionary, item: Dictiona
 				p["continuous"][kind] = false
 		"orbital_housing":
 			p["orbital_housing"] = int(p.get("orbital_housing", 0)) + 1
-			_add_eco_residents(p, ORBITAL_HOUSING_POPULATION)
 			p["population_velocity"] = 0.0
 		"production":
 			p["levels"][item["target"]] = int(item["level"])
@@ -2827,7 +2845,6 @@ static func _finish(state: Dictionary, index: int, p: Dictionary, item: Dictiona
 			p["pds"][int(item["target"])] = _new_pds()
 		"yard":
 			p["yards"].append({"level": 1, "job": -1, "hp": YARD_HP, "station_slot": int(item.get("station_slot", item["level"]))})
-			_add_eco_residents(p, ORBITAL_HOUSING_POPULATION)
 		"reinforced_plating":
 			p["station"]["reinforced_plating"] = true
 			p["station"]["hp"] = minf(REINFORCED_STATION_HP, float(p["station"]["hp"]) + REINFORCED_STATION_HP - STATION_HP)
@@ -3036,7 +3053,7 @@ static func _work_station_queue(state: Dictionary, index: int, p: Dictionary, dt
 		if item.is_empty():
 			break
 		var before: float = float(item["progress"])
-		if not _advance(p, item, remaining):
+		if not _advance(p, item, remaining, -1, state):
 			break
 		remaining = maxf(0.0, remaining - (float(item["progress"]) - before))
 		if item["kind"] == "yard" and int(item["level"]) != (p["yards"] as Array).size() + 1:
@@ -3048,19 +3065,19 @@ static func _work_station_queue(state: Dictionary, index: int, p: Dictionary, dt
 		else:
 			_finish(state, index, p, item)
 
-static func _work_planet(state: Dictionary, index: int, dt: float, basis: Dictionary = {}, census: Dictionary = {}) -> void:
+static func _work_planet(state: Dictionary, index: int, dt: float, basis: Dictionary = {}, census: Dictionary = {}, empire_demographics: bool = false) -> void:
 	var p: Dictionary = state["planets"][index]
 	if int(p["owner"]) == 0 or not has_station(p):
 		return
 	p["flows"] = {}
 	p["flow_dt"] = dt
-	p["crew_rate"] = 0.0
-	var before_population: float = float(p["population"])
-	var elapsed: float = float(state["elapsed"])
+	if not empire_demographics:
+		p["crew_rate"] = 0.0
+		var before_population: float = float(p["population"])
+		_update_population(p, dt, basis)
+		p["demographic_rate"] = (float(p["population"]) - before_population) / maxf(EPS, dt)
 	p["farm_factor"] = 1.0
-	_update_population(p, dt, basis)
-	p["demographic_rate"] = (float(p["population"]) - before_population) / maxf(EPS, dt)
-	_produce_planet_resources(state, p, dt, basis)
+	_produce_planet_resources(state, p, dt, basis, empire_demographics)
 	if not p["queue"].is_empty():
 		_work_upgrade_deliveries(state, index, p, dt)
 		_work_station_queue(state, index, p, dt)
@@ -3076,12 +3093,12 @@ static func _work_planet(state: Dictionary, index: int, dt: float, basis: Dictio
 		for yard in p["yards"]:
 			yard["job"] = -1
 		return
-	var assigned: Dictionary = _retain_yard_jobs(p)
+	var assigned: Dictionary = _retain_yard_jobs(p, state)
 	for y in range((p["yards"] as Array).size()):
 		if not shipyard_operational(p, y):
 			continue
 		var yard: Dictionary = p["yards"][y]
-		var chosen: Dictionary = _next_yard_job(p, y, yard, assigned)
+		var chosen: Dictionary = _next_yard_job(p, y, yard, assigned, state)
 		if chosen.is_empty():
 			yard["job"] = -1
 			continue
@@ -3091,11 +3108,11 @@ static func _work_planet(state: Dictionary, index: int, dt: float, basis: Dictio
 		var speed: float = 1.0 if chosen["kind"] == "yard_upgrade" else yard_speed(int(yard["level"]))
 		if military_hull(str(chosen["kind"])):
 			speed *= _rank_factor(p, "rank_assembly", 0.10)
-		if _advance(p, chosen, speed * dt, y):
+		if _advance(p, chosen, speed * dt, y, state):
 			_finish(state, index, p, chosen)
 			yard["job"] = -1
 
-static func _produce_planet_resources(state: Dictionary, p: Dictionary, dt: float, basis: Dictionary = {}) -> void:
+static func _produce_planet_resources(state: Dictionary, p: Dictionary, dt: float, basis: Dictionary = {}, empire_demographics: bool = false) -> void:
 	# Only Organics feed residents. Metals and Crystals accumulate up to
 	# storage capacity; food production can satisfy demand even at capacity.
 	# Refunds may temporarily exceed capacity; never destroy returned materials.
@@ -3103,7 +3120,7 @@ static func _produce_planet_resources(state: Dictionary, p: Dictionary, dt: floa
 		var capacity: float = storage_capacity(p, resource)
 		var stored: float = float(p["stock"][resource])
 		var potential: float = rate(p, resource, basis) * dt
-		var demand: float = consumption(p, resource) * dt
+		var demand: float = 0.0 if empire_demographics else consumption(p, resource) * dt
 		var reserve: float = capacity * float(p["thresholds"][resource]["min"]) / 100.0
 		var used: float = minf(demand, minf(maxf(0.0, stored), reserve) + potential)
 		var produced: float = minf(potential, used + empire_storage_free(state, p, resource))
@@ -3146,7 +3163,7 @@ static func _record_planet_production_cycle(p: Dictionary, resource: String, amo
 	p["planet_production_cycles"] = cycles
 
 # Preserve active jobs. A started upgrade remains attached to its own yard even if blocked.
-static func _retain_yard_jobs(p: Dictionary) -> Dictionary:
+static func _retain_yard_jobs(p: Dictionary, state: Dictionary = {}) -> Dictionary:
 	var assigned: Dictionary = {}
 	for y in range((p["yards"] as Array).size()):
 		var yard: Dictionary = p["yards"][y]
@@ -3157,7 +3174,7 @@ static func _retain_yard_jobs(p: Dictionary) -> Dictionary:
 		for item in p["queue"]:
 			if int(item["id"]) != int(yard["job"]):
 				continue
-			if item["kind"] == "yard_upgrade" or (int(item["size"]) > 0 and _possible(p, item, y) > EPS):
+			if item["kind"] == "yard_upgrade" or (int(item["size"]) > 0 and _possible(p, item, y, state) > EPS):
 				assigned[int(item["id"])] = true
 				retained = true
 				break
@@ -3165,11 +3182,11 @@ static func _retain_yard_jobs(p: Dictionary) -> Dictionary:
 			yard["job"] = -1
 	return assigned
 
-static func _next_yard_job(p: Dictionary, y: int, yard: Dictionary, assigned: Dictionary) -> Dictionary:
+static func _next_yard_job(p: Dictionary, y: int, yard: Dictionary, assigned: Dictionary, state: Dictionary = {}) -> Dictionary:
 	for item in p["queue"]:
 		if int(item["id"]) == int(yard["job"]):
 			# Earlier yards may have recruited population this tick.
-			if _possible(p, item, y) > EPS:
+			if _possible(p, item, y, state) > EPS:
 				return item
 			assigned.erase(int(item["id"]))
 			yard["job"] = -1
@@ -3190,7 +3207,7 @@ static func _next_yard_job(p: Dictionary, y: int, yard: Dictionary, assigned: Di
 			continue
 		# A population-blocked order never occupies the active slot,
 		# even when explicitly pinned to this yard. Keep it queued.
-		var possible: bool = (upgrade or hull) and _possible(p, item, y) > EPS
+		var possible: bool = (upgrade or hull) and _possible(p, item, y, state) > EPS
 		if hull and not possible:
 			continue
 		if hull and bool(item.get("automatic", false)):
@@ -9327,6 +9344,8 @@ static func _destroy_station(state: Dictionary, graph: Dictionary, index: int) -
 			salvage[resource] += dropped
 			excess -= dropped
 	salvage[ANTIMATTER] = float(evacuated.get(ANTIMATTER, 0.0))
+	if not survivor.is_empty():
+		survivor["population"] = float(survivor["population"]) + float(p["population"])
 	p["owner"] = owner
 	_record_ship_destruction(state, graph, {"id": station_target_id(state, index), "kind": "station", "owner": owner, "position": point, "heading": Vector2.UP, "cargo": salvage})
 	for slot in range(p["yards"].size()):
@@ -11355,7 +11374,7 @@ static func _ai_station_goal(state: Dictionary, player: int, home: int, index: i
 	elif has_yard and owned.size() > 1 and counts["fighter"] < mini(12, owned.size() * 2):
 		action = "fighter"
 	elif index == home and expansion and counts["colony_ship"] == 0:
-		if ship_origin_population_met(p, "colony_ship"):
+		if ship_origin_population_met(p, "colony_ship", state):
 			action = "colony_ship"
 		elif population_capacity(p) < COLONY_MIN_ORIGIN_POPULATION:
 			action = "economy"
@@ -11371,16 +11390,16 @@ static func _ai_station_goal(state: Dictionary, player: int, home: int, index: i
 		action = "fighter"
 	elif (index == home or has_fitting_yard(p, "ship")) and counts["ship"] < mini(12, owned.size() * 2) and owned.size() > 1:
 		action = "ship"
-	elif has_yard and expansion and counts["colony_ship"] < 3 and ship_origin_population_met(p, "colony_ship"):
+	elif has_yard and expansion and counts["colony_ship"] < 3 and ship_origin_population_met(p, "colony_ship", state):
 		var local_probe: Dictionary = {"kind": "colony_ship", "owner": player, "at": index, "route": []}
 		if _ai_colony_target(state, player, local_probe, census["reserved"]) >= 0:
 			action = "colony_ship"
 	if action.is_empty():
-		return _ai_late_station_goal(p, home, index, census)
+		return _ai_late_station_goal(p, home, index, census, state)
 	return [action, target]
 
 ## Fallback goal once basic defense, expansion and logistics are covered.
-static func _ai_late_station_goal(p: Dictionary, home: int, index: int, census: Dictionary) -> Array:
+static func _ai_late_station_goal(p: Dictionary, home: int, index: int, census: Dictionary, state: Dictionary = {}) -> Array:
 	var owned: Array[int] = census["owned"]
 	var counts: Dictionary = census["counts"]
 	var useful_fields: int = census["useful_fields"]
@@ -11392,12 +11411,12 @@ static func _ai_late_station_goal(p: Dictionary, home: int, index: int, census: 
 	var target: String = ""
 	# After basic defense, expansion and logistics, reserve a capital
 	# budget at the home yard. Other stations keep producing escorts.
-	var population: float = float(p["population"])
-	if index == home and has_yard and counts["fighter"] >= AI_WAVE_MIN and counts["cruiser"] < maxi(1, mini(4, owned.size())) and population >= yard_staff_required(p, 1) + CREW_COSTS["cruiser"]:
+	var population: float = available_crew_population(p, -1, "", state)
+	if index == home and has_yard and counts["fighter"] >= AI_WAVE_MIN and counts["cruiser"] < maxi(1, mini(4, owned.size())) and population >= CREW_COSTS["cruiser"]:
 		action = "cruiser"
-	elif index == home and has_yard and counts["cruiser"] > 0 and counts["destroyer"] < maxi(1, mini(3, ceili(float(owned.size()) / 2.0))) and population >= yard_staff_required(p, 2) + CREW_COSTS["destroyer"]:
+	elif index == home and has_yard and counts["cruiser"] > 0 and counts["destroyer"] < maxi(1, mini(3, ceili(float(owned.size()) / 2.0))) and population >= CREW_COSTS["destroyer"]:
 		action = "destroyer"
-	elif index == home and has_yard and counts["destroyer"] > 0 and counts["railgun_ship"] < maxi(1, mini(3, owned.size())) and population >= yard_staff_required(p, 2) + CREW_COSTS["railgun_ship"]:
+	elif index == home and has_yard and counts["destroyer"] > 0 and counts["railgun_ship"] < maxi(1, mini(3, owned.size())) and population >= CREW_COSTS["railgun_ship"]:
 		action = "railgun_ship"
 	elif index != home and production_available(p, "Crystals") and production_level(p, "Crystals") == 0 and counts["fighter"] >= AI_WAVE_MIN:
 		action = "economy"
@@ -11476,7 +11495,7 @@ static func _ai_pursue_station_goal(state: Dictionary, player: int, index: int, 
 		return
 	if not can_pay_credits(state, player, construction_credit_cost(price, action)):
 		return
-	if float(p["population"]) < float(CREW_COSTS.get(action, 0.0)) + 0.01:
+	if not ship_crew_available(p, action, -1, state):
 		return
 	if enqueue(state, player, index, action, target) and SHIP_KINDS.has(action):
 		counts[action] += 1
@@ -13488,6 +13507,85 @@ static func _scheduled_wage_rate(state: Dictionary, ship: Dictionary, tables: Di
 		return hull_upkeep(state, ship)
 	return float(tables[owner].get(str(ship.get("kind", "")), 0.0))
 
+# Consume food from a single empire balance, including newly produced food.
+# Use the existing critically damped population response and cubic housing
+# penalty with global housing and sustainable food supply as the targets.
+static func _empire_food_draw(stations: Array, amount: float) -> float:
+	var remaining: float = amount
+	for system in stations:
+		var used: float = minf(remaining, maxf(0.0, float(system["stock"]["Organics"])))
+		system["stock"]["Organics"] -= used
+		remaining -= used
+		if remaining <= EPS:
+			break
+	return amount - remaining
+
+static func _begin_empire_demographics(state: Dictionary, dt: float, bases: Dictionary) -> Dictionary:
+	var owners: Dictionary = {}
+	for index in range(state["planets"].size()):
+		var p: Dictionary = state["planets"][index]
+		var owner: int = int(p["owner"])
+		if owner <= 0 or not has_station(p):
+			continue
+		if not owners.has(owner):
+			owners[owner] = {"stations": [], "housing": 0.0, "population": 0.0, "velocity": 0.0, "food": 0.0, "output": 0.0}
+		var info: Dictionary = owners[owner]
+		info["stations"].append(p)
+		info["housing"] += habitation_capacity(p) + eco_capacity(p)
+		info["population"] += maxf(0.0, float(p["population"]))
+		info["velocity"] += population_growth(p)
+		info["food"] += float(p["stock"]["Organics"])
+		info["output"] += rate(p, "Organics", bases.get(index, {}))
+		p["crew_rate"] = 0.0
+	for owner in owners:
+		var info: Dictionary = owners[owner]
+		var current: float = info["population"]
+		var housing: float = info["housing"]
+		var food: float = info["food"]
+		var output: float = info["output"]
+		var demand: float = current / POPULATION_PER_ORGANICS_RATE * dt
+		var target: float = minf(housing, output * POPULATION_PER_ORGANICS_RATE)
+		var fed: bool = food + output * dt + EPS >= demand
+		if fed:
+			target = maxf(target, minf(current, housing))
+		var velocity: float = info["velocity"]
+		if target >= current and velocity < 0.0:
+			velocity = 0.0
+		var error: float = current - target
+		var slope: float = velocity + POPULATION_RESPONSE * error
+		var decay: float = exp(-POPULATION_RESPONSE * dt)
+		var next: float = target + (error + slope * dt) * decay
+		var next_velocity: float = (velocity - POPULATION_RESPONSE * slope * dt) * decay
+		var growth: float = log(2.0) / POPULATION_DOUBLING_YEARS * clampf(food / POPULATION_FOOD_RESERVE, 0.0, 1.0)
+		growth *= 1.0 - pow(clampf(current / maxf(EPS, housing), 0.0, 1.0), 3.0)
+		growth *= _player_factor(state, int(owner), "rank_growth", 0.05)
+		var ceiling: float = current * exp(growth * dt)
+		if next > ceiling:
+			next = ceiling
+			next_velocity = growth * next
+		if not fed:
+			next = minf(next, current)
+			next_velocity = minf(next_velocity, 0.0)
+		next = maxf(0.0, next)
+		var remaining: float = next
+		var stations: Array = info["stations"]
+		for i in range(stations.size()):
+			var system: Dictionary = stations[i]
+			var share: float = (habitation_capacity(system) + eco_capacity(system)) / maxf(EPS, housing) if housing > EPS else 1.0 / stations.size()
+			var amount: float = remaining if i == stations.size() - 1 else minf(remaining, next * share)
+			system["population"] = amount
+			system["eco_population"] = minf(amount, eco_capacity(system))
+			system["population_velocity"] = next_velocity * share
+			system["demographic_rate"] = (next - current) * share / maxf(EPS, dt)
+			remaining -= amount
+		info["remaining_food"] = demand - _empire_food_draw(stations, demand)
+	return owners
+
+static func _finish_empire_food(owners: Dictionary) -> void:
+	for owner in owners:
+		var info: Dictionary = owners[owner]
+		_empire_food_draw(info["stations"], float(info["remaining_food"]))
+
 static func _step_economy(state: Dictionary, frame: STEP_FRAME, dt: float, economy_rates_enabled: bool = true) -> void:
 	var bases: Dictionary = _prepare_economy_rates(state, economy_rates_enabled)
 	var wage_tables: Dictionary = _prepare_wage_tables(state, economy_rates_enabled)
@@ -13508,9 +13606,11 @@ static func _step_economy(state: Dictionary, frame: STEP_FRAME, dt: float, econo
 	combat_graph.erase("travel_influence")
 	combat_graph.erase("travel_permissions")
 	_update_planet_blockades(state, combat_graph)
+	var demographics: Dictionary = _begin_empire_demographics(state, dt, bases)
 	var census: Dictionary = {}
 	for i in range((state["planets"] as Array).size()):
-		_work_planet(state, i, dt, bases.get(i, {}), census)
+		_work_planet(state, i, dt, bases.get(i, {}), census, true)
+	_finish_empire_food(demographics)
 	_refill_empire_fleets(state)
 	_begin_hull_index(state)
 	if dt > 0.0:
