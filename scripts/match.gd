@@ -5356,6 +5356,11 @@ func _draw_map_content() -> void:
 		if not live or _fog_visible(ECONOMY.station_position(state, i, float(state["elapsed"]))):
 			var structure_time: float = celestial_view.orbit_time(state) if live else seen_at
 			structure_view.draw_station(view, i, tint, structure_time, structure_time, building_selection_kind, selected_buildings)
+			if logistics_view.ship_flags_enabled and ECONOMY.has_station(system) and int(system["owner"]) > 0:
+				var station_flag_alpha: float = WORLD_RENDER_BATCHES.ship_flag_opacity(_ship_scale())
+				var station_flag_at: Vector2 = _screen_point(ECONOMY.station_position(view, i, structure_time))
+				if station_flag_alpha > 0.0 and viewport_bounds.grow(20.0).has_point(station_flag_at):
+					world_batches.queue_ship_flag(station_flag_at, WORLD_RENDER_BATCHES.SHIP_FLAG_RADIUS, Color(tint.lightened(0.18), station_flag_alpha), WORLD_RENDER_BATCHES.FLAG_STATION)
 			structure_view.draw_shipyards(view, i, tint, structure_time, selected, selected_yard, building_selection_kind, selected_buildings)
 		if _show_system_rings(i):
 			var phase: float = 0.6 + 0.35 * sin(visual_clock * 3.0)

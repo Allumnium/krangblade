@@ -347,7 +347,7 @@ func _infrastructure() -> void:
 
 func _ships() -> void:
 	_body("Ships accelerate, brake and rotate according to hull size. Short moves can strafe; cruise is forward-only. Fleets match the slowest ship; guards leave formation during combat and regroup afterward.")
-	_body("Ship flags show empire color and role: swords = combat, rings = specialist, cube = economy. Ship flags fade as cargo bars appear when zooming in. Sensor-only flags remain visible at every zoom. Toggle flags using the lens.")
+	_body("Flags show empire color and role: swords = combat, eye = specialist, cube = economy, wrench = builder, rings = station. Ship flags fade as cargo bars appear when zooming in. Sensor-only flags remain visible at every zoom. Toggle flags using the lens.")
 	_body("Forward cruise reaches %.0f× tactical speed. Ships counterthrust before sharp turns and arrivals. Selected ships show current velocity (world units/s)." % E.CRUISE_SPEED_MULTIPLIER)
 	_body("Select a Shipyard to build ships. Upgrade to Medium or Large to unlock more hulls. Construction reserves local materials, {credit} and crew.")
 	var rows: Array = []

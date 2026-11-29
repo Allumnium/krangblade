@@ -18,6 +18,8 @@ static func ship_flag_opacity(art_scale: float) -> float:
 const FLAG_COMBAT: int = 0
 const FLAG_SPECIALIST: int = 1
 const FLAG_ECONOMY: int = 2
+const FLAG_STATION: int = 3
+const FLAG_BUILDER: int = 4
 const FLAG_LIGHT_RADIUS: float = 95.0
 const FLAG_LIGHT_STRENGTH: float = 0.70
 var mobile_hulls: Node2D
@@ -272,16 +274,30 @@ float cube(vec2 p) {
 	d = min(d, segment_distance(p, low_left, bottom));
 	return min(d, segment_distance(p, low_right, bottom));
 }
+float eye(vec2 p) {
+	float outline = abs(length(vec2(p.x, abs(p.y) + 0.65)) - 1.0);
+	return min(outline, max(0.0, length(p) - 0.22));
+}
+float wrench(vec2 p) {
+	vec2 q = vec2((p.x + p.y) * 0.7071, (p.y - p.x) * 0.7071);
+	float handle = segment_distance(q, vec2(0.0, -0.70), vec2(0.0, 0.20));
+	float jaw = max(abs(length(q - vec2(0.0, 0.43)) - 0.32), q.y - 0.52);
+	return min(handle, jaw);
+}
 void fragment() {
 	vec2 uv = UV * 2.0 - 1.0;
 	vec2 p = vec2(uv.x, -uv.y) * 2.65;
 	float d;
-	if (role < 0.25) {
+	if (role < 0.125) {
 		d = min(sword(p), sword(vec2(-p.x, p.y)));
-	} else if (role < 0.75) {
+	} else if (role < 0.375) {
+		d = eye(p);
+	} else if (role < 0.625) {
+		d = cube(p);
+	} else if (role < 0.875) {
 		d = min(abs(length(p) - 0.72), abs(length(p) - 0.30));
 	} else {
-		d = cube(p);
+		d = wrench(p);
 	}
 	float aa = max(0.055, fwidth(d));
 	float ink = 1.0 - smoothstep(0.095, 0.095 + aa, d);
@@ -345,11 +361,13 @@ static func ship_flag_role(kind: String) -> int:
 		return FLAG_COMBAT
 	if kind in ["science_ship", "scout"]:
 		return FLAG_SPECIALIST
+	if kind == "construction_ship":
+		return FLAG_BUILDER
 	return FLAG_ECONOMY
 
 func queue_ship_flag(point: Vector2, radius: float, tint: Color, role: int = FLAG_ECONOMY, sensor_only: bool = false) -> void:
 	var entries: Array = sensor_flag_entries if sensor_only else ship_flag_entries
-	entries.append([Transform2D(0.0, Vector2.ONE * radius * 10.0, 0.0, point), tint, float(role) * 0.5])
+	entries.append([Transform2D(0.0, Vector2.ONE * radius * 10.0, 0.0, point), tint, float(role) * 0.25])
 
 func queue_health_rect(rect: Rect2, tint: Color) -> void:
 	if rect.size.x <= 0.0 or not rect.intersects(Rect2(Vector2.ZERO, map_canvas.size), true):

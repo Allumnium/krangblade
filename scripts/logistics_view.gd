@@ -54,7 +54,7 @@ func build(parent: Container, strip_width: float, make_button: Callable, make_ic
 	ship_flags_lens.custom_minimum_size = Vector2.ONE * strip_width
 	ship_flags_lens.toggle_mode = true
 	ship_flags_lens.focus_mode = Control.FOCUS_NONE
-	ship_flags_lens.tooltip_text = "Ship flags · Combat: swords · Specialist: rings · Economy: cube"
+	ship_flags_lens.tooltip_text = "Flags · Combat: swords · Specialist: eye · Economy: cube · Builder: wrench · Station: rings"
 	ship_flags_lens.set_pressed_no_signal(ship_flags_enabled)
 
 func _toggle_ship_flags() -> void:

@@ -108,7 +108,7 @@ func _initialize() -> void:
 	assert(LIGHT_BATCHES.ship_flag_role("science_ship") == LIGHT_BATCHES.FLAG_SPECIALIST)
 	assert(LIGHT_BATCHES.ship_flag_role("scout") == LIGHT_BATCHES.FLAG_SPECIALIST)
 	assert(LIGHT_BATCHES.ship_flag_role("miner") == LIGHT_BATCHES.FLAG_ECONOMY)
-	assert(LIGHT_BATCHES.ship_flag_role("construction_ship") == LIGHT_BATCHES.FLAG_ECONOMY)
+	assert(LIGHT_BATCHES.ship_flag_role("construction_ship") == LIGHT_BATCHES.FLAG_BUILDER)
 	assert(is_equal_approx(ECON.TRACTOR_RANGE, 180.0) and is_equal_approx(ECON.STATION_DOCK_RANGE, 256.0))
 	assert(is_equal_approx(ECON.STATION_ORBIT_RADIUS, 1150.0))
 	assert(is_equal_approx(ECON.SHIPYARD_PORT_RADIUS, 150.0))
