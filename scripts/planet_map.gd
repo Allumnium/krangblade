@@ -11,6 +11,8 @@ const MAX_CONNECTIONS: int = 3
 const EXTRA_LINK_CHANCE: float = 0.35
 const ANTIMATTER := "Raw antimatter"
 const LAYOUTS: Array[String] = ["Radial"]
+## Uniform output scale; generate at the original dimensions to preserve seeded topology and inventory.
+const MAP_LINEAR_SCALE: float = 0.70
 const RADIAL_STAR_SPACING: float = 13500.0
 const RADIAL_INNER_MIN: float = 19800.0
 const FRONTIER_RADIUS_FACTOR: float = 1.18
@@ -187,7 +189,30 @@ static func generate(seed_value: int, player_count: int = 3, _layout: String = D
 				chunk["resource"] = ANTIMATTER
 				chunk["remaining"] = floorf(float(chunk["remaining"]))
 				chunk["initial"] = chunk["remaining"]
-	return {"seed": seed_value, "layout": DEFAULT_LAYOUT, "planetless": planetless_systems(seed_value, points.size(), edges, player_count), "antimatter_home_clearance": RADIAL_STAR_SPACING, "names": system_names(seed_value, points.size()), "points": points, "edges": edges, "clusters": clusters, "fields": fields, "field_edges": field_edges, "size": bounds, "cluster_sizes": [], "player_count": player_count, "max_junctions": points.size(), "imperial_system": imperial_system}
+	# Scale only after all placement, clearance and seeded resource decisions.
+	# Topology, RNG consumption, rock IDs, ore amounts and angular rates stay identical.
+	for i in range(points.size()):
+		points[i] *= MAP_LINEAR_SCALE
+	for field in fields:
+		_scale_generated_field(field, MAP_LINEAR_SCALE)
+	return {"seed": seed_value, "layout": DEFAULT_LAYOUT, "planetless": planetless_systems(seed_value, points.size(), edges, player_count), "antimatter_home_clearance": RADIAL_STAR_SPACING * MAP_LINEAR_SCALE, "names": system_names(seed_value, points.size()), "points": points, "edges": edges, "clusters": clusters, "fields": fields, "field_edges": field_edges, "size": bounds * MAP_LINEAR_SCALE, "cluster_sizes": [], "player_count": player_count, "max_junctions": points.size(), "imperial_system": imperial_system}
+
+static func _scale_generated_field(field: Dictionary, factor: float) -> void:
+	for key in ["position", "radius", "rock_extent", "orbit_center", "orbit_radius"]:
+		if field.has(key):
+			field[key] *= factor
+	var outline: Array = field["outline"]
+	for i in range(outline.size()):
+		outline[i] *= factor
+	for lobe in field.get("belt_lobes", []):
+		lobe["position"] *= factor
+		lobe["radius"] *= factor
+	for rock in field["chunks"]:
+		rock["position"] *= factor
+		rock["radius"] *= factor
+		if rock.has("orbit_offset"):
+			rock["orbit_offset"] *= factor
+
 
 # Existing seeded spin is uniform and immutable: use it to assign each
 # rock to one of three mixed-speed cohorts without new RNG or wire state.

@@ -3809,7 +3809,7 @@ func _initialize() -> void:
 			degrees[edge[1]] += 1
 		for degree in degrees:
 			assert(degree >= 1 and degree <= MAP.MAX_CONNECTIONS)
-		assert(longest >= MAP.RADIAL_STAR_SPACING - 1.0)
+		assert(longest >= MAP.RADIAL_STAR_SPACING * MAP.MAP_LINEAR_SCALE - 1.0)
 		assert(not (clustered["fields"] as Array).is_empty())
 		for edge in clustered["edges"]:
 			assert(not MAP.blocked(cluster_points[edge[0]], cluster_points[edge[1]], clustered["fields"]))
@@ -3819,7 +3819,7 @@ func _initialize() -> void:
 				pattern_clusters += 1
 				assert(not field.has("orbit_center") and not field.get("antimatter", false))
 				assert(field["outline"].size() == MAP.RANDOM_FIELD_OUTLINE_POINTS)
-				assert(float(field["radius"]) >= 1100.0 * sqrt(MAP.RANDOM_FIELD_AREA_MULTIPLIER) - ECON.EPS)
+				assert(float(field["radius"]) >= 1100.0 * sqrt(MAP.RANDOM_FIELD_AREA_MULTIPLIER) * MAP.MAP_LINEAR_SCALE - ECON.EPS)
 				assert(field["chunks"].size() >= MAP.RANDOM_FIELD_ROCK_MIN and field["chunks"].size() <= MAP.RANDOM_FIELD_ROCK_MAX)
 				for rock in field["chunks"]:
 					assert(MAP.terrain_contains(field, rock["position"]))
@@ -3827,7 +3827,7 @@ func _initialize() -> void:
 				ring_count += 1
 				assert(field["orbit_center"] == cluster_points[int(field["anchor"])])
 				assert(field["chunks"].size() >= MAP.ORBIT_ROCK_MIN and field["chunks"].size() <= MAP.ORBIT_ROCK_MAX)
-				assert(float(field["orbit_radius"]) <= MAP.ORBIT_WORLD_RADIUS * 1.10 + ECON.EPS)
+				assert(float(field["orbit_radius"]) <= MAP.ORBIT_WORLD_RADIUS * 1.10 * MAP.MAP_LINEAR_SCALE + ECON.EPS)
 				for rock in field["chunks"]:
 					assert(is_equal_approx((rock["position"] as Vector2).distance_to(field["orbit_center"]), (rock["orbit_offset"] as Vector2).length()))
 			var ore: Dictionary = ECON.field_inventory(field)
@@ -7327,15 +7327,16 @@ func _test_map_layouts() -> void:
 				assert(galaxy["points"].size() == player_count * 5 + 1)
 				var points: Array = galaxy["points"]
 				var map_size: Vector2 = galaxy["size"]
-				# Compact the interstellar layout, not the physical systems or belts.
-				var expected_inner: float = maxf(26400.0, 18000.0 / (2.0 * sin(PI / float(player_count * 2))))
-				var expected_home: float = expected_inner + 36000.0
+				# Uniform output scaling preserves the original ring proportions.
+				var expected_inner: float = maxf(MAP.RADIAL_INNER_MIN, MAP.RADIAL_STAR_SPACING / (2.0 * sin(PI / float(player_count * 2))))
+				var expected_home: float = expected_inner + 2.0 * MAP.RADIAL_STAR_SPACING
 				var expected_extent: float = maxf(expected_home * MAP.FRONTIER_RADIUS_FACTOR, expected_home + MAP.ORBIT_WORLD_RADIUS * 1.10 * MAP.STAR_EDGE_BELT_RADII + 1.0)
-				assert(absf(map_size.x - expected_extent * 2.0) < 0.1 and is_equal_approx(map_size.x, map_size.y))
+				assert(absf(map_size.x - expected_extent * 2.0 * MAP.MAP_LINEAR_SCALE) < 0.1 and is_equal_approx(map_size.x, map_size.y))
 				var galaxy_center: Vector2 = map_size * 0.5
 				assert(galaxy["imperial_system"] == player_count and points[player_count] == galaxy_center)
 				assert(not galaxy["planetless"].has(player_count))
 				var home_radius: float = (points[0] as Vector2).distance_to(galaxy_center)
+				assert(absf(home_radius - expected_home * MAP.MAP_LINEAR_SCALE) < 0.1)
 				for home in range(player_count):
 					assert(absf((points[home] as Vector2).distance_to(galaxy_center) - home_radius) < 0.1)
 					if player_count > 1:
@@ -7347,7 +7348,7 @@ func _test_map_layouts() -> void:
 				for field in galaxy["fields"]:
 					if field.get("pattern_cluster", false):
 						assert((field["position"] as Vector2).distance_to(galaxy_center) > home_radius)
-				var max_belt_radius: float = MAP.ORBIT_WORLD_RADIUS
+				var max_belt_radius: float = MAP.ORBIT_WORLD_RADIUS * MAP.MAP_LINEAR_SCALE
 				for index in range(points.size()):
 					var ring: Dictionary = galaxy["fields"][index]
 					assert(ring["orbit_center"] == points[index])
@@ -7357,9 +7358,9 @@ func _test_map_layouts() -> void:
 					for other in range(points.size()):
 						if other != index:
 							nearest = minf(nearest, (points[index] as Vector2).distance_to(points[other]))
-					assert(nearest >= MAP.RADIAL_STAR_SPACING - 0.1)
+					assert(nearest >= MAP.RADIAL_STAR_SPACING * MAP.MAP_LINEAR_SCALE - 0.1)
 					assert(float(ring["orbit_radius"]) <= nearest * 0.396 + 0.1)
-					assert(float(ring["orbit_radius"]) >= MAP.ORBIT_WORLD_RADIUS * 0.90 - 0.1)
+					assert(float(ring["orbit_radius"]) >= MAP.ORBIT_WORLD_RADIUS * 0.90 * MAP.MAP_LINEAR_SCALE - 0.1)
 				for point in points:
 					var clearance: float = minf(minf(point.x, point.y), minf(map_size.x - point.x, map_size.y - point.y))
 					assert(clearance + 0.1 >= MAP.STAR_EDGE_BELT_RADII * max_belt_radius)
@@ -7377,7 +7378,7 @@ func _test_map_layouts() -> void:
 					adjacency[edge[1]].append(edge[0])
 					assert(not MAP.blocked(points[edge[0]], points[edge[1]], galaxy["fields"]))
 					longest = maxf(longest, (points[edge[0]] as Vector2).distance_to(points[edge[1]]))
-				assert(longest >= MAP.RADIAL_STAR_SPACING - 1.0)
+				assert(longest >= MAP.RADIAL_STAR_SPACING * MAP.MAP_LINEAR_SCALE - 1.0)
 				assert(galaxy["clusters"].count(-1) == points.size())
 				assert(degrees.count(3) <= int(galaxy["max_junctions"]))
 				for degree in degrees:
