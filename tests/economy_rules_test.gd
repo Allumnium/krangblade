@@ -3917,7 +3917,7 @@ func _initialize() -> void:
 	assert(ECON._sell_international_cargo(market, trading, 1, 100.0) == 0.0)
 	assert(ECON._load_international_trade(market, trading, 0, 0) == 0.0)
 
-	# Rolling window measures net holdings, not internal cargo transfers.
+	# Rolling window measures spendable station stock, excluding loaded cargo.
 	var history: Dictionary = {}
 	var rolling: Dictionary = _funded_fixture(graph, players, ids, false)
 	ECON.sample_resource_rates(rolling, history)
@@ -3934,11 +3934,11 @@ func _initialize() -> void:
 	rolling["planets"][0]["stock"]["Metals"] -= 25.0
 	rolling["ships"].append({"owner": 1, "kind": "ship", "cargo": transfer})
 	ECON.sample_resource_rates(rolling, history)
-	assert(is_equal_approx(float(rolling["resource_rates"][1]["Metals"]), 4.0))
+	assert(is_equal_approx(float(rolling["resource_rates"][1]["Metals"]), -1.0))
 	rolling["elapsed"] = 7.5
 	rolling["planets"][0]["stock"]["Metals"] -= 50.0
 	ECON.sample_resource_rates(rolling, history)
-	assert(is_equal_approx(float(rolling["resource_rates"][1]["Metals"]), -7.0))
+	assert(is_equal_approx(float(rolling["resource_rates"][1]["Metals"]), -12.0))
 	# Starting growth is exponential when well below a food-supported plateau.
 	var demographics: Dictionary = _funded_fixture(graph, players, ids, false)
 	var home: Dictionary = demographics["planets"][0]

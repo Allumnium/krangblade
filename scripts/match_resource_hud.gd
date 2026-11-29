@@ -56,19 +56,11 @@ func _draw_resource_fill(strip: Control, resource: String) -> void:
 	_draw_trend(strip, resource)
 
 func _draw_trend(strip: Control, resource: String) -> void:
-	var trend: int = int(global_resource_trends.get(resource, 0))
-	if trend != 0:
-		var direction: float = 1.0 if trend > 0 else -1.0
-		var count: int = absi(trend)
-		var span: float = count * 6.0
-		var left: float = (strip.size.x - span) * 0.5
-		var y: float = strip.size.y * 0.5
-		for i in range(count):
-			var center: float = left + 3.0 + i * 6.0
-			var tail: float = center - direction * 2.0
-			var tip: float = center + direction * 2.0
-			strip.draw_line(Vector2(tail, y - 4.0), Vector2(tip, y), Color.WHITE, 1.5, true)
-			strip.draw_line(Vector2(tip, y), Vector2(tail, y + 4.0), Color.WHITE, 1.5, true)
+	var annual: float = float(global_resource_trends.get(resource, 0.0))
+	var displayed: float = 0.0 if absf(annual) < 0.005 else annual
+	var caption: String = ("%+.2f" % displayed if displayed != 0.0 else "0") + "/s"
+	var tint: Color = Color("#8ee2a9") if displayed > 0.0 else (Color("#f49a9a") if displayed < 0.0 else Color.WHITE)
+	strip.draw_string(ThemeDB.fallback_font, Vector2(0.0, 11.0), caption, HORIZONTAL_ALIGNMENT_CENTER, strip.size.x, 11, tint)
 
 
 func _build_global_bar(stats: Container) -> void:
@@ -167,26 +159,18 @@ static func resource_delta(p: Dictionary, resource: String) -> float:
 	return ECONOMY.rate(p, resource) - ECONOMY.consumption(p, resource)
 
 func _empire_resource_delta(state: Dictionary, resource: String) -> float:
+	var player: int = local_player.call()
+	var samples: Dictionary = state.get("resource_rates", {}).get(player, {})
+	if samples.has(resource):
+		return float(samples[resource])
 	var total: float = 0.0
-	for p in state.get("planets", []):
-		if int(p["owner"]) == local_player.call():
-			total += ECONOMY.net_rate(p, resource)
+	for system in state.get("planets", []):
+		if int(system["owner"]) == player:
+			total += ECONOMY.rate(system, resource)
+	if resource == "Organics":
+		total -= ECONOMY.empire_residents(state, player) / ECONOMY.POPULATION_PER_ORGANICS_RATE
 	return total
 
-# Signed number of chevrons relative to capacity or a treasury reference.
-static func _trend_count(annual: float, capacity: float) -> int:
-	if absf(annual) < 0.005 or capacity <= 0.0:
-		return 0
-	var ratio: float = absf(annual) / capacity
-	var count: int = 3 if ratio >= 0.02 else (2 if ratio >= 0.005 else 1)
-	return count if annual > 0.0 else -count
-
-static func set_resource_delta(label: Label, annual: float, parentheses: bool = false) -> void:
-	var displayed: float = 0.0 if absf(annual) < 0.005 else annual
-	var amount: String = ("+" if displayed > 0.0 else "") + UI_TEXT.resource_amount(displayed, 2, true)
-	label.text = ("(%s/s)" % amount if displayed != 0.0 else "") if parentheses else amount
-	label.visible = not parentheses or displayed != 0.0
-	label.add_theme_color_override("font_color", Color("#7cdb9b") if displayed > 0.0 else (Color("#eb8585") if displayed < 0.0 else Color.WHITE))
 
 func build_hover(owner: Control) -> void:
 	resource_hover_panel = PanelContainer.new()
@@ -204,14 +188,8 @@ func build_hover(owner: Control) -> void:
 
 func _local_breakdown(p: Dictionary, resource: String, selected: int) -> String:
 	if resource == "population":
-		var growth: float = float(p.get("demographic_rate", ECONOMY.population_growth(p)))
-		var crew: float = float(p.get("crew_rate", 0.0))
-		return "%s · %.0f Pop\n%+.2f/s net\n%+.2f demographic change\n%+.2f ship crews\nOverpopulation penalty: %+.1f%%\nFood reserve growth penalty: %+.1f%% (%.2f / %.0f for full growth)\nOrganics: %.2f produced / %.2f consumed per second\nEco-Housing: %.0f / %.0f Pop · +%.2f/s Organics" % [system_name.call(selected), float(p["population"]), growth - crew, growth, -crew, -100.0 * ECONOMY.overpopulation_penalty(p), -100.0 * (1.0 - ECONOMY.food_growth_multiplier(p)), float(p["stock"]["Organics"]), ECONOMY.POPULATION_FOOD_RESERVE, ECONOMY.rate(p, "Organics"), ECONOMY.consumption(p, "Organics"), ECONOMY.eco_population(p), ECONOMY.eco_capacity(p), ECONOMY.eco_organics(p)]
-	var potential: float = ECONOMY.rate(p, resource)
-	if resource != "Organics":
-		return "%s · %.2f stored\nProduction: %.2f/s\nNet: %+.2f/s\nOutput: %.1f%%" % [resource, float(p["stock"][resource]), potential, ECONOMY.net_rate(p, resource), 100.0 * ECONOMY.production_modifier(p, resource)]
-	var demand: float = ECONOMY.consumption(p, resource)
-	return "%s · %.2f stored\nProduction: %.2f/s\nDemand: %.2f/s\nNet: %+.2f/s\nOutput: %.1f%%" % [resource, float(p["stock"][resource]), potential, demand, potential - demand, 100.0 * ECONOMY.production_modifier(p, resource)]
+		return "%s · Housing contribution: %.0f\nPopulation and food are shared across the empire." % [system_name.call(selected), ECONOMY.habitation_capacity(p) + ECONOMY.eco_capacity(p)]
+	return "%s · %.2f/s production\nWarehouse contribution: %.0f\nOutput: %.1f%%" % [resource, ECONOMY.rate(p, resource), ECONOMY.storage_capacity(p, resource), 100.0 * ECONOMY.production_modifier(p, resource)]
 
 func update_hover(owner: Control, codex: Window, station_details: VBoxContainer, overview_panel: PanelContainer, population_label: Label, production_values: Dictionary, selected: int, planet_query: Callable) -> void:
 	if not is_instance_valid(resource_hover_panel):
@@ -276,14 +254,14 @@ func refresh(state: Dictionary) -> void:
 	global_credit_label.add_theme_color_override("font_color", Color("#ff7777") if unpaid > 0 else HUD.CREDIT_COLOR)
 	# Credits have no storage ceiling; normalize against the treasury, with
 	# the starting balance as a floor to avoid exaggerated near-zero trends.
-	global_resource_trends["credits"] = _trend_count(credit_income, maxf(credit_balance, ECONOMY.STARTING_GC))
+	global_resource_trends["credits"] = credit_income
 	global_resource_strips["credits"].queue_redraw()
 	for resource in ECONOMY.RESOURCES:
 		var value: float = float(spendable[resource])
 		var annual: float = _empire_resource_delta(state, resource)
 		global_resource_labels[resource].text = UI_TEXT.resource_amount(value, 0, true)
 		var reference: float = float(totals["storage_reference"][resource])
-		global_resource_trends[resource] = _trend_count(annual, reference)
+		global_resource_trends[resource] = annual
 		global_resource_fills[resource] = station_capacity_fill(value, reference)
 		var tile: PanelContainer = global_resource_tiles[resource]
 		# A single spendable pool, with no fleet or depot stock in the bar.
@@ -297,7 +275,7 @@ func refresh(state: Dictionary) -> void:
 		if int(p["owner"]) == local_player.call():
 			population_net += float(p.get("demographic_rate", 0.0)) - float(p.get("crew_rate", 0.0))
 	global_population_label.text = UI_TEXT.compact_amount(population_total)
-	global_resource_trends["population"] = _trend_count(population_net, population_ceiling)
+	global_resource_trends["population"] = population_net
 	global_population_label.tooltip_text = ""
 	global_resource_segments["population"] = []
 	global_resource_fills["population"] = station_capacity_fill(population_total, population_ceiling)

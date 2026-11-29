@@ -1523,7 +1523,7 @@ static func sample_resource_rates(state: Dictionary, history: Dictionary) -> voi
 	var now: float = float(state["elapsed"])
 	var rates: Dictionary = {}
 	for player in state["teams"]:
-		var totals: Dictionary = empire_totals(state, int(player))["resources"]
+		var totals: Dictionary = empire_station_stock(state, int(player))
 		var samples: Array = history.get(player, [])
 		if not samples.is_empty() and is_equal_approx(float(samples.back()["time"]), now):
 			samples.pop_back()
