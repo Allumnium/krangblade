@@ -275,7 +275,7 @@ func _resources() -> void:
 	_resource_card("Organics", "Food and construction. Build Farms; import shortages.")
 	_resource_card("Crystals", "Advanced construction. Mine pink deposits or build Incubators.")
 	_resource_card("GC", "Empire-wide currency for construction and ship upkeep. Income: %.0f GC/s plus %.1f%% of resident Pop per second." % [E.BASE_GALACTIC_INCOME, E.RESIDENT_TAX_RATE * 100.0], "Galactic Credits")
-	_body("Materials are stored locally. Construction requires stock at the station. No free planetary production; build upgrades first.")
+	_body("Owned stations share spendable stock and storage capacity. Ship and depot cargo is separate. No free planetary production; build upgrades first.")
 	_section("Starting resources")
 	var rows: Array = []
 	for r in E.RESOURCES:

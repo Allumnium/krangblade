@@ -158,6 +158,13 @@ func _global_stat(parent: Container, value: String, tint: Color, population: boo
 static func resource_delta(p: Dictionary, resource: String) -> float:
 	return ECONOMY.rate(p, resource) - ECONOMY.consumption(p, resource)
 
+static func set_resource_delta(label: Label, annual: float, parentheses: bool = false) -> void:
+	var displayed: float = 0.0 if absf(annual) < 0.005 else annual
+	var amount: String = ("+" if displayed > 0.0 else "") + UI_TEXT.resource_amount(displayed, 2, true)
+	label.text = ("(%s/s)" % amount if displayed != 0.0 else "") if parentheses else amount
+	label.visible = not parentheses or displayed != 0.0
+	label.add_theme_color_override("font_color", Color("#7cdb9b") if displayed > 0.0 else (Color("#eb8585") if displayed < 0.0 else Color.WHITE))
+
 func _empire_resource_delta(state: Dictionary, resource: String) -> float:
 	var player: int = local_player.call()
 	var samples: Dictionary = state.get("resource_rates", {}).get(player, {})
