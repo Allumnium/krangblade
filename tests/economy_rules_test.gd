@@ -1557,6 +1557,11 @@ func _test_shared_cruise_and_standoff() -> void:
 	var east: Dictionary = ECON.armada_slots(armada_units, Vector2.RIGHT)
 	var south: Dictionary = ECON.armada_slots(armada_units, Vector2.DOWN)
 	assert(east.size() == 2 and east[1] != east[2])
+	for unit in armada_units:
+		unit["position"] = Vector2(500, 500) + east[int(unit["id"])]
+	assert(ECON._armada_assembled(armada_units, Vector2(500, 500), Vector2.RIGHT, Vector2(1000, 1000)))
+	armada_units[1]["position"] += Vector2(100, 0)
+	assert(not ECON._armada_assembled(armada_units, Vector2(500, 500), Vector2.RIGHT, Vector2(1000, 1000)))
 	for id in east:
 		assert((east[id] as Vector2).rotated(PI * 0.5).is_equal_approx(south[id]))
 	print("PASS: proportional turn limits, shared pursuit and escort cruise, rotating Armada slots, and in-range standoff")

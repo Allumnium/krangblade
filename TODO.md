@@ -1,5 +1,7 @@
 # Warbound — development TODO
 
+- [ ] v0.136.10: AI task forces regroup at a fixed center/facing with stable all-member slots after disengagement or repair, waiting for surviving members before redeployment; do not interrupt live combat. Human Armada participants completing an explicit attack regroup at their centroid unless superseded by a manual or queued order. Keep independent specialist tasks and existing withdrawal, avoid teleportation. Codex and focused slot assertions updated; gameplay/runtime and ENet validation pending.
+
 - [ ] v0.136.9: At flag zoom levels show a single owner-colored Armada marker at the centroid of visible members, with hull count and member-based picking/box selection. Preserve individual art, per-hull damage/selection, hidden sensor contacts and fog. Aggregate visible membership only, no hidden enemy counts. Codex updated; Godot visual/runtime and ENet validation pending.
 
 - [ ] v0.136.8: Render observed pirate-owned stations as dark-red territory, with two extra ownership channels for eight players plus Imperial and pirate factions. Preserve last-seen fog memory, map/minimap winner agreement and existing authoritative diplomacy/navigation. No claims from pirate ships or frontier bases. Codex updated; Godot shader, fog, visuals, performance and ENet validation pending.
