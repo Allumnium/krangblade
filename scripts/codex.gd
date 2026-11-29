@@ -288,7 +288,7 @@ func _resources() -> void:
 	_body("Select a Science Vessel → Collect Antimatter → Pulsar. Right-click the command to automate. Each collection takes 30 s in range and fills one antimatter slot.")
 
 func _population() -> void:
-	_body("Population grows automatically with food and housing. Residents work and pay taxes; ship crews count toward total population but not local labor.")
+	_body("Population grows automatically with food and housing. Residents work and pay taxes; ship crews count toward total population but not local labor or housing capacity.")
 	_table(["To grow faster", "Action"], [["Food", "Build Farms to support more residents."], ["Reserves", "Keep at least %.0f Organics in storage." % E.POPULATION_FOOD_RESERVE], ["Housing", "Build Habitation when nearing capacity; each upgrade doubles it."]])
 	_section("Growth under ideal conditions")
 	var rows: Array = []
@@ -308,7 +308,7 @@ func _mining() -> void:
 	_table(["Repair ship", "HP/s"], [["Harvester", "%.0f" % E.MINER_REPAIR_RATE], ["Science Vessel", "%.0f" % E.SCIENCE_REPAIR_RATE]])
 
 func _trade() -> void:
-	_body("Each station has its own stock. Planetary output goes directly into local storage. Hostile blockades stop planetary output.")
+	_body("Each station has its own stock. The top bar totals all holdings against station capacity; fleet cargo and resource depots have separate segments. Planetary output goes directly into local storage. Hostile blockades stop planetary output.")
 	_body("Enable Auto-Trade on Freighters to support mining and move surplus to stations that need it.")
 	_section("Station Trade settings")
 	_table(["Setting", "Effect"], [["Import", "Request stock below the minimum (default %.0f%%)." % E.DEFAULT_IMPORT_PERCENT], ["Export", "Offer surplus above the maximum (default %.0f%%)." % E.DEFAULT_EXPORT_PERCENT]])

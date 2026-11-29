@@ -3781,6 +3781,28 @@ func _initialize() -> void:
 	assert(is_equal_approx(float(totals["resources"]["Metals"]), float(ECON.STARTING_STOCK["Metals"]) + 32.0))
 	assert(ECON.empire_totals({}, 1)["craft"] == 0)
 
+	# Header capacity is station-only; fleet and resource depots are distinct holdings.
+	var depot_stock: Dictionary = ECON.empty_stock()
+	depot_stock["Metals"] = 19.0
+	totals_state["ships"].append({"owner": 1, "kind": "resource_depot", "cargo": depot_stock, "build_progress": 1.0})
+	totals_state["ships"].append({"owner": 2, "kind": "resource_depot", "cargo": depot_stock.duplicate(), "build_progress": 1.0})
+	var with_depot: Dictionary = ECON.empire_totals(totals_state, 1)
+	assert(with_depot["storage_reference"] == totals["storage_reference"])
+	assert(is_equal_approx(float(with_depot["population_capacity_reference"]), ECON.sustainable_population_capacity(totals_state["planets"][0]) + ECON.sustainable_population_capacity(totals_state["planets"][3])))
+	assert(is_equal_approx(float(with_depot["depot_cargo"]["Metals"]), 19.0))
+	assert(is_equal_approx(float(with_depot["cargo"]["Metals"]) - float(with_depot["depot_cargo"]["Metals"]), 7.0))
+	assert(is_equal_approx(float(with_depot["resources"]["Metals"]), float(totals["resources"]["Metals"]) + 19.0))
+	totals_state["ships"][0]["crew"] = 40.0
+	var with_crew: Dictionary = ECON.empire_totals(totals_state, 1)
+	assert(is_equal_approx(float(with_crew["population_capacity_reference"]), float(with_depot["population_capacity_reference"])))
+	assert(is_equal_approx(float(with_crew["population"]), float(with_depot["population"]) + 20.0))
+	var resource_hud = preload("res://scripts/match_resource_hud.gd")
+	assert(is_equal_approx(resource_hud.station_capacity_fill(60.0, 100.0), 0.6))
+	assert(resource_hud.station_capacity_fill(120.0, 100.0) == 1.0)
+	assert(resource_hud.station_capacity_fill(10.0, 0.0) == 0.0)
+	totals_state["ships"].resize(3)
+	totals_state["ships"][0]["crew"] = 20.0
+
 	# Rolling window measures net holdings, not internal cargo transfers.
 	var history: Dictionary = {}
 	var rolling: Dictionary = _funded_fixture(graph, players, ids, false)
