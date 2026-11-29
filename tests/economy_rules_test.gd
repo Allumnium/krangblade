@@ -3803,6 +3803,39 @@ func _initialize() -> void:
 	totals_state["ships"].resize(3)
 	totals_state["ships"][0]["crew"] = 20.0
 
+	# Any owned station can pay a complete recipe from combined station
+	# holdings. Physical cargo and enemy inventory never fund a queue.
+	var funding: Dictionary = _funded_fixture(graph, players, ids, false)
+	var origin: Dictionary = funding["planets"][0]
+	var remote: Dictionary = funding["planets"][3]
+	remote["owner"] = 1
+	remote["station"] = {"hp": ECON.STATION_HP}
+	var recipe: Dictionary = ECON.construction_cost(origin, "reinforced_plating", 1)
+	for material in ECON.RESOURCES:
+		origin["stock"][material] = float(recipe.get(material, 0.0)) * 0.5
+		remote["stock"][material] = float(recipe.get(material, 0.0)) * 0.5
+	var initial: Dictionary = ECON.empire_station_stock(funding, 1)
+	var physical: Dictionary = ECON.empty_stock()
+	for material in recipe:
+		physical[material] = float(recipe[material]) * 10.0
+	funding["ships"].append({"owner": 1, "kind": "ship", "cargo": physical.duplicate()})
+	funding["ships"].append({"owner": 1, "kind": "resource_depot", "cargo": physical.duplicate(), "build_progress": 1.0})
+	assert(not ECON.affordable(origin, recipe))
+	assert(ECON.construction_affordable(funding, origin, recipe, "reinforced_plating"))
+	assert(ECON.enqueue(funding, 1, 0, "reinforced_plating"))
+	for material in recipe:
+		assert(is_equal_approx(float(ECON.empire_station_stock(funding, 1)[material]), float(initial[material]) - float(recipe[material])))
+		assert(is_zero_approx(float(remote["stock"][material])))
+		assert(funding["ships"][0]["cargo"][material] == physical[material])
+		assert(funding["ships"][1]["cargo"][material] == physical[material])
+	assert(ECON.cancel(funding, 1, 0, int(origin["queue"][0]["id"])))
+	assert(ECON.empire_station_stock(funding, 1) == initial)
+	for material in recipe:
+		origin["stock"][material] = 0.0
+	var credits_before: float = ECON.credit_balance(funding, 1)
+	assert(not ECON.enqueue(funding, 1, 0, "reinforced_plating"))
+	assert(ECON.credit_balance(funding, 1) == credits_before and origin["queue"].is_empty())
+
 	# Rolling window measures net holdings, not internal cargo transfers.
 	var history: Dictionary = {}
 	var rolling: Dictionary = _funded_fixture(graph, players, ids, false)

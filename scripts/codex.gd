@@ -308,7 +308,7 @@ func _mining() -> void:
 	_table(["Repair ship", "HP/s"], [["Harvester", "%.0f" % E.MINER_REPAIR_RATE], ["Science Vessel", "%.0f" % E.SCIENCE_REPAIR_RATE]])
 
 func _trade() -> void:
-	_body("Each station has its own stock. The top bar totals all holdings against station capacity; fleet cargo and resource depots have separate segments. Planetary output goes directly into local storage. Hostile blockades stop planetary output.")
+	_body("Construction draws from all owned station stock. The top bar shows spendable resources only, excluding ship cargo and resource depots. Production and transport still use local station storage. Hostile blockades stop planetary output.")
 	_body("Enable Auto-Trade on Freighters to support mining and move surplus to stations that need it.")
 	_section("Station Trade settings")
 	_table(["Setting", "Effect"], [["Import", "Request stock below the minimum (default %.0f%%)." % E.DEFAULT_IMPORT_PERCENT], ["Export", "Offer surplus above the maximum (default %.0f%%)." % E.DEFAULT_EXPORT_PERCENT]])

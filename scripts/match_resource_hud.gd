@@ -264,9 +264,10 @@ func refresh(state: Dictionary) -> void:
 	var credit_income: float = ECONOMY.base_galactic_income(state, int(local_player.call())) + ECONOMY.resident_tax_income(state, int(local_player.call())) - float(totals["upkeep"])
 	var unpaid: int = int(totals["unpaid_ships"])
 	var credit_balance: float = ECONOMY.credit_balance(state, local_player.call())
+	var spendable: Dictionary = ECONOMY.empire_station_stock(state, int(local_player.call()))
 	var any_resources: bool = credit_balance != 0.0 or float(totals["population"]) != 0.0
 	for resource in ECONOMY.RESOURCES:
-		any_resources = any_resources or float(totals["resources"][resource]) != 0.0
+		any_resources = any_resources or float(spendable[resource]) != 0.0
 	for tile in global_resource_tiles.values():
 		tile.visible = any_resources
 	if not any_resources and is_instance_valid(resource_hover_panel):
@@ -278,31 +279,15 @@ func refresh(state: Dictionary) -> void:
 	global_resource_trends["credits"] = _trend_count(credit_income, maxf(credit_balance, ECONOMY.STARTING_GC))
 	global_resource_strips["credits"].queue_redraw()
 	for resource in ECONOMY.RESOURCES:
-		var value: float = float(totals["resources"][resource])
+		var value: float = float(spendable[resource])
 		var annual: float = _empire_resource_delta(state, resource)
 		global_resource_labels[resource].text = UI_TEXT.resource_amount(value, 0, true)
-		var stored: float = float(totals["stock"][resource])
-		var depot_stock: float = float(totals["depot_cargo"][resource])
-		var cargo: float = maxf(0.0, float(totals["cargo"][resource]) - depot_stock)
 		var reference: float = float(totals["storage_reference"][resource])
 		global_resource_trends[resource] = _trend_count(annual, reference)
 		global_resource_fills[resource] = station_capacity_fill(value, reference)
 		var tile: PanelContainer = global_resource_tiles[resource]
-		var segments: Array = []
-		if stored > 0.0 and value > 0.0:
-			for i in range(state.get("planets", []).size()):
-				var planet: Dictionary = state["planets"][i]
-				if int(planet["owner"]) != local_player.call():
-					continue
-				var quantity: float = float(planet["stock"][resource])
-				if quantity > 0.0:
-					segments.append({"name": system_name.call(i), "share": quantity / value, "index": i})
-			segments.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["share"] > b["share"] if a["share"] != b["share"] else a["index"] < b["index"])
-		if cargo > 0.0 and value > 0.0:
-			segments.append({"name": "Fleet", "share": cargo / value, "index": -1, "color": Color("#5b90ba")})
-		if depot_stock > 0.0 and value > 0.0:
-			segments.append({"name": "Resource Depots", "share": depot_stock / value, "index": -2, "color": Color("#bf9465")})
-		global_resource_segments[resource] = segments
+		# A single spendable pool, with no fleet or depot stock in the bar.
+		global_resource_segments[resource] = []
 		global_resource_strips[resource].queue_redraw()
 		tile.tooltip_text = ""
 	var population_total: float = float(totals["population"])
