@@ -6,6 +6,8 @@
 
 **Lighting asset regression:** Every new ship or structure art asset must be registered in the common hull renderer and direction regression roster (or add a real-render fixture for a separate renderer) in the same versioned change. Test actual rendered star-facing response, not only synthetic normals; keep all prior asset types covered.
 
+- v0.128.9: Address fresh manual validation run #399 (46234988716, v0.128.8): gate and profile passed; core and all ENet variants stopped at resource metadata check before gameplay tests. Reconstruct the nine missing asset/shader sidecars and repair menu MP3 sidecar using tracked import templates, path MD5s and unique UIDs; preserve music/thrust looping, one-shot blaster and existing 2D texture settings. Codex reviewed; no gameplay change. Actual reimport stability and gameplay/peer checks require a fresh run.
+
 - v0.128.8: Antimatter can only enter science cargo and never station stock; science wreck recovery keeps the item aboard. Colony conversion deposits bulk cargo to pooled storage and drops overflow. Fix malformed inspector line discovered during static review. Engine tests pending.
 - v0.128.7: Empire dialog owns trade thresholds and live market quotes; station Trade shortcut opens Empire. Top bar displays numeric stock change per second and simple capacity fills. Station inspector shows production and housing contributions, not local stock. Engine tests pending.
 - v0.128.6: Depot freight uses empire thresholds and combined station capacity; depot retrieval precedes overseas imports and exports precede excess storage. Harvesters may fill finite holds when warehouses are full. Static review only; engine tests pending.

@@ -1,0 +1,19 @@
+[remap]
+
+importer="mp3"
+type="AudioStreamMP3"
+uid="uid://bprwkdmejvqs"
+path="res://.godot/imported/ElevenLabs_audio_elevenlabs-sound-effects-v3_Continuous spac_2026-11-28T22_19_51.mp3-0b4a79571396943298069baff4201fff.mp3str"
+
+[deps]
+
+source_file="res://assets/sfx/ElevenLabs_audio_elevenlabs-sound-effects-v3_Continuous spac_2026-11-28T22_19_51.mp3"
+dest_files=["res://.godot/imported/ElevenLabs_audio_elevenlabs-sound-effects-v3_Continuous spac_2026-11-28T22_19_51.mp3-0b4a79571396943298069baff4201fff.mp3str"]
+
+[params]
+
+loop=true
+loop_offset=0
+bpm=0
+beat_count=0
+bar_beats=4
