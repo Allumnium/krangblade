@@ -3227,6 +3227,16 @@ func _test_fleet_upkeep() -> void:
 	assert(ECON.CANNON_EMITTERS == 2)
 	assert(ECON.HOME_POPULATION + ECON.ORBITAL_HOUSING_POPULATION == 450.0)
 	assert(ECON.BASE_GALACTIC_INCOME == 24.0)
+	assert(ECON.sight_radius("science_ship") == 3400.0 and ECON.sensor_radius("science_ship") == 6800.0)
+	var loyalty_probe: Dictionary = {"owner": 1}
+	var loyalty_credits: Dictionary = {1: 0.0}
+	for second in range(60):
+		loyalty_credits[1] = 1.0 if second % 2 == 1 else 0.0
+		ECON._pay_hull_wages(loyalty_credits, loyalty_probe, 1.0, float(second), 1.0)
+	assert(not loyalty_probe.has("unpaid_since"))
+	assert(is_equal_approx(ECON.recent_unpaid_wage_years(loyalty_probe, 60.0), 30.0))
+	assert(ECON.wage_defection_chance(30.0) > ECON.wage_defection_chance(10.0))
+	assert(ECON.recent_unpaid_wage_years(loyalty_probe, 125.0) == 0.0)
 	assert(ECON.base_recipe_cost("warehouse", 1).has("GC"))
 	assert(ECON.base_recipe_cost("pds", 1).has("Metals"))
 	assert(ECON.base_recipe_cost("yard", 1).has("Metals"))

@@ -274,7 +274,7 @@ func _overview() -> void:
 	_body("Complete objectives to earn conquest points (CP). Spend each point on one of three offered upgrades. Tech objectives unlock after three economic goals or first antimatter collection.")
 	_body("Purple UNIQUE upgrades can only be claimed by one player. Competing offers refresh without spending CP.")
 	_section("Exploration")
-	_body("Toggle Explore on a Scout to immediately replace its orders with scouting. Scouts seek nearby unexplored space first, then refresh dark areas, and avoid sensor-detected hostiles. Sensors reach twice as far as vision and show flags through fog.")
+	_body("Toggle Explore on a Scout to immediately replace its orders with scouting. Scouts seek nearby unexplored space first, then refresh dark areas, and avoid sensor-detected hostiles. Sensors reach twice as far as vision and show flags through fog. Science Vessels have 3400 sight and 6800 sensor range.")
 	_section("Victory")
 	_body("An empire is defeated when it loses its stations and cannot establish a new colony. Defeated players can observe the full map.")
 
@@ -291,7 +291,7 @@ func _resources() -> void:
 	rows.append(["{credit}", "%.0f" % E.STARTING_GC])
 	_table(["Resource", "Amount"], rows)
 	_section("Upkeep")
-	_body("Ships need {credit} to remain loyal. After %.0f s without pay they may defect and join pirates. Stations and gates have no upkeep." % E.ROGUE_GRACE_YEARS)
+	_body("Ships need {credit} to remain loyal. Repeated missed wages in the last minute increase defection risk, even between successful payments. After %.0f s continuously unpaid they defect and seek pirates. Stations and gates have no upkeep." % E.ROGUE_GRACE_YEARS)
 	_section("Antimatter")
 	_body("Pulsars are temporarily absent from generated maps. Antimatter collection remains reserved for Science Vessels when a deposit is available.")
 

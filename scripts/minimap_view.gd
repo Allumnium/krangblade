@@ -171,7 +171,7 @@ func draw(selected: int, selected_units: Array[int], selected_field: int, select
 			continue
 		var seen: float = float(state["elapsed"]) if fog_state.station_visible(state, i, map_size.call()) else fog_state.station_observed_time(i)
 		var at: Vector2 = _minimap_point(ECONOMY.station_position(station_view, i, seen), area)
-		minimap.draw_circle(at, 2.4, empire_color.call(int(system["owner"])))
+		minimap.draw_circle(at, 2.4, Color("#c94550") if int(system["owner"]) == ECONOMY.PIRATE_OWNER else empire_color.call(int(system["owner"])))
 		if station_selected and i == selected:
 			minimap.draw_arc(at, 4.5, 0.0, TAU, 12, HUD.ACCENT, 1.0, true)
 	for pile in state.get("salvage", {}).values():
@@ -206,7 +206,7 @@ func draw(selected: int, selected_units: Array[int], selected_field: int, select
 		if owner_tints.has(owner):
 			tint = owner_tints[owner]
 		else:
-			tint = (empire_color.call(owner) as Color).lightened(0.2)
+			tint = Color("#c94550") if owner == ECONOMY.PIRATE_OWNER else (empire_color.call(owner) as Color).lightened(0.2)
 			owner_tints[owner] = tint
 		var base: int = hull_points.size()
 		hull_points.append(point)

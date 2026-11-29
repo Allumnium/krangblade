@@ -93,6 +93,8 @@ static var _economy_wage_entries: Dictionary = {}
 const ROGUE_GRACE_YEARS: float = 60.0
 const ROGUE_CHECK_YEARS: float = 10.0
 const ROGUE_CHANCE: float = 0.005
+const WAGE_HISTORY_SECONDS: float = 60.0
+const WAGE_BUCKET_SECONDS: float = 5.0
 const PIRATE_OWNER: int = -1
 const PIRATE_BASE_HP: float = 250.0
 const PIRATE_REINFORCEMENT_YEARS: float = 120.0
@@ -548,6 +550,7 @@ const PDS_SIGHT: float = 1000.0
 static func sight_radius(kind: String) -> float:
 	match kind:
 		"scout": return 5400.0
+		"science_ship": return 3400.0
 		"cruiser", "destroyer", "railgun_ship": return 3000.0
 		"fighter": return 2000.0
 		"warp_gate": return 1200.0
@@ -1080,17 +1083,50 @@ static func unpaid_wage_years(state: Dictionary, ship: Dictionary) -> float:
 		return 0.0
 	return maxf(0.0, float(state["elapsed"]) - float(ship["unpaid_since"]))
 
-# Pay full current-step wages or mark the start of continuous nonpayment.
-# Past missed wages are not a debt; a successful payment restores good standing.
-static func _pay_hull_wages(credits: Dictionary, ship: Dictionary, amount: float, now: float) -> void:
+# Retain bounded missed-wage duration across successful payments. Five-second
+# buckets approximate the last minute, independent of simulation tick rate.
+static func _record_missed_wages(ship: Dictionary, now: float, dt: float) -> void:
+	var history: Dictionary = ship.get("wage_miss_history", {})
+	var epoch: int = floori(now / WAGE_BUCKET_SECONDS)
+	history[epoch] = float(history.get(epoch, 0.0)) + dt
+	var oldest: int = floori((now - WAGE_HISTORY_SECONDS) / WAGE_BUCKET_SECONDS)
+	for key in history.keys():
+		if int(key) < oldest:
+			history.erase(key)
+	ship["wage_miss_history"] = history
+
+static func recent_unpaid_wage_years(ship: Dictionary, now: float) -> float:
+	var history: Dictionary = ship.get("wage_miss_history", {})
+	var total: float = 0.0
+	var cutoff: float = now - WAGE_HISTORY_SECONDS
+	for key in history.keys():
+		var end: float = (float(key) + 1.0) * WAGE_BUCKET_SECONDS
+		if end <= cutoff:
+			history.erase(key)
+		else:
+			total += float(history[key]) * clampf((end - cutoff) / WAGE_BUCKET_SECONDS, 0.0, 1.0)
+	if history.is_empty():
+		ship.erase("wage_miss_history")
+	return minf(WAGE_HISTORY_SECONDS, total)
+
+static func wage_defection_chance(missed: float) -> float:
+	# Repeated shortages become serious after a few seconds of missed pay.
+	if missed < 5.0:
+		return 0.0
+	return clampf(pow(missed / WAGE_HISTORY_SECONDS, 1.25), 0.0, 0.95)
+
+# Successful current-step wages clear the immediate warning, not loyalty history.
+static func _pay_hull_wages(credits: Dictionary, ship: Dictionary, amount: float, now: float, dt: float) -> void:
 	var owner: int = int(ship["owner"])
 	var balance: float = float(credits[owner])
 	if balance + EPS >= amount:
 		credits[owner] = maxf(0.0, balance - amount)
 		if ship.has("unpaid_since"):
 			ship.erase("unpaid_since")
-	elif not ship.has("unpaid_since"):
-		ship["unpaid_since"] = now
+	else:
+		if not ship.has("unpaid_since"):
+			ship["unpaid_since"] = now
+		_record_missed_wages(ship, now, dt)
 
 # Taxes are collected first. Civilian hulls get priority over military hulls,
 # then stable fleet order within each group. No per-hull sorting or timers.
@@ -1109,13 +1145,14 @@ static func _pay_fleet_upkeep(state: Dictionary, dt: float, wage_tables: Diction
 		if owner <= 0 or not credits.has(owner) or rate <= 0.0:
 			if ship.has("unpaid_since"):
 				ship.erase("unpaid_since")
+			ship.erase("wage_miss_history")
 			continue
 		if military_hull(kind):
 			military.append(ship)
 		else:
-			_pay_hull_wages(credits, ship, rate * dt, now)
+			_pay_hull_wages(credits, ship, rate * dt, now, dt)
 	for ship in military:
-		_pay_hull_wages(credits, ship, _scheduled_wage_rate(state, ship, wage_tables) * dt, now)
+		_pay_hull_wages(credits, ship, _scheduled_wage_rate(state, ship, wage_tables) * dt, now, dt)
 
 # A seeded roll per hull and period, independent of simulation frame rate.
 # Pirates do not join teams, diplomacy, the economy or objective scoring.
@@ -1647,9 +1684,17 @@ static func _check_unpaid_defections(state: Dictionary) -> void:
 	var events: Dictionary = state.get("rogue_events", {})
 	for ship in state["ships"]:
 		var owner: int = int(ship["owner"])
-		if owner <= 0 or colony_morphing(ship) or not state.get("galactic_credits", {}).has(owner) or not ship.has("unpaid_since") or ship_upkeep(str(ship["kind"])) <= 0.0:
+		if owner <= 0 or colony_morphing(ship) or not state.get("galactic_credits", {}).has(owner) or ship_upkeep(str(ship["kind"])) <= 0.0:
 			continue
-		if unpaid_wage_years(state, ship) + EPS < ROGUE_GRACE_YEARS or not _rogue_roll(seed_value, int(ship["id"]), epoch):
+		if not ship.has("unpaid_since") and not ship.has("wage_miss_history"):
+			continue
+		var missed: float = recent_unpaid_wage_years(ship, now)
+		var continuous: float = unpaid_wage_years(state, ship)
+		var chance: float = wage_defection_chance(missed)
+		var roll: float = float(posmod(hash([seed_value, int(ship["id"]), epoch]), 1000000)) / 1000000.0
+		# No indefinite starvation: a full minute continuously unpaid forces
+		# defection; alternating shortages roll against recent accumulated time.
+		if continuous + EPS < ROGUE_GRACE_YEARS and roll >= chance:
 			continue
 		var previous: Dictionary = events.get(owner, {})
 		var total: int = int(previous.get("total", 0)) + 1
