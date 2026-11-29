@@ -105,9 +105,7 @@ func draw(state: Dictionary, font: Font) -> void:
 				logistics_overlay.draw_string(font, badge_pos + Vector2(13, 10) * scale, marks, HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(9, roundi(13 * scale)), Color("#79e59a") if grade > 0 else Color("#ff7777"))
 		var pop_cell: Vector2 = origin + Vector2(141, 0) * scale
 		var population: float = float(system["population"])
-		var capacity: float = maxf(1.0, ECONOMY.sustainable_population_capacity(system))
 		logistics_overlay.draw_rect(Rect2(pop_cell, Vector2(50, 14) * scale), Color("#263b5080"))
-		logistics_overlay.draw_rect(Rect2(pop_cell, Vector2(50 * clampf(population / capacity, 0.0, 1.0), 14) * scale), Color("#44647e"))
 		logistics_overlay.draw_texture_rect(population_texture.call(24), Rect2(pop_cell, Vector2(13, 13) * scale), false)
 		if scale >= 0.8:
 			logistics_overlay.draw_string(font, pop_cell + Vector2(15, 11) * scale, "%.1fk" % (population / 1000.0) if population >= 1000 else str(int(population)), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color.WHITE)

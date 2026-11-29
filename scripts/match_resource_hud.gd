@@ -20,6 +20,8 @@ var resource_hover_panel: PanelContainer
 var resource_hover_label: Label
 var hovered_resource: String = ""
 var global_population_label: Label
+var food_bonus_label: Label
+var population_rate_label: Label
 var global_credit_label: Label
 
 func build(row: Container, label_factory: Callable, population_factory: Callable, snapshot_query: Callable, player_query: Callable, name_query: Callable) -> void:
@@ -143,13 +145,18 @@ func _global_stat(parent: Container, value: String, tint: Color, population: boo
 		stack.add_theme_constant_override("separation", 2)
 		tile.add_child(stack)
 		make_population_row.call(stack).add_child(label)
-		var strip := Control.new()
-		strip.custom_minimum_size = Vector2(0, 14)
-		strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		stack.add_child(strip)
+		var growth_row := HBoxContainer.new()
+		growth_row.add_theme_constant_override("separation", 5)
+		stack.add_child(growth_row)
+		population_rate_label = make_label.call("0/s", 11)
+		population_rate_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+		growth_row.add_child(population_rate_label)
+		food_bonus_label = make_label.call("Food bonus +20%", 11)
+		food_bonus_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+		food_bonus_label.add_theme_color_override("font_color", Color("#8ee2a9"))
+		growth_row.add_child(food_bonus_label)
+		food_bonus_label.hide()
 		global_resource_tiles["population"] = tile
-		global_resource_strips["population"] = strip
-		strip.draw.connect(_draw_resource_fill.bind(strip, "population"))
 	else:
 		tile.add_theme_stylebox_override("panel", HUD.surface(Color.TRANSPARENT, Color.TRANSPARENT, 4, 3))
 		tile.add_child(label)
@@ -195,7 +202,7 @@ func build_hover(owner: Control) -> void:
 
 func _local_breakdown(p: Dictionary, resource: String, selected: int) -> String:
 	if resource == "population":
-		return "%s · Housing contribution: %.0f\nPopulation and food are shared across the empire." % [system_name.call(selected), ECONOMY.habitation_capacity(p) + ECONOMY.eco_capacity(p)]
+		return "%s · Population growth: +%.2f/s\nHabitable/Rich bonus: +%.0f%%\nFood bonus applies empire-wide." % [system_name.call(selected), ECONOMY.station_population_growth(p), (ECONOMY.system_population_modifier(p) - 1.0) * 100.0]
 	return "%s · %.2f/s production\nWarehouse contribution: %.0f\nOutput: %.1f%%" % [HUD.resource_name(resource), ECONOMY.rate(p, resource), ECONOMY.storage_capacity(p, resource), 100.0 * ECONOMY.production_modifier(p, resource)]
 
 func update_hover(owner: Control, codex: Window, station_details: VBoxContainer, overview_panel: PanelContainer, population_label: Label, production_values: Dictionary, selected: int, planet_query: Callable) -> void:
@@ -277,14 +284,12 @@ func refresh(state: Dictionary) -> void:
 		tile.tooltip_text = ""
 	var population_total: float = ECONOMY.empire_residents(state, int(local_player.call()), true)
 	var population_net: float = 0.0
-	var population_ceiling: float = float(totals["population_capacity_reference"])
 	for p in state.get("planets", []):
 		if int(p["owner"]) == local_player.call():
 			population_net += float(p.get("demographic_rate", 0.0)) - float(p.get("crew_rate", 0.0))
 	global_population_label.text = UI_TEXT.compact_amount(population_total)
-	global_resource_trends["population"] = population_net
+	population_rate_label.text = "%+.2f/s" % population_net
+	population_rate_label.add_theme_color_override("font_color", Color("#8ee2a9") if population_net >= 0.0 else Color("#f49a9a"))
+	food_bonus_label.visible = ECONOMY.food_growth_active(float(spendable["Organics"]), float(totals["storage_reference"]["Organics"]))
 	global_population_label.tooltip_text = ""
-	global_resource_segments["population"] = []
-	global_resource_fills["population"] = station_capacity_fill(population_total, population_ceiling)
-	global_resource_strips["population"].queue_redraw()
 

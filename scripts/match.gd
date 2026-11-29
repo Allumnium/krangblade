@@ -1463,7 +1463,7 @@ func _refresh_station_build(p: Dictionary, owned: bool) -> void:
 				eligible = level < 3
 				available = ECONOMY.habitation_available(p, _state())
 				recipe = ECONOMY.habitation_cost(p) if eligible else {}
-				description = UI_TEXT.habitation_effect(p) if eligible else "Maximum housing: %s Pop\nHousing reduces the population growth penalty" % UI_TEXT.compact_amount(ECONOMY.habitation_capacity(p))
+				description = UI_TEXT.habitation_effect(p) if eligible else "Maximum Habitation level\nGrowth: +%.2f Pop/s" % (float(level) * ECONOMY.habitation_growth_per_level(p) * ECONOMY.system_population_modifier(p))
 			else:
 				var next_level: int = ECONOMY.next_orbital_housing_level(p)
 				work = ECONOMY.nominal_work("orbital_housing", next_level)
@@ -1473,7 +1473,7 @@ func _refresh_station_build(p: Dictionary, owned: bool) -> void:
 				available = ECONOMY.orbital_housing_available(p, _state())
 				var preview: Dictionary = p.duplicate()
 				preview["orbital_housing"] = current_level + 1
-				description = "+%s housing capacity\n+%.2f Food/s" % [UI_TEXT.compact_amount(ECONOMY.ORBITAL_HOUSING_POPULATION), ECONOMY.eco_organics(preview) - ECONOMY.eco_organics(p)]
+				description = UI_TEXT.habitation_effect(p) + "\n+%.2f Food/s" % (ECONOMY.eco_organics(preview) - ECONOMY.eco_organics(p))
 		elif key == "yard":
 			var slot: int = ECONOMY.next_shipyard_slot(p)
 			name_text = "Build Shipyard"
@@ -1484,7 +1484,7 @@ func _refresh_station_build(p: Dictionary, owned: bool) -> void:
 			available = eligible
 			description = "All shipyard slots occupied"
 			if eligible:
-				description = "+1 Small shipyard\n+%s housing capacity" % UI_TEXT.compact_amount(ECONOMY.ORBITAL_HOUSING_POPULATION)
+				description = "+1 Small shipyard"
 		elif key == "pds":
 			name_text = "Planetary Defense System (PDS)"
 			current_level = p.get("pds", {}).size()
@@ -2995,12 +2995,12 @@ func _refresh_local_resources(p: Dictionary) -> void:
 		var annual: float = ECONOMY.rate(p, resource)
 		var delta_label: Label = production_values[resource]["rate"]
 		MATCH_RESOURCE_HUD.set_resource_delta(delta_label, annual)
-	var housing: float = ECONOMY.habitation_capacity(p) + ECONOMY.eco_capacity(p) if ECONOMY.has_station(p) else 0.0
+	var growth: float = ECONOMY.station_population_growth(p)
 	raw_antimatter_label.hide()
-	population_label.text = UI_TEXT.compact_amount(housing)
-	population_delta_label.text = "housing"
-	population_delta_label.add_theme_color_override("font_color", HUD.MUTED)
-	population_label.tooltip_text = "Empire housing contribution"
+	population_label.text = UI_TEXT.compact_amount(float(p.get("population", 0.0)))
+	population_delta_label.text = "+%.2f/s" % growth
+	population_delta_label.add_theme_color_override("font_color", Color("#8ee2a9"))
+	population_label.tooltip_text = "Resident population · growth before empire Food bonus"
 
 func _system_name(index: int) -> String:
 	var names: Array = _state().get("map", {}).get("names", [])
@@ -5265,6 +5265,7 @@ func _draw_map_content() -> void:
 					var muzzle: Vector2 = origin + (axis * WORLD_EFFECTS.MINER_MUZZLE.x + axis.orthogonal() * side * WORLD_EFFECTS.MINER_MUZZLE.y) * _ship_scale()
 					world_batches.queue_beam(muzzle, endpoint, Color("#59e8a4"), 1.4)
 	var ship_scale: float = _ship_scale()
+	var flag_opacity: float = WORLD_RENDER_BATCHES.ship_flag_opacity(ship_scale)
 	var ship_metrics_cache: Dictionary = {}
 	var owner_color_cache: Dictionary = {}
 	var hull_texture_cache: Dictionary = {}
@@ -5363,10 +5364,10 @@ func _draw_map_content() -> void:
 			world_batches.queue_overview_hull(hull_art.shield_texture(kind), point, direction.angle(), (half_size + 8.0) * scale, cloaked, draw_order - 0.1)
 		var art_angle: float = direction.angle() + HULL_ART.sprite_heading_offset(kind)
 		world_batches.queue_overview_hull(texture, point, art_angle, half_size * scale, cloaked, draw_order, 1.0 if has_flag and not cloaked else 0.0)
-		if has_flag:
+		if has_flag and flag_opacity > 0.001:
 			var flag_at: Vector2 = point
 			var flag_tint: Color = Color("#8b2028") if owner == ECONOMY.PIRATE_OWNER else empire.lightened(0.18)
-			world_batches.queue_ship_flag(flag_at, WORLD_RENDER_BATCHES.SHIP_FLAG_RADIUS, Color(flag_tint, 0.45 if cloaked else 1.0), WORLD_RENDER_BATCHES.ship_flag_role(kind))
+			world_batches.queue_ship_flag(flag_at, WORLD_RENDER_BATCHES.SHIP_FLAG_RADIUS, Color(flag_tint, flag_opacity * (0.45 if cloaked else 1.0)), WORLD_RENDER_BATCHES.ship_flag_role(kind))
 	world_effects.draw_destructions(viewport_bounds, visual_clock, _ship_scale, _screen_point, world_batches)
 	world_batches.flush_world(visual_clock, hull_art)
 	var transfer_poses: Dictionary = poses

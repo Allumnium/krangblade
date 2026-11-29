@@ -10,6 +10,11 @@ const EXHAUST_SIZE_MULTIPLIER: float = 2.0
 
 var map_canvas: Control
 const SHIP_FLAG_RADIUS: float = 4.0
+const FLAG_FADE_START_SCALE: float = 0.35
+const FLAG_FADE_END_SCALE: float = 0.85
+
+static func ship_flag_opacity(art_scale: float) -> float:
+	return 1.0 - smoothstep(FLAG_FADE_START_SCALE, FLAG_FADE_END_SCALE, art_scale)
 const FLAG_COMBAT: int = 0
 const FLAG_SPECIALIST: int = 1
 const FLAG_ECONOMY: int = 2
@@ -233,7 +238,7 @@ float cube(vec2 p) {
 }
 void fragment() {
 	vec2 uv = UV * 2.0 - 1.0;
-	vec2 p = uv * 2.65;
+	vec2 p = vec2(uv.x, -uv.y) * 2.65;
 	float d;
 	if (role < 0.25) {
 		d = min(sword(p), sword(vec2(-p.x, p.y)));
