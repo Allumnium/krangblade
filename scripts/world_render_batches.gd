@@ -253,19 +253,21 @@ float segment_distance(vec2 p, vec2 a, vec2 b) {
 	vec2 ab = b - a;
 	return length(p - a - ab * clamp(dot(p - a, ab) / dot(ab, ab), 0.0, 1.0));
 }
+// All role geometry uses the same centered UV basis. Keep the
+// existing approved silhouettes when migrating from the old Y-flipped basis.
 float sword(vec2 p) {
-	float blade = segment_distance(p, vec2(-0.52, 0.52), vec2(0.70, -0.70));
-	float guard = segment_distance(p, vec2(-0.70, 0.18), vec2(-0.18, 0.70));
+	float blade = segment_distance(p, vec2(-0.52, -0.52), vec2(0.70, 0.70));
+	float guard = segment_distance(p, vec2(-0.70, -0.18), vec2(-0.18, -0.70));
 	return min(blade, guard);
 }
 float cube(vec2 p) {
-	vec2 top = vec2(0.0, -0.78);
-	vec2 left = vec2(-0.70, -0.38);
-	vec2 right = vec2(0.70, -0.38);
-	vec2 mid = vec2(0.0, 0.02);
-	vec2 bottom = vec2(0.0, 0.82);
-	vec2 low_left = vec2(-0.70, 0.42);
-	vec2 low_right = vec2(0.70, 0.42);
+	vec2 top = vec2(0.0, 0.78);
+	vec2 left = vec2(-0.70, 0.38);
+	vec2 right = vec2(0.70, 0.38);
+	vec2 mid = vec2(0.0, -0.02);
+	vec2 bottom = vec2(0.0, -0.82);
+	vec2 low_left = vec2(-0.70, -0.42);
+	vec2 low_right = vec2(0.70, -0.42);
 	float d = segment_distance(p, top, left);
 	d = min(d, segment_distance(p, top, right));
 	d = min(d, segment_distance(p, left, mid));
@@ -281,18 +283,19 @@ float eye(vec2 p) {
 	return min(outline, max(0.0, length(p) - 0.22));
 }
 float wrench(vec2 p) {
-	vec2 q = vec2((p.x + p.y) * 0.7071, (p.y - p.x) * 0.7071);
+	// Project onto the authored wrench's diagonal axes in the shared basis.
+	vec2 q = vec2(dot(p, vec2(-0.7071, 0.7071)), dot(p, vec2(0.7071, 0.7071)));
 	float handle = segment_distance(q, vec2(0.0, -0.70), vec2(0.0, 0.20));
 	float jaw = max(abs(length(q - vec2(0.0, 0.43)) - 0.32), q.y - 0.52);
 	return min(handle, jaw);
 }
 float colony_flag(vec2 p) {
-	vec2 top = vec2(-0.55, 0.70);
-	vec2 tip = vec2(0.70, 0.70);
-	vec2 notch = vec2(0.42, 0.35);
-	vec2 lower_tip = vec2(0.70, 0.0);
-	vec2 base = vec2(-0.55, 0.0);
-	float d = segment_distance(p, vec2(-0.55, -0.80), top);
+	vec2 top = vec2(0.55, 0.70);
+	vec2 tip = vec2(-0.70, 0.70);
+	vec2 notch = vec2(-0.42, 0.35);
+	vec2 lower_tip = vec2(-0.70, 0.0);
+	vec2 base = vec2(0.55, 0.0);
+	float d = segment_distance(p, vec2(0.55, -0.80), top);
 	d = min(d, segment_distance(p, top, tip));
 	d = min(d, segment_distance(p, tip, notch));
 	d = min(d, segment_distance(p, notch, lower_tip));
@@ -300,7 +303,7 @@ float colony_flag(vec2 p) {
 }
 void fragment() {
 	vec2 uv = UV * 2.0 - 1.0;
-	vec2 p = vec2(uv.x, -uv.y) * 2.65;
+	vec2 p = uv * 2.65;
 	float d;
 	if (role < 0.1) {
 		d = min(sword(p), sword(vec2(-p.x, p.y)));
@@ -311,7 +314,7 @@ void fragment() {
 	} else if (role < 0.7) {
 		d = min(abs(length(p) - 0.72), abs(length(p) - 0.30));
 	} else if (role < 0.9) {
-		d = wrench(-p);
+		d = wrench(p);
 	} else {
 		d = colony_flag(p);
 	}
