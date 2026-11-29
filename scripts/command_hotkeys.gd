@@ -23,6 +23,7 @@ const DEFINITIONS = {
 	"fleet_repair": ["Fleet", KEY_R, "Repair target"],
 	"fleet_deliver_farm": ["Fleet", KEY_E, "Deliver Food to nearest station"],
 	"fleet_collect": ["Fleet", KEY_C, "Collect Antimatter"],
+	"fleet_auto_research": ["Fleet", KEY_Z, "Auto-Research"],
 	"fleet_auto_trade": ["Fleet", KEY_T, "Auto-Trade"],
 	"fleet_auto_repair": ["Fleet", KEY_B, "Auto-Repair"],
 	"fleet_auto_mine": ["Fleet", KEY_G, "Auto-Mine Metal"],
@@ -100,7 +101,7 @@ const EDITOR_AUTOCAST = {
 	"fleet_auto_explore": "explore", "fleet_auto_wander": "wander",
 	"fleet_auto_mine": "mine_metal", "fleet_auto_mine_crystal": "mine_crystal", "fleet_auto_salvage": "salvage",
 	"fleet_auto_repair": "repair", "fleet_auto_trade": "trade",
-	"fleet_collect": "collect", "fleet_auto_retreat": "retreat",
+	"fleet_collect": "collect", "fleet_auto_retreat": "retreat", "fleet_auto_research": "research",
 }
 
 static func editor_applies(category: String, id: String) -> bool:

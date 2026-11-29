@@ -199,7 +199,7 @@ const FIGHTER_SPEED: float = FREIGHTER_SPEED * 1.2
 const AUTOCAST_COOLDOWN_YEARS: float = 30.0
 const MINING_SALVAGE_COOLDOWN_YEARS: float = 5.0
 const MOVE_ARRIVAL_WAIT_YEARS: float = AUTOCAST_COOLDOWN_YEARS
-const AUTOCAST_MODES = ["explore", "wander", "mine", "mine_metal", "mine_crystal", "salvage", "repair", "trade", "collect", "retreat", "aggressive"]
+const AUTOCAST_MODES = ["explore", "wander", "mine", "mine_metal", "mine_crystal", "salvage", "repair", "trade", "collect", "research", "retreat", "aggressive"]
 const SHIP_SIZE: int = 1 # Legacy small-class reference.
 const SHIP_SIZES = {"fighter": 1, "miner": 1, "ship": 2, "colony_ship": 2, "science_ship": 3, "scout": 1, "cruiser": 2, "destroyer": 3, "railgun_ship": 3, "construction_ship": 1}
 const TRANSFER_EVENT_LIMIT: int = 192
@@ -7476,7 +7476,7 @@ static func supports_autocast(ship: Dictionary, mode: String) -> bool:
 		"repair": return ship.get("kind", "") in ["miner", "science_ship"]
 		"salvage": return ship.get("kind", "") in ["ship", "miner", "science_ship"]
 		"trade": return ship.get("kind", "") == "ship"
-		"collect": return ship.get("kind", "") == "science_ship"
+		"collect", "research": return ship.get("kind", "") == "science_ship"
 		"retreat": return not is_static_structure(ship) and armed(ship)
 	return false
 
@@ -7495,11 +7495,11 @@ static func autocast_enabled(ship: Dictionary, mode: String) -> bool:
 		"mine": return mining_resource_enabled(ship, "Metals") or mining_resource_enabled(ship, "Crystals")
 		"mine_metal": return mining_resource_enabled(ship, "Metals")
 		"mine_crystal": return mining_resource_enabled(ship, "Crystals")
-	return bool(ship.get(mode + "_auto", mode not in ["collect", "retreat", "explore", "aggressive"]))
+	return bool(ship.get(mode + "_auto", mode not in ["collect", "research", "retreat", "explore", "aggressive"]))
 
 static func autocast_duration(mode: String) -> float:
 	match mode:
-		"repair", "retreat", "explore", "aggressive": return 0.0
+		"repair", "retreat", "explore", "aggressive", "research": return 0.0
 		"mine", "mine_metal", "mine_crystal", "salvage", "trade", "collect": return MINING_SALVAGE_COOLDOWN_YEARS
 	return AUTOCAST_COOLDOWN_YEARS
 
@@ -7595,6 +7595,8 @@ static func set_autocast(state: Dictionary, player: int, ids: Array, mode: Strin
 			ship.erase("_next_trade_search")
 			if not enabled:
 				_clear_resource_stage(ship)
+		if mode == "research" and not enabled:
+			ship.erase("research_supply_status")
 		if mode == "collect" and not enabled and ship.get("unit_order", {}).get("kind", "") == "collect" and bool(ship.get("unit_order", {}).get("automatic", false)):
 			ship.erase("unit_order")
 			ship.erase("science_years")
@@ -7956,6 +7958,60 @@ static func _science_target_valid(state: Dictionary, graph: Dictionary, ship: Di
 	var node: int = state["planets"].size() + index
 	var nav: Dictionary = _manual_nav(state, graph, ship, node)
 	return sector_contains(graph, node, ship["position"]) or _military_paths(nav["graph"], nav["node"])["distance"].has(int(ship["at"]))
+
+# Research preparation is a physical logistics job, subordinate to explicit orders.
+static func _research_supply_available(state: Dictionary, ship: Dictionary) -> bool:
+	return ship.get("kind", "") == "science_ship" and autocast_ready(state, ship, "research") and _is_idle_ship(ship) and not _unit_order_running(ship) and ship.get("order_queue", []).is_empty() and not direct_control_active(ship) and armada_id(ship) <= 0 and float(ship.get("cargo", {}).get(ANTIMATTER, 0.0)) <= EPS
+
+static func _research_supply_handoff(state: Dictionary, supplier: Dictionary, vessel: Dictionary, dt: float) -> float:
+	if supplier.get("kind", "") not in ["miner", "ship"] or int(supplier["owner"]) != int(vessel["owner"]) or bool(supplier.get("rogue", false)) or bool(supplier.get("retreating", false)) or _engaged(supplier) or _unit_order_running(supplier) or not supplier.get("order_queue", []).is_empty() or supplier.has("trade_export_partner") or supplier.has("cargo_order") or direct_control_active(supplier) or armada_id(supplier) > 0:
+		return 0.0
+	if not freighter_transfer_ready(state, supplier, false) or not _research_supply_available(state, vessel) or (vessel.get("motion_velocity", Vector2.ZERO) as Vector2).length_squared() > 1.0 or (supplier["position"] as Vector2).distance_squared_to(vessel["position"]) > RESOURCE_HANDOFF_RANGE * RESOURCE_HANDOFF_RANGE:
+		return 0.0
+	var amount: float = minf(_dropoff_budget(supplier, dt), minf(float(supplier["cargo"].get("Crystals", 0.0)), cargo_resource_free(vessel, "Crystals")))
+	if amount <= EPS:
+		return 0.0
+	_record_transfer(state, int(supplier["id"]), supplier, int(vessel["id"]), vessel, "Crystals", amount)
+	supplier["cargo"]["Crystals"] -= amount
+	vessel["cargo"]["Crystals"] = float(vessel["cargo"].get("Crystals", 0.0)) + amount
+	supplier["_handoff_sent"] = float(supplier.get("_handoff_sent", 0.0)) + amount
+	return amount
+
+# Until there is an active shared project, prepare physical cargo and wait.
+# Station loading uses only the stock physically present at the reached dock.
+static func _work_science_supply(state: Dictionary, graph: Dictionary, ship: Dictionary, dt: float) -> bool:
+	if not _research_supply_available(state, ship):
+		return false
+	var crystals: float = float(ship["cargo"].get("Crystals", 0.0))
+	var owner: int = int(ship["owner"])
+	var point: Vector2 = ship["position"]
+	var chosen: int = -1
+	var best: float = INF
+	if cargo_resource_free(ship, "Crystals") > EPS:
+		for index in range(state["planets"].size()):
+			var system: Dictionary = state["planets"][index]
+			if int(system["owner"]) != owner or not has_station(system) or float(system["stock"].get("Crystals", 0.0)) <= EPS:
+				continue
+			var distance: float = point.distance_squared_to(station_position(state, index, float(state["elapsed"])))
+			if distance < best:
+				best = distance
+				chosen = index
+	if chosen >= 0 and (crystals <= EPS or best <= STATION_DOCK_RANGE * STATION_DOCK_RANGE):
+		var dock: Vector2 = station_position(state, chosen, float(state["elapsed"]))
+		ship["research_supply_status"] = "resupplying"
+		if point.distance_to(dock) > STATION_DOCK_RANGE:
+			_manual_travel(state, graph, ship, chosen, dock, dt, STATION_DOCK_RANGE * 0.8)
+			_finish_manual(ship)
+			return true
+		var system: Dictionary = state["planets"][chosen]
+		var amount: float = minf(_dropoff_budget(ship, dt), minf(float(system["stock"]["Crystals"]), cargo_resource_free(ship, "Crystals")))
+		if amount > EPS:
+			_record_transfer(state, station_target_id(state, chosen), system, int(ship["id"]), ship, "Crystals", amount)
+			_spend_material(system, "Research supplies", "Crystals", amount)
+			ship["cargo"]["Crystals"] = crystals + amount
+	ship["navigation_target"] = ship["position"]
+	ship["research_supply_status"] = "ready" if float(ship["cargo"].get("Crystals", 0.0)) > EPS else "waiting"
+	return true
 
 static func _work_science(state: Dictionary, graph: Dictionary, ship: Dictionary, dt: float) -> bool:
 	if ship["kind"] != "science_ship" or bool(ship.get("holding", false)):
@@ -16467,6 +16523,12 @@ static func _index_postcombat_hulls(state: Dictionary, frame: STEP_FRAME) -> voi
 			receiver_order += 1
 		elif kind == "miner" and not bool(craft.get("rogue", false)):
 			frame.handoff_miners.append(craft)
+		elif kind == "science_ship" and _research_supply_available(state, craft) and cargo_resource_free(craft, "Crystals") > EPS:
+			var owner: int = int(craft["owner"])
+			if not frame.research_receivers.has(owner):
+				frame.research_receivers[owner] = {}
+			_spatial_insert(frame.research_receivers[owner], craft["position"], RESOURCE_HANDOFF_RANGE, [receiver_order, craft])
+			receiver_order += 1
 		elif kind in MILITARY_KINDS:
 			var player: int = int(craft["owner"])
 			if not frame.military_fleets.has(player):
@@ -16491,6 +16553,18 @@ static func _step_resource_handoffs(state: Dictionary, frame: STEP_FRAME, dt: fl
 					receiver_neighborhoods[owner] = {}
 				receivers = _handoff_candidates(stage_receivers.get(owner, {}), miner["position"], receiver_neighborhoods[owner])
 			miner["_handoff_sent"] = _miner_handoff(state, frame.graph, miner, receivers, frame.salvage_threats, dt)
+	if not frame.research_receivers.is_empty():
+		var research_neighborhoods: Dictionary = {}
+		for supplier in frame.handoff_miners + frame.freighters:
+			if float(supplier.get("cargo", {}).get("Crystals", 0.0)) <= EPS or frame.salvage_busy.has(int(supplier["id"])):
+				continue
+			var owner: int = int(supplier["owner"])
+			if not research_neighborhoods.has(owner):
+				research_neighborhoods[owner] = {}
+			for vessel in _handoff_candidates(frame.research_receivers.get(owner, {}), supplier["position"], research_neighborhoods[owner]):
+				_research_supply_handoff(state, supplier, vessel, dt)
+				if _dropoff_budget(supplier, dt) <= EPS:
+					break
 	var mining_receivers: Dictionary = frame.mining_receivers
 	var active: Dictionary = {}
 	for craft in frame.freighters:
@@ -16626,6 +16700,8 @@ static func _try_direct_order_dispatch(state: Dictionary, frame: STEP_FRAME, shi
 	return _work_local_move(frame.graph, ship, dt, state)
 
 static func _step_hull(state: Dictionary, frame: STEP_FRAME, ship: Dictionary, dt: float) -> void:
+	if ship.has("research_supply_status"):
+		ship.erase("research_supply_status")
 	if is_static_structure(ship):
 		frame.repair_parked[int(ship["id"])] = true
 		return
@@ -16793,6 +16869,8 @@ static func _step_hull_services(state: Dictionary, frame: STEP_FRAME, ship: Dict
 		elif ship.has("colony_transform_progress"):
 			# Assembly is anchored to the orbit; contact pushes other hulls.
 			frame.repair_parked[salvage_ship_id] = true
+		return true
+	if not frame.coordinated.has(salvage_ship_id) and _work_science_supply(state, combat_graph, ship, dt):
 		return true
 	if _work_opportunistic_salvage(state, combat_graph, ship, dt, frame.salvage_busy, frame.salvage_cells, frame.coordinated.has(salvage_ship_id), frame.salvage_threats):
 		return true

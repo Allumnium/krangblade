@@ -852,6 +852,8 @@ func _send_commands() -> void:
 	session.call("request_autocast", [939000 + home_index], "farm", true)
 	session.call("request_unit_orders", [{"ids": [939000 + home_index], "order": {"kind": "transform"}}], false)
 	session.call("request_unit_orders", [{"ids": [943000 + home_index], "order": {"kind": "guard", "target": home_index, "point": graph["points"][home_index]}}], false)
+	session.call("request_autocast", [942000 + home_index], "research", true)
+	session.call("request_autocast", [942000 + (home_index + 1) % expected_players], "research", false)
 	session.call("request_autocast", [942000 + home_index], "collect", true)
 	session.call("request_autocast", [942000 + (home_index + 1) % expected_players], "collect", false)
 	session.call("request_autocast", [939000 + home_index], "salvage", true)
@@ -1127,7 +1129,7 @@ func _check_economy_sync() -> void:
 				if int(craft["id"]) == 943000 + owner_home:
 					guard_verified = craft.get("unit_order", {}).get("kind", "") == "guard" and int(craft["unit_order"]["target"]) == owner_home
 				if int(craft["id"]) == 942000 + owner_home:
-					science_verified = ECON.autocast_enabled(craft, "collect") and bool(craft.get("holding", false)) and ECON._cargo_total(craft) <= ECON.EPS
+					science_verified = ECON.autocast_enabled(craft, "collect") and ECON.autocast_enabled(craft, "research") and bool(craft.get("holding", false)) and ECON._cargo_total(craft) <= ECON.EPS
 				if int(craft["id"]) == 944000 + owner_home:
 					var active: Dictionary = craft.get("unit_order", {})
 					var pending: Array = craft.get("order_queue", [])

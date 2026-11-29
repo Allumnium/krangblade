@@ -35,7 +35,8 @@ const UI_COMMAND_DETAILS = {
 	"auto_repair": "Automatically repair nearby eligible damaged friendly units and structures.",
 	"auto_trade": "Move surplus cargo between stations and collect from mining or salvage sites.",
 	"auto_retreat": "Withdraw damaged armed ships to safety and resume orders after repair.",
-	"collect": "Select a Pulsar to collect antimatter; right-click toggles automatic collection."
+	"collect": "Select a Pulsar to collect antimatter; right-click toggles automatic collection.",
+	"auto_research": "Prepare research supplies. Receive nearby Crystals or return to an owned station when empty. Research projects are not yet active."
 }
 const CODEX = preload("res://scripts/codex.gd")
 const BACKDROP = preload("res://scripts/space_background.gd")
@@ -66,7 +67,7 @@ const OVERVIEW_WIDTH: float = 286.0
 const YARD_WIDTH: float = 252.0
 const HEADER_HEIGHT: float = 42.0
 const LENS_STRIP_WIDTH: float = 32.0
-const AUTOCAST_SLOTS = {"auto_explore": "explore", "auto_wander": "wander", "auto_mine": "mine_metal", "auto_mine_crystal": "mine_crystal", "auto_salvage": "salvage", "auto_repair": "repair", "auto_trade": "trade", "collect": "collect", "auto_retreat": "retreat"}
+const AUTOCAST_SLOTS = {"auto_explore": "explore", "auto_wander": "wander", "auto_mine": "mine_metal", "auto_mine_crystal": "mine_crystal", "auto_salvage": "salvage", "auto_repair": "repair", "auto_trade": "trade", "collect": "collect", "auto_retreat": "retreat", "auto_research": "research"}
 const TRADE_MAX_EXTRA_HEIGHT: float = 48.0
 # Projected system radius in logical screen pixels, independent of selection.
 
@@ -2067,7 +2068,7 @@ func _build_command_card(parent: VBoxContainer) -> void:
 	var stance: Button = _command_slot("stance", "Defensive stance", _toggle_autocast.bind("aggressive"), command_card.get_child(8))
 	stance.set_meta("stance_art", command_card_ui.set_face(stance, "Defensive", command_card_ui.icon("hold")))
 	stance.hide()
-	for id in ["collect", "auto_farm", "auto_trade", "auto_repair", "auto_mine", "auto_salvage", "auto_wander", "auto_retreat", "auto_explore", "auto_mine_crystal"]:
+	for id in ["collect", "auto_farm", "auto_trade", "auto_repair", "auto_mine", "auto_salvage", "auto_wander", "auto_retreat", ""auto_explore", "auto_mine_crystal", "auto_research"]:
 		if id == "auto_farm":
 			command_card_ui.add_spacer(command_card)
 			continue
@@ -2227,7 +2228,7 @@ func _refresh_autocast_cards() -> void:
 		command_card_ui.set_hint(button, "%s · %s\nToggle [%s]" % [title_text, status, shortcut])
 		if duration > 0.0:
 			command_card_ui.set_hint(button, command_card_ui.hint(button) + "\nCooldown: %.1f s" % duration)
-		if mode in ["mine_metal", "mine_crystal", "salvage", "repair", "trade", "wander", "explore"]:
+		if mode in ["mine_metal", "mine_crystal", "salvage", "repair", "trade", "wander", "explore", "research"]:
 			command_card_ui.set_hint(button, command_card_ui.hint(button) + "\n" + UI_COMMAND_DETAILS.get(id, ""))
 		if mode == "collect":
 			command_card_ui.set_hint(button, "%s · Auto: %s\n[%s] Select Pulsar · Right-click: Auto\n1 antimatter / %.0f s · Cooldown %.0f s" % [title_text, status, shortcut, ECONOMY.SCIENCE_COLLECTION_YEARS, duration])
@@ -2278,6 +2279,7 @@ func _layout_fleet_card(state: Dictionary) -> void:
 			"science_ship":
 				slots["scan"] = 5
 				slots["collect"] = 13
+				slots["auto_research"] = 6
 				if state.get("objectives", {}).get(_me(), {}).get("rewards", []).has("warp_gate"):
 					slots["transform"] = 11
 	for index in range(command_card.get_child_count()):
@@ -2763,6 +2765,8 @@ func _ship_task_text(state: Dictionary, ship: Dictionary) -> String:
 		"deposit", "drop", "unload": return "Delivering %s" % cargo
 		"load": return "Loading cargo"
 		"position", "sector_entry": return "Moving"
+	if kind == "science_ship" and ship.has("research_supply_status"):
+		return {"resupplying": "Collecting research Crystals", "ready": "Research supplies ready · awaiting project", "waiting": "Waiting for research Crystals"}.get(str(ship["research_supply_status"]), "Preparing research")
 	if kind == "ship":
 		var planets: Array = state["planets"]
 		if ship.has("trade_export_partner") and dest >= 0:
