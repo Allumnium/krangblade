@@ -245,9 +245,6 @@ var yard_queue: HFlowContainer
 var yard_queue_rows: Dictionary = {}
 var command_card: GridContainer
 var command_buttons: Dictionary = {}
-var command_armada_union: bool = false
-var armada_command_slots: Array[Control] = []
-var armada_original_slots: Dictionary = {}
 var pending_command: String = ""
 var wall_drag_start: Vector2 = Vector2.INF
 var wall_drag_end: Vector2 = Vector2.INF
@@ -2100,7 +2097,7 @@ func _build_command_card(parent: VBoxContainer) -> void:
 
 	# Science vessels cannot load cargo; Scan shares that existing slot.
 	_command_slot("scan", "Scan · launch a cloaked reconnaissance probe", _arm_command.bind("scan"), command_card.get_child(5)).hide()
-	var build: Button = _command_slot("build", "Build static structures", _constructor_card_to.bind(true), command_card.get_child(4))
+	var build: Button = _command_slot("build", "Build static structures", _constructor_card_to.bind(true), command_card.get_child(12))
 	command_card_ui.set_face(build, "Build", command_card_ui.icon("build"))
 	build.hide()
 	_command_slot("cancel_site", "Cancel unfinished construction", _arm_command.bind("cancel_site"), command_card.get_child(8)).hide()
@@ -2125,7 +2122,7 @@ func _build_command_card(parent: VBoxContainer) -> void:
 	constructor_build_grid.hide()
 
 func _constructor_card_to(open: bool) -> void:
-	constructor_build_open = open and _selected_ship_entries(_state()).any(func(craft: Dictionary) -> bool: return _command_entry(craft) and craft["kind"] == "construction_ship")
+	constructor_build_open = open and command_kind == "construction_ship" and _selected_ship_entries(_state()).any(func(craft: Dictionary) -> bool: return _command_entry(craft) and craft["kind"] == "construction_ship")
 	pending_command = ""
 	wall_drag_start = Vector2.INF
 	wall_drag_end = Vector2.INF
@@ -2197,51 +2194,8 @@ func _refresh_autocast_cards() -> void:
 		var art: TextureRect = stance.get_meta("stance_art")
 		art.texture = command_card_ui.icon("attack" if aggressive else "hold")
 		command_card_ui.set_hint(stance, caption.text + " stance · click to switch\n" + UI_COMMAND_DETAILS["stance"])
-	if not command_armada_union:
-		# Wander always occupies bottom-right; reuse the repair slot for Trade
-		# when the active hull type does not support Repair.
-		if command_buttons.has("auto_trade") and command_buttons.has("auto_repair"):
-			var trade: Button = command_buttons["auto_trade"]
-			var desired_slot: Control = command_card.get_child(11 if not _autocast_units(state, "repair").is_empty() else 12)
-			if trade.get_parent() != desired_slot:
-				trade.reparent(desired_slot, false)
-				trade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		if command_buttons.has("collect"):
-			var collect_button: Button = command_buttons["collect"]
-			var has_fighters: bool = _selected_ship_entries(state).any(func(craft: Dictionary) -> bool: return _command_entry(craft) and craft["kind"] in ECONOMY.MILITARY_KINDS)
-			var has_harvesters: bool = not _autocast_units(state, "mine").is_empty()
-			var extra: Control = command_card.get_child(16)
-			var collect_slot: Control = command_card.get_child((16 if has_fighters else 9) if has_harvesters else 13)
-			var guard_button: Button = command_buttons["guard"]
-			var guard_slot: Control = command_card.get_child(9)
-			if guard_button.get_parent() != guard_slot:
-				guard_button.reparent(guard_slot, false)
-				guard_button.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-			guard_button.visible = has_fighters
-			guard_button.disabled = not has_fighters
-			extra.visible = has_fighters and has_harvesters and not _autocast_units(state, "collect").is_empty()
-			if collect_button.get_parent() != collect_slot:
-				collect_button.reparent(collect_slot, false)
-				collect_button.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		if command_buttons.has("auto_retreat"):
-			var retreat: Button = command_buttons["auto_retreat"]
-			var retreat_extra: Control = command_card.get_child(18)
-			var retreat_slot: Control = command_card.get_child(13) if _autocast_units(state, "collect").is_empty() and _autocast_units(state, "mine").is_empty() else retreat_extra
-			if retreat.get_parent() != retreat_slot:
-				retreat.reparent(retreat_slot, false)
-				retreat.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-			retreat_extra.visible = retreat_slot == retreat_extra and not _autocast_units(state, "retreat").is_empty()
-		if command_buttons.has("auto_explore"):
-			var explore: Button = command_buttons["auto_explore"]
-			var extra: Control = explore.get_parent()
-			if extra != command_card.get_child(14):
-				explore.reparent(command_card.get_child(14), false)
-				explore.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-				extra.hide()
-	else:
-		var guard: Button = command_buttons["guard"]
-		guard.visible = _selected_ship_entries(state).any(func(craft: Dictionary) -> bool: return _command_entry(craft) and craft["kind"] in ECONOMY.MILITARY_KINDS)
-		guard.disabled = not guard.visible
+	var guard: Button = command_buttons["guard"]
+	guard.disabled = not _selected_ship_entries(state).any(func(craft: Dictionary) -> bool: return _command_entry(craft) and craft["kind"] in ECONOMY.MILITARY_KINDS)
 	for id in AUTOCAST_SLOTS:
 		if not command_buttons.has(id):
 			continue
@@ -2280,49 +2234,64 @@ func _refresh_autocast_cards() -> void:
 		elif mode == "retreat":
 			command_card_ui.set_hint(button, command_card_ui.hint(button) + "\nRetreat at %.0f%% HP; resume after repair." % (100.0 * ECONOMY.WITHDRAW_HP / ECONOMY.SHIP_HP))
 
-# A mixed Armada gets one compact slot per visible command.
-# Keep ordinary type-specific card placement unchanged.
-func _restore_armada_commands() -> void:
-	if armada_original_slots.is_empty():
-		return
-	for slot in armada_original_slots:
-		slot.visible = armada_original_slots[slot]
-	for button in command_buttons.values():
-		if button.has_meta("armada_home"):
-			button.reparent(button.get_meta("armada_home"), false)
-			button.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-			button.remove_meta("armada_home")
-	for slot in armada_command_slots:
-		slot.hide()
-	armada_original_slots.clear()
-
-func _pack_armada_commands() -> void:
-	if armada_original_slots.is_empty():
-		for slot in command_card.get_children():
-			if not armada_command_slots.has(slot):
-				armada_original_slots[slot] = slot.visible
-				slot.hide()
-		for button in command_buttons.values():
-			if button.get_parent().get_parent() == command_card:
-				button.set_meta("armada_home", button.get_parent())
-	var visible_buttons: Array = []
-	for button in command_buttons.values():
-		if button.has_meta("armada_home") and button.visible:
-			visible_buttons.append(button)
-	while armada_command_slots.size() < visible_buttons.size():
-		armada_command_slots.append(command_card_ui.add_spacer(command_card))
-	var base_size: Vector2 = command_card.get_child(0).custom_minimum_size
-	var rows: int = maxi(4, ceili(float(visible_buttons.size()) / 4.0))
-	for index in range(armada_command_slots.size()):
-		var slot: Control = armada_command_slots[index]
-		slot.visible = index < visible_buttons.size()
-		if not slot.visible:
-			continue
-		slot.custom_minimum_size = Vector2(base_size.x, maxf(26.0, floorf((base_size.y * 4.0 + 9.0) / float(rows) - 3.0)))
-		var button: Button = visible_buttons[index]
-		if button.get_parent() != slot:
-			button.reparent(slot, false)
-			button.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+# Focus selects a layout only. All availability and dispatch use the full
+# owned selection, independently of the active card.
+func _layout_fleet_card(state: Dictionary) -> void:
+	var slots: Dictionary = {}
+	if command_kind == "warp_gate":
+		slots["transform"] = 7
+	elif command_kind in ECONOMY.SHIP_KINDS:
+		slots = {"move": 0, "stop": 1, "hold": 2, "patrol": 3, "attack": 4, "auto_wander": 15}
+		var hull: Dictionary = {"kind": command_kind}
+		if command_buttons["armada"].visible:
+			slots["armada"] = 10
+		elif command_buttons["direct_control"].visible:
+			slots["direct_control"] = 10
+		if (ECONOMY.supports_autocast(hull, "salvage") and command_kind != "science_ship") or command_kind == "construction_ship":
+			slots["load"] = 5
+			slots["unload"] = 6
+		if ECONOMY.supports_autocast(hull, "repair"):
+			slots["repair"] = 7
+			slots["auto_repair"] = 12
+		if ECONOMY.supports_autocast(hull, "aggressive"):
+			slots["stance"] = 8
+			slots["auto_retreat"] = 11
+		if command_kind in ECONOMY.MILITARY_KINDS:
+			slots["guard"] = 9
+		if ECONOMY.supports_autocast(hull, "salvage"):
+			slots["auto_salvage"] = 14
+		if ECONOMY.supports_autocast(hull, "explore"):
+			slots["auto_explore"] = 14
+		match command_kind:
+			"construction_ship":
+				slots["build"] = 12
+				slots["cancel_site"] = 8
+				slots["upgrade_cannon"] = 7
+			"miner":
+				slots["auto_mine_crystal"] = 9
+				slots["auto_mine"] = 13
+			"ship":
+				slots["auto_trade"] = 12
+			"colony_ship":
+				slots["transform"] = 7
+				slots["deliver_farm"] = 8
+			"science_ship":
+				slots["scan"] = 5
+				slots["collect"] = 13
+				if state.get("objectives", {}).get(_me(), {}).get("rewards", []).has("warp_gate"):
+					slots["transform"] = 11
+	for index in range(command_card.get_child_count()):
+		command_card.get_child(index).visible = index < 16
+	for id in command_buttons:
+		var button: Button = command_buttons[id]
+		if button.get_parent().get_parent() != command_card:
+			continue # Constructor submenu has its own fixed layout.
+		button.visible = slots.has(id)
+		if button.visible:
+			var slot: Control = command_card.get_child(int(slots[id]))
+			if button.get_parent() != slot:
+				button.reparent(slot, false)
+				button.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 func _arm_command(mode: String) -> void:
 	wall_drag_start = Vector2.INF
@@ -2371,8 +2340,7 @@ func _refresh_command_mode() -> void:
 		border.visible = active.has(id)
 		border.queue_redraw()
 	_refresh_autocast_cards()
-	if command_armada_union:
-		_pack_armada_commands()
+	_layout_fleet_card(_state())
 	if direct_control_id >= 0:
 		for id in command_buttons:
 			if id != "direct_control":
@@ -2916,7 +2884,7 @@ func _refresh_ship_panels(state: Dictionary, ship: Dictionary) -> void:
 	var has_repairers: bool = not _selected_repairers().is_empty()
 	for craft in _selected_ship_entries(state):
 		if _command_entry(craft):
-			loaded_owned = loaded_owned or ECONOMY.cargo_total(craft) > ECONOMY.EPS
+			loaded_owned = loaded_owned or (craft["kind"] != "science_ship" and ECONOMY.cargo_total(craft) > ECONOMY.EPS)
 			combat_owned = combat_owned or ECONOMY.armed(craft)
 			can_load = can_load or ((ECONOMY.supports_autocast(craft, "salvage") or craft["kind"] == "construction_ship") and ECONOMY.cargo_free(craft) > ECONOMY.EPS)
 			has_cargo_hold = has_cargo_hold or ECONOMY.supports_autocast(craft, "salvage") or craft["kind"] == "construction_ship"
@@ -2926,42 +2894,28 @@ func _refresh_ship_panels(state: Dictionary, ship: Dictionary) -> void:
 		var button: Button = command_buttons[id]
 		button.visible = (id != "repair" or has_repairers) and (id not in ["load", "unload"] or has_cargo_hold)
 		button.disabled = command_kind.is_empty() or owned_count == 0 or (id == "attack" and not combat_owned) or (id == "patrol" and not _selected_ship_entries(state).any(func(craft: Dictionary) -> bool: return _command_entry(craft) and craft["kind"] in ECONOMY.MILITARY_KINDS)) or (id == "repair" and not has_repairers) or (id == "load" and not can_load) or (id == "unload" and not loaded_owned)
-	if command_armada_union:
-		command_buttons["attack"].visible = combat_owned
-		command_buttons["patrol"].visible = _selected_ship_entries(state).any(func(craft: Dictionary) -> bool: return _command_entry(craft) and craft["kind"] in ECONOMY.MILITARY_KINDS)
 	var has_builders: bool = _selected_ship_entries(state).any(func(craft: Dictionary) -> bool: return _command_entry(craft) and craft["kind"] == "construction_ship")
 	for build_id in ["build", "build_depot", "cancel_site", "build_cannon", "upgrade_cannon", "build_wall"]:
 		command_buttons[build_id].visible = has_builders
 		command_buttons[build_id].disabled = not command_buttons[build_id].visible or owned_count == 0
-	if command_kind == "construction_ship" and not command_armada_union:
-		command_buttons["attack"].hide()
-		command_buttons["patrol"].hide()
 	var scan: Button = command_buttons["scan"]
 	scan.visible = _selected_ship_entries(state).any(func(craft: Dictionary) -> bool: return _command_entry(craft) and craft["kind"] == "science_ship")
 	scan.disabled = not scan.visible or not _selected_ship_entries(state).any(func(craft: Dictionary) -> bool: return _command_entry(craft) and ECONOMY.science_scan_ready(state, craft))
 	command_card_ui.set_hint(scan, "Scan [Q] · %.0f-second cloaked probe · %.0f-second cooldown" % [ECONOMY.PROBE_LIFETIME, ECONOMY.SCAN_COOLDOWN])
 	var transform: Button = command_buttons["transform"]
-	var transform_extra: Control = command_card.get_child(17)
-	var transform_slot: Control = transform_extra if has_repairers else command_card.get_child(7)
-	if not command_armada_union and transform.get_parent() != transform_slot:
-		transform.reparent(transform_slot, false)
-		transform.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var graph: Dictionary = ECONOMY.military_graph(state)
-	var science: bool = scan.visible and state.get("objectives", {}).get(_me(), {}).get("rewards", []).has("warp_gate")
+	var science: bool = command_kind == "science_ship" and state.get("objectives", {}).get(_me(), {}).get("rewards", []).has("warp_gate")
 	var gate: bool = command_kind == "warp_gate"
-	transform.visible = has_farm or science or gate
-	if not command_armada_union:
-		transform_extra.visible = transform.visible and has_repairers
-	var warp_button: Button = command_buttons["warp_build"]
-	warp_button.visible = command_armada_union and science and has_farm
-	warp_button.disabled = not warp_button.visible or not _selected_ship_entries(state).any(func(craft: Dictionary) -> bool: return _command_entry(craft) and ECONOMY.can_build_warp_gate(state, graph, craft))
+	transform.visible = command_kind == "colony_ship" or science or gate
+	command_buttons["warp_build"].hide()
+	command_buttons["warp_build"].disabled = true
 	if gate:
 		for button in command_buttons.values():
 			button.visible = button == transform
 			button.disabled = button != transform
 		transform.disabled = ECONOMY.warp_gate_choices(state, _me(), int(ship.get("id", -1))).is_empty() or owned_count == 0
 		command_card_ui.set_hint(transform, "Cycle link destination [J] · right-click an owned linked gate with ships to travel")
-	elif science and not has_farm:
+	elif science:
 		transform.disabled = not _selected_ship_entries(state).any(func(craft: Dictionary) -> bool: return _command_entry(craft) and ECONOMY.can_build_warp_gate(state, graph, craft))
 		command_card_ui.set_hint(transform, "Deploy Warp Gate [J] · 1 antimatter + {credit} %.0f; one gate per owned system" % ECONOMY.WARP_GATE_CREDIT_COST)
 	else:
@@ -2985,7 +2939,7 @@ func _refresh_ship_panels(state: Dictionary, ship: Dictionary) -> void:
 		pending_command = ""
 	_refresh_command_mode()
 	fleet_title.visible = group_id > 0 or _command_kinds(state).size() > 1
-	fleet_title.text = ("Armada · %d ships" % selected_units.size()) if group_id > 0 else ("Fleet · all commands" if command_armada_union else ("%s · Tab" % UI_TEXT.ship_kind_name(command_kind)))
+	fleet_title.text = ("%s · %d ships · %s · Tab" % ["Armada" if group_id > 0 else "Fleet", selected_units.size(), UI_TEXT.ship_kind_name(command_kind)]) if _command_kinds(state).size() > 1 else ("Armada · %d ships" % selected_units.size())
 	fleet_detail.visible = false
 	fleet_cargo_footer.visible = ECONOMY.cargo_total({"cargo": cargo}) > ECONOMY.EPS
 	if fleet_cargo_footer.visible:
@@ -3184,8 +3138,6 @@ func _refresh() -> void:
 	var field_selected: bool = selected_field >= 0 and (selected_rock >= 0 or fog_state.discovered(state, _me(), "fields", selected_field))
 	var ship_selected: bool = not ship.is_empty()
 	if not ship_selected:
-		command_armada_union = false
-		_restore_armada_commands()
 		constructor_build_open = false
 		constructor_build_grid.hide()
 	if not ship_selected and not field_selected and p.is_empty():
@@ -3243,7 +3195,8 @@ func _refresh() -> void:
 	colony_morph_progress.hide()
 	ship_title.visible = other_selected
 	ship_detail.visible = other_selected
-	selection_inspector.refresh_tiles(state, selected_units, selected_ship_id, _select_tile)
+	_sync_command_kind(state)
+	selection_inspector.refresh_tiles(state, selected_units, selected_ship_id, _select_tile, command_kind, _me())
 	if not ship_selected and not (yard_selected and not _selected_yards(state, true).is_empty() and pending_command == "rally"):
 		pending_command = ""
 		_refresh_command_mode()
@@ -4370,9 +4323,6 @@ func _command_kinds(state: Dictionary) -> Array[String]:
 
 func _sync_command_kind(state: Dictionary) -> void:
 	var kinds: Array[String] = _command_kinds(state)
-	command_armada_union = _selected_ship_entries(state).any(func(craft: Dictionary) -> bool: return _is_commandable_ship(craft) and ECONOMY.armada_id(craft) > 0)
-	if not command_armada_union:
-		_restore_armada_commands()
 	if command_selection != selected_units or not kinds.has(command_kind):
 		constructor_build_open = false
 		command_selection.assign(selected_units)
@@ -4397,7 +4347,7 @@ func _is_commandable_ship(craft: Dictionary) -> bool:
 	return int(craft["owner"]) == _me() and craft.get("kind", "") not in ["warp_gate", "probe"] and not ECONOMY.is_static_structure(craft) and not ECONOMY.colony_morphing(craft)
 
 func _command_entry(craft: Dictionary) -> bool:
-	return _is_commandable_ship(craft) and (command_armada_union or str(craft["kind"]) == command_kind)
+	return _is_commandable_ship(craft)
 
 func _cycle_command_kind(reverse: bool) -> bool:
 	var state: Dictionary = _state()
@@ -4417,7 +4367,7 @@ func _cycle_command_kind(reverse: bool) -> bool:
 		return true
 	_sync_command_kind(state)
 	var kinds: Array[String] = _command_kinds(state)
-	if command_armada_union or kinds.size() < 2:
+	if kinds.size() < 2:
 		return false
 	command_kind = kinds[posmod(kinds.find(command_kind) + (-1 if reverse else 1), kinds.size())]
 	constructor_build_open = false
@@ -4467,7 +4417,7 @@ func _transform_selected() -> void:
 			var next: int = (choices.find(int(gate.get("warp_destination", -1))) + 1) % choices.size()
 			_issue_order([int(gate["id"])], {"kind": "warp_link", "target": choices[next]})
 		return
-	if (command_kind == "science_ship" and not command_armada_union) or (command_armada_union and not _selected_ship_entries(state).any(func(craft: Dictionary) -> bool: return _command_entry(craft) and craft["kind"] == "colony_ship")):
+	if command_kind == "science_ship":
 		_warp_build_selected()
 		return
 	for ship in _selected_ship_entries(state):
