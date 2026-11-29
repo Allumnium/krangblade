@@ -335,8 +335,11 @@ func _infrastructure() -> void:
 	_table(["Building", "Purpose"], [["Refinery", "Produces Metals"], ["Farm", "Produces Organics and supports population"], ["Incubator", "Produces Crystals"], ["Habitation", "Doubles housing"], ["Warehouse", "Expands storage"], ["PDS", "Planetary Defense System: laser attacks nearby hostiles"], ["Shipyard", "Builds ships and adds orbital housing"]])
 	_body("Each production level adds fixed base output, multiplied by the system’s fixed resource modifier. Planet bars share one production clock. Hover commands for cost and output.")
 	_note("Station and shipyard queues each hold %d jobs. Canceling returns prepaid credits; canceled ship materials drop at the yard." % E.STATION_QUEUE_LIMIT)
+	_section("Planet types")
+	_table(["Type", "Resources"], [["Desolate", "No primary deposit"], ["Crystal", "Crystals"], ["Metal-rich", "Metals"], ["Habitable", "Organics"], ["Rich", "Metals and Organics"]])
+	_body("System resource modifiers still determine output. Rich worlds accept both metal and organic buildings.")
 	_section("Static structures")
-	_body("Select a Construction Ship → Build → choose a structure → click the map. Constructors must deliver materials; Freighters can resupply them.")
+	_body("Select a Construction Ship → Build → choose a structure → click the map. Placed blueprints remain visible and fill as Constructors deliver materials. Freighters can resupply them.")
 	_table(["Structure", "Use"], [["Resource Depot", "Store physical resources; configure automatic receiving and dispatch. Freighters retrieve needed stock before imports and prefer exports before storing excess."], ["Wall", "Click to place nodes or drag a connected chain. Closed walls block hostile movement and weapons."], ["Defense Cannon", "Automatically fires at visible hostile targets. Upgrade with a Constructor."]])
 	_body("Cancel unfinished sites to refund undelivered stock. Delivered materials become salvage. Static structures do not create territory.")
 

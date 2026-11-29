@@ -1,7 +1,7 @@
 extends RefCounted
 ## Pure deterministic system geometry; no simulation mutation or cached state.
 
-# Decorative bodies are derived from immutable system data, not simulated entities.
+# Planet types and bodies are derived from immutable system data, not simulated entities.
 # Separate RNG keeps the economy's seeded resource generation unchanged.
 static func system_bodies(system: Dictionary, seed_value: int, index: int, extracted: Array) -> Array:
 	if bool(system.get("planetless", false)):
@@ -42,7 +42,23 @@ static func system_bodies(system: Dictionary, seed_value: int, index: int, extra
 			"phase": phase, "speed": system_speed * pow(0.38 / orbit, 1.5),
 			"size": rng.randf_range(0.035, 0.095), "surface_seed": rng.randi_range(1, 2147483646),
 			"surface_angle": rng.randf_range(0.0, TAU), "muted": rng.randf_range(0.0, 0.65), "bands": rng.randf() < 0.3})
+		var body: Dictionary = bodies.back()
+		body["type"] = planet_type(system, material, int(body["surface_seed"]))
 	return bodies
+
+# Rich worlds occur in systems with both strong metal deposits and organic
+# productivity. Keep the original primary material for surface art and RNG.
+static func planet_type(system: Dictionary, material: String, surface_seed: int) -> String:
+	if material in ["Metals", "Organics"] and float(system.get("abundance", {}).get("Metals", 0.0)) >= 1.5 and float(system.get("bonuses", {}).get("Organics", 1.0)) >= 1.3 and posmod(surface_seed, 3) == 0:
+		return "Rich"
+	match material:
+		"Metals": return "Metal-rich"
+		"Organics": return "Habitable"
+		"Crystals": return "Crystal"
+	return "Desolate"
+
+static func body_supports_resource(body: Dictionary, resource: String) -> bool:
+	return str(body.get("resource", "")) == resource or (body.get("type", "") == "Rich" and resource in ["Metals", "Organics"])
 
 # Match the rendered orbit geometry using the authoritative simulation clock.
 static func body_position(body: Dictionary, radius: float, elapsed: float) -> Vector2:

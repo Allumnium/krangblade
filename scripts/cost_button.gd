@@ -48,11 +48,13 @@ static func fill_info(label: RichTextLabel, description: String, costs_by_resour
 				label.add_text("   ")
 			var symbol: Texture2D = population_icon if resource == "Population" else HUD.resource_icon(resource, 24)
 			if symbol != null:
-				label.add_image(symbol, 14, 14)
+				label.add_image(symbol, 20, 20)
 				label.add_text(" ")
 			var amount_color: Color = Color("#ff7777") if shortages.has(resource) else HUD.TEXT
 			label.push_color(amount_color)
+			label.push_font_size(16)
 			label.add_text("%.0f%s" % [float(costs_by_resource[resource]), "" if resource in ["GC", "Population"] else "t"])
+			label.pop()
 			label.pop()
 			count += 1
 	# Put blockers first so long ship stats cannot clip the actual reason.
@@ -66,11 +68,16 @@ static func fill_info(label: RichTextLabel, description: String, costs_by_resour
 		if unmet.has(detail):
 			continue
 		label.newline()
-		if detail.begins_with("Yield: ") and not yield_resource.is_empty():
-			label.add_image(HUD.resource_icon(yield_resource, 24), 14, 14)
+		var output_resource: String = yield_resource
+		for resource in ECONOMY.RESOURCES:
+			if detail.begins_with(str(resource) + ": "):
+				output_resource = str(resource)
+				break
+		if not output_resource.is_empty() and (detail.begins_with("Yield: ") or detail.begins_with(output_resource + ": ")):
+			label.add_image(HUD.resource_icon(output_resource, 24), 16, 16)
 			label.add_text(" ")
 			label.push_color(Color("#9fe3b5"))
-			label.add_text(detail.trim_prefix("Yield: "))
+			label.add_text(output_resource + ": " + detail.trim_prefix("Yield: ").trim_prefix(output_resource + ": "))
 			label.pop()
 		elif detail.begins_with("Upkeep: ") and detail.ends_with(" GC/s"):
 			label.add_text("Upkeep: ")

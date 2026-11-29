@@ -3057,9 +3057,16 @@ static func planetary_upgrade_slot(state: Dictionary, index: int, item: Dictiona
 	var resource: String = "Organics" if item["kind"] == "habitation" else str(item["target"])
 	return planetary_resource_slot(bodies, resource)
 
+static func body_supports_resource(body: Dictionary, resource: String) -> bool:
+	return SYSTEM_GEOMETRY.body_supports_resource(body, resource)
+
 static func planetary_resource_slot(bodies: Array, resource: String) -> int:
+	# Keep the original primary site for existing untracked buildings.
 	for slot in range(bodies.size()):
 		if bodies[slot]["resource"] == resource:
+			return slot
+	for slot in range(bodies.size()):
+		if body_supports_resource(bodies[slot], resource):
 			return slot
 	return 0 if not bodies.is_empty() else -1
 
@@ -3074,10 +3081,10 @@ static func planet_build_site_available(p: Dictionary, bodies: Array, slot: int,
 		return not p.get("pds", {}).has(slot)
 	if not RESOURCES.has(key) or not production_available(p, key):
 		return false
-	if bodies[slot]["resource"] == key:
+	if body_supports_resource(bodies[slot], key):
 		return true
 	for body in bodies:
-		if body["resource"] == key:
+		if body_supports_resource(body, key):
 			return false
 	return slot == 0
 

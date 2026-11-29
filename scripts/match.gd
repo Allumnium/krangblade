@@ -1732,7 +1732,7 @@ func _refresh_body_overview(system: Dictionary) -> void:
 	body_context.text = "%s\n%s" % [_system_name(selected), owner_name]
 	var has_battery: bool = system.get("pds", {}).has(selected_body)
 	var bodies: Array = celestial_view.system_visual(selected, _state())["bodies"]
-	var lines: PackedStringArray = []
+	var lines: PackedStringArray = ["Type: " + str(bodies[selected_body].get("type", "Desolate"))]
 	for resource in ECONOMY.ACTIVE_PRODUCTION:
 		var sources: Array = planet_traffic.production_sources(bodies, resource)
 		var total_level: int = int(system.get("buildings", {}).get(resource, 0))
@@ -1742,7 +1742,7 @@ func _refresh_body_overview(system: Dictionary) -> void:
 		var share: float = float(local_level) / float(total_level) if total_level > 0 else 1.0 / float(sources.size())
 		var output: float = planet_traffic.production_rate(system, resource) * share
 		lines.append("%s · %.2f/s" % [resource, output])
-	if lines.is_empty():
+	if lines.size() == 1:
 		lines.append("No resource production")
 	if has_battery:
 		lines.append("PDS · Operational")
@@ -1813,6 +1813,13 @@ func _draw_command_overlay_content(state: Dictionary) -> void:
 			if own or visible:
 				service_refs[id] = ref
 	_draw_construction_preview(state)
+	for site in state["ships"]:
+		if int(site.get("owner", 0)) != _me() or not ECONOMY.is_static_structure(site) or ECONOMY.static_complete(site):
+			continue
+		var point: Vector2 = _screen_point(site["position"])
+		var scale: float = _ship_scale() * HULL_ART.visual_scale(str(site["kind"]))
+		if viewport_bounds.grow(maxf(80.0, 80.0 * scale)).has_point(point):
+			structure_view.draw_static_construction(queued_order_overlay, site, point, scale, HUD.ACCENT)
 	for ref in _selected_yards(state, true):
 		var rally: Dictionary = state["planets"][ref.x]["yards"][ref.y].get("rally", {})
 		if not rally.is_empty():
@@ -3195,7 +3202,7 @@ func _draw_system(index: int, state: Dictionary, pos: Vector2, radius: float, ti
 						_draw_damage_bar(point, body_radius + 4.0, float(system["pds"][slot].get("hp", ECONOMY.PDS_HP)) / ECONOMY.PDS_HP)
 				if (index == selected and selected_body == slot) or (building_selection_kind == "pds" and selected_buildings.has(Vector2i(index, slot))):
 					world_batches.draw_selection_ring(point, body_radius + 4.0, Color(HUD.ACCENT, detail))
-					map_canvas.draw_string(get_theme_default_font(), point + Vector2(-90.0, -body_radius - 7.0), _body_name(index, slot), HORIZONTAL_ALIGNMENT_CENTER, 180, 12, Color(HUD.TEXT, detail))
+					map_canvas.draw_string(get_theme_default_font(), point + Vector2(-90.0, -body_radius - 7.0), _body_name(index, slot) + " · " + str(body.get("type", "Desolate")), HORIZONTAL_ALIGNMENT_CENTER, 180, 12, Color(HUD.TEXT, detail))
 	if not remembered:
 		planet_traffic.draw_upgrade_deliveries(state, index, pos, radius, detail)
 	var opacity: float = 1.0 - 0.4 * smoothstep(0.0, 1.0, log(maxf(camera.zoom, 1.0)) / log(maxf(_max_zoom(), 1.01)))
@@ -5338,8 +5345,12 @@ func _draw_map_content() -> void:
 		if kind == "colony_ship" and ship.has("colony_transform_progress"):
 			structure_view.draw_colony_transform(ship, point, direction.normalized(), scale, empire, float(state["elapsed"]))
 			continue
+		if ECONOMY.is_static_structure(ship) and not ECONOMY.static_complete(ship):
+			if owner != _me():
+				structure_view.draw_static_construction(map_canvas, ship, point, scale, empire)
+			continue
 		if kind == "wall_segment":
-			var wall_color: Color = empire if ECONOMY.static_complete(ship) else Color(empire, 0.35)
+			var wall_color: Color = empire
 			map_canvas.draw_line(_screen_point(ship["wall_a"]), _screen_point(ship["wall_b"]), wall_color, scale * 5.0, true)
 			continue
 		if kind == "warp_gate":

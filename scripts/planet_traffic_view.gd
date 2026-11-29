@@ -23,7 +23,7 @@ func configure(canvas: Control, celestial: CELESTIAL_VIEW, art: HULL_ART, projec
 func production_sources(bodies: Array, resource: String) -> Array:
 	var sources: Array = []
 	for slot in range(bodies.size()):
-		if bodies[slot]["resource"] == resource:
+		if ECONOMY.body_supports_resource(bodies[slot], resource):
 			sources.append(slot)
 	if sources.is_empty() and not bodies.is_empty():
 		sources.append(0)
