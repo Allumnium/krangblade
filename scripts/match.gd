@@ -1455,7 +1455,7 @@ func _refresh_station_build(p: Dictionary, owned: bool) -> void:
 			work = ECONOMY.nominal_work("warehouse", level + 1)
 			description = "Storage: %s Metals · %s other resources" % [UI_TEXT.resource_amount(ECONOMY.storage_capacity(p, "Metals"), 0), UI_TEXT.resource_amount(ECONOMY.storage_capacity(p), 0)]
 			if eligible:
-				recipe = ECONOMY.WAREHOUSE_COSTS[level]
+				recipe = ECONOMY.base_recipe_cost("warehouse", level + 1)
 				var preview: Dictionary = p.duplicate()
 				preview["warehouse_level"] = level + 1
 				var previous: Dictionary = p.duplicate()
@@ -5740,7 +5740,7 @@ func _station_buildable(key: String, p: Dictionary) -> bool:
 		return ECONOMY.building_available(p, key) and ECONOMY.construction_affordable(_state(), p, ECONOMY.building_cost(p, key))
 	match key:
 		"warehouse":
-			return ECONOMY.warehouse_available(p, _state()) and ECONOMY.construction_affordable(_state(), p, ECONOMY.WAREHOUSE_COSTS[ECONOMY.next_warehouse_level(p) - 1])
+			return ECONOMY.warehouse_available(p, _state()) and ECONOMY.construction_affordable(_state(), p, ECONOMY.base_recipe_cost("warehouse", ECONOMY.next_warehouse_level(p)))
 		"housing":
 			if ECONOMY.has_planets(p):
 				return ECONOMY.habitation_available(p, _state()) and ECONOMY.construction_affordable(_state(), p, ECONOMY.habitation_cost(p))

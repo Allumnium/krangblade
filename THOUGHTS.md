@@ -1,5 +1,7 @@
 # Warbound — active thoughts
 
+- v0.135.3: Station economic upgrades are GC-only at old material reference value plus existing construction fee; PDS, shipyards and ship hulls retain recipes. Credit reservation and cancellation stay separate from material allocation; UI prices and AI affordability updated. Loaded auto-trade resource haulers can sell partial cargo directly under export/import policy and buyer funds, revalidate at arrival. Staging may collect despite full station storage; miner rendezvous uses sensor range and accepts partial receiver capacity, preserving nearby station preference. Runtime, legacy test expectation audit, logistics balance and ENet validation pending.
+
 - v0.135.2: Triple opening resident population from 150 to 450 (400 planetary + existing 50 orbital), preserve starting fleet crews and orbital housing population rules. Double base Galactic Credit income from 12 to 24/s, resident tax rate unchanged. Codex and regression expectations updated; economy pacing and ENet validation pending.
 
 - v0.135.1: Rename Defense Cannon to Defensive Laser in UI/Codex/hotkeys, retaining internal structure and command IDs. Two independently wall-tested forward emitters each deal 5 damage at all levels with 1000 range; upgrade HP remains unchanged. Rotate in place up to 90 degrees/s and only fire within 10 degrees of target, track during cooldown; retain 2 s volley cooldown, owner-colored twin beams. Add balance assertions; Godot parser, visuals, combat and ENet validation pending.

@@ -973,6 +973,8 @@ static func rounded_price(amount: float) -> float:
 	return maxf(5.0, roundf(amount / 5.0) * 5.0) if amount > 0.0 else 0.0
 
 static func construction_credit_cost(materials: Dictionary, kind: String = "") -> float:
+	if materials.has("GC"):
+		return float(materials["GC"])
 	if materials.is_empty():
 		return 0.0
 	var value: float = 0.0
@@ -2108,8 +2110,19 @@ static func yard_speed(level: int) -> float:
 static func _has_job(planet: Dictionary, kind: String, target: String) -> bool:
 	return CONSTRUCTION_QUERIES.has_queued_job(planet, kind, target)
 
+# Price civilian station upgrades in credits at their old reference material
+# value plus their previous construction fee. Shipyard/PDS and hulls unchanged.
+static func station_credit_recipe(materials: Dictionary) -> Dictionary:
+	if materials.is_empty() or materials.has("GC"):
+		return materials.duplicate()
+	var value: float = 0.0
+	for resource in CONSTRUCTION_REFERENCE_VALUES:
+		value += float(materials.get(resource, 0.0)) * float(CONSTRUCTION_REFERENCE_VALUES[resource])
+	return {"GC": rounded_price(value + construction_credit_cost(materials))}
+
 static func _cost(kind: String, level: int) -> Dictionary:
-	return CONSTRUCTION_QUERIES.base_cost(kind, level, CRYSTAL_COST_MULTIPLIER, UPGRADE_COST_FACTOR, WAREHOUSE_COSTS, ORBITAL_HOUSING_COST)
+	var recipe: Dictionary = CONSTRUCTION_QUERIES.base_cost(kind, level, CRYSTAL_COST_MULTIPLIER, UPGRADE_COST_FACTOR, WAREHOUSE_COSTS, ORBITAL_HOUSING_COST)
+	return station_credit_recipe(recipe) if kind in ["warehouse", "habitation", "orbital_housing", "production", "dyson_sphere", "reinforced_plating", "laser_matrix"] else recipe
 
 static func _work(kind: String, level: int) -> float:
 	return CONSTRUCTION_QUERIES.base_work(kind, level)
@@ -2223,6 +2236,10 @@ static func affordable(p: Dictionary, cost: Dictionary, state: Dictionary = {}) 
 		return false
 	var stock: Dictionary = p["stock"] if state.is_empty() else empire_station_stock(state, int(p["owner"]))
 	for resource in cost:
+		if resource == "GC":
+			if not state.is_empty() and not can_pay_credits(state, int(p["owner"]), float(cost[resource])):
+				return false
+			continue
 		if float(stock.get(resource, 0.0)) + EPS < float(cost[resource]):
 			return false
 	return true
@@ -2259,11 +2276,11 @@ static func next_warehouse_level(p: Dictionary) -> int:
 
 static func warehouse_available(p: Dictionary, state: Dictionary = {}) -> bool:
 	var level: int = next_warehouse_level(p)
-	return level <= WAREHOUSE_COSTS.size() and affordable(p, WAREHOUSE_COSTS[level - 1], state)
+	return level <= WAREHOUSE_COSTS.size() and affordable(p, _cost("warehouse", level), state)
 
 static func habitation_cost(p: Dictionary) -> Dictionary:
 	var factor: float = pow(3.0, int(p.get("habitation_level", 0)))
-	return {"Metals": 75.0 * factor}
+	return station_credit_recipe({"Metals": 75.0 * factor})
 
 static func habitation_available(p: Dictionary, state: Dictionary = {}) -> bool:
 	return has_planets(p) and int(p.get("habitation_level", 0)) < 3 and not _has_job(p, "habitation", "") and affordable(p, habitation_cost(p), state)
@@ -2272,7 +2289,7 @@ static func building_tier_cost(resource: String, level: int) -> Dictionary:
 	var cost: Dictionary = ECONOMY_BUILDINGS[resource]["cost"].duplicate()
 	for material in cost:
 		cost[material] = float(cost[material]) * maxi(1, level)
-	return cost
+	return station_credit_recipe(cost)
 
 static func building_cost(p: Dictionary, resource: String) -> Dictionary:
 	return building_tier_cost(resource, next_building_level(p, resource))
@@ -2327,6 +2344,7 @@ static func enqueue(state: Dictionary, player: int, index: int, kind: String, ta
 	var gc: float = construction_credit_cost(cost, kind)
 	if not affordable(p, cost, state) or not _pay_credits(state, player, gc):
 		return false
+	cost.erase("GC") # credit reservation is recorded separately from physical inputs
 	var paid: Dictionary = empty_stock()
 	for material in cost:
 		paid[material] = float(cost[material])
@@ -2759,6 +2777,7 @@ static func cancel(state: Dictionary, player: int, index: int, job_id: int) -> b
 							p["stock"][resource] = float(p["stock"][resource]) + float(queued["allocated"].get(resource, 0.0)) - float(allocated[resource])
 						var paid_gc: float = float(queued.get("credit_cost", 0.0))
 						var reduced_gc: float = minf(paid_gc, construction_credit_cost(cost, kind))
+						cost.erase("GC")
 						_refund_credits(state, player, paid_gc - reduced_gc)
 						queued["credit_cost"] = reduced_gc
 						queued["allocated"] = allocated
@@ -4813,6 +4832,7 @@ static func _clear_resource_stage(ship: Dictionary) -> void:
 
 static func _resource_haul(ship: Dictionary) -> void:
 	ship.erase("trade_export_partner")
+	ship.erase("carried_export")
 	var stage: Dictionary = ship.get("resource_stage", {})
 	if not stage.is_empty() and not bool(stage.get("salvage_site", false)):
 		ship["resource_haul_node"] = int(stage["node"])
@@ -4897,7 +4917,7 @@ static func _stage_candidate(state: Dictionary, graph: Dictionary, ship: Diction
 		return {}
 	var depot_exists: bool = false
 	for resource in resources:
-		if _mining_depot(state, ship, teams, team, anchor, str(resource), cache) >= 0:
+		if _mining_depot(state, ship, teams, team, anchor, str(resource), cache, point, true) >= 0:
 			depot_exists = true
 			break
 	if not depot_exists:
@@ -5028,7 +5048,7 @@ static func _best_mining_stage(state: Dictionary, graph: Dictionary, ship: Dicti
 			continue
 		var depot_distance: float = INF
 		for resource in resources:
-			var depot: int = _mining_depot(state, ship, teams, _combat_group(state, owner), int(field["anchor"]), resource, cache, point)
+			var depot: int = _mining_depot(state, ship, teams, _combat_group(state, owner), int(field["anchor"]), resource, cache, point, true)
 			if depot >= 0:
 				depot_distance = minf(depot_distance, point.distance_to(station_position(state, depot, float(state["elapsed"]))))
 		if not is_finite(depot_distance) or int(occupied.get(count + i, 0)) >= _stage_freighter_limit(active.size(), depot_distance):
@@ -5390,6 +5410,53 @@ static func _load_international_trade(state: Dictionary, ship: Dictionary, sourc
 		ship["trade_export_partner"] = buyer_id
 	return loaded
 
+static func _carried_export_quantity(state: Dictionary, ship: Dictionary, buyer: int, resource: String) -> float:
+	var owner: int = int(ship["owner"])
+	var policy: Dictionary = empire_trade_policy(state, owner, resource)
+	if not bool(policy["export"]):
+		return 0.0
+	var cargo: float = float(ship["cargo"].get(resource, 0.0))
+	var threshold: float = empire_storage_capacity(state, owner, resource) * float(policy["max"]) / 100.0
+	var surplus: float = maxf(0.0, float(empire_station_stock(state, owner)[resource]) + cargo - threshold)
+	return minf(cargo, minf(surplus, minf(empire_import_need(state, buyer, resource), credit_balance(state, buyer) / maxf(EPS, market_price(state, resource)))))
+
+static func _choose_carried_export(state: Dictionary, ship: Dictionary, teams: Array[int], team: int, cache: Dictionary) -> bool:
+	if not state.has("diplomacy") or not autocast_ready(state, ship, "trade") or bool(ship.get("retreating", false)) or _engaged(ship):
+		return false
+	var owner: int = int(ship["owner"])
+	var best: float = -INF
+	var target: int = -1
+	var route: Array[int] = []
+	for node in range(state["planets"].size()):
+		var p: Dictionary = state["planets"][node]
+		var buyer: int = int(p["owner"])
+		if buyer <= 0 or buyer == owner or not has_station(p) or not diplomacy_allows(state, owner, buyer, "trade") or state.get("eliminated", []).has(buyer):
+			continue
+		var value: float = 0.0
+		for resource in RESOURCES:
+			value += _carried_export_quantity(state, ship, buyer, resource) * market_price(state, resource)
+		if value <= EPS:
+			continue
+		var path: Array[int] = _path(state, teams, team, int(ship["at"]), node, cache)
+		if path.is_empty() and int(ship["at"]) != node:
+			continue
+		var distance: float = (ship["position"] as Vector2).distance_to(station_position(state, node, float(state["elapsed"])))
+		var score: float = value / (100.0 + distance)
+		if score > best:
+			best = score
+			target = node
+			route = path
+	if target < 0:
+		return false
+	_cancel_salvage_order(ship)
+	_clear_resource_stage(ship)
+	ship["source"] = -1
+	ship["dest"] = target
+	ship["trade_export_partner"] = int(state["planets"][target]["owner"])
+	ship["carried_export"] = true
+	_set_route(ship, route)
+	return true
+
 static func _sell_international_cargo(state: Dictionary, ship: Dictionary, dest: int, dt: float) -> float:
 	var buyer: Dictionary = state["planets"][dest]
 	var owner: int = int(ship["owner"])
@@ -5401,6 +5468,8 @@ static func _sell_international_cargo(state: Dictionary, ship: Dictionary, dest:
 	for resource in RESOURCES:
 		var price: float = market_price(state, resource)
 		var quantity: float = minf(budget, minf(float(ship["cargo"].get(resource, 0.0)), minf(empire_import_need(state, buyer_id, resource), credit_balance(state, buyer_id) / maxf(EPS, price))))
+		if bool(ship.get("carried_export", false)):
+			quantity = minf(quantity, _carried_export_quantity(state, ship, buyer_id, resource))
 		if quantity <= EPS or not _pay_credits(state, buyer_id, quantity * price):
 			continue
 		var accepted: float = deposit_station_stock(state, buyer, resource, quantity)
@@ -5933,16 +6002,18 @@ static func _work_miner_rendezvous(state: Dictionary, graph: Dictionary, miner: 
 	var best: Dictionary = {}
 	var meeting: Vector2 = Vector2.INF
 	var eta: float = INF
-	for x in range(-1, 2):
-		for y in range(-1, 2):
+	var scan: float = sensor_radius("miner")
+	var reach: int = maxi(1, ceili(scan / MINING_RENDEZVOUS_RANGE))
+	for x in range(-reach, reach + 1):
+		for y in range(-reach, reach + 1):
 			for receiver in cells.get(cell + Vector2i(x, y), []):
 				if not _mining_receiver_ready(state, receiver):
 					continue
 				var id: int = int(receiver["id"])
-				if cargo_free(receiver) - float(committed.get(id, 0.0)) < load - EPS:
+				if cargo_free(receiver) - float(committed.get(id, 0.0)) <= EPS:
 					continue
 				var point: Vector2 = receiver["resource_stage"]["point"]
-				if position.distance_squared_to(point) > MINING_RENDEZVOUS_RANGE * MINING_RENDEZVOUS_RANGE:
+				if position.distance_squared_to(point) > scan * scan:
 					continue
 				var arrival: float = _mining_rendezvous_eta(position, receiver["position"], point)
 				if arrival < eta:
@@ -5959,10 +6030,10 @@ static func _work_miner_rendezvous(state: Dictionary, graph: Dictionary, miner: 
 		var depot: int = _mining_depot(state, miner, teams, team, int(miner["at"]), resource, cache)
 		if depot >= 0:
 			depot_eta = minf(depot_eta, maxf(0.0, position.distance_to(station_position(state, depot, float(state["elapsed"]))) - STATION_DOCK_RANGE) / MINER_SPEED)
-	if depot_eta <= MINING_RENDEZVOUS_RANGE / MINER_SPEED or eta + 0.5 >= depot_eta or not _salvage_safe(state, graph, owner, position, local_sector(graph, miner), threats) or not _salvage_safe(state, graph, owner, meeting, int(best["resource_stage"]["node"]), threats):
+	if depot_eta <= scan / MINER_SPEED or eta + 0.5 >= depot_eta or not _salvage_safe(state, graph, owner, position, local_sector(graph, miner), threats) or not _salvage_safe(state, graph, owner, meeting, int(best["resource_stage"]["node"]), threats):
 		return false
 	var receiver_id: int = int(best["id"])
-	committed[receiver_id] = float(committed.get(receiver_id, 0.0)) + load
+	committed[receiver_id] = float(committed.get(receiver_id, 0.0)) + minf(load, cargo_free(best) - float(committed.get(receiver_id, 0.0)))
 	if int(miner.get("field", -1)) >= 0:
 		miner["last_mining_field"] = int(miner["field"])
 	miner["mining_active"] = false
@@ -10942,6 +11013,12 @@ static func _next_wreck_salvage(graph: Dictionary, ship: Dictionary, piles: Dict
 	return next
 
 static func _salvage_delivery(state: Dictionary, graph: Dictionary, ship: Dictionary, dt: float) -> bool:
+	# Loaded autonomous freighters can sell even a partial hold if local storage cannot accept it.
+	if ship["kind"] == "ship" and bool(ship.get("resource_haul", false)):
+		var teams: Array[int] = planet_teams(state)
+		var team: int = _combat_group(state, int(ship["owner"]))
+		if _choose_carried_export(state, ship, teams, team, {}):
+			return true
 	var depot: int = _salvage_depot(state, graph, ship)
 	if depot < 0:
 		return true
@@ -13003,6 +13080,8 @@ static func _ai_pursue_station_goal(state: Dictionary, player: int, index: int, 
 	var capacity: Dictionary = empire_totals(state, player)["storage_reference"]
 	var stock: Dictionary = empire_station_stock(state, player)
 	for resource in price:
+		if resource == "GC":
+			continue
 		capacity_blocked = capacity_blocked or float(price[resource]) > float(capacity.get(resource, 0.0)) + EPS
 	if capacity_blocked:
 		if warehouse_available(p, state):
@@ -13012,7 +13091,7 @@ static func _ai_pursue_station_goal(state: Dictionary, player: int, index: int, 
 		# Saving for an unaffordable hull must not leave mature systems
 		# waiting indefinitely for food or local extraction.
 		for resource in price:
-			if float(stock[resource]) >= float(price[resource]) or not ECONOMY_BUILDINGS.has(resource):
+			if not ECONOMY_BUILDINGS.has(resource) or float(stock.get(resource, 0.0)) >= float(price[resource]):
 				continue
 			if resource == "Metals" and abundance <= EPS:
 				continue

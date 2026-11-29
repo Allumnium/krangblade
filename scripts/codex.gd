@@ -296,7 +296,7 @@ func _resources() -> void:
 	_body("Pulsars are temporarily absent from generated maps. Antimatter collection remains reserved for Science Vessels when a deposit is available.")
 
 func _population() -> void:
-	_body("Homes start with %.0f residents. Residents pay taxes, consume Food and provide ship crews. Population has fixed base growth and no capacity or starvation losses." % (E.HOME_POPULATION + E.ORBITAL_HOUSING_POPULATION))
+	_body("Homes start with %.0f residents. Station economic upgrades cost Galactic Credits only; shipyards and PDS retain material requirements. Residents pay taxes, consume Food and provide ship crews. Population has fixed base growth and no capacity or starvation losses." % (E.HOME_POPULATION + E.ORBITAL_HOUSING_POPULATION))
 	_table(["Growth source", "Effect"], [["Each station", "+%.1f Pop/s" % E.STATION_POPULATION_GROWTH], ["Each Habitation or orbital housing level", "+%.1f Pop/s" % E.HABITATION_POPULATION_GROWTH], ["Habitable or Rich system", "+%.0f%% growth" % (E.HABITABLE_GROWTH_BONUS * 100.0)], ["Empire Food storage", "−100%% at empty; +%.0f%% at half-full" % (E.FOOD_GROWTH_BONUS * 100.0)]])
 	_body("Every %.0f resident Pop consume 1 Food/s. Growth scales continuously with Food; empty storage halts growth without killing residents." % E.POPULATION_PER_ORGANICS_RATE)
 	_body("Orbital housing also produces %.2f Food/s per level." % E.ECO_HOUSING_ORGANICS)
@@ -318,7 +318,7 @@ func _trade() -> void:
 	_section("Warehouse capacity")
 	var rows: Array = []
 	for i in range(E.WAREHOUSE_CAPACITIES.size()):
-		rows.append(["Base" if i == 0 else "Level %d" % i, ("%.0f Metals / %.0f others" % [E.BASE_METAL_CAPACITY, E.WAREHOUSE_CAPACITIES[0]]) if i == 0 else "%.0f per resource" % float(E.WAREHOUSE_CAPACITIES[i]), "—" if i == 0 else _recipe(E.WAREHOUSE_COSTS[i - 1])])
+		rows.append(["Base" if i == 0 else "Level %d" % i, ("%.0f Metals / %.0f others" % [E.BASE_METAL_CAPACITY, E.WAREHOUSE_CAPACITIES[0]]) if i == 0 else "%.0f per resource" % float(E.WAREHOUSE_CAPACITIES[i]), "—" if i == 0 else _recipe(E.base_recipe_cost("warehouse", i))])
 	_table(["Tier", "Capacity", "Cost"], rows)
 
 func _expansion() -> void:
