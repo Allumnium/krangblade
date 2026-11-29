@@ -94,7 +94,7 @@ const ROGUE_GRACE_YEARS: float = 60.0
 const ROGUE_CHECK_YEARS: float = 10.0
 const ROGUE_CHANCE: float = 0.005
 const PIRATE_OWNER: int = -1
-const PIRATE_BASE_HP: float = 500.0
+const PIRATE_BASE_HP: float = 250.0
 const PIRATE_REINFORCEMENT_YEARS: float = 120.0
 const PIRATE_REINFORCEMENT_CAP: int = 12
 const PIRATE_RECRUIT_RADIUS: float = 200.0
@@ -184,7 +184,7 @@ const MINER_REPAIR_RATE: float = 1.0
 const SCIENCE_REPAIR_RATE: float = 2.0
 const SCAN_COOLDOWN: float = 30.0
 const PROBE_LIFETIME: float = 30.0
-const PROBE_HP: float = 10.0
+const PROBE_HP: float = 5.0
 const MINER_REPAIR_SEARCH: float = LASER_RANGE * 2.0
 const MINER_RATE: float = 0.5
 const SHIP_SPEED: float = MAP.TRAVEL_SPEED # Map-scale reference speed.
@@ -232,13 +232,13 @@ const WALL_MIN_SEGMENT_LENGTH: float = 3.0
 const WALL_STRUCTURE_CLEARANCE: float = 40.0
 const WALL_GRID_CELL: float = 450.0
 const WALL_MAX_SEGMENTS: int = 24
-const WALL_NODE_HP: float = 175.0
-const WALL_SEGMENT_HP: float = 300.0
-const CANNON_HP = [100.0, 175.0, 275.0]
+const WALL_NODE_HP: float = 87.5
+const WALL_SEGMENT_HP: float = 150.0
+const CANNON_HP = [50.0, 87.5, 137.5]
 const CANNON_DAMAGE = [10.0, 15.0, 20.0]
 const CANNON_RANGE = [600.0, 800.0, 1000.0]
 const CANNON_COOLDOWN: float = 2.0
-const DEPOT_HP: float = 125.0
+const DEPOT_HP: float = 62.5
 const SCIENCE_CAPACITY: float = 1.0
 const SCIENCE_COLLECTION_YEARS: float = 30.0
 const SHIPYARD_QUEUE_LIMIT = 4
@@ -250,18 +250,18 @@ const MINING_STAY: float = 5.0
 const MAX_MINERS_PER_ASTEROID: int = 2
 const MINING_RANGE: float = 36.0
 const MINING_APPROACH_RANGE: float = MINING_RANGE * 0.5
-const SHIP_HP: float = 20.0
-const YARD_HP: float = 150.0
+const SHIP_HP: float = 10.0
+const YARD_HP: float = 75.0
 const FREIGHTER_HP: float = SHIP_HP * 2.0
 const PASSIVE_REGEN: float = 1.0 / 30.0
-const STATION_HP: float = 500.0
-const REINFORCED_STATION_HP: float = STATION_HP + 150.0
+const STATION_HP: float = 250.0
+const REINFORCED_STATION_HP: float = STATION_HP + 75.0
 const STATION_LASER_COUNT: int = 2
 const STATION_UPGRADES = ["dyson_sphere"]
 const STATION_SALVAGE_FRACTION: float = 0.20
 const LASER_DAMAGE: float = 2.0
 const PDS_DAMAGE: float = LASER_DAMAGE * 2.0
-const PDS_HP: float = 30.0
+const PDS_HP: float = 15.0
 const LASER_RANGE: float = 180.0
 const PDS_RANGE: float = LASER_RANGE * 2.0
 const PURSUIT_YEARS: float = 3.0
@@ -283,7 +283,7 @@ const SHIP_SEPARATION_STRENGTH: float = 0.15
 const FORMATION_RADIUS: float = 105.0
 const WANDER_RADIUS: float = 600.0
 const FORMATION_TRAVEL_FRACTION: float = 0.8
-const WITHDRAW_HP: float = 9.2
+const WITHDRAW_HP: float = 4.6
 const REPAIR_PER_YEAR: float = 2.0
 const STATION_REPAIR_RANGE: float = LASER_RANGE
 const REPAIR_SAFE_RADIUS: float = LASER_RANGE * 2.0
@@ -536,7 +536,7 @@ static func territory_base_radius(_map_data: Dictionary) -> float:
 
 static func territory_kernel_reach(base_radius: float, _weight: int) -> float:
 	return base_radius
-const STATION_SIGHT: float = 1500.0
+const STATION_SIGHT: float = 3000.0
 const YARD_SIGHT: float = 1000.0
 const PDS_SIGHT: float = 1000.0
 
@@ -4086,7 +4086,7 @@ static func _service_point(state: Dictionary, ship: Dictionary, index: int) -> V
 			return station_position(state, index, float(state["elapsed"]))
 	return state["map"]["points"][index]
 
-const CRUISE_SPEED_MULTIPLIER: float = 2.5
+const CRUISE_SPEED_MULTIPLIER: float = 5.0
 const CRUISE_ACCELERATION_TIMES = {1: 5.0, 2: 7.5, 3: 10.0}
 
 static func ship_speed(kind: String) -> float:
@@ -4095,7 +4095,7 @@ static func ship_speed(kind: String) -> float:
 static func cruise_multiplier(kind: String, seconds: float) -> float:
 	var duration: float = float(CRUISE_ACCELERATION_TIMES[ship_size(kind)])
 	var t: float = clampf(seconds, 0.0, duration)
-	# Reach 1.65x old speed quickly, then taper to 2.5x.
+	# Retain the initial tactical acceleration, then taper to the higher cruise ceiling.
 	if t <= 1.0:
 		return lerpf(0.55, 1.65, 1.0 - pow(1.0 - t, 2.0))
 	var slow: float = (t - 1.0) / (duration - 1.0)
@@ -4133,7 +4133,7 @@ static func _settle_cruise(ship: Dictionary, before: Vector2, dt: float) -> void
 static func base_ship_speed(kind: String) -> float:
 	match kind:
 		"warp_gate": return 0.0
-		"probe": return FIGHTER_SPEED * 2.0
+		"probe": return FIGHTER_SPEED * 4.0
 		"miner": return MINER_SPEED
 		"ship": return FREIGHTER_SPEED
 		"fighter": return FIGHTER_SPEED
@@ -6382,7 +6382,7 @@ static func missile_count(kind: String) -> int:
 static func railgun_count(kind: String) -> int:
 	return 1 if kind in ["destroyer", "railgun_ship"] else 0
 
-const SHIP_MAX_HP = {"pirate_base": PIRATE_BASE_HP, "resource_depot": DEPOT_HP, "construction_ship": 50.0, "defense_cannon": 100.0, "wall_node": WALL_NODE_HP, "wall_segment": WALL_SEGMENT_HP, "probe": PROBE_HP, "ship": FREIGHTER_HP, "scout": SHIP_HP * 0.5, "cruiser": 160.0, "destroyer": 320.0, "railgun_ship": 140.0, "warp_gate": WARP_GATE_HP}
+const SHIP_MAX_HP = {"pirate_base": PIRATE_BASE_HP, "resource_depot": DEPOT_HP, "construction_ship": 25.0, "defense_cannon": 50.0, "wall_node": WALL_NODE_HP, "wall_segment": WALL_SEGMENT_HP, "probe": PROBE_HP, "ship": FREIGHTER_HP, "scout": SHIP_HP * 0.5, "cruiser": 80.0, "destroyer": 160.0, "railgun_ship": 70.0, "warp_gate": WARP_GATE_HP}
 const MILITARY_KINDS = ["fighter", "scout", "cruiser", "destroyer", "railgun_ship"]
 const ARMED_KINDS = ["fighter", "miner", "cruiser", "destroyer", "scout", "railgun_ship"]
 
@@ -14795,7 +14795,7 @@ static func acquire_reward(state: Dictionary, player: int, key: String, generati
 		_refresh_reward_defenses(state, 0.0)
 	return true
 
-const WARP_GATE_HP: float = 1000.0
+const WARP_GATE_HP: float = 500.0
 const WARP_RANGE: float = 180.0
 const WARP_COOLDOWN: float = 10.0
 

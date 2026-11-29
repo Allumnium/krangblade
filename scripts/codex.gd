@@ -339,7 +339,7 @@ func _infrastructure() -> void:
 
 func _ships() -> void:
 	_body("Ship flags show empire color and role: swords = combat, rings = specialist, cube = economy. Flags fade when zooming in; toggle using the lens.")
-	_body("Ships accelerate rapidly into travel, then gradually reach up to 2.5× their former cruising speed. Close maneuvers remain slower.")
+	_body("Ships accelerate during sustained travel up to %.0f× their tactical speed. Close maneuvers remain slower." % E.CRUISE_SPEED_MULTIPLIER)
 	_body("Select a Shipyard to build ships. Upgrade to Medium or Large to unlock more hulls. Construction reserves local materials, GC and crew.")
 	var rows: Array = []
 	for kind in E.SHIP_KINDS:

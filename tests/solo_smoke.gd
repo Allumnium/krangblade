@@ -81,7 +81,16 @@ func _initialize() -> void:
 	for kind in ["fighter", "cruiser", "destroyer"]:
 		assert(ECON.cruise_multiplier(kind, 0.0) < ECON.cruise_multiplier(kind, 1.0))
 		assert(ECON.cruise_multiplier(kind, 1.0) < ECON.cruise_multiplier(kind, 10.0))
-		assert(is_equal_approx(ECON.cruise_multiplier(kind, 10.0), 2.5))
+		assert(is_equal_approx(ECON.cruise_multiplier(kind, 10.0), 5.0))
+	for kind in ECON.SHIP_KINDS:
+		assert(is_equal_approx(ECON.ship_speed(kind), ECON.base_ship_speed(kind) * 5.0))
+	assert(ECON.STATION_SIGHT == 3000.0 and ECON.STATION_HP == 250.0 and ECON.REINFORCED_STATION_HP == 325.0)
+	assert(ECON.YARD_HP == 75.0 and ECON.PDS_HP == 15.0 and ECON.WARP_GATE_HP == 500.0)
+	assert(ECON.ship_max_hp("fighter") == 10.0 and ECON.ship_max_hp("ship") == 20.0 and ECON.ship_max_hp("scout") == 5.0)
+	assert(ECON.ship_max_hp("cruiser") == 80.0 and ECON.ship_max_hp("destroyer") == 160.0 and ECON.ship_max_hp("railgun_ship") == 70.0)
+	assert(ECON.ship_max_hp("construction_ship") == 25.0 and ECON.ship_max_hp("probe") == 5.0)
+	assert(ECON.PIRATE_BASE_HP == 250.0 and ECON.DEPOT_HP == 62.5 and ECON.WALL_NODE_HP == 87.5 and ECON.WALL_SEGMENT_HP == 150.0)
+	assert(ECON.CANNON_HP == [50.0, 87.5, 137.5] and is_equal_approx(ECON.WITHDRAW_HP / ECON.SHIP_HP, 0.46))
 	territory_lens_test.set_display_mode(0)
 	assert(territory_lens_test.display_mode == 0)
 	territory_lens_test.set_display_mode(1)
