@@ -3262,7 +3262,7 @@ func _body_hit(point: Vector2, state: Dictionary) -> Vector2i:
 func _yard_hit(point: Vector2, state: Dictionary) -> Vector2i:
 	var hit := Vector2i(-1, -1)
 	var nearest: float = INF
-	var elapsed: float = float(state["elapsed"])
+	var elapsed: float = celestial_view.orbit_time(state)
 	for index in range(state["planets"].size()):
 		if not fog_state.discovered(state, _me(), "planets", index):
 			continue
@@ -3281,7 +3281,7 @@ func _yard_hit(point: Vector2, state: Dictionary) -> Vector2i:
 
 func _station_radius() -> float:
 	# Scale the projected art, not its orbital position or simulation radius.
-	return 116.0 * _fit() * camera.zoom
+	return ECONOMY.STATION_VISUAL_RADIUS * _fit() * camera.zoom
 
 func _station_hit(point: Vector2, state: Dictionary) -> int:
 	var hit: int = -1
@@ -3289,7 +3289,7 @@ func _station_hit(point: Vector2, state: Dictionary) -> int:
 	for index in range(state["planets"].size()):
 		if not ECONOMY.has_station(state["planets"][index]) or not _fog_visible(ECONOMY.station_position(state, index, float(state["elapsed"]))) or not fog_state.discovered(state, _me(), "planets", index):
 			continue
-		var center: Vector2 = _screen_point(ECONOMY.station_position(state, index, float(state["elapsed"])))
+		var center: Vector2 = _screen_point(ECONOMY.station_position(state, index, celestial_view.orbit_time(state)))
 		var distance: float = point.distance_to(center)
 		if distance <= _station_radius() + 3.0 and distance < nearest:
 			hit = index
@@ -5127,8 +5127,9 @@ func _draw_map_content() -> void:
 		var tint: Color = _empire_color(int(system["owner"]))
 		_draw_system(i, view, pos, radius, tint, -1.0 if live else seen_at)
 		if not live or _fog_visible(ECONOMY.station_position(state, i, float(state["elapsed"]))):
-			structure_view.draw_station(view, i, tint, seen_at, celestial_view.orbit_time(state) if live else seen_at, building_selection_kind, selected_buildings)
-			structure_view.draw_shipyards(view, i, tint, seen_at, selected, selected_yard, building_selection_kind, selected_buildings)
+			var structure_time: float = celestial_view.orbit_time(state) if live else seen_at
+			structure_view.draw_station(view, i, tint, structure_time, structure_time, building_selection_kind, selected_buildings)
+			structure_view.draw_shipyards(view, i, tint, structure_time, selected, selected_yard, building_selection_kind, selected_buildings)
 		if _show_system_rings(i):
 			var phase: float = 0.6 + 0.35 * sin(visual_clock * 3.0)
 			for angle in range(4):

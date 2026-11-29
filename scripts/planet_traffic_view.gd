@@ -61,7 +61,7 @@ func draw_upgrade_deliveries(state: Dictionary, index: int, center: Vector2, rad
 		var slot: int = int(item["delivery_slot"])
 		if slot < 0 or slot >= bodies.size():
 			continue
-		var fraction: float = 1.0 - clampf(float(item["delivery_remaining"]) / ECONOMY.PLANET_UPGRADE_DELIVERY_TIME, 0.0, 1.0)
+		var fraction: float = ECONOMY.upgrade_delivery_fraction(system, item, elapsed - float(state["elapsed"]))
 		var origin: Vector2 = screen_point.call(ECONOMY.station_position(state, index, elapsed))
 		var destination: Vector2 = center + celestial_view.body_position(bodies[slot], radius, elapsed)
 		if item["kind"] in ["economy_building", "production"]:
