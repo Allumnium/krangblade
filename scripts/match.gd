@@ -4486,9 +4486,11 @@ func _sync_mining_view() -> void:
 	if str(session.get("phase")) != "match" or _state().is_empty():
 		sound_mixer.set_mining_gain(0.0)
 		return
-	var radius: float = SFX.mining_audible_radius(_projection_size(), _fit() * camera.zoom)
-	sound_mixer.set_world_view(_camera_world_center(), clampf(radius, 650.0, 9000.0), camera.zoom, _fit() * camera.zoom)
-	audio_tracker.sync_mining_view(_camera_world_center(), radius, camera.zoom, sound_mixer)
+	var projection: float = _fit() * camera.zoom
+	var center: Vector2 = _camera_world_center()
+	var radius: float = SFX.viewport_audio_radius(_projection_size(), projection)
+	sound_mixer.set_world_view(center, clampf(radius, 650.0, 9000.0), camera.zoom, projection)
+	audio_tracker.sync_mining_view(center, projection, sound_mixer)
 
 func _sync_thrust_audio(state: Dictionary, poses: Dictionary) -> void:
 	var gain: float = 0.0
@@ -4496,7 +4498,7 @@ func _sync_thrust_audio(state: Dictionary, poses: Dictionary) -> void:
 	if int(state.get("time_speed", 1)) > 0 and state.get("match_result", {}).is_empty() and str(session.get("phase")) == "match":
 		var center: Vector2 = _camera_world_center()
 		var projection_scale: float = _fit() * camera.zoom
-		var radius: float = SFX.mining_audible_radius(_projection_size(), projection_scale) * 0.6
+		var radius: float = SFX.viewport_audio_radius(_projection_size(), projection_scale) * 0.6
 		for id in poses:
 			var pose: Dictionary = poses[id]
 			if not ECONOMY.SHIP_KINDS.has(pose["kind"]):

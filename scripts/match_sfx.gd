@@ -13,6 +13,9 @@ const THRUST_SIZE_GAINS: Array[float] = [0.70, 1.0, 1.40]
 const THRUST_MAX_DISTANCE: float = 250.0
 const WORLD_GAIN: float = 0.60
 const MINING_LOOP_GAIN: float = 2.60
+const MINING_MAX_DISTANCE: float = 1200.0
+const MINING_MIN_PROJECTION: float = 0.05
+const MINING_FULL_PROJECTION: float = 0.35
 const WEAPON_GAIN: float = 0.85
 const WEAPON_CUE_THRESHOLD: float = 0.012
 # duration, nominal gain, max simultaneous voices, priority
@@ -214,9 +217,8 @@ func mining_diagnostics() -> String:
 		AudioServer.get_bus_volume_db(bus) if bus >= 0 else 0.0,
 		str(AudioServer.is_bus_mute(bus)) if bus >= 0 else "bus missing"]
 
-static func mining_audible_radius(viewport_size: Vector2, pixels_per_world_unit: float) -> float:
-	# Use the viewport's half diagonal, not the combat radius cap. A miner
-	# visible near a screen edge must not be excluded by map dimensions.
+static func viewport_audio_radius(viewport_size: Vector2, pixels_per_world_unit: float) -> float:
+	# Existing viewport-relative reference for combat and thrust only.
 	return maxf(1.0, viewport_size.length() * 0.55 / maxf(0.0001, pixels_per_world_unit))
 
 static func objective_cue(event: Dictionary, local_player: int) -> String:
@@ -247,13 +249,14 @@ static func weapon_spatial_gain(distance: float, radius: float, zoom_level: floa
 	var edge: float = 1.0 - smoothstep(1.0, 1.8, relative)
 	return WEAPON_GAIN * edge * sqrt(clampf(zoom_level / 8.0, 0.0, 1.0)) / (1.0 + 3.0 * relative * relative)
 
-static func mining_spatial_gain(distance: float, radius: float, zoom_level: float) -> float:
-	var relative: float = distance / maxf(1.0, radius)
-	if relative >= 1.8:
+static func mining_spatial_gain(distance: float, pixels_per_world_unit: float) -> float:
+	# Local sound: neither map extent nor raw camera zoom can enlarge reach.
+	if pixels_per_world_unit <= MINING_MIN_PROJECTION or distance >= MINING_MAX_DISTANCE:
 		return 0.0
-	var edge: float = 1.0 - smoothstep(1.0, 1.8, relative)
-	var altitude: float = lerpf(0.35, 1.0, sqrt(clampf(zoom_level / 8.0, 0.0, 1.0)))
-	return edge * altitude / (1.0 + 2.0 * relative * relative)
+	var relative: float = maxf(0.0, distance) / MINING_MAX_DISTANCE
+	var edge: float = 1.0 - smoothstep(0.5, 1.0, relative)
+	var closeup: float = smoothstep(MINING_MIN_PROJECTION, MINING_FULL_PROJECTION, pixels_per_world_unit)
+	return edge * closeup / (1.0 + 9.0 * relative * relative)
 
 func offer(kind: String, gain: float, point: Variant = null) -> void:
 	# Keep only the loudest candidates for each cue during a snapshot.
