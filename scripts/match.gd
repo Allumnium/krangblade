@@ -2429,7 +2429,7 @@ func _expand_armada_selection(state: Dictionary) -> void:
 
 func _stop_selected() -> void:
 	pending_command = ""
-	var owned: Array[int] = _selected_owned_units(_state(), _selected_armada(_state()) > 0)
+	var owned: Array[int] = _selected_owned_units(_state(), true)
 	if not owned.is_empty():
 		_issue_order(owned, {"kind": "stop"}, Input.is_key_pressed(KEY_SHIFT))
 	_refresh_command_mode()
@@ -2918,7 +2918,7 @@ func _refresh_ship_panels(state: Dictionary, ship: Dictionary) -> void:
 		pending_command = ""
 	_refresh_command_mode()
 	fleet_title.visible = group_id > 0 or _command_kinds(state).size() > 1
-	fleet_title.text = ("Armada %d · %d ships · %s" % [group_id, selected_units.size(), UI_TEXT.ship_kind_name(command_kind)]) if group_id > 0 else ("%s · Tab" % UI_TEXT.ship_kind_name(command_kind))
+	fleet_title.text = ("Armada · %d ships · %s" % [selected_units.size(), UI_TEXT.ship_kind_name(command_kind)]) if group_id > 0 else ("%s · Tab" % UI_TEXT.ship_kind_name(command_kind))
 	fleet_detail.visible = false
 	fleet_cargo_footer.visible = ECONOMY.cargo_total({"cargo": cargo}) > ECONOMY.EPS
 	if fleet_cargo_footer.visible:
@@ -4172,7 +4172,7 @@ func _asteroid_hit(point: Vector2, state: Dictionary, mining: bool) -> Vector2i:
 
 func _command_at(point: Vector2, force_position: bool = false, patrol: bool = false, move_only: bool = true, explicit_attack: bool = false, append: bool = false, contextual: bool = false, minimap_hint: Dictionary = {}) -> void:
 	var state: Dictionary = _state()
-	var owned: Array[int] = _selected_owned_units(state, (not patrol and not explicit_attack) or _selected_armada(state) > 0)
+	var owned: Array[int] = _selected_owned_units(state, true)
 	if state.is_empty() or owned.is_empty():
 		return
 	var graph: Dictionary = ECONOMY.military_graph(state)
@@ -4367,7 +4367,7 @@ func _any_selected_holding() -> bool:
 
 func _hold_selected() -> void:
 	pending_command = ""
-	var owned: Array[int] = _selected_owned_units(_state(), _selected_armada(_state()) > 0)
+	var owned: Array[int] = _selected_owned_units(_state(), true)
 	if not owned.is_empty():
 		if Input.is_key_pressed(KEY_SHIFT):
 			_issue_order(owned, {"kind": "hold"}, true)
@@ -4412,40 +4412,69 @@ func _unload_selected() -> void:
 
 func _formation_orders(state: Dictionary) -> Array:
 	var entries: Array = []
-	var owned: Array[int] = _selected_owned_units(state, formation_mode not in ["attack", "patrol"] or _selected_armada(state) > 0)
-	if owned.is_empty() or formation_length < ORDER_VIEW.MIN_FORMATION_DRAG:
+	var owned: Array[int] = _selected_owned_units(state, true)
+	if owned.is_empty() or formation_path.is_empty():
 		return entries
 	var graph: Dictionary = ECONOMY.military_graph(state)
 	var stroke := PackedVector2Array()
 	for point in formation_path:
 		stroke.append(_world_point(point))
-	var ships: Dictionary = {}
-	var origins: Dictionary = {}
+	var groups: Dictionary = {}
+	var armadas: Dictionary = {}
 	for ship in state["ships"]:
-		if owned.has(int(ship["id"])) and not bool(ship.get("retreating", false)) and (formation_mode != "attack" or ECONOMY.armed(ship)) and (formation_mode != "patrol" or ship["kind"] in ECONOMY.MILITARY_KINDS):
-			var origin: Vector2 = ECONOMY.unit_order_origin(state, graph, ship) if formation_append else ship["position"]
-			ships[ship["id"]] = ship
-			origins[ship["id"]] = origin
-	if owned.size() == 1:
-		if ships.is_empty():
-			return entries
-		var ship: Dictionary = ships[owned[0]]
-		# The press anchors the destination. The cursor rotates the ghost
-		# around that point, instead of moving it along a formation stroke.
-		var point: Vector2 = stroke[0]
-		var heading: Vector2 = (stroke[-1] - point).normalized()
-		if heading.is_zero_approx():
-			heading = ship.get("heading", Vector2.UP)
-		var node: int = ECONOMY.patrol_node(state, graph, _me(), point)
-		var order: Dictionary = {"kind": "patrol" if formation_mode == "patrol" else "position", "target": node, "point": point, "move_only": formation_mode != "attack", "heading": heading}
-		entries.append({"ids": owned, "order": order, "hull": ship["kind"], "valid": ECONOMY.unit_order_valid(state, graph, ship, order, formation_append)})
+		if not owned.has(int(ship["id"])) or bool(ship.get("retreating", false)) or (formation_mode == "attack" and not ECONOMY.armed(ship)) or (formation_mode == "patrol" and not ship["kind"] in ECONOMY.MILITARY_KINDS):
+			continue
+		var id: int = int(ship["id"])
+		var armada: int = ECONOMY.armada_id(ship) if formation_mode != "patrol" else 0
+		if armada > 0 and not armadas.has(armada):
+			armadas[armada] = id
+		var element: int = int(armadas.get(armada, id)) if armada > 0 else id
+		if not groups.has(element):
+			groups[element] = []
+		groups[element].append(ship)
+	if groups.is_empty():
 		return entries
-	for slot in ECONOMY.polyline_formation_slots(origins, stroke):
-		var ship: Dictionary = ships[slot["id"]]
-		var point: Vector2 = slot["point"]
-		var node: int = ECONOMY.patrol_node(state, graph, _me(), point)
-		var order: Dictionary = {"kind": "patrol" if formation_mode == "patrol" else "position", "target": node, "point": point, "move_only": formation_mode != "attack", "heading": slot["heading"]}
-		entries.append({"ids": [ship["id"]], "order": order, "hull": ship["kind"], "valid": ECONOMY.unit_order_valid(state, graph, ship, order, formation_append)})
+	var dragged: bool = formation_length >= ORDER_VIEW.MIN_FORMATION_DRAG
+	if not dragged and (groups.size() != 1 or armadas.is_empty()):
+		return entries
+	var origins: Dictionary = {}
+	for element in groups:
+		var center: Vector2 = Vector2.ZERO
+		for ship in groups[element]:
+			center += ECONOMY.unit_order_origin(state, graph, ship) if formation_append and dragged else ship["position"]
+		origins[element] = center / float(groups[element].size())
+	var layout: Array = []
+	if groups.size() == 1:
+		var element: int = groups.keys()[0]
+		var point: Vector2 = stroke[0]
+		var heading: Vector2 = (stroke[-1] - point).normalized() if dragged else (origins[element] as Vector2).direction_to(point)
+		if heading.is_zero_approx():
+			heading = Vector2.RIGHT if groups[element].size() > 1 else groups[element][0].get("heading", Vector2.UP)
+		layout.append({"id": element, "point": point, "heading": heading})
+	else:
+		layout = ECONOMY.polyline_formation_slots(origins, stroke)
+	for slot in layout:
+		var units: Array = groups[slot["id"]]
+		var center: Vector2 = slot["point"]
+		var heading: Vector2 = slot["heading"]
+		var offsets: Dictionary = ECONOMY.armada_slots(units, heading) if units.size() > 1 else {}
+		var ids: Array = []
+		var ghosts: Array = []
+		var valid: bool = true
+		var command: Dictionary = {"kind": "patrol" if formation_mode == "patrol" else "position", "target": ECONOMY.patrol_node(state, graph, _me(), center), "point": center, "move_only": formation_mode != "attack", "heading": heading}
+		for ship in units:
+			ids.append(int(ship["id"]))
+			var point: Vector2 = (center + offsets.get(int(ship["id"]), Vector2.ZERO)).clamp(Vector2.ZERO, (state["map"]["size"] as Vector2) - Vector2.ONE)
+			var order: Dictionary = command.duplicate()
+			order["point"] = point
+			order["target"] = ECONOMY.patrol_node(state, graph, _me(), point)
+			valid = ECONOMY.unit_order_valid(state, graph, ship, order, formation_append) and valid
+			ghosts.append({"ids": [ship["id"]], "order": order, "hull": ship["kind"], "single_element": groups.size() == 1})
+		for ghost in ghosts:
+			ghost["valid"] = valid
+		if not ghosts.is_empty():
+			ghosts[0]["dispatch"] = {"ids": ids, "order": command}
+		entries.append_array(ghosts)
 	return entries
 
 func _append_formation_point(point: Vector2, force: bool = false) -> void:
@@ -4471,13 +4500,13 @@ func _finish_formation(point: Vector2) -> void:
 	_append_formation_point(point, true)
 	var entries: Array = _formation_orders(_state())
 	formation_button = 0
-	if entries.is_empty():
+	if entries.is_empty() or formation_length < ORDER_VIEW.MIN_FORMATION_DRAG:
 		_command_at(point, formation_force_position, formation_mode == "patrol", formation_mode not in ["attack", "patrol"], formation_mode == "attack", formation_append, formation_mode.is_empty())
 	else:
 		var valid: Array = []
 		for entry in entries:
-			if entry["valid"]:
-				valid.append({"ids": entry["ids"], "order": entry["order"]})
+			if entry["valid"] and entry.has("dispatch"):
+				valid.append(entry["dispatch"])
 		if not valid.is_empty():
 			sound_mixer.play_cue("order")
 			session.call("request_unit_orders", valid, formation_append)

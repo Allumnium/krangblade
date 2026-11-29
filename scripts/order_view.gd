@@ -76,14 +76,14 @@ func draw_sector_target(graph: Dictionary, node: int, tint: Color, drawn: Dictio
 	map_canvas.draw_arc(center, 4.5, 0.0, TAU, 20, Color(tint, 0.60), 0.9, true)
 	map_canvas.draw_circle(center, 1.0, Color(tint, 0.65))
 
-func draw_formation_preview(state: Dictionary, formation_button: int, formation_length: float, formation_mode: String, formation_path: PackedVector2Array, formation_orders: Callable, selected_owned_units: Callable) -> void:
-	if formation_button == 0 or formation_length < MIN_FORMATION_DRAG:
+func draw_formation_preview(state: Dictionary, formation_button: int, formation_length: float, formation_mode: String, formation_path: PackedVector2Array, formation_orders: Callable, _selected_owned_units: Callable) -> void:
+	if formation_button == 0:
 		return
 	var entries: Array = formation_orders.call(state)
 	if entries.is_empty():
 		return
 	var color: Color = Color("#b880fa") if formation_mode == "patrol" else Color("#ff605c") if formation_mode == "attack" else HUD.ACCENT
-	if selected_owned_units.call(state, formation_mode not in ["attack", "patrol"]).size() == 1:
+	if bool(entries[0].get("single_element", false)):
 		draw_command_line(map_canvas, formation_path[0], formation_path[-1], color)
 	else:
 		# Preserve the drag shape, using the same command dash style.

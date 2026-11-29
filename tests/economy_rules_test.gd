@@ -1553,7 +1553,13 @@ func _test_shared_cruise_and_standoff() -> void:
 	ECON._guard_formation_slots({"ships": [freight, guard]}, {90125: {"entity": freight, "position": freight["position"]}}, 0.1)
 	assert(is_equal_approx(float(ECON._locomotion_speed_caps[90125]), ECON.ship_speed("destroyer") * 0.9))
 	ECON._locomotion_speed_caps.clear()
-	print("PASS: proportional turn limits, shared pursuit and escort cruise, and in-range standoff")
+	var armada_units: Array = [{"id": 1, "kind": "fighter"}, {"id": 2, "kind": "ship"}]
+	var east: Dictionary = ECON.armada_slots(armada_units, Vector2.RIGHT)
+	var south: Dictionary = ECON.armada_slots(armada_units, Vector2.DOWN)
+	assert(east.size() == 2 and east[1] != east[2])
+	for id in east:
+		assert((east[id] as Vector2).rotated(PI * 0.5).is_equal_approx(south[id]))
+	print("PASS: proportional turn limits, shared pursuit and escort cruise, rotating Armada slots, and in-range standoff")
 
 func _test_direct_control() -> void:
 	var state: Dictionary = _funded_fixture(_planetary_fixture(426), {1: {"team": 1}, 2: {"team": 2}}, [1, 2])
