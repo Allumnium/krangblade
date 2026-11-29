@@ -2720,6 +2720,27 @@ func _test_empire_targets() -> void:
 	assert(int(counts["live"].get("fighter", 0)) + int(counts["queued"].get("fighter", 0)) <= 5)
 	assert(ECON.set_empire_target(state, 1, "fighter", 0))
 
+func _test_imperial_favor_decay() -> void:
+	var state: Dictionary = _funded_fixture(_planetary_fixture(426), {1: {"team": 1}, 2: {"team": 2}}, [1, 2], false)
+	assert(ECON.adjust_imperial_favor(state, 1, 200.0))
+	assert(ECON.adjust_imperial_favor(state, 2, -200.0))
+	assert(ECON.imperial_favor(state, 1) == 100.0 and ECON.imperial_favor(state, 2) == -100.0)
+	assert(not ECON.adjust_imperial_favor(state, 99, 10.0))
+	assert(not ECON.adjust_imperial_favor(state, 1, INF))
+	ECON._decay_imperial_favor(state, 0.0)
+	assert(ECON.imperial_favor(state, 1) == 100.0)
+	ECON._decay_imperial_favor(state, 60.0)
+	assert(is_equal_approx(ECON.imperial_favor(state, 1), 99.0))
+	assert(is_equal_approx(ECON.imperial_favor(state, 2), -99.0))
+	ECON._decay_imperial_favor(state, 6000.0)
+	assert(ECON.imperial_favor(state, 1) == 0.0 and ECON.imperial_favor(state, 2) == 0.0)
+	assert(ECON.adjust_imperial_favor(state, 1, 10.0))
+	state["eliminated"] = [1]
+	assert(not ECON.adjust_imperial_favor(state, 1, 5.0))
+	ECON._decay_imperial_favor(state, 60.0)
+	assert(ECON.imperial_favor(state, 1) == 10.0)
+	print("PASS: Imperial favor bounds, authority adjustment, pause and neutral decay")
+
 func _test_retired_conquest_and_favor() -> void:
 	var state: Dictionary = _funded_fixture(_planetary_fixture(426), {1: {"team": 1}, 2: {"team": 2}}, [1, 2], false)
 	assert(state["imperial_favor"] == {1: 0.0, 2: 0.0})
@@ -3829,6 +3850,7 @@ func _initialize() -> void:
 	_test_construction_credits()
 	_test_galactic_credits()
 	_test_retired_conquest_and_favor()
+	_test_imperial_favor_decay()
 	_test_endless_conquest()
 	_test_sfx_rules()
 	_test_station_crystals()
