@@ -234,14 +234,16 @@ func _refresh_diplomacy_rows(state: Dictionary) -> void:
 		var incoming: bool = ECONOMY.open_borders(state, other, me)
 		_stance_checkbox(grid, grant, inactive or hostile, "Allow their ships through your walls. Their permission: " + ("Open" if incoming else "Closed"), _diplomacy_action.bind("open_borders", other, not grant))
 		for permission in ["vision", "trade"]:
-			var local_enabled: bool = allied and bool(entry.get(permission, {}).get(me, true))
+			var local_enabled: bool = (allied or permission == "trade") and not hostile and bool(entry.get(permission, {}).get(me, true))
 			var effective: bool = ECONOMY.diplomacy_allows(state, me, other, permission)
 			var hint: String = "%s: %s" % [permission.capitalize(), "Mutually enabled" if effective else "Not mutually enabled"]
 			var action: Callable = _diplomacy_action.bind(permission, other, not local_enabled)
-			if not allied:
-				hint = "Request or accept cooperation; mutual acceptance enables vision, trade and repair."
+			if permission == "trade":
+				hint = "Trade with non-hostile forces. Either side can close trade. " + ("Open" if effective else "Closed")
+			elif not allied:
+				hint = "Request or accept cooperation; mutual acceptance enables vision and repair."
 				action = _diplomacy_action.bind("alliance", other, true)
-			_stance_checkbox(grid, local_enabled, inactive or hostile or truce or (not allied and cooperation_offer == me), hint, action)
+			_stance_checkbox(grid, local_enabled, inactive or hostile or (permission == "vision" and (truce or (not allied and cooperation_offer == me))), hint, action)
 
 func _empire_window_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel"):

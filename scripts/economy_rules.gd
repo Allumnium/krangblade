@@ -206,6 +206,11 @@ const DEFAULT_FOG_OF_WAR: bool = false
 const TRADE_REFERENCE: float = 200.0
 const DEFAULT_IMPORT_PERCENT: float = 50.0
 const DEFAULT_EXPORT_PERCENT: float = 80.0
+const MARKET_MIN_FACTOR: float = 0.25
+const MARKET_MAX_FACTOR: float = 4.0
+const MARKET_IMPACT_PER_TON: float = 0.001
+const MARKET_RECOVERY_YEARS: float = 180.0
+const TRADE_EXPORT_BONUS: float = 0.10
 const WAREHOUSE_CAPACITIES = [200.0, 500.0, 1200.0, 3000.0]
 const BASE_METAL_CAPACITY: float = 400.0
 # Each tier is 3x the previous one, with each price fitting in the
@@ -2611,14 +2616,70 @@ static func cancel(state: Dictionary, player: int, index: int, job_id: int) -> b
 		return true
 	return false
 
+# Empire policy is authoritative. The old station index is accepted only
+# for owned stations during migration; -1 selects the empire itself.
+static func empire_trade_policy(state: Dictionary, player: int, resource: String) -> Dictionary:
+	return state.get("trade_policies", {}).get(player, {}).get(resource, {"min": DEFAULT_IMPORT_PERCENT, "max": DEFAULT_EXPORT_PERCENT, "import": true, "export": true})
+
 static func set_thresholds(state: Dictionary, player: int, index: int, resource: String, minimum: float, maximum: float, importing: bool = true, exporting: bool = true) -> bool:
-	var p: Dictionary = _get_owned(state, player, index)
-	if p.is_empty() or not RESOURCES.has(resource):
+	if not state.get("teams", {}).has(player) or (index != -1 and _get_owned(state, player, index).is_empty()) or not RESOURCES.has(resource):
 		return false
 	if not is_finite(minimum) or not is_finite(maximum) or minimum < 0.0 or maximum < 0.0 or minimum > 100.0 or (importing and exporting and maximum < minimum) or maximum > 100.0:
 		return false
-	p["thresholds"][resource] = {"min": minimum, "max": maximum, "import": importing, "export": exporting}
+	var policies: Dictionary = state.get("trade_policies", {})
+	if not policies.has(player):
+		policies[player] = {}
+	var policy: Dictionary = {"min": minimum, "max": maximum, "import": importing, "export": exporting}
+	policies[player][resource] = policy
+	state["trade_policies"] = policies
+	# Keep older station readers and acknowledgments consistent until retired.
+	for system in state.get("planets", []):
+		if int(system["owner"]) == player and has_station(system):
+			system["thresholds"][resource] = policy.duplicate()
 	return true
+
+static func empire_storage_capacity(state: Dictionary, player: int, resource: String) -> float:
+	var capacity: float = 0.0
+	for system in state.get("planets", []):
+		if int(system["owner"]) == player and has_station(system):
+			capacity += storage_capacity(system, resource)
+	return capacity
+
+static func empire_import_need(state: Dictionary, player: int, resource: String) -> float:
+	var policy: Dictionary = empire_trade_policy(state, player, resource)
+	if not bool(policy["import"]):
+		return 0.0
+	var capacity: float = empire_storage_capacity(state, player, resource)
+	var threshold: float = 100.0 if is_imperial_owner(state, player) else float(policy["min"])
+	return maxf(0.0, capacity * threshold / 100.0 - float(empire_station_stock(state, player)[resource]))
+
+static func empire_export_surplus(state: Dictionary, player: int, resource: String) -> float:
+	var policy: Dictionary = empire_trade_policy(state, player, resource)
+	if not bool(policy["export"]):
+		return 0.0
+	var threshold: float = 0.0 if is_imperial_owner(state, player) else float(policy["max"])
+	return maxf(0.0, float(empire_station_stock(state, player)[resource]) - empire_storage_capacity(state, player, resource) * threshold / 100.0)
+
+static func market_price(state: Dictionary, resource: String) -> float:
+	return float(state.get("market_prices", {}).get(resource, CONSTRUCTION_REFERENCE_VALUES.get(resource, 0.0)))
+
+static func _move_market_price(state: Dictionary, resource: String, quantity: float, purchase: bool) -> void:
+	var prices: Dictionary = state.get("market_prices", {})
+	var base: float = float(CONSTRUCTION_REFERENCE_VALUES[resource])
+	var direction: float = 1.0 if purchase else -1.0
+	prices[resource] = clampf(market_price(state, resource) * exp(direction * quantity * MARKET_IMPACT_PER_TON), base * MARKET_MIN_FACTOR, base * MARKET_MAX_FACTOR)
+	state["market_prices"] = prices
+
+static func _recover_market_prices(state: Dictionary, dt: float) -> void:
+	var prices: Dictionary = state.get("market_prices", {})
+	var weight: float = 1.0 - exp(-maxf(0.0, dt) / MARKET_RECOVERY_YEARS)
+	for resource in prices:
+		prices[resource] = lerpf(float(prices[resource]), float(CONSTRUCTION_REFERENCE_VALUES[resource]), weight)
+
+static func market_trade_quantity(state: Dictionary, seller: int, buyer: int, resource: String) -> float:
+	if not RESOURCES.has(resource) or seller == buyer or not diplomacy_allows(state, seller, buyer, "trade") or state.get("eliminated", []).has(seller) or state.get("eliminated", []).has(buyer):
+		return 0.0
+	return minf(empire_export_surplus(state, seller, resource), minf(empire_import_need(state, buyer, resource), credit_balance(state, buyer) / maxf(EPS, market_price(state, resource))))
 
 # Called only after the complete recipe and credit balance have passed
 # admission. Prefer the order's station, then stable system-index order.
@@ -5886,6 +5947,9 @@ static func _can_change_diplomacy(state: Dictionary, a: int, b: int) -> bool:
 	return state.has("diplomacy") and _valid_diplomacy_pair(state, a, b) and state.get("match_result", {}).is_empty() and not state.get("eliminated", []).has(a) and not state.get("eliminated", []).has(b)
 
 static func _write_diplomacy(state: Dictionary, a: int, b: int, entry: Dictionary) -> void:
+	var previous: Dictionary = state["diplomacy"].get(_diplomacy_pair(a, b), {})
+	if not entry.has("trade") and previous.has("trade"):
+		entry["trade"] = previous["trade"].duplicate()
 	state["diplomacy"][_diplomacy_pair(a, b)] = entry
 	state["diplomacy_revision"] = int(state.get("diplomacy_revision", 0)) + 1
 
@@ -5936,7 +6000,7 @@ static func diplomacy_offer_alliance(state: Dictionary, a: int, b: int) -> bool:
 	if proposer == a:
 		return false
 	if proposer == b:
-		_write_diplomacy(state, a, b, {"relation": DIPLO_ALLIED, "vision": {a: true, b: true}, "trade": {a: true, b: true}})
+		_write_diplomacy(state, a, b, {"relation": DIPLO_ALLIED, "vision": {a: true, b: true}})
 	else:
 		var offer: Dictionary = entry.duplicate(true)
 		offer["relation"] = DIPLO_NEUTRAL
@@ -5966,7 +6030,15 @@ static func open_borders(state: Dictionary, wall_owner: int, visitor: int) -> bo
 static func diplomacy_allows(state: Dictionary, a: int, b: int, permission: String) -> bool:
 	if permission == "open_borders":
 		return open_borders(state, a, b)
-	if permission not in ["vision", "trade", "repair"] or not empires_allied(state, a, b):
+	if permission == "trade":
+		if a == b or not _valid_diplomacy_pair(state, a, b) or empires_hostile(state, a, b) or empires_hostile(state, b, a):
+			return false
+		if not state.has("diplomacy"):
+			return empires_allied(state, a, b)
+		var trade_entry: Dictionary = state["diplomacy"].get(_diplomacy_pair(a, b), {})
+		var trade_preferences: Dictionary = trade_entry.get("trade", {})
+		return bool(trade_preferences.get(a, true)) and bool(trade_preferences.get(b, true))
+	if permission not in ["vision", "repair"] or not empires_allied(state, a, b):
 		return false
 	if a == b or permission == "repair" or not state.has("diplomacy"):
 		return true
@@ -5984,9 +6056,11 @@ static func diplomacy_set_permission(state: Dictionary, a: int, b: int, permissi
 		border_entry["open_borders"] = border_grants
 		_write_diplomacy(state, a, b, border_entry)
 		return true
-	if permission not in ["vision", "trade"] or not _can_change_diplomacy(state, a, b) or not empires_allied(state, a, b):
+	if permission not in ["vision", "trade"] or not _can_change_diplomacy(state, a, b):
 		return false
-	var entry: Dictionary = state["diplomacy"][_diplomacy_pair(a, b)].duplicate(true)
+	if (permission == "vision" and not empires_allied(state, a, b)) or (permission == "trade" and (empires_hostile(state, a, b) or empires_hostile(state, b, a))):
+		return false
+	var entry: Dictionary = state["diplomacy"].get(_diplomacy_pair(a, b), {}).duplicate(true)
 	var preferences: Dictionary = entry.get(permission, {})
 	if bool(preferences.get(a, true)) == enabled:
 		return false
@@ -12871,7 +12945,6 @@ static func update_match_outcome(state: Dictionary) -> bool:
 		if is_imperial_owner(state, int(player)) or viable.has(player) or eliminated.has(player):
 			continue
 		eliminated.append(player)
-		_distribute_defeat_credits(state, int(player), viable, eliminated)
 		changed = true
 		state["ai_waves"].erase(player)
 		state["ai_players"].erase(player)
@@ -13590,6 +13663,7 @@ static func _step_economy(state: Dictionary, frame: STEP_FRAME, dt: float, econo
 	var bases: Dictionary = _prepare_economy_rates(state, economy_rates_enabled)
 	var wage_tables: Dictionary = _prepare_wage_tables(state, economy_rates_enabled)
 	_accrue_base_galactic_income(state, dt)
+	_recover_market_prices(state, dt)
 	_accrue_resident_taxes(state, dt, bases)
 	_pay_fleet_upkeep(state, dt, wage_tables)
 	var previous_elapsed: float = float(state["elapsed"])
