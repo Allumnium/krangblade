@@ -3842,16 +3842,16 @@ func _initialize() -> void:
 	# Station deposits may use room in any owned warehouse, never hostile
 	# storage or physical cargo. A full empire rejects additional stock.
 	var warehouse: Dictionary = _funded_fixture(graph, players, ids, false)
-	var dock: Dictionary = warehouse["planets"][0]
-	var second: Dictionary = warehouse["planets"][3]
-	second["owner"] = 1
-	second["station"] = {"hp": ECON.STATION_HP}
-	dock["stock"]["Metals"] = ECON.storage_capacity(dock, "Metals")
-	second["stock"]["Metals"] = ECON.storage_capacity(second, "Metals") - 12.0
-	assert(is_equal_approx(ECON.empire_storage_free(warehouse, dock, "Metals"), 12.0))
-	assert(is_equal_approx(ECON.deposit_station_stock(warehouse, dock, "Metals", 20.0), 12.0))
-	assert(is_equal_approx(float(second["stock"]["Metals"]), ECON.storage_capacity(second, "Metals")))
-	assert(ECON.deposit_station_stock(warehouse, dock, "Metals", 1.0) == 0.0)
+	var storage_dock: Dictionary = warehouse["planets"][0]
+	var storage_second: Dictionary = warehouse["planets"][3]
+	storage_second["owner"] = 1
+	storage_second["station"] = {"hp": ECON.STATION_HP}
+	storage_dock["stock"]["Metals"] = ECON.storage_capacity(storage_dock, "Metals")
+	storage_second["stock"]["Metals"] = ECON.storage_capacity(storage_second, "Metals") - 12.0
+	assert(is_equal_approx(ECON.empire_storage_free(warehouse, storage_dock, "Metals"), 12.0))
+	assert(is_equal_approx(ECON.deposit_station_stock(warehouse, storage_dock, "Metals", 20.0), 12.0))
+	assert(is_equal_approx(float(storage_second["stock"]["Metals"]), ECON.storage_capacity(storage_second, "Metals")))
+	assert(ECON.deposit_station_stock(warehouse, storage_dock, "Metals", 1.0) == 0.0)
 
 	# Crew reservation and recruitment work even at an empty local station.
 	var shared_people: Dictionary = _funded_fixture(graph, players, ids, false)
@@ -3905,10 +3905,10 @@ func _initialize() -> void:
 	var trading: Dictionary = {"id": 820001, "kind": "ship", "owner": 1, "cargo": ECON.empty_stock(), "position": Vector2.ZERO}
 	var seller_gc: float = ECON.credit_balance(market, 1)
 	var buyer_gc: float = ECON.credit_balance(market, 2)
-	var before_stock: float = float(ECON.empire_station_stock(market, 1)["Metals"])
+	var market_before_stock: float = float(ECON.empire_station_stock(market, 1)["Metals"])
 	var load: float = ECON._load_international_trade(market, trading, 0, 1)
 	assert(load > ECON.EPS and ECON.credit_balance(market, 1) == seller_gc)
-	assert(is_equal_approx(float(ECON.empire_station_stock(market, 1)["Metals"]), before_stock - load))
+	assert(is_equal_approx(float(ECON.empire_station_stock(market, 1)["Metals"]), market_before_stock - load))
 	var price: float = ECON.market_price(market, "Metals")
 	assert(is_equal_approx(ECON._sell_international_cargo(market, trading, 1, 100.0), load))
 	assert(is_equal_approx(ECON.credit_balance(market, 2), buyer_gc - load * price))
