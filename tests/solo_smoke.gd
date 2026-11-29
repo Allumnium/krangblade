@@ -158,6 +158,12 @@ func _run() -> void:
 		push_error("Fighter sprite must be shared across world and production variants.")
 		quit(1)
 		return
+	var harvester: Image = HULL_ART.sprite_image("miner")
+	var harvester_first: Image = HULL_ART.sprite_cell(HULL_ART.HARVESTER_SPRITE, HULL_ART.HARVESTER_GRID, HULL_ART.HARVESTER_GRID, 0)
+	assert(not harvester.is_empty() and harvester.get_data() == harvester_first.get_data())
+	var harvester_texture: Texture2D = art.hull_texture("miner", Color.WHITE, true)
+	assert(HULL_ART.has_authored_sprite("miner") and art.sprite_kind(harvester_texture) == "miner")
+	assert(art.production_icon("miner", Color.WHITE) == harvester_texture and art.hull_texture("miner", Color.WHITE, false) == harvester_texture)
 	# Test the effect contract, not exact visual dimensions or tuning.
 	var motion = MOTION_VIEW.new()
 	var cruise: float = MOTION_VIEW.cruise_thrust(1.0)

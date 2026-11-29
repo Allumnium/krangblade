@@ -6,7 +6,7 @@ const HULL_ART = preload("res://scripts/hull_art.gd")
 const CELESTIAL_VIEW = preload("res://scripts/celestial_view.gd")
 const WORLD_RENDER_BATCHES = preload("res://scripts/world_render_batches.gd")
 const FIGHTER_MUZZLE: float = 12.0
-const MINER_MUZZLE: Vector2 = Vector2(10.0, 3.75)
+const MINER_MUZZLE: Vector2 = Vector2(9.5, 1.6)
 const DESTRUCTION_LIFETIME: float = 1.35
 const MAX_VISIBLE_DESTRUCTIONS: int = 32
 

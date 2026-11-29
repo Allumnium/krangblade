@@ -57,7 +57,15 @@ func _lighting_material(kind: String) -> ShaderMaterial:
 		material.set_shader_parameter("occlusion_map", _freighter_map(preload("res://assets/sprites/freighters/pixellab-top-down-white-large-space-shi-1795760979407_o.png")))
 		material.set_shader_parameter("height_map", _freighter_map(preload("res://assets/sprites/freighters/pixellab-top-down-white-large-space-shi-1795760979407_p.png")))
 		material.set_shader_parameter("specular_map", _freighter_map(preload("res://assets/sprites/freighters/pixellab-top-down-white-large-space-shi-1795760979407_s.png")))
+	elif kind == "miner":
+		material.set_shader_parameter("normal_map", _harvester_map(preload("res://assets/sprites/harvester/pixellab-top-down-white-large-space-shi-1795933972030_n.png")))
+		material.set_shader_parameter("occlusion_map", _harvester_map(preload("res://assets/sprites/harvester/pixellab-top-down-white-large-space-shi-1795933972030_o.png")))
+		material.set_shader_parameter("height_map", _harvester_map(preload("res://assets/sprites/harvester/pixellab-top-down-white-large-space-shi-1795933972030_p.png")))
+		material.set_shader_parameter("specular_map", _harvester_map(preload("res://assets/sprites/harvester/pixellab-top-down-white-large-space-shi-1795933972030_s.png")))
 	return material
+
+func _harvester_map(atlas: Texture2D) -> Texture2D:
+	return ImageTexture.create_from_image(HULL_ART.sprite_cell(atlas, HULL_ART.HARVESTER_GRID, HULL_ART.HARVESTER_GRID))
 
 func _freighter_map(atlas: Texture2D) -> Texture2D:
 	return ImageTexture.create_from_image(HULL_ART.sprite_cell(atlas, HULL_ART.FREIGHTER_GRID, HULL_ART.FREIGHTER_GRID))

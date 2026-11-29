@@ -4967,7 +4967,7 @@ func _transfer_anchor(state: Dictionary, poses: Dictionary, refs: Dictionary, id
 	if kind == "ship":
 		offset = hull_art.freighter_bay_center(bay)
 	elif kind == "miner":
-		offset = Vector2(5.7, -4.8 if bay == 0 else 4.8)
+		offset = HULL_ART.harvester_bay_center(bay)
 	elif kind == "colony_ship":
 		offset = Vector2(4.0 - float(bay) * 2.65, 0.0)
 	var axis: Vector2 = pose["direction"]
