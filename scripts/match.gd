@@ -2402,7 +2402,7 @@ func _update_direct_control(state: Dictionary, poses: Dictionary, delta: float) 
 	var controls := Vector3.ZERO
 	var focus: Control = get_viewport().gui_get_focus_owner()
 	var enabled: bool = get_window().has_focus() and not notice_ui.is_open() and not _dev_console_modal_open() and not empire_ui.war_confirmation_visible() and not (focus is LineEdit or focus is TextEdit)
-	if enabled:
+	if enabled and not Input.is_physical_key_pressed(KEY_CTRL):
 		controls.x = float(Input.is_physical_key_pressed(KEY_E)) - float(Input.is_physical_key_pressed(KEY_Q))
 		controls.y = float(Input.is_physical_key_pressed(KEY_W)) - float(Input.is_physical_key_pressed(KEY_S))
 		controls.z = float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A))
@@ -4665,7 +4665,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		return
 	var key: int = event.physical_keycode
 	if direct_control_id >= 0 and not _dev_console_modal_open():
-		if key == KEY_ESCAPE or key == hotkeys.value("fleet_direct_control", hotkeys.overrides):
+		if key == KEY_ESCAPE or (event.ctrl_pressed and not event.shift_pressed and not event.alt_pressed and not event.meta_pressed and (key | KEY_MASK_CTRL) == hotkeys.value("fleet_direct_control", hotkeys.overrides)):
 			_exit_direct_control()
 		get_viewport().set_input_as_handled()
 		return
@@ -4706,7 +4706,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		else:
 			_recall_control_group(number)
 	elif event.ctrl_pressed:
-		return
+		if event.shift_pressed or not hotkeys.trigger(key | KEY_MASK_CTRL):
+			return
 	elif key == KEY_TAB and _cycle_command_kind(event.shift_pressed):
 		pass
 	elif key == hotkeys.value("focus", hotkeys.overrides):

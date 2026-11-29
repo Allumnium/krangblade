@@ -4196,9 +4196,20 @@ static func _work_direct_control(state: Dictionary, graph: Dictionary, ship: Dic
 	var axis: Vector2 = heading.rotated(omega * dt).normalized()
 	ship["heading"] = axis
 	ship["motion_turn_thrust"] = clampf((omega - previous_omega) / maxf(EPS, turn_accel * dt), -1.0, 1.0)
-	var longitudinal: float = controls.y * float(stats["forward"] if controls.y >= 0.0 else stats["reverse"])
+	var forward: float = float(stats["forward"])
+	# Sustained straight thrust follows the same size-specific cruise ramp
+	# as navigation. Turning, strafing, reversing or releasing W brakes
+	# toward tactical speed without snapping the current velocity.
+	if controls.y > 0.0 and absf(controls.x) <= EPS and absf(controls.z) <= EPS and absf(omega) <= 0.01:
+		if _cruise_turn_requires_restart(ship.get("cruise_heading", Vector2.ZERO), axis):
+			_reset_cruise(ship)
+		ship["_cruise_requested"] = true
+		forward *= maxf(1.0, cruise_multiplier(str(ship["kind"]), float(ship.get("cruise_time", 0.0)) + dt * 0.5))
+	else:
+		_reset_cruise(ship)
+	var longitudinal: float = controls.y * (forward if controls.y >= 0.0 else float(stats["reverse"]))
 	var desired: Vector2 = axis * longitudinal + axis.rotated(PI * 0.5) * controls.x * float(stats["strafe"])
-	desired = LOCOMOTION.directional_limit(desired, axis, float(stats["forward"]), float(stats["reverse"]), float(stats["strafe"]))
+	desired = LOCOMOTION.directional_limit(desired, axis, forward, float(stats["reverse"]), float(stats["strafe"]))
 	var previous_velocity: Vector2 = ship.get("motion_velocity", Vector2.ZERO)
 	var velocity: Vector2 = LOCOMOTION.linear_step(previous_velocity, desired, float(stats["acceleration"]), float(stats["braking"]), dt)
 	ship["motion_thrust"] = ((velocity - previous_velocity) / maxf(EPS, float(stats["braking"]) * dt)).limit_length(1.0)

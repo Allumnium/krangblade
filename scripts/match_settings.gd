@@ -288,7 +288,11 @@ func _show_hotkey_category(index: int) -> void:
 		var picker := OptionButton.new()
 		picker.custom_minimum_size.x = 86
 		var default_key: int = int(entry["default"])
-		if default_key == KEY_ESCAPE:
+		if default_key == (KEY_MASK_CTRL | KEY_D):
+			picker.add_item("Ctrl+D (fixed)", default_key)
+			picker.custom_minimum_size.x = 125
+			picker.disabled = true
+		elif default_key == KEY_ESCAPE:
 			picker.add_item("Esc (fixed)", KEY_ESCAPE)
 			picker.disabled = true
 		else:

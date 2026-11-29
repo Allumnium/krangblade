@@ -1507,6 +1507,32 @@ func _test_direct_control() -> void:
 	var before: Vector2 = craft["position"]
 	ECON._work_direct_control(state, ECON.military_graph(state), craft, 0.1)
 	assert((craft["position"] as Vector2).distance_to(before) > 0.0)
+	# Repeated pilot samples use the normal forward cruise ceiling and
+	# braking profile. Work and settlement are paired as in a real tick.
+	var graph: Dictionary = ECON.military_graph(state)
+	var stats: Dictionary = ECON.locomotion_profile("miner")
+	craft["position"] = (state["map"]["size"] as Vector2) * 0.5
+	craft["heading"] = Vector2.RIGHT
+	craft.erase("motion_velocity")
+	craft.erase("motion_angular_velocity")
+	ECON._reset_cruise(craft)
+	for i in range(ceili(float(ECON.CRUISE_ACCELERATION_TIMES[ECON.ship_size("miner")]) * 10.0) + 30):
+		assert(ECON.authority_direct_input_for(state, 1, id, Vector3(0, 1, 0), Vector2.ZERO, false))
+		var start: Vector2 = craft["position"]
+		var facing: Vector2 = craft["heading"]
+		ECON._work_direct_control(state, graph, craft, 0.1)
+		ECON._settle_cruise(craft, start, 0.1)
+		ECON._sample_locomotion(craft, start, facing, 0.1)
+	var cruising: Vector2 = craft.get("motion_velocity", Vector2.ZERO)
+	assert(cruising.length() >= ECON.ship_speed("miner") * 0.98)
+	assert(cruising.length() <= ECON.ship_speed("miner") * 1.02)
+	assert(ECON.authority_direct_input_for(state, 1, id, Vector3(1, 0, 0), Vector2.ZERO, false))
+	var strafe_start: Vector2 = craft["position"]
+	ECON._work_direct_control(state, graph, craft, 0.1)
+	ECON._settle_cruise(craft, strafe_start, 0.1)
+	var after_strafe: Vector2 = ((craft["position"] as Vector2) - strafe_start) / 0.1
+	assert(not craft.has("cruise_time") and after_strafe.length() < cruising.length())
+	assert(cruising.distance_to(after_strafe) <= float(stats["braking"]) * 0.1 + 0.2)
 	assert(is_inf(ECON.direct_ray_entry(Vector2.ZERO, Vector2.RIGHT, 100.0, Vector2(50, 20), 10.0)))
 	assert(is_equal_approx(ECON.direct_ray_entry(Vector2.ZERO, Vector2.RIGHT, 100.0, Vector2(50, 0), 10.0), 40.0))
 	# Exercise mounted weapon damage, not just the ray primitive. A nearby
