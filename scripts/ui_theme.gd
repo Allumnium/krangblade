@@ -21,6 +21,10 @@ const ICONS = {
 # World overlays and scalable portraits still use their original textures.
 static var pixel_icons: Dictionary = {}
 
+# Keep stable simulation, network, hotkey and art IDs separate from captions.
+static func resource_name(resource: String) -> String:
+	return "Food" if resource == "Organics" else resource
+
 static func resource_icon(resource: String, pixels: int) -> Texture2D:
 	var source: Texture2D = ICONS.get(resource)
 	if source == null or source.get_width() == pixels:

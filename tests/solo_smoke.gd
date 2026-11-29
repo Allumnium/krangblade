@@ -26,6 +26,10 @@ func _initialize() -> void:
 	edge_camera.zoom_at(cursor, 1.0, 1000.0, projection, map_extent)
 	assert(edge_camera.world_point(cursor, projection, map_extent).is_equal_approx(anchor_world))
 	assert(is_equal_approx(LIGHT_BATCHES.SHIP_FLAG_RADIUS, 4.0))
+	var food_hud = preload("res://scripts/ui_theme.gd")
+	assert(food_hud.resource_name("Organics") == "Food")
+	assert(food_hud.resource_name("Metals") == "Metals")
+	assert(ECON.RESOURCES.has("Organics") and not ECON.RESOURCES.has("Food"))
 	assert(not ECON.STATION_UPGRADES.has("reinforced_plating") and not ECON.STATION_UPGRADES.has("laser_matrix"))
 	assert(not ECON.supports_autocast({"kind": "colony_ship"}, "farm"))
 	for resource in ECON.RESOURCES:
