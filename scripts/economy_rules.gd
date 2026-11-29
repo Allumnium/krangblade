@@ -14890,9 +14890,9 @@ const CONQUEST_REWARDS = {
 	"agriculture": ["Agricultural Revolution", "Planet Food production +15%", "", "economic", "Organics"],
 	"population": ["Population Boom", "Maximum planet population growth +15%", "", "general", "habitation"],
 	"storage": ["Megastructures", "Station storage +20%", "", "general", "warehouse"],
-	"shield_1": ["Shields 1", "Military ship shields: 30% of hull HP\nStation shields: 50% of station HP", "Extra Crystals to build military ships: 20% of base Metals cost", "military", "guard"],
-	"shield_2": ["Shields 2", "Military ship shields: 60% of hull HP\nStation shields: 100% of station HP", "Extra Crystals to build military ships: 40% of base Metals cost", "military", "guard"],
-	"shield_3": ["Shields 3", "Military ship shields: 90% of hull HP\nStation shields: 150% of station HP", "Extra Crystals to build military ships: 60% of base Metals cost", "military", "guard"],
+	"shield_1": ["Shields 1", "Military ship shields: 30% of hull HP\nStation shields: 50% of station HP", "No extra construction materials", "military", "guard"],
+	"shield_2": ["Shields 2", "Military ship shields: 60% of hull HP\nStation shields: 100% of station HP", "No extra construction materials", "military", "guard"],
+	"shield_3": ["Shields 3", "Military ship shields: 90% of hull HP\nStation shields: 150% of station HP", "No extra construction materials", "military", "guard"],
 	"armor": ["Reinforced Armor", "Military ships take 15% less hull damage", "Military ships cost 15% more Metals", "military", "reinforced_plating"],
 	"dyson_sphere": ["Dyson Sphere", "Unlock Dyson Sphere\nShips built in that system cost 50% fewer materials", "Build cost: 20,000t Metals\n10,000t Crystals", "tech", "dyson_sphere"],
 	"warp_gate": ["Warp Gates", "Turn a Science Ship into a Warp Gate\nTravel quickly between linked gates", "1 antimatter per gate", "tech", "transform"],
@@ -15189,9 +15189,6 @@ static func _construction_cost_before_dyson(p: Dictionary, kind: String, level: 
 		if kind == "scout" and rewards.has("cloak"):
 			cost["Crystals"] = float(cost.get("Crystals", 0.0)) + (metal * 0.15 * CRYSTAL_COST_MULTIPLIER)
 		else:
-			var tier: int = shield_tier(rewards)
-			if tier > 0:
-				cost["Crystals"] = float(cost.get("Crystals", 0.0)) + (metal * 0.05 * tier * CRYSTAL_COST_MULTIPLIER)
 			if rewards.has("armor"):
 				cost["Metals"] = metal * 1.15
 		for resource in ["Metals", "Crystals"]:

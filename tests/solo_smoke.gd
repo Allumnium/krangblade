@@ -63,7 +63,7 @@ func _initialize() -> void:
 	sensor_fixture["ships"][2]["position"] = Vector2(5100, 1000)
 	assert(ECON.team_sensor_contacts(sensor_fixture, 1, sensor_live).is_empty())
 	assert(ECON.base_recipe_cost("yard", 1).get("Crystals", 0.0) == 0.0)
-	assert(ECON.base_recipe_cost("yard", 2)["Crystals"] == 10.0 and ECON.base_recipe_cost("yard", 3)["Crystals"] == 10.0)
+	assert(ECON.base_recipe_cost("yard", 2)["Crystals"] == 10.0 and ECON.base_recipe_cost("yard", 3)["Crystals"] == 40.0)
 	assert(is_equal_approx(ECON.food_growth_modifier(0.0, 200.0), -1.0))
 	assert(is_equal_approx(ECON.food_growth_modifier(50.0, 200.0), -0.4))
 	assert(is_equal_approx(ECON.food_growth_modifier(100.0, 200.0), 0.2))

@@ -159,7 +159,7 @@ func set_world_lights(lights: Array, blockers: Array = [], station_blockers: Arr
 			material.set_shader_parameter("shadow_count", mini(8, station_blockers.size()))
 
 func light_level(point: Vector2, normal: Vector2 = Vector2.ZERO, _receiver: Vector2 = Vector2.INF) -> float:
-	var amount: float = 0.16
+	var amount: float = 0.20
 	for entry in world_lights:
 		var ring_radius: float = float(entry[6]) if entry.size() > 6 and bool(entry[5]) else 0.0
 		var sample_count: int = 6 if ring_radius > 0.0 else 1
@@ -173,7 +173,7 @@ func light_level(point: Vector2, normal: Vector2 = Vector2.ZERO, _receiver: Vect
 			amount += falloff * falloff * float(entry[3]) * facing / float(sample_count)
 	if amount > 0.72:
 		amount = 0.72 + 0.28 * (1.0 - exp(-(amount - 0.72) / 0.28))
-	return clampf(amount, 0.16, 1.0)
+	return clampf(amount, 0.20, 1.0)
 
 
 # Persistent packed transform staging, one stream per texture/opacity.

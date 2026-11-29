@@ -105,7 +105,7 @@ void vertex() {
 	surface_axis_y = normalize(transform[1].xy);
 	modulation = COLOR;
 	local_flag_light = INSTANCE_CUSTOM.x;
-	illumination = vec3(0.16, 0.17, 0.19);
+	illumination = vec3(0.20, 0.21, 0.23);
 	// Cheap local fill for vector hulls; never emit a world light.
 	if (!authored_sprite && !spherical_surface) { illumination += vec3(0.14); }
 	// Legacy vector hulls retain the inexpensive per-instance path.
@@ -169,7 +169,7 @@ void fragment() {
 			ao = mix(0.72, 1.0, texture(occlusion_map, UV).r);
 			specular = texture(specular_map, UV).r * 0.50;
 		}
-		lit = surface_lighting(surface_position, surface_axis_x, surface_axis_y, n, geometric, vec2(0.0), base.rgb, specular, vec3(0.16, 0.17, 0.19), ao);
+		lit = surface_lighting(surface_position, surface_axis_x, surface_axis_y, n, geometric, vec2(0.0), base.rgb, specular, vec3(0.20, 0.21, 0.23), ao);
 	} else if (authored_sprite) {
 		vec3 n = texture(normal_map, UV).rgb * 2.0 - 1.0;
 		// The three exported hull normal maps encode lateral slopes
@@ -184,7 +184,7 @@ void fragment() {
 		float specular = texture(specular_map, UV).r;
 		// _v is an offline preview, not a material input. TEXTURE is the
 		// empire-decaled diffuse map; only explicit world lights emit light.
-		lit = surface_lighting(ship_pos, ship_axis_x, ship_axis_y, n, n, (UV - vec2(0.5)) * vec2(2.0, -2.0), base.rgb, specular * 0.45, vec3(0.16, 0.17, 0.19), ao);
+		lit = surface_lighting(ship_pos, ship_axis_x, ship_axis_y, n, n, (UV - vec2(0.5)) * vec2(2.0, -2.0), base.rgb, specular * 0.45, vec3(0.20, 0.21, 0.23), ao);
 		// Soft hull-local fill preserves silhouettes in deep space without
 		// illuminating nearby objects or consuming a world light slot.
 		lit += base.rgb * (0.115 + 0.075 * max(0.0, n.z));

@@ -345,6 +345,11 @@ func _ships() -> void:
 	for kind in E.SHIP_KINDS:
 		rows.append([UI_TEXT.ship_kind_name(kind), E.size_name(E.ship_size(kind)), _recipe(E._cost(kind, 1), kind), "%.0f" % float(E.CREW_COSTS[kind])])
 	_table(["Ship", "Yard", "Cost", "Crew"], rows)
+	_section("Additional shipyards")
+	rows = []
+	for i in range(1, E.MAX_SHIPYARDS + 1):
+		rows.append([str(i), _recipe(E._cost("yard", i), "yard")])
+	_table(["Slot", "Base cost"], rows)
 	_section("Shipyard upgrades")
 	rows = []
 	for i in range(1, E.MAX_SHIPYARD_LEVEL + 1):
@@ -364,7 +369,7 @@ func _combat() -> void:
 	_table(["Weapon", "Damage", "Range"], [["Blaster", "%.1f" % E.BLASTER_DAMAGE, "%.0f" % E.LASER_RANGE], ["Capital laser", "%.0f" % E.LASER_DAMAGE, "%.0f" % E.LASER_RANGE], ["Mining laser", "%.1f" % E.MINER_LASER_DAMAGE, "%.0f" % E.LASER_RANGE], ["Missile", "%.0f" % E.MISSILE_DAMAGE, "%.0f" % E.MISSILE_RANGE], ["Railgun", "%.0f" % E.RAILGUN_DAMAGE, "%.0f" % E.RAILGUN_RANGE], ["PDS", "%.0f" % E.PDS_DAMAGE, "%.0f" % E.PDS_RANGE]])
 	_section("Defenses")
 	_body("Stations have built-in defensive weapons. Arm planets with a Planetary Defense System (PDS) laser to attack nearby hostiles.")
-	_body("Military shields absorb damage before hulls. Cloaked Scouts can be detected by Science Vessels and stations. Science Vessel Scan reveals an area temporarily.")
+	_body("Military shields absorb damage before hulls and add no construction cost. Cloaked Scouts can be detected by Science Vessels and stations. Science Vessel Scan reveals an area temporarily.")
 	_note("Protect civilian ships and retreat before losing hulls and crew.")
 
 func _controls() -> void:

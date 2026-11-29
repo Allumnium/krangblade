@@ -64,7 +64,7 @@ const COLORS = RULES.EMPIRE_COLORS
 const CONSOLE_WIDE_WIDTH: float = 1240.0
 const OVERVIEW_WIDTH: float = 286.0
 const YARD_WIDTH: float = 252.0
-const HEADER_HEIGHT: float = 54.0
+const HEADER_HEIGHT: float = 42.0
 const LENS_STRIP_WIDTH: float = 32.0
 const AUTOCAST_SLOTS = {"auto_explore": "explore", "auto_wander": "wander", "auto_mine": "mine_metal", "auto_mine_crystal": "mine_crystal", "auto_salvage": "salvage", "auto_repair": "repair", "auto_trade": "trade", "collect": "collect", "auto_retreat": "retreat"}
 const TRADE_MAX_EXTRA_HEIGHT: float = 48.0
@@ -408,7 +408,7 @@ func _build_match_header() -> void:
 	header_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(header_panel)
 	var header_style := StyleBoxEmpty.new()
-	header_style.set_content_margin_all(6.0)
+	header_style.set_content_margin_all(2.0)
 	header_panel.add_theme_stylebox_override("panel", header_style)
 	header_panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
 	header_panel.offset_left = 8
@@ -432,6 +432,8 @@ func _build_match_header() -> void:
 	help.tooltip_text = "Warbound Codex"
 	help.focus_mode = Control.FOCUS_NONE
 	leave = _button("MENU", _open_menu, row)
+	leave.custom_minimum_size.y = 28
+	help.custom_minimum_size.y = 28
 	row.move_child(leave, 0)
 	row.move_child(help, 1)
 	resource_hud.build(row, _label, _population_row, _state, _me, _system_name)

@@ -234,9 +234,9 @@ func draw_asteroid_chunks(field: Dictionary, viewport_bounds: Rect2, render_scal
 			sprite_colors.append(meta)
 			sprite_uvs.append(uvs[vertex])
 	if not distant_metals.is_empty():
-		map_canvas.draw_multiline(distant_metals, Color("#777b80"), 1.25)
+		map_canvas.draw_multiline(distant_metals, Color("#414449"), 1.25)
 	if not distant_crystals.is_empty():
-		map_canvas.draw_multiline(distant_crystals, Color("#a76b85"), 1.25)
+		map_canvas.draw_multiline(distant_crystals, Color("#644353"), 1.25)
 	_show_asteroid_mesh(map_canvas, field_index, sprite_vertices, sprite_colors, sprite_uvs)
 
 func system_visual(index: int, state: Dictionary) -> Dictionary:
