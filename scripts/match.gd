@@ -4987,6 +4987,8 @@ func _prepare_world_lighting(state: Dictionary, points: Array, poses: Dictionary
 	var center: Vector2 = bounds.get_center()
 	var radius: float = 10800.0 * render_scale
 	var blockers: Array = []
+	var station_blockers: Array = []
+	var remembered_state: Dictionary = fog_state.observed_state(state, _map_size())
 	for index in range(points.size()):
 		if not fog_state.discovered(state, _me(), "planets", index) or not fog_state.is_explored(points[index], _map_size()):
 			continue
@@ -4994,8 +4996,21 @@ func _prepare_world_lighting(state: Dictionary, points: Array, poses: Dictionary
 		if not bounds.grow(radius).has_point(pos):
 			continue
 		var tint: Color = Color("#ffe6bb") if ECONOMY.has_planets(state["planets"][index]) else Color("#a7c9ff")
-		_keep_near_light(stars, [pos, radius, tint, 1.55, center.distance_squared_to(pos), true])
+		var stellar_ring: float = celestial_view.star_draw_radius(_planet_radius(index, state))
+		_keep_near_light(stars, [pos, radius, tint, 1.55, center.distance_squared_to(pos), true, stellar_ring])
 		world_batches.draw_resource_glow(pos, 1800.0 * render_scale, tint, 0.15)
+		# Match the station art's live or last-observed position. Never read
+		# hidden enemy station changes into visible shadows.
+		var live: bool = _fog_visible(points[index])
+		var station_view: Dictionary = state if live else remembered_state
+		if ECONOMY.has_station(station_view["planets"][index]):
+			var station_time: float = celestial_view.orbit_time(state) if live else fog_state.observed_time(index)
+			var station_world: Vector2 = ECONOMY.station_position(station_view, index, station_time)
+			if not live or _fog_visible(ECONOMY.station_position(state, index, float(state["elapsed"]))):
+				var station_at: Vector2 = _screen_point(station_world)
+				var station_extent: float = _station_radius()
+				if bounds.grow(station_extent * 4.0).has_point(station_at):
+					_keep_near_light(station_blockers, [station_at, station_extent, null, 0.0, center.distance_squared_to(station_at)])
 		# Only nearby visible planets cast eclipses, and only onto other planets.
 		if not _fog_visible(points[index]):
 			continue
@@ -5038,7 +5053,7 @@ func _prepare_world_lighting(state: Dictionary, points: Array, poses: Dictionary
 		world_batches.queue_lamp_glow(entry[0], float(entry[1]) * 0.55, entry[2], minf(0.9, float(entry[3])))
 	for entry in mining_lights:
 		world_batches.queue_lamp_glow(entry[0], float(entry[1]) * 0.55, entry[2], 0.85)
-	world_batches.set_world_lights((stars + impacts + mining_lights + flag_lights + lamps).slice(0, 16), blockers)
+	world_batches.set_world_lights((stars + impacts + mining_lights + flag_lights + lamps).slice(0, 16), blockers, station_blockers)
 
 func _ship_has_flag(ship: Dictionary) -> bool:
 	var owner: int = int(ship["owner"])

@@ -54,7 +54,10 @@ func set_asteroid_lights(canvas: Control, lights: Array) -> void:
 		var pos: Vector2 = canvas_transform * (entry[0] as Vector2)
 		var tint: Color = entry[2]
 		positions[i] = Vector4(pos.x, pos.y, float(entry[1]) * radius_scale, float(entry[3]))
-		colors[i] = Vector4(tint.r, tint.g, tint.b, 1.0 if entry.size() > 5 and bool(entry[5]) else 0.0)
+		var stellar: bool = entry.size() > 5 and bool(entry[5])
+		# Alpha encodes 1 + projected stellar ring radius; local lights use zero.
+		var ring_radius: float = float(entry[6]) * radius_scale if stellar and entry.size() > 6 else 0.0
+		colors[i] = Vector4(tint.r, tint.g, tint.b, 1.0 + ring_radius if stellar else 0.0)
 	var material: ShaderMaterial = _rock_material()
 	material.set_shader_parameter("light_points", positions)
 	material.set_shader_parameter("light_colors", colors)

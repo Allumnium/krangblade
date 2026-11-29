@@ -751,7 +751,29 @@ func _run_lighting_test() -> void:
 		push_error("Station must render in front of the overlapping star.")
 		quit(1)
 		return
+	# Both completed and construction yard batches must remain under the station.
+	batches.begin_frame()
+	var yard_texture: Texture2D = art.hull_texture("shipyard", Color("#ff4848"), true)
+	batches.queue_overview_hull(yard_texture, star, 0.0, 56.0)
+	batches.queue_overview_hull(yard_texture, star, 0.0, 56.0, true)
+	batches.queue_overview_hull(station_texture, star, 0.0, 56.0)
+	batches.flush_world(0.0, art)
+	assert(batches.overview_batches[yard_texture].get_parent() == batches.shipyard_hulls)
+	assert(batches.cloaked_overview_batches[yard_texture].get_parent() == batches.shipyard_hulls)
+	assert(station_batch.get_parent() == batches.station_hulls and batches.shipyard_hulls.get_index() < batches.station_hulls.get_index())
+	var yard_overlap: Image = await _lighting_capture(viewport)
+	assert(absf(_lighting_luma(yard_overlap.get_pixelv(probe)) - _lighting_luma(expected)) <= 0.03)
 	station_batch.material = station_material
+	batches.set_world_lights([[star, 1600.0, tint, 1.55, 0.0, true, 44.0]])
+	var ring_overlap: Image = await _lighting_capture(viewport)
+	batches.set_world_lights([])
+	var dark_overlap: Image = await _lighting_capture(viewport)
+	assert(_lighting_luma(ring_overlap.get_pixelv(probe)) > _lighting_luma(dark_overlap.get_pixelv(probe)))
+	# Only the yard material receives station occlusion, not ordinary ships.
+	batches.set_world_lights([[star, 1600.0, tint, 1.55, 0.0, true, 44.0]], [], [[star + Vector2(70.0, 0.0), 30.0, null, 0.0, 0.0]])
+	assert(batches.authored_lighting["shipyard"].get_shader_parameter("receive_station_shadows"))
+	assert(batches.authored_lighting["shipyard"].get_shader_parameter("shadow_count") == 1)
+	assert(not batches.authored_lighting["fighter"].get_shader_parameter("receive_station_shadows"))
 	# Continue the actual directional-lighting tests with the same star layer.
 	var kinds: Array[String] = []
 	# Include every gameplay hull, vector structure and authored material.
@@ -839,7 +861,7 @@ func _run_lighting_test() -> void:
 				if is_instance_valid(rock_instance):
 					rock_instance.material = rock_material
 				var dark: Image = await _lighting_capture(viewport)
-				var lights: Array = [[star, 1600.0, tint, 1.55, 0.0, true]]
+				var lights: Array = [[star, 1600.0, tint, 1.55, 0.0, true, 44.0]]
 				batches.set_world_lights(lights)
 				celestial.set_asteroid_lights(canvas, lights)
 				var lit: Image = await _lighting_capture(viewport)

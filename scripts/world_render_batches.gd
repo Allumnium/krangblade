@@ -21,6 +21,9 @@ const FLAG_ECONOMY: int = 2
 const FLAG_LIGHT_RADIUS: float = 95.0
 const FLAG_LIGHT_STRENGTH: float = 0.85
 var mobile_hulls: Node2D
+var structure_hulls: Node2D
+var shipyard_hulls: Node2D
+var station_hulls: Node2D
 var ship_flag_batch: MultiMeshInstance2D
 var ship_flag_entries: Array = []
 var sensor_flag_batch: MultiMeshInstance2D
@@ -113,7 +116,7 @@ func planet_material(body: Dictionary) -> ShaderMaterial:
 		return metal_planet_lighting[CELESTIAL_VIEW.metal_planet_variant(int(body["surface_seed"]))]
 	return planet_lighting
 
-func set_world_lights(lights: Array, blockers: Array = []) -> void:
+func set_world_lights(lights: Array, blockers: Array = [], station_blockers: Array = []) -> void:
 	world_lights = lights
 	shadow_discs = blockers
 	var positions := PackedVector4Array()
@@ -131,7 +134,15 @@ func set_world_lights(lights: Array, blockers: Array = []) -> void:
 		var pos: Vector2 = canvas_transform * (entry[0] as Vector2)
 		var tint: Color = entry[2]
 		positions[i] = Vector4(pos.x, pos.y, float(entry[1]) * radius_scale, float(entry[3]))
-		colors[i] = Vector4(tint.r, tint.g, tint.b, 1.0 if entry.size() > 5 and bool(entry[5]) else 0.0)
+		var stellar: bool = entry.size() > 5 and bool(entry[5])
+		# Alpha encodes 1 + projected stellar ring radius; local lights use zero.
+		var ring_radius: float = float(entry[6]) * radius_scale if stellar and entry.size() > 6 else 0.0
+		colors[i] = Vector4(tint.r, tint.g, tint.b, 1.0 + ring_radius if stellar else 0.0)
+	var station_uniforms := PackedVector4Array()
+	station_uniforms.resize(8)
+	for i in range(mini(8, station_blockers.size())):
+		var at: Vector2 = canvas_transform * (station_blockers[i][0] as Vector2)
+		station_uniforms[i] = Vector4(at.x, at.y, float(station_blockers[i][1]) * radius_scale, 0.0)
 	var materials: Array = [vector_lighting, planet_lighting]
 	materials.append_array(authored_lighting.values())
 	materials.append_array(metal_planet_lighting)
@@ -142,16 +153,24 @@ func set_world_lights(lights: Array, blockers: Array = []) -> void:
 		if material == planet_lighting or metal_planet_lighting.has(material):
 			material.set_shader_parameter("shadow_discs", shadow_uniforms)
 			material.set_shader_parameter("shadow_count", mini(8, blockers.size()))
+		elif material == authored_lighting.get("shipyard"):
+			material.set_shader_parameter("receive_station_shadows", true)
+			material.set_shader_parameter("shadow_discs", station_uniforms)
+			material.set_shader_parameter("shadow_count", mini(8, station_blockers.size()))
 
 func light_level(point: Vector2, normal: Vector2 = Vector2.ZERO, _receiver: Vector2 = Vector2.INF) -> float:
 	var amount: float = 0.16
 	for entry in world_lights:
-		var delta: Vector2 = (entry[0] as Vector2) - point
-		var falloff: float = maxf(0.0, 1.0 - delta.length() / maxf(0.001, float(entry[1])))
-		if falloff <= 0.0:
-			continue
-		var facing: float = 1.0 if normal.is_zero_approx() else 0.035 + 0.965 * maxf(0.0, normal.dot(delta.normalized()))
-		amount += falloff * falloff * float(entry[3]) * facing
+		var ring_radius: float = float(entry[6]) if entry.size() > 6 and bool(entry[5]) else 0.0
+		var sample_count: int = 6 if ring_radius > 0.0 else 1
+		for sample_index in range(sample_count):
+			var source: Vector2 = (entry[0] as Vector2) + Vector2.from_angle(TAU * float(sample_index) / 6.0) * ring_radius
+			var delta: Vector2 = source - point
+			var falloff: float = maxf(0.0, 1.0 - delta.length() / maxf(0.001, float(entry[1])))
+			if falloff <= 0.0:
+				continue
+			var facing: float = 1.0 if normal.is_zero_approx() else 0.035 + 0.965 * maxf(0.0, normal.dot(delta.normalized()))
+			amount += falloff * falloff * float(entry[3]) * facing / float(sample_count)
 	if amount > 0.72:
 		amount = 0.72 + 0.28 * (1.0 - exp(-(amount - 0.72) / 0.28))
 	return clampf(amount, 0.16, 1.0)
@@ -198,6 +217,16 @@ func build(canvas: Control) -> void:
 	health_batch = _build_effect_batch(false)
 	health_batch.z_index = 2
 	ring_batch = _build_ring_batch()
+	# Fixed layers: celestial background, shipyards, stations, mobile hulls.
+	structure_hulls = Node2D.new()
+	structure_hulls.show_behind_parent = true
+	map_canvas.add_child(structure_hulls)
+	var background: Node = map_canvas.get_node_or_null("CelestialBackground")
+	map_canvas.move_child(structure_hulls, background.get_index() + 1 if background != null else 0)
+	shipyard_hulls = Node2D.new()
+	structure_hulls.add_child(shipyard_hulls)
+	station_hulls = Node2D.new()
+	structure_hulls.add_child(station_hulls)
 	mobile_hulls = Node2D.new()
 	map_canvas.add_child(mobile_hulls)
 	ship_flag_batch = _build_effect_batch(false, true)
@@ -585,9 +614,6 @@ func _flush_hull_batches(hull_art: HULL_ART, instances: Dictionary, batches: Dic
 			elif not hull_art.sprite_kind(texture).is_empty():
 				var kind: String = hull_art.sprite_kind(texture)
 				instance.material = authored_lighting.get(kind, vector_lighting)
-				# Station art is above the dedicated celestial background, but below
-				# its CanvasItem shipyards, job and shield overlays.
-				instance.show_behind_parent = kind in ["station", "shipyard"]
 				instance.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 			else:
 				instance.material = vector_lighting
@@ -601,11 +627,10 @@ func _flush_hull_batches(hull_art: HULL_ART, instances: Dictionary, batches: Dic
 						mobile_hulls.move_child(instance, sibling.get_index())
 						break
 			else:
-				map_canvas.add_child(instance)
-			# Late discovery/recolor must not put a station above an existing yard.
-			if hull_art.sprite_kind(texture) == "station":
-				var background: Node = map_canvas.get_node_or_null("CelestialBackground")
-				map_canvas.move_child(instance, background.get_index() + 1 if background != null else 0)
+				match hull_art.sprite_kind(texture):
+					"shipyard": shipyard_hulls.add_child(instance)
+					"station": station_hulls.add_child(instance)
+					_: map_canvas.add_child(instance)
 			batches[texture] = instance
 		var batch: MultiMeshInstance2D = batches[texture]
 		var mesh: MultiMesh = batch.multimesh

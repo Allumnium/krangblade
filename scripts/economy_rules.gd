@@ -11777,9 +11777,12 @@ static func _ai_station_goal(state: Dictionary, player: int, home: int, index: i
 	elif index == home and expansion and counts["colony_ship"] == 0:
 		if ship_origin_population_met(p, "colony_ship", state):
 			action = "colony_ship"
-		elif int(p.get("habitation_level", 0)) < 3:
+		elif has_planets(p) and int(p.get("habitation_level", 0)) < 3:
 			action = "economy"
 			target = "habitation"
+		elif not has_planets(p):
+			action = "economy"
+			target = "orbital_housing"
 	elif has_yard and counts["fighter"] == 0:
 		action = "fighter"
 	elif has_yard and useful_fields > 0 and counts["miner"] == 0:
@@ -11864,7 +11867,35 @@ static func _ai_pursue_station_goal(state: Dictionary, player: int, index: int, 
 			action = "yard_upgrade"
 			target = str(best_yard)
 	var build_level: int = next_shipyard_slot(p) if action == "yard" else (int(p["yards"][int(target)]["level"]) + 1 if action == "yard_upgrade" else 1)
-	var price: Dictionary = building_cost(p, target) if action == "economy" else construction_cost(p, action, build_level)
+	var recipe_kind: String = action
+	var price: Dictionary
+	if action == "economy":
+		match target:
+			"habitation":
+				if not has_planets(p) or int(p.get("habitation_level", 0)) >= 3 or _has_job(p, "habitation", ""):
+					return
+				recipe_kind = target
+				price = construction_cost(p, recipe_kind, int(p.get("habitation_level", 0)) + 1)
+			"orbital_housing":
+				if has_planets(p):
+					return
+				recipe_kind = target
+				price = construction_cost(p, recipe_kind, next_orbital_housing_level(p))
+			"warehouse":
+				var next_level: int = next_warehouse_level(p)
+				if next_level > WAREHOUSE_COSTS.size():
+					return
+				recipe_kind = target
+				price = construction_cost(p, recipe_kind, next_level)
+			_:
+				if not building_available(p, target):
+					return
+				recipe_kind = "economy_building"
+				price = building_cost(p, target)
+	else:
+		if build_level <= 0:
+			return
+		price = construction_cost(p, action, build_level)
 	# Capital hulls (and enabling upgrades) cannot fit the initial
 	# warehouse. Reserve a normal warehouse upgrade before saving.
 	var capacity_blocked: bool = false
@@ -11894,7 +11925,7 @@ static func _ai_pursue_station_goal(state: Dictionary, player: int, index: int, 
 			if affordable(p, building_cost(p, resource), state) and enqueue(state, player, index, "economy", resource):
 				break
 		return
-	if not can_pay_credits(state, player, construction_credit_cost(price, action)):
+	if not can_pay_credits(state, player, construction_credit_cost(price, recipe_kind)):
 		return
 	if not ship_crew_available(p, action, -1, state):
 		return
