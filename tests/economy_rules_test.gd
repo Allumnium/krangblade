@@ -1557,6 +1557,18 @@ func _test_shared_cruise_and_standoff() -> void:
 	var east: Dictionary = ECON.armada_slots(armada_units, Vector2.RIGHT)
 	var south: Dictionary = ECON.armada_slots(armada_units, Vector2.DOWN)
 	assert(east.size() == 2 and east[1] != east[2])
+	var cargo_a: Dictionary = {"id": 99001, "owner": 1, "kind": "ship", "position": Vector2.ZERO, "at": 0, "dest": 1}
+	var cargo_b: Dictionary = {"id": 99002, "owner": 1, "kind": "ship", "position": Vector2(100, 0), "at": 0, "dest": 1}
+	var escort: Dictionary = {"id": 99003, "owner": 1, "kind": "fighter", "position": Vector2.ZERO, "unit_order": {"kind": "follow", "target": 99001, "guard": true}}
+	var convoy: Dictionary = {"ships": [cargo_a, cargo_b, escort]}
+	ECON._sync_ai_convoy_armadas(convoy, 1, {99001: cargo_a, 99002: cargo_b}, [escort])
+	var convoy_id: int = ECON.armada_id(cargo_a)
+	assert(convoy_id > 0 and ECON.armada_id(cargo_b) == convoy_id and ECON.armada_id(escort) == convoy_id)
+	ECON._sync_ai_convoy_armadas(convoy, 1, {99001: cargo_a, 99002: cargo_b}, [escort])
+	assert(ECON.armada_id(cargo_a) == convoy_id)
+	cargo_b["dest"] = 2
+	ECON._sync_ai_convoy_armadas(convoy, 1, {99001: cargo_a, 99002: cargo_b}, [escort])
+	assert(ECON.armada_id(cargo_a) == convoy_id and ECON.armada_id(cargo_b) == 0 and int(escort["unit_order"]["target"]) == 99001)
 	for unit in armada_units:
 		unit["position"] = Vector2(500, 500) + east[int(unit["id"])]
 	assert(ECON._armada_assembled(armada_units, Vector2(500, 500), Vector2.RIGHT, Vector2(1000, 1000)))
