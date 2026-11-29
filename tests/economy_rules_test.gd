@@ -3225,6 +3225,8 @@ func _test_fleet_upkeep() -> void:
 	for level in range(1, 4):
 		assert(ECON.cannon_damage({"structure_level": level}) == 5.0 and ECON.cannon_range({"structure_level": level}) == 1000.0)
 	assert(ECON.CANNON_EMITTERS == 2)
+	assert(ECON.HOME_POPULATION + ECON.ORBITAL_HOUSING_POPULATION == 450.0)
+	assert(ECON.BASE_GALACTIC_INCOME == 24.0)
 	var fighter: Dictionary = {"owner": 1, "kind": "fighter"}
 	var miner: Dictionary = {"owner": 1, "kind": "miner"}
 	var gate: Dictionary = {"owner": 1, "kind": "warp_gate"}

@@ -1,5 +1,7 @@
 # Warbound — development TODO
 
+- [ ] v0.135.2: Triple opening resident population from 150 to 450 (400 planetary + existing 50 orbital), preserve starting fleet crews and orbital housing population rules. Double base Galactic Credit income from 12 to 24/s, resident tax rate unchanged. Codex and regression expectations updated; economy pacing and ENet validation pending.
+
 - [ ] v0.135.1: Rename Defense Cannon to Defensive Laser in UI/Codex/hotkeys, retaining internal structure and command IDs. Two independently wall-tested forward emitters each deal 5 damage at all levels with 1000 range; upgrade HP remains unchanged. Rotate in place up to 90 degrees/s and only fire within 10 degrees of target, track during cooldown; retain 2 s volley cooldown, owner-colored twin beams. Add balance assertions; Godot parser, visuals, combat and ENet validation pending.
 - [ ] Design discussion only (not approved for implementation): command-card action to form an Armada from selected units; persistent group treated as one unit in many respects. Discuss selection, composition, formation, shared orders, combat/repair, UI and dissolution semantics before implementation.
 

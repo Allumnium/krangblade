@@ -81,7 +81,7 @@ const EXTRACTED = ["Metals", "Crystals"]
 const ACTIVE_PRODUCTION = RESOURCES
 const STARTING_STOCK = {"Metals": 165.0, "Organics": 30.0, "Crystals": 0.0}
 const STARTING_GC: float = 500.0
-const BASE_GALACTIC_INCOME: float = 12.0
+const BASE_GALACTIC_INCOME: float = 24.0
 const RESIDENT_TAX_RATE: float = 0.05
 # Derived slow-rate coefficients only. Live stock, residents and credits are
 # still integrated at every authoritative substep.
@@ -124,7 +124,7 @@ const ECONOMY_BUILDINGS = {
 }
 # Population is measured in Pop (one Pop represents 100 people).
 # All material quantities are unitless; fractional quantities remain authoritative.
-const HOME_POPULATION: float = 100.0
+const HOME_POPULATION: float = 400.0 # plus 50 orbital residents: 450 total
 const ORBITAL_HOUSING_POPULATION: float = 50.0
 const ECO_HOUSING_ORGANICS: float = 0.02
 const ORBITAL_HOUSING_COST: Dictionary = {"Metals": 25.0}

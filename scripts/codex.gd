@@ -296,7 +296,7 @@ func _resources() -> void:
 	_body("Pulsars are temporarily absent from generated maps. Antimatter collection remains reserved for Science Vessels when a deposit is available.")
 
 func _population() -> void:
-	_body("Residents pay taxes, consume Food and provide ship crews. Population has fixed base growth and no capacity or starvation losses.")
+	_body("Homes start with %.0f residents. Residents pay taxes, consume Food and provide ship crews. Population has fixed base growth and no capacity or starvation losses." % (E.HOME_POPULATION + E.ORBITAL_HOUSING_POPULATION))
 	_table(["Growth source", "Effect"], [["Each station", "+%.1f Pop/s" % E.STATION_POPULATION_GROWTH], ["Each Habitation or orbital housing level", "+%.1f Pop/s" % E.HABITATION_POPULATION_GROWTH], ["Habitable or Rich system", "+%.0f%% growth" % (E.HABITABLE_GROWTH_BONUS * 100.0)], ["Empire Food storage", "−100%% at empty; +%.0f%% at half-full" % (E.FOOD_GROWTH_BONUS * 100.0)]])
 	_body("Every %.0f resident Pop consume 1 Food/s. Growth scales continuously with Food; empty storage halts growth without killing residents." % E.POPULATION_PER_ORGANICS_RATE)
 	_body("Orbital housing also produces %.2f Food/s per level." % E.ECO_HOUSING_ORGANICS)
