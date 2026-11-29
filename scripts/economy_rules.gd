@@ -146,6 +146,8 @@ const FARM_CYCLE_SECONDS: float = 100.0
 const START_YEAR: int = 2850
 const SYSTEM_WORLD_RADIUS: float = 1800.0
 const STATION_ORBIT_RADIUS: float = MAP.STATION_ORBIT_RADIUS
+const STATION_VISUAL_RADIUS: float = 116.0
+const SHIPYARD_PORT_RADIUS: float = 133.0
 const CARGO_CAPACITY: float = 100.0
 const FREIGHTER_BAY_COUNT: int = 10
 const FREIGHTER_BAY_CAPACITY: float = CARGO_CAPACITY / FREIGHTER_BAY_COUNT
@@ -247,6 +249,7 @@ const MAX_SHIPYARD_LEVEL = 3
 const CREW_COSTS = {"ship": 25.0, "colony_ship": COLONY_POPULATION, "fighter": 10.0, "miner": 15.0, "science_ship": 25.0, "scout": 5.0, "cruiser": 25.0, "destroyer": 75.0, "railgun_ship": 50.0, "construction_ship": 20.0}
 const MINING_STAY: float = 5.0
 # Former fixed standoff was 12 world units from the rock surface.
+const MAX_MINERS_PER_ASTEROID: int = 2
 const MINING_RANGE: float = 36.0
 const MINING_APPROACH_RANGE: float = MINING_RANGE * 0.5
 const SHIP_HP: float = 20.0
@@ -2557,7 +2560,7 @@ static func construction_position(state: Dictionary, index: int, item: Dictionar
 			var destination: Vector2 = (state["map"]["points"][index] as Vector2) + body_position(bodies[slot], radius, elapsed)
 			if item["kind"] in ["economy_building", "production"]:
 				destination += planetary_building_offset(radius * float(bodies[slot]["size"]) * 0.55, str(item["target"]))
-			var fraction: float = 1.0 - clampf(float(item["delivery_remaining"]) / PLANET_UPGRADE_DELIVERY_TIME, 0.0, 1.0)
+			var fraction: float = upgrade_delivery_fraction(p, item)
 			return station_position(state, index, elapsed).lerp(destination, fraction)
 	if item["kind"] == "yard":
 		return shipyard_port_position(state, index, int(item.get("station_slot", item["level"])), elapsed)
@@ -2776,7 +2779,9 @@ static func colony_station_position(state: Dictionary, index: int, elapsed: floa
 	return _colony_orbit_point(state, index, center, axis)
 
 static func _colony_orbit_point(state: Dictionary, index: int, center: Vector2, axis: Vector2) -> Vector2:
-	var radius: float = minf(STATION_ORBIT_RADIUS, sector_limit(military_graph(state), index, axis) * 0.5)
+	var graph: Dictionary = military_graph(state)
+	# The conservative inscribed circle is independent of orbital phase.
+	var radius: float = minf(STATION_ORBIT_RADIUS, sqrt(float(graph["sector_inner_squared"][index])) * 0.5)
 	return center + axis * radius
 
 # The nearest radial point on the normal orbit. Re-evaluate from the
@@ -2793,7 +2798,7 @@ static func shipyard_position(state: Dictionary, index: int, slot: int, elapsed:
 
 static func shipyard_port_position(state: Dictionary, index: int, port: int, elapsed: float) -> Vector2:
 	var angle: float = float(port - 1) * TAU / 3.0 + elapsed * 0.008
-	return station_position(state, index, elapsed) + Vector2.from_angle(angle) * 90.0
+	return station_position(state, index, elapsed) + Vector2.from_angle(angle) * SHIPYARD_PORT_RADIUS
 
 static func _rally_path(state: Dictionary, index: int, target: int) -> Array[int]:
 	var route: Array[int] = []
@@ -2943,6 +2948,9 @@ static func _launch_finished_hull(state: Dictionary, index: int, p: Dictionary, 
 	state["ships"].append({"id": int(item["id"]), "kind": str(item["kind"]), "owner": int(p["owner"]), "origin": index, "at": index,
 		"position": launch, "heading": Vector2.UP, "navigation_target": launch,
 		"route": [], "leg": 0.0, "source": -1, "dest": -1, "hp": ship_max_hp(str(item["kind"])), "crew": float(item.get("population_allocated", 0.0)), "cargo": empty_stock(), "field": -1, "mining_mode": "idle", "field_leg": 0.0})
+	if item["kind"] == "miner":
+		state["ships"].back()["mine_metal_auto"] = true
+		state["ships"].back()["mine_crystal_auto"] = false
 	_register_indexed_hull(state, state["ships"].back())
 	_launch_to_rally(state, state["ships"].back(), rally)
 
@@ -3091,6 +3099,11 @@ static func planetary_building_offset(body_radius: float, resource: String) -> V
 	# Stable distinct rim sites, shared by deliveries and the renderer.
 	var angle: float = -PI * 0.5 + float(RESOURCES.find(resource) - 1) * PI * 0.65
 	return Vector2.from_angle(angle) * body_radius
+
+# Client presentation samples the same delivery countdown at its smooth clock.
+static func upgrade_delivery_fraction(p: Dictionary, item: Dictionary, sample_offset: float = 0.0) -> float:
+	var remaining: float = float(item["delivery_remaining"]) - sample_offset * _rank_factor(p, "rank_delivery", 0.10)
+	return 1.0 - clampf(remaining / PLANET_UPGRADE_DELIVERY_TIME, 0.0, 1.0)
 
 static func _work_upgrade_deliveries(state: Dictionary, index: int, p: Dictionary, dt: float) -> void:
 	for item in p["queue"].duplicate():
@@ -5224,6 +5237,17 @@ static func _reassign_miner(state: Dictionary, ship: Dictionary, field_index: in
 		_assign_mining_chunk(state, ship, int(best["field"]), int(best["anchor"]), best["chunk"])
 		ship["mining_active"] = false
 		ship["navigation_target"] = ship["position"]
+	elif not same_target and mode in ["approach", "outbound", "mining"]:
+		# A full explicit target waits without continuing the old mining job.
+		ship["mining_mode"] = "idle"
+		ship["field"] = -1
+		ship["route"] = []
+		ship["leg"] = 0.0
+		ship["source"] = -1
+		ship["dest"] = -1
+		ship["mining_active"] = false
+		ship.erase("mining_repositioning")
+		ship["navigation_target"] = ship["position"]
 
 static func _choose_field(state: Dictionary, ship: Dictionary, teams: Array[int], cache: Dictionary, profile: Dictionary = {}) -> void:
 	_validate_mining_assignment(state, ship)
@@ -5250,11 +5274,24 @@ static func _validate_mining_assignment(state: Dictionary, ship: Dictionary) -> 
 	if not preferred_usable:
 		ship["assigned_chunk"] = -1
 
+# Count live reservations across all empires, including ships en route.
+# Read current hull state once per search; do not cache stale claims.
+static func mining_claim_counts(state: Dictionary, excluded_id: int = -1) -> Dictionary:
+	var counts: Dictionary = {}
+	for miner in state["ships"]:
+		if int(miner.get("id", -1)) == excluded_id or miner.get("kind", "") != "miner" or miner.get("mining_mode", "") not in ["approach", "outbound", "mining"]:
+			continue
+		var key := Vector2i(int(miner.get("field", -1)), int(miner.get("chunk", -1)))
+		if key.x >= 0 and key.y >= 0:
+			counts[key] = int(counts.get(key, 0)) + 1
+	return counts
+
 static func _best_mining_chunk(state: Dictionary, ship: Dictionary, teams: Array[int], cache: Dictionary, assigned: int, preferred: int, profile: Dictionary = {}) -> Dictionary:
 	var fields: Array = state["map"].get("fields", [])
 	var owner: int = int(ship["owner"])
 	var team: int = _combat_group(state, owner)
 	var detailed_profile: bool = bool(profile.get("_detail", false))
+	var claims: Dictionary = mining_claim_counts(state, int(ship.get("id", -1)))
 	var best_distance: float = INF
 	var best: Dictionary = {}
 	var path_usec: int = 0
@@ -5283,6 +5320,8 @@ static func _best_mining_chunk(state: Dictionary, ship: Dictionary, teams: Array
 			if not mining_resource_allowed(ship, str(chunk["resource"])):
 				continue
 			if preferred >= 0 and int(chunk["id"]) != preferred:
+				continue
+			if int(claims.get(Vector2i(i, int(chunk["id"])), 0)) >= MAX_MINERS_PER_ASTEROID:
 				continue
 			if float(chunk["remaining"]) <= EPS:
 				continue
@@ -6624,7 +6663,7 @@ static func supports_autocast(ship: Dictionary, mode: String) -> bool:
 
 static func mining_resource_enabled(ship: Dictionary, resource: String) -> bool:
 	var mode: String = "mine_metal" if resource == "Metals" else "mine_crystal"
-	return resource in MINED_RESOURCES and bool(ship.get(mode + "_auto", ship.get("mine_auto", true)))
+	return resource in MINED_RESOURCES and bool(ship.get(mode + "_auto", ship.get("mine_auto", resource == "Metals")))
 
 static func mining_resource_allowed(ship: Dictionary, resource: String) -> bool:
 	# Explicit rock orders override automation; field orders still filter ore.

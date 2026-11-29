@@ -3370,7 +3370,32 @@ func _test_manual_mining_retarget() -> void:
 	assert(full["mining_mode"] == "idle" and ECON.cargo_total(full) <= ECON.EPS and full["manual_mine"])
 	ECON._work_miner(state, full, ECON.planet_teams(state), {}, [], 0.1)
 	assert(full["mining_mode"] == "outbound" and full["chunk"] == 8)
-	print("PASS: explicit mining retargets preserve partial loads; full holds unload and resume ordered rock")
+	# Two reservations span empires and include approaching hulls. The
+	# third direct order waits; a returning miner releases its reservation.
+	var first_claim: Dictionary = full.duplicate(true)
+	first_claim["id"] = 201
+	first_claim["owner"] = 2
+	first_claim["field"] = 0
+	first_claim["chunk"] = 8
+	first_claim["mining_mode"] = "outbound"
+	var second_claim: Dictionary = first_claim.duplicate(true)
+	second_claim["id"] = 202
+	second_claim["mining_mode"] = "mining"
+	full["mining_mode"] = "idle"
+	full["field"] = -1
+	state["ships"] = [first_claim, second_claim, full]
+	assert(ECON._best_mining_chunk(state, full, ECON.planet_teams(state), {}, 0, 8).is_empty())
+	second_claim["mining_mode"] = "return"
+	assert(not ECON._best_mining_chunk(state, full, ECON.planet_teams(state), {}, 0, 8).is_empty())
+	var star_center: Vector2 = state["map"]["points"][0]
+	var orbit_radius: float = ECON.station_position(state, 0, 0.0).distance_to(star_center)
+	for sample_time in [100.0, 200.0, 400.0, 600.0]:
+		var station_center: Vector2 = ECON.station_position(state, 0, sample_time)
+		assert(is_equal_approx(station_center.distance_to(star_center), orbit_radius))
+		assert(is_equal_approx(ECON.shipyard_port_position(state, 0, 1, sample_time).distance_to(station_center), ECON.SHIPYARD_PORT_RADIUS))
+	var delivery: Dictionary = {"delivery_remaining": ECON.PLANET_UPGRADE_DELIVERY_TIME * 0.5}
+	assert(ECON.upgrade_delivery_fraction(state["planets"][0], delivery, 0.1) > ECON.upgrade_delivery_fraction(state["planets"][0], delivery))
+	print("PASS: explicit mining retargets preserve partial loads; full holds unload and resume ordered rock; claims, circular orbit and delivery interpolation")
 
 func _test_shared_formation_batches() -> void:
 	# Use an unsorted roster, mixed owners, roles and a 64-bit owner to

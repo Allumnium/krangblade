@@ -80,7 +80,7 @@ func draw_colony_transform(ship: Dictionary, point: Vector2, heading: Vector2, s
 	if radius > 0.5:
 		world_batches.queue_overview_hull(hull_art.hull_texture("station", tint, true), point, station_angle(elapsed), radius * STATION_TEXTURE_EXTENT)
 		var axis: Vector2 = Vector2.from_angle(elapsed * 0.008)
-		var dock: Vector2 = point + (screen_point.call((ship["position"] as Vector2) + axis * 90.0) - screen_point.call(ship["position"])) * u
+		var dock: Vector2 = point + (screen_point.call((ship["position"] as Vector2) + axis * ECONOMY.SHIPYARD_PORT_RADIUS) - screen_point.call(ship["position"])) * u
 		map_canvas.draw_line(point + axis * radius * 0.35, dock, Color("#71869b"), maxf(1.0, radius * 0.12), true)
 		var yard_scale: float = ship_scale.call(true) * u
 		for sign in [-1.0, 1.0]:

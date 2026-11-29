@@ -35,7 +35,9 @@ func _run() -> void:
 	var menu_theme := load("res://assets/music/Orbital Cadence - menu.mp3") as AudioStreamMP3
 	assert(menu_theme != null and menu_theme.get_length() > 0.0 and menu_theme.loop)
 	var resource_miner: Dictionary = {"kind": "miner"}
-	assert(ECON.autocast_enabled(resource_miner, "mine_metal") and ECON.autocast_enabled(resource_miner, "mine_crystal"))
+	assert(ECON.autocast_enabled(resource_miner, "mine_metal") and not ECON.autocast_enabled(resource_miner, "mine_crystal"))
+	resource_miner["mine_crystal_auto"] = true
+	assert(ECON.autocast_enabled(resource_miner, "mine_crystal"))
 	resource_miner["mine_crystal_auto"] = false
 	assert(ECON.mining_resource_allowed(resource_miner, "Metals") and not ECON.mining_resource_allowed(resource_miner, "Crystals"))
 	resource_miner["mine_metal_auto"] = false
@@ -248,7 +250,7 @@ func _run() -> void:
 	var belt: Dictionary = initial_state["map"]["fields"][initial_state["map"]["imperial_system"]]
 	var patrol_count: int = 0
 	var belt_radius: float = float(belt["orbit_radius"])
-	assert(absf((MAP.ORBIT_WORLD_RADIUS - ECON.STATION_ORBIT_RADIUS) / ECON.MINER_SPEED - 12.0) < 0.001)
+	assert(ECON.STATION_ORBIT_RADIUS > 435.0 and MAP.ORBIT_WORLD_RADIUS > ECON.STATION_ORBIT_RADIUS)
 	assert(belt_radius >= MAP.ORBIT_WORLD_RADIUS * 0.89 and belt_radius <= MAP.ORBIT_WORLD_RADIUS * 1.11)
 	var claim_base: float = ECON.territory_base_radius(initial_state["map"])
 	assert(ECON.territory_kernel_reach(claim_base, 1) == ECON.territory_kernel_reach(claim_base, 150))

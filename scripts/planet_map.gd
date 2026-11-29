@@ -4,7 +4,7 @@ const SIZE := Vector2(2200, 1500)
 
 const TRAVEL_SPEED: float = 95.0
 const MINER_TRAVEL_SPEED: float = TRAVEL_SPEED * 0.8
-const STATION_ORBIT_RADIUS: float = 435.0
+const STATION_ORBIT_RADIUS: float = 600.0
 const LONGEST_LINK_YEARS: float = 250.0
 const SYSTEM_SPACING_MULTIPLIER: float = 2.0
 const MAX_CONNECTIONS: int = 3
@@ -26,7 +26,8 @@ const ASTEROID_MAX_RADIUS: float = 24.0
 const ORBIT_ROCK_MIN: int = 128
 const ORBIT_ROCK_MAX: int = 160
 const BELT_TRAVEL_YEARS: float = 12.0
-const ORBIT_WORLD_RADIUS: float = STATION_ORBIT_RADIUS + MINER_TRAVEL_SPEED * BELT_TRAVEL_YEARS
+# Keep existing belt and map generation geometry independent of station art/orbit.
+const ORBIT_WORLD_RADIUS: float = 435.0 + MINER_TRAVEL_SPEED * BELT_TRAVEL_YEARS
 const STAR_EDGE_BELT_RADII: float = 4.0
 const STAR_SITE_CHANCE: float = 0.30
 const ASTEROID_SITE_CHANCE: float = 0.35
