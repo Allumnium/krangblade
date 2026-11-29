@@ -2994,9 +2994,7 @@ func _refresh_local_resources(p: Dictionary) -> void:
 		var annual: float = ECONOMY.rate(p, resource)
 		var delta_label: Label = production_values[resource]["rate"]
 		MATCH_RESOURCE_HUD.set_resource_delta(delta_label, annual)
-	var population: float = float(p["population"])
-	var raw: float = float(p["stock"].get(ECONOMY.ANTIMATTER, 0.0))
-	raw_antimatter_label.visible = raw 	var housing: float = ECONOMY.habitation_capacity(p) + ECONOMY.eco_capacity(p) if ECONOMY.has_station(p) else 0.0
+	var housing: float = ECONOMY.habitation_capacity(p) + ECONOMY.eco_capacity(p) if ECONOMY.has_station(p) else 0.0
 	raw_antimatter_label.hide()
 	population_label.text = UI_TEXT.compact_amount(housing)
 	population_delta_label.text = "housing"

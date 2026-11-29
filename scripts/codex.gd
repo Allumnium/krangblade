@@ -285,7 +285,7 @@ func _resources() -> void:
 	_section("Upkeep")
 	_body("Ships need GC to remain loyal. After %.0f s without pay they may defect and join pirates. Stations and gates have no upkeep." % E.ROGUE_GRACE_YEARS)
 	_section("Antimatter")
-	_body("Select a Science Vessel → Collect Antimatter → Pulsar. Right-click the command to automate. Each collection takes 30 s in range and fills one antimatter slot.")
+	_body("Select a Science Vessel → Collect Antimatter → Pulsar. Right-click the command to automate. Each collection takes 30 s in range and fills one antimatter slot. Antimatter is held only by Science Vessels; wrecked vessels drop recoverable antimatter. It is not warehouse stock.")
 
 func _population() -> void:
 	_body("Population and housing are empire-wide. Residents pay taxes, consume Organics and provide ship crews. Overcrowding and food shortages reduce population.")

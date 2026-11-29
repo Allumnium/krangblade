@@ -837,7 +837,7 @@ static func _mining_resources(state: Dictionary, player: int, index: int) -> Arr
 ## Read-only player-wide holdings: stock plus the player's own cargo in transit.
 static func storage_capacity(p: Dictionary, resource: String = "Organics") -> float:
 	if resource == ANTIMATTER:
-		return ANTIMATTER_HOLDER_CAPACITY
+		return 0.0
 	var level: int = clampi(int(p.get("warehouse_level", 0)), 0, 3)
 	var base: float = BASE_METAL_CAPACITY if level == 0 and resource == "Metals" else float(WAREHOUSE_CAPACITIES[level])
 	return base * (1.0 + (0.20 if int(p["owner"]) != 0 and has_reward(p, "storage") else 0.0) + 0.08 * reward_rank(p.get("conquest_rewards", []), "rank_storage"))
@@ -1708,9 +1708,10 @@ static func _convert_colony(state: Dictionary, ship: Dictionary, at: int) -> boo
 	colony["population"] = settlers
 	colony["eco_population"] = minf(settlers, ORBITAL_HOUSING_POPULATION) if has_planets(colony) else settlers
 	colony["population_velocity"] = 0.0
-	for resource in RESOURCES + [ANTIMATTER]:
+	for resource in RESOURCES:
 		var amount: float = float(ship.get("cargo", {}).get(resource, 0.0))
-		colony["stock"][resource] = float(colony["stock"].get(resource, 0.0)) + amount
+		ship["cargo"][resource] = amount - deposit_station_stock(state, colony, resource, amount)
+	_drop_carried(state, ship)
 	return true # consumed to establish the colony
 
 # Colony remains a normal, vulnerable hull until the entire conversion is complete.
@@ -3304,8 +3305,8 @@ static func cargo_free(ship: Dictionary) -> float:
 static func cargo_resource_free(ship: Dictionary, resource: String) -> float:
 	var free: float = cargo_free(ship)
 	if resource == ANTIMATTER:
-		return minf(free, maxf(0.0, ANTIMATTER_HOLDER_CAPACITY - float(ship.get("cargo", {}).get(resource, 0.0))))
-	return free
+		return minf(free, maxf(0.0, ANTIMATTER_HOLDER_CAPACITY - float(ship.get("cargo", {}).get(resource, 0.0)))) if ship.get("kind", "") == "science_ship" else 0.0
+	return 0.0 if ship.get("kind", "") == "science_ship" else free
 
 # A positive transfer opportunity moves a whole item at once. Ordinary
 # material transfers retain their existing throughput and precision.
@@ -6614,7 +6615,7 @@ static func supports_autocast(ship: Dictionary, mode: String) -> bool:
 		"wander": return SHIP_KINDS.has(ship.get("kind", ""))
 		"mine", "mine_metal", "mine_crystal": return ship.get("kind", "") == "miner"
 		"repair": return ship.get("kind", "") in ["miner", "science_ship"]
-		"salvage": return ship.get("kind", "") in ["ship", "miner"]
+		"salvage": return ship.get("kind", "") in ["ship", "miner", "science_ship"]
 		"trade": return ship.get("kind", "") == "ship"
 		"farm": return ship.get("kind", "") == "colony_ship"
 		"collect": return ship.get("kind", "") == "science_ship"
@@ -10218,7 +10219,7 @@ static func _work_salvage(state: Dictionary, graph: Dictionary, ship: Dictionary
 	# Deliver physically to an owned warehouse, respecting storage limits.
 	if busy and ship.get("kind", "") in MILITARY_KINDS:
 		return false
-	if _cargo_total(ship) <= EPS:
+	if _cargo_total(ship) <= EPS or ship["kind"] == "science_ship":
 		_cancel_salvage_order(ship)
 		return false
 	return _salvage_delivery(state, graph, ship, dt)
@@ -10231,7 +10232,7 @@ static func _salvage_pickup(state: Dictionary, graph: Dictionary, ship: Dictiona
 		if not pile.is_empty() and int(pile["claim"]) == int(ship["id"]):
 			pile["claim"] = -1
 		ship.erase("salvage_target")
-		if _cargo_total(ship) > EPS:
+		if _cargo_total(ship) > EPS and ship["kind"] != "science_ship":
 			ship["salvage_delivery"] = true
 		return not busy
 	if busy:
@@ -10259,7 +10260,7 @@ static func _salvage_pickup(state: Dictionary, graph: Dictionary, ship: Dictiona
 				ship["salvage_target"] = next
 				piles[next]["claim"] = int(ship["id"])
 				return true
-		ship["salvage_delivery"] = _cargo_total(ship) > EPS
+		ship["salvage_delivery"] = _cargo_total(ship) > EPS and ship["kind"] != "science_ship"
 	return true
 
 static func _next_wreck_salvage(graph: Dictionary, ship: Dictionary, piles: Dictionary, point: Vector2) -> int:
