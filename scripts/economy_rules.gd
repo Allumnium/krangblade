@@ -4129,6 +4129,7 @@ static func _empty_rock_sweep(before: Vector2, after: Vector2) -> Vector2:
 const LOCOMOTION = preload("res://scripts/locomotion.gd")
 static var _locomotion_dt: float = 0.0
 static var _locomotion_used: Dictionary = {}
+static var _locomotion_speed_caps: Dictionary = {}
 static var _locomotion_profiles: Dictionary = {}
 
 static func locomotion_profile(kind: String) -> Dictionary:
@@ -4162,10 +4163,14 @@ static func _commit_motion_sample(ship: Dictionary, before: Vector2, after: Vect
 		var aligned: bool = axis.dot(displacement.normalized()) > 0.94
 		var cruise: bool = bool(ship.get("_cruise_requested", false)) and aligned and not ship.has("motion_facing_target")
 		var maximum: float = forward * CRUISE_SPEED_MULTIPLIER if cruise else forward
+		if not bool(ship.get("retreating", false)):
+			maximum = minf(maximum, float(_locomotion_speed_caps.get(id, INF)))
 		var approach: float = LOCOMOTION.safe_approach_speed(before.distance_to(goal), float(stats["braking"]), maximum)
 		requested = requested.limit_length(approach)
 		requested = LOCOMOTION.directional_limit(requested, axis, maximum, float(stats["reverse"]), float(stats["strafe"]))
-		var velocity: Vector2 = LOCOMOTION.linear_step(ship.get("motion_velocity", Vector2.ZERO), requested, float(stats["acceleration"]), float(stats["braking"]), dt)
+		var previous_velocity: Vector2 = ship.get("motion_velocity", Vector2.ZERO)
+		var velocity: Vector2 = LOCOMOTION.linear_step(previous_velocity, requested, float(stats["acceleration"]), float(stats["braking"]), dt)
+		ship["motion_thrust"] = ((velocity - previous_velocity) / maxf(EPS, float(stats["braking"]) * dt)).limit_length(1.0)
 		# Never exceed the original navigation budget or leave its legal
 		# swept corridor on a reverse/avoidance correction. Recheck walls
 		# and exclusion disks for the inertial candidate.
@@ -4319,6 +4324,23 @@ static func _waiting_berth(state: Dictionary, ship: Dictionary, center: Vector2,
 			best = candidate
 	return best
 
+# Add the service point's orbital displacement to the near-berth target.
+# No physical docking/attachment; resource transfers still check actual range.
+static func _moving_berth_goal(state: Dictionary, ship: Dictionary, node: int, center: Vector2, berth: Vector2, reach: float, dt: float) -> Vector2:
+	if not state.has("planets") or node < 0 or node >= state["planets"].size() or not has_station(state["planets"][node]) or dt <= EPS:
+		return berth
+	var pos: Vector2 = ship["position"]
+	if pos.distance_to(center) > reach * 2.0:
+		return berth
+	var elapsed: float = float(state.get("elapsed", 0.0))
+	var station: Vector2 = station_position(state, node, elapsed)
+	if not station.is_equal_approx(center):
+		return berth
+	var drift: Vector2 = station_position(state, node, elapsed + dt) - station
+	if not pos.is_equal_approx(center):
+		ship["motion_facing_target"] = pos.direction_to(center)
+	return berth + drift
+
 static func _move(state: Dictionary, ship: Dictionary, dt: float, explicit_dock: Vector2 = Vector2.INF, dock_index: int = -1, dock_range: float = 0.0) -> bool:
 	var route: Array = ship["route"]
 	var points: Array = state["map"]["points"]
@@ -4343,6 +4365,8 @@ static func _move(state: Dictionary, ship: Dictionary, dt: float, explicit_dock:
 				next = _service_point(state, ship, node)
 		var service: bool = route.size() == 1 and ((explicit_dock.is_finite() and node == dock_index) or (state.has("planets") and node < state["planets"].size() and has_station(state["planets"][node]) and next == _service_point(state, ship, node)))
 		var endpoint: Vector2 = _waiting_berth(state, ship, next, dock_range, next.direction_to(ship["position"])) if service and dock_range > EPS else next
+		if service and dock_range > EPS:
+			endpoint = _moving_berth_goal(state, ship, node, next, endpoint, dock_range, dt)
 		distance -= _navigate(ship, endpoint, distance)
 		if (ship["position"] as Vector2).distance_to(next) > (dock_range if service else 0.0) + EPS:
 			ship["leg"] = _lane_progress(points, ship)
@@ -4357,6 +4381,8 @@ static func _move(state: Dictionary, ship: Dictionary, dt: float, explicit_dock:
 	if dock_required and ship.get("kind", "") not in MILITARY_KINDS:
 		var dock: Vector2 = explicit_dock if explicit_dock.is_finite() and here == dock_index else _service_point(state, ship, here)
 		var endpoint: Vector2 = _waiting_berth(state, ship, dock, dock_range, dock.direction_to(ship["position"])) if dock_range > EPS and (explicit_dock.is_finite() or (state.has("planets") and has_station(state["planets"][here]))) else dock
+		if dock_range > EPS:
+			endpoint = _moving_berth_goal(state, ship, here, dock, endpoint, dock_range, dt)
 		_navigate(ship, endpoint, distance)
 		return (ship["position"] as Vector2).distance_to(dock) <= (dock_range if explicit_dock.is_finite() or (state.has("planets") and has_station(state["planets"][here])) else 0.0) + EPS
 	return true
@@ -5834,7 +5860,7 @@ static func _miner_extract(state: Dictionary, ship: Dictionary, field: Dictionar
 	ship["mining_years"] = float(ship.get("mining_years", 0.0)) + dt
 	# The same emitters cannot fire at a rock and a hostile hull at once.
 	# Keep the assignment and resume extraction when the threat is gone.
-	if _engaged(ship) or int(ship.get("yard_target", -1)) < -1:
+	if _engaged(ship) or int(ship.get("combat_target", -1)) >= 0 or int(ship.get("yard_target", -1)) < -1:
 		return
 	var resources: Array[String] = _mining_resources(state, int(ship["owner"]), field_index)
 	var chunk: Dictionary = _find_chunk(field, int(ship["chunk"]))
@@ -5859,11 +5885,20 @@ static func _miner_extract(state: Dictionary, ship: Dictionary, field: Dictionar
 				ship["mining_target"] = mining_intercept(ship["position"], field, chunk, elapsed)
 				return
 			ship.erase("mining_repositioning")
-		# Keep the ship stationary while the asteroid remains in range.
-		ship["navigation_target"] = ship["position"]
-		var aim: Vector2 = (ship["position"] as Vector2).direction_to(rock)
+		# Maintain the existing relative mining offset as the rock orbits.
+		var before: Vector2 = ship["position"]
+		var aim: Vector2 = before.direction_to(rock)
+		var prior_heading: Vector2 = ship.get("heading", Vector2.UP)
 		if not aim.is_zero_approx():
+			ship["motion_facing_target"] = aim
 			ship["heading"] = aim
+		var rock_delta: Vector2 = rock - mining_rock_position(field, chunk, maxf(0.0, elapsed - dt))
+		if not rock_delta.is_zero_approx():
+			_navigate(ship, before + rock_delta, MINER_SPEED * dt)
+		else:
+			ship["navigation_target"] = before
+		if not mining_in_range(ship["position"], rock, radius) or (_locomotion_dt > EPS and absf(prior_heading.angle_to(aim)) > PI * 0.25 + EPS):
+			return
 		var resource: String = str(chunk["resource"])
 		var free: float = maxf(0.0, MINER_CAPACITY - _cargo_total(ship))
 		var amount: float = minf(free, minf(float(chunk["remaining"]), minf(MINER_RATE * _player_factor(state, int(ship["owner"]), "rank_extraction", 0.10) * float(field[resource]) * dt, float(budgets[field_index][resource]))))
@@ -6283,6 +6318,8 @@ static func command_fighters(state: Dictionary, player: int, ids: Array, target:
 # Both orders use the normal military graph and the same automatic combat
 # and repair rules as attack-move. The target is a stable hull ID, not a slot.
 static func _clear_tactical_order(ship: Dictionary) -> void:
+	ship.erase("motion_arrival_facing")
+	ship.erase("motion_facing_target")
 	_clear_stance(ship)
 	ship.erase("colony_transform_progress")
 	_clear_local_move(ship)
@@ -7048,7 +7085,10 @@ static func _work_cargo_order(state: Dictionary, graph: Dictionary, ship: Dictio
 		return false
 	var reach: float = 0.0 if drop else (STATION_DOCK_RANGE if ref.get("kind") == "station" else TRACTOR_RANGE)
 	if not drop and ship["route"].is_empty() and (ship["position"] as Vector2).distance_to(point) <= reach + EPS:
-		_navigate(ship, _waiting_berth(state, ship, point, reach, point.direction_to(ship["position"])), base_ship_speed(str(ship["kind"])) * dt)
+		var berth: Vector2 = _waiting_berth(state, ship, point, reach, point.direction_to(ship["position"]))
+		if ref.get("kind") == "station":
+			berth = _moving_berth_goal(state, ship, int(ref["node"]), point, berth, reach, dt)
+		_navigate(ship, berth, base_ship_speed(str(ship["kind"])) * dt)
 	elif not _manual_travel(state, graph, ship, node, point, dt, reach):
 		return true
 	if not drop and (ship["position"] as Vector2).distance_to(point) > reach + EPS:
@@ -7203,12 +7243,14 @@ static func _valid_follow_target(state: Dictionary, ship: Dictionary, target: in
 static func guard_ring_radius(count: int) -> float:
 	return maxf(FOLLOW_DISTANCE, SHIP_SEPARATION_RADIUS * 1.25 / (2.0 * sin(PI / float(count)))) if count > 1 else FOLLOW_DISTANCE
 
-static func _guard_formation_slots(state: Dictionary, refs: Dictionary) -> Dictionary:
+static func _guard_formation_slots(state: Dictionary, refs: Dictionary, dt: float = 0.0) -> Dictionary:
 	var groups: Dictionary = {}
 	var slots: Dictionary = {}
+	var members: Dictionary = {}
 	for craft in state["ships"]:
+		members[int(craft["id"])] = craft
 		var order: Dictionary = craft.get("unit_order", {})
-		if order.get("kind", "") != "follow" or not bool(order.get("guard", false)) or bool(craft.get("retreating", false)) or bool(craft.get("holding", false)):
+		if order.get("kind", "") != "follow" or not bool(order.get("guard", false)) or bool(craft.get("retreating", false)) or bool(craft.get("holding", false)) or _engaged(craft):
 			continue
 		var target: int = int(order["target"])
 		if not refs.has(target):
@@ -7220,8 +7262,19 @@ static func _guard_formation_slots(state: Dictionary, refs: Dictionary) -> Dicti
 		var ids: Array = groups[target]
 		ids.sort()
 		var ref: Dictionary = refs[target]
+		var leader: Dictionary = ref["entity"]
 		var center: Vector2 = ref["position"]
-		var heading: Vector2 = ref["entity"].get("heading", Vector2.UP)
+		var heading: Vector2 = leader.get("heading", Vector2.UP")
+		if dt > EPS and not bool(leader.get("retreating", false)) and not _engaged(leader):
+			var pace: float = base_ship_speed(str(leader.get("kind", "ship")))
+			for id in ids:
+				pace = minf(pace, base_ship_speed(str(members[id].get("kind", "ship"))))
+			# Guard ring uses tactical pace so lateral corrections can keep up.
+			_locomotion_speed_caps[target] = minf(pace, float(_locomotion_speed_caps.get(target, INF)))
+			for id in ids:
+				_locomotion_speed_caps[id] = minf(pace, float(_locomotion_speed_caps.get(id, INF)))
+		center += (leader.get("motion_velocity", Vector2.ZERO) as Vector2) * dt
+		heading = heading.rotated(float(leader.get("motion_angular_velocity", 0.0)) * dt)
 		if heading.is_zero_approx():
 			heading = Vector2.UP
 		heading = heading.normalized()
@@ -7270,6 +7323,7 @@ static func _work_follow(state: Dictionary, graph: Dictionary, ship: Dictionary,
 			var leader_speed: float = base_ship_speed(str(ref["entity"].get("kind", "ship")))
 			var leader_cruise: float = float(ref["entity"].get("cruise_time", 0.0))
 			var pace: float = minf(base * CRUISE_SPEED_MULTIPLIER, maxf(base, leader_speed * (CRUISE_SPEED_MULTIPLIER if leader_cruise > 0.0 else 1.0)))
+			ship["motion_facing_target"] = slot["heading"]
 			_navigate(ship, goal, minf(pace * dt, maxf(0.0, pos.distance_to(goal) - FOLLOW_ARRIVAL_TOLERANCE)))
 			ship["heading"] = slot["heading"]
 		ship["follow_arrived"] = (ship["position"] as Vector2).distance_to(goal) <= FOLLOW_ARRIVAL_TOLERANCE + 1.0
@@ -9427,6 +9481,7 @@ static func _work_local_move(graph: Dictionary, ship: Dictionary, dt: float, sta
 		if _manual_travel(state, graph, ship, node, destination, dt):
 			if ship.has("arrival_heading"):
 				ship["heading"] = ship["arrival_heading"]
+				ship["motion_arrival_facing"] = ship["arrival_heading"]
 			_clear_local_move(ship)
 			_finish_manual(ship)
 			ship["arrival_wait_until"] = float(state["elapsed"]) + MOVE_ARRIVAL_WAIT_YEARS
@@ -9445,6 +9500,7 @@ static func _work_local_move(graph: Dictionary, ship: Dictionary, dt: float, sta
 	if (ship["position"] as Vector2).distance_to(point) <= EPS:
 		if ship.has("arrival_heading"):
 			ship["heading"] = ship["arrival_heading"]
+			ship["motion_arrival_facing"] = ship["arrival_heading"]
 		_clear_local_move(ship)
 		ship.erase("move_only")
 		if not state.is_empty():
@@ -11381,7 +11437,7 @@ static func _fire_mounted_weapons(state: Dictionary, frame: COMBAT_FRAME, ship: 
 		ship["railgun_cooldown"] = RAILGUN_COOLDOWN if rail_fired else rail_cd
 	if not events.is_empty():
 		ship["mounted_shots"] = events
-		if bool(ship.get("cloak_equipped", false)):
+		if bool(ship.get("cloak_equipped", false)) and (laser_fired or missile_fired or rail_fired or not blaster_targets.is_empty() and blaster_next > float(ship.get("blaster_cooldown", 0.0)) + dt):
 			ship["cloak_reveal_until"] = now + CLOAK_REVEAL_TIME
 	else:
 		ship.erase("mounted_shots")
@@ -12950,7 +13006,7 @@ static func _coordinate_formations(state: Dictionary, graph: Dictionary, dt: flo
 		var travel_speeds: Array[float] = []
 		var group_speed: float = INF
 		for craft in group:
-			var speed: float = _cruise_travel_speed(craft, INF if (craft["route"] as Array).size() > 1 else length - progress, dt, axis)
+			var speed: float = minf(_cruise_travel_speed(craft, INF if (craft["route"] as Array).size() > 1 else length - progress, dt, axis), float(_locomotion_speed_caps.get(int(craft["id"]), INF)))
 			travel_speeds.append(speed)
 			group_speed = minf(group_speed, speed)
 		var next_progress: float = minf(length, progress + group_speed * FORMATION_TRAVEL_FRACTION * dt)
@@ -12960,7 +13016,7 @@ static func _coordinate_formations(state: Dictionary, graph: Dictionary, dt: flo
 			var offset: Vector2 = offsets[i]
 			# Frozen slot projections were computed before any member moved.
 			var target: Vector2 = origin + axis * maxf(projections[i], next_progress) + offset
-			_navigate(craft, target, travel_speeds[i] * dt)
+			_navigate(craft, target, group_speed * dt)
 			craft["leg"] = clampf(((craft["position"] as Vector2) - origin).dot(axis), 0.0, length)
 			arrived = arrived and (craft["position"] as Vector2).distance_to(endpoint + offset) <= EPS
 			moved[int(craft["id"])] = true
@@ -13436,6 +13492,9 @@ static func _scout_sensor_threats(state: Dictionary, scout: Dictionary) -> Array
 		var point: Vector2 = other["position"]
 		if origin.distance_squared_to(point) <= reach * reach:
 			result.append(point)
+			var velocity: Vector2 = other.get("motion_velocity", Vector2.ZERO)
+			if not velocity.is_zero_approx():
+				result.append(point + (velocity * 3.0).limit_length(reach * 0.25))
 	for index in range(state["planets"].size()):
 		var system: Dictionary = state["planets"][index]
 		if not has_station(system) or not _combat_groups_hostile(state, team, _combat_group(state, int(system["owner"]))):
@@ -14411,6 +14470,7 @@ static func step(state: Dictionary, dt: float, profile: Dictionary = {}, motion_
 	_wall_nav_budget = WALL_NAV_PLAN_LIMIT
 	_locomotion_dt = dt
 	_locomotion_used.clear()
+	_locomotion_speed_caps.clear()
 	_step_formations(state, frame, dt)
 	started = _profile_stage(profile, "Formations / orders", started)
 	if motion_sleep_enabled:
@@ -14420,6 +14480,7 @@ static func step(state: Dictionary, dt: float, profile: Dictionary = {}, motion_
 	_step_settle_movement(state, frame, dt)
 	_locomotion_dt = 0.0
 	_locomotion_used.clear()
+	_locomotion_speed_caps.clear()
 	_movement_wall_grid = {}
 	_movement_wall_state = {}
 	if not profile.is_empty():
@@ -14692,6 +14753,15 @@ static func _prepare_combat_hulls(state: Dictionary, combat_graph: Dictionary, d
 			needs_threats = true
 		craft.erase("motion_facing_target")
 		craft.erase("combat_focus")
+		craft.erase("motion_thrust")
+		craft.erase("motion_turn_thrust")
+		if craft.has("mounted_shots"):
+			var events: Array = craft["mounted_shots"]
+			for i in range(events.size() - 1, -1, -1):
+				if float(events[i]["until"]) < float(state["elapsed"]):
+					events.remove_at(i)
+			if events.is_empty():
+				craft.erase("mounted_shots")
 		_ensure_position(combat_graph["points"] if craft.get("kind", "") in MILITARY_KINDS else state["map"]["points"], craft)
 		_regenerate_hull(craft, hull_max_hp(craft), dt)
 		var owner: int = int(craft["owner"])
@@ -14855,9 +14925,9 @@ static func _step_formations(state: Dictionary, frame: STEP_FRAME, dt: float) ->
 		_begin_ship_avoidance(combat_positions)
 	_dispatch_explorers(state, combat_graph)
 	frame.idle_targets = _idle_formation_targets(state, combat_graph)
-	frame.coordinated = _coordinate_formations(state, combat_graph, dt)
 	frame.service_refs = _movement_service_targets(state) if frame.persistent_combat_enabled else service_targets(state)
-	frame.guard_slots = _guard_formation_slots(state, frame.service_refs)
+	frame.guard_slots = _guard_formation_slots(state, frame.service_refs, dt)
+	frame.coordinated = _coordinate_formations(state, combat_graph, dt)
 	if frame.persistent_combat_enabled:
 		if not is_same(state, _repair_index_state) or not is_same(state["ships"], _repair_index_roster):
 			_repair_index_state = state
@@ -15287,10 +15357,19 @@ static func _step_settle_movement(state: Dictionary, frame: STEP_FRAME, dt: floa
 		var id: int = int(craft["id"])
 		var prior: Vector2 = frame.motion_headings.get(id, craft.get("heading", Vector2.UP))
 		var desired: Vector2 = craft.get("motion_facing_target", craft.get("heading", prior))
+		if not craft.has("motion_facing_target") and not _locomotion_used.has(id) and craft.has("motion_arrival_facing"):
+			desired = craft["motion_arrival_facing"]
 		if dt > EPS and not prior.is_zero_approx() and not desired.is_zero_approx():
 			var stats: Dictionary = locomotion_profile(str(craft["kind"]))
 			var turn: Vector2 = LOCOMOTION.angular_step(prior.angle(), float(craft.get("motion_angular_velocity", 0.0)), desired.angle(), float(stats["turn_speed"]), float(stats["turn_acceleration"]), dt)
 			craft["heading"] = Vector2.from_angle(turn.x)
+			var torque: float = (turn.y - float(craft.get("motion_angular_velocity", 0.0))) / maxf(EPS, float(stats["turn_acceleration"]) * dt)
+			if absf(torque) > EPS:
+				craft["motion_turn_thrust"] = clampf(torque, -1.0, 1.0)
+			if absf(craft["heading"].angle_to(desired)) <= 0.001:
+				craft.erase("motion_arrival_facing")
+			elif not craft.has("motion_facing_target") and not _locomotion_used.has(id):
+				craft["motion_arrival_facing"] = desired
 		_sample_locomotion(craft, frame.combat_positions.get(id, craft["position"]), prior, dt)
 
 const OPENING_OBJECTIVES = {"economic": "medium_shipyard", "military": "military_built"}
