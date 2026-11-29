@@ -4,7 +4,7 @@ const SIZE := Vector2(2200, 1500)
 
 const TRAVEL_SPEED: float = 95.0
 const MINER_TRAVEL_SPEED: float = TRAVEL_SPEED * 0.8
-const STATION_ORBIT_RADIUS: float = 1150.0
+const STATION_ORBIT_RADIUS: float = 2400.0
 const LONGEST_LINK_YEARS: float = 250.0
 const SYSTEM_SPACING_MULTIPLIER: float = 2.0
 const MAX_CONNECTIONS: int = 3

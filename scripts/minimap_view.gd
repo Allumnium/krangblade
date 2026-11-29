@@ -103,7 +103,7 @@ func order_hint(mouse: InputEventMouseButton, state: Dictionary, pending_command
 			nearest = 5.0
 			for node in ECONOMY.military_pois(state, local_player.call()):
 				if node < count:
-					if not ECONOMY.has_station(state["planets"][node]):
+					if not fog_state.station_visible(state, node, map_size.call()):
 						continue
 					var station_point: Vector2 = ECONOMY.station_position(state, node, float(state["elapsed"]))
 					var distance: float = mouse.position.distance_to(_minimap_point(station_point, area))
@@ -137,7 +137,7 @@ func order_hint(mouse: InputEventMouseButton, state: Dictionary, pending_command
 					hint["wreck"] = int(pile["id"])
 	return hint
 
-func draw(selected: int, selected_units: Array[int], selected_field: int, selected_rock: int = -1) -> void:
+func draw(selected: int, selected_units: Array[int], selected_field: int, selected_rock: int = -1, station_selected: bool = false) -> void:
 	var surface := Rect2(Vector2.ZERO, minimap.size)
 	minimap.draw_rect(surface, HUD.CONSOLE_BACKGROUND)
 	var state: Dictionary = state_query.call()
@@ -158,16 +158,22 @@ func draw(selected: int, selected_units: Array[int], selected_field: int, select
 	for i in range(points.size()):
 		var tint := Color("#40566b")
 		if i < count:
-			var system: Dictionary = fog_state.system_view(state, i, map_size.call()) if known[i] else {}
-			var owner: int = int(system.get("owner", 0))
-			if not system.is_empty():
-				tint = empire_color.call(owner) if owner > 0 else Color("#a3b0bb")
-			minimap.draw_circle(locations[i], 2.4 if owner > 0 and known[i] else 1.8, tint)
+			minimap.draw_circle(locations[i], 1.8, Color("#a3b0bb") if known[i] else tint)
 		elif known[i] and bool(state["map"]["fields"][i - count].get("antimatter", false)):
 			tint = HUD.COLORS[ECONOMY.ANTIMATTER]
 			minimap.draw_rect(Rect2(locations[i] - Vector2.ONE * 1.8, Vector2.ONE * 3.6), tint, false, 1.0)
-		if (i < count and i == selected and selected_units.is_empty() and selected_field < 0) or (i >= count and i - count == selected_field and selected_rock < 0 and bool(state["map"]["fields"][i - count].get("antimatter", false))):
+		if (i < count and i == selected and not station_selected and selected_units.is_empty() and selected_field < 0) or (i >= count and i - count == selected_field and selected_rock < 0 and bool(state["map"]["fields"][i - count].get("antimatter", false))):
 			minimap.draw_arc(locations[i], 4.5, 0.0, TAU, 12, HUD.ACCENT, 1.0, true)
+	var station_view: Dictionary = fog_state.station_observed_state(state, map_size.call())
+	for i in range(count):
+		var system: Dictionary = station_view["planets"][i]
+		if not ECONOMY.has_station(system):
+			continue
+		var seen: float = float(state["elapsed"]) if fog_state.station_visible(state, i, map_size.call()) else fog_state.station_observed_time(i)
+		var at: Vector2 = _minimap_point(ECONOMY.station_position(station_view, i, seen), area)
+		minimap.draw_circle(at, 2.4, empire_color.call(int(system["owner"])))
+		if station_selected and i == selected:
+			minimap.draw_arc(at, 4.5, 0.0, TAU, 12, HUD.ACCENT, 1.0, true)
 	for pile in state.get("salvage", {}).values():
 		if not fog_visible.call(pile["position"]):
 			continue

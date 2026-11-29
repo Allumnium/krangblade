@@ -10,6 +10,7 @@ const EXHAUST_SIZE_MULTIPLIER: float = 2.0
 
 var map_canvas: Control
 const SHIP_FLAG_RADIUS: float = 4.0
+const STATION_FLAG_RADIUS: float = SHIP_FLAG_RADIUS * 2.0
 const FLAG_FADE_START_SCALE: float = 0.30
 const FLAG_FADE_END_SCALE: float = 0.75
 

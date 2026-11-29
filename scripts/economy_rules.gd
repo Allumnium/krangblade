@@ -2812,8 +2812,10 @@ static func colony_station_position(state: Dictionary, index: int, elapsed: floa
 
 static func _colony_orbit_point(state: Dictionary, index: int, center: Vector2, axis: Vector2) -> Vector2:
 	var graph: Dictionary = military_graph(state)
-	# The conservative inscribed circle is independent of orbital phase.
-	var radius: float = minf(STATION_ORBIT_RADIUS, sqrt(float(graph["sector_inner_squared"][index])) * 0.5)
+	# Orbit is independent of stellar art and territory strength. Only
+	# constrain it for compact navigation sectors; reserve room for berths.
+	var safe: float = sqrt(float(graph["sector_inner_squared"][index]))
+	var radius: float = minf(STATION_ORBIT_RADIUS, maxf(safe * 0.5, safe - STATION_DOCK_RANGE - SHIPYARD_PORT_RADIUS))
 	return center + axis * radius
 
 # The nearest radial point on the normal orbit. Re-evaluate from the

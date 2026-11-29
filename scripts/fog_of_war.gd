@@ -19,6 +19,7 @@ var extent := Vector2.ZERO
 var _revision: Array = []
 var _map_identity: Array = []
 var _systems: Dictionary = {}
+var _stations: Dictionary = {}
 var _fields: Dictionary = {}
 var _rock_memory: Array = []
 var _rock_views: Array = []
@@ -36,6 +37,7 @@ func update(state: Dictionary, player: int, motion_revision: Variant, map_size: 
 		_ship_vision_cache.clear()
 		_explored.clear()
 		_systems.clear()
+		_stations.clear()
 		_fields.clear()
 		_rock_memory.clear()
 		_rock_views.clear()
@@ -55,6 +57,7 @@ func update(state: Dictionary, player: int, motion_revision: Variant, map_size: 
 		_ship_vision_cache.clear()
 		_explored.clear()
 		_systems.clear()
+		_stations.clear()
 		_fields.clear()
 		_rock_memory.clear()
 		_rock_views.clear()
@@ -227,6 +230,15 @@ func _observe_sites(state: Dictionary, player: int, map_size: Vector2) -> void:
 		if ECONOMY.discovered(state, player, "planets", index) and is_visible(points[index], map_size):
 			_systems[index] = (state["planets"][index] as Dictionary).duplicate(true)
 			_observed_at[index] = float(state["elapsed"])
+		if station_visible(state, index, map_size):
+			var observed: Dictionary = _systems[index] if _observed_at.get(index, -1.0) == float(state["elapsed"]) else (state["planets"][index] as Dictionary).duplicate(true)
+			_stations[index] = {"system": observed, "time": float(state["elapsed"])}
+		elif _stations.has(index):
+			var memory: Dictionary = _stations[index]
+			var phase: float = float(memory["system"]["station"].get("orbit_phase", float(index) * 2.399963))
+			var last_point: Vector2 = ECONOMY.colony_station_position(state, index, float(memory["time"]), phase)
+			if is_visible(last_point, map_size):
+				_stations.erase(index)
 	var fields: Array = state["map"].get("fields", [])
 	for index in range(fields.size()):
 		if bool(fields[index].get("antimatter", false)) and ECONOMY.discovered(state, player, "fields", index) and is_visible(fields[index]["position"], map_size):
@@ -279,6 +291,24 @@ func rock_at(index: int, id: int) -> Dictionary:
 	if index < 0 or index >= _rock_memory.size():
 		return {}
 	return _rock_memory[index].get(id, {})
+
+# Station observation is independent of star visibility/discovery.
+func station_visible(state: Dictionary, index: int, map_size: Vector2) -> bool:
+	return index >= 0 and index < state.get("planets", []).size() and ECONOMY.has_station(state["planets"][index]) and is_visible(ECONOMY.station_position(state, index, float(state["elapsed"])), map_size)
+
+func station_observed_state(state: Dictionary, map_size: Vector2) -> Dictionary:
+	var view: Dictionary = state.duplicate()
+	var systems: Array = []
+	for index in range(state["planets"].size()):
+		if station_visible(state, index, map_size):
+			systems.append(state["planets"][index])
+		else:
+			systems.append(_stations.get(index, {}).get("system", {"owner": 0, "station": {}, "yards": [], "queue": []}))
+	view["planets"] = systems
+	return view
+
+func station_observed_time(index: int) -> float:
+	return float(_stations.get(index, {}).get("time", 0.0))
 
 func system_view(state: Dictionary, index: int, map_size: Vector2) -> Dictionary:
 	if index < 0 or index >= state.get("planets", []).size():

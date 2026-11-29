@@ -3515,6 +3515,11 @@ func _test_manual_mining_retarget() -> void:
 	assert(not ECON._best_mining_chunk(state, full, ECON.planet_teams(state), {}, 0, 8).is_empty())
 	var star_center: Vector2 = state["map"]["points"][0]
 	var orbit_radius: float = ECON.station_position(state, 0, 0.0).distance_to(star_center)
+	assert(orbit_radius > 0.0 and orbit_radius <= ECON.STATION_ORBIT_RADIUS + 0.01)
+	var original_size: float = float(state["planets"][0].get("size_factor", 1.0))
+	state["planets"][0]["size_factor"] = original_size * 3.0
+	assert(is_equal_approx(ECON.station_position(state, 0, 0.0).distance_to(star_center), orbit_radius))
+	state["planets"][0]["size_factor"] = original_size
 	for sample_time in [100.0, 200.0, 400.0, 600.0]:
 		var station_center: Vector2 = ECON.station_position(state, 0, sample_time)
 		assert(is_equal_approx(station_center.distance_to(star_center), orbit_radius))
