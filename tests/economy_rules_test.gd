@@ -1502,18 +1502,31 @@ func _test_music_policy() -> void:
 	assert(director.track_level("frontier standoff-round-two-5.mp3") == 5)
 	assert(director.track_level("Orbital Cadence-menu.mp3") == 0)
 	assert(director.track_level("other-6.mp3") == 0)
-	assert(not director.should_switch(1, 2) and director.should_switch(1, 3))
-	assert(not director.should_switch(4, 3) and director.should_switch(4, 2))
-	for i in range(2):
-		director.observe_level(3, 1.0)
+	assert(director.should_switch(1, 2) and director.should_switch(4, 3))
+	assert(not director.should_switch(3, 3))
+	director.observe_level(3, 0.5)
 	assert(director.intensity == 1)
-	director.observe_level(3, 1.0)
+	director.observe_level(3, 0.5)
 	assert(director.intensity == 3)
-	for i in range(19):
+	for i in range(59):
 		director.observe_level(1, 1.0)
 	assert(director.intensity == 3)
 	director.observe_level(1, 1.0)
 	assert(director.intensity == 1)
+	var war_state: Dictionary = {"teams": {1: 1, 2: 2, 3: 3, 4: 4}, "imperial_owner": 4, "diplomacy": {}, "elapsed": 0.0}
+	assert(director.war_intensity_bonus(war_state, 1) == 0)
+	war_state["diplomacy"][Vector2i(1, 4)] = {"relation": ECON.DIPLO_WAR}
+	assert(director.war_intensity_bonus(war_state, 1) == 1)
+	war_state["diplomacy"][Vector2i(1, 2)] = {"relation": ECON.DIPLO_WAR}
+	assert(director.war_intensity_bonus(war_state, 1) == 1)
+	war_state["diplomacy"][Vector2i(1, 3)] = {"relation": ECON.DIPLO_WAR}
+	assert(director.war_intensity_bonus(war_state, 1) == 2)
+	war_state["diplomacy"][Vector2i(1, 2)] = {"relation": ECON.DIPLO_TRUCE, "until": 100.0}
+	assert(director.war_intensity_bonus(war_state, 1) == 1)
+	war_state["eliminated"] = [2]
+	assert(director.war_intensity_bonus(war_state, 1) == 2)
+	war_state["eliminated"] = [2, 3, 4]
+	assert(director.war_intensity_bonus(war_state, 1) == 0)
 	print("PASS: adaptive music suffix, hysteresis and dwell policy")
 
 func _test_shared_cruise_and_standoff() -> void:

@@ -399,7 +399,7 @@ func _combat() -> void:
 
 func _controls() -> void:
 	_note("Default hotkeys. Change bindings and camera speed in Settings.")
-	_body("Music adapts to your detected threats and combat. Music volume and mute are independent of game sounds.")
+	_body("Music rises quickly with detected threats and combat, then settles slowly. War adds one intensity level; war with every remaining rival adds two (maximum five). Music volume and mute are independent of game sounds.")
 	_table(["Input", "Action"], [["Left click / drag", "Select / box select"], ["Shift + select", "Add to selection"], ["Double-click", "Select visible owned ships of same type"], ["Right click / drag", "Contextual order / facing (one ship) or formation (group)"], ["A / M / P", "Attack / move / patrol"], ["S / H", "Stop / hold"], ["L / D / R", "Load / drop / repair"], ["Shift + order", "Queue command"], ["Tab / Shift+Tab", "Cycle selected types"], ["Arrows / middle drag", "Pan camera"], ["Mouse wheel", "Zoom"], ["F", "Focus selection"], ["F1 / F2 / F3 / F4", "Stations / army / shipyards / Empire"], ["Ctrl + 0–9", "Assign control group"], ["Shift + 0–9", "Add to group"], ["0–9 / double tap", "Recall / center group"], ["Enter", "Chat and notifications"], ["Esc", "Cancel / return / menu"]])
 	_body("Hover commands for costs and requirements. Toggle automatic ship abilities; lit borders show enabled modes. Right-click eligible build cards to repeat construction.")
 
