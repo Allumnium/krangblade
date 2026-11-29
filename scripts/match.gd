@@ -3281,7 +3281,7 @@ func _yard_hit(point: Vector2, state: Dictionary) -> Vector2i:
 
 func _station_radius() -> float:
 	# Scale the projected art, not its orbital position or simulation radius.
-	return 58.0 * _fit() * camera.zoom
+	return 116.0 * _fit() * camera.zoom
 
 func _station_hit(point: Vector2, state: Dictionary) -> int:
 	var hit: int = -1
@@ -5026,11 +5026,15 @@ func _prepare_world_lighting(state: Dictionary, points: Array, poses: Dictionary
 			if bounds.grow(radius_px).has_point(pos):
 				_keep_near_light(lamps, [pos, radius_px, _empire_color(int(ship["owner"])), strength, center.distance_squared_to(pos)])
 	var impacts: Array = world_effects.impact_lights(state, poses, _frame_service_refs(state), bounds, scale, celestial_view.orbit_time(state), _screen_point, _fog_visible, _empire_color)
-	# Keep the total 16-source shader budget; hits take precedence over
-	# local navigation lamps. Add one glow per retained impact.
+	# Keep the total 16-source shader budget. Combat impacts retain priority;
+	# active mining impacts then take priority over exhaust lights.
+	var remaining: int = maxi(0, 16 - stars.size() - impacts.size())
+	var mining_lights: Array = world_effects.mining_lights(state, poses, bounds, scale, celestial_view.orbit_time(state), _screen_point, _fog_visible, _empire_color).slice(0, remaining)
 	for entry in impacts:
 		world_batches.queue_lamp_glow(entry[0], float(entry[1]) * 0.55, entry[2], minf(0.9, float(entry[3])))
-	world_batches.set_world_lights((stars + impacts + lamps.slice(0, maxi(0, 16 - stars.size() - impacts.size()))).slice(0, 16), blockers)
+	for entry in mining_lights:
+		world_batches.queue_lamp_glow(entry[0], float(entry[1]) * 0.55, entry[2], 0.85)
+	world_batches.set_world_lights((stars + impacts + mining_lights + lamps.slice(0, maxi(0, remaining - mining_lights.size()))).slice(0, 16), blockers)
 
 func _keep_near_light(lights: Array, entry: Array) -> void:
 	if lights.size() >= 8 and float(entry[4]) >= float(lights.back()[4]):
@@ -5123,7 +5127,7 @@ func _draw_map_content() -> void:
 		var tint: Color = _empire_color(int(system["owner"]))
 		_draw_system(i, view, pos, radius, tint, -1.0 if live else seen_at)
 		if not live or _fog_visible(ECONOMY.station_position(state, i, float(state["elapsed"]))):
-			structure_view.draw_station(view, i, tint, seen_at, building_selection_kind, selected_buildings)
+			structure_view.draw_station(view, i, tint, seen_at, celestial_view.orbit_time(state) if live else seen_at, building_selection_kind, selected_buildings)
 			structure_view.draw_shipyards(view, i, tint, seen_at, selected, selected_yard, building_selection_kind, selected_buildings)
 		if _show_system_rings(i):
 			var phase: float = 0.6 + 0.35 * sin(visual_clock * 3.0)
@@ -5299,7 +5303,7 @@ func _draw_map_content() -> void:
 				var nozzle: Vector2 = HULL_ART.paired_nozzle(kind)
 				for sign in ([-1.0, 1.0] if not nozzle.is_zero_approx() else [0.0]):
 					world_batches.queue_lamp_glow(plume_center + engine_axis.normalized().orthogonal() * nozzle.y * sign * scale, (9.0 + 8.0 * thrust) * scale, empire, (0.16 if sign != 0.0 else 0.25) * thrust)
-		if bool(ship.get("mining_active", false)) and ship.get("mining_mode", "") == "mining" and not ECONOMY.salvage_active(ship) and not bool(ship.get("holding", false)) and ship.has("mining_rock") and viewport_bounds.grow(maxf(32.0, 14.0 * scale)).has_point(point) and scale >= 0.65:
+		if WORLD_EFFECTS.mining_beam_active(ship) and viewport_bounds.grow(maxf(32.0, 14.0 * scale)).has_point(point) and scale >= 0.65:
 			var rock: Vector2 = _screen_point(ECONOMY.mining_visual_rock(state, ship, celestial_view.orbit_time(state)))
 			for sign in [-1.0, 1.0]:
 				var emitter: Vector2 = point + direction * WORLD_EFFECTS.MINER_MUZZLE.x + side * sign * WORLD_EFFECTS.MINER_MUZZLE.y

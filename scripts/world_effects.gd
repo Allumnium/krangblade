@@ -222,6 +222,22 @@ func _impact_target(id: int, poses: Dictionary, refs: Dictionary) -> Vector2:
 		return Vector2.INF
 	return ref.get("position", Vector2.INF)
 
+static func mining_beam_active(ship: Dictionary) -> bool:
+	return bool(ship.get("mining_active", false)) and ship.get("mining_mode", "") == "mining" and not ECONOMY.salvage_active(ship) and not bool(ship.get("holding", false)) and ship.has("mining_rock")
+
+func mining_lights(state: Dictionary, poses: Dictionary, bounds: Rect2, scale: float, now: float, project: Callable, visible: Callable, empire_color: Callable) -> Array:
+	var lights: Array = []
+	if scale < 0.65:
+		return lights
+	var radius: float = maxf(18.0, 80.0 * scale)
+	for ship in state["ships"]:
+		if not poses.has(int(ship["id"])) or bool(ship.get("cloaked", false)) or not mining_beam_active(ship):
+			continue
+		var rock: Vector2 = ECONOMY.mining_visual_rock(state, ship, now)
+		var tint: Color = empire_color.call(int(ship["owner"]))
+		_impact_entry(lights, rock, tint.lightened(0.30), 2.0, radius, bounds, project, visible)
+	return lights
+
 func impact_lights(state: Dictionary, poses: Dictionary, refs: Dictionary, bounds: Rect2, scale: float, now: float, project: Callable, visible: Callable, empire_color: Callable) -> Array:
 	var lights: Array = []
 	if scale < 0.42:

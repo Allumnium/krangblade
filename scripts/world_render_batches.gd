@@ -62,6 +62,11 @@ func _lighting_material(kind: String) -> ShaderMaterial:
 		material.set_shader_parameter("occlusion_map", _harvester_map(preload("res://assets/sprites/harvester/pixellab-top-down-white-large-space-shi-1795933972030_o.png")))
 		material.set_shader_parameter("height_map", _harvester_map(preload("res://assets/sprites/harvester/pixellab-top-down-white-large-space-shi-1795933972030_p.png")))
 		material.set_shader_parameter("specular_map", _harvester_map(preload("res://assets/sprites/harvester/pixellab-top-down-white-large-space-shi-1795933972030_s.png")))
+	elif kind == "station":
+		material.set_shader_parameter("normal_map", preload("res://assets/sprites/space-station/pixellab-top-down-circular-white-large--1795936943442_n.png"))
+		material.set_shader_parameter("occlusion_map", preload("res://assets/sprites/space-station/pixellab-top-down-circular-white-large--1795936943442_o.png"))
+		material.set_shader_parameter("height_map", preload("res://assets/sprites/space-station/pixellab-top-down-circular-white-large--1795936943442_p.png"))
+		material.set_shader_parameter("specular_map", preload("res://assets/sprites/space-station/pixellab-top-down-circular-white-large--1795936943442_s.png"))
 	return material
 
 func _harvester_map(atlas: Texture2D) -> Texture2D:
@@ -476,6 +481,8 @@ func _flush_hull_batches(hull_art: HULL_ART, instances: Dictionary, batches: Dic
 			elif not hull_art.sprite_kind(texture).is_empty():
 				var kind: String = hull_art.sprite_kind(texture)
 				instance.material = authored_lighting.get(kind, vector_lighting)
+				# Station art sits beneath its CanvasItem shipyards, job and shield overlays.
+				instance.show_behind_parent = kind == "station"
 				instance.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 			else:
 				instance.material = vector_lighting

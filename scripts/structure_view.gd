@@ -30,40 +30,17 @@ func configure(canvas: Control, batches: WORLD_RENDER_BATCHES, art: HULL_ART, ca
 	shield_fraction = shield_query
 	ship_scale = scale_query
 
+const STATION_ROTATION_RATE: float = 0.008
+# The diffuse has a small transparent border around the station ring.
+const STATION_TEXTURE_EXTENT: float = 1.10
+
+static func station_angle(elapsed: float) -> float:
+	return fposmod(elapsed * STATION_ROTATION_RATE, TAU)
+
 static func bay_point(center: Vector2, radius: float, elapsed: float, resource: String, bay: int) -> Vector2:
 	var resources: Array = ECONOMY.RESOURCES + [ECONOMY.ANTIMATTER]
 	var slot: int = resources.find(resource) * ECONOMY.STATION_STORAGE_BAYS + bay
-	return center + Vector2.from_angle((float(slot) + 0.5) * TAU / float(resources.size() * ECONOMY.STATION_STORAGE_BAYS) + elapsed * 0.008) * radius * 0.71
-
-func _draw_station_storage(system: Dictionary, center: Vector2, radius: float, elapsed: float) -> void:
-	if radius < 8.0 or not Rect2(Vector2.ZERO, map_canvas.size).grow(radius + 2.0).has_point(center):
-		return
-	var half: float = radius * 0.115
-	for resource in ECONOMY.RESOURCES + [ECONOMY.ANTIMATTER]:
-		var color: Color = HUD.COLORS[resource]
-		var fill: float = clampf(float(system["stock"].get(resource, 0.0)) / maxf(ECONOMY.EPS, ECONOMY.storage_capacity(system, resource)), 0.0, 1.0) * ECONOMY.STATION_STORAGE_BAYS
-		for bay in range(ECONOMY.STATION_STORAGE_BAYS):
-			var point: Vector2 = bay_point(center, radius, elapsed, resource, bay)
-			map_canvas.draw_circle(point, half, Color("#111d2b"), true, -1.0, true)
-			var fraction: float = clampf(fill - float(bay), 0.0, 1.0)
-			# Subpixel caps are visually negligible and can collapse to
-			# repeated or collinear vertices in the renderer.
-			var fill_height: float = fraction * half * 2.0
-			if half * 2.0 - fill_height <= 0.25:
-				map_canvas.draw_circle(point, half, color.darkened(0.25), true, -1.0, true)
-			elif fill_height > 0.25:
-				# Approximate the circular segment at screen resolution rather
-				# than oversampling tiny arcs with a fixed 25 vertices.
-				var angle: float = asin(clampf(1.0 - 2.0 * fraction, -1.0, 1.0))
-				var arc_length: float = (PI - 2.0 * angle) * half
-				var steps: int = clampi(ceili(arc_length / 1.5), 2, 24)
-				var segment := PackedVector2Array()
-				for step in range(steps + 1):
-					segment.append(point + Vector2.from_angle(lerpf(angle, PI - angle, float(step) / float(steps))) * half)
-				# Never submit invalid geometry to the canvas renderer.
-				if not Geometry2D.triangulate_polygon(segment).is_empty():
-					map_canvas.draw_colored_polygon(segment, color.darkened(0.25))
-			map_canvas.draw_circle(point, half, color, false, maxf(0.8, radius * 0.018), true)
+	return center + Vector2.from_angle((float(slot) + 0.5) * TAU / float(resources.size() * ECONOMY.STATION_STORAGE_BAYS) + station_angle(elapsed)) * radius * 0.71
 
 # Show current production lanes, not queued future yard work.
 func _draw_station_jobs(system: Dictionary, center: Vector2, radius: float, tint: Color) -> void:
@@ -100,16 +77,11 @@ func draw_colony_transform(ship: Dictionary, point: Vector2, heading: Vector2, s
 	var fraction: float = clampf(float(ship["colony_transform_progress"]) / ECONOMY.COLONY_TRANSFORM_TIME, 0.0, 1.0)
 	var u: float = smoothstep(0.0, 1.0, fraction)
 	var radius: float = station_radius.call() * u
-	var frame := Color("#71869b")
 	if radius > 0.5:
-		map_canvas.draw_circle(point, radius, Color("#131e2b"), true, -1.0, true)
-		map_canvas.draw_arc(point, radius * 0.85, 0.0, TAU, 48, frame, maxf(1.0, radius * 0.22), true)
-		map_canvas.draw_arc(point, radius, 0.0, TAU, 48, tint.lightened(0.30), maxf(1.0, radius * 0.055), true)
-		map_canvas.draw_circle(point, radius * 0.32, Color("#293c51"), true, -1.0, true)
-		map_canvas.draw_arc(point, radius * 0.35, 0.0, TAU, 24, tint, maxf(1.0, radius * 0.07), true)
+		world_batches.queue_overview_hull(hull_art.hull_texture("station", tint, true), point, station_angle(elapsed), radius * STATION_TEXTURE_EXTENT)
 		var axis: Vector2 = Vector2.from_angle(elapsed * 0.008)
 		var dock: Vector2 = point + (screen_point.call((ship["position"] as Vector2) + axis * 90.0) - screen_point.call(ship["position"])) * u
-		map_canvas.draw_line(point + axis * radius * 0.35, dock, frame, maxf(1.0, radius * 0.12), true)
+		map_canvas.draw_line(point + axis * radius * 0.35, dock, Color("#71869b"), maxf(1.0, radius * 0.12), true)
 		var yard_scale: float = ship_scale.call(true) * u
 		for sign in [-1.0, 1.0]:
 			var rail: Array = [Vector2(-17, sign * 8), Vector2(-15, sign * 13), Vector2(-10, sign * 14), Vector2(10, sign * 14), Vector2(15, sign * 13), Vector2(17, sign * 8), Vector2(12, sign * 7), Vector2(-12, sign * 7)]
@@ -124,49 +96,16 @@ func draw_colony_transform(ship: Dictionary, point: Vector2, heading: Vector2, s
 	map_canvas.draw_texture_rect(texture, Rect2(-half, -half, half * 2.0, half * 2.0), false, Color(1.0, 1.0, 1.0, 1.0 - u))
 	map_canvas.draw_set_transform(Vector2.ZERO)
 
-func draw_station(state: Dictionary, index: int, tint: Color, elapsed: float, building_selection_kind: String, selected_buildings: Dictionary) -> void:
+func draw_station(state: Dictionary, index: int, tint: Color, elapsed: float, spin_elapsed: float, building_selection_kind: String, selected_buildings: Dictionary) -> void:
 	var system: Dictionary = state["planets"][index]
 	if not ECONOMY.has_station(system):
 		return
 	var center: Vector2 = screen_point.call(ECONOMY.station_position(state, index, elapsed))
 	var radius: float = station_radius.call()
-	var illumination: float = world_batches.light_level(center)
-	var frame: Color = Color("#71869b").darkened(1.0 - illumination)
+	if not Rect2(Vector2.ZERO, map_canvas.size).grow(radius * STATION_TEXTURE_EXTENT + 8.0).has_point(center):
+		return
 	var selected_station: bool = building_selection_kind == "station" and selected_buildings.has(Vector2i(index, 0))
-	# Orbital hub with circular habitat/industrial ring, central docking
-	# berth, and three fixed module attachment arms on its rotating frame.
-	map_canvas.draw_circle(center, radius, Color("#131e2b").darkened(1.0 - illumination), true, -1.0, true)
-	# Segment the ring into a few directional surface samples. Storage
-	# symbols, job cues, selection and health remain presentation overlays.
-	if radius >= 8.0:
-		for segment in range(16):
-			var start: float = float(segment) * TAU / 16.0
-			var axis: Vector2 = Vector2.from_angle(start + PI / 16.0)
-			var lit: float = world_batches.light_level(center + axis * radius * 0.85, axis, center)
-			map_canvas.draw_arc(center, radius * 0.85, start, start + TAU / 16.0, 4, Color("#71869b").darkened(1.0 - lit), radius * 0.22, true)
-			map_canvas.draw_arc(center, radius, start, start + TAU / 16.0, 4, tint.darkened(1.0 - lit), radius * 0.055, true)
-	else:
-		map_canvas.draw_arc(center, radius * 0.85, 0.0, TAU, 48, frame, radius * 0.22, true)
-		map_canvas.draw_arc(center, radius, 0.0, TAU, 48, tint.darkened(1.0 - illumination), radius * 0.055, true)
-	map_canvas.draw_circle(center, radius * 0.32, Color("#293c51").darkened(1.0 - illumination), true, -1.0, true)
-	map_canvas.draw_arc(center, radius * 0.35, 0.0, TAU, 24, tint.darkened(1.0 - illumination), radius * 0.07, true)
-	for slot in range(3):
-		var axis: Vector2 = Vector2.from_angle(float(slot) * TAU / 3.0 + elapsed * 0.008)
-		var side: Vector2 = axis.orthogonal()
-		map_canvas.draw_line(center + axis * radius * 0.35, center + axis * radius * 0.87, frame.darkened(0.3), radius * 0.13, true)
-		var port: Vector2 = center + axis * radius
-		map_canvas.draw_line(port - side * radius * 0.18, port + side * radius * 0.18, tint.darkened(1.0 - world_batches.light_level(port, axis, center)), radius * 0.07, true)
-		var yard_index: int = ECONOMY.shipyard_at_port(system, slot + 1)
-		if yard_index >= 0:
-			var dock: Vector2 = screen_point.call(ECONOMY.shipyard_position(state, index, yard_index, elapsed))
-			map_canvas.draw_line(port, dock, frame, radius * 0.12, true)
-	if radius >= 12.0:
-		for segment in range(12):
-			var a: float = float(segment) * TAU / 12.0 + elapsed * 0.008
-			var direction: Vector2 = Vector2.from_angle(a)
-			map_canvas.draw_line(center + direction * radius * 0.74, center + direction * radius * 0.95, Color("#1a293a").darkened(1.0 - illumination), radius * 0.05, true)
-			map_canvas.draw_circle(center + direction * radius * 0.88, radius * 0.035, tint.darkened(1.0 - world_batches.light_level(center + direction * radius * 0.88, direction, center)))
-	_draw_station_storage(system, center, radius, elapsed)
+	world_batches.queue_overview_hull(hull_art.hull_texture("station", tint, true), center, station_angle(spin_elapsed), radius * STATION_TEXTURE_EXTENT)
 	_draw_station_jobs(system, center, radius, tint)
 	if selected_station:
 		world_batches.draw_selection_ring(center, radius + 4.0)
