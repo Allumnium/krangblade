@@ -13,7 +13,7 @@ const ANTIMATTER := "Raw antimatter"
 const LAYOUTS: Array[String] = ["Radial"]
 const RADIAL_STAR_SPACING: float = 18000.0
 const RADIAL_INNER_MIN: float = 26400.0
-const FRONTIER_RADIUS_FACTOR: float = 1.5
+const FRONTIER_RADIUS_FACTOR: float = 1.18
 const DEFAULT_LAYOUT: String = "Radial"
 # Clearance from a starting system to the edge of a special field, before
 # the map's common travel-distance normalization.
@@ -21,6 +21,10 @@ const ANTIMATTER_CLEARANCE: float = 700.0
 const ANTIMATTER_RADIUS: float = 96.0
 const ASTEROID_INVENTORY_MULTIPLIER: float = 1.0
 const ASTEROID_CLUSTER_SCALE: float = 0.55
+const RANDOM_FIELD_AREA_MULTIPLIER: float = 10.0
+const RANDOM_FIELD_OUTLINE_POINTS: int = 48
+const RANDOM_FIELD_ROCK_MIN: int = 320
+const RANDOM_FIELD_ROCK_MAX: int = 440
 const ASTEROID_RADIUS_SCALE: float = 0.4
 const ASTEROID_MAX_RADIUS: float = 24.0
 const ORBIT_ROCK_MIN: int = 128
@@ -123,18 +127,33 @@ static func generate(seed_value: int, player_count: int = 3, _layout: String = D
 	var field_edges: Array = []
 	if fields.size() == 2:
 		field_edges.append([0, 1])
-	# Sparse outer asteroid sites with real spare home mining ports.
+	# Larger outer patches still fit the compact frontier, clear of stars,
+	# their orbital belts, each other, and protected graph links.
 	for player in range(player_count):
 		for slot in range(2):
-			var angle: float = rotation + TAU * float(player) / float(player_count)
-			angle += (-1.0 if slot == 0 else 1.0) * rng.randf_range(0.06, 0.15)
-			var distance: float = lerpf(home_radius, extent, rng.randf_range(0.30, 0.75))
-			var location: Vector2 = center + Vector2.from_angle(angle) * distance
-			var field: Dictionary = _field_at(location, rng.randf_range(1100.0, 1800.0), points, edges, fields, degrees, 0, player)
-			if field.is_empty():
-				continue
-			field.merge({"Metals": rng.randf_range(1.0, 2.0), "Crystals": rng.randf_range(1.0, 2.0), "pattern_cluster": true})
-			fields.append(field)
+			if degrees[player] >= MAX_CONNECTIONS:
+				break
+			var patch_radius: float = rng.randf_range(1100.0, 1800.0) * sqrt(RANDOM_FIELD_AREA_MULTIPLIER)
+			for attempt in range(18):
+				var angle: float = rotation + TAU * float(player) / float(player_count)
+				angle += (-1.0 if slot == 0 else 1.0) * rng.randf_range(0.12, 0.38)
+				var distance: float = home_radius + rng.randf_range(0.20, 0.82) * (extent - home_radius)
+				var location: Vector2 = center + Vector2.from_angle(angle) * distance
+				if not Rect2(Vector2.ONE * patch_radius, bounds - Vector2.ONE * patch_radius * 2.0).has_point(location):
+					continue
+				var clear: bool = true
+				for star in points:
+					if location.distance_to(star) < patch_radius + ORBIT_WORLD_RADIUS * 1.3 + ASTEROID_MAX_RADIUS:
+						clear = false
+						break
+				if not clear:
+					continue
+				var field: Dictionary = _field_at(location, patch_radius, points, edges, fields, degrees, 0, player)
+				if field.is_empty():
+					continue
+				field.merge({"Metals": rng.randf_range(1.0, 2.0), "Crystals": rng.randf_range(1.0, 2.0), "pattern_cluster": true})
+				fields.append(field)
+				break
 	# Preserve one orbital resource pool per star and existing rock identity.
 	var rings: Array = []
 	for anchor in range(points.size()):
@@ -220,7 +239,7 @@ static func _belt_outline(lobes: Array) -> PackedVector2Array:
 	return outline
 
 static func terrain_contains(field: Dictionary, point: Vector2) -> bool:
-	if field.has("belt_lobes"):
+	if field.has("belt_lobes") or bool(field.get("pattern_cluster", false)):
 		return Geometry2D.is_point_in_polygon(point, PackedVector2Array(field["outline"]))
 	return point.distance_to(field["position"]) <= float(field["radius"])
 
@@ -321,6 +340,21 @@ static func _populate_field(field: Dictionary, rng: RandomNumberGenerator) -> vo
 		var angle: float = TAU * float(i) / 12.0
 		var length: float = rng.randf_range(0.65, 0.96)
 		outline.append(center + (Vector2.from_angle(angle) * Vector2(1.0, flatten) * radius * length).rotated(rotation))
+	var patch: bool = bool(field.get("pattern_cluster", false))
+	var patch_noise: FastNoiseLite
+	var patch_polygon := PackedVector2Array()
+	if patch:
+		patch_noise = FastNoiseLite.new()
+		patch_noise.seed = rng.randi_range(1, 2147483646)
+		patch_noise.noise_type = FastNoiseLite.TYPE_PERLIN
+		patch_noise.frequency = 2.1
+		patch_noise.fractal_octaves = 4
+		outline.clear()
+		for i in range(RANDOM_FIELD_OUTLINE_POINTS):
+			var axis: Vector2 = Vector2.from_angle(TAU * float(i) / float(RANDOM_FIELD_OUTLINE_POINTS))
+			var reach: float = clampf(0.77 + patch_noise.get_noise_2dv(axis) * 0.45, 0.48, 0.98)
+			outline.append(center + (axis * Vector2(1.0, lerpf(0.72, 1.0, flatten)) * radius * reach).rotated(rotation))
+		patch_polygon = PackedVector2Array(outline)
 	field["outline"] = outline
 	var lobes: Array = field.get("belt_lobes", [])
 	if not lobes.is_empty():
@@ -331,7 +365,7 @@ static func _populate_field(field: Dictionary, rng: RandomNumberGenerator) -> vo
 	var count: int = 4 * clampi(roundi(7.0 + radius / 100.0), 9, 28)
 	var orbital: bool = field.has("orbit_center")
 	if not special:
-		count = rng.randi_range(ORBIT_ROCK_MIN, ORBIT_ROCK_MAX) if orbital else rng.randi_range(32, 44)
+		count = rng.randi_range(ORBIT_ROCK_MIN, ORBIT_ROCK_MAX) if orbital else (rng.randi_range(RANDOM_FIELD_ROCK_MIN, RANDOM_FIELD_ROCK_MAX) if patch else rng.randi_range(32, 44))
 	var profile: float = rng.randf()
 	# Seeded variety: some pure-metal fields, and other fields containing
 	# between 3% and 20% crystals by initial tonnage (not just rock count).
@@ -355,7 +389,22 @@ static func _populate_field(field: Dictionary, rng: RandomNumberGenerator) -> vo
 		var distance: float = sqrt(rng.randf()) * (0.52 if special else 0.59 * ASTEROID_CLUSTER_SCALE)
 		var offset: Vector2 = (Vector2.from_angle(angle) * Vector2(1.0, flatten) * radius * distance).rotated(rotation)
 		var rock_radius: float = radius
-		if orbital:
+		if patch:
+			# Bounded rejection sampling: Perlin density creates knots,
+			# streams and sparse pockets, while the outline clips the patch.
+			var fallback: Vector2 = Vector2.ZERO
+			for attempt in range(40):
+				var trial: Vector2 = Vector2.from_angle(rng.randf_range(0.0, TAU)) * sqrt(rng.randf()) * radius
+				if not Geometry2D.is_point_in_polygon(center + trial, patch_polygon):
+					continue
+				fallback = trial
+				var density: float = clampf(0.5 + patch_noise.get_noise_2dv(trial / radius * 2.8 + Vector2(13.0, 7.0)) * 1.6, 0.04, 1.0)
+				if rng.randf() < density * density:
+					break
+			offset = fallback
+			# Keep individual rock scale comparable to the former fields.
+			rock_radius = radius / sqrt(RANDOM_FIELD_AREA_MULTIPLIER)
+		elif orbital:
 			# Stratify angle with jitter, and scatter across a thick annulus.
 			var theta: float = rotation + TAU * (float(i) + rng.randf_range(-0.36, 0.36)) / float(count)
 			var orbit_radius: float = float(field["orbit_radius"])

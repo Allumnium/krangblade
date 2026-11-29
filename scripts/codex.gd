@@ -260,7 +260,7 @@ func _resource_card(resource: String, description: String, display_name: String 
 	_label(text, description)
 
 func _overview() -> void:
-	_body("Start with a station, Small shipyard, 3 Harvesters, 2 Fighters, a Freighter and a Science Vessel. Build your own resource production.")
+	_body("Start with a station, Small shipyard, 3 Harvesters, 2 Fighters, a Freighter and a Science Vessel. Build your own resource production. Every home system starts with normal Metal and Organics production and −50% Crystal production.")
 	_table(["Priority", "Action"], [["1. Supplies", "Mine Metals. Build a Farm and keep food in stock."], ["2. Fleet", "Upgrade your shipyard to Medium; build 7 Fighters."], ["3. Expand", "Build a Colony and send it to a neutral system."], ["4. Defend", "Protect mining ships, supply routes and stations."]])
 	_section("Objectives & research")
 	_body("Complete objectives to earn conquest points (CP). Spend each point on one of three offered upgrades. Tech objectives unlock after three economic goals or first antimatter collection.")
