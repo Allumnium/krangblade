@@ -302,7 +302,7 @@ func _population() -> void:
 func _mining() -> void:
 	_body("Select a Harvester and right-click an asteroid to mine it. Auto-Mine Metal and Auto-Mine Crystal are independent, enabled by default. Disable either to specialize; direct asteroid orders override the filters. Manual mining orders redirect partial loads; full holds unload first. Cargo goes to owned storage or nearby Freighters. Harvesters lead moving rocks, then mine in place until out of range.")
 	_table(["Mining", "Value"], [["Harvester hold", "%.0f" % E.MINER_CAPACITY], ["Extraction", "%.1f/s" % E.MINER_RATE], ["Mining range (rock surface)", "%.0f" % E.MINING_RANGE], ["Freighter hold", "%.0f" % E.CARGO_CAPACITY]])
-	_body("Freighters with Auto-Trade support miners and transport resources. Asteroids do not block movement.")
+	_body("Freighters with Auto-Trade support miners and transport resources. Full mining holds wait for storage or pickup; resources are not discarded. Asteroids do not block movement.")
 	_section("Salvage & repair")
 	_body("Auto-Salvage collects nearby wreck debris. Harvesters prioritize salvage over mining. Freighters can salvage too.")
 	_table(["Repair ship", "HP/s"], [["Harvester", "%.0f" % E.MINER_REPAIR_RATE], ["Science Vessel", "%.0f" % E.SCIENCE_REPAIR_RATE]])
@@ -337,7 +337,7 @@ func _infrastructure() -> void:
 	_note("Station and shipyard queues each hold %d jobs. Canceling returns prepaid credits; canceled ship materials drop at the yard." % E.STATION_QUEUE_LIMIT)
 	_section("Static structures")
 	_body("Select a Construction Ship → Build → choose a structure → click the map. Constructors must deliver materials; Freighters can resupply them.")
-	_table(["Structure", "Use"], [["Resource Depot", "Store resources; configure automatic receiving and dispatch."], ["Wall", "Click to place nodes or drag a connected chain. Closed walls block hostile movement and weapons."], ["Defense Cannon", "Automatically fires at visible hostile targets. Upgrade with a Constructor."]])
+	_table(["Structure", "Use"], [["Resource Depot", "Store physical resources; configure automatic receiving and dispatch. Freighters retrieve needed stock before imports and prefer exports before storing excess."], ["Wall", "Click to place nodes or drag a connected chain. Closed walls block hostile movement and weapons."], ["Defense Cannon", "Automatically fires at visible hostile targets. Upgrade with a Constructor."]])
 	_body("Cancel unfinished sites to refund undelivered stock. Delivered materials become salvage. Static structures do not create territory.")
 
 func _ships() -> void:

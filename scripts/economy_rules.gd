@@ -4193,6 +4193,13 @@ static func _trade_opportunity_masks(planets: Array, teams: Array[int], team: in
 # International freight always has one domestic and one foreign endpoint.
 # Routes are advisory: stock, policy, credits and permission are rechecked
 # at the actual dock, with no speculative inventory or money reservation.
+static func _owned_depot_supply(state: Dictionary, owner: int, resource: String) -> float:
+	var amount: float = 0.0
+	for depot in state["ships"]:
+		if depot.get("kind", "") == "resource_depot" and int(depot["owner"]) == owner and static_complete(depot):
+			amount += depot_dispatch_stock(depot, resource)
+	return amount
+
 static func _choose_international_delivery(state: Dictionary, ship: Dictionary, teams: Array[int], team: int, cache: Dictionary, exports_only: bool = false) -> void:
 	var owner: int = int(ship["owner"])
 	if _cargo_total(ship) > EPS or team <= 0:
@@ -4214,7 +4221,7 @@ static func _choose_international_delivery(state: Dictionary, ship: Dictionary, 
 				var imports: bool = false
 				for resource in RESOURCES:
 					exports = exports or market_trade_quantity(state, owner, partner, resource) > EPS
-					imports = imports or (not exports_only and market_trade_quantity(state, partner, owner, resource) > EPS)
+					imports = imports or (not exports_only and _owned_depot_supply(state, owner, resource) <= EPS and market_trade_quantity(state, partner, owner, resource) > EPS)
 				opportunities[partner] = [exports, imports]
 			if opportunities[partner][0] or opportunities[partner][1]:
 				foreign.append(i)
@@ -4899,6 +4906,8 @@ static func _load_international_trade(state: Dictionary, ship: Dictionary, sourc
 	var exporting: bool = seller_id == owner
 	var loaded: float = 0.0
 	for resource in RESOURCES:
+		if not exporting and _owned_depot_supply(state, owner, resource) > EPS:
+			continue
 		var quantity: float = minf(cargo_free(ship), market_trade_quantity(state, seller_id, buyer_id, resource))
 		if quantity <= EPS:
 			continue
@@ -5086,13 +5095,13 @@ static func _mining_path(state: Dictionary, teams: Array[int], team: int, start:
 		return []
 	return _rally_path(state, start, goal)
 
-static func _mining_depot(state: Dictionary, ship: Dictionary, teams: Array[int], team: int, anchor: int, resource: String, _cache: Dictionary, point: Vector2 = Vector2.INF) -> int:
+static func _mining_depot(state: Dictionary, ship: Dictionary, teams: Array[int], team: int, anchor: int, resource: String, _cache: Dictionary, point: Vector2 = Vector2.INF, allow_full: bool = false) -> int:
 	var best: float = INF
 	var chosen: int = -1
 	var origin: Vector2 = point if point.is_finite() else ship.get("position", state["map"]["points"][anchor])
 	for i in range((state["planets"] as Array).size()):
 		var p: Dictionary = state["planets"][i]
-		if int(p["owner"]) != int(ship["owner"]) or not has_station(p) or empire_storage_free(state, p, resource) <= EPS or not _civilian_transit_allowed(state, team, teams[i]):
+		if int(p["owner"]) != int(ship["owner"]) or not has_station(p) or (not allow_full and empire_storage_free(state, p, resource) <= EPS) or not _civilian_transit_allowed(state, team, teams[i]):
 			continue
 		var distance: float = origin.distance_to(station_position(state, i, float(state["elapsed"])))
 		if distance < best:
@@ -5305,7 +5314,7 @@ static func _best_mining_chunk(state: Dictionary, ship: Dictionary, teams: Array
 		var depot_positions: Dictionary = {}
 		for resource in resources:
 			var depot_started: int = Time.get_ticks_usec() if detailed_profile else 0
-			var depot_index: int = _mining_depot(state, ship, teams, team, reachable_anchor, resource, cache, field["position"])
+			var depot_index: int = _mining_depot(state, ship, teams, team, reachable_anchor, resource, cache, field["position"], ship.get("kind", "") == "miner" and cargo_free(ship) > 0.1)
 			depots[resource] = depot_index
 			if depot_index >= 0:
 				depot_positions[resource] = station_position(state, depot_index, float(state["elapsed"]))
@@ -5467,6 +5476,9 @@ static func _miner_idle(state: Dictionary, ship: Dictionary, teams: Array[int], 
 	var detailed_profile: bool = bool(profile.get("_detail", false))
 	if not bool(ship.get("manual_mine", false)) and not autocast_ready(state, ship, "mine"):
 		return
+	if cargo_free(ship) <= 0.1:
+		ship["mining_mode"] = "delivery"
+		return
 	if (ship["route"] as Array).is_empty():
 		ship["dest"] = -1
 		ship["source"] = -1
@@ -5625,7 +5637,7 @@ static func _miner_extract(state: Dictionary, ship: Dictionary, field: Dictionar
 		if not aim.is_zero_approx():
 			ship["heading"] = aim
 		var resource: String = str(chunk["resource"])
-		var free: float = MINER_CAPACITY - _cargo_total(ship)
+		var free: float = maxf(0.0, MINER_CAPACITY - _cargo_total(ship))
 		var amount: float = minf(free, minf(float(chunk["remaining"]), minf(MINER_RATE * _player_factor(state, int(ship["owner"]), "rank_extraction", 0.10) * float(field[resource]) * dt, float(budgets[field_index][resource]))))
 		ship["mining_active"] = amount > EPS
 		_cargo_stat(ship, "tons_picked", resource, amount)
@@ -8621,7 +8633,12 @@ static func _work_construction_freight(state: Dictionary, graph: Dictionary, shi
 
 # A depot is an independent buffer. Only station export surplus is sent to
 # it; only station import demand is served from it, avoiding storage loops.
-static func _depot_freight_amount(p: Dictionary, depot: Dictionary, resource: String, to_depot: bool) -> float:
+static func _depot_freight_amount(p: Dictionary, depot: Dictionary, resource: String, to_depot: bool, state: Dictionary = {}) -> float:
+	if not state.is_empty():
+		var owner: int = int(p["owner"])
+		if to_depot:
+			return minf(empire_export_surplus(state, owner, resource), depot_receive_capacity(depot, resource))
+		return minf(empire_import_need(state, owner, resource), depot_dispatch_stock(depot, resource))
 	if to_depot:
 		return minf(_surplus(p, resource), depot_receive_capacity(depot, resource))
 	return minf(_need(p, resource), depot_dispatch_stock(depot, resource))
@@ -8651,25 +8668,29 @@ static func _work_depot_freight(state: Dictionary, graph: Dictionary, ship: Dict
 	var entity: Dictionary = depot if at_depot else p
 	var entity_id: int = int(depot["id"]) if at_depot else station_target_id(state, index)
 	if not loaded:
-		var available: float = _depot_freight_amount(p, depot, resource, to_depot)
+		var available: float = _depot_freight_amount(p, depot, resource, to_depot, state)
 		var amount: float = minf(budget, minf(cargo_free(ship), available))
 		if amount > EPS:
 			_record_transfer(state, entity_id, entity, int(ship["id"]), ship, resource, amount)
-			storage[resource] -= amount
+			if at_depot:
+				storage[resource] -= amount
+			else:
+				_spend_empire_material(state, p, "Exports", resource, amount)
 			ship["cargo"][resource] = float(ship["cargo"].get(resource, 0.0)) + amount
-			if not at_depot:
-				_record_flow(p, "Exports", resource, amount)
 		if cargo_free(ship) <= EPS or available - amount <= EPS:
 			if _cargo_total(ship) <= EPS:
 				_clear_static_freight(ship)
 			else:
 				job["loaded"] = true
 	else:
-		var capacity: float = depot_receive_capacity(depot, resource) if at_depot else minf(storage_free(p, resource), _need(p, resource))
+		var capacity: float = depot_receive_capacity(depot, resource) if at_depot else minf(empire_storage_free(state, p, resource), empire_import_need(state, owner, resource))
 		var amount: float = minf(budget, minf(float(ship["cargo"].get(resource, 0.0)), capacity))
 		if amount > EPS:
 			_record_transfer(state, int(ship["id"]), ship, entity_id, entity, resource, amount)
-			storage[resource] = float(storage.get(resource, 0.0)) + amount
+			if at_depot:
+				storage[resource] = float(storage.get(resource, 0.0)) + amount
+			else:
+				amount = deposit_station_stock(state, p, resource, amount)
 			ship["cargo"][resource] -= amount
 			if not at_depot:
 				_record_flow(p, "Imports", resource, amount)
@@ -8719,17 +8740,20 @@ static func _try_static_freight(state: Dictionary, graph: Dictionary, ship: Dict
 			var station_point: Vector2 = station_position(state, index, float(state["elapsed"]))
 			for resource in RESOURCES:
 				for to_depot in [false, true]:
-					if _depot_freight_amount(p, depot, resource, to_depot) <= EPS:
+					if _depot_freight_amount(p, depot, resource, to_depot, state) <= EPS:
 						continue
 					var pickup: Vector2 = station_point if to_depot else depot["position"]
 					var distance: float = (ship["position"] as Vector2).distance_to(pickup) + station_point.distance_to(depot["position"])
-					if to_depot:
-						distance += 10000.0
-					if distance < best:
+					if best_job.is_empty() or (not to_depot and bool(best_job["to_depot"])) or (to_depot == bool(best_job["to_depot"]) and distance < best):
 						best = distance
 						best_job = {"depot": depot["id"], "station": index, "resource": resource, "to_depot": to_depot, "loaded": false}
 	if best_job.is_empty():
 		return false
+	if bool(best_job["to_depot"]) and state.has("diplomacy"):
+		var teams: Array[int] = planet_teams(state)
+		_choose_international_delivery(state, ship, teams, _combat_group(state, owner), {}, true)
+		if int(ship.get("source", -1)) >= 0:
+			return true
 	ship["depot_freight"] = best_job
 	return _work_depot_freight(state, graph, ship, dt)
 
