@@ -12,7 +12,7 @@ const DEFINITIONS = {
 	"empire": ["General", KEY_F4, "Empire"],
 	"focus": ["General", KEY_F, "Focus selection"],
 	"fleet_move": ["Fleet", KEY_M, "Move"],
-	"fleet_direct_control": ["Fleet", KEY_N, "Direct Control"],
+	"fleet_direct_control": ["Fleet", KEY_MASK_CTRL | KEY_D, "Direct Control"],
 	"fleet_stop": ["Fleet", KEY_S, "Stop"],
 	"fleet_hold": ["Fleet", KEY_H, "Hold Position"],
 	"fleet_patrol": ["Fleet", KEY_P, "Patrol"],
@@ -180,6 +180,8 @@ func value(id: String, candidate: Dictionary) -> int:
 	return int(candidate.get(id, entries[id]["default"]))
 
 func key_name(key: int) -> String:
+	if key == (KEY_MASK_CTRL | KEY_D):
+		return "Ctrl+D"
 	return "Esc" if key == KEY_ESCAPE else OS.get_keycode_string(key)
 
 func conflict(id: String, key: int, candidate: Dictionary) -> String:
@@ -200,7 +202,7 @@ func load_overrides(settings: ConfigFile, card_ui: RefCounted) -> void:
 	for id in entries:
 		var default_key: int = int(entries[id]["default"])
 		var key: int = int(settings.get_value("hotkeys", id, default_key))
-		if default_key != KEY_ESCAPE and ((key >= KEY_A and key <= KEY_Z) or (key >= KEY_F1 and key <= KEY_F12)) and key != default_key:
+		if default_key != KEY_ESCAPE and default_key != (KEY_MASK_CTRL | KEY_D) and ((key >= KEY_A and key <= KEY_Z) or (key >= KEY_F1 and key <= KEY_F12)) and key != default_key:
 			candidate[id] = key
 	for id in candidate.keys():
 		if not conflict(id, int(candidate[id]), candidate).is_empty():

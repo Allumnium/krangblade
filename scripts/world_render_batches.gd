@@ -19,7 +19,7 @@ const FLAG_COMBAT: int = 0
 const FLAG_SPECIALIST: int = 1
 const FLAG_ECONOMY: int = 2
 const FLAG_LIGHT_RADIUS: float = 95.0
-const FLAG_LIGHT_STRENGTH: float = 0.75
+const FLAG_LIGHT_STRENGTH: float = 0.70
 var mobile_hulls: Node2D
 var structure_hulls: Node2D
 var shipyard_hulls: Node2D
