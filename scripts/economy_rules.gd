@@ -105,7 +105,9 @@ const IMPERIAL_WALL_CLEARANCE: float = 300.0
 const IMPERIAL_COLOR := Color("#d8ad64")
 const PIRATE_COMBAT_GROUP: int = 2147483000
 const PIRATE_DECISION_YEARS: float = 3.0
-const PIRATE_GROUP_RANGE: float = 900.0
+const PIRATE_GROUP_RANGE: float = 1500.0
+const PIRATE_ADVANTAGE: float = 1.15
+const PIRATE_MAX_BASES: int = 24
 const PIRATE_DEFENSE_RANGE: float = 1600.0
 # Annual operating wages for completed mobile hulls; structures are exempt.
 const SHIP_UPKEEP_GC = {"scout": 0.5, "miner": 1.0, "fighter": 1.5, "ship": 2.5, "colony_ship": 3.0, "science_ship": 3.0, "cruiser": 4.5, "destroyer": 10.0, "railgun_ship": 6.0, "construction_ship": 2.0}
@@ -1183,6 +1185,37 @@ static func _reinforce_pirate_factions(state: Dictionary) -> void:
 		var kind: String = "cruiser" if wave % 4 == 3 else "fighter"
 		_spawn_pirate_hull(state, base, kind, wave + 5)
 		base["pirate_reinforcements"] = wave + 1
+	_expand_pirate_bases(state, bases, counts)
+
+# Mature factions establish a new installation only where a real pirate
+# hull has reached an unoccupied frontier field. Bound total spawn sources.
+static func _expand_pirate_bases(state: Dictionary, bases: Array, counts: Dictionary) -> void:
+	if bases.size() >= PIRATE_MAX_BASES:
+		return
+	var claims: Array = _pirate_claims(state)
+	var fields: Array = state["map"].get("fields", [])
+	for craft in state["ships"]:
+		if int(craft["owner"]) != PIRATE_OWNER or not bool(craft.get("rogue", false)) or not armed(craft):
+			continue
+		if int(counts.get(int(craft.get("pirate_faction", -1)), 0)) < PIRATE_REINFORCEMENT_CAP:
+			continue
+		var point: Vector2 = craft["position"]
+		if _pirate_claim_depth(point, claims, 100.0) > EPS or not _point_clear_of_rocks(point):
+			continue
+		for i in range(state["planets"].size(), fields.size()):
+			var field: Dictionary = fields[i]
+			var center: Vector2 = field["position"]
+			var radius: float = float(field.get("radius", 0.0))
+			if point.distance_squared_to(center) > radius * radius:
+				continue
+			if bases.any(func(base: Dictionary) -> bool: return (base["position"] as Vector2).distance_to(center) <= radius + 300.0):
+				continue
+			var origin: int = int(field.get("anchor", -1))
+			if origin < 0 or origin >= state["planets"].size():
+				continue
+			var site: Dictionary = _spawn_completed_structure(state, PIRATE_OWNER, origin, point, "pirate_base")
+			site["pirate_faction"] = int(site["id"])
+			return
 
 static func _pirate_power(ship: Dictionary) -> float:
 	var kind: String = str(ship.get("kind", ""))
@@ -1254,10 +1287,8 @@ static func _pirate_pick_target(point: Vector2, power: float, targets: Array, ce
 	for i in range(samples):
 		var target: Dictionary = targets[(start + i) % targets.size()]
 		var location: Vector2 = target["position"]
-		if _pirate_claim_depth(location, claims, 100.0) > EPS:
-			continue
 		var defense: float = _pirate_defense(location, cells, claims)
-		if defense * 1.5 > power:
+		if defense * PIRATE_ADVANTAGE > power:
 			continue
 		var priority: float = float({"ship": 4.0, "miner": 3.5, "colony_ship": 3.0, "science_ship": 2.5}.get(str(target["kind"]), 1.0))
 		var value: float = priority * 1500.0 - point.distance_to(location) - defense * 200.0
@@ -1346,13 +1377,13 @@ static func _pirate_decisions(state: Dictionary) -> void:
 		for k in range(1, group.size()):
 			power += _pirate_power(group[k])
 		var threat: float = _pirate_defense(center, combat_cells, claims)
-		var victim: Dictionary = _pirate_pick_target(center, power, targets, combat_cells, claims, epoch, leader_id) if power >= threat * 1.5 else {}
+		var victim: Dictionary = _pirate_pick_target(center, power, targets, combat_cells, claims, epoch, leader_id) if power >= threat * PIRATE_ADVANTAGE else {}
 		var destination: Vector2 = center
 		var phase: String = "roam"
 		if not victim.is_empty():
 			destination = victim["position"]
 			phase = "hunt"
-		elif threat > 0.3 and power < threat * 1.5:
+		elif threat > 0.3 and power < threat * PIRATE_ADVANTAGE:
 			phase = "retreat"
 			destination = _pirate_retreat_point(center, combat_cells, claims, bounds, leader_id)
 		else:
@@ -4382,7 +4413,7 @@ static func base_ship_speed(kind: String) -> float:
 		"scout": return FIGHTER_SPEED * 2.0
 		"cruiser": return FIGHTER_SPEED * 0.8
 		"destroyer": return FIGHTER_SPEED * 0.6
-		"railgun_ship": return FIGHTER_SPEED * 0.65
+		"railgun_ship": return FIGHTER_SPEED * 1.30
 		"construction_ship": return FREIGHTER_SPEED * 0.8
 		"resource_depot", "defense_cannon", "wall_node", "wall_segment": return 0.0
 	return SHIP_SPEED
@@ -12460,12 +12491,19 @@ static func _ai_turn(state: Dictionary, graph: Dictionary, player: int) -> void:
 	var owned: Array[int] = census["owned"]
 	var counts: Dictionary = census["counts"]
 	var reserved: Dictionary = census["reserved"]
-	for ship in census["idle_colonies"]:
-		var target: int = _ai_colony_target(state, player, ship, reserved)
-		if target >= 0 and send_colony(state, player, int(ship["id"]), target, true):
-			reserved[target] = true
+	# Develop and defend each existing system before committing another colony.
+	var developed: bool = owned.all(func(node: int) -> bool:
+		var p: Dictionary = planets[node]
+		return operational_shipyards(p) > 0 and (not has_planets(p) or production_level(p, "Organics") > 0))
+	var expansion_ready: bool = developed and counts["fighter"] >= maxi(3, owned.size() * 2) and reserved.is_empty()
+	if expansion_ready:
+		for ship in census["idle_colonies"]:
+			var target: int = _ai_colony_target(state, player, ship, reserved)
+			if target >= 0 and send_colony(state, player, int(ship["id"]), target, true):
+				reserved[target] = true
+				break
 	var probe: Dictionary = {"kind": "colony_ship", "owner": player, "at": home, "route": []}
-	var expansion: bool = _ai_colony_target(state, player, probe, reserved) >= 0
+	var expansion: bool = expansion_ready and reserved.is_empty() and _ai_colony_target(state, player, probe, reserved) >= 0
 	for index in owned:
 		var p: Dictionary = planets[index]
 		if not (p["queue"] as Array).is_empty():
@@ -12476,7 +12514,88 @@ static func _ai_turn(state: Dictionary, graph: Dictionary, player: int) -> void:
 		var goal: Array = _ai_station_goal(state, player, home, index, census, expansion)
 		if not (goal[0] as String).is_empty():
 			_ai_pursue_station_goal(state, player, index, goal[0], goal[1], counts)
-	_ai_military_orders(state, graph, player, home, owned, census["fighters"])
+	var available: Array = _ai_trade_escorts(state, player, census["fighters"])
+	if not _ai_hunt_pirates(state, player, available):
+		_ai_military_orders(state, graph, player, home, owned, available)
+
+# Keep escort assignments stable across strategic ticks; reserve a fighter
+# for each active trade freighter when available, plus a cruiser for large
+# groups of freighters sharing the same source and destination.
+static func _ai_trade_escorts(state: Dictionary, player: int, fighters: Array) -> Array:
+	var available: Array = []
+	var freighters: Dictionary = {}
+	var groups: Dictionary = {}
+	var guarded: Dictionary = {}
+	var cruiser_guarded: Dictionary = {}
+	for craft in state["ships"]:
+		if int(craft["owner"]) != player or craft["kind"] != "ship":
+			continue
+		freighters[int(craft["id"])] = craft
+		var key: Vector2i = Vector2i(int(craft.get("source", -1)), int(craft.get("dest", -1)))
+		groups[key] = int(groups.get(key, 0)) + 1
+	for craft in fighters:
+		if bool(craft.get("retreating", false)) or not armed(craft):
+			continue
+		var order: Dictionary = craft.get("unit_order", {})
+		var target: int = int(order.get("target", -1))
+		if order.get("kind", "") == "follow" and bool(order.get("guard", false)) and freighters.has(target):
+			if craft["kind"] == "fighter":
+				guarded[target] = true
+			elif craft["kind"] == "cruiser":
+				cruiser_guarded[target] = true
+			continue
+		available.append(craft)
+	for target in freighters:
+		var freight: Dictionary = freighters[target]
+		var key := Vector2i(int(freight.get("source", -1)), int(freight.get("dest", -1)))
+		for kind in ["fighter", "cruiser"]:
+			if (kind == "fighter" and guarded.has(target)) or (kind == "cruiser" and (cruiser_guarded.has(target) or int(groups.get(key, 0)) < 3 or key.y < 0)):
+				continue
+			var nearest: Dictionary = {}
+			var distance: float = INF
+			for craft in available:
+				if craft["kind"] != kind:
+					continue
+				var d: float = (craft["position"] as Vector2).distance_squared_to(freight["position"])
+				if d < distance:
+					nearest = craft
+					distance = d
+			if not nearest.is_empty() and _order_follow(state, player, [int(nearest["id"])], {"kind": "follow", "target": target, "guard": true}, target):
+				available.erase(nearest)
+				if kind == "fighter":
+					guarded[target] = true
+				else:
+					cruiser_guarded[target] = true
+	return available
+
+# Prefer visible pirate installations and ships over ordinary offensive
+# objectives. Existing command validation and withdrawal stay authoritative.
+static func _ai_hunt_pirates(state: Dictionary, player: int, ready: Array) -> bool:
+	if ready.is_empty():
+		return false
+	var center: Vector2 = Vector2.ZERO
+	for craft in ready:
+		center += craft["position"]
+	center /= float(ready.size())
+	var victim: int = -1
+	var best: float = INF
+	for craft in state["ships"]:
+		if int(craft["owner"]) != PIRATE_OWNER or not ship_visible_to_team(state, craft, _combat_group(state, player)):
+			continue
+		var distance: float = center.distance_to(craft["position"])
+		if craft["kind"] == "pirate_base":
+			distance *= 0.75
+		if distance < best:
+			best = distance
+			victim = int(craft["id"])
+	if victim < 0:
+		return false
+	var ids: Array = []
+	for craft in ready:
+		if int(craft.get("attack_order", -1)) != victim:
+			ids.append(int(craft["id"]))
+	return ids.is_empty() or command_attack(state, player, ids, victim)
+
 
 ## A surviving colony hull can establish a new home even after the empire
 ## loses its last owned system.
@@ -12582,7 +12701,7 @@ static func _ai_station_goal(state: Dictionary, player: int, home: int, index: i
 		action = "fighter"
 	elif (index == home or has_fitting_yard(p, "ship")) and counts["ship"] < mini(12, owned.size() * 2) and owned.size() > 1:
 		action = "ship"
-	elif has_yard and expansion and counts["colony_ship"] < 3 and ship_origin_population_met(p, "colony_ship", state):
+	elif has_yard and expansion and counts["colony_ship"] < 1 and ship_origin_population_met(p, "colony_ship", state):
 		var local_probe: Dictionary = {"kind": "colony_ship", "owner": player, "at": index, "route": []}
 		if _ai_colony_target(state, player, local_probe, census["reserved"]) >= 0:
 			action = "colony_ship"
@@ -14929,6 +15048,11 @@ static func _step_ai(state: Dictionary, frame: STEP_FRAME, dt: float) -> void:
 		if ai_now + EPS >= float(ai_schedule.get(player, 0.0)):
 			_ai_turn(state, frame.graph, int(player))
 			ai_schedule[player] = _next_ai_slot(ai_now, int(player))
+	var empire: int = int(state.get("imperial_owner", 0))
+	if empire > 0 and not state.get("ai_players", []).has(empire) and ai_now + EPS >= float(ai_schedule.get(empire, 0.0)):
+		var imperial_fleet: Array = state["ships"].filter(func(craft: Dictionary) -> bool: return int(craft["owner"]) == empire and craft["kind"] in MILITARY_KINDS)
+		_ai_hunt_pirates(state, empire, _ai_trade_escorts(state, empire, imperial_fleet))
+		ai_schedule[empire] = _next_ai_slot(ai_now, empire)
 	state["_ai_schedule"] = ai_schedule
 
 # Position initialization, passive HP and loading reward touch independent

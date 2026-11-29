@@ -298,7 +298,7 @@ void fragment() {
 	} else if (role < 0.875) {
 		d = min(abs(length(p) - 0.72), abs(length(p) - 0.30));
 	} else {
-		d = wrench(p);
+		d = wrench(-p);
 	}
 	float aa = max(0.055, fwidth(d));
 	float ink = 1.0 - smoothstep(0.095, 0.095 + aa, d);

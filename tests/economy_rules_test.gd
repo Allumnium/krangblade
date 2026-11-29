@@ -1560,6 +1560,12 @@ func _test_direct_control() -> void:
 	# Repeated pilot samples use the normal forward cruise ceiling and
 	# braking profile. Work and settlement are paired as in a real tick.
 	var graph: Dictionary = ECON.military_graph(state)
+	var railgun: Dictionary = ECON.locomotion_profile("railgun_ship")
+	var old_railgun: Dictionary = ECON.LOCOMOTION.profile(ECON.ship_size("railgun_ship"), ECON.FIGHTER_SPEED * 0.65)
+	for stat in ["forward", "reverse", "strafe", "acceleration", "braking"]:
+		assert(is_equal_approx(float(railgun[stat]), float(old_railgun[stat]) * 2.0))
+	for stat in ["turn_speed", "turn_acceleration"]:
+		assert(is_equal_approx(float(railgun[stat]), float(old_railgun[stat])))
 	var stats: Dictionary = ECON.locomotion_profile("miner")
 	craft["position"] = (state["map"]["size"] as Vector2) * 0.5
 	craft["heading"] = Vector2.RIGHT

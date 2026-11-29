@@ -329,7 +329,7 @@ func _expansion() -> void:
 	_body("Colonies include a Small shipyard, but no free production. Supply food and materials. Planetless systems use orbital housing instead of planetary production.")
 	_body("Territory comes from completed stations, not ships. Territory alone does not block movement. Territory lens defaults to None; click to cycle Full, Outline and None on the map and minimap.")
 	_section("The Empire & pirates")
-	_body("The central Empire starts allied with every player. Pirates fly dark red flags, operate from frontier bases and attack vulnerable ships. Destroy a base to stop its reinforcements.")
+	_body("The central Empire starts allied with every player. Pirates fly dark red flags, attack when stronger and can establish new frontier bases. Destroy bases to stop reinforcements. AI factions hunt visible pirates and assign trade escorts.")
 
 func _infrastructure() -> void:
 	_body("Select a station to build infrastructure. Select a planet to place an eligible building or PDS on that planet. Both use the same station queue.")
@@ -346,7 +346,7 @@ func _infrastructure() -> void:
 	_body("Cancel unfinished sites to refund undelivered stock. Delivered materials become salvage. Static structures do not create territory.")
 
 func _ships() -> void:
-	_body("Ships accelerate, brake and rotate according to hull size. Short moves can strafe; cruise is forward-only. Ships may overlap and gently steer apart while moving. Fleets match the slowest ship; guards regroup after combat.")
+	_body("Ships accelerate, brake and rotate according to hull size. Railgun Ships have enhanced linear speed, not rotation. Short moves can strafe; cruise is forward-only. Ships may overlap and gently steer apart while moving. Fleets match the slowest ship; guards regroup after combat.")
 	_body("Flags show empire color and role: swords = combat, eye = specialist, cube = economy, wrench = builder, larger rings = station. Flags fade when zooming in; sensor contacts remain visible. Select the orbiting station itself to manage it.")
 	_body("Travel and pursuit share %.0f× forward cruise. Turning reduces speed progressively; strafe and reverse remain slower. Combat ships aim inside their shortest weapon range." % E.CRUISE_SPEED_MULTIPLIER)
 	_body("Select a Shipyard to build ships. Upgrade to Medium or Large to unlock more hulls. Construction reserves local materials, {credit} and crew.")
