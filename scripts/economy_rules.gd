@@ -840,6 +840,35 @@ static func storage_capacity(p: Dictionary, resource: String = "Organics") -> fl
 static func storage_free(p: Dictionary, resource: String) -> float:
 	return maxf(0.0, storage_capacity(p, resource) - float(p["stock"].get(resource, 0.0)))
 
+# Global station capacity is the sum of warehouse limits, independent of
+# the location at which a resource arrives. Antimatter stays physical.
+static func empire_storage_free(state: Dictionary, station: Dictionary, resource: String) -> float:
+	if resource not in RESOURCES:
+		return storage_free(station, resource)
+	var free: float = 0.0
+	for system in state.get("planets", []):
+		if int(system["owner"]) == int(station["owner"]) and has_station(system):
+			free += storage_capacity(system, resource) - float(system["stock"].get(resource, 0.0))
+	return maxf(0.0, free)
+
+# Deposit at the actual dock, but allocate the backing ledger across owned
+# warehouses in stable order. Caller subtracts only the accepted quantity.
+static func deposit_station_stock(state: Dictionary, station: Dictionary, resource: String, amount: float) -> float:
+	var accepted: float = minf(maxf(0.0, amount), empire_storage_free(state, station, resource))
+	var local_amount: float = minf(accepted, storage_free(station, resource))
+	station["stock"][resource] = float(station["stock"].get(resource, 0.0)) + local_amount
+	var remaining: float = accepted - local_amount
+	if resource in RESOURCES:
+		for system in state.get("planets", []):
+			if remaining <= EPS:
+				break
+			if is_same(system, station) or int(system["owner"]) != int(station["owner"]) or not has_station(system):
+				continue
+			var quantity: float = minf(remaining, storage_free(system, resource))
+			system["stock"][resource] = float(system["stock"].get(resource, 0.0)) + quantity
+			remaining -= quantity
+	return accepted - remaining
+
 static func raw_antimatter_totals(state: Dictionary, player: int) -> Dictionary:
 	var stock: float = 0.0
 	var cargo: float = 0.0
@@ -3086,7 +3115,7 @@ static func _produce_planet_resources(state: Dictionary, p: Dictionary, dt: floa
 		var demand: float = consumption(p, resource) * dt
 		var reserve: float = capacity * float(p["thresholds"][resource]["min"]) / 100.0
 		var used: float = minf(demand, minf(maxf(0.0, stored), reserve) + potential)
-		var produced: float = minf(potential, used + maxf(0.0, capacity - stored))
+		var produced: float = minf(potential, used + empire_storage_free(state, p, resource))
 		_record_flow(p, "Production", resource, produced)
 		# Presentation accounting only: actual accepted planetary output,
 		# excluding orbital food as in the planet inspector.
@@ -3097,7 +3126,10 @@ static func _produce_planet_resources(state: Dictionary, p: Dictionary, dt: floa
 		var metric: String = "produced_" + resource.to_lower()
 		progress[metric] = float(progress.get(metric, 0.0)) + produced
 		_record_flow(p, "Population", resource, used)
-		p["stock"][resource] = maxf(0.0, stored + produced - used)
+		if produced >= used:
+			deposit_station_stock(state, p, resource, produced - used)
+		else:
+			p["stock"][resource] = maxf(0.0, stored + produced - used)
 
 # Continuous economy is unchanged. Group accepted output into one-year
 # visual cycles, pausing when production is blocked or cannot be stored.
@@ -4819,7 +4851,7 @@ static func _mining_depot(state: Dictionary, ship: Dictionary, teams: Array[int]
 	var origin: Vector2 = point if point.is_finite() else ship.get("position", state["map"]["points"][anchor])
 	for i in range((state["planets"] as Array).size()):
 		var p: Dictionary = state["planets"][i]
-		if int(p["owner"]) != int(ship["owner"]) or not has_station(p) or storage_free(p, resource) <= EPS or not _civilian_transit_allowed(state, team, teams[i]):
+		if int(p["owner"]) != int(ship["owner"]) or not has_station(p) or empire_storage_free(state, p, resource) <= EPS or not _civilian_transit_allowed(state, team, teams[i]):
 			continue
 		var distance: float = origin.distance_to(station_position(state, i, float(state["elapsed"])))
 		if distance < best:
@@ -5405,11 +5437,11 @@ static func _unload_miner(state: Dictionary, ship: Dictionary, teams: Array[int]
 			return
 		var budget: float = _dropoff_budget(ship, dt)
 		for resource in RESOURCES + [ANTIMATTER]:
-			var amount: float = _transfer_quantity(resource, float(ship["cargo"].get(resource, 0.0)), storage_free(local, resource), budget)
+			var amount: float = _transfer_quantity(resource, float(ship["cargo"].get(resource, 0.0)), empire_storage_free(state, local, resource), budget)
 			if amount <= 0.0:
 				continue
 			_record_transfer(state, int(ship["id"]), ship, station_target_id(state, here), local, resource, amount)
-			local["stock"][resource] = float(local["stock"].get(resource, 0.0)) + amount
+			deposit_station_stock(state, local, resource, amount)
 			_record_flow(local, "Mining deliveries", resource, amount)
 			ship["cargo"][resource] -= amount
 			budget -= amount
@@ -6286,7 +6318,7 @@ static func can_deposit(state: Dictionary, ship: Dictionary, target_id: int) -> 
 		return false
 	var p: Dictionary = state["planets"][ref["node"]]
 	for resource in RESOURCES + [ANTIMATTER]:
-		if _transfer_quantity(resource, float(ship["cargo"].get(resource, 0.0)), storage_free(p, resource), 1.0) > EPS:
+		if _transfer_quantity(resource, float(ship["cargo"].get(resource, 0.0)), empire_storage_free(state, p, resource), 1.0) > EPS:
 			return true
 	return false
 
@@ -6506,16 +6538,18 @@ static func _work_cargo_order(state: Dictionary, graph: Dictionary, ship: Dictio
 		var stock: Dictionary = depot["stock"] if ref["kind"] == "station" else depot["cargo"]
 		var budget: float = _dropoff_budget(ship, dt)
 		for resource in RESOURCES + [ANTIMATTER]:
-			var free: float = storage_free(depot, resource) if ref["kind"] == "station" else (depot_free(depot, resource) if depot.get("kind", "") == "resource_depot" else cargo_resource_free(depot, resource))
+			var free: float = empire_storage_free(state, depot, resource) if ref["kind"] == "station" else (depot_free(depot, resource) if depot.get("kind", "") == "resource_depot" else cargo_resource_free(depot, resource))
 			var amount: float = _transfer_quantity(resource, float(ship["cargo"].get(resource, 0.0)), free, budget)
 			if amount <= EPS:
 				continue
 			_record_transfer(state, int(ship["id"]), ship, int(order["target"]), depot, resource, amount)
 			ship["cargo"][resource] -= amount
-			stock[resource] = float(stock.get(resource, 0.0)) + amount
-			budget -= amount
 			if ref["kind"] == "station":
+				deposit_station_stock(state, depot, resource, amount)
 				_record_flow(depot, "Manual deliveries", resource, amount)
+			else:
+				stock[resource] = float(stock.get(resource, 0.0)) + amount
+			budget -= amount
 		if _cargo_total(ship) > EPS and (ref["kind"] == "station" or can_deposit(state, ship, int(order["target"]))):
 			return true # wait in range for released capacity; a new order can interrupt
 	ship.erase("cargo_order")
@@ -8090,8 +8124,7 @@ static func _refund_site(state: Dictionary, site: Dictionary, drop_delivered: bo
 		for resource in record["cargo"]:
 			var amount: float = float(record["cargo"][resource])
 			if valid:
-				var refund: float = minf(amount, storage_free(p, resource))
-				p["stock"][resource] += refund
+				var refund: float = deposit_station_stock(state, p, resource, amount)
 				amount -= refund
 			overflow[resource] = amount
 		var point: Vector2 = station_position(state, int(source), float(state["elapsed"])) if valid else record["point"]
@@ -9264,8 +9297,8 @@ static func _drop_salvage(state: Dictionary, ship: Dictionary, position: Vector2
 		piles[id] = {"id": id, "resource": resource, "amount": tons, "origin": origin, "position": origin, "drift": Vector2.from_angle(angle + PI * 0.5) * rng.randf_range(4.0, 10.0), "born": born, "expires_at": born + decay_rng.randf_range(SALVAGE_MIN_LIFETIME, SALVAGE_MAX_LIFETIME), "claim": -1}
 	state["salvage"] = piles
 
-# The station is the sole ownership anchor. Its stock is physically lost:
-# 20% of bulk stock and any indivisible antimatter item become salvage.
+# Losing a warehouse reduces global capacity. Keep whatever fits in
+# remaining warehouses and drop the rest at the destroyed station.
 static func _destroy_station(state: Dictionary, graph: Dictionary, index: int) -> void:
 	var p: Dictionary = state["planets"][index]
 	if not has_station(p):
@@ -9274,9 +9307,36 @@ static func _destroy_station(state: Dictionary, graph: Dictionary, index: int) -
 	var point: Vector2 = station_position(state, index, float(state["elapsed"]))
 	_lose_site_station_escrow(state, index, point)
 	var salvage: Dictionary = empty_stock()
+	var evacuated: Dictionary = p["stock"].duplicate()
 	for resource in RESOURCES + [ANTIMATTER]:
-		salvage[resource] = float(p["stock"].get(resource, 0.0)) * (1.0 if resource == ANTIMATTER else STATION_SALVAGE_FRACTION)
 		p["stock"][resource] = 0.0
+	# Exclude the destroyed warehouse from capacity before reallocating.
+	p["owner"] = 0
+	var survivor: Dictionary = {}
+	for system in state["planets"]:
+		if int(system["owner"]) == owner and has_station(system):
+			survivor = system
+			break
+	for resource in RESOURCES:
+		var amount: float = float(evacuated.get(resource, 0.0))
+		var retained: float = deposit_station_stock(state, survivor, resource, amount) if not survivor.is_empty() else 0.0
+		salvage[resource] = amount - retained
+		# Prior refunds may have left the remaining empire over capacity.
+		var excess: float = 0.0
+		for system in state["planets"]:
+			if int(system["owner"]) == owner and has_station(system):
+				excess += float(system["stock"].get(resource, 0.0)) - storage_capacity(system, resource)
+		for system in state["planets"]:
+			if excess <= EPS:
+				break
+			if int(system["owner"]) != owner or not has_station(system):
+				continue
+			var dropped: float = minf(excess, float(system["stock"].get(resource, 0.0)))
+			system["stock"][resource] -= dropped
+			salvage[resource] += dropped
+			excess -= dropped
+	salvage[ANTIMATTER] = float(evacuated.get(ANTIMATTER, 0.0))
+	p["owner"] = owner
 	_record_ship_destruction(state, graph, {"id": station_target_id(state, index), "kind": "station", "owner": owner, "position": point, "heading": Vector2.UP, "cargo": salvage})
 	for slot in range(p["yards"].size()):
 		_record_ship_destruction(state, graph, {"id": -2 - index * 3 - slot, "kind": "shipyard", "owner": owner, "position": shipyard_position(state, index, slot, float(state["elapsed"])), "heading": Vector2.UP})
@@ -9845,7 +9905,7 @@ static func _salvage_depot_route(state: Dictionary, _graph: Dictionary, ship: Di
 			continue
 		var useful: bool = false
 		for resource in RESOURCES + [ANTIMATTER]:
-			if float(ship.get("cargo", {}).get(resource, 0.0)) > EPS and storage_free(system, resource) > EPS:
+			if float(ship.get("cargo", {}).get(resource, 0.0)) > EPS and empire_storage_free(state, system, resource) > EPS:
 				useful = true
 				break
 		if not useful and not allow_full:
@@ -9983,11 +10043,11 @@ static func _unload_salvage(state: Dictionary, ship: Dictionary, depot: int, dt:
 	var p: Dictionary = state["planets"][depot]
 	var budget: float = _dropoff_budget(ship, dt)
 	for resource in RESOURCES + [ANTIMATTER]:
-		var amount: float = _transfer_quantity(resource, float(ship["cargo"].get(resource, 0.0)), storage_free(p, resource), budget)
+		var amount: float = _transfer_quantity(resource, float(ship["cargo"].get(resource, 0.0)), empire_storage_free(state, p, resource), budget)
 		if amount > EPS:
 			_record_transfer(state, int(ship["id"]), ship, station_target_id(state, depot), p, resource, amount)
 			ship["cargo"][resource] -= amount
-			p["stock"][resource] = float(p["stock"].get(resource, 0.0)) + amount
+			deposit_station_stock(state, p, resource, amount)
 			var category: String = "Farm deliveries" if ship["kind"] == "colony_ship" else ("Resource deliveries" if bool(ship.get("resource_haul", false)) else "Salvage deliveries")
 			_record_flow(p, category, resource, amount)
 			budget -= amount

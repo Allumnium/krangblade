@@ -3836,6 +3836,20 @@ func _initialize() -> void:
 	assert(not ECON.enqueue(funding, 1, 0, "reinforced_plating"))
 	assert(ECON.credit_balance(funding, 1) == credits_before and origin["queue"].is_empty())
 
+	# Station deposits may use room in any owned warehouse, never hostile
+	# storage or physical cargo. A full empire rejects additional stock.
+	var warehouse: Dictionary = _funded_fixture(graph, players, ids, false)
+	var dock: Dictionary = warehouse["planets"][0]
+	var second: Dictionary = warehouse["planets"][3]
+	second["owner"] = 1
+	second["station"] = {"hp": ECON.STATION_HP}
+	dock["stock"]["Metals"] = ECON.storage_capacity(dock, "Metals")
+	second["stock"]["Metals"] = ECON.storage_capacity(second, "Metals") - 12.0
+	assert(is_equal_approx(ECON.empire_storage_free(warehouse, dock, "Metals"), 12.0))
+	assert(is_equal_approx(ECON.deposit_station_stock(warehouse, dock, "Metals", 20.0), 12.0))
+	assert(is_equal_approx(float(second["stock"]["Metals"]), ECON.storage_capacity(second, "Metals")))
+	assert(ECON.deposit_station_stock(warehouse, dock, "Metals", 1.0) == 0.0)
+
 	# Rolling window measures net holdings, not internal cargo transfers.
 	var history: Dictionary = {}
 	var rolling: Dictionary = _funded_fixture(graph, players, ids, false)
