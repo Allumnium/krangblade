@@ -194,7 +194,7 @@ const FIGHTER_SPEED: float = FREIGHTER_SPEED * 1.2
 const AUTOCAST_COOLDOWN_YEARS: float = 30.0
 const MINING_SALVAGE_COOLDOWN_YEARS: float = 5.0
 const MOVE_ARRIVAL_WAIT_YEARS: float = AUTOCAST_COOLDOWN_YEARS
-const AUTOCAST_MODES = ["explore", "wander", "mine", "mine_metal", "mine_crystal", "salvage", "repair", "trade", "collect", "retreat"]
+const AUTOCAST_MODES = ["explore", "wander", "mine", "mine_metal", "mine_crystal", "salvage", "repair", "trade", "collect", "retreat", "aggressive"]
 const SHIP_SIZE: int = 1 # Legacy small-class reference.
 const SHIP_SIZES = {"fighter": 1, "miner": 1, "ship": 2, "colony_ship": 2, "science_ship": 3, "scout": 1, "cruiser": 2, "destroyer": 3, "railgun_ship": 3, "construction_ship": 1}
 const TRANSFER_EVENT_LIMIT: int = 192
@@ -6745,6 +6745,7 @@ static func supports_autocast(ship: Dictionary, mode: String) -> bool:
 	if colony_morphing(ship):
 		return false
 	match mode:
+		"aggressive": return not is_static_structure(ship) and armed(ship)
 		"explore": return ship.get("kind", "") == "scout"
 		"wander": return SHIP_KINDS.has(ship.get("kind", ""))
 		"mine", "mine_metal", "mine_crystal": return ship.get("kind", "") == "miner"
@@ -6770,11 +6771,11 @@ static func autocast_enabled(ship: Dictionary, mode: String) -> bool:
 		"mine": return mining_resource_enabled(ship, "Metals") or mining_resource_enabled(ship, "Crystals")
 		"mine_metal": return mining_resource_enabled(ship, "Metals")
 		"mine_crystal": return mining_resource_enabled(ship, "Crystals")
-	return bool(ship.get(mode + "_auto", mode not in ["collect", "retreat", "explore"]))
+	return bool(ship.get(mode + "_auto", mode not in ["collect", "retreat", "explore", "aggressive"]))
 
 static func autocast_duration(mode: String) -> float:
 	match mode:
-		"repair", "retreat", "explore": return 0.0
+		"repair", "retreat", "explore", "aggressive": return 0.0
 		"mine", "mine_metal", "mine_crystal", "salvage": return MINING_SALVAGE_COOLDOWN_YEARS
 	return AUTOCAST_COOLDOWN_YEARS
 
@@ -6802,6 +6803,16 @@ static func set_autocast(state: Dictionary, player: int, ids: Array, mode: Strin
 	if mode == "repair":
 		return set_repair_auto(state, player, ids, enabled)
 	for ship in units:
+		if mode == "aggressive":
+			ship["aggressive_auto"] = enabled
+			if not enabled:
+				ship["combat_target"] = -1
+				ship["pursuit_target"] = -1
+				ship["pursuit_left"] = 0.0
+				ship.erase("railgun_target_point")
+			ship.erase("_next_combat_search")
+			ship.erase("_next_laser_refresh")
+			continue
 		if mode in ["mine_metal", "mine_crystal"]:
 			# Materialize both values before changing the legacy aggregate.
 			ship["mine_metal_auto"] = mining_resource_enabled(ship, "Metals")
@@ -6827,6 +6838,19 @@ static func set_autocast(state: Dictionary, player: int, ids: Array, mode: Strin
 		if ship.get("kind", "") == "scout" and enabled:
 			if mode == "explore":
 				ship["wander_auto"] = false
+				# Explicitly enabling Explore supersedes prior movement, hold and queued orders.
+				_reset_unit_for_order(ship)
+				_finish_manual(ship)
+				ship.erase("unit_order")
+				ship.erase("order_queue")
+				ship["holding"] = false
+				ship["combat_target"] = -1
+				ship["pursuit_target"] = -1
+				ship["pursuit_left"] = 0.0
+				ship.erase("railgun_target_point")
+				ship["navigation_target"] = ship["position"]
+				ship.erase("explore_progress")
+				ship.erase("explore_sensor_check")
 				ship.erase("explore_retry_at")
 				ship.erase("explore_blocked")
 				ship.erase("wander_cooldown_override")
@@ -10874,6 +10898,37 @@ static func _combat_window_may_have_hostile(state: Dictionary, frame: COMBAT_FRA
 
 # Weapon selection for one hull. Writes only that hull's combat fields and the
 # shared damage accumulators; never mutates another hull or the frame snapshot.
+# Orders explicitly authorizing combat override the stance, but ordinary
+# move/follow/explore orders do not. AI empires keep their strategic combat.
+static func _allows_initiative(state: Dictionary, ship: Dictionary) -> bool:
+	if bool(ship.get("aggressive_auto", false)) or state.get("ai_players", []).has(int(ship["owner"])):
+		return true
+	var order: Dictionary = ship.get("unit_order", {})
+	var kind: String = str(order.get("kind", ""))
+	return ship.has("attack_order") or kind in ["guard", "patrol"] or (kind == "follow" and bool(order.get("guard", false))) or (kind in ["position", "sector", "sector_entry"] and not bool(order.get("move_only", false)) and _unit_order_running(ship))
+
+# Defensive weapons only respond to recent damage; remain on the current
+# route/position rather than acquiring a sector pursuit. Prefer armed enemies.
+static func _defensive_target(state: Dictionary, frame: COMBAT_FRAME, ship: Dictionary, pos: Vector2, team: int) -> int:
+	if team <= 0 or float(ship.get("defend_until", -1.0)) < float(state["elapsed"]):
+		return -1
+	var radius: float = RAILGUN_RANGE if railgun_count(str(ship["kind"])) > 0 else (MISSILE_RANGE if missile_count(str(ship["kind"])) > 0 else LASER_RANGE)
+	var best: float = radius * radius
+	var target: int = -1
+	var cell := Vector2i(floori(pos.x / LASER_RANGE), floori(pos.y / LASER_RANGE))
+	var reach: int = ceili(radius / LASER_RANGE)
+	for x in range(-reach, reach + 1):
+		for y in range(-reach, reach + 1):
+			for other in _hostile_bucket(state, frame.cells, frame.hostile_cache, cell + Vector2i(x, y), team, frame.team_by_id):
+				var id: int = int(other["id"])
+				if not armed(other) and id >= 0:
+					continue
+				var distance: float = pos.distance_squared_to(frame.positions[id])
+				if distance <= best and (distance < best or target == -1 or id < target):
+					best = distance
+					target = id
+	return target
+
 static func _combat_hull(state: Dictionary, frame: COMBAT_FRAME, ship: Dictionary, dt: float, peaceful: bool = false) -> void:
 	if ship.get("kind", "") == "defense_cannon":
 		_fire_defense_cannon(state, frame, ship, dt, peaceful)
@@ -10910,12 +10965,33 @@ static func _combat_hull(state: Dictionary, frame: COMBAT_FRAME, ship: Dictionar
 	var hull_slot: int = int(frame.hull_slots[int(ship["id"])])
 	var pos: Vector2 = frame.hull_positions[hull_slot]
 	var team: int = frame.hull_teams[hull_slot]
+	# An exploring scout never initiates combat, even in aggressive stance.
+	var exploring: bool = ship.get("kind", "") == "scout" and autocast_enabled(ship, "explore") and (bool(ship.get("unit_order", {}).get("exploration", false)) or not _unit_order_running(ship))
+	if exploring or not _allows_initiative(state, ship):
+		var defensive_target: int = _defensive_target(state, frame, ship, pos, team)
+		if defensive_target == -1:
+			_advance_peaceful_weapons(state, frame, ship, dt)
+			return
+		ship["passing_fire"] = true
+		# Use the existing focus-fire path without installing a movement order.
+		ship["attack_order"] = defensive_target
+		_fire_hull_missiles(state, frame, ship, pos, team, dt)
+		_fire_hull_railgun(state, frame, ship, pos, team, dt)
+		if not _fire_focused_attack(state, frame, ship, pos, team, hull_slot, weapon_damage, dt):
+			_normalize_inactive_lasers(ship, dt)
+			_fire_blaster(state, ship, -1, frame.positions, frame.damage, frame.killed_by, frame.health, dt, frame.hull_slots, frame.hull_health)
+		ship.erase("attack_order")
+		return
 	_fire_hull_missiles(state, frame, ship, pos, team, dt)
 	_fire_hull_railgun(state, frame, ship, pos, team, dt)
 	if ship["kind"] == "railgun_ship":
 		_normalize_inactive_lasers(ship, dt)
 		return
 	if _fire_focused_attack(state, frame, ship, pos, team, hull_slot, weapon_damage, dt):
+		return
+	if ship.has("attack_order"):
+		_normalize_inactive_lasers(ship, dt)
+		_fire_blaster(state, ship, -1, frame.positions, frame.damage, frame.killed_by, frame.health, dt, frame.hull_slots, frame.hull_health)
 		return
 	_fire_hull_lasers(state, frame, ship, fighter, moving_only, pos, team, hull_slot, weapon_damage, dt)
 
@@ -11418,6 +11494,8 @@ static func _resolve_combat_damage(state: Dictionary, graph: Dictionary, frame: 
 			continue
 		var id: int = int(ship["id"])
 		if damage.has(id):
+			if armed(ship) and not is_static_structure(ship):
+				ship["defend_until"] = float(state["elapsed"]) + 18.0
 			_apply_reward_damage(ship, hull_max_hp(ship), float(damage[id]), float(state["elapsed"]))
 			if float(ship["hp"]) <= EPS:
 				if killed_by.has(id) and SHIP_KINDS.has(ship["kind"]) and int(killed_by[id]["owner"]) > 0:
@@ -12807,7 +12885,7 @@ static func _explore_update_coverage(state: Dictionary, force: bool = false) -> 
 
 # Prefix sums evaluate each candidate's sensor disk by row instead of
 # comparing every sample in that disk. Rank unknown area strictly first.
-static func _explore_rank(dim: Vector2i, spacing: Vector2, seen: PackedByteArray, live: PackedByteArray, reserved: PackedByteArray, origin: Vector2, radius: float, blocked: Dictionary, now: float) -> Array:
+static func _explore_rank(dim: Vector2i, spacing: Vector2, seen: PackedByteArray, live: PackedByteArray, reserved: PackedByteArray, origin: Vector2, radius: float, blocked: Dictionary, now: float, seed_value: int = 0, escaping: bool = false) -> Array:
 	var stride: int = dim.x + 1
 	var unknown_prefix := PackedInt32Array()
 	var dark_prefix := PackedInt32Array()
@@ -12841,19 +12919,62 @@ static func _explore_rank(dim: Vector2i, spacing: Vector2, seen: PackedByteArray
 				var right: int = yy * stride + mini(dim.x - 1, x + half) + 1
 				unknown += unknown_prefix[right] - unknown_prefix[left]
 				dark += dark_prefix[right] - dark_prefix[left]
-			if unknown > 0 or dark > 0:
-				candidates.append([unknown, dark, distance, cell])
+			if unknown > 0 or dark > 0 or escaping:
+				# Greedy coverage per travel cost, with stable per-scout variation.
+				# Unknown cells always outrank refresh-only candidates.
+				var variety: float = float(posmod(hash(Vector3i(x, y, seed_value)), 1000)) / 1000.0
+				var travel: float = 1.0 + sqrt(distance) / maxf(1.0, radius) * 0.85
+				var gain: float = float(unknown) + float(dark) * 0.18 if unknown > 0 else float(dark)
+				var score: float = (gain + (1.0 if escaping else 0.0)) * lerpf(0.85, 1.15, variety) / travel
+				candidates.append([unknown, dark, distance, cell, score])
 	candidates.sort_custom(func(a, b):
-		if a[0] != b[0]:
-			return a[0] > b[0]
-		if a[1] != b[1]:
-			return a[1] > b[1]
+		if (a[0] > 0) != (b[0] > 0):
+			return a[0] > 0
+		if a[4] != b[4]:
+			return a[4] > b[4]
 		if a[2] != b[2]:
 			return a[2] < b[2]
 		var ac: Vector2i = a[3]
 		var bc: Vector2i = b[3]
 		return ac.y < bc.y or (ac.y == bc.y and ac.x < bc.x))
 	return candidates
+
+# A scout only knows about hostiles within its own sensor disk and
+# existing cloak visibility. A conservative clearance covers long weapons.
+static func _scout_sensor_threats(state: Dictionary, scout: Dictionary) -> Array[Vector2]:
+	var result: Array[Vector2] = []
+	var owner: int = int(scout["owner"])
+	var team: int = _combat_group(state, owner)
+	var reach: float = sensor_radius("scout") * _player_factor(state, owner, "rank_sensor", 0.10)
+	var origin: Vector2 = scout["position"]
+	for other in state["ships"]:
+		if not other.has("position") or not _hostile_hull(state, owner, other):
+			continue
+		var point: Vector2 = other["position"]
+		if origin.distance_squared_to(point) <= reach * reach:
+			result.append(point)
+	for index in range(state["planets"].size()):
+		var system: Dictionary = state["planets"][index]
+		if not has_station(system) or not _combat_groups_hostile(state, team, _combat_group(state, int(system["owner"]))):
+			continue
+		var point: Vector2 = station_position(state, index, float(state["elapsed"]))
+		if origin.distance_squared_to(point) <= reach * reach:
+			result.append(point)
+	return result
+
+const SCOUT_THREAT_CLEARANCE: float = RAILGUN_RANGE + 800.0
+
+static func _scout_route_safe(origin: Vector2, target: Vector2, threats: Array[Vector2]) -> bool:
+	for threat in threats:
+		var start_distance: float = origin.distance_to(threat)
+		var end_distance: float = target.distance_to(threat)
+		if end_distance < SCOUT_THREAT_CLEARANCE:
+			return false
+		var closest: float = Geometry2D.get_closest_point_to_segment(threat, origin, target).distance_to(threat)
+		# Already inside a threat disk: allow only an outward escape.
+		if closest + EPS < minf(start_distance, SCOUT_THREAT_CLEARANCE):
+			return false
+	return true
 
 static func _dispatch_explorers(state: Dictionary, graph: Dictionary) -> void:
 	var record: Dictionary = _explore_update_coverage(state)
@@ -12866,6 +12987,16 @@ static func _dispatch_explorers(state: Dictionary, graph: Dictionary) -> void:
 		if craft.get("kind", "") != "scout" or not autocast_ready(state, craft, "explore"):
 			continue
 		var order: Dictionary = craft.get("unit_order", {})
+		if bool(order.get("exploration", false)) and craft.has("local_move_target") and now >= float(craft.get("explore_sensor_check", -1.0)):
+			craft["explore_sensor_check"] = now + 0.5
+			var threats: Array[Vector2] = _scout_sensor_threats(state, craft)
+			if not _scout_route_safe(craft["position"], craft["local_move_target"], threats):
+				_clear_local_move(craft)
+				_finish_manual(craft)
+				craft.erase("unit_order")
+				craft.erase("explore_progress")
+				craft.erase("explore_retry_at")
+				order = {}
 		if bool(order.get("exploration", false)) and craft.has("local_move_target") and not bool(craft.get("retreating", false)) and not _engaged(craft):
 			var progress: Dictionary = craft.get("explore_progress", {})
 			if progress.is_empty():
@@ -12909,13 +13040,24 @@ static func _dispatch_explorers(state: Dictionary, graph: Dictionary) -> void:
 		for cell in blocked.keys():
 			if float(blocked[cell]) <= now:
 				blocked.erase(cell)
-		var candidates: Array = _explore_rank(dim, spacing, record["seen"][group], record["live"][group], reserved, origin, radius, blocked, now)
+		var threats: Array[Vector2] = _scout_sensor_threats(state, craft)
+		var escaping: bool = threats.any(func(point: Vector2) -> bool: return origin.distance_to(point) < SCOUT_THREAT_CLEARANCE)
+		var sequence: int = int(craft.get("explore_sequence", 0))
+		var seed_value: int = int(hash(Vector3i(int(state["map"].get("seed", 0)), int(craft["id"]), sequence)))
+		var candidates: Array = _explore_rank(dim, spacing, record["seen"][group], record["live"][group], reserved, origin, radius, blocked, now, seed_value, escaping)
 		var target := Vector2.INF
 		var anchor: int = -1
 		var checks: int = 0
 		for candidate in candidates:
 			var cell: Vector2i = candidate[3]
 			var point: Vector2 = _explore_point(cell, spacing)
+			# Subcell offsets remove the rigid sample lattice without using RNG.
+			var jitter := Vector2(float(posmod(hash(Vector3i(cell.x, cell.y, seed_value)), 997)) / 996.0 - 0.5, float(posmod(hash(Vector3i(cell.y, seed_value, cell.x)), 991)) / 990.0 - 0.5)
+			var varied: Vector2 = point + jitter * spacing * 0.7
+			if _point_clear_of_rocks(varied) and _scout_route_safe(origin, varied, threats):
+				point = varied
+			if not _scout_route_safe(origin, point, threats):
+				continue
 			if not _point_clear_of_rocks(point):
 				blocked[cell] = now + EXPLORE_BLOCK_YEARS
 				continue
@@ -12946,6 +13088,8 @@ static func _dispatch_explorers(state: Dictionary, graph: Dictionary) -> void:
 		craft["direct_order"] = true
 		craft["move_only"] = true
 		craft["explore_progress"] = {"point": origin, "time": now}
+		craft["explore_sequence"] = sequence + 1
+		craft["explore_sensor_check"] = now + 0.5
 		craft.erase("explore_retry_at")
 		if not reservations.has(group):
 			reservations[group] = _explore_mask(dim)
