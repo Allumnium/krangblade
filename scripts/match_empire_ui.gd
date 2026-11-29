@@ -116,9 +116,16 @@ func _build_trade_controls(parent: VBoxContainer) -> void:
 		name_label.modulate = HUD.COLORS[resource]
 		name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(name_label)
+		name_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 		var stock := _label("", 12)
+		stock.autowrap_mode = TextServer.AUTOWRAP_OFF
+		stock.custom_minimum_size.x = 112.0
+		stock.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		row.add_child(stock)
 		var price := _label("", 12)
+		price.autowrap_mode = TextServer.AUTOWRAP_OFF
+		price.custom_minimum_size.x = 78.0
+		price.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		row.add_child(price)
 		var slider := TradeRange.new()
 		slider.custom_minimum_size.y = 26
