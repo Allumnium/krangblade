@@ -29,6 +29,7 @@ float stellar_visibility(vec2 pos, vec2 light_pos, vec2 receiver) {
 	return visibility;
 }
 uniform bool spherical_surface = false;
+uniform bool receive_station_shadows = false;
 varying vec2 receiver_center;
 
 varying vec3 illumination;
@@ -52,37 +53,45 @@ vec3 surface_lighting(vec2 pos, vec2 axis_x, vec2 axis_y, vec3 normal, vec3 geom
 	vec3 shine = vec3(0.0);
 	for (int i = 0; i < 16; i++) {
 		if (i >= light_count) { break; }
-		vec2 delta = light_points[i].xy - pos;
-		float radius = max(0.001, light_points[i].z);
-		float distance_sq = dot(delta, delta);
-		if (distance_sq >= radius * radius) { continue; }
-		float falloff = 1.0 - sqrt(distance_sq) / radius;
-		float strength = falloff * falloff * light_points[i].w;
 		bool stellar = light_colors[i].a > 0.5;
-		if (stellar && spherical_surface) { strength *= stellar_visibility(pos, light_points[i].xy, receiver_center); }
-		// A sphere sees a stable incoming stellar direction across its disc.
-		// Hulls retain local point-light directions for nearby impacts/plumes.
-		vec2 ray = stellar && spherical_surface ? light_points[i].xy - receiver_center : delta;
-		float height = stellar ? max(0.001, length(ray) * (spherical_surface ? 0.045 : 0.18)) : max(0.001, radius * 0.10);
-		vec3 direction = normalize(vec3(dot(ray, axis_x), -dot(ray, axis_y), height));
-		float visibility = 1.0;
-		if (spherical_surface) {
-			visibility = smoothstep(0.0, 0.16, dot(geometric_normal, direction));
-		} else if (stellar) {
-			// Broad hull silhouette shading prevents isolated bright pixels on the far side.
-			visibility = mix(0.15, 1.0, smoothstep(-0.55, 0.55, dot(local_offset, direction.xy)));
+		float ring_radius = max(0.0, light_colors[i].a - 1.0);
+		int sample_count = ring_radius > 0.001 ? 6 : 1;
+		if (distance(light_points[i].xy, pos) >= light_points[i].z + ring_radius) { continue; }
+		for (int sample_index = 0; sample_index < 6; sample_index++) {
+			if (sample_index >= sample_count) { break; }
+			float angle = float(sample_index) * 1.0471975512;
+			vec2 source = light_points[i].xy + vec2(cos(angle), sin(angle)) * ring_radius;
+			vec2 delta = source - pos;
+			float radius = max(0.001, light_points[i].z);
+			float distance_sq = dot(delta, delta);
+			if (distance_sq >= radius * radius) { continue; }
+			float falloff = 1.0 - sqrt(distance_sq) / radius;
+			float strength = falloff * falloff * light_points[i].w / float(sample_count);
+			if (stellar && (spherical_surface || receive_station_shadows)) { strength *= stellar_visibility(pos, source, receiver_center); }
+			// A sphere sees a stable incoming stellar direction across its disc.
+			// Hulls retain local point-light directions for nearby impacts/plumes.
+			vec2 ray = stellar && spherical_surface ? source - receiver_center : delta;
+			float height = stellar ? max(0.001, length(ray) * (spherical_surface ? 0.045 : 0.18)) : max(0.001, radius * 0.10);
+			vec3 direction = normalize(vec3(dot(ray, axis_x), -dot(ray, axis_y), height));
+			float visibility = 1.0;
+			if (spherical_surface) {
+				visibility = smoothstep(0.0, 0.16, dot(geometric_normal, direction));
+			} else if (stellar) {
+				// Broad hull silhouette shading prevents isolated bright pixels on the far side.
+				visibility = mix(0.15, 1.0, smoothstep(-0.55, 0.55, dot(local_offset, direction.xy)));
+			}
+			float lambert = max(0.0, dot(normal, direction));
+			if (stellar && authored_sprite && !spherical_surface) {
+				// Broad illumination follows the actual star-facing half of the hull.
+				// Authored normals provide detail, not the direction of the terminator.
+				float facing = smoothstep(-0.55, 0.55, dot(local_offset, direction.xy));
+				lambert = mix(lambert, 0.08 + 0.82 * facing, 0.80);
+			}
+			vec3 energy = light_colors[i].rgb * strength * visibility;
+			diffuse_light += energy * lambert;
+			vec3 half_vector = normalize(direction + vec3(0.0, 0.0, 1.0));
+			shine += energy * pow(max(0.0, dot(normal, half_vector)), 24.0) * specular * 0.12;
 		}
-		float lambert = max(0.0, dot(normal, direction));
-		if (stellar && authored_sprite && !spherical_surface) {
-			// Broad illumination follows the actual star-facing half of the hull.
-			// Authored normals provide detail, not the direction of the terminator.
-			float facing = smoothstep(-0.55, 0.55, dot(local_offset, direction.xy));
-			lambert = mix(lambert, 0.08 + 0.82 * facing, 0.80);
-		}
-		vec3 energy = light_colors[i].rgb * strength * visibility;
-		diffuse_light += energy * lambert;
-		vec3 half_vector = normalize(direction + vec3(0.0, 0.0, 1.0));
-		shine += energy * pow(max(0.0, dot(normal, half_vector)), 24.0) * specular * 0.12;
 	}
 	return albedo * diffuse_light * ao + shine;
 }
@@ -103,11 +112,17 @@ void vertex() {
 	if (!authored_sprite && !spherical_surface) {
 		for (int i = 0; i < 16; i++) {
 			if (i >= light_count) { break; }
-			vec2 delta = light_points[i].xy - center;
-			float f = max(0.0, 1.0 - length(delta) / max(0.001, light_points[i].z));
-			vec2 radial = surface_position - center;
-			float facing = 0.08 + 0.92 * max(0.0, dot(normalize(radial + vec2(0.0001)), normalize(delta + vec2(0.0001))));
-			illumination += light_colors[i].rgb * f * f * light_points[i].w * facing;
+			float ring_radius = max(0.0, light_colors[i].a - 1.0);
+			int sample_count = ring_radius > 0.001 ? 6 : 1;
+			for (int sample_index = 0; sample_index < 6; sample_index++) {
+				if (sample_index >= sample_count) { break; }
+				float angle = float(sample_index) * 1.0471975512;
+				vec2 delta = light_points[i].xy + vec2(cos(angle), sin(angle)) * ring_radius - center;
+				float f = max(0.0, 1.0 - length(delta) / max(0.001, light_points[i].z));
+				vec2 radial = surface_position - center;
+				float facing = 0.08 + 0.92 * max(0.0, dot(normalize(radial + vec2(0.0001)), normalize(delta + vec2(0.0001))));
+				illumination += light_colors[i].rgb * f * f * light_points[i].w * facing / float(sample_count);
+			}
 		}
 	}
 }

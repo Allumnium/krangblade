@@ -26,26 +26,34 @@ vec3 surface_lighting(vec2 pos, vec2 axis_x, vec2 axis_y, vec3 normal, vec2 loca
 	vec3 shine = vec3(0.0);
 	for (int i = 0; i < 16; i++) {
 		if (i >= light_count) { break; }
-		vec2 delta = light_points[i].xy - pos;
-		float radius = max(0.001, light_points[i].z);
-		float distance_sq = dot(delta, delta);
-		if (distance_sq >= radius * radius) { continue; }
-		float falloff = 1.0 - sqrt(distance_sq) / radius;
-		float strength = falloff * falloff * light_points[i].w;
 		bool stellar = light_colors[i].a > 0.5;
-		float height = stellar ? max(0.001, length(delta) * 0.18) : max(0.001, radius * 0.10);
-		vec3 direction = normalize(vec3(dot(delta, axis_x), -dot(delta, axis_y), height));
-		float lambert = max(0.0, dot(normal, direction));
-		float visibility = 1.0;
-		if (stellar) {
-			float facing = smoothstep(-0.55, 0.55, dot(local_offset, direction.xy));
-			visibility = mix(0.15, 1.0, facing);
-			lambert = mix(lambert, 0.08 + 0.82 * facing, 0.80);
+		float ring_radius = max(0.0, light_colors[i].a - 1.0);
+		int sample_count = ring_radius > 0.001 ? 6 : 1;
+		if (distance(light_points[i].xy, pos) >= light_points[i].z + ring_radius) { continue; }
+		for (int sample_index = 0; sample_index < 6; sample_index++) {
+			if (sample_index >= sample_count) { break; }
+			float angle = float(sample_index) * 1.0471975512;
+			vec2 source = light_points[i].xy + vec2(cos(angle), sin(angle)) * ring_radius;
+			vec2 delta = source - pos;
+			float radius = max(0.001, light_points[i].z);
+			float distance_sq = dot(delta, delta);
+			if (distance_sq >= radius * radius) { continue; }
+			float falloff = 1.0 - sqrt(distance_sq) / radius;
+			float strength = falloff * falloff * light_points[i].w / float(sample_count);
+			float height = stellar ? max(0.001, length(delta) * 0.18) : max(0.001, radius * 0.10);
+			vec3 direction = normalize(vec3(dot(delta, axis_x), -dot(delta, axis_y), height));
+			float lambert = max(0.0, dot(normal, direction));
+			float visibility = 1.0;
+			if (stellar) {
+				float facing = smoothstep(-0.55, 0.55, dot(local_offset, direction.xy));
+				visibility = mix(0.15, 1.0, facing);
+				lambert = mix(lambert, 0.08 + 0.82 * facing, 0.80);
+			}
+			vec3 energy = light_colors[i].rgb * strength * visibility;
+			diffuse_light += energy * lambert;
+			vec3 half_vector = normalize(direction + vec3(0.0, 0.0, 1.0));
+			shine += energy * pow(max(0.0, dot(normal, half_vector)), 24.0) * specular * 0.12;
 		}
-		vec3 energy = light_colors[i].rgb * strength * visibility;
-		diffuse_light += energy * lambert;
-		vec3 half_vector = normalize(direction + vec3(0.0, 0.0, 1.0));
-		shine += energy * pow(max(0.0, dot(normal, half_vector)), 24.0) * specular * 0.12;
 	}
 	return albedo * diffuse_light * ao + shine;
 }
