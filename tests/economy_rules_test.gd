@@ -2720,6 +2720,59 @@ func _test_empire_targets() -> void:
 	assert(int(counts["live"].get("fighter", 0)) + int(counts["queued"].get("fighter", 0)) <= 5)
 	assert(ECON.set_empire_target(state, 1, "fighter", 0))
 
+func _test_imperial_trade_favor() -> void:
+	var state: Dictionary = _funded_fixture(_planetary_fixture(426), {1: {"team": 1}, 2: {"team": 2}, 3: {"team": 3}}, [1, 2, 3], false)
+	# Treat fixture owner 2 as the Empire; ordinary player 3 remains neutral.
+	state["imperial_owner"] = 2
+	state["imperial_favor"].erase(2)
+	ECON.initialize_diplomacy(state)
+	var base: float = ECON.market_price(state, "Metals")
+	assert(ECON.adjust_imperial_favor(state, 1, 100.0))
+	assert(is_equal_approx(ECON.trade_price(state, 2, 1, "Metals"), base * 0.75))
+	assert(is_equal_approx(ECON.trade_price(state, 1, 2, "Metals"), base * 1.25))
+	assert(ECON.trade_price(state, 3, 1, "Metals") == base)
+	assert(ECON.trade_price(state, 2, 3, "Metals") == base)
+	assert(ECON.adjust_imperial_favor(state, 1, -200.0))
+	assert(is_equal_approx(ECON.trade_price(state, 2, 1, "Metals"), base * 1.25))
+	assert(is_equal_approx(ECON.trade_price(state, 1, 2, "Metals"), base * 0.75))
+	assert(ECON.adjust_imperial_favor(state, 1, 150.0))
+	var seller: Dictionary = state["planets"][1]
+	var buyer: Dictionary = state["planets"][0]
+	for material in ECON.RESOURCES:
+		seller["stock"][material] = 0.0
+		buyer["stock"][material] = 0.0
+	seller["stock"]["Metals"] = ECON.storage_capacity(seller, "Metals")
+	var freighter: Dictionary = {"id": 820001, "kind": "ship", "owner": 1, "cargo": ECON.empty_stock(), "position": Vector2.ZERO}
+	var buyer_gc: float = ECON.credit_balance(state, 1)
+	var seller_gc: float = ECON.credit_balance(state, 2)
+	var quote: float = ECON.trade_price(state, 2, 1, "Metals")
+	var loaded: float = ECON._load_international_trade(state, freighter, 1, 0)
+	assert(loaded > ECON.EPS)
+	assert(is_equal_approx(ECON.credit_balance(state, 1), buyer_gc - loaded * quote))
+	assert(is_equal_approx(ECON.credit_balance(state, 2), seller_gc + loaded * quote))
+	assert(is_equal_approx(ECON.imperial_favor(state, 1), minf(100.0, 50.0 + loaded * quote / 100.0)))
+	assert(ECON.imperial_favor(state, 3) == 0.0)
+	# Export settlement awards once, on accepted delivery, not loading.
+	freighter["cargo"] = ECON.empty_stock()
+	freighter["cargo"]["Metals"] = 10.0
+	seller["stock"]["Metals"] = 0.0
+	freighter["trade_export_partner"] = 2
+	var before_favor: float = ECON.imperial_favor(state, 1)
+	quote = ECON.trade_price(state, 1, 2, "Metals")
+	buyer_gc = ECON.credit_balance(state, 2)
+	seller_gc = ECON.credit_balance(state, 1)
+	var sold: float = ECON._sell_international_cargo(state, freighter, 1, 100.0)
+	assert(is_equal_approx(sold, 10.0))
+	assert(is_equal_approx(ECON.credit_balance(state, 2), buyer_gc - sold * quote))
+	assert(is_equal_approx(ECON.credit_balance(state, 1), seller_gc + sold * quote * (1.0 + ECON.TRADE_EXPORT_BONUS)))
+	assert(is_equal_approx(ECON.imperial_favor(state, 1), minf(100.0, before_favor + sold * quote / 100.0)))
+	before_favor = ECON.imperial_favor(state, 1)
+	assert(ECON._sell_international_cargo(state, freighter, 1, 100.0) == 0.0)
+	assert(ECON.imperial_favor(state, 1) == before_favor)
+	ECON._award_imperial_trade_favor(state, 1, 3, 1000.0)
+	assert(ECON.imperial_favor(state, 1) == before_favor and ECON.imperial_favor(state, 3) == 0.0)
+	print("PASS: Imperial bilateral quotes, settled trade favor, ordinary trade and no double award")
+
 func _test_imperial_favor_decay() -> void:
 	var state: Dictionary = _funded_fixture(_planetary_fixture(426), {1: {"team": 1}, 2: {"team": 2}}, [1, 2], false)
 	assert(ECON.adjust_imperial_favor(state, 1, 200.0))
@@ -3851,6 +3904,7 @@ func _initialize() -> void:
 	_test_galactic_credits()
 	_test_retired_conquest_and_favor()
 	_test_imperial_favor_decay()
+	_test_imperial_trade_favor()
 	_test_endless_conquest()
 	_test_sfx_rules()
 	_test_station_crystals()

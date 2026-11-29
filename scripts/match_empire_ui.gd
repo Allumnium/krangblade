@@ -174,6 +174,10 @@ func _refresh_trade_controls(state: Dictionary) -> void:
 		var capacity: float = ECONOMY.empire_storage_capacity(state, _me(), resource)
 		entry["stock"].text = "%s / %s" % [UI_TEXT.resource_amount(float(stock[resource]), 0, true), UI_TEXT.resource_amount(capacity, 0, true)]
 		entry["price"].text = "%.2f/t" % ECONOMY.market_price(state, resource)
+		var imperial: int = int(state.get("imperial_owner", 0))
+		entry["price"].tooltip_text = "Shared market price"
+		if imperial > 0 and imperial != _me():
+			entry["price"].tooltip_text += "\nImperial buy: %.2f/t · sell: %.2f/t (before export bonus)" % [ECONOMY.trade_price(state, imperial, _me(), resource), ECONOMY.trade_price(state, _me(), imperial, resource)]
 		slider.set_stock(float(stock[resource]), capacity, HUD.COLORS[resource])
 		slider.enabled = not inactive
 		entry["import"].disabled = inactive
