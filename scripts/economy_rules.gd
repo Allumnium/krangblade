@@ -7264,7 +7264,7 @@ static func _guard_formation_slots(state: Dictionary, refs: Dictionary, dt: floa
 		var ref: Dictionary = refs[target]
 		var leader: Dictionary = ref["entity"]
 		var center: Vector2 = ref["position"]
-		var heading: Vector2 = leader.get("heading", Vector2.UP")
+		var heading: Vector2 = leader.get("heading", Vector2.UP)
 		if dt > EPS and not bool(leader.get("retreating", false)) and not _engaged(leader):
 			var pace: float = base_ship_speed(str(leader.get("kind", "ship")))
 			for id in ids:
