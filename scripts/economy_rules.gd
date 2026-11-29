@@ -3551,7 +3551,8 @@ static func _steer_around_blocker(axis: Vector2, blocker: Vector2) -> Vector2:
 	var side: float = -1.0 if lateral > 1.0 else 1.0
 	var tangent: float = asin(clampf(SHIP_CLEARANCE / maxf(SHIP_CLEARANCE, blocker.length()), 0.0, 1.0))
 	var turn: float = axis.angle_to(blocker) + side * (tangent + 0.12)
-	return axis.rotated(clampf(turn, -PI * 0.42, PI * 0.42))
+	# A preference, never a blocking detour: always retain forward progress.
+	return axis.rotated(clampf(turn, -PI * 0.18, PI * 0.18))
 
 # The only movement integrator. Orders change targets, never current position.
 # Return the distance actually flown so a tick cannot exceed its travel budget.
@@ -4281,7 +4282,7 @@ static func _commit_motion_sample(ship: Dictionary, before: Vector2, after: Vect
 	ship["position"] = after
 	return before.distance_to(after)
 
-# Capture actual movement after all avoidance/contact corrections. Heading
+# Capture actual movement after navigation settlement. Heading
 # is an independent hull property, not reconstructed from velocity here.
 static func _sample_locomotion(ship: Dictionary, before: Vector2, prior_heading: Vector2, dt: float) -> void:
 	var velocity: Vector2 = Vector2.ZERO
@@ -14204,6 +14205,8 @@ static func _profile_stage(profile: Dictionary, stage: String, started: int) -> 
 # Gentle neighborhood steering, not rigid collision or additional travel.
 # All hulls are obstacles; ships performing precise service actions are
 # not displaced. Use the same pre-movement snapshot for every pair.
+# Legacy separation kernel retained for isolated reference/native parity tests.
+# Live movement uses bounded forward steering instead of positional pushes.
 static func _separate_ships(state: Dictionary, graph: Dictionary, previous: Dictionary, dt: float, repair_parked: Dictionary = {}, persistent: bool = false, prepared_cells: Variant = null, contact_snapshot: Variant = null, prepared_batch: Variant = null) -> void:
 	if dt <= 0.0:
 		return
@@ -14442,6 +14445,8 @@ static func _clip_to_sector(graph: Dictionary, sector: int, planned: Vector2, ca
 			upper = fraction
 	return planned.lerp(candidate, lower)
 
+# Legacy contact kernel retained for isolated reference/native parity tests.
+# Not invoked by the authority movement pipeline.
 # Apply a gentle push on the actual post-movement coordinates, including ships
 # exempt from soft steering. This is contact correction, not a new order;
 # service actions and arrival checks have already executed for this tick.
@@ -15484,16 +15489,10 @@ static func _step_military_motion(state: Dictionary, frame: STEP_FRAME, ship: Di
 
 static func _step_settle_movement(state: Dictionary, frame: STEP_FRAME, dt: float) -> void:
 	var repair_parked: Dictionary = frame.repair_parked
-	var fuse_spatial: bool = frame.persistent_avoidance_enabled and dt > 0.0
-	if fuse_spatial:
-		_begin_contact_indexes(state)
-		_separation_batch.begin(state["ships"].size(), SHIP_SEPARATION_RADIUS)
 	# Resolve wandering after every Harvester has had a chance to repair.
 	# This avoids dependence on whether the recipient precedes its healer
 	# in the fleet array. Explicit movement and other work remain legal.
-	var ships: Array = state["ships"]
-	for slot in range(ships.size()):
-		var ship: Dictionary = ships[slot]
+	for ship in state["ships"]:
 		var id: int = int(ship["id"])
 		if frame.repaired_hulls.has(id) and _is_idle_ship(ship) and not _unit_order_running(ship) and ship["position"] == frame.combat_positions.get(id):
 			repair_parked[id] = true
@@ -15510,22 +15509,14 @@ static func _step_settle_movement(state: Dictionary, frame: STEP_FRAME, dt: floa
 			ship.erase("arrival_wait_until")
 		if ship.has("wander_cooldown_override") and autocast_remaining(state, ship) <= EPS and not _unit_order_running(ship):
 			ship.erase("wander_cooldown_override")
-		# Hull work (including warp and removal) is complete. The original
-		# separation snapshot uses these surviving IDs and frozen positions.
-		if fuse_spatial and frame.combat_positions.has(id):
-			_separation_batch.append(slot, id, frame.combat_positions[id])
 	# Expired cooldowns read as zero before and after erasure. Settlement
 	# has no cross-hull dependency on these keys; retire only due IDs here,
 	# before separation and contact use the settled state.
 	if frame.deadline_schedule_enabled:
 		_expire_auto_cooldowns(state)
 	_end_ship_avoidance()
-	if fuse_spatial:
-		_separation_batch.finish()
-	var contact_snapshot: Dictionary = {}
-	_separate_ships(state, frame.graph, frame.combat_positions, dt, repair_parked, frame.persistent_avoidance_enabled, null, contact_snapshot if fuse_spatial else null, _separation_batch if fuse_spatial else null)
-	if dt > 0.0:
-		_resolve_ship_contacts(state, frame.graph, frame.combat_positions, dt, repair_parked, frame.persistent_avoidance_enabled, contact_snapshot)
+	# Hulls may overlap. The earlier bounded navigation steering is the
+	# only spacing preference; never push settled hulls off their orders.
 	for craft in state["ships"]:
 		if is_static_structure(craft):
 			continue

@@ -1,5 +1,9 @@
 # Fleet performance baseline
 
+## v0.130.0 — overlap movement experiment (unmeasured)
+
+The live movement phase no longer builds or runs post-movement separation/contact batches. Existing capped navigation steering and formations remain; steering deflection is bounded to 32.4 degrees. Compare v0.129.4 and v0.130.0 using the same Godot build, hardware, backend, seed and options. Start with `--ships=500 --scenario=swarm --ticks=100 --speed=1`, then repeat with `--ships=2000` and `--scenario=dispersed`; compare movement phase p50/p95, total deadline misses and live match FPS with identical zoom and lenses. This changes gameplay trajectories, so compare deterministic replays within each version, not hashes across versions. No measured result yet.
+
 Run from the project root with Godot 4.7.2:
 
 ```sh

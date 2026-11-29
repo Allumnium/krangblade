@@ -233,7 +233,15 @@ func _test_explicit_hold_pose() -> void:
 		assert(a["route"].is_empty() and b["route"].is_empty())
 	assert(ECON.command_hold_units(state, 1, [501, 502], true))
 	assert(not a.has("hold_heading") and not b.has("hold_heading"))
-	print("PASS: explicit hold preserves each ship's position and heading despite overlap")
+	# Unanchored shared holds may also overlap indefinitely: no post-step
+	# repulsion or contact correction is allowed to alter their positions.
+	assert(ECON.command_hold_units(state, 1, [501, 502], false))
+	a.erase("hold_heading")
+	b.erase("hold_heading")
+	for tick in range(20):
+		ECON.step(state, 0.1)
+		assert(a["position"] == point and b["position"] == point)
+	print("PASS: anchored and unanchored holds allow persistent hull overlap")
 
 func _test_soft_separation() -> void:
 	var map: Dictionary = {"seed": 42, "points": [Vector2.ZERO, Vector2(5000, 0)], "edges": [[0, 1]], "fields": []}
@@ -837,7 +845,7 @@ func _test_local_avoidance() -> void:
 	var goal := Vector2(300.0, 0.0)
 	ECON._begin_ship_avoidance({100: Vector2.ZERO, 101: Vector2(55.0, 0.0)})
 	assert(is_equal_approx(ECON._navigate(craft, goal, 10.0), 10.0))
-	assert(absf((craft["position"] as Vector2).y) > 1.0 and (craft["position"] as Vector2).x > 0.0)
+	assert(absf((craft["position"] as Vector2).y) > 1.0 and (craft["position"] as Vector2).x >= 8.0)
 	assert(craft["navigation_target"] == goal)
 	var initial := Vector2.ZERO
 	craft["position"] = initial
