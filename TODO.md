@@ -1,5 +1,7 @@
 # Warbound — development TODO
 
+- [ ] v0.136.3: Uniform GC-only economic building tier prices (10, 25, 75, 150, 300, 500; repeatable tiers above six remain 500). Applies to refinery, farm, incubator, habitation, warehouse, orbital housing and legacy production; preserve existing level limits, work, eligibility, unique station technology and shipyard/PDS prices. Shared UI/AI/authority queries, cancellation refund checks and Codex updated. Godot runtime, balance and ENet validation pending.
+
 - [ ] v0.136.2: Round displayed global resource and credit rates, station production rates and station resource hover production to the nearest tenth; normalize rounded zero before applying sign colors. Simulation precision unchanged; Codex reviewed. Godot visual/runtime and ENet validation pending.
 
 - [ ] v0.136.1: Track per-hull missed wage duration in bounded five-second buckets over the last 60 simulation seconds, retain history through successful payments; deterministic risk check every 10 seconds, zero risk under five missed seconds, nonlinear rising chance, guaranteed defection after 60 continuous unpaid seconds at next check. Existing neutral escape and pirate recruitment unchanged. Science Vessel sight 1700→3400, sensors 3400→6800; pirate hulls and stations use contrasting red minimap dots with normal fog rules. Codex and regression assertions updated. Godot runtime, performance and ENet validation pending.

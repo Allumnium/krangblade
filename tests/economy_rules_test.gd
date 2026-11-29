@@ -3237,7 +3237,14 @@ func _test_fleet_upkeep() -> void:
 	assert(is_equal_approx(ECON.recent_unpaid_wage_years(loyalty_probe, 60.0), 30.0))
 	assert(ECON.wage_defection_chance(30.0) > ECON.wage_defection_chance(10.0))
 	assert(ECON.recent_unpaid_wage_years(loyalty_probe, 125.0) == 0.0)
-	assert(ECON.base_recipe_cost("warehouse", 1).has("GC"))
+	var tier_prices: Array = [10.0, 25.0, 75.0, 150.0, 300.0, 500.0, 500.0, 500.0]
+	for level in range(1, tier_prices.size() + 1):
+		var expected: Dictionary = {"GC": tier_prices[level - 1]}
+		for resource in ECON.ECONOMY_BUILDINGS:
+			assert(ECON.building_tier_cost(resource, level) == expected)
+		for kind in ["habitation", "warehouse", "orbital_housing", "production"]:
+			assert(ECON.base_recipe_cost(kind, level) == expected)
+		assert(ECON.habitation_cost({"habitation_level": level - 1}) == expected)
 	assert(ECON.base_recipe_cost("pds", 1).has("Metals"))
 	assert(ECON.base_recipe_cost("yard", 1).has("Metals"))
 	var fighter: Dictionary = {"owner": 1, "kind": "fighter"}
@@ -7662,16 +7669,19 @@ func _test_stacked_economy_buildings() -> void:
 	for resource in ECON.RESOURCES:
 		p["stock"][resource] = 10000.0
 	var before: Dictionary = p["stock"].duplicate()
+	var credit_before: float = ECON.credit_balance(state, 1)
 	for level in [1, 2, 3]:
 		assert(ECON.next_building_level(p, "Metals") == level)
 		assert(ECON.enqueue(state, 1, 0, "economy", "Metals"))
 		assert(int(p["queue"].back()["level"]) == level)
 		assert(is_equal_approx(float(p["queue"].back()["work"]), 6.0 * level))
-	assert(not ECON.enqueue(state, 1, 0, "economy", "Metals"))
-	var recipe: Dictionary = ECON.building_cost(p, "Metals")
-	for resource in recipe:
-		assert(is_equal_approx(float(p["stock"][resource]), float(before[resource]) - 3.0 * float(recipe[resource])))
+	assert(ECON.building_cost(p, "Metals") == {"GC": 150.0})
+	assert(p["stock"] == before)
+	assert(is_equal_approx(ECON.credit_balance(state, 1), credit_before - 110.0))
 	assert(ECON.cancel(state, 1, 0, int(p["queue"][0]["id"])))
+	assert(is_equal_approx(ECON.credit_balance(state, 1), credit_before - 35.0))
+	assert(float(p["queue"][0]["credit_cost"]) == 10.0 and float(p["queue"][1]["credit_cost"]) == 25.0)
+	assert(p["stock"] == before)
 	assert(int(p["queue"][0]["level"]) == 1 and int(p["queue"][1]["level"]) == 2)
 	assert(is_equal_approx(float(p["queue"][0]["work"]), 6.0) and is_equal_approx(float(p["queue"][1]["work"]), 12.0))
 	ECON._work_station_queue(state, 0, p, 6.0)

@@ -118,6 +118,7 @@ const CONSTRUCTION_CREDIT_FRACTION: float = 0.5
 const CONSTRUCTION_REFERENCE_VALUES = {"Metals": 2.0, "Organics": 1.0, "Crystals": 8.0}
 const WARP_GATE_CREDIT_COST: float = 100.0
 const UPGRADE_COST_FACTOR: float = 3.0
+const ECONOMY_UPGRADE_CREDIT_COSTS = [10.0, 25.0, 75.0, 150.0, 300.0, 500.0]
 # Provisional repeatable local production infrastructure; no self-input recipes.
 const ECONOMY_BUILDINGS = {
 	"Metals": {"name": "Refinery", "population": 300, "cost": {"Organics": 10.0}},
@@ -2164,8 +2165,8 @@ static func yard_speed(level: int) -> float:
 static func _has_job(planet: Dictionary, kind: String, target: String) -> bool:
 	return CONSTRUCTION_QUERIES.has_queued_job(planet, kind, target)
 
-# Price civilian station upgrades in credits at their old reference material
-# value plus their previous construction fee. Shipyard/PDS and hulls unchanged.
+# Unique station technology retains its reference material value plus labor fee.
+# Ordinary economic buildings use a common tier price instead.
 static func station_credit_recipe(materials: Dictionary) -> Dictionary:
 	if materials.is_empty() or materials.has("GC"):
 		return materials.duplicate()
@@ -2174,9 +2175,14 @@ static func station_credit_recipe(materials: Dictionary) -> Dictionary:
 		value += float(materials.get(resource, 0.0)) * float(CONSTRUCTION_REFERENCE_VALUES[resource])
 	return {"GC": rounded_price(value + construction_credit_cost(materials))}
 
+static func economy_upgrade_credit_cost(level: int) -> float:
+	return float(ECONOMY_UPGRADE_CREDIT_COSTS[clampi(level, 1, ECONOMY_UPGRADE_CREDIT_COSTS.size()) - 1])
+
 static func _cost(kind: String, level: int) -> Dictionary:
+	if kind in ["warehouse", "habitation", "orbital_housing", "production", "economy_building"]:
+		return {"GC": economy_upgrade_credit_cost(level)}
 	var recipe: Dictionary = CONSTRUCTION_QUERIES.base_cost(kind, level, CRYSTAL_COST_MULTIPLIER, UPGRADE_COST_FACTOR, WAREHOUSE_COSTS, ORBITAL_HOUSING_COST)
-	return station_credit_recipe(recipe) if kind in ["warehouse", "habitation", "orbital_housing", "production", "dyson_sphere", "reinforced_plating", "laser_matrix"] else recipe
+	return station_credit_recipe(recipe) if kind in ["dyson_sphere", "reinforced_plating", "laser_matrix"] else recipe
 
 static func _work(kind: String, level: int) -> float:
 	return CONSTRUCTION_QUERIES.base_work(kind, level)
@@ -2333,17 +2339,13 @@ static func warehouse_available(p: Dictionary, state: Dictionary = {}) -> bool:
 	return level <= WAREHOUSE_COSTS.size() and affordable(p, _cost("warehouse", level), state)
 
 static func habitation_cost(p: Dictionary) -> Dictionary:
-	var factor: float = pow(3.0, int(p.get("habitation_level", 0)))
-	return station_credit_recipe({"Metals": 75.0 * factor})
+	return _cost("habitation", int(p.get("habitation_level", 0)) + 1)
 
 static func habitation_available(p: Dictionary, state: Dictionary = {}) -> bool:
 	return has_planets(p) and int(p.get("habitation_level", 0)) < 3 and not _has_job(p, "habitation", "") and affordable(p, habitation_cost(p), state)
 
 static func building_tier_cost(resource: String, level: int) -> Dictionary:
-	var cost: Dictionary = ECONOMY_BUILDINGS[resource]["cost"].duplicate()
-	for material in cost:
-		cost[material] = float(cost[material]) * maxi(1, level)
-	return station_credit_recipe(cost)
+	return _cost("economy_building", level) if ECONOMY_BUILDINGS.has(resource) else {}
 
 static func building_cost(p: Dictionary, resource: String) -> Dictionary:
 	return building_tier_cost(resource, next_building_level(p, resource))
