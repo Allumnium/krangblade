@@ -113,6 +113,34 @@ func draw_owned_laser(origin: Vector2, target: Vector2, owner: int, width: float
 	world_batches.queue_beam(origin, target, Color(tint, 0.28), width * 3.0)
 	world_batches.queue_beam(origin, target, tint.lightened(0.28), width)
 
+func draw_mounted_shots(state: Dictionary, ship: Dictionary, pose: Dictionary, celestial_view: CELESTIAL_VIEW, project: Callable, empire_color: Callable, ship_scale: Callable, world_batches: WORLD_RENDER_BATCHES) -> void:
+	var now: float = celestial_view.orbit_time(state)
+	var tint: Color = empire_color.call(int(ship["owner"]))
+	var scale: float = ship_scale.call()
+	for event in ship.get("mounted_shots", []):
+		var age: float = maxf(0.0, now - float(event["started"]))
+		if now > float(event["until"]):
+			continue
+		var start: Vector2 = project.call(event["origin"])
+		var end: Vector2 = project.call(event["endpoint"])
+		var axis: Vector2 = start.direction_to(end)
+		match str(event["type"]):
+			"laser":
+				draw_owned_laser(start, end, int(ship["owner"]), 1.0, empire_color, world_batches)
+			"railgun":
+				world_batches.queue_beam(start, end, Color("#739dff"), 4.0)
+				world_batches.queue_beam(start, end, Color("#e7f2ff"), 1.5)
+			"missile":
+				var tip: Vector2 = start.lerp(end, clampf(age / 0.65, 0.0, 1.0))
+				world_batches.queue_beam(tip - axis * 12.0, tip, Color("#ffb36b"), 2.0)
+				world_batches.queue_projectile(tip, 2.0, Color("#fff2d2"))
+			"blaster":
+				if age < ECONOMY.BLASTER_TRAVEL:
+					var point: Vector2 = start.lerp(end, age / ECONOMY.BLASTER_TRAVEL)
+					var radius: float = clampf(scale * 0.9, 1.0, 3.5)
+					world_batches.queue_projectile(point, radius * 1.8, Color(tint, 0.24))
+					world_batches.queue_projectile(point, radius, tint.lightened(0.45))
+
 func draw_blaster_tracers(state: Dictionary, ship: Dictionary, poses: Dictionary, celestial_view: CELESTIAL_VIEW, screen_point: Callable, empire_color: Callable, ship_scale: Callable, world_batches: WORLD_RENDER_BATCHES) -> void:
 	if not ship.has("blaster_fired"):
 		return
@@ -248,6 +276,13 @@ func impact_lights(state: Dictionary, poses: Dictionary, refs: Dictionary, bound
 		if not poses.has(int(ship["id"])):
 			continue
 		var tint: Color = empire_color.call(int(ship["owner"]))
+		if not ECONOMY.weapon_mounts(str(ship["kind"])).is_empty():
+			for event in ship.get("mounted_shots", []):
+				var age: float = now - float(event["started"])
+				var delay: float = ECONOMY.BLASTER_TRAVEL if event["type"] == "blaster" else (0.65 if event["type"] == "missile" else 0.0)
+				if age >= delay and age < delay + 0.18:
+					_impact_entry(lights, event["endpoint"], tint, 1.3 * (1.0 - (age - delay) / 0.18), radius, bounds, project, visible)
+			continue
 		if ship.has("blaster_fired") and ship.has("blaster_endpoint"):
 			var age: float = now - float(ship["blaster_fired"])
 			for prior in range(int(ship.get("blaster_visual_shot", 0)) + 1):

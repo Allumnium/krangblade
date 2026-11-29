@@ -140,6 +140,8 @@ var minimap: Control
 var match_timer_panel: PanelContainer
 var match_timer_label: Label
 var lens_column: VBoxContainer
+var weapon_arc_lens: bool = false
+var weapon_arc_button: Button
 var console_columns: HBoxContainer
 var console_center: VBoxContainer
 var console_center_spacer: Control
@@ -548,6 +550,14 @@ func _build_command_deck() -> void:
 	lens_column.resized.connect(lens_column.queue_redraw)
 	logistics_view.build(lens_column, LENS_STRIP_WIDTH, _button, _command_icon)
 	territory_view.build_lens(lens_column, LENS_STRIP_WIDTH, _button, _command_icon, map_canvas.queue_redraw, minimap.queue_redraw)
+	weapon_arc_button = _button("", _toggle_weapon_arcs, lens_column)
+	weapon_arc_button.icon = _command_icon('<path d="M16 27L5 8A22 22 0 0 1 27 8Z"/><path d="M16 27V5" stroke-opacity=".65"/>')
+	weapon_arc_button.custom_minimum_size = Vector2.ONE * LENS_STRIP_WIDTH
+	weapon_arc_button.focus_mode = Control.FOCUS_NONE
+	weapon_arc_button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	weapon_arc_button.expand_icon = true
+	weapon_arc_button.add_theme_constant_override("icon_max_width", 24)
+	weapon_arc_button.tooltip_text = "Weapon arcs · off"
 	# The center and contextual command panel remain independent of selection.
 	console_columns = deck
 	console_columns.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -4998,6 +5008,33 @@ func _transfer_anchor(state: Dictionary, poses: Dictionary, refs: Dictionary, id
 	var axis: Vector2 = pose["direction"]
 	return (pose["point"] as Vector2) + (axis * offset.x + axis.orthogonal() * offset.y) * _ship_scale() * HULL_ART.visual_scale(kind)
 
+func _toggle_weapon_arcs() -> void:
+	weapon_arc_lens = not weapon_arc_lens
+	weapon_arc_button.tooltip_text = "Weapon arcs · " + ("on" if weapon_arc_lens else "off")
+	weapon_arc_button.modulate = HUD.ACCENT if weapon_arc_lens else Color.WHITE
+	map_canvas.queue_redraw()
+
+func _draw_weapon_arcs(ship: Dictionary, pose: Dictionary) -> void:
+	var center: Vector2 = pose["point"]
+	var heading: Vector2 = pose["direction"]
+	var projection: float = _fit() * camera.zoom
+	var seen: Dictionary = {}
+	for mount in ECONOMY.weapon_mounts(str(ship["kind"])):
+		var key: Array = [mount["range"], mount["arc"], mount["offset"]]
+		if seen.has(key):
+			continue
+		seen[key] = true
+		var radius: float = float(mount["range"]) * projection
+		if radius < 3.0:
+			continue
+		var width: float = deg_to_rad(float(mount["arc"]))
+		var start: float = heading.angle() + deg_to_rad(float(mount["offset"])) - width * 0.5
+		var tint := Color(0.48, 0.75, 0.92, 0.16)
+		map_canvas.draw_arc(center, radius, start, start + width, clampi(ceili(radius * width / 24.0), 12, 96), tint, 1.0, true)
+		if width < TAU - 0.001:
+			for angle in [start, start + width]:
+				map_canvas.draw_line(center, center + Vector2.from_angle(angle) * radius, Color(tint, 0.075), 1.0, true)
+
 func _draw_map() -> void:
 	_begin_draw_projection()
 	_draw_map_content()
@@ -5060,10 +5097,15 @@ func _prepare_world_lighting(state: Dictionary, points: Array, poses: Dictionary
 			if bounds.grow(flag_radius).has_point(pos):
 				_keep_near_light(flag_lights, [pos, flag_radius, Color.WHITE, WORLD_RENDER_BATCHES.FLAG_LIGHT_STRENGTH, center.distance_squared_to(pos)])
 		var direction: Vector2 = pose["direction"]
-		var thrust: float = ship_motion.thrust_for(id) if running else 0.0
+		var force: Vector2 = ship_motion.thrust_vector_for(id) if running else Vector2.ZERO
+		var thrust: float = force.length()
 		if thrust <= 0.035:
 			continue
-		pos = world_batches.exhaust_center(str(ship["kind"]), pos, direction, hull_scale, thrust)
+		var force_axis: Vector2 = force.normalized()
+		if direction.dot(force_axis) > 0.9:
+			pos = world_batches.exhaust_center(str(ship["kind"]), pos, direction, hull_scale, thrust)
+		else:
+			pos -= force_axis * hull_art.ui_radius(str(ship["kind"])) * hull_scale
 		var radius_px: float = (22.0 + 18.0 * thrust) * hull_scale
 		var strength: float = 0.32 * thrust
 		if bounds.grow(radius_px).has_point(pos):
@@ -5227,56 +5269,59 @@ func _draw_map_content() -> void:
 			continue
 		if float(ship.get("cannon_until", -1.0)) >= float(state["elapsed"]) and ship.has("cannon_endpoint"):
 			world_batches.queue_beam(poses[shooter]["point"], _screen_point(ship["cannon_endpoint"]), Color("#f4be64"), 3.0)
-		if ship.has("blaster_fired"):
-			_draw_blaster_tracers(state, ship, poses)
-		if float(ship.get("railgun_until", -1.0)) >= float(state["elapsed"]) and ship.has("railgun_endpoint"):
-			var rail_origin: Vector2 = _screen_point(ship["railgun_origin"])
-			var rail_end: Vector2 = _screen_point(ship["railgun_endpoint"])
-			world_batches.queue_beam(rail_origin, rail_end, Color("#739dff"), 4.0)
-			world_batches.queue_beam(rail_origin, rail_end, Color("#e7f2ff"), 1.5)
-		if float(ship.get("missile_until", -1.0)) >= float(state["elapsed"]) and ship.has("missile_endpoint"):
-			var a: Vector2 = _screen_point(ship["missile_origin"])
-			var b: Vector2 = _screen_point(ship["missile_endpoint"])
-			var phase: float = clampf(1.0 - (float(ship["missile_until"]) - celestial_view.orbit_time(state)) / 0.65, 0.0, 1.0)
-			var axis: Vector2 = a.direction_to(b)
-			for launcher in range(ECONOMY.missile_count(str(ship["kind"]))):
-				var offset: Vector2 = axis.orthogonal() * (float(launcher) - float(ECONOMY.missile_count(str(ship["kind"])) - 1) * 0.5) * 6.0 * sin(phase * PI)
-				var launch: Vector2 = a
-				if poses.has(shooter):
-					var facing: Vector2 = poses[shooter]["direction"]
-					var mount: Vector2 = Vector2(4, 0) if ship["kind"] == "cruiser" else Vector2(8, -8 if launcher == 0 else 8)
-					launch += (facing * mount.x + facing.orthogonal() * mount.y) * _ship_scale()
-				var tip: Vector2 = launch.lerp(b, phase) + offset
-				world_batches.queue_beam(tip - axis * 12.0, tip, Color("#ffb36b"), 2.0)
-				world_batches.queue_projectile(tip, 2.0, Color("#fff2d2"))
-		var target: int = int(ship.get("combat_target", -1))
-		var yard_target: int = int(ship.get("yard_target", -1))
-		var wall_beam: bool = ship.has("wall_laser_endpoint") and float(ship.get("wall_laser_until", -1.0)) >= float(state["elapsed"])
-		if wall_beam:
-			pose_overrides[shooter] = _draw_ship_laser(ship, pose_overrides.get(shooter, poses[shooter]), _screen_point(ship["wall_laser_endpoint"]), 1.5 if yard_target < -1 else 1.0)
-		if not wall_beam and poses.has(shooter) and yard_target < -1 and float(ship.get("yard_laser_until", -1.0)) >= float(state["elapsed"]):
-			var encoded: int = -2 - yard_target
-			var count: int = (state["planets"] as Array).size()
-			if encoded < count * 3:
-				var index: int = floori(float(encoded) / 3.0)
-				var slot: int = posmod(encoded, 3)
-				if slot < state["planets"][index]["yards"].size():
-					pose_overrides[shooter] = _draw_ship_laser(ship, pose_overrides.get(shooter, poses[shooter]), _screen_point(ECONOMY.shipyard_position(state, index, slot, float(state["elapsed"]))), 1.5)
-			elif encoded >= count * 9:
-				var station_index: int = encoded - count * 9
-				if station_index < count and ECONOMY.has_station(state["planets"][station_index]):
-					pose_overrides[shooter] = _draw_ship_laser(ship, pose_overrides.get(shooter, poses[shooter]), _screen_point(ECONOMY.station_position(state, station_index, float(state["elapsed"]))), 1.5)
-			else:
-				var pds_index: int = posmod(encoded - count * 3, count)
-				var pds_slot: int = floori(float(encoded - count * 3) / float(count))
-				if state["planets"][pds_index].get("pds", {}).has(pds_slot):
-					var endpoint: Vector2 = _screen_point(points[pds_index])
-					var pds_radius: float = _planet_radius(pds_index, state)
-					if celestial_view.planet_detail_opacity(pds_index, pds_radius) >= 0.5:
-						endpoint += celestial_view.body_position(celestial_view.system_visual(pds_index, state)["bodies"][pds_slot], pds_radius, celestial_view.orbit_time(state))
-					pose_overrides[shooter] = _draw_ship_laser(ship, pose_overrides.get(shooter, poses[shooter]), endpoint, 1.5)
-		if not wall_beam and poses.has(shooter) and poses.has(target) and float(ship.get("laser_until", 0.0)) >= float(state["elapsed"]):
-			pose_overrides[shooter] = _draw_ship_laser(ship, pose_overrides.get(shooter, poses[shooter]), poses[target]["point"], 1.0)
+		if not ECONOMY.weapon_mounts(str(ship["kind"])).is_empty():
+			world_effects.draw_mounted_shots(state, ship, poses[shooter], celestial_view, _screen_point, _empire_color, _ship_scale, world_batches)
+		else:
+			if ship.has("blaster_fired"):
+				_draw_blaster_tracers(state, ship, poses)
+			if float(ship.get("railgun_until", -1.0)) >= float(state["elapsed"]) and ship.has("railgun_endpoint"):
+				var rail_origin: Vector2 = _screen_point(ship["railgun_origin"])
+				var rail_end: Vector2 = _screen_point(ship["railgun_endpoint"])
+				world_batches.queue_beam(rail_origin, rail_end, Color("#739dff"), 4.0)
+				world_batches.queue_beam(rail_origin, rail_end, Color("#e7f2ff"), 1.5)
+			if float(ship.get("missile_until", -1.0)) >= float(state["elapsed"]) and ship.has("missile_endpoint"):
+				var a: Vector2 = _screen_point(ship["missile_origin"])
+				var b: Vector2 = _screen_point(ship["missile_endpoint"])
+				var phase: float = clampf(1.0 - (float(ship["missile_until"]) - celestial_view.orbit_time(state)) / 0.65, 0.0, 1.0)
+				var axis: Vector2 = a.direction_to(b)
+				for launcher in range(ECONOMY.missile_count(str(ship["kind"]))):
+					var offset: Vector2 = axis.orthogonal() * (float(launcher) - float(ECONOMY.missile_count(str(ship["kind"])) - 1) * 0.5) * 6.0 * sin(phase * PI)
+					var launch: Vector2 = a
+					if poses.has(shooter):
+						var facing: Vector2 = poses[shooter]["direction"]
+						var mount: Vector2 = Vector2(4, 0) if ship["kind"] == "cruiser" else Vector2(8, -8 if launcher == 0 else 8)
+						launch += (facing * mount.x + facing.orthogonal() * mount.y) * _ship_scale()
+					var tip: Vector2 = launch.lerp(b, phase) + offset
+					world_batches.queue_beam(tip - axis * 12.0, tip, Color("#ffb36b"), 2.0)
+					world_batches.queue_projectile(tip, 2.0, Color("#fff2d2"))
+			var target: int = int(ship.get("combat_target", -1))
+			var yard_target: int = int(ship.get("yard_target", -1))
+			var wall_beam: bool = ship.has("wall_laser_endpoint") and float(ship.get("wall_laser_until", -1.0)) >= float(state["elapsed"])
+			if wall_beam:
+				pose_overrides[shooter] = _draw_ship_laser(ship, pose_overrides.get(shooter, poses[shooter]), _screen_point(ship["wall_laser_endpoint"]), 1.5 if yard_target < -1 else 1.0)
+			if not wall_beam and poses.has(shooter) and yard_target < -1 and float(ship.get("yard_laser_until", -1.0)) >= float(state["elapsed"]):
+				var encoded: int = -2 - yard_target
+				var count: int = (state["planets"] as Array).size()
+				if encoded < count * 3:
+					var index: int = floori(float(encoded) / 3.0)
+					var slot: int = posmod(encoded, 3)
+					if slot < state["planets"][index]["yards"].size():
+						pose_overrides[shooter] = _draw_ship_laser(ship, pose_overrides.get(shooter, poses[shooter]), _screen_point(ECONOMY.shipyard_position(state, index, slot, float(state["elapsed"]))), 1.5)
+				elif encoded >= count * 9:
+					var station_index: int = encoded - count * 9
+					if station_index < count and ECONOMY.has_station(state["planets"][station_index]):
+						pose_overrides[shooter] = _draw_ship_laser(ship, pose_overrides.get(shooter, poses[shooter]), _screen_point(ECONOMY.station_position(state, station_index, float(state["elapsed"]))), 1.5)
+				else:
+					var pds_index: int = posmod(encoded - count * 3, count)
+					var pds_slot: int = floori(float(encoded - count * 3) / float(count))
+					if state["planets"][pds_index].get("pds", {}).has(pds_slot):
+						var endpoint: Vector2 = _screen_point(points[pds_index])
+						var pds_radius: float = _planet_radius(pds_index, state)
+						if celestial_view.planet_detail_opacity(pds_index, pds_radius) >= 0.5:
+							endpoint += celestial_view.body_position(celestial_view.system_visual(pds_index, state)["bodies"][pds_slot], pds_radius, celestial_view.orbit_time(state))
+						pose_overrides[shooter] = _draw_ship_laser(ship, pose_overrides.get(shooter, poses[shooter]), endpoint, 1.5)
+			if not wall_beam and poses.has(shooter) and poses.has(target) and float(ship.get("laser_until", 0.0)) >= float(state["elapsed"]):
+				pose_overrides[shooter] = _draw_ship_laser(ship, pose_overrides.get(shooter, poses[shooter]), poses[target]["point"], 1.0)
 		if bool(ship.get("retreating", false)) and poses.has(shooter) and (ship["route"] as Array).is_empty():
 			var site: int = int(ship.get("repair_site", -1))
 			if site >= 0 and site < state["planets"].size():
@@ -5301,9 +5346,6 @@ func _draw_map_content() -> void:
 			if not axis.is_zero_approx():
 				if bool(ship.get("holding", false)):
 					axis = poses[shooter]["direction"]
-				var repair_pose: Dictionary = pose_overrides.get(shooter, poses[shooter]).duplicate()
-				repair_pose["direction"] = axis
-				pose_overrides[shooter] = repair_pose
 				for side in [-1.0, 1.0]:
 					var muzzle: Vector2 = origin + (axis * WORLD_EFFECTS.MINER_MUZZLE.x + axis.orthogonal() * side * WORLD_EFFECTS.MINER_MUZZLE.y) * _ship_scale()
 					world_batches.queue_beam(muzzle, endpoint, Color("#59e8a4"), 1.4)
@@ -5328,10 +5370,6 @@ func _draw_map_content() -> void:
 		if not viewport_bounds.grow(maxf(32.0, 80.0 * scale)).has_point(point):
 			continue
 		var direction: Vector2 = pose["direction"]
-		if not bool(ship.get("holding", false)) and ship.get("mining_mode", "") == "mining" and ship.has("mining_rock") and not ECONOMY.ship_engaged(ship) and int(ship.get("yard_target", -1)) >= -1:
-			var aim: Vector2 = _screen_point(ship["mining_rock"]) - point
-			if not aim.is_zero_approx():
-				direction = aim.normalized()
 		var empire: Color
 		if owner_color_cache.has(owner):
 			empire = owner_color_cache[owner]
@@ -5341,17 +5379,18 @@ func _draw_map_content() -> void:
 		var side: Vector2 = direction.orthogonal() * scale
 		direction *= scale
 		var cloaked: bool = bool(ship.get("cloaked", false))
-		var thrust: float = ship_motion.thrust_for(ship_id)
-		if not cloaked and scale >= 0.65 and not ECONOMY.is_static_structure(ship):
-			# Match the same interpolated heading used by the light prepass.
-			# Weapon/mining pose overrides must not detach the glow from its plume.
+		if not cloaked and scale >= 0.65 and not ECONOMY.is_static_structure(ship) and simulation_running:
 			var engine_axis: Vector2 = poses[ship_id]["direction"]
-			if simulation_running and thrust > 0.035:
-				world_batches.queue_exhaust(kind, point, engine_axis, scale, thrust, ship_id, viewport_bounds, empire)
-				var plume_center: Vector2 = world_batches.exhaust_center(kind, point, engine_axis, scale, thrust)
-				var nozzle: Vector2 = HULL_ART.paired_nozzle(kind)
-				for sign in ([-1.0, 1.0] if not nozzle.is_zero_approx() else [0.0]):
-					world_batches.queue_lamp_glow(plume_center + engine_axis.normalized().orthogonal() * nozzle.y * sign * scale, (9.0 + 8.0 * thrust) * scale, empire, (0.16 if sign != 0.0 else 0.25) * thrust)
+			var force: Vector2 = ship_motion.thrust_vector_for(ship_id)
+			var torque: float = ship_motion.turn_thrust_for(ship_id)
+			world_batches.queue_directional_exhaust(kind, point, engine_axis, force, torque, scale, ship_id, viewport_bounds, empire)
+			var thrust: float = force.length()
+			if thrust > 0.035:
+				var plume: Vector2 = point - force.normalized() * hull_art.ui_radius(kind) * scale
+				if engine_axis.dot(force.normalized()) > 0.9:
+					plume = world_batches.exhaust_center(kind, point, engine_axis, scale, thrust)
+				world_batches.queue_lamp_glow(plume, (9.0 + 8.0 * thrust) * scale, empire, 0.22 * thrust)
+
 		if WORLD_EFFECTS.mining_beam_active(ship) and viewport_bounds.grow(maxf(32.0, 14.0 * scale)).has_point(point) and scale >= 0.65:
 			var rock: Vector2 = _screen_point(ECONOMY.mining_visual_rock(state, ship, celestial_view.orbit_time(state)))
 			for sign in [-1.0, 1.0]:
@@ -5363,6 +5402,8 @@ func _draw_map_content() -> void:
 					var spark: Vector2 = impact - direction * age * 6.0 + side * sign * age * float(k + 1) * 2.0
 					map_canvas.draw_circle(spark, maxf(0.7, scale * (1.0 - age)), Color(1.0, 0.85, 0.45, 1.0 - age), false)
 		if ship_id == selected_ship_id or selected_lookup.has(ship_id):
+			if weapon_arc_lens and owner == _me() and selected_units.size() <= 32:
+				_draw_weapon_arcs(ship, poses[ship_id])
 			var radius: float = maxf(5.0, hull_art.ui_radius(kind) * scale)
 			world_batches.draw_selection_ring(point, radius)
 		# All zoom levels use the same world-space hull and centered flag.
