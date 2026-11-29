@@ -205,8 +205,16 @@ func _make_passive(node: Control) -> void:
 func _section(value: String) -> void:
 	_label(article, value, 18, HUD.ACCENT)
 
+func _article_text(parent: Container, value: String, points: int = 14, tint: Color = HUD.TEXT) -> void:
+	if not value.contains(HUD.CREDIT_MARKER):
+		_label(parent, value, points, tint)
+		return
+	var rich: RichTextLabel = HUD.currency_label(points, tint)
+	parent.add_child(rich)
+	HUD.add_credit_text(rich, value, points)
+
 func _body(value: String) -> void:
-	_label(article, value, 14)
+	_article_text(article, value, 14)
 
 func _note(value: String) -> void:
 	var p := _panel(article, Color("#101f2c"), 9)
@@ -234,7 +242,7 @@ func _table(headers: Array, rows: Array) -> void:
 		for value in rows[i]:
 			var cell := _panel(grid, Color("#0f1e2b") if i % 2 == 0 else Color("#0b1622"), 7)
 			cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			_label(cell, str(value), 13)
+			_article_text(cell, str(value), 13)
 
 func _recipe(cost: Dictionary, kind: String = "") -> String:
 	var values: PackedStringArray = []
@@ -242,7 +250,7 @@ func _recipe(cost: Dictionary, kind: String = "") -> String:
 		if cost.has(resource):
 			values.append("%.0f %s" % [float(cost[resource]), HUD.resource_name(resource)])
 	if not cost.is_empty():
-		values.append("%.0f GC" % E.construction_credit_cost(cost, kind))
+		values.append("{credit} %.0f" % E.construction_credit_cost(cost, kind))
 	return " · ".join(values)
 
 func _resource_card(resource: String, description: String, display_name: String = "") -> void:
@@ -257,7 +265,7 @@ func _resource_card(resource: String, description: String, display_name: String 
 	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(text)
 	_label(text, HUD.resource_name(resource) if display_name.is_empty() else display_name, 18, HUD.COLORS[resource])
-	_label(text, description)
+	_article_text(text, description)
 
 func _overview() -> void:
 	_body("Start with a station, Small shipyard, 3 Harvesters, 2 Fighters, a Freighter and a Science Vessel. Build your own resource production. Every home system starts with normal Metal and Food production and −50% Crystal production.")
@@ -274,16 +282,16 @@ func _resources() -> void:
 	_resource_card("Metals", "Construction. Mine asteroids or build Refineries.")
 	_resource_card("Organics", "Feeds residents and is used in construction. Build Farms; import shortages.", "Food")
 	_resource_card("Crystals", "Advanced construction. Mine pink deposits or build Incubators.")
-	_resource_card("GC", "Empire-wide currency for construction and ship upkeep. Income: %.0f GC/s plus %.1f%% of resident Pop per second." % [E.BASE_GALACTIC_INCOME, E.RESIDENT_TAX_RATE * 100.0], "Galactic Credits")
+	_resource_card("GC", "Empire-wide currency for construction and ship upkeep. Income: {credit} %.0f/s plus %.1f%% of resident Pop per second." % [E.BASE_GALACTIC_INCOME, E.RESIDENT_TAX_RATE * 100.0], "Galactic Credits")
 	_body("Owned stations share spendable stock and storage capacity. Ship and depot cargo is separate. No free planetary production; build upgrades first.")
 	_section("Starting resources")
 	var rows: Array = []
 	for r in E.RESOURCES:
 		rows.append([r, "%.0f" % float(E.STARTING_STOCK[r])])
-	rows.append(["GC", "%.0f" % E.STARTING_GC])
+	rows.append(["{credit}", "%.0f" % E.STARTING_GC])
 	_table(["Resource", "Amount"], rows)
 	_section("Upkeep")
-	_body("Ships need GC to remain loyal. After %.0f s without pay they may defect and join pirates. Stations and gates have no upkeep." % E.ROGUE_GRACE_YEARS)
+	_body("Ships need {credit} to remain loyal. After %.0f s without pay they may defect and join pirates. Stations and gates have no upkeep." % E.ROGUE_GRACE_YEARS)
 	_section("Antimatter")
 	_body("Select a Science Vessel → Collect Antimatter → Pulsar. Right-click the command to automate. Each collection takes 30 s in range and fills one antimatter slot. Antimatter is held only by Science Vessels; wrecked vessels drop recoverable antimatter. It is not warehouse stock.")
 
@@ -303,7 +311,7 @@ func _mining() -> void:
 
 func _trade() -> void:
 	_body("Construction draws from all owned station stock. The top bar shows spendable resources only, excluding ship cargo and resource depots. Production and owned-station deposits use combined warehouse capacity. Destroyed warehouses drop resources that no longer fit. Blockades do not stop planetary output. Trade permission defaults to open with non-hostile empires.")
-	_body("Auto-Trade Freighters support mining and carry imports and exports between non-hostile empires. Imports pay at pickup; exports pay at delivery and earn a 10% GC bonus. Shared prices rise on purchases and fall on sales.")
+	_body("Auto-Trade Freighters support mining and carry imports and exports between non-hostile empires. Imports pay at pickup; exports pay at delivery and earn a 10% {credit} bonus. Shared prices rise on purchases and fall on sales.")
 	_section("Empire Trade settings")
 	_table(["Setting", "Effect"], [["Import", "Request stock below the minimum (default %.0f%%)." % E.DEFAULT_IMPORT_PERCENT], ["Export", "Offer surplus above the maximum (default %.0f%%)." % E.DEFAULT_EXPORT_PERCENT]])
 	_body("Enable Import and Export separately for each resource. Full stations cannot accept more cargo.")
@@ -340,7 +348,7 @@ func _infrastructure() -> void:
 func _ships() -> void:
 	_body("Ship flags show empire color and role: swords = combat, rings = specialist, cube = economy. Visible ship flags fade when zooming in. Sensor-only flags remain visible at every zoom. Toggle using the lens.")
 	_body("Ships accelerate during sustained travel up to %.0f× their tactical speed. Sharp turns restart acceleration; combat and close approaches use tactical speed." % E.CRUISE_SPEED_MULTIPLIER)
-	_body("Select a Shipyard to build ships. Upgrade to Medium or Large to unlock more hulls. Construction reserves local materials, GC and crew.")
+	_body("Select a Shipyard to build ships. Upgrade to Medium or Large to unlock more hulls. Construction reserves local materials, {credit} and crew.")
 	var rows: Array = []
 	for kind in E.SHIP_KINDS:
 		rows.append([UI_TEXT.ship_kind_name(kind), E.size_name(E.ship_size(kind)), _recipe(E._cost(kind, 1), kind), "%.0f" % float(E.CREW_COSTS[kind])])
@@ -359,12 +367,12 @@ func _ships() -> void:
 	_section("Fleet upkeep")
 	rows = []
 	for kind in E.SHIP_KINDS:
-		rows.append([UI_TEXT.ship_kind_name(kind), "%.1f GC/s" % E.ship_upkeep(kind)])
+		rows.append([UI_TEXT.ship_kind_name(kind), "{credit} %.1f/s" % E.ship_upkeep(kind)])
 	_table(["Ship", "Upkeep"], rows)
 
 func _combat() -> void:
 	_body("Defensive: attack in weapon range, chase briefly, protect nearby allies under attack when idle. Aggressive: seek enemies within sensor range when idle. Click the stance card to switch. Explicit combat orders override stance; exploring Scouts avoid hostiles.")
-	_table(["Command", "Effect"], [["Attack Move", "Engage enemies along the route."], ["Move", "Prioritize destination; defensive ships only return fire."], ["Guard", "Defend a point and return after combat."], ["Hold", "Maintain position; fire according to stance."], ["Auto-Retreat", "Withdraw damaged armed ships for repairs."]])
+	_table(["Command", "Effect"], [["Attack Move", "Engage enemies along the route."], ["Move", "Prioritize destination; defensive ships only return fire."], ["Guard", "Defend a point or escort a ship in a circular formation with matching facing."], ["Hold", "Maintain position; fire according to stance."], ["Auto-Retreat", "Withdraw damaged armed ships for repairs."]])
 	_section("Weapons")
 	_table(["Weapon", "Damage", "Range"], [["Blaster", "%.1f" % E.BLASTER_DAMAGE, "%.0f" % E.LASER_RANGE], ["Capital laser", "%.0f" % E.LASER_DAMAGE, "%.0f" % E.LASER_RANGE], ["Mining laser", "%.1f" % E.MINER_LASER_DAMAGE, "%.0f" % E.LASER_RANGE], ["Missile", "%.0f" % E.MISSILE_DAMAGE, "%.0f" % E.MISSILE_RANGE], ["Railgun", "%.0f" % E.RAILGUN_DAMAGE, "%.0f" % E.RAILGUN_RANGE], ["PDS", "%.0f" % E.PDS_DAMAGE, "%.0f" % E.PDS_RANGE]])
 	_section("Defenses")

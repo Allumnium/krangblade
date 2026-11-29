@@ -38,7 +38,7 @@ static func fill_info(label: RichTextLabel, description: String, costs_by_resour
 			lines.remove_at(index)
 			break
 	label.push_color(HUD.ACCENT)
-	label.add_text(heading)
+	HUD.add_credit_text(label, heading)
 	label.pop()
 	if not costs_by_resource.is_empty():
 		label.newline()
@@ -80,10 +80,6 @@ static func fill_info(label: RichTextLabel, description: String, costs_by_resour
 			label.push_color(Color("#9fe3b5"))
 			label.add_text(display_name + ": " + detail.trim_prefix("Yield: ").trim_prefix(output_resource + ": ").trim_prefix(display_name + ": "))
 			label.pop()
-		elif detail.begins_with("Upkeep: ") and detail.ends_with(" GC/s"):
-			label.add_text("Upkeep: ")
-			label.add_image(HUD.resource_icon("GC", 24), 14, 14)
-			label.add_text(" " + detail.trim_prefix("Upkeep: ").trim_suffix(" GC/s") + "/s")
 		elif detail == "Insufficient local population" or unmet.has(detail):
 			label.push_color(Color("#ff7777"))
 			label.add_text(detail)
@@ -93,4 +89,16 @@ static func fill_info(label: RichTextLabel, description: String, costs_by_resour
 			label.add_text(detail.trim_prefix("Reference: "))
 			label.pop()
 		else:
-			label.add_text(detail)
+			HUD.add_credit_text(label, detail)
+
+# Queue tiles still use native hover timing, but render currency inline.
+func _make_custom_tooltip(for_text: String) -> Object:
+	if not for_text.contains(HUD.CREDIT_MARKER):
+		return null
+	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", HUD.surface(Color("#101b29"), Color("#6385a4"), 7, 3))
+	var label: RichTextLabel = HUD.currency_label(13)
+	label.custom_minimum_size.x = 270.0
+	panel.add_child(label)
+	HUD.add_credit_text(label, for_text, 13)
+	return panel

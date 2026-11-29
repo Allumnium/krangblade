@@ -109,7 +109,7 @@ func refresh_portrait(ship: Dictionary, system: Dictionary, body_selected: bool,
 	selection_portrait_shield.visible = shield_max > 0.0
 	selection_portrait_shield.text = "Shield %.0f / %.0f" % [float(entity.get("shield", 0.0)), shield_max]
 
-func refresh_weapons(ship: Dictionary, system: Dictionary, body_selected: bool, yard_selected: bool, grouped: bool, selection_count: int, selected_body: int, building_selection_kind: String, ship_overview: VBoxContainer, ship_detail: Label, body_status: Label, planet_overview: VBoxContainer) -> void:
+func refresh_weapons(ship: Dictionary, system: Dictionary, body_selected: bool, yard_selected: bool, grouped: bool, selection_count: int, selected_body: int, building_selection_kind: String, ship_overview: VBoxContainer, ship_detail: Control, body_status: Label, planet_overview: VBoxContainer) -> void:
 	var details: String = ""
 	var parent: Control = weapon_details.get_parent()
 	var at: int = -1

@@ -415,7 +415,7 @@ func _star_texture(cool: bool) -> Texture2D:
 			var plume: float = clampf(0.5 + noise.get_noise_2d(axis.x * 87.0 + 133.0, axis.y * 87.0) * 1.25, 0.0, 1.0)
 			var distance: float = maxf(0.0, r - 1.0)
 			var falloff: float = 1.0 - smoothstep(1.0, extent, r)
-			var glow: float = (0.15 * exp(-distance * 7.0) + 0.18 * plume * plume * exp(-distance * 4.5)) * falloff
+			var glow: float = (0.15 * exp(-distance * 7.0) + 0.18 * plume * plume * exp(-distance * 4.5)) * falloff * 0.4
 			var coverage: float = 1.0 - smoothstep(1.0 - 1.0 / STAR_TEXTURE_CORE, 1.0 + 1.0 / STAR_TEXTURE_CORE, r)
 			var color: Color = halo.lerp(middle, plume * 0.24)
 			if coverage > 0.0:

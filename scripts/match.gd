@@ -233,7 +233,7 @@ var body_context: Label
 var body_status: Label
 var ship_overview: VBoxContainer
 var ship_title: Label
-var ship_detail: Label
+var ship_detail: RichTextLabel
 var ship_population: Label
 var colony_morph_progress: ProgressBar
 var fleet_scroll: ScrollContainer
@@ -644,7 +644,7 @@ func _build_selection_overview() -> VBoxContainer:
 	ship_title = _label("", 16)
 	ship_overview.add_child(ship_title)
 	selection_inspector.build_tiles(ship_overview)
-	ship_detail = _label("", 13)
+	ship_detail = HUD.currency_label(13)
 	ship_overview.add_child(ship_detail)
 	colony_morph_progress = ProgressBar.new()
 	colony_morph_progress.custom_minimum_size = Vector2(100, 10)
@@ -1373,7 +1373,7 @@ func _refresh_station_primary(p: Dictionary, owned: bool) -> void:
 		var pending: bool = ECONOMY.has_queued_job(p, kind, "")
 		button.disabled = not owned or not _any_selected_station_buildable(kind, p)
 		command_card_ui.set_build_available(button, not button.disabled)
-		var hint: String = "Dyson Sphere · %.0f s\nRequires Dyson Sphere technology\n−50%% local ship material and GC costs"
+		var hint: String = "Dyson Sphere · %.0f s\nRequires Dyson Sphere technology\n−50%% local ship material and {credit} costs"
 		_set_cost_tooltip(button, hint % ECONOMY.nominal_work(kind, 1), ECONOMY.base_recipe_cost(kind, 1) if not installed and not pending else {}, 0.0, _available_cost_resources(p))
 		if button.disabled and ECONOMY.station_queue_count(p) >= ECONOMY.STATION_QUEUE_LIMIT:
 			command_card_ui.add_build_blocker(button, "Station queue full (%d/%d)" % [ECONOMY.station_queue_count(p), ECONOMY.STATION_QUEUE_LIMIT])
@@ -2595,21 +2595,22 @@ func _refresh_ship_panels(state: Dictionary, ship: Dictionary) -> void:
 		var destination: Dictionary = ECONOMY.warp_gate(state, owner, int(ship.get("warp_destination", -1)))
 		status = "Linked to %s" % _system_name(int(destination["at"])) if not destination.is_empty() else "Unlinked · deploy another gate"
 	if owner == _me() and ECONOMY.hull_upkeep(state, ship) > 0.0:
-		status += "\nUpkeep: %.0f GC/s" % ECONOMY.hull_upkeep(state, ship)
+		status += "\nUpkeep: {credit} %.1f/s" % ECONOMY.hull_upkeep(state, ship)
 		if ship.has("unpaid_since"):
 			status += " · Unpaid %.1f s" % ECONOMY.unpaid_wage_years(state, ship)
 	var morphing: bool = ECONOMY.colony_morphing(ship)
 	if morphing:
 		ship_title.text = "Morphing · Space Station"
 		status = ""
-	ship_detail.text = status.strip_edges()
+	ship_detail.clear()
+	HUD.add_credit_text(ship_detail, status.strip_edges(), 13)
 	ship_detail.tooltip_text = ""
 	var multiple: bool = selected_units.size() > 1
 	colony_morph_progress.visible = morphing and not multiple
 	if morphing:
 		colony_morph_progress.value = 100.0 * float(ship["colony_transform_progress"]) / ECONOMY.COLONY_TRANSFORM_TIME
 	ship_title.visible = not multiple
-	ship_detail.visible = not multiple and not ship_detail.text.is_empty()
+	ship_detail.visible = not multiple and not status.strip_edges().is_empty()
 	fleet_title.text = "Fleet"
 	fleet_detail.visible = true
 	var owned_count: int = 0
@@ -2679,7 +2680,7 @@ func _refresh_ship_panels(state: Dictionary, ship: Dictionary) -> void:
 		command_card_ui.set_hint(transform, "Cycle link destination [J] · right-click an owned linked gate with ships to travel")
 	elif science:
 		transform.disabled = not _selected_ship_entries(state).any(func(craft: Dictionary) -> bool: return _command_entry(craft) and ECONOMY.can_build_warp_gate(state, graph, craft))
-		command_card_ui.set_hint(transform, "Deploy Warp Gate [J] · 1 antimatter + %.0f GC; one gate per owned system" % ECONOMY.WARP_GATE_CREDIT_COST)
+		command_card_ui.set_hint(transform, "Deploy Warp Gate [J] · 1 antimatter + {credit} %.0f; one gate per owned system" % ECONOMY.WARP_GATE_CREDIT_COST)
 	else:
 		transform.disabled = not _selected_ship_entries(state).any(func(craft: Dictionary) -> bool: return _command_entry(craft) and ECONOMY.unit_order_valid(state, graph, craft, {"kind": "transform"}, true))
 		command_card_ui.set_hint(transform, "Transform into Space Station [J] · construction fee prepaid with colony ship")
@@ -5021,7 +5022,7 @@ func _prepare_world_lighting(state: Dictionary, points: Array, poses: Dictionary
 		var tint: Color = Color("#ffe6bb") if ECONOMY.has_planets(state["planets"][index]) else Color("#a7c9ff")
 		var stellar_ring: float = celestial_view.star_draw_radius(_planet_radius(index, state))
 		_keep_near_light(stars, [pos, radius, tint, 1.55, center.distance_squared_to(pos), true, stellar_ring])
-		world_batches.draw_resource_glow(pos, 1800.0 * render_scale, tint, 0.15)
+		world_batches.draw_resource_glow(pos, 1800.0 * render_scale, tint, 0.045)
 		# Match the station art's live or last-observed position. Never read
 		# hidden enemy station changes into visible shadows.
 		var live: bool = _fog_visible(points[index])

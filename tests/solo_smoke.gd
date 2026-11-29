@@ -42,6 +42,7 @@ func _initialize() -> void:
 	assert(ECON.DEFENSIVE_CHASE_RADIUS == 360.0 and ECON.STANCE_RESCUE_WINDOW == 6.0)
 	assert(ECON._stance_weapon_range(defensive_fixture) == ECON.LASER_RANGE)
 	_test_stance_acquisition()
+	_test_guard_ring_slots()
 	var scout_threats: Array[Vector2] = [Vector2(4000, 0)]
 	assert(not ECON._scout_route_safe(Vector2.ZERO, Vector2(8000, 0), scout_threats))
 	assert(ECON._scout_route_safe(Vector2.ZERO, Vector2(0, 8000), scout_threats))
@@ -974,3 +975,19 @@ func _test_stance_acquisition() -> void:
 	frame.stance_cells.clear()
 	frame.stance_cells_ready = false
 	assert(ECON._stance_select_target(state, frame, defender, Vector2.ZERO, 1, true, false) == -1)
+
+func _test_guard_ring_slots() -> void:
+	var target: Dictionary = {"id": 100, "heading": Vector2.RIGHT}
+	var ships: Array = []
+	for id in [4, 2, 1, 3]:
+		ships.append({"id": id, "unit_order": {"kind": "follow", "target": 100, "guard": true}})
+	var center := Vector2(300, 400)
+	var refs: Dictionary = {100: {"entity": target, "position": center}}
+	var slots: Dictionary = ECON._guard_formation_slots({"ships": ships}, refs)
+	assert(slots.size() == 4)
+	for id in slots:
+		assert(is_equal_approx((slots[id]["point"] as Vector2).distance_to(center), ECON.FOLLOW_DISTANCE))
+		assert(slots[id]["heading"] == Vector2.RIGHT)
+	assert((slots[1]["point"] as Vector2).is_equal_approx(center - Vector2.RIGHT * ECON.FOLLOW_DISTANCE))
+	assert((slots[3]["point"] as Vector2).is_equal_approx(center + Vector2.RIGHT * ECON.FOLLOW_DISTANCE))
+	assert(ECON.guard_ring_radius(20) > ECON.FOLLOW_DISTANCE)

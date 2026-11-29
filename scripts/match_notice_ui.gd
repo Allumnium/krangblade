@@ -135,7 +135,10 @@ func _append_notice_log(entry: Dictionary) -> void:
 	match_chat_log.push_color(entry["tint"])
 	if entry.has("alert"):
 		match_chat_log.push_meta(entry["alert"])
-	match_chat_log.add_text(entry["text"])
+	if bool(entry.get("currency", false)):
+		HUD.add_credit_text(match_chat_log, str(entry["text"]), 13)
+	else:
+		match_chat_log.add_text(entry["text"])
 	if entry.has("alert"):
 		match_chat_log.pop()
 	match_chat_log.pop()
@@ -185,10 +188,10 @@ func sync_history(state: Dictionary, alerts: Dictionary) -> void:
 		for amount in payouts.values():
 			total += float(amount)
 		var name_text: String = str(roster.get(defeated, {}).get("name", "Player")).left(20)
-		var message: String = "%s defeated · %.2f GC shared among %d allies" % [name_text, total, payouts.size()]
+		var message: String = "%s defeated · {credit} %.2f shared among %d allies" % [name_text, total, payouts.size()]
 		if payouts.has(local_player.call()):
-			message += " · You received %.2f GC" % float(payouts[local_player.call()])
-		incoming.append({"text": message, "tint": Color("#e9cb7c"), "born": now})
+			message += " · You received {credit} %.2f" % float(payouts[local_player.call()])
+		incoming.append({"text": message, "tint": Color("#e9cb7c"), "born": now, "currency": true})
 	for event in state.get("objective_events", []):
 		if int(event["player"]) != local_player.call():
 			continue
@@ -212,6 +215,29 @@ func sync_history(state: Dictionary, alerts: Dictionary) -> void:
 	for entry in incoming:
 		_append_notice(entry)
 
+# Currency notices use the same SVG in the canvas and history. Lay out
+# short generated notices by word so icon and text respect the overlay width.
+func _currency_notice_layout(font: Font, message: String, width: float, point: Vector2 = Vector2.ZERO, tint: Color = Color.WHITE, draw_text: bool = false) -> float:
+	var x: float = 0.0
+	var y: float = 0.0
+	var line_height: float = font.get_height(13)
+	var gap: float = font.get_string_size(" ", HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
+	for word in message.split(" ", false):
+		var currency: bool = word == HUD.CREDIT_MARKER
+		var w: float = 13.0 if currency else font.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
+		if x > 0.0 and x + w > width:
+			x = 0.0
+			y += line_height
+		if draw_text:
+			var at: Vector2 = point + Vector2(x, y)
+			if currency:
+				objectives_overlay.draw_texture_rect(HUD.resource_icon("GC", 13), Rect2(at - Vector2(0.0, font.get_ascent(13)), Vector2(13.0, 13.0)), false, Color(1.0, 1.0, 1.0, tint.a))
+			else:
+				objectives_overlay.draw_string_outline(font, at, word, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, 4, Color(0.04, 0.08, 0.13, tint.a))
+				objectives_overlay.draw_string(font, at, word, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, tint)
+		x += w + gap
+	return y + line_height
+
 func _draw_notice_text(font: Font, point: Vector2, message: String, width: float, tint: Color) -> float:
 	var height: float = font.get_multiline_string_size(message, HORIZONTAL_ALIGNMENT_LEFT, width, 13).y
 	objectives_overlay.draw_multiline_string_outline(font, point, message, HORIZONTAL_ALIGNMENT_LEFT, width, 13, -1, 4, Color(0.04, 0.08, 0.13, tint.a))
@@ -233,13 +259,17 @@ func draw(font: Font) -> void:
 		if age >= NOTICE_LIFETIME_MS:
 			continue
 		var message: String = entry["text"]
-		var height: float = font.get_multiline_string_size(message, HORIZONTAL_ALIGNMENT_LEFT, width, 13).y
+		var currency: bool = bool(entry.get("currency", false))
+		var height: float = _currency_notice_layout(font, message, width) if currency else font.get_multiline_string_size(message, HORIZONTAL_ALIGNMENT_LEFT, width, 13).y
 		var top: float = bottom - height
 		if top < header_height + 8.0:
 			break
 		var tint: Color = entry["tint"]
 		tint.a = clampf(float(NOTICE_LIFETIME_MS - age) / 2000.0, 0.0, 1.0)
-		_draw_notice_text(font, Vector2(left, top + font.get_ascent(13)), message, width, tint)
+		if currency:
+			_currency_notice_layout(font, message, width, Vector2(left, top + font.get_ascent(13)), tint, true)
+		else:
+			_draw_notice_text(font, Vector2(left, top + font.get_ascent(13)), message, width, tint)
 		if entry.has("alert"):
 			tactical_hit_rects.append({"rect": Rect2(left - 4.0, top, width + 8.0, height), "alert": entry["alert"]})
 		bottom = top - 6.0
