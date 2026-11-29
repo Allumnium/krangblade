@@ -7938,6 +7938,8 @@ static func command_attack(state: Dictionary, player: int, ids: Array, target_id
 		_reset_unit_for_order(craft)
 		craft["attack_order"] = target_id
 		_set_unit_order(state, craft, {"kind": "attack", "target": target_id})
+		if armada_id(craft) > 0 and not _ai_convoy_owner(state, player):
+			craft["armada_reform_pending"] = true
 	return true
 
 # Each persisted connection is one continuous neutral corridor, not two
@@ -8318,6 +8320,7 @@ static func _set_auto_cooldown(state: Dictionary, ship: Dictionary) -> void:
 		_cooldown_deadlines.schedule(int(ship["id"]), deadline)
 
 static func _set_unit_order(state: Dictionary, ship: Dictionary, order: Dictionary) -> void:
+	ship.erase("armada_reform_pending")
 	ship.erase("colony_transform_progress")
 	ship.erase("stop_until")
 	ship.erase("wander_anchor")
@@ -12852,7 +12855,7 @@ static func _join_armada(ship: Dictionary, id: int) -> void:
 	ship["armada_owner"] = int(ship["owner"])
 
 static func _leave_armada(ship: Dictionary) -> void:
-	for key in ["armada_id", "armada_owner", "ai_fleet_phase", "ai_fleet_target"]:
+	for key in ["armada_id", "armada_owner", "ai_fleet_phase", "ai_fleet_target", "armada_reform_pending"]:
 		ship.erase(key)
 
 static func authority_armada_for(state: Dictionary, player: int, ids: Array, dissolve: bool) -> bool:
@@ -12914,8 +12917,8 @@ static func armada_slots(units: Array, axis: Vector2) -> Dictionary:
 
 # Use the existing per-hull movement integrator and command admission;
 # role slots define actual world-space destinations rather than teleports.
-static func _ai_fleet_move(state: Dictionary, graph: Dictionary, player: int, group: Array, point: Vector2, phase: String, attack_move: bool) -> void:
-	var axis: Vector2 = _armada_centroid(group).direction_to(point)
+static func _ai_fleet_move(state: Dictionary, graph: Dictionary, player: int, group: Array, point: Vector2, phase: String, attack_move: bool, fixed_axis: Vector2 = Vector2.ZERO) -> void:
+	var axis: Vector2 = fixed_axis if not fixed_axis.is_zero_approx() else _armada_centroid(group).direction_to(point)
 	if axis.is_zero_approx():
 		axis = Vector2.RIGHT
 	var slots: Dictionary = armada_slots(group, axis)
@@ -12926,10 +12929,12 @@ static func _ai_fleet_move(state: Dictionary, graph: Dictionary, player: int, gr
 		var destination: Vector2 = (point + slots[int(craft["id"])]).clamp(Vector2.ZERO, bounds - Vector2.ONE)
 		var order: Dictionary = craft.get("unit_order", {})
 		var previous: Vector2 = order.get("point", Vector2.INF)
-		if craft.get("ai_fleet_phase", "") == phase and order.get("kind", "") == "position" and previous.distance_to(destination) <= 100.0:
+		if phase == "regroup" and (craft["position"] as Vector2).distance_to(destination) <= 30.0 and order.is_empty():
+			continue
+		if craft.get("ai_fleet_phase", "") == phase and order.get("kind", "") == "position" and previous.distance_to(destination) <= (1.0 if phase == "regroup" else 100.0):
 			continue
 		var node: int = patrol_node(state, graph, player, destination)
-		if node >= 0 and issue_unit_order(state, player, [int(craft["id"])], {"kind": "position", "target": node, "point": destination, "move_only": not attack_move}, false):
+		if node >= 0 and issue_unit_order(state, player, [int(craft["id"])], {"kind": "position", "target": node, "point": destination, "move_only": not attack_move, "heading": axis}, false):
 			craft["ai_fleet_phase"] = phase
 			craft["direct_order"] = true
 
@@ -12990,16 +12995,28 @@ static func _ai_task_forces(state: Dictionary, graph: Dictionary, player: int, h
 				continue
 			record["phase"] = "deploy"
 			phase = "deploy"
-		if phase == "engage" and not engaged and center.distance_to(point) > AI_TASK_FORCE_CONTACT * 1.5:
+		var missing: bool = ready.size() != group.size()
+		var returned: bool = bool(record.get("waiting_for_repair", false)) and not missing
+		record["waiting_for_repair"] = missing
+		if not engaged and (returned or (phase == "engage" and (spread > AI_TASK_FORCE_RALLY or center.distance_to(point) > AI_TASK_FORCE_CONTACT * 1.5)) or (phase == "deploy" and spread > AI_TASK_FORCE_RALLY * 2.5)):
 			record["phase"] = "regroup"
 			phase = "regroup"
-		if phase == "regroup" or (phase == "deploy" and spread > AI_TASK_FORCE_RALLY * 2.5):
+		if phase == "regroup":
+			if engaged:
+				record.erase("regroup_point")
+				record.erase("regroup_axis")
+				record["phase"] = "engage"
+				continue
 			if not record.has("regroup_point"):
 				record["regroup_point"] = center
+				var axis: Vector2 = center.direction_to(point)
+				record["regroup_axis"] = axis if not axis.is_zero_approx() else Vector2.RIGHT
 			var regroup: Vector2 = record["regroup_point"]
-			_ai_fleet_move(state, graph, player, ready, regroup, "regroup", false)
-			if ready.all(func(craft: Dictionary) -> bool: return (craft["position"] as Vector2).distance_to(regroup) <= AI_TASK_FORCE_RALLY * 1.8):
+			var heading: Vector2 = record["regroup_axis"]
+			_ai_fleet_move(state, graph, player, group, regroup, "regroup", false, heading)
+			if not missing and _armada_assembled(group, regroup, heading, state["map"]["size"]):
 				record.erase("regroup_point")
+				record.erase("regroup_axis")
 				record["phase"] = "deploy"
 			continue
 		if center.distance_to(point) <= AI_TASK_FORCE_CONTACT or engaged:
@@ -13044,6 +13061,49 @@ static func _ai_task_forces(state: Dictionary, graph: Dictionary, player: int, h
 			own[id] = {"goal": goal, "target": victim, "phase": "assemble"}
 	records[player] = own
 	state["ai_task_forces"] = records
+
+# Stable slot test accounts for edge-clamped destinations and large formations.
+static func _armada_assembled(group: Array, center: Vector2, axis: Vector2, bounds: Vector2) -> bool:
+	var slots: Dictionary = armada_slots(group, axis)
+	for craft in group:
+		var destination: Vector2 = (center + slots[int(craft["id"])]).clamp(Vector2.ZERO, bounds - Vector2.ONE)
+		if (craft["position"] as Vector2).distance_to(destination) > 45.0:
+			return false
+	return true
+
+# A completed human attack may reform its participants, but must never
+# replace a new or queued player order or interrupt retreat/active combat.
+static func _reform_player_armadas(state: Dictionary, graph: Dictionary) -> void:
+	var groups: Dictionary = {}
+	for craft in state["ships"]:
+		if not bool(craft.get("armada_reform_pending", false)) or armada_id(craft) <= 0:
+			continue
+		var id: int = armada_id(craft)
+		if not groups.has(id):
+			groups[id] = []
+		groups[id].append(craft)
+	for units in groups.values():
+		if units.any(func(craft: Dictionary) -> bool: return bool(craft.get("retreating", false)) or _engaged(craft) or _unit_order_running(craft)):
+			continue
+		var ready: Array = units.filter(func(craft: Dictionary) -> bool: return not craft.has("unit_order") and craft.get("order_queue", []).is_empty() and not bool(craft.get("holding", false)))
+		if ready.size() < 2:
+			for craft in units:
+				craft.erase("armada_reform_pending")
+			continue
+		var center: Vector2 = _armada_centroid(ready)
+		var axis: Vector2 = Vector2.ZERO
+		for craft in ready:
+			axis += craft.get("heading", Vector2.UP)
+		axis = axis.normalized() if not axis.is_zero_approx() else Vector2.RIGHT
+		var slots: Dictionary = armada_slots(ready, axis)
+		for craft in units:
+			craft.erase("armada_reform_pending")
+		for craft in ready:
+			var point: Vector2 = (center + slots[int(craft["id"])]).clamp(Vector2.ZERO, (state["map"]["size"] as Vector2) - Vector2.ONE)
+			var owner: int = int(craft["owner"])
+			var node: int = patrol_node(state, graph, owner, point)
+			if node >= 0:
+				issue_unit_order(state, owner, [int(craft["id"])], {"kind": "position", "target": node, "point": point, "heading": axis, "move_only": true}, false)
 
 # Common formation travel limiter applies only to coordinated transit;
 # independent fighting and repair retain normal maneuvering.
@@ -15884,6 +15944,7 @@ static func _step_resource_handoffs(state: Dictionary, frame: STEP_FRAME, dt: fl
 
 static func _step_formations(state: Dictionary, frame: STEP_FRAME, dt: float) -> void:
 	var combat_graph: Dictionary = frame.graph
+	_reform_player_armadas(state, combat_graph)
 	var fleets: Dictionary = frame.military_fleets
 	for player in fleets:
 		# Legacy allocation fixtures still exercise routing; live games use
