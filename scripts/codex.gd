@@ -309,7 +309,7 @@ func _mining() -> void:
 
 func _trade() -> void:
 	_body("Construction draws from all owned station stock. The top bar shows spendable resources only, excluding ship cargo and resource depots. Production and owned-station deposits use combined warehouse capacity. Destroyed warehouses drop resources that no longer fit. Blockades do not stop planetary output. Trade permission defaults to open with non-hostile empires.")
-	_body("Enable Auto-Trade on Freighters to support mining and move surplus to stations that need it.")
+	_body("Auto-Trade Freighters support mining and carry imports and exports between non-hostile empires. Imports pay at pickup; exports pay at delivery and earn a 10% GC bonus. Shared prices rise on purchases and fall on sales.")
 	_section("Station Trade settings")
 	_table(["Setting", "Effect"], [["Import", "Request stock below the minimum (default %.0f%%)." % E.DEFAULT_IMPORT_PERCENT], ["Export", "Offer surplus above the maximum (default %.0f%%)." % E.DEFAULT_EXPORT_PERCENT]])
 	_body("Enable Import and Export separately for each resource. Full stations cannot accept more cargo.")
@@ -374,6 +374,6 @@ func _controls() -> void:
 
 func _multiplayer() -> void:
 	_body("Up to eight independent players or AI empires. Open Empire (F4) to manage diplomacy and fleet targets.")
-	_table(["Setting", "Effect"], [["Hostile", "Declare war; clear to offer or accept peace."], ["Open Borders", "Allow the other empire through your walls."], ["Vision", "Request cooperation and shared vision."], ["Trade", "Request cooperation and enable trade permission."]])
+	_table(["Setting", "Effect"], [["Hostile", "Declare war; clear to offer or accept peace."], ["Open Borders", "Allow the other empire through your walls."], ["Vision", "Request cooperation and shared vision."], ["Trade", "Allow trade with a non-hostile empire; either side may close it."]])
 	_body("Neutral attacks require confirmation. Mutual peace starts a 100 s truce. Opening the in-game menu or Codex does not pause the match.")
 	_body("All displayed rates and durations use normal (1×) game speed.")

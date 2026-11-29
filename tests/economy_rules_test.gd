@@ -3894,6 +3894,29 @@ func _initialize() -> void:
 	ECON._move_market_price(market, "Metals", 100000.0, false)
 	assert(is_equal_approx(ECON.market_price(market, "Metals"), quote * ECON.MARKET_MIN_FACTOR))
 
+	# International trade conserves material and settles money once.
+	var seller: Dictionary = market["planets"][0]
+	var buyer: Dictionary = market["planets"][1]
+	for material in ECON.RESOURCES:
+		seller["stock"][material] = 0.0
+		buyer["stock"][material] = 0.0
+	seller["stock"]["Metals"] = ECON.storage_capacity(seller, "Metals")
+	assert(ECON.set_thresholds(market, 1, -1, "Metals", 20.0, 50.0))
+	var trading: Dictionary = {"id": 820001, "kind": "ship", "owner": 1, "cargo": ECON.empty_stock(), "position": Vector2.ZERO}
+	var seller_gc: float = ECON.credit_balance(market, 1)
+	var buyer_gc: float = ECON.credit_balance(market, 2)
+	var before_stock: float = float(ECON.empire_station_stock(market, 1)["Metals"])
+	var load: float = ECON._load_international_trade(market, trading, 0, 1)
+	assert(load > ECON.EPS and ECON.credit_balance(market, 1) == seller_gc)
+	assert(is_equal_approx(float(ECON.empire_station_stock(market, 1)["Metals"]), before_stock - load))
+	var price: float = ECON.market_price(market, "Metals")
+	assert(is_equal_approx(ECON._sell_international_cargo(market, trading, 1, 100.0), load))
+	assert(is_equal_approx(ECON.credit_balance(market, 2), buyer_gc - load * price))
+	assert(is_equal_approx(ECON.credit_balance(market, 1), seller_gc + load * price * (1.0 + ECON.TRADE_EXPORT_BONUS)))
+	assert(ECON.cargo_total(trading) <= ECON.EPS and is_equal_approx(float(ECON.empire_station_stock(market, 2)["Metals"]), load))
+	assert(ECON._sell_international_cargo(market, trading, 1, 100.0) == 0.0)
+	assert(ECON._load_international_trade(market, trading, 0, 0) == 0.0)
+
 	# Rolling window measures net holdings, not internal cargo transfers.
 	var history: Dictionary = {}
 	var rolling: Dictionary = _funded_fixture(graph, players, ids, false)
