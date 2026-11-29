@@ -229,19 +229,6 @@ func _phase_changed() -> void:
 				for peer in ordered:
 					# Fund the existing large construction fixture after checking opening balances.
 					state["galactic_credits"][peer] = 100000.0
-					var progress: Dictionary = ECON.objective_progress(state, peer)
-					progress["points"]["economic"] = 2
-					progress["points"]["tech"] = 1
-					# Reserve distant, incomplete goals so the reward race fixture has fixed CP balances.
-					for key in ECON.OBJECTIVE_SPECS:
-						if key not in ["colonies_3", "advanced_population", "enemy_ships_3"]:
-							progress["completed"][key] = 0.0
-					# Military has no CP, so its incomplete goal can be refreshed.
-					progress["active_goals"] = {"economic": "colonies_3", "military": "enemy_ships_3", "tech": ""}
-					# Everyone starts with a nonunique economic choice and the
-					# same unique Tech choice to exercise a real peer race.
-					progress["offers"]["economic"] = ["industry", "agriculture", "population"]
-					progress["offers"]["tech"] = ["warp_gate", "storage", "population"]
 				for index in range(ordered.size()):
 					var outpost: Dictionary = state["planets"][int(state["map"]["planetless"][index])]
 					outpost["owner"] = ordered[index]
@@ -1290,7 +1277,7 @@ func _check_economy_sync() -> void:
 			if not rogue_verified or int(state.get("rogue_events", {}).get(1, {}).get("total", 0)) < 1:
 				_fail("Rogue ownership or defection notice did not replicate.")
 				return
-			if not _check_reward_redraft(state):
+			if not _check_imperial_favor(state):
 				create_timer(0.25).timeout.connect(_check_economy_sync)
 				return
 			var received: Dictionary = {}
@@ -1318,84 +1305,27 @@ func _check_economy_sync() -> void:
 	if not economy_verified:
 		create_timer(0.25).timeout.connect(_check_economy_sync)
 
-func _check_reward_redraft(state: Dictionary) -> bool:
-	var id: int = session.multiplayer.get_unique_id()
-	var progress: Dictionary = state.get("objectives", {}).get(id, {})
-	if role == "client":
-		for other in state.get("objectives", {}):
-			if int(other) != id and not state["objectives"][other].get("offers", {}).is_empty():
-				_fail("Another player\u0027s private reward draft leaked.")
-				return false
-	if not has_meta("objective_refresh_requested"):
-		if progress.get("active_goals", {}).get("military") != "enemy_ships_3":
+func _check_imperial_favor(state: Dictionary) -> bool:
+	var favor: Dictionary = state.get("imperial_favor", {})
+	if favor.size() != expected_players:
+		_fail("Public Imperial favor roster did not replicate.")
+		return false
+	for peer in session.get("players"):
+		if not favor.has(peer) or ECON.imperial_favor(state, int(peer)) != 0.0:
+			_fail("Imperial favor did not start at neutral for every player.")
 			return false
-		set_meta("objective_refresh_requested", true)
-		session.call("request_objective_refresh", "military", "enemy_ships_3")
-		# A stale or cooling-down duplicate must not draw again.
-		session.call("request_objective_refresh", "military", "enemy_ships_3")
+	if not state.get("objectives", {}).is_empty() or not state.get("objective_events", []).is_empty():
+		_fail("Retired conquest objectives or awards appeared in the live match.")
 		return false
-	var refreshed_goal: String = str(progress.get("active_goals", {}).get("military", ""))
-	if refreshed_goal == "enemy_ships_3" or refreshed_goal.is_empty():
+	if not has_meta("retired_conquest_requested"):
+		set_meta("retired_conquest_requested", true)
+		session.call("request_conquest_reward", "shield_1", 0, "military")
+		session.call("request_objective_refresh", "economic", "medium_shipyard")
 		return false
-	if int(progress.get("goal_draws", {}).get("military", 0)) != 1:
-		_fail("Duplicate objective refresh drew more than once.")
-		return false
-	if float(progress.get("goal_refresh", {}).get("military", 0.0)) <= 0.0:
-		_fail("Objective refresh cooldown did not replicate.")
-		return false
-	if not has_meta("reward_previous"):
-		var offer: Array = ECON.reward_offer(progress, "economic")
-		if offer.size() != 3 or ECON.reward_points(progress, "economic") < 2:
+	for craft in state.get("ships", []):
+		if float(craft.get("shield_max", 0.0)) > 0.0:
+			_fail("Shield technology appeared before global research.")
 			return false
-		set_meta("reward_previous", offer.duplicate())
-		session.call("request_conquest_reward", str(offer[0]), 0, "economic")
-		# A queued click from the discarded draft must never buy a second card.
-		session.call("request_conquest_reward", str(offer[1]), 0, "economic")
-		return false
-	var previous: Array = get_meta("reward_previous")
-	var rewards: Array = progress.get("rewards", [])
-	if rewards.is_empty():
-		return false
-	if rewards[0] != previous[0] or ECON.reward_offer(progress, "economic").size() != 3 or ECON.reward_offer(progress, "economic").has(previous[0]):
-		_fail("Conquest reward or refreshed draft did not replicate.")
-		return false
-	# Wait until every peer has made the nonunique purchase before racing.
-	for peer in state["teams"]:
-		var peer_progress: Dictionary = state.get("objectives", {}).get(peer, {})
-		if not peer_progress.get("rewards", []).has("industry"):
-			return false
-		if ECON.reward_points(peer_progress, "economic") != 1:
-			_fail("Public Economic CP did not replicate after purchase.")
-			return false
-	if not has_meta("unique_reward_requested"):
-		set_meta("unique_reward_requested", true)
-		session.call("request_conquest_reward", "warp_gate", 1, "tech")
-		return false
-	var winner: int = int(state.get("unique_reward_claims", {}).get("warp_gate", -1))
-	if winner < 0:
-		return false
-	var holders: int = 0
-	for peer in state["teams"]:
-		if state.get("objectives", {}).get(peer, {}).get("rewards", []).has("warp_gate"):
-			holders += 1
-			if int(peer) != winner:
-				_fail("Unique reward ownership differed from authority claim.")
-				return false
-	for peer in state["teams"]:
-		var peer_progress: Dictionary = state.get("objectives", {}).get(peer, {})
-		if ECON.reward_points(peer_progress, "tech") != (0 if int(peer) == winner else 1):
-			_fail("Public Tech CP did not replicate after unique reward race.")
-			return false
-	if holders != 1 or ECON.reward_offer(progress, "tech").has("warp_gate"):
-		_fail("Unique reward was duplicated or remained in a rival draft.")
-		return false
-	if id == winner:
-		if rewards.size() != 2 or ECON.reward_points(progress, "tech") != 0:
-			_fail("Unique winner did not spend exactly one point.")
-			return false
-	elif rewards.size() != 1 or ECON.reward_points(progress, "tech") != 1 or ECON.reward_generation(progress) < 2 or ECON.reward_offer(progress, "tech").size() != 3:
-		_fail("Unique loser did not retain point and receive a replacement draft.")
-		return false
 	return true
 
 func _return_after_all_verified() -> void:

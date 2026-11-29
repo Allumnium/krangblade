@@ -2720,6 +2720,20 @@ func _test_empire_targets() -> void:
 	assert(int(counts["live"].get("fighter", 0)) + int(counts["queued"].get("fighter", 0)) <= 5)
 	assert(ECON.set_empire_target(state, 1, "fighter", 0))
 
+func _test_retired_conquest_and_favor() -> void:
+	var state: Dictionary = _funded_fixture(_planetary_fixture(426), {1: {"team": 1}, 2: {"team": 2}}, [1, 2], false)
+	assert(state["imperial_favor"] == {1: 0.0, 2: 0.0})
+	assert(ECON.imperial_favor(state, 1) == 0.0)
+	assert(ECON.MISSION_CATEGORIES == ["Discovery", "Empire", "Other"])
+	assert(not ECON.authority_conquest_reward_for(state, 1, "shield_1", 0, "military"))
+	assert(not ECON.authority_objective_refresh_for(state, 1, "economic", "medium_shipyard"))
+	assert(state.get("objectives", {}).is_empty())
+	assert(ECON.enqueue(state, 1, 0, "yard_upgrade", "0"))
+	ECON._finish(state, 0, state["planets"][0], state["planets"][0]["queue"][0])
+	assert(state.get("objectives", {}).is_empty())
+	assert(state.get("objective_events", []).is_empty())
+	print("PASS: neutral Imperial favor, retired conquest authority and no old construction goals")
+
 func _test_objective_holdings() -> void:
 	var state: Dictionary = _funded_fixture(_planetary_fixture(426), {1: {"team": 1}, 2: {"team": 2}}, [1, 2], false)
 	state["ships"] = [{"owner": 1, "crew": 10.0, "cargo": {"Metals": 10.0}}, {"owner": 2, "crew": 999999.0, "cargo": {"Metals": 100000.0}}]
@@ -3814,6 +3828,7 @@ func _initialize() -> void:
 	_test_economy_rate_schedule()
 	_test_construction_credits()
 	_test_galactic_credits()
+	_test_retired_conquest_and_favor()
 	_test_endless_conquest()
 	_test_sfx_rules()
 	_test_station_crystals()

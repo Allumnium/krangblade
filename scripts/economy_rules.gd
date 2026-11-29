@@ -343,6 +343,10 @@ static func create(map_data: Dictionary, players: Dictionary, ordered: Array[int
 	for id in ordered:
 		credits[id] = STARTING_GC
 	state["galactic_credits"] = credits
+	var favor: Dictionary = {}
+	for id in ordered:
+		favor[id] = 0.0
+	state["imperial_favor"] = favor
 	state["starting_empires"] = ordered.duplicate()
 	state["starting_survey"] = _starting_survey_regions(map_data, planets, ordered)
 	_seed_starting_exploration(state)
@@ -2005,8 +2009,9 @@ static func can_transform_colony(state: Dictionary, graph: Dictionary, ship: Dic
 static func _convert_colony(state: Dictionary, ship: Dictionary, at: int) -> bool:
 	var colony: Dictionary = state["planets"][at]
 	colony["owner"] = int(ship["owner"])
-	var progress: Dictionary = objective_progress(state, int(ship["owner"]))
-	progress["colonies"][at] = true
+	var progress: Dictionary = state.get("objectives", {}).get(int(ship["owner"]), {})
+	if not progress.is_empty():
+		progress["colonies"][at] = true
 	colony["conquest_rewards"] = progress.get("rewards", []).duplicate()
 	colony["station"] = {"hp": STATION_HP, "weapons": [_new_pds(), _new_pds()]}
 	# The station inherits the committed morph's orbital phase, not a
@@ -3248,8 +3253,8 @@ static func _finish(state: Dictionary, index: int, p: Dictionary, item: Dictiona
 			_launch_finished_hull(state, index, p, item)
 			if not bool(item.get("starting_fleet", false)):
 				_record_hull_built(state, int(p["owner"]), str(item["kind"]))
-	if not SHIP_KINDS.has(item["kind"]) and int(p["owner"]) > 0:
-		var progress: Dictionary = objective_progress(state, int(p["owner"]))
+	if not SHIP_KINDS.has(item["kind"]) and state.get("objectives", {}).has(int(p["owner"])):
+		var progress: Dictionary = state["objectives"][int(p["owner"])]
 		progress["infrastructure_built"] = int(progress.get("infrastructure_built", 0)) + 1
 		if item["kind"] == "yard_upgrade" and int(item["level"]) == 2:
 			progress["medium_shipyards_completed"] = int(progress.get("medium_shipyards_completed", 0)) + 1
@@ -3274,7 +3279,9 @@ static func _launch_finished_hull(state: Dictionary, index: int, p: Dictionary, 
 	_launch_to_rally(state, state["ships"].back(), rally)
 
 static func _record_hull_built(state: Dictionary, owner: int, kind: String) -> void:
-	var progress: Dictionary = objective_progress(state, owner)
+	if not state.get("objectives", {}).has(owner):
+		return
+	var progress: Dictionary = state["objectives"][owner]
 	if kind == "colony_ship":
 		progress["colony_ships_built"] = int(progress.get("colony_ships_built", 0)) + 1
 	elif military_hull(kind):
@@ -3534,9 +3541,10 @@ static func _produce_planet_resources(state: Dictionary, p: Dictionary, dt: floa
 		if int(p.get("buildings", {}).get(resource, 0)) > 0:
 			var planetary: float = maxf(0.0, produced - (eco_organics(p) * dt if resource == "Organics" else 0.0))
 			_record_planet_production_cycle(p, resource, planetary, dt, float(state["elapsed"]))
-		var progress: Dictionary = objective_progress(state, int(p["owner"]))
-		var metric: String = "produced_" + resource.to_lower()
-		progress[metric] = float(progress.get(metric, 0.0)) + produced
+		if state.get("objectives", {}).has(int(p["owner"])):
+			var progress: Dictionary = state["objectives"][int(p["owner"])]
+			var metric: String = "produced_" + resource.to_lower()
+			progress[metric] = float(progress.get(metric, 0.0)) + produced
 		_record_flow(p, "Population", resource, used)
 		if produced >= used:
 			deposit_station_stock(state, p, resource, produced - used)
@@ -7935,8 +7943,9 @@ static func _work_science(state: Dictionary, graph: Dictionary, ship: Dictionary
 			_finish_manual(ship)
 			return true
 		ship["cargo"][ANTIMATTER] = 1.0
-		var progress: Dictionary = objective_progress(state, int(ship["owner"]))
-		progress["antimatter_processed"] = int(progress.get("antimatter_processed", 0)) + 1
+		if state.get("objectives", {}).has(int(ship["owner"])):
+			var progress: Dictionary = state["objectives"][int(ship["owner"])]
+			progress["antimatter_processed"] = int(progress.get("antimatter_processed", 0)) + 1
 		ship.erase("science_years")
 		ship.erase("unit_order")
 		_finish_manual(ship)
@@ -12684,9 +12693,9 @@ static func _resolve_combat_damage(state: Dictionary, graph: Dictionary, frame: 
 				ship["defend_until"] = float(state["elapsed"]) + 18.0
 			_apply_reward_damage(ship, hull_max_hp(ship), float(damage[id]), float(state["elapsed"]))
 			if float(ship["hp"]) <= EPS:
-				if killed_by.has(id) and SHIP_KINDS.has(ship["kind"]) and int(killed_by[id]["owner"]) > 0:
+				if killed_by.has(id) and SHIP_KINDS.has(ship["kind"]) and state.get("objectives", {}).has(int(killed_by[id]["owner"])):
 					var attacker: Dictionary = killed_by[id]
-					var progress: Dictionary = objective_progress(state, int(attacker["owner"]))
+					var progress: Dictionary = state["objectives"][int(attacker["owner"])]
 					progress["enemy_ships_destroyed"] = int(progress.get("enemy_ships_destroyed", 0)) + 1
 				if is_static_structure(ship) and not static_complete(ship):
 					_refund_site(state, ship, true)
@@ -15400,14 +15409,11 @@ static func authority_time_speed_for(state: Dictionary, id: int, speed: int) -> 
 	state["time_speed"] = speed
 	return true
 
-static func authority_conquest_reward_for(state: Dictionary, id: int, key: String, generation: int, category: String) -> bool:
-	if _authority_active_player(state, id) and acquire_reward(state, id, key, generation, category):
-		return true
+static func authority_conquest_reward_for(_state: Dictionary, _id: int, _key: String, _generation: int, _category: String) -> bool:
+	# Reject obsolete requests, including from a stale client.
 	return false
 
-static func authority_objective_refresh_for(state: Dictionary, id: int, category: String, expected: String) -> bool:
-	if _authority_active_player(state, id) and refresh_objective(state, id, category, expected):
-		return true
+static func authority_objective_refresh_for(_state: Dictionary, _id: int, _category: String, _expected: String) -> bool:
 	return false
 
 static func authority_empire_target_for(state: Dictionary, id: int, kind: String, amount: int) -> bool:
@@ -15983,7 +15989,7 @@ static func step(state: Dictionary, dt: float, profile: Dictionary = {}, motion_
 		started = now
 	_sync_operations(state)
 	update_exploration(state)
-	_update_objectives(state)
+	# Legacy conquest drafts are retired; new missions will use world-state events.
 	_profile_stage(profile, "Conquest / exploration", started)
 	if not is_same(state, _retained_hull_state):
 		_end_hull_index()
@@ -16891,6 +16897,15 @@ static func _step_settle_movement(state: Dictionary, frame: STEP_FRAME, dt: floa
 			craft["position"] = (craft["position"] as Vector2).clamp(Vector2.ZERO, bounds - Vector2.ONE)
 		_sample_locomotion(craft, frame.combat_positions.get(id, craft["position"]), prior, dt)
 
+const IMPERIAL_FAVOR_MIN: float = -100.0
+const IMPERIAL_FAVOR_MAX: float = 100.0
+const MISSION_CATEGORIES = ["Discovery", "Empire", "Other"]
+
+static func imperial_favor(state: Dictionary, player: int) -> float:
+	return clampf(float(state.get("imperial_favor", {}).get(player, 0.0)), IMPERIAL_FAVOR_MIN, IMPERIAL_FAVOR_MAX)
+
+# Legacy reward calculations and isolated fixtures retained for the research review.
+# Neither live simulation nor authority requests may award Conquest Points.
 const OPENING_OBJECTIVES = {"economic": "medium_shipyard", "military": "military_built"}
 
 static func objective_progress(state: Dictionary, player: int) -> Dictionary:
