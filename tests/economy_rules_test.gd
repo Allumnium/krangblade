@@ -3403,6 +3403,16 @@ func _test_rogue_defection() -> void:
 	var defenders: Dictionary = {}
 	ECON._spatial_insert(defenders, undefended["position"], ECON.PIRATE_DEFENSE_RANGE, {"kind": "destroyer", "position": undefended["position"]})
 	assert(ECON._pirate_pick_target(Vector2.ZERO, 1.0, [undefended], defenders, [], 0, 0).is_empty())
+	var nearer: Dictionary = {"id": 778, "owner": 2, "kind": "ship", "position": Vector2(20, 20)}
+	assert(ECON._pirate_pick_target(Vector2.ZERO, 1.0, [undefended, nearer], {}, [], 0, 0, undefended) == undefended)
+	assert(ECON._pirate_pick_target(Vector2.ZERO, 1.0, [undefended, nearer], {}, [], 0, 0) == nearer)
+	assert(not ECON._pirate_safe_victim(1.0, undefended, defenders, []))
+	var hunter: Dictionary = {"id": 779, "kind": "fighter", "position": Vector2.ZERO}
+	var fleeing: Dictionary = {"id": 780, "kind": "ship", "position": Vector2(5000, 0), "motion_velocity": Vector2.RIGHT * 100.0}
+	var first_goal: Vector2 = ECON._pirate_pursuit_goal(hunter, fleeing, 0.1)
+	fleeing["position"] = Vector2(6000, 300)
+	var second_goal: Vector2 = ECON._pirate_pursuit_goal(hunter, fleeing, 0.1)
+	assert(second_goal.x > first_goal.x and second_goal.y > first_goal.y)
 	# Force the escaped state without introducing a new empire or a spawn.
 	var escape: Vector2 = ECON._pirate_escape_point(position, ECON._pirate_claims(state), state["map"]["size"], candidate)
 	assert(ECON._pirate_claim_depth(escape, ECON._pirate_claims(state), 100.0) <= ECON.EPS)

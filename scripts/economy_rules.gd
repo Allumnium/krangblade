@@ -1390,7 +1390,13 @@ static func _pirate_defense(point: Vector2, cells: Dictionary, claims: Array) ->
 			total += 7.0
 	return total
 
-static func _pirate_pick_target(point: Vector2, power: float, targets: Array, cells: Dictionary, claims: Array, epoch: int, seed: int) -> Dictionary:
+static func _pirate_safe_victim(power: float, target: Dictionary, cells: Dictionary, claims: Array) -> bool:
+	return not target.is_empty() and int(target.get("owner", 0)) > 0 and float(target.get("hp", 1.0)) > EPS and _pirate_defense(target["position"], cells, claims) * PIRATE_ADVANTAGE <= power
+
+static func _pirate_pick_target(point: Vector2, power: float, targets: Array, cells: Dictionary, claims: Array, epoch: int, seed: int, committed: Dictionary = {}) -> Dictionary:
+	# A safe hunt remains committed until the victim dies, defects or becomes protected.
+	if _pirate_safe_victim(power, committed, cells, claims):
+		return committed
 	if power <= EPS or targets.is_empty():
 		return {}
 	var best: Dictionary = {}
@@ -1403,10 +1409,11 @@ static func _pirate_pick_target(point: Vector2, power: float, targets: Array, ce
 		var target: Dictionary = targets[(start + i) % targets.size()]
 		var location: Vector2 = target["position"]
 		var defense: float = _pirate_defense(location, cells, claims)
-		if defense * PIRATE_ADVANTAGE > power:
+		if float(target.get("hp", 1.0)) <= EPS or defense * PIRATE_ADVANTAGE > power:
 			continue
 		var priority: float = float({"ship": 4.0, "miner": 3.5, "colony_ship": 3.0, "science_ship": 2.5}.get(str(target["kind"]), 1.0))
-		var value: float = priority * 1500.0 - point.distance_to(location) - defense * 200.0
+		var health_fraction: float = clampf(float(target.get("hp", ship_max_hp(str(target["kind"])))) / maxf(EPS, ship_max_hp(str(target["kind"]))), 0.0, 1.0)
+		var value: float = priority * 900.0 - point.distance_to(location) * 1.5 - defense * 300.0 + (1.0 - health_fraction) * 1500.0
 		if value > best_score:
 			best_score = value
 			best = target
@@ -1471,11 +1478,13 @@ static func _pirate_decisions(state: Dictionary) -> void:
 	var bounds: Vector2 = state["map"]["size"]
 	var combat_cells: Dictionary = {}
 	var targets: Array = []
+	var targets_by_id: Dictionary = {}
 	var pirate_cells: Dictionary = {}
 	for craft in state["ships"]:
 		if int(craft["owner"]) <= 0:
 			continue
 		targets.append(craft)
+		targets_by_id[int(craft["id"])] = craft
 		if armed(craft):
 			_spatial_insert(combat_cells, craft["position"], PIRATE_DEFENSE_RANGE, craft)
 	for craft in pirates:
@@ -1501,7 +1510,15 @@ static func _pirate_decisions(state: Dictionary) -> void:
 		for k in range(1, group.size()):
 			power += _pirate_power(group[k])
 		var threat: float = _pirate_defense(center, combat_cells, claims)
-		var victim: Dictionary = _pirate_pick_target(center, power, targets, combat_cells, claims, epoch, leader_id) if power >= threat * PIRATE_ADVANTAGE else {}
+		var committed: Dictionary = {}
+		for mate in group:
+			if mate.get("pirate_phase", "") != "hunt":
+				continue
+			var previous: Dictionary = targets_by_id.get(int(mate.get("pirate_target", -1)), {})
+			if _pirate_safe_victim(power, previous, combat_cells, claims):
+				committed = previous
+				break
+		var victim: Dictionary = _pirate_pick_target(center, power, targets, combat_cells, claims, epoch, leader_id, committed) if power >= threat * PIRATE_ADVANTAGE else {}
 		var destination: Vector2 = center
 		var phase: String = "roam"
 		if not victim.is_empty():
@@ -1577,22 +1594,35 @@ static func _pirate_assign_group(group: Array, phase: String, target_id: int, de
 			craft["combat_target"] = -1
 			craft["laser_until"] = -1.0
 
+# A hunt uses the live victim every movement substep, even outside contact range.
+static func _pirate_pursuit_goal(ship: Dictionary, target: Dictionary, dt: float) -> Vector2:
+	var point: Vector2 = ship["position"]
+	var live: Vector2 = target["position"]
+	var reach: float = preferred_engagement_range(str(ship["kind"])) * COMBAT_STANDOFF_RATIO if armed(ship) else LASER_RANGE * 2.0
+	var velocity: Vector2 = target.get("motion_velocity", Vector2.ZERO)
+	if point.distance_to(live) > reach:
+		live += velocity * minf(dt, 0.25)
+	return live.move_toward(point, reach)
+
 static func _work_pirate(state: Dictionary, ship: Dictionary, dt: float) -> void:
 	var point: Vector2 = ship["position"]
 	var destination: Vector2 = ship.get("pirate_goal", point)
 	if ship.get("pirate_phase", "") == "hunt":
 		var target: Dictionary = _hulls_by_id.get(int(ship.get("pirate_target", -1)), {})
-		if not target.is_empty() and int(target["owner"]) > 0:
+		if not target.is_empty() and int(target["owner"]) > 0 and float(target.get("hp", 1.0)) > EPS:
 			var live: Vector2 = target["position"]
-			var reach: float = preferred_engagement_range(str(ship["kind"])) * COMBAT_STANDOFF_RATIO if armed(ship) else LASER_RANGE * 2.0
-			if point.distance_to(live) <= AI_TASK_FORCE_CONTACT:
-				destination = live.move_toward(point, reach)
-			else:
-				var leader: Dictionary = _hulls_by_id.get(int(ship.get("pirate_group_leader", -1)), {})
-				if not leader.is_empty() and leader != ship:
-					var lead: Vector2 = leader["position"]
-					var slot: int = int(ship.get("pirate_group_slot", 0))
-					destination = lead + Vector2.from_angle(float(slot) * 2.399963) * 65.0
+			destination = _pirate_pursuit_goal(ship, target, dt).clamp(Vector2.ZERO, state["map"]["size"])
+			var velocity: Vector2 = target.get("motion_velocity", Vector2.ZERO)
+			var direction: Vector2 = point.direction_to(destination)
+			var receding: bool = velocity.dot(direction) > EPS
+			var pace: float = _cruise_travel_speed(ship, INF if receding else point.distance_to(destination), dt, direction)
+			if armed(ship) and not point.is_equal_approx(live):
+				ship["motion_facing_target"] = point.direction_to(live) if point.distance_to(live) > preferred_engagement_range(str(ship["kind"])) * 1.1 else _best_weapon_heading(str(ship["kind"]), ship.get("heading", Vector2.UP), live - point)
+			_navigate(ship, destination, minf(pace * dt, point.distance_to(destination)), true, true, velocity)
+			return
+		ship["pirate_target"] = -1
+		ship["pirate_phase"] = "roam"
+		destination = point
 	_navigate(ship, destination, _navigation_budget(ship, destination, dt))
 
 static func _pirate_fire(state: Dictionary, ship: Dictionary, positions: Dictionary, by_id: Dictionary, cells: Dictionary, teams: Dictionary, damage: Dictionary, killed_by: Dictionary, health: Dictionary, slots: Dictionary, hull_health: PackedFloat64Array, dt: float) -> void:
@@ -11968,7 +11998,9 @@ static func _combat_hull(state: Dictionary, frame: COMBAT_FRAME, ship: Dictionar
 	if bool(ship.get("rogue", false)):
 		if int(ship["owner"]) == PIRATE_OWNER and armed(ship) and not peaceful and frame.positions.has(int(ship["id"])):
 			var pos: Vector2 = frame.positions[int(ship["id"])]
-			var target: int = _stance_nearest(state, frame, pos, PIRATE_COMBAT_GROUP, _stance_weapon_range(ship))
+			var target: int = int(ship.get("pirate_target", -1)) if ship.get("pirate_phase", "") == "hunt" else -1
+			if not _stance_valid(state, frame, PIRATE_COMBAT_GROUP, target) or not frame.positions.has(target) or pos.distance_to(frame.positions[target]) > _stance_weapon_range(ship):
+				target = _stance_nearest(state, frame, pos, PIRATE_COMBAT_GROUP, _stance_weapon_range(ship))
 			if target != -1:
 				ship["motion_facing_target"] = _best_weapon_heading(str(ship["kind"]), ship.get("heading", Vector2.UP), frame.positions[target] - pos)
 			ship["combat_target"] = target if target >= 0 else -1
