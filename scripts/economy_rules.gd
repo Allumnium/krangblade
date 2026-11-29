@@ -1416,6 +1416,8 @@ static func _check_unpaid_defections(state: Dictionary) -> void:
 static func empire_totals(state: Dictionary, player: int) -> Dictionary:
 	var stock: Dictionary = empty_stock()
 	var cargo: Dictionary = empty_stock()
+	var depot_cargo: Dictionary = empty_stock()
+	var population_capacity_reference: float = 0.0
 	var total: Dictionary = empty_stock()
 	var population: float = 0.0
 	var ship_population: float = 0.0
@@ -1435,9 +1437,13 @@ static func empire_totals(state: Dictionary, player: int) -> Dictionary:
 		planets += 1
 		population += float(planet["population"])
 		embarking_population += embarked_construction_population(planet)
+		var station: bool = has_station(planet)
+		if station:
+			population_capacity_reference += sustainable_population_capacity(planet)
 		for resource in RESOURCES:
 			stock[resource] = float(stock[resource]) + float(planet["stock"].get(resource, 0.0))
-			storage_reference[resource] = float(storage_reference[resource]) + storage_capacity(planet, resource)
+			if station:
+				storage_reference[resource] = float(storage_reference[resource]) + storage_capacity(planet, resource)
 	for ship in state.get("ships", []):
 		if int(ship["owner"]) != player:
 			continue
@@ -1455,11 +1461,16 @@ static func empire_totals(state: Dictionary, player: int) -> Dictionary:
 		else:
 			logistics += 1
 		var contents: Dictionary = ship.get("cargo", {})
+		var is_depot: bool = ship.get("kind", "") == "resource_depot"
 		for resource in RESOURCES:
 			cargo[resource] = float(cargo[resource]) + float(contents.get(resource, 0.0))
+			if is_depot:
+				depot_cargo[resource] = float(depot_cargo[resource]) + float(contents.get(resource, 0.0))
 	for resource in RESOURCES:
 		total[resource] = float(stock[resource]) + float(cargo[resource])
-	return {"stock": stock, "cargo": cargo, "resources": total, "storage_reference": storage_reference, "population": population + ship_population + embarking_population, "resident_population": population, "ship_population": ship_population, "embarking_population": embarking_population,
+	# Preserve the legacy aggregate cargo query for economy consumers.
+	# Depot stock is a separate subset for the header, not extra capacity.
+	return {"stock": stock, "cargo": cargo, "depot_cargo": depot_cargo, "resources": total, "storage_reference": storage_reference, "population_capacity_reference": population_capacity_reference, "population": population + ship_population + embarking_population, "resident_population": population, "ship_population": ship_population, "embarking_population": embarking_population,
 		"planets": planets, "craft": craft, "logistics": logistics, "colonies": colonies, "fighters": fighters, "miners": miners,
 		"upkeep": upkeep, "unpaid_ships": unpaid_ships}
 

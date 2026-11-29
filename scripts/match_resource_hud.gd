@@ -254,6 +254,11 @@ func update_hover(owner: Control, codex: Window, station_details: VBoxContainer,
 	resource_hover_panel.global_position = Vector2(clampf(tile_rect.position.x, 8.0, viewport.x - width - 8.0), clampf(popup_y, 8.0, maxf(8.0, viewport.y - height - 8.0))).round()
 	resource_hover_panel.show()
 
+# All holdings count toward the amount, but only station capacity sets the
+# scale. Overflow saturates the strip while retaining category proportions.
+static func station_capacity_fill(amount: float, capacity: float) -> float:
+	return clampf(amount / capacity, 0.0, 1.0) if capacity > ECONOMY.EPS else 0.0
+
 func refresh(state: Dictionary) -> void:
 	var totals: Dictionary = ECONOMY.empire_totals(state, local_player.call())
 	var credit_income: float = ECONOMY.base_galactic_income(state, int(local_player.call())) + ECONOMY.resident_tax_income(state, int(local_player.call())) - float(totals["upkeep"])
@@ -277,11 +282,11 @@ func refresh(state: Dictionary) -> void:
 		var annual: float = _empire_resource_delta(state, resource)
 		global_resource_labels[resource].text = UI_TEXT.resource_amount(value, 0, true)
 		var stored: float = float(totals["stock"][resource])
-		var cargo: float = float(totals["cargo"][resource])
+		var depot_stock: float = float(totals["depot_cargo"][resource])
+		var cargo: float = maxf(0.0, float(totals["cargo"][resource]) - depot_stock)
 		var reference: float = float(totals["storage_reference"][resource])
 		global_resource_trends[resource] = _trend_count(annual, reference)
-		# Onboard stock occupies its own segment, not station storage.
-		global_resource_fills[resource] = clampf(value / maxf(ECONOMY.EPS, reference + cargo), 0.0, 1.0)
+		global_resource_fills[resource] = station_capacity_fill(value, reference)
 		var tile: PanelContainer = global_resource_tiles[resource]
 		var segments: Array = []
 		if stored > 0.0 and value > 0.0:
@@ -295,30 +300,30 @@ func refresh(state: Dictionary) -> void:
 			segments.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["share"] > b["share"] if a["share"] != b["share"] else a["index"] < b["index"])
 		if cargo > 0.0 and value > 0.0:
 			segments.append({"name": "Fleet", "share": cargo / value, "index": -1, "color": Color("#5b90ba")})
+		if depot_stock > 0.0 and value > 0.0:
+			segments.append({"name": "Resource Depots", "share": depot_stock / value, "index": -2, "color": Color("#bf9465")})
 		global_resource_segments[resource] = segments
 		global_resource_strips[resource].queue_redraw()
 		tile.tooltip_text = ""
 	var population_total: float = float(totals["population"])
 	var population_segments: Array = []
 	var population_net: float = 0.0
-	var population_ceiling: float = 0.0
+	var population_ceiling: float = float(totals["population_capacity_reference"])
 	for i in range(state.get("planets", []).size()):
 		var p: Dictionary = state["planets"][i]
 		if int(p["owner"]) != local_player.call():
 			continue
-		population_ceiling += ECONOMY.sustainable_population_capacity(p)
 		population_net += float(p.get("demographic_rate", ECONOMY.population_growth(p)))
 		if population_total > 0.0 and float(p["population"]) > 0.0:
 			population_segments.append({"name": system_name.call(i), "share": float(p["population"]) / population_total, "index": i})
 	var fleet_population: float = float(totals["ship_population"]) + float(totals["embarking_population"])
 	if fleet_population > 0.0 and population_total > 0.0:
 		population_segments.append({"name": "Fleet", "share": fleet_population / population_total, "index": -1, "color": Color("#5b90ba")})
-	population_ceiling += fleet_population
 	population_segments.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["share"] > b["share"] if a["share"] != b["share"] else a["index"] < b["index"])
 	global_population_label.text = UI_TEXT.compact_amount(population_total)
 	global_resource_trends["population"] = _trend_count(population_net, population_ceiling)
 	global_population_label.tooltip_text = ""
 	global_resource_segments["population"] = population_segments
-	global_resource_fills["population"] = clampf(population_total / maxf(ECONOMY.EPS, population_ceiling), 0.0, 1.0)
+	global_resource_fills["population"] = station_capacity_fill(population_total, population_ceiling)
 	global_resource_strips["population"].queue_redraw()
 
