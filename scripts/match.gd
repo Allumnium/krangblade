@@ -28,7 +28,7 @@ const UI_COMMAND_DETAILS = {
 	"transform": "Establish a station in an eligible neutral system.",
 	"auto_wander": "Roam locally when idle.",
 	"auto_explore": "Start exploring immediately; seek unexplored fog, then refresh vision. Avoid sensor-detected hostiles.",
-	"stance": "Defensive: return fire without chasing. Aggressive: initiate combat and pursue.",
+	"stance": "Defensive: engage nearby enemies, briefly chase and protect visible allies when idle. Aggressive: seek sensed enemies when idle.",
 	"auto_mine": "Automatically mine Metals and deliver cargo.",
 	"auto_mine_crystal": "Automatically mine Crystals and deliver cargo.",
 	"auto_salvage": "Collect nearby floating resources when safe and cargo space is available.",

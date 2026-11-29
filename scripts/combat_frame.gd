@@ -39,6 +39,8 @@ var missile_blocks: Dictionary = {}
 var missile_neighborhoods: Dictionary = {}
 var missile_splash_groups: Dictionary = {}
 var pursuit_blocks: Dictionary = {}
+var stance_cells: Dictionary = {}
+var stance_cells_ready: bool = false
 
 # Simultaneous damage accumulation and lethal-hit attribution.
 var damage: Dictionary = {}

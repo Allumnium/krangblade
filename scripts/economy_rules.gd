@@ -6213,6 +6213,7 @@ static func command_fighters(state: Dictionary, player: int, ids: Array, target:
 # Both orders use the normal military graph and the same automatic combat
 # and repair rules as attack-move. The target is a stable hull ID, not a slot.
 static func _clear_tactical_order(ship: Dictionary) -> void:
+	_clear_stance(ship)
 	ship.erase("colony_transform_progress")
 	_clear_local_move(ship)
 	ship.erase("science_years")
@@ -6699,6 +6700,10 @@ static func _movement_service_targets(state: Dictionary) -> Dictionary:
 	for craft in state["ships"]:
 		if supports_autocast(craft, "repair"):
 			return service_targets(state)
+		if craft.has("stance_target"):
+			requested[int(craft["stance_target"])] = true
+		if craft.has("stance_rescue"):
+			requested[int(craft["stance_rescue"])] = true
 		if craft.has("attack_order"):
 			requested[int(craft["attack_order"])] = true
 		if craft.has("cargo_order"):
@@ -6827,6 +6832,7 @@ static func set_autocast(state: Dictionary, player: int, ids: Array, mode: Strin
 		return set_repair_auto(state, player, ids, enabled)
 	for ship in units:
 		if mode == "aggressive":
+			_clear_stance(ship)
 			ship["aggressive_auto"] = enabled
 			if not enabled:
 				ship["combat_target"] = -1
@@ -9702,7 +9708,7 @@ static func _cancel_auto_withdrawal(ship: Dictionary) -> void:
 static func _engaged(ship: Dictionary) -> bool:
 	if _priority_travel(ship):
 		return false
-	return ((int(ship.get("combat_target", -1)) >= 0 or ship.has("railgun_target_point")) and not bool(ship.get("passing_fire", false))) or int(ship.get("pursuit_target", -1)) >= 0
+	return ship.has("stance_target") or ship.has("stance_anchor") or ((int(ship.get("combat_target", -1)) >= 0 or ship.has("railgun_target_point")) and not bool(ship.get("passing_fire", false))) or int(ship.get("pursuit_target", -1)) >= 0
 
 # Civilian hulls do not pursue, even if armed. A fighter fleeing along a route (or
 # explicitly withdrawing in a future retreat system) is also eligible.
@@ -10530,9 +10536,10 @@ static func _wall_laser_hit(state: Dictionary, origin: Vector2, endpoint: Vector
 		attacker.erase("wall_laser_endpoint")
 		attacker.erase("wall_laser_until")
 
-static func _station_laser_hit(state: Dictionary, origin: Vector2, endpoint: Vector2, owner: int, target: int, amount: float, damage: Dictionary, weapon: Dictionary) -> void:
+static func _station_laser_hit(state: Dictionary, origin: Vector2, endpoint: Vector2, owner: int, target: int, amount: float, damage: Dictionary, weapon: Dictionary, attacker_id: int = -1) -> void:
 	var hit: Dictionary = wall_first_hit(state, _combat_wall_grid, owner, origin, endpoint, false)
 	if hit.is_empty():
+		_record_stance_hit(damage, target, attacker_id, amount)
 		damage[target] = float(damage.get(target, 0.0)) + amount
 		weapon.erase("wall_laser_endpoint")
 	else:
@@ -10541,7 +10548,16 @@ static func _station_laser_hit(state: Dictionary, origin: Vector2, endpoint: Vec
 			var wall_id: int = int(hit["id"])
 			damage[wall_id] = float(damage.get(wall_id, 0.0)) + amount
 
+# Transient damage attribution for the current simultaneous combat pass.
+static var _stance_damage_frame: Dictionary = {}
+static var _stance_hit_sources: Dictionary = {}
+
+static func _record_stance_hit(damage: Dictionary, target: int, source: int, amount: float) -> void:
+	if target >= 0 and source != -1 and amount > EPS and is_same(damage, _stance_damage_frame):
+		_stance_hit_sources[target] = source
+
 static func _ship_hit(damage: Dictionary, killed_by: Dictionary, health: Dictionary, target: int, attacker: Dictionary, amount: float, hull_slots: Dictionary = {}, hull_health: PackedFloat64Array = PackedFloat64Array()) -> void:
+	_record_stance_hit(damage, target, int(attacker.get("id", -1)), amount)
 	COMBAT_KERNELS.ship_hit(damage, killed_by, health, target, attacker, amount, hull_slots, hull_health, EPS)
 
 # Resolve one shot from every mounted blaster at each burst interval.
@@ -10712,11 +10728,15 @@ static func _combat(state: Dictionary, graph: Dictionary, dt: float, threat_inde
 	# Optional reference path for state-equivalence tests.
 	frame.activity_bounds_ready = activity_fast_paths
 	_detect_cloaked(state, ships, frame.cells, frame.positions, frame.team_by_id)
+	_stance_damage_frame = frame.damage
+	_stance_hit_sources.clear()
 	for ship in ships:
 		_combat_hull(state, frame, ship, dt)
 	_fire_station_weapons(state, frame, dt)
 	_fire_planetary_defenses(state, graph, frame, dt)
 	_resolve_combat_damage(state, graph, frame, ships)
+	_stance_damage_frame = {}
+	_stance_hit_sources.clear()
 	_combat_wall_grid = {}
 
 # Freeze hull/structure positions, health and spatial buckets; also publish the
@@ -10924,33 +10944,171 @@ static func _combat_window_may_have_hostile(state: Dictionary, frame: COMBAT_FRA
 # Orders explicitly authorizing combat override the stance, but ordinary
 # move/follow/explore orders do not. AI empires keep their strategic combat.
 static func _allows_initiative(state: Dictionary, ship: Dictionary) -> bool:
-	if bool(ship.get("aggressive_auto", false)) or state.get("ai_players", []).has(int(ship["owner"])):
+	return bool(ship.get("aggressive_auto", false)) or _explicit_combat_initiative(state, ship)
+
+static func _explicit_combat_initiative(state: Dictionary, ship: Dictionary) -> bool:
+	if state.get("ai_players", []).has(int(ship["owner"])):
 		return true
 	var order: Dictionary = ship.get("unit_order", {})
 	var kind: String = str(order.get("kind", ""))
 	return ship.has("attack_order") or kind in ["guard", "patrol"] or (kind == "follow" and bool(order.get("guard", false))) or (kind in ["position", "sector", "sector_entry"] and not bool(order.get("move_only", false)) and _unit_order_running(ship))
 
-# Defensive weapons only respond to recent damage; remain on the current
-# route/position rather than acquiring a sector pursuit. Prefer armed enemies.
-static func _defensive_target(state: Dictionary, frame: COMBAT_FRAME, ship: Dictionary, pos: Vector2, team: int) -> int:
-	if team <= 0 or float(ship.get("defend_until", -1.0)) < float(state["elapsed"]):
-		return -1
-	var radius: float = RAILGUN_RANGE if railgun_count(str(ship["kind"])) > 0 else (MISSILE_RANGE if missile_count(str(ship["kind"])) > 0 else LASER_RANGE)
-	var best: float = radius * radius
-	var target: int = -1
-	var cell := Vector2i(floori(pos.x / LASER_RANGE), floori(pos.y / LASER_RANGE))
-	var reach: int = ceili(radius / LASER_RANGE)
+# Autonomous player stance is separate from explicit orders and strategic AI.
+const DEFENSIVE_CHASE_RADIUS: float = 360.0
+const STANCE_CELL: float = 2000.0
+const STANCE_RESCUE_WINDOW: float = 6.0
+
+static func _clear_stance(ship: Dictionary) -> void:
+	for key in ["stance_target", "stance_anchor", "stance_leash", "stance_rescue", "_next_stance_search"]:
+		ship.erase(key)
+
+static func _stance_weapon_range(ship: Dictionary) -> float:
+	var kind: String = str(ship["kind"])
+	return RAILGUN_RANGE if railgun_count(kind) > 0 else (MISSILE_RANGE if missile_count(kind) > 0 else LASER_RANGE)
+
+static func _stance_can_chase(state: Dictionary, ship: Dictionary) -> bool:
+	return military_hull(str(ship["kind"])) and not bool(ship.get("holding", false)) and not _stop_waiting(state, ship) and not _unit_order_running(ship) and ship.get("order_queue", []).is_empty() and ship.get("route", []).is_empty() and not ship.has("local_move_target") and not ship.has("launch_rally") and not ship.has("repair_target") and not ship.has("patrol_from") and not bool(ship.get("retreating", false))
+
+static func _stance_valid(state: Dictionary, frame: COMBAT_FRAME, team: int, target: int) -> bool:
+	return team > 0 and target != -1 and frame.positions.has(target) and int(frame.team_by_id.get(target, 0)) > 0 and _combat_groups_hostile(state, team, int(frame.team_by_id[target])) and (not frame.by_id.has(target) or ship_visible_to_team(state, frame.by_id[target], team))
+
+static func _stance_candidates(frame: COMBAT_FRAME, pos: Vector2, radius: float) -> Array:
+	if not frame.stance_cells_ready:
+		frame.stance_cells_ready = true
+		for id in frame.positions:
+			var point: Vector2 = frame.positions[id]
+			var cell := Vector2i(floori(point.x / STANCE_CELL), floori(point.y / STANCE_CELL))
+			if not frame.stance_cells.has(cell):
+				frame.stance_cells[cell] = []
+			frame.stance_cells[cell].append(id)
+	var center := Vector2i(floori(pos.x / STANCE_CELL), floori(pos.y / STANCE_CELL))
+	var reach: int = ceili(radius / STANCE_CELL)
+	var result: Array = []
 	for x in range(-reach, reach + 1):
 		for y in range(-reach, reach + 1):
-			for other in _hostile_bucket(state, frame.cells, frame.hostile_cache, cell + Vector2i(x, y), team, frame.team_by_id):
-				var id: int = int(other["id"])
-				if not armed(other) and id >= 0:
-					continue
-				var distance: float = pos.distance_squared_to(frame.positions[id])
-				if distance <= best and (distance < best or target == -1 or id < target):
-					best = distance
-					target = id
+			result.append_array(frame.stance_cells.get(center + Vector2i(x, y), []))
+	return result
+
+static func _stance_nearest(state: Dictionary, frame: COMBAT_FRAME, pos: Vector2, team: int, radius: float) -> int:
+	var cell := Vector2i(floori(pos.x / LASER_RANGE), floori(pos.y / LASER_RANGE))
+	if not _combat_window_may_have_hostile(state, frame, team, cell, ceili(radius / LASER_RANGE)):
+		return -1
+	var best: float = radius * radius
+	var target: int = -1
+	for candidate in _stance_candidates(frame, pos, radius):
+		var id: int = int(candidate)
+		var distance: float = pos.distance_squared_to(frame.positions[id])
+		if distance <= best and (distance < best or target == -1 or id < target) and _stance_valid(state, frame, team, id):
+			best = distance
+			target = id
 	return target
+
+# Respond to actual damage attribution, never merely to a hostile near an ally.
+# The victim must be inside this hull's vision; the attacker must be sensed.
+static func _stance_rescue_target(state: Dictionary, frame: COMBAT_FRAME, ship: Dictionary, pos: Vector2, team: int, vision: float, sensor: float) -> int:
+	var nearest: float = vision * vision
+	var victim: int = -1
+	var attacker: int = -1
+	var now: float = float(state["elapsed"])
+	for candidate in _stance_candidates(frame, pos, vision):
+		var id: int = int(candidate)
+		if id == int(ship["id"]) or not frame.by_id.has(id):
+			continue
+		var ally: Dictionary = frame.by_id[id]
+		if is_static_structure(ally) or now - float(ally.get("stance_hit_time", -INF)) > STANCE_RESCUE_WINDOW:
+			continue
+		var ally_owner: int = int(ally["owner"])
+		if ally_owner != int(ship["owner"]) and not empires_allied(state, int(ship["owner"]), ally_owner):
+			continue
+		var source: int = int(ally.get("stance_hit_source", -1))
+		if source == -1 or not frame.positions.has(source) or not _combat_groups_hostile(state, team, int(frame.team_by_id.get(source, 0))):
+			continue
+		var distance: float = pos.distance_squared_to(frame.positions[id])
+		if distance <= nearest and (distance < nearest or victim == -1 or id < victim):
+			nearest = distance
+			victim = id
+			attacker = source if _stance_valid(state, frame, team, source) and pos.distance_squared_to(frame.positions[source]) <= sensor * sensor else -1
+	if victim != -1:
+		ship["stance_rescue"] = victim
+	return attacker
+
+static func _stance_select_target(state: Dictionary, frame: COMBAT_FRAME, ship: Dictionary, pos: Vector2, team: int, chase: bool, exploring: bool) -> int:
+	var radius: float = _stance_weapon_range(ship)
+	var aggressive: bool = bool(ship.get("aggressive_auto", false))
+	var factor: float = _player_factor(state, int(ship["owner"]), "rank_sensor", 0.10) if military_hull(str(ship["kind"])) else 1.0
+	var vision: float = sight_radius(str(ship["kind"])) * factor
+	var sensor: float = sensor_radius(str(ship["kind"])) * factor
+	var target: int = int(ship.get("stance_target", -1))
+	if not chase or aggressive:
+		ship.erase("stance_anchor")
+		ship.erase("stance_leash")
+		ship.erase("stance_rescue")
+	if exploring:
+		_clear_stance(ship)
+		if float(ship.get("defend_until", -1.0)) < float(state["elapsed"]):
+			return -1
+		return _stance_nearest(state, frame, pos, team, radius)
+	if chase and _stance_valid(state, frame, team, target):
+		var point: Vector2 = frame.positions[target]
+		var within_sensor: bool = pos.distance_squared_to(point) <= sensor * sensor
+		if aggressive and within_sensor:
+			return target
+		if not aggressive and ship.has("stance_anchor"):
+			var anchor: Vector2 = ship["stance_anchor"]
+			var leash: float = float(ship.get("stance_leash", DEFENSIVE_CHASE_RADIUS))
+			var rescue: int = int(ship.get("stance_rescue", -1))
+			var rescue_active: bool = rescue == -1 or (frame.by_id.has(rescue) and float(state["elapsed"]) - float(frame.by_id[rescue].get("stance_hit_time", -INF)) <= STANCE_RESCUE_WINDOW)
+			if within_sensor and rescue_active and anchor.distance_to(point) <= leash + radius:
+				return target
+	ship.erase("stance_target")
+	var rescue_id: int = int(ship.get("stance_rescue", -1))
+	if chase and not aggressive and rescue_id != -1 and frame.by_id.has(rescue_id):
+		var ally: Dictionary = frame.by_id[rescue_id]
+		var ally_owner: int = int(ally["owner"])
+		var source: int = int(ally.get("stance_hit_source", -1))
+		if (ally_owner == int(ship["owner"]) or empires_allied(state, int(ship["owner"]), ally_owner)) and float(state["elapsed"]) - float(ally.get("stance_hit_time", -INF)) <= STANCE_RESCUE_WINDOW and source != -1 and frame.positions.has(source) and _combat_groups_hostile(state, team, int(frame.team_by_id.get(source, 0))):
+			if _stance_valid(state, frame, team, source) and pos.distance_squared_to(frame.positions[source]) <= sensor * sensor:
+				var anchor: Vector2 = ship["stance_anchor"]
+				if anchor.distance_to(frame.positions[source]) <= float(ship["stance_leash"]) + radius:
+					ship["stance_target"] = source
+					return source
+			return _stance_nearest(state, frame, pos, team, radius)
+	ship.erase("stance_rescue")
+	target = _stance_nearest(state, frame, pos, team, radius)
+	if not chase:
+		return target
+	var returning: bool = ship.has("stance_anchor")
+	if returning and target != -1 and (ship["stance_anchor"] as Vector2).distance_to(frame.positions[target]) > float(ship.get("stance_leash", DEFENSIVE_CHASE_RADIUS)) + radius:
+		return target # fire without leaving the existing leash
+	if target == -1 and not returning and float(state["elapsed"]) + EPS >= float(ship.get("_next_stance_search", 0.0)):
+		ship["_next_stance_search"] = _next_search_slot(float(state["elapsed"]), int(ship["id"]), 0.5)
+		target = _stance_nearest(state, frame, pos, team, sensor) if aggressive else _stance_rescue_target(state, frame, ship, pos, team, vision, sensor)
+	if target == -1 and not ship.has("stance_rescue"):
+		return -1
+	if not aggressive and not returning:
+		ship["stance_anchor"] = pos
+		ship["stance_leash"] = DEFENSIVE_CHASE_RADIUS
+		if ship.has("stance_rescue"):
+			# Rescue may cover the initial sensor envelope; do not chase indefinitely.
+			ship["stance_leash"] = maxf(DEFENSIVE_CHASE_RADIUS, sensor)
+	if target != -1:
+		ship["stance_target"] = target
+	return target
+
+static func _fire_stance_weapons(state: Dictionary, frame: COMBAT_FRAME, ship: Dictionary, pos: Vector2, team: int, hull_slot: int, weapon_damage: float, dt: float, target: int) -> void:
+	if target != -1:
+		ship["passing_fire"] = true
+	if target == -1 or pos.distance_to(frame.positions[target]) > _stance_weapon_range(ship):
+		_advance_peaceful_weapons(state, frame, ship, dt)
+		return
+	# Focus only this autonomous target, without installing a player order.
+	ship["attack_order"] = target
+	_fire_hull_missiles(state, frame, ship, pos, team, dt)
+	_fire_hull_railgun(state, frame, ship, pos, team, dt)
+	if not _fire_focused_attack(state, frame, ship, pos, team, hull_slot, weapon_damage, dt):
+		_normalize_inactive_lasers(ship, dt)
+		_fire_blaster(state, ship, -1, frame.positions, frame.damage, frame.killed_by, frame.health, dt, frame.hull_slots, frame.hull_health)
+	ship.erase("attack_order")
 
 static func _combat_hull(state: Dictionary, frame: COMBAT_FRAME, ship: Dictionary, dt: float, peaceful: bool = false) -> void:
 	if ship.get("kind", "") == "defense_cannon":
@@ -10973,6 +11131,7 @@ static func _combat_hull(state: Dictionary, frame: COMBAT_FRAME, ship: Dictionar
 
 	ship["passing_fire"] = moving_only and fighter
 	if bool(ship.get("retreating", false)) or ship.has("cargo_order") or ship.has("repair_order"):
+		_clear_stance(ship)
 		ship["combat_target"] = -1
 		ship["pursuit_target"] = -1
 		ship["pursuit_left"] = 0.0
@@ -10983,6 +11142,9 @@ static func _combat_hull(state: Dictionary, frame: COMBAT_FRAME, ship: Dictionar
 		_fire_blaster(state, ship, -1, frame.positions, frame.damage, frame.killed_by, frame.health, dt, frame.hull_slots, frame.hull_health)
 		return
 	if peaceful:
+		ship.erase("stance_target")
+		if not _stance_can_chase(state, ship):
+			_clear_stance(ship)
 		_advance_peaceful_weapons(state, frame, ship, dt)
 		return
 	var hull_slot: int = int(frame.hull_slots[int(ship["id"])])
@@ -10990,21 +11152,12 @@ static func _combat_hull(state: Dictionary, frame: COMBAT_FRAME, ship: Dictionar
 	var team: int = frame.hull_teams[hull_slot]
 	# An exploring scout never initiates combat, even in aggressive stance.
 	var exploring: bool = ship.get("kind", "") == "scout" and autocast_enabled(ship, "explore") and (bool(ship.get("unit_order", {}).get("exploration", false)) or not _unit_order_running(ship))
-	if exploring or not _allows_initiative(state, ship):
-		var defensive_target: int = _defensive_target(state, frame, ship, pos, team)
-		if defensive_target == -1:
-			_advance_peaceful_weapons(state, frame, ship, dt)
-			return
-		ship["passing_fire"] = true
-		# Use the existing focus-fire path without installing a movement order.
-		ship["attack_order"] = defensive_target
-		_fire_hull_missiles(state, frame, ship, pos, team, dt)
-		_fire_hull_railgun(state, frame, ship, pos, team, dt)
-		if not _fire_focused_attack(state, frame, ship, pos, team, hull_slot, weapon_damage, dt):
-			_normalize_inactive_lasers(ship, dt)
-			_fire_blaster(state, ship, -1, frame.positions, frame.damage, frame.killed_by, frame.health, dt, frame.hull_slots, frame.hull_health)
-		ship.erase("attack_order")
+	if exploring or not _explicit_combat_initiative(state, ship):
+		var chase: bool = not exploring and not moving_only and _stance_can_chase(state, ship)
+		var target: int = _stance_select_target(state, frame, ship, pos, team, chase, exploring or (miner and not bool(ship.get("aggressive_auto", false))))
+		_fire_stance_weapons(state, frame, ship, pos, team, hull_slot, weapon_damage, dt, target)
 		return
+	_clear_stance(ship)
 	_fire_hull_missiles(state, frame, ship, pos, team, dt)
 	_fire_hull_railgun(state, frame, ship, pos, team, dt)
 	if ship["kind"] == "railgun_ship":
@@ -11425,7 +11578,7 @@ static func _fire_station_weapons(state: Dictionary, frame: COMBAT_FRAME, dt: fl
 								missile_best = distance
 			if missile_target >= 0:
 				# Station damage uses the same simultaneous resolution as hull missiles.
-				var attacker: Dictionary = {"owner": system["owner"]}
+				var attacker: Dictionary = {"owner": system["owner"], "id": station_target_id(state, index)}
 				station["missile_endpoint"] = _missile_splash(state, frame.cells, positions, team_by_id, team, missile_target, attacker, MISSILE_DAMAGE * STATION_MISSILE_COUNT, damage, frame.killed_by, frame.health, frame.hull_slots, frame.hull_health, frame.missile_splash_groups, origin)
 				missile_cd = MISSILE_COOLDOWN
 				station["missile_origin"] = origin
@@ -11450,7 +11603,7 @@ static func _fire_station_weapons(state: Dictionary, frame: COMBAT_FRAME, dt: fl
 			weapon["target"] = target
 			var cooldown: float = maxf(0.0, float(weapon["cooldown"]) - dt)
 			if target >= 0 and cooldown <= EPS:
-				_station_laser_hit(state, origin, positions[target], int(system["owner"]), target, LASER_DAMAGE, damage, weapon)
+				_station_laser_hit(state, origin, positions[target], int(system["owner"]), target, LASER_DAMAGE, damage, weapon, station_target_id(state, index))
 				cooldown = 1.0
 				weapon["laser_until"] = float(state["elapsed"]) + 0.2
 			weapon["cooldown"] = cooldown
@@ -11493,7 +11646,7 @@ static func _fire_planetary_defenses(state: Dictionary, graph: Dictionary, frame
 			battery["target"] = target
 			var cooldown: float = maxf(0.0, float(battery["cooldown"]) - dt)
 			if target >= 0 and cooldown <= EPS:
-				_station_laser_hit(state, origin, positions[target], int(system["owner"]), target, PDS_DAMAGE, damage, battery)
+				_station_laser_hit(state, origin, positions[target], int(system["owner"]), target, PDS_DAMAGE, damage, battery, station_target_id(state, index))
 				cooldown = 1.0
 				battery["laser_until"] = float(state["elapsed"]) + 0.2
 			battery["cooldown"] = cooldown
@@ -11517,6 +11670,9 @@ static func _resolve_combat_damage(state: Dictionary, graph: Dictionary, frame: 
 			continue
 		var id: int = int(ship["id"])
 		if damage.has(id):
+			if not is_static_structure(ship) and _stance_hit_sources.has(id):
+				ship["stance_hit_source"] = int(_stance_hit_sources[id])
+				ship["stance_hit_time"] = float(state["elapsed"])
 			if armed(ship) and not is_static_structure(ship):
 				ship["defend_until"] = float(state["elapsed"]) + 18.0
 			_apply_reward_damage(ship, hull_max_hp(ship), float(damage[id]), float(state["elapsed"]))
@@ -14446,7 +14602,7 @@ static func _motion_sleep_mode(state: Dictionary, frame: STEP_FRAME, ship: Dicti
 		return MotionSleep.AWAKE
 	if _salvage_active(ship) or ship.has("auto_salvage_target") or ship.has("auto_salvage_origin") or bool(ship.get("passing_fire", false)):
 		return MotionSleep.AWAKE
-	if ship.has("railgun_target_point") or ship.get("combat_target") != -1 or ship.get("pursuit_target") != -1 or ship.get("pursuit_left") != 0.0:
+	if ship.has("stance_target") or ship.has("stance_anchor") or ship.has("railgun_target_point") or ship.get("combat_target") != -1 or ship.get("pursuit_target") != -1 or ship.get("pursuit_left") != 0.0:
 		return MotionSleep.AWAKE
 	var id: int = int(ship["id"])
 	if frame.idle_targets.has(id) or frame.coordinated.has(id):
@@ -14692,6 +14848,37 @@ static func _step_hull_routine(state: Dictionary, frame: STEP_FRAME, ship: Dicti
 		_step_military_motion(state, frame, ship, dt)
 	return false
 
+# No autonomous pursuit may install a manual order or use cruise speed.
+static func _work_stance_motion(state: Dictionary, frame: STEP_FRAME, ship: Dictionary, dt: float) -> void:
+	var target: int = int(ship.get("stance_target", -1))
+	var ref: Dictionary = frame.service_refs.get(target, {})
+	if target != -1 and not ref.is_empty() and _hostile_hull(state, int(ship["owner"]), ref):
+		var pos: Vector2 = ship["position"]
+		var opponent: Vector2 = ref["position"]
+		var range_to_target: float = _stance_weapon_range(ship)
+		var goal: Vector2 = pos + pos.direction_to(opponent) * maxf(0.0, pos.distance_to(opponent) - range_to_target * 0.8)
+		if ship.has("stance_anchor"):
+			var anchor: Vector2 = ship["stance_anchor"]
+			goal = anchor + (goal - anchor).limit_length(float(ship.get("stance_leash", DEFENSIVE_CHASE_RADIUS)))
+		_navigate(ship, goal, base_ship_speed(str(ship["kind"])) * dt)
+		return
+	ship.erase("stance_target")
+	var rescue: Dictionary = frame.service_refs.get(int(ship.get("stance_rescue", -1)), {})
+	if not rescue.is_empty() and ship.has("stance_anchor") and _friendly_target(state, int(ship["owner"]), rescue):
+		var pos: Vector2 = ship["position"]
+		var ally: Vector2 = rescue["position"]
+		var anchor: Vector2 = ship["stance_anchor"]
+		var goal: Vector2 = pos + pos.direction_to(ally) * maxf(0.0, pos.distance_to(ally) - _stance_weapon_range(ship) * 0.8)
+		goal = anchor + (goal - anchor).limit_length(float(ship["stance_leash"]))
+		_navigate(ship, goal, base_ship_speed(str(ship["kind"])) * dt)
+		return
+	ship.erase("stance_rescue")
+	if ship.has("stance_anchor"):
+		var anchor: Vector2 = ship["stance_anchor"]
+		_navigate(ship, anchor, base_ship_speed(str(ship["kind"])) * dt)
+		if (ship["position"] as Vector2).distance_to(anchor) <= EPS:
+			_clear_stance(ship)
+
 static func _step_military_motion(state: Dictionary, frame: STEP_FRAME, ship: Dictionary, dt: float) -> void:
 	var combat_graph: Dictionary = frame.graph
 	var combat_positions: Dictionary = frame.combat_positions
@@ -14701,6 +14888,8 @@ static func _step_military_motion(state: Dictionary, frame: STEP_FRAME, ship: Di
 		_work_withdrawal(state, combat_graph, ship, dt)
 	elif bool(ship.get("holding", false)):
 		ship["navigation_target"] = ship["position"]
+	elif ship.has("stance_target") or ship.has("stance_anchor"):
+		_work_stance_motion(state, frame, ship, dt)
 	elif ship.get("kind", "") == "railgun_ship" and ship.has("railgun_target_point") and not bool(ship.get("passing_fire", false)):
 		_siege_standoff(ship, ship["railgun_target_point"], dt)
 	elif bool(ship.get("attack_local", false)) and combat_positions.has(int(ship.get("attack_order", -1))):

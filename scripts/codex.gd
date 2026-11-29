@@ -363,7 +363,7 @@ func _ships() -> void:
 	_table(["Ship", "Upkeep"], rows)
 
 func _combat() -> void:
-	_body("Defensive is the default stance: return fire after damage without chasing. Aggressive initiates combat and pursues hostiles. Click the stance card to switch. Explicit attack, attack-move, guard and patrol orders authorize combat. Exploring Scouts avoid hostiles regardless of stance.")
+	_body("Defensive: attack in weapon range, chase briefly, protect nearby allies under attack when idle. Aggressive: seek enemies within sensor range when idle. Click the stance card to switch. Explicit combat orders override stance; exploring Scouts avoid hostiles.")
 	_table(["Command", "Effect"], [["Attack Move", "Engage enemies along the route."], ["Move", "Prioritize destination; defensive ships only return fire."], ["Guard", "Defend a point and return after combat."], ["Hold", "Maintain position; fire according to stance."], ["Auto-Retreat", "Withdraw damaged armed ships for repairs."]])
 	_section("Weapons")
 	_table(["Weapon", "Damage", "Range"], [["Blaster", "%.1f" % E.BLASTER_DAMAGE, "%.0f" % E.LASER_RANGE], ["Capital laser", "%.0f" % E.LASER_DAMAGE, "%.0f" % E.LASER_RANGE], ["Mining laser", "%.1f" % E.MINER_LASER_DAMAGE, "%.0f" % E.LASER_RANGE], ["Missile", "%.0f" % E.MISSILE_DAMAGE, "%.0f" % E.MISSILE_RANGE], ["Railgun", "%.0f" % E.RAILGUN_DAMAGE, "%.0f" % E.RAILGUN_RANGE], ["PDS", "%.0f" % E.PDS_DAMAGE, "%.0f" % E.PDS_RANGE]])

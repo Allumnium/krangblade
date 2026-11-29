@@ -39,6 +39,9 @@ func _initialize() -> void:
 	defensive_fixture["aggressive_auto"] = false
 	defensive_fixture["attack_order"] = 2
 	assert(ECON._allows_initiative({}, defensive_fixture))
+	assert(ECON.DEFENSIVE_CHASE_RADIUS == 360.0 and ECON.STANCE_RESCUE_WINDOW == 6.0)
+	assert(ECON._stance_weapon_range(defensive_fixture) == ECON.LASER_RANGE)
+	_test_stance_acquisition()
 	var scout_threats: Array[Vector2] = [Vector2(4000, 0)]
 	assert(not ECON._scout_route_safe(Vector2.ZERO, Vector2(8000, 0), scout_threats))
 	assert(ECON._scout_route_safe(Vector2.ZERO, Vector2(0, 8000), scout_threats))
@@ -931,3 +934,43 @@ func _run_lighting_test() -> void:
 	print("Lighting report: ", output, " passed=", all_valid)
 	viewport.queue_free()
 	quit(0 if all_valid else 1)
+
+# Exercise target acquisition against a frozen combat snapshot without movement.
+func _test_stance_acquisition() -> void:
+	var state: Dictionary = {"teams": {1: 1, 2: 2, 3: 1}, "elapsed": 10.0}
+	var frame = preload("res://scripts/combat_frame.gd").new()
+	var defender: Dictionary = {"id": 10, "owner": 1, "kind": "fighter", "route": []}
+	var enemy: Dictionary = {"id": 20, "owner": 2, "kind": "fighter"}
+	var ally: Dictionary = {"id": 30, "owner": 3, "kind": "ship"}
+	frame.by_id = {10: defender, 20: enemy, 30: ally}
+	frame.team_by_id = {10: 1, 20: 2, 30: 1}
+	frame.positions = {10: Vector2.ZERO, 20: Vector2(1000, 0), 30: Vector2(800, 0)}
+	assert(ECON._stance_select_target(state, frame, defender, Vector2.ZERO, 1, true, false) == -1)
+	ECON._clear_stance(defender)
+	defender["aggressive_auto"] = true
+	assert(ECON._stance_select_target(state, frame, defender, Vector2.ZERO, 1, true, false) == 20)
+	ECON._clear_stance(defender)
+	assert(ECON._stance_select_target(state, frame, defender, Vector2.ZERO, 1, false, false) == -1)
+	assert(not defender.has("stance_target"))
+	ECON._clear_stance(defender)
+	defender["aggressive_auto"] = false
+	ally["stance_hit_source"] = 20
+	ally["stance_hit_time"] = 10.0
+	assert(ECON._stance_select_target(state, frame, defender, Vector2.ZERO, 1, true, false) == 20)
+	assert(defender["stance_rescue"] == 30)
+	ECON._clear_stance(defender)
+	ally["stance_hit_time"] = 0.0
+	frame.positions[20] = Vector2(100, 0)
+	assert(ECON._stance_select_target(state, frame, defender, Vector2.ZERO, 1, true, false) == 20)
+	assert(defender["stance_leash"] == ECON.DEFENSIVE_CHASE_RADIUS)
+	frame.positions[20] = Vector2(300, 0)
+	assert(ECON._stance_select_target(state, frame, defender, Vector2.ZERO, 1, true, false) == 20)
+	frame.positions[20] = Vector2(600, 0)
+	assert(ECON._stance_select_target(state, frame, defender, Vector2.ZERO, 1, true, false) == -1)
+	assert(defender.has("stance_anchor"))
+	ECON._clear_stance(defender)
+	defender["aggressive_auto"] = true
+	frame.positions[20] = Vector2(5000, 0)
+	frame.stance_cells.clear()
+	frame.stance_cells_ready = false
+	assert(ECON._stance_select_target(state, frame, defender, Vector2.ZERO, 1, true, false) == -1)
