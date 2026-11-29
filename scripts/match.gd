@@ -237,6 +237,7 @@ var ship_overview: VBoxContainer
 var ship_title: Label
 var ship_detail: RichTextLabel
 var ship_population: Label
+var ship_velocity: Label
 var colony_morph_progress: ProgressBar
 var fleet_scroll: ScrollContainer
 var fleet_overview: VBoxContainer
@@ -669,6 +670,11 @@ func _build_selection_overview() -> VBoxContainer:
 	ship_population.autowrap_mode = TextServer.AUTOWRAP_OFF
 	ship_population.add_theme_color_override("font_color", Color("#b9d9ed"))
 	crew_row.add_child(ship_population)
+	ship_velocity = _label("", 13)
+	ship_velocity.autowrap_mode = TextServer.AUTOWRAP_OFF
+	ship_velocity.add_theme_color_override("font_color", Color("#b9d9ed"))
+	crew_row.add_child(ship_velocity)
+	ship_velocity.hide()
 	crew_row.hide()
 	selection_inspector.build_weapons(overview, _label)
 	return selection_content
@@ -2433,11 +2439,11 @@ func _set_rally_at(point: Vector2) -> void:
 		for ref in yards:
 			session.call("request_shipyard_rally", ref.x, ref.y, node, world)
 
-func _draw_damage_bar(point: Vector2, radius: float, fraction: float, shield: float = -1.0, cargo: Dictionary = {}, capacity: float = 0.0, show_empty_cargo: bool = false) -> void:
+func _draw_damage_bar(point: Vector2, radius: float, fraction: float, shield: float = -1.0, cargo: Dictionary = {}, capacity: float = 0.0, show_empty_cargo: bool = false, cargo_opacity: float = 1.0) -> void:
 	var show_health: bool = fraction < 1.0
 	var show_shield: bool = shield >= 0.0 and shield < 1.0
 	var show_cargo: bool = false
-	if capacity > ECONOMY.EPS:
+	if capacity > ECONOMY.EPS and cargo_opacity > 0.001:
 		show_cargo = show_empty_cargo
 		if not show_cargo:
 			for resource in ECONOMY.RESOURCES + [ECONOMY.ANTIMATTER]:
@@ -2463,11 +2469,11 @@ func _draw_damage_bar(point: Vector2, radius: float, fraction: float, shield: fl
 		# Maintain at least two screen pixels per five-unit division.
 		var cargo_width: float = maxf(width, ceilf(capacity / 5.0) * 2.0)
 		var cargo_base: Vector2 = base - Vector2((cargo_width - width) * 0.5, 5.0 if show_health or show_shield else 0.0)
-		_draw_cargo_bar(cargo_base, cargo_width, cargo, capacity)
+		_draw_cargo_bar(cargo_base, cargo_width, cargo, capacity, cargo_opacity)
 
-func _draw_cargo_bar(base: Vector2, width: float, cargo: Dictionary, capacity: float) -> void:
-	world_batches.queue_health_rect(Rect2(base - Vector2.ONE, Vector2(width + 2.0, 5.0)), Color("#0a111b"))
-	world_batches.queue_health_rect(Rect2(base, Vector2(width, 3.0)), Color("#283748"))
+func _draw_cargo_bar(base: Vector2, width: float, cargo: Dictionary, capacity: float, opacity: float) -> void:
+	world_batches.queue_health_rect(Rect2(base - Vector2.ONE, Vector2(width + 2.0, 5.0)), Color(Color("#0a111b"), opacity))
+	world_batches.queue_health_rect(Rect2(base, Vector2(width, 3.0)), Color(Color("#283748"), opacity))
 	# Preserve proportional capacity, with a one-pixel minimum so a single
 	# antimatter item is not invisible in a large hold at ordinary zoom.
 	var resources: Array = ECONOMY.RESOURCES + [ECONOMY.ANTIMATTER]
@@ -2483,13 +2489,13 @@ func _draw_cargo_bar(base: Vector2, width: float, cargo: Dictionary, capacity: f
 	for i in range(resources.size()):
 		var length: float = minf(width - offset, lengths[i] * fit)
 		if length > 0.0:
-			world_batches.queue_health_rect(Rect2(base + Vector2(offset, 0.0), Vector2(length, 3.0)), HUD.COLORS[resources[i]])
+			world_batches.queue_health_rect(Rect2(base + Vector2(offset, 0.0), Vector2(length, 3.0)), Color(HUD.COLORS[resources[i]], opacity))
 			offset += length
 	# Fixed five-unit ticks, independent of resource color boundaries.
 	var tick_width: float = minf(0.7, width * 5.0 / capacity * 0.32)
 	for unit in range(5, ceili(capacity), 5):
 		var x: float = width * float(unit) / capacity
-		world_batches.queue_health_rect(Rect2(base + Vector2(x - tick_width * 0.5, 0.0), Vector2(tick_width, 3.0)), Color(0.025, 0.055, 0.085, 0.85))
+		world_batches.queue_health_rect(Rect2(base + Vector2(x - tick_width * 0.5, 0.0), Vector2(tick_width, 3.0)), Color(0.025, 0.055, 0.085, 0.85 * opacity))
 
 func _shield_fraction(entity: Dictionary) -> float:
 	var maximum: float = float(entity.get("shield_max", 0.0))
@@ -2639,6 +2645,10 @@ func _refresh_ship_panels(state: Dictionary, ship: Dictionary) -> void:
 		selected_crew = float(ship.get("crew", 0.0))
 	ship_population.text = ("Total crew: " if multiple else "Crew: ") + UI_TEXT.crew_text(selected_crew)
 	ship_population.get_parent().show()
+	ship_velocity.visible = not multiple and not morphing and not ECONOMY.is_static_structure(ship)
+	if ship_velocity.visible:
+		var velocity: Vector2 = ship.get("motion_velocity", Vector2.ZERO)
+		ship_velocity.text = "Velocity: %.0f u/s" % (velocity.length() if int(state.get("time_speed", 1)) > 0 else 0.0)
 	_sync_command_kind(state)
 	command_card.visible = not command_kind.is_empty() and not constructor_build_open
 	constructor_build_grid.visible = constructor_build_open
@@ -4778,6 +4788,10 @@ func _process(delta: float) -> void:
 		celestial_view.update_orbit_clock(state, delta)
 		celestial_view.update_planet_detail(state, delta, _fit(), camera.zoom)
 		var poses: Dictionary = _ship_poses(state, delta)
+		if ship_velocity.is_visible_in_tree():
+			var pose: Dictionary = poses.get(selected_ship_id, {})
+			var velocity: Vector2 = pose.get("velocity", Vector2.ZERO)
+			ship_velocity.text = "Velocity: —" if pose.is_empty() else "Velocity: %.0f u/s" % (velocity.length() if int(state.get("time_speed", 1)) > 0 else 0.0)
 		_follow_selection(state, poses)
 		mining_audio_elapsed += delta
 		if mining_audio_elapsed >= 0.1:
@@ -5415,7 +5429,9 @@ func _draw_map_content() -> void:
 		var maximum_hp: float = ECONOMY.hull_max_hp(ship) if ECONOMY.is_static_structure(ship) else float(metrics["max_hp"])
 		var half_size: float = float(metrics["half_size"])
 		var shield: float = _shield_fraction(ship)
-		_draw_damage_bar(point, radius * scale, float(ship.get("hp", maximum_hp)) / maximum_hp, shield, ship.get("cargo", {}), float(metrics["cargo_capacity"]), ship_id == selected_ship_id or selected_lookup.has(ship_id))
+		var has_flag: bool = logistics_view.ship_flags_enabled and _ship_has_flag(ship) and not ECONOMY.colony_morphing(ship)
+		var visible_flag_opacity: float = flag_opacity * (0.45 if cloaked else 1.0) if has_flag else 0.0
+		_draw_damage_bar(point, radius * scale, float(ship.get("hp", maximum_hp)) / maximum_hp, shield, ship.get("cargo", {}), float(metrics["cargo_capacity"]), ship_id == selected_ship_id or selected_lookup.has(ship_id), 1.0 - visible_flag_opacity)
 		if kind == "colony_ship" and ship.has("colony_transform_progress"):
 			structure_view.draw_colony_transform(ship, point, direction.normalized(), scale, empire, float(state["elapsed"]))
 			continue
@@ -5443,15 +5459,14 @@ func _draw_map_content() -> void:
 			texture = hull_art.hull_texture(kind, empire, true)
 			owner_textures[owner] = texture
 		var draw_order: float = -1.0 if ECONOMY.is_static_structure(ship) else float(ECONOMY.ship_size(kind)) * 1000.0 + half_size * HULL_ART.visual_scale(kind)
-		var has_flag: bool = logistics_view.ship_flags_enabled and _ship_has_flag(ship)
 		if shield > 0.0:
 			world_batches.queue_overview_hull(hull_art.shield_texture(kind), point, direction.angle(), (half_size + 8.0) * scale, cloaked, draw_order - 0.1)
 		var art_angle: float = direction.angle() + HULL_ART.sprite_heading_offset(kind)
 		world_batches.queue_overview_hull(texture, point, art_angle, half_size * scale, cloaked, draw_order, 0.0 if cloaked else 1.0)
-		if has_flag and flag_opacity > 0.001:
+		if visible_flag_opacity > 0.001:
 			var flag_at: Vector2 = point
 			var flag_tint: Color = Color("#8b2028") if owner == ECONOMY.PIRATE_OWNER else empire.lightened(0.18)
-			world_batches.queue_ship_flag(flag_at, WORLD_RENDER_BATCHES.SHIP_FLAG_RADIUS, Color(flag_tint, flag_opacity * (0.45 if cloaked else 1.0)), WORLD_RENDER_BATCHES.ship_flag_role(kind))
+			world_batches.queue_ship_flag(flag_at, WORLD_RENDER_BATCHES.SHIP_FLAG_RADIUS, Color(flag_tint, visible_flag_opacity), WORLD_RENDER_BATCHES.ship_flag_role(kind))
 	# Sensor-only contacts never enter hull poses, picking, effects or lighting.
 	if logistics_view.ship_flags_enabled and not fog_state.observing:
 		for ship in state["ships"]:
