@@ -280,7 +280,7 @@ func refresh(state: Dictionary) -> void:
 # Each effect gets a readable text line and a familiar HUD icon.
 func _effect_texture(line: String, fallback: String) -> Texture2D:
 	for resource in ["Metals", "Organics", "Crystals"]:
-		if line.contains(resource):
+		if line.contains(resource) or line.contains(HUD.resource_name(resource)):
 			return HUD.resource_icon(resource, 16)
 	if line.contains("population"):
 		return population_icon.call(16)

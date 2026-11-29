@@ -240,7 +240,7 @@ func _recipe(cost: Dictionary, kind: String = "") -> String:
 	var values: PackedStringArray = []
 	for resource in E.RESOURCES:
 		if cost.has(resource):
-			values.append("%.0f %s" % [float(cost[resource]), resource])
+			values.append("%.0f %s" % [float(cost[resource]), HUD.resource_name(resource)])
 	if not cost.is_empty():
 		values.append("%.0f GC" % E.construction_credit_cost(cost, kind))
 	return " · ".join(values)
@@ -256,11 +256,11 @@ func _resource_card(resource: String, description: String, display_name: String 
 	var text := VBoxContainer.new()
 	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(text)
-	_label(text, resource if display_name.is_empty() else display_name, 18, HUD.COLORS[resource])
+	_label(text, HUD.resource_name(resource) if display_name.is_empty() else display_name, 18, HUD.COLORS[resource])
 	_label(text, description)
 
 func _overview() -> void:
-	_body("Start with a station, Small shipyard, 3 Harvesters, 2 Fighters, a Freighter and a Science Vessel. Build your own resource production. Every home system starts with normal Metal and Organics production and −50% Crystal production.")
+	_body("Start with a station, Small shipyard, 3 Harvesters, 2 Fighters, a Freighter and a Science Vessel. Build your own resource production. Every home system starts with normal Metal and Food production and −50% Crystal production.")
 	_table(["Priority", "Action"], [["1. Supplies", "Mine Metals. Build a Farm and keep food in stock."], ["2. Fleet", "Upgrade your shipyard to Medium; build 7 Fighters."], ["3. Expand", "Build a Colony and send it to a neutral system."], ["4. Defend", "Protect mining ships, supply routes and stations."]])
 	_section("Objectives & research")
 	_body("Complete objectives to earn conquest points (CP). Spend each point on one of three offered upgrades. Tech objectives unlock after three economic goals or first antimatter collection.")
@@ -272,7 +272,7 @@ func _overview() -> void:
 
 func _resources() -> void:
 	_resource_card("Metals", "Construction. Mine asteroids or build Refineries.")
-	_resource_card("Organics", "Food and construction. Build Farms; import shortages.")
+	_resource_card("Organics", "Feeds residents and is used in construction. Build Farms; import shortages.", "Food")
 	_resource_card("Crystals", "Advanced construction. Mine pink deposits or build Incubators.")
 	_resource_card("GC", "Empire-wide currency for construction and ship upkeep. Income: %.0f GC/s plus %.1f%% of resident Pop per second." % [E.BASE_GALACTIC_INCOME, E.RESIDENT_TAX_RATE * 100.0], "Galactic Credits")
 	_body("Owned stations share spendable stock and storage capacity. Ship and depot cargo is separate. No free planetary production; build upgrades first.")
@@ -288,16 +288,16 @@ func _resources() -> void:
 	_body("Select a Science Vessel → Collect Antimatter → Pulsar. Right-click the command to automate. Each collection takes 30 s in range and fills one antimatter slot. Antimatter is held only by Science Vessels; wrecked vessels drop recoverable antimatter. It is not warehouse stock.")
 
 func _population() -> void:
-	_body("Population and housing are empire-wide. Residents pay taxes, consume Organics and provide ship crews. Food shortages halt growth without killing residents. Overcrowding can still reduce population.")
-	_table(["To grow faster", "Action"], [["Food", "Build Farms to support more residents."], ["Reserves", "Keep at least %.0f Organics in storage." % E.POPULATION_FOOD_RESERVE], ["Housing", "Build Habitation when nearing capacity; each upgrade doubles it."]])
+	_body("Population and housing are empire-wide. Residents pay taxes, consume Food and provide ship crews. Food shortages halt growth without killing residents. Overcrowding can still reduce population.")
+	_table(["To grow faster", "Action"], [["Food", "Build Farms to support more residents."], ["Reserves", "Keep at least %.0f Food in storage." % E.POPULATION_FOOD_RESERVE], ["Housing", "Habitation doubles planetary housing and reduces the crowding penalty."]])
 	_section("Growth under ideal conditions")
 	var rows: Array = []
 	for fraction in [1.0, 0.75, 0.5, 0.25, 0.0]:
 		rows.append(["%.0f" % (fraction * E.POPULATION_FOOD_RESERVE), "%.0f s" % (E.POPULATION_DOUBLING_YEARS / fraction) if fraction > 0.0 else "No growth"])
-	_table(["Stored Organics", "Doubling time"], rows)
-	_body("Crowding slows growth. Sustainable capacity is limited by Farm support or Habitation, whichever is lower, plus orbital housing.")
+	_table(["Stored Food", "Doubling time"], rows)
+	_body("1 Food/s supports %.0f Pop. Growth needs both food production and spare housing; more housing alone cannot overcome a food shortage." % E.POPULATION_PER_ORGANICS_RATE)
 	_section("Orbital housing")
-	_body("Each completed shipyard or orbital housing module adds %.0f housing capacity. Dedicated orbital housing produces %.2f Organics/s." % [E.ORBITAL_HOUSING_POPULATION, E.ECO_HOUSING_ORGANICS])
+	_body("Each completed shipyard or orbital housing module adds %.0f housing capacity. Dedicated orbital housing produces %.2f Food/s." % [E.ORBITAL_HOUSING_POPULATION, E.ECO_HOUSING_ORGANICS])
 
 func _mining() -> void:
 	_body("Select a Harvester and right-click an asteroid to mine it. Auto-Mine Metal starts enabled; Auto-Mine Crystal starts disabled. Direct asteroid orders override the filters. Up to two Harvesters can claim an asteroid; extra direct orders wait for a slot. Manual mining orders redirect partial loads; full holds unload first. Cargo goes to owned storage or nearby Freighters. Harvesters lead moving rocks, then mine in place until out of range.")
@@ -332,11 +332,11 @@ func _expansion() -> void:
 func _infrastructure() -> void:
 	_body("Select a station to build infrastructure. Select a planet to place an eligible building or PDS on that planet. Both use the same station queue.")
 	_body("Right-click eligible station build commands to repeat them automatically. Orders wait until affordable. You can queue multiple production tiers. Production and orbital housing costs scale with tier; PDS has a fixed cost.")
-	_table(["Building", "Purpose"], [["Refinery", "Produces Metals"], ["Farm", "Produces Organics and supports population"], ["Incubator", "Produces Crystals"], ["Habitation", "Doubles housing"], ["Warehouse", "Expands storage"], ["PDS", "Planetary Defense System: laser attacks nearby hostiles"], ["Shipyard", "Builds ships and adds orbital housing"]])
+	_table(["Building", "Purpose"], [["Refinery", "Produces Metals"], ["Farm", "Produces Food and supports population"], ["Incubator", "Produces Crystals"], ["Habitation", "Doubles housing; enables faster population growth when crowded"], ["Warehouse", "Expands storage"], ["PDS", "Planetary Defense System: laser attacks nearby hostiles"], ["Shipyard", "Builds ships and adds orbital housing"]])
 	_body("Each production level adds fixed base output, multiplied by the system’s fixed resource modifier. Planet bars share one production clock. Hover commands for cost and output.")
 	_note("Station and shipyard queues each hold %d jobs. Canceling returns prepaid credits; canceled ship materials drop at the yard." % E.STATION_QUEUE_LIMIT)
 	_section("Planet types")
-	_table(["Type", "Resources"], [["Desolate", "No primary deposit"], ["Crystal", "Crystals"], ["Metal-rich", "Metals"], ["Habitable", "Organics"], ["Rich", "Metals and Organics"]])
+	_table(["Type", "Resources"], [["Desolate", "No primary deposit"], ["Crystal", "Crystals"], ["Metal-rich", "Metals"], ["Habitable", "Food"], ["Rich", "Metals and Food"]])
 	_body("System resource modifiers still determine output. Rich worlds accept both metal and organic buildings.")
 	_section("Static structures")
 	_body("Select a Construction Ship → Build → choose a structure → click the map. Placed blueprints remain visible and fill as Constructors deliver materials. Freighters can resupply them.")

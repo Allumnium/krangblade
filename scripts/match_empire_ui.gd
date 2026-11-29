@@ -112,7 +112,7 @@ func _build_trade_controls(parent: VBoxContainer) -> void:
 	for resource in ECONOMY.RESOURCES:
 		var row := HBoxContainer.new()
 		parent.add_child(row)
-		var name_label := _label(resource, 13)
+		var name_label := _label(HUD.resource_name(resource), 13)
 		name_label.modulate = HUD.COLORS[resource]
 		name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(name_label)

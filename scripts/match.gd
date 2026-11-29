@@ -701,7 +701,7 @@ func _build_depot_controls(parent: VBoxContainer) -> void:
 	parent.add_child(depot_controls)
 	depot_controls.add_child(_label("Automatic logistics", 13))
 	for resource in ECONOMY.RESOURCES:
-		depot_controls.add_child(_label(resource, 11))
+		depot_controls.add_child(_label(HUD.resource_name(resource), 11))
 		var rows: Dictionary = {}
 		for key in ["receive", "dispatch"]:
 			var row := HBoxContainer.new()
@@ -1033,7 +1033,7 @@ func _build_production_summary() -> void:
 		var icon := TextureRect.new()
 		HUD.fixed_icon(icon, HUD.resource_icon(resource, 16), 16)
 		row.add_child(icon)
-		var name_label := _label(resource, 12)
+		var name_label := _label(HUD.resource_name(resource), 12)
 		name_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 		name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(name_label)
@@ -1275,7 +1275,7 @@ func _refresh_planet_commands(p: Dictionary) -> void:
 			level = ECONOMY.planet_building_level(p, bodies, selected_body, key)
 			recipe = ECONOMY.habitation_cost(p)
 			work = ECONOMY.nominal_work(key, int(p.get("habitation_level", 0)) + 1)
-			description = "Habitation · doubles system housing capacity"
+			description = "Habitation\n" + UI_TEXT.habitation_effect(p)
 			can_build = ECONOMY.habitation_available(p, _state())
 		else:
 			level = 1 if p.get("pds", {}).has(selected_body) else 0
@@ -1463,7 +1463,7 @@ func _refresh_station_build(p: Dictionary, owned: bool) -> void:
 				eligible = level < 3
 				available = ECONOMY.habitation_available(p, _state())
 				recipe = ECONOMY.habitation_cost(p) if eligible else {}
-				description = "+%s housing capacity (%s total)" % [UI_TEXT.compact_amount(ECONOMY.habitation_capacity(p)), UI_TEXT.compact_amount(ECONOMY.habitation_capacity(p) * 2.0)] if eligible else "Maximum housing: %s" % UI_TEXT.compact_amount(ECONOMY.habitation_capacity(p))
+				description = UI_TEXT.habitation_effect(p) if eligible else "Maximum housing: %s Pop\nHousing reduces the population growth penalty" % UI_TEXT.compact_amount(ECONOMY.habitation_capacity(p))
 			else:
 				var next_level: int = ECONOMY.next_orbital_housing_level(p)
 				work = ECONOMY.nominal_work("orbital_housing", next_level)
@@ -1473,7 +1473,7 @@ func _refresh_station_build(p: Dictionary, owned: bool) -> void:
 				available = ECONOMY.orbital_housing_available(p, _state())
 				var preview: Dictionary = p.duplicate()
 				preview["orbital_housing"] = current_level + 1
-				description = "+%s housing capacity\n+%.2f/s Organics" % [UI_TEXT.compact_amount(ECONOMY.ORBITAL_HOUSING_POPULATION), ECONOMY.eco_organics(preview) - ECONOMY.eco_organics(p)]
+				description = "+%s housing capacity\n+%.2f Food/s" % [UI_TEXT.compact_amount(ECONOMY.ORBITAL_HOUSING_POPULATION), ECONOMY.eco_organics(preview) - ECONOMY.eco_organics(p)]
 		elif key == "yard":
 			var slot: int = ECONOMY.next_shipyard_slot(p)
 			name_text = "Build Shipyard"
@@ -1737,7 +1737,7 @@ func _refresh_body_overview(system: Dictionary) -> void:
 			continue
 		var share: float = float(local_level) / float(total_level) if total_level > 0 else 1.0 / float(sources.size())
 		var output: float = planet_traffic.production_rate(system, resource) * share
-		lines.append("%s · %.2f/s" % [resource, output])
+		lines.append("%s · %.2f/s" % [HUD.resource_name(resource), output])
 	if lines.size() == 1:
 		lines.append("No resource production")
 	if has_battery:
@@ -1748,7 +1748,7 @@ func _refresh_body_overview(system: Dictionary) -> void:
 func _build_fleet_cargo_row() -> void:
 	for resource in ECONOMY.RESOURCES + [ECONOMY.ANTIMATTER]:
 		var pair := HBoxContainer.new()
-		pair.tooltip_text = resource
+		pair.tooltip_text = HUD.resource_name(resource)
 		fleet_cargo.add_child(pair)
 		var icon := TextureRect.new()
 		var texture: Texture2D = HUD.resource_icon(resource, 16)
@@ -2049,7 +2049,7 @@ func _build_command_card(parent: VBoxContainer) -> void:
 	_command_slot("load", "Load Cargo", _arm_command.bind("load"))
 	unload_button = _command_slot("unload", "Drop Cargo", _arm_command.bind("unload"))
 	_command_slot("repair", "Repair target", _arm_command.bind("repair"))
-	_command_slot("deliver_farm", "Deliver Organics to nearest station", _deliver_farm_selected)
+	_command_slot("deliver_farm", "Deliver Food to nearest station", _deliver_farm_selected)
 	for id in ["collect", "auto_farm", "auto_trade", "auto_repair", "auto_mine", "auto_salvage", "auto_wander", "auto_retreat", "auto_explore", "auto_mine_crystal"]:
 		if id == "auto_farm":
 			command_card_ui.add_spacer(command_card)
@@ -2543,7 +2543,7 @@ func _refresh_ship_panels(state: Dictionary, ship: Dictionary) -> void:
 	# Details describe the hull and its statistics, not the current order.
 	var status: String = ""
 	if kind == "colony_ship":
-		status = "Organics %.1f / %.0f" % [float(ship["cargo"].get("Organics", 0.0)), ECONOMY.COLONY_CAPACITY]
+		status = "Food %.1f / %.0f" % [float(ship["cargo"].get("Organics", 0.0)), ECONOMY.COLONY_CAPACITY]
 	elif kind == "science_ship" and ECONOMY.cargo_total(ship) > ECONOMY.EPS:
 		status = "Antimatter: 1 unit"
 	if ECONOMY.is_static_structure(ship):
@@ -2557,7 +2557,7 @@ func _refresh_ship_panels(state: Dictionary, ship: Dictionary) -> void:
 		elif ECONOMY.static_complete(ship):
 			status = "Resource Depot"
 			for resource in ECONOMY.RESOURCES:
-				status += "\n%s: %.1f / %.1f" % [resource, float(ship["cargo"].get(resource, 0.0)), ECONOMY.depot_capacity(resource)]
+				status += "\n%s: %.1f / %.1f" % [HUD.resource_name(resource), float(ship["cargo"].get(resource, 0.0)), ECONOMY.depot_capacity(resource)]
 	if ECONOMY.armed(ship):
 		status += "\nKills: %d" % int(ship.get("kills", 0))
 	if ECONOMY.cargo_capacity(kind) > ECONOMY.EPS:
@@ -4947,7 +4947,7 @@ func _draw_salvage(state: Dictionary, poses: Dictionary, viewport_bounds: Rect2,
 				map_canvas.draw_line(poses[claimant]["point"], point, Color(color, 0.45), 1.0, true)
 		if int(pile["id"]) == hovered:
 			var remaining: float = maxf(0.0, float(pile.get("expires_at", float(pile["born"]) + ECONOMY.SALVAGE_MAX_LIFETIME)) - float(state["elapsed"]))
-			map_canvas.draw_string(font, point + Vector2(9, -9), "%s · %.1f · %ds%s" % [pile["resource"], float(pile["amount"]), ceili(remaining), " · Claimed" if claimant >= 0 else ""], HORIZONTAL_ALIGNMENT_LEFT, -1, 12, tint.lightened(0.35))
+			map_canvas.draw_string(font, point + Vector2(9, -9), "%s · %.1f · %ds%s" % [HUD.resource_name(str(pile["resource"])), float(pile["amount"]), ceili(remaining), " · Claimed" if claimant >= 0 else ""], HORIZONTAL_ALIGNMENT_LEFT, -1, 12, tint.lightened(0.35))
 
 func _transfer_anchor(state: Dictionary, poses: Dictionary, refs: Dictionary, id: int, _resource: String, bay: int) -> Vector2:
 	var ref: Dictionary = refs.get(id, {})

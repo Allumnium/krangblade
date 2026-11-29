@@ -1,6 +1,7 @@
 extends RefCounted
 ## Shared display labels and read-only rule previews. No simulation state.
 const ECONOMY = preload("res://scripts/economy_rules.gd")
+const HUD = preload("res://scripts/ui_theme.gd")
 
 static func ship_kind_name(kind: String) -> String:
 	if kind == "warp_gate":
@@ -79,7 +80,7 @@ static func ship_stats(kind: String) -> String:
 
 static func system_bonus_text(p: Dictionary) -> String:
 	var lines: PackedStringArray = []
-	var names: Dictionary = {"Metals": "Metal production", "Crystals": "Crystal production", "Organics": "Organics production"}
+	var names: Dictionary = {"Metals": "Metal production", "Crystals": "Crystal production", "Organics": "Food production"}
 	for resource in ECONOMY.ACTIVE_PRODUCTION:
 		var percent: int = roundi(ECONOMY.production_modifier(p, resource) * 100.0)
 		if percent != 100:
@@ -107,6 +108,10 @@ static func permanent_station_blocker(p: Dictionary, key: String) -> String:
 			return "No planetary %s deposit" % key.to_lower()
 	return ""
 
+static func habitation_effect(p: Dictionary) -> String:
+	var housing: float = ECONOMY.habitation_capacity(p)
+	return "Population growth: less overcrowding\n+%s Pop housing (%s total)\nRequires sufficient Food for growth" % [compact_amount(housing), compact_amount(housing * 2.0)]
+
 static func economy_building_effect(p: Dictionary, resource: String) -> String:
 	if not ECONOMY.production_available(p, resource):
 		return permanent_station_blocker(p, resource)
@@ -119,7 +124,7 @@ static func economy_building_effect(p: Dictionary, resource: String) -> String:
 	upgraded[resource] = int(buildings[resource]) + 1
 	preview["buildings"] = upgraded
 	var actual: float = ECONOMY.rate(preview, resource) - ECONOMY.rate(baseline, resource)
-	var result: String = "%s: %s/s" % [resource, signed_yield(actual)]
+	var result: String = "%s: %s/s" % [HUD.resource_name(resource), signed_yield(actual)]
 	if resource == "Organics":
 		result += "\n+%s food-supported population" % compact_amount(ECONOMY.population_capacity(preview) - ECONOMY.population_capacity(baseline))
 	return result

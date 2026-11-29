@@ -70,14 +70,15 @@ static func fill_info(label: RichTextLabel, description: String, costs_by_resour
 		label.newline()
 		var output_resource: String = yield_resource
 		for resource in ECONOMY.RESOURCES:
-			if detail.begins_with(str(resource) + ": "):
+			if detail.begins_with(HUD.resource_name(str(resource)) + ": ") or detail.begins_with(str(resource) + ": "):
 				output_resource = str(resource)
 				break
-		if not output_resource.is_empty() and (detail.begins_with("Yield: ") or detail.begins_with(output_resource + ": ")):
+		var display_name: String = HUD.resource_name(output_resource)
+		if not output_resource.is_empty() and (detail.begins_with("Yield: ") or detail.begins_with(output_resource + ": ") or detail.begins_with(display_name + ": ")):
 			label.add_image(HUD.resource_icon(output_resource, 24), 16, 16)
 			label.add_text(" ")
 			label.push_color(Color("#9fe3b5"))
-			label.add_text(output_resource + ": " + detail.trim_prefix("Yield: ").trim_prefix(output_resource + ": "))
+			label.add_text(display_name + ": " + detail.trim_prefix("Yield: ").trim_prefix(output_resource + ": ").trim_prefix(display_name + ": "))
 			label.pop()
 		elif detail.begins_with("Upkeep: ") and detail.ends_with(" GC/s"):
 			label.add_text("Upkeep: ")

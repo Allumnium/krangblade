@@ -19,7 +19,7 @@ const DEFINITIONS = {
 	"fleet_load": ["Fleet", KEY_L, "Load Cargo"],
 	"fleet_unload": ["Fleet", KEY_D, "Drop Cargo"],
 	"fleet_repair": ["Fleet", KEY_R, "Repair target"],
-	"fleet_deliver_farm": ["Fleet", KEY_E, "Deliver Organics to nearest station"],
+	"fleet_deliver_farm": ["Fleet", KEY_E, "Deliver Food to nearest station"],
 	"fleet_collect": ["Fleet", KEY_C, "Collect Antimatter"],
 	"fleet_auto_trade": ["Fleet", KEY_T, "Auto-Trade"],
 	"fleet_auto_repair": ["Fleet", KEY_B, "Auto-Repair"],
@@ -145,7 +145,7 @@ static func editor_title(category: String, id: String) -> String:
 	match id:
 		"fleet_guard": return "Guard sector"
 		"fleet_scan": return "Scan"
-		"fleet_deliver_farm": return "Deliver Organics"
+		"fleet_deliver_farm": return "Deliver Food"
 	return str(DEFINITIONS[id][2])
 
 var entries: Dictionary = {}
