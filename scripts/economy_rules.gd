@@ -4862,6 +4862,7 @@ static func _miners_can_work_field(state: Dictionary, player: int, selected: Arr
 	return true
 
 static func _reassign_miner(state: Dictionary, ship: Dictionary, field_index: int, chunk_id: int) -> void:
+	ship.erase("depot_pickup")
 	_cancel_salvage_order(ship)
 	_clear_tactical_order(ship)
 	_clear_local_hold(ship)
@@ -4870,17 +4871,34 @@ static func _reassign_miner(state: Dictionary, ship: Dictionary, field_index: in
 	ship["assigned_field"] = field_index
 	ship["assigned_chunk"] = chunk_id
 	ship["next_mining_search"] = 0.0
-	# Preserve physical position, carried ore and the minimum extraction stay.
-	if field_index >= 0 and (int(ship.get("field", -1)) != field_index or (chunk_id >= 0 and int(ship.get("chunk", -1)) != chunk_id)):
-		var mode: String = str(ship.get("mining_mode", "idle"))
-		if mode == "approach":
-			var route: Array = ship["route"]
-			if not route.is_empty():
-				ship["route"] = route.slice(0, 1)
+	if field_index < 0:
+		return
+	var mode: String = str(ship.get("mining_mode", "idle"))
+	var same_target: bool = int(ship.get("field", -1)) == field_index and (chunk_id < 0 or int(ship.get("chunk", -1)) == chunk_id)
+	# Full holds must unload first. Keep an existing delivery or return;
+	# otherwise start delivery without flying to the newly ordered rock.
+	if cargo_free(ship) <= 0.1:
+		if mode not in ["return", "delivery"]:
 			ship["mining_mode"] = "delivery"
 			ship["field"] = -1
-		elif mode == "outbound":
-			ship["mining_mode"] = "return"
+			ship["route"] = []
+			ship["leg"] = 0.0
+			ship["source"] = -1
+			ship["dest"] = -1
+			ship["mining_active"] = false
+			ship.erase("mining_repositioning")
+			ship["next_unload_search"] = 0.0
+		return
+	if same_target and mode in ["outbound", "mining"]:
+		return
+	# Explicit retargets with room in the hold replace delivery and old
+	# outbound routes immediately, without moving or discarding carried ore.
+	# Use the normal access, policy and storage checks for the chosen rock.
+	var best: Dictionary = _best_mining_chunk(state, ship, planet_teams(state), {}, field_index, chunk_id)
+	if not best.is_empty():
+		_assign_mining_chunk(state, ship, int(best["field"]), int(best["anchor"]), best["chunk"])
+		ship["mining_active"] = false
+		ship["navigation_target"] = ship["position"]
 
 static func _choose_field(state: Dictionary, ship: Dictionary, teams: Array[int], cache: Dictionary, profile: Dictionary = {}) -> void:
 	_validate_mining_assignment(state, ship)
@@ -5357,7 +5375,10 @@ static func _unload_miner(state: Dictionary, ship: Dictionary, teams: Array[int]
 			ship["dest"] = here
 			return
 	if _cargo_total(ship) <= EPS:
-		ship.erase("manual_mine")
+		# A new explicit mine order issued with a full hold is still pending
+		# after delivery, including when its resource autocast is disabled.
+		if ship.get("unit_order", {}).get("kind", "") != "mine" or not _unit_order_running(ship):
+			ship.erase("manual_mine")
 		ship["mining_mode"] = "idle"
 		ship["field"] = -1
 		ship["dest"] = -1
