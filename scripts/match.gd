@@ -23,7 +23,7 @@ const UI_COMMAND_DETAILS = {
 	"load": "Collect floating salvage.",
 	"unload": "Deliver cargo or drop in space.",
 	"repair": "Repair a friendly ship or structure.",
-	"deliver_farm": "Unload harvested Organics early at a nearby station.",
+	"deliver_farm": "Unload carried cargo at a nearby station.",
 	"guard": "Choose a sector position to defend.",
 	"transform": "Establish a station in an eligible neutral system.",
 	"auto_wander": "Roam locally when idle.",
@@ -33,7 +33,6 @@ const UI_COMMAND_DETAILS = {
 	"auto_salvage": "Collect nearby floating resources when safe and cargo space is available.",
 	"auto_repair": "Automatically repair nearby eligible damaged friendly units and structures.",
 	"auto_trade": "Move surplus cargo between stations and collect from mining or salvage sites.",
-	"auto_farm": "Produce Organics aboard the Colony and deliver full holds when idle.",
 	"auto_retreat": "Withdraw damaged armed ships to safety and resume orders after repair.",
 	"collect": "Select a Pulsar to collect antimatter; right-click toggles automatic collection."
 }
@@ -66,7 +65,7 @@ const OVERVIEW_WIDTH: float = 286.0
 const YARD_WIDTH: float = 252.0
 const HEADER_HEIGHT: float = 54.0
 const LENS_STRIP_WIDTH: float = 32.0
-const AUTOCAST_SLOTS = {"auto_explore": "explore", "auto_wander": "wander", "auto_mine": "mine_metal", "auto_mine_crystal": "mine_crystal", "auto_salvage": "salvage", "auto_repair": "repair", "auto_trade": "trade", "auto_farm": "farm", "collect": "collect", "auto_retreat": "retreat"}
+const AUTOCAST_SLOTS = {"auto_explore": "explore", "auto_wander": "wander", "auto_mine": "mine_metal", "auto_mine_crystal": "mine_crystal", "auto_salvage": "salvage", "auto_repair": "repair", "auto_trade": "trade", "collect": "collect", "auto_retreat": "retreat"}
 const TRADE_MAX_EXTRA_HEIGHT: float = 48.0
 # Projected system radius in logical screen pixels, independent of selection.
 
@@ -1219,10 +1218,8 @@ func _build_station_command_card(parent: Container) -> void:
 	# Reserve the first two rows for construction and the third for upgrades.
 	for i in range(8 - (ECONOMY.RESOURCES.size() + 4)):
 		command_card_ui.add_spacer(station_primary_grid)
-	station_upgrade_buttons["reinforced_plating"] = _station_button(station_primary_grid, "Plating", "reinforced_plating", _station_upgrade_pressed.bind("reinforced_plating"))
-	station_upgrade_buttons["laser_matrix"] = _station_button(station_primary_grid, "Lasers", "laser_matrix", _station_upgrade_pressed.bind("laser_matrix"))
-	hotkeys.register(station_upgrade_buttons["reinforced_plating"], "station_plating")
-	hotkeys.register(station_upgrade_buttons["laser_matrix"], "station_matrix")
+	command_card_ui.add_spacer(station_primary_grid)
+	command_card_ui.add_spacer(station_primary_grid)
 	var dyson_button: Button = _station_button(station_primary_grid, "Dyson\nSphere", "dyson_sphere", _station_upgrade_pressed.bind("dyson_sphere"))
 	var dyson_slot: Control = command_card_ui.add_spacer(station_primary_grid)
 	dyson_slot.custom_minimum_size = dyson_button.custom_minimum_size
@@ -1234,7 +1231,7 @@ func _build_station_command_card(parent: Container) -> void:
 	station_select_yards_button = _station_button(station_primary_grid, "Shipyards", "yard", _station_select_yards)
 	hotkeys.register(station_select_yards_button, "station_port_1")
 	command_card_ui.add_spacer(station_primary_grid)
-	hotkeys.register(_station_button(station_primary_grid, "Empire", "trade", _open_empire), "station_trade")
+	hotkeys.register(_station_button(station_primary_grid, "Trade", "trade", _open_empire), "station_trade")
 	command_card_ui.add_spacer(station_primary_grid)
 	station_trade = VBoxContainer.new()
 	station_trade.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -1373,9 +1370,7 @@ func _refresh_station_primary(p: Dictionary, owned: bool) -> void:
 		var pending: bool = ECONOMY.has_queued_job(p, kind, "")
 		button.disabled = not owned or not _any_selected_station_buildable(kind, p)
 		command_card_ui.set_build_available(button, not button.disabled)
-		var hint: String = "Plating I · %.0f s\n+1,500 station HP" if kind == "reinforced_plating" else "Lasers I · %.0f s\n+2 defensive lasers (4 total)"
-		if kind == "dyson_sphere":
-			hint = "Dyson Sphere · %.0f s\nRequires Dyson Sphere technology\n−50%% local ship material and GC costs"
+		var hint: String = "Dyson Sphere · %.0f s\nRequires Dyson Sphere technology\n−50%% local ship material and GC costs"
 		_set_cost_tooltip(button, hint % ECONOMY.nominal_work(kind, 1), ECONOMY.base_recipe_cost(kind, 1) if not installed and not pending else {}, 0.0, _available_cost_resources(p))
 		if button.disabled and ECONOMY.station_queue_count(p) >= ECONOMY.STATION_QUEUE_LIMIT:
 			command_card_ui.add_build_blocker(button, "Station queue full (%d/%d)" % [ECONOMY.station_queue_count(p), ECONOMY.STATION_QUEUE_LIMIT])
@@ -1470,10 +1465,11 @@ func _refresh_station_build(p: Dictionary, owned: bool) -> void:
 				recipe = ECONOMY.habitation_cost(p) if eligible else {}
 				description = "+%s housing capacity (%s total)" % [UI_TEXT.compact_amount(ECONOMY.habitation_capacity(p)), UI_TEXT.compact_amount(ECONOMY.habitation_capacity(p) * 2.0)] if eligible else "Maximum housing: %s" % UI_TEXT.compact_amount(ECONOMY.habitation_capacity(p))
 			else:
-				work = ECONOMY.nominal_work(kind, 1)
+				var next_level: int = ECONOMY.next_orbital_housing_level(p)
+				work = ECONOMY.nominal_work("orbital_housing", next_level)
 				current_level = int(p.get("orbital_housing", 0))
 				name_text = "Orbital Eco-Housing"
-				recipe = ECONOMY.ORBITAL_HOUSING_COST
+				recipe = ECONOMY.base_recipe_cost("orbital_housing", next_level)
 				available = ECONOMY.orbital_housing_available(p, _state())
 				var preview: Dictionary = p.duplicate()
 				preview["orbital_housing"] = current_level + 1
@@ -2055,6 +2051,9 @@ func _build_command_card(parent: VBoxContainer) -> void:
 	_command_slot("repair", "Repair target", _arm_command.bind("repair"))
 	_command_slot("deliver_farm", "Deliver Organics to nearest station", _deliver_farm_selected)
 	for id in ["collect", "auto_farm", "auto_trade", "auto_repair", "auto_mine", "auto_salvage", "auto_wander", "auto_retreat", "auto_explore", "auto_mine_crystal"]:
+		if id == "auto_farm":
+			command_card_ui.add_spacer(command_card)
+			continue
 		if id == "auto_retreat":
 			command_card_ui.fill_grid(command_card)
 			_command_slot("guard", "Guard sector · return to the chosen point after combat", _arm_command.bind("guard"))
@@ -2161,12 +2160,6 @@ func _refresh_autocast_cards() -> void:
 		if trade.get_parent() != desired_slot:
 			trade.reparent(desired_slot, false)
 			trade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	if command_buttons.has("auto_farm"):
-		var farm: Button = command_buttons["auto_farm"]
-		var farm_slot: Control = command_card.get_child(10 if not _autocast_units(state, "salvage").is_empty() else 14)
-		if farm.get_parent() != farm_slot:
-			farm.reparent(farm_slot, false)
-			farm.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	if command_buttons.has("collect"):
 		var collect_button: Button = command_buttons["collect"]
 		var has_fighters: bool = _selected_ship_entries(state).any(func(craft: Dictionary) -> bool: return _command_entry(craft) and craft["kind"] in ECONOMY.MILITARY_KINDS)
@@ -2236,8 +2229,6 @@ func _refresh_autocast_cards() -> void:
 			command_card_ui.set_hint(button, "%s · Auto: %s\n[%s] Select Pulsar · Right-click: Auto\n1 antimatter / %.0f s · Cooldown %.0f s" % [title_text, status, shortcut, ECONOMY.SCIENCE_COLLECTION_YEARS, duration])
 		elif mode == "retreat":
 			command_card_ui.set_hint(button, command_card_ui.hint(button) + "\nRetreat at %.0f%% HP; resume after repair." % (100.0 * ECONOMY.WITHDRAW_HP / ECONOMY.SHIP_HP))
-		elif mode == "farm":
-			command_card_ui.set_hint(button, command_card_ui.hint(button) + "\nProduces %.1f/s; delivers a full hold when idle." % ECONOMY.COLONY_FARM_RATE)
 
 func _arm_command(mode: String) -> void:
 	wall_drag_start = Vector2.INF
@@ -2573,8 +2564,6 @@ func _refresh_ship_panels(state: Dictionary, ship: Dictionary) -> void:
 		var picked: float = float(ship.get("tons_picked", 0.0))
 		var dropped: float = float(ship.get("tons_dropped", 0.0))
 		status += "\nCargo handled: %.1f (↑ %.1f / ↓ %.1f)" % [picked + dropped, picked, dropped]
-	if kind == "colony_ship":
-		status += "\nFood produced: %.1f" % float(ship.get("food_produced", 0.0))
 	if kind == "warp_gate":
 		var destination: Dictionary = ECONOMY.warp_gate(state, owner, int(ship.get("warp_destination", -1)))
 		status = "Linked to %s" % _system_name(int(destination["at"])) if not destination.is_empty() else "Unlinked · deploy another gate"
@@ -5435,7 +5424,7 @@ func _station_buildable(key: String, p: Dictionary) -> bool:
 		"housing":
 			if ECONOMY.has_planets(p):
 				return ECONOMY.habitation_available(p, _state()) and ECONOMY.construction_affordable(_state(), p, ECONOMY.habitation_cost(p))
-			return ECONOMY.orbital_housing_available(p, _state()) and ECONOMY.construction_affordable(_state(), p, ECONOMY.ORBITAL_HOUSING_COST)
+			return ECONOMY.orbital_housing_available(p, _state()) and ECONOMY.construction_affordable(_state(), p, ECONOMY.base_recipe_cost("orbital_housing", ECONOMY.next_orbital_housing_level(p)))
 		"yard":
 			var level: int = ECONOMY.next_shipyard_slot(p)
 			return level > 0 and ECONOMY.construction_affordable(_state(), p, ECONOMY.base_recipe_cost("yard", level))

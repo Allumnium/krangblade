@@ -26,6 +26,15 @@ func _initialize() -> void:
 	edge_camera.zoom_at(cursor, 1.0, 1000.0, projection, map_extent)
 	assert(edge_camera.world_point(cursor, projection, map_extent).is_equal_approx(anchor_world))
 	assert(is_equal_approx(LIGHT_BATCHES.SHIP_FLAG_RADIUS, 4.0))
+	assert(not ECON.STATION_UPGRADES.has("reinforced_plating") and not ECON.STATION_UPGRADES.has("laser_matrix"))
+	assert(not ECON.supports_autocast({"kind": "colony_ship"}, "farm"))
+	for resource in ECON.RESOURCES:
+		var tier_one: Dictionary = ECON.building_tier_cost(resource, 1)
+		var tier_three: Dictionary = ECON.building_tier_cost(resource, 3)
+		for material in tier_one:
+			assert(is_equal_approx(float(tier_three[material]), 3.0 * float(tier_one[material])))
+	assert(ECON.base_recipe_cost("pds", 1) == ECON.base_recipe_cost("pds", 3))
+	assert(is_equal_approx(float(ECON.base_recipe_cost("orbital_housing", 3)["Metals"]), 75.0))
 	var geometry = preload("res://scripts/system_geometry.gd")
 	var rich_system: Dictionary = {"abundance": {"Metals": 2.0}, "bonuses": {"Organics": 1.5}}
 	assert(geometry.planet_type(rich_system, "", 3) == "Desolate")

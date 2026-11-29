@@ -288,7 +288,7 @@ func _resources() -> void:
 	_body("Select a Science Vessel → Collect Antimatter → Pulsar. Right-click the command to automate. Each collection takes 30 s in range and fills one antimatter slot. Antimatter is held only by Science Vessels; wrecked vessels drop recoverable antimatter. It is not warehouse stock.")
 
 func _population() -> void:
-	_body("Population and housing are empire-wide. Residents pay taxes, consume Organics and provide ship crews. Overcrowding and food shortages reduce population.")
+	_body("Population and housing are empire-wide. Residents pay taxes, consume Organics and provide ship crews. Food shortages halt growth without killing residents. Overcrowding can still reduce population.")
 	_table(["To grow faster", "Action"], [["Food", "Build Farms to support more residents."], ["Reserves", "Keep at least %.0f Organics in storage." % E.POPULATION_FOOD_RESERVE], ["Housing", "Build Habitation when nearing capacity; each upgrade doubles it."]])
 	_section("Growth under ideal conditions")
 	var rows: Array = []
@@ -320,7 +320,7 @@ func _trade() -> void:
 	_table(["Tier", "Capacity", "Cost"], rows)
 
 func _expansion() -> void:
-	_body("Build a Colony at a Medium or larger shipyard. Select it and right-click a neutral system, or select the system and choose Colonize.")
+	_body("Build a Colony at a Medium or larger shipyard. Colonies do not produce food. Select it and right-click a neutral system, or select the system and choose Colonize.")
 	_body("The Colony travels to the station orbit and transforms in %.0f s. Transformation cannot be canceled. All settlers become residents." % E.COLONY_TRANSFORM_TIME)
 	_table(["Colony requirement", "Amount"], [["Settlers", "%.0f Pop" % E.COLONY_POPULATION], ["Cost", _recipe(E._cost("colony_ship", 1), "colony_ship")]])
 	_section("New systems")
@@ -331,7 +331,7 @@ func _expansion() -> void:
 
 func _infrastructure() -> void:
 	_body("Select a station to build infrastructure. Select a planet to place an eligible building or PDS on that planet. Both use the same station queue.")
-	_body("Right-click eligible station build commands to repeat them automatically. Orders wait until affordable. You can queue multiple production tiers.")
+	_body("Right-click eligible station build commands to repeat them automatically. Orders wait until affordable. You can queue multiple production tiers. Production and orbital housing costs scale with tier; PDS has a fixed cost.")
 	_table(["Building", "Purpose"], [["Refinery", "Produces Metals"], ["Farm", "Produces Organics and supports population"], ["Incubator", "Produces Crystals"], ["Habitation", "Doubles housing"], ["Warehouse", "Expands storage"], ["PDS", "Planetary Defense System: laser attacks nearby hostiles"], ["Shipyard", "Builds ships and adds orbital housing"]])
 	_body("Each production level adds fixed base output, multiplied by the system’s fixed resource modifier. Planet bars share one production clock. Hover commands for cost and output.")
 	_note("Station and shipyard queues each hold %d jobs. Canceling returns prepaid credits; canceled ship materials drop at the yard." % E.STATION_QUEUE_LIMIT)
@@ -368,7 +368,7 @@ func _combat() -> void:
 	_section("Weapons")
 	_table(["Weapon", "Damage", "Range"], [["Blaster", "%.1f" % E.BLASTER_DAMAGE, "%.0f" % E.LASER_RANGE], ["Capital laser", "%.0f" % E.LASER_DAMAGE, "%.0f" % E.LASER_RANGE], ["Mining laser", "%.1f" % E.MINER_LASER_DAMAGE, "%.0f" % E.LASER_RANGE], ["Missile", "%.0f" % E.MISSILE_DAMAGE, "%.0f" % E.MISSILE_RANGE], ["Railgun", "%.0f" % E.RAILGUN_DAMAGE, "%.0f" % E.RAILGUN_RANGE], ["PDS", "%.0f" % E.PDS_DAMAGE, "%.0f" % E.PDS_RANGE]])
 	_section("Defenses")
-	_body("Stations have defensive weapons. Upgrade Plating for HP, Lasers for more weapons, or arm a planet with a Planetary Defense System (PDS) laser that attacks nearby hostiles.")
+	_body("Stations have built-in defensive weapons. Arm planets with a Planetary Defense System (PDS) laser to attack nearby hostiles.")
 	_body("Military shields absorb damage before hulls. Cloaked Scouts can be detected by Science Vessels and stations. Science Vessel Scan reveals an area temporarily.")
 	_note("Protect civilian ships and retreat before losing hulls and crew.")
 

@@ -21,7 +21,6 @@ const DEFINITIONS = {
 	"fleet_repair": ["Fleet", KEY_R, "Repair target"],
 	"fleet_deliver_farm": ["Fleet", KEY_E, "Deliver Organics to nearest station"],
 	"fleet_collect": ["Fleet", KEY_C, "Collect Antimatter"],
-	"fleet_auto_farm": ["Fleet", KEY_N, "Auto-Farm"],
 	"fleet_auto_trade": ["Fleet", KEY_T, "Auto-Trade"],
 	"fleet_auto_repair": ["Fleet", KEY_B, "Auto-Repair"],
 	"fleet_auto_mine": ["Fleet", KEY_G, "Auto-Mine Metal"],
@@ -58,8 +57,6 @@ const DEFINITIONS = {
 	"build_housing": ["Station", KEY_H, "Habitation"],
 	"build_pds": ["Station", KEY_P, "PDS"],
 	"build_yard": ["Station", KEY_X, "Shipyard"],
-	"station_plating": ["Station", KEY_V, "Plating"],
-	"station_matrix": ["Station", KEY_L, "Lasers"],
 	"station_port_1": ["Station", KEY_Z, "Select Shipyards"],
 	"station_trade": ["Station", KEY_T, "Trade"],
 	"fleet_build_depot": ["Construction Build", KEY_F, "Build Resource Depot"],
@@ -101,7 +98,7 @@ const EDITOR_AUTOCAST = {
 	"fleet_auto_explore": "explore", "fleet_auto_wander": "wander",
 	"fleet_auto_mine": "mine_metal", "fleet_auto_mine_crystal": "mine_crystal", "fleet_auto_salvage": "salvage",
 	"fleet_auto_repair": "repair", "fleet_auto_trade": "trade",
-	"fleet_auto_farm": "farm", "fleet_collect": "collect", "fleet_auto_retreat": "retreat",
+	"fleet_collect": "collect", "fleet_auto_retreat": "retreat",
 }
 
 static func editor_applies(category: String, id: String) -> bool:
