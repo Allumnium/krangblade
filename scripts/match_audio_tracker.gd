@@ -95,7 +95,7 @@ func sync_world_audio(state: Dictionary, local_player: int, center: Vector2, rad
 			continue
 		sound_destruction_sequence = sequence
 		if not initial:
-			var gain: float = _sound_gain(event["position"], center, radius, zoom_level)
+			var gain: float = SFX.explosion_spatial_gain((event["position"] as Vector2).distance_to(center), radius, zoom_level)
 			sound_mixer.offer(explosion_cue(str(event["kind"])), gain, event["position"])
 	var notices: Dictionary = {}
 	var reward_cue: String = ""

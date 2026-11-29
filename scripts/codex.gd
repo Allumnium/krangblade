@@ -293,7 +293,7 @@ func _resources() -> void:
 	_section("Upkeep")
 	_body("Ships need {credit} to remain loyal. After %.0f s without pay they may defect and join pirates. Stations and gates have no upkeep." % E.ROGUE_GRACE_YEARS)
 	_section("Antimatter")
-	_body("Select a Science Vessel → Collect Antimatter → Pulsar. Right-click the command to automate. Each collection takes 30 s in range and fills one antimatter slot. Antimatter is held only by Science Vessels; wrecked vessels drop recoverable antimatter. It is not warehouse stock.")
+	_body("Pulsars are temporarily absent from generated maps. Antimatter collection remains reserved for Science Vessels when a deposit is available.")
 
 func _population() -> void:
 	_body("Residents pay taxes, consume Food and provide ship crews. Population has fixed base growth and no capacity or starvation losses.")
@@ -302,7 +302,7 @@ func _population() -> void:
 	_body("Orbital housing also produces %.2f Food/s per level." % E.ECO_HOUSING_ORGANICS)
 
 func _mining() -> void:
-	_body("Select a Harvester and right-click an asteroid to mine it. Auto-Mine Metal starts enabled; Auto-Mine Crystal starts disabled. Direct asteroid orders override the filters. Up to two Harvesters can claim an asteroid; extra direct orders wait for a slot. Manual mining orders redirect partial loads; full holds unload first. Cargo goes to owned storage or nearby Freighters. Harvesters lead moving rocks, then mine in place until out of range.")
+	_body("Select a Harvester and right-click an asteroid to mine it. Auto-Mine Metal starts enabled; Auto-Mine Crystal starts disabled. Direct asteroid orders override the filters. Up to two Harvesters can claim an asteroid; extra direct orders wait for a slot. Manual mining orders redirect partial loads; full holds unload first. Cargo prioritizes nearby owned stations; distant miners may use Freighters. Harvesters lead moving rocks, then mine in place until out of range.")
 	_table(["Mining", "Value"], [["Tractor range", "%.0f" % E.TRACTOR_RANGE], ["Station transfer range", "%.0f" % E.STATION_DOCK_RANGE], ["Harvester hold", "%.0f" % E.MINER_CAPACITY], ["Extraction", "%.1f/s" % E.MINER_RATE], ["Mining range (rock surface)", "%.0f" % E.MINING_RANGE], ["Freighter hold", "%.0f" % E.CARGO_CAPACITY]])
 	_body("Freighters with Auto-Trade support miners and transport resources. Full mining holds wait for storage or pickup; resources are not discarded. Asteroids do not block movement.")
 	_section("Salvage & repair")

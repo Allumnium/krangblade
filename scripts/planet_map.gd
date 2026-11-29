@@ -112,23 +112,9 @@ static func generate(seed_value: int, player_count: int = 3, _layout: String = D
 	_add_edge(edges, degrees, [inner_start + ring_count - 1, outer_start + ring_count - 1])
 	for player in range(player_count):
 		_add_edge(edges, degrees, [player, outer_start + player * 2])
-	# Protected Pulsars in the inner gap, outside the central belt.
+	# Pulsars temporarily disabled in generated matches. Legacy/synthetic fields remain supported.
 	var fields: Array = []
-	var pulsar_distance: float = inner_radius * 0.50
-	var needed: int = 1 if player_count <= 2 else 2
-	for step in range(64):
-		if fields.size() >= needed:
-			break
-		var angle: float = rotation + TAU * (float(step) + 0.5) / 64.0
-		var location: Vector2 = center + Vector2.from_angle(angle) * pulsar_distance
-		var field: Dictionary = _field_at(location, 1100.0, points, edges, fields, degrees, player_count)
-		if field.is_empty():
-			continue
-		field.merge({"Metals": 1.0, "Crystals": 1.0, "antimatter": true})
-		fields.append(field)
 	var field_edges: Array = []
-	if fields.size() == 2:
-		field_edges.append([0, 1])
 	# Larger outer patches still fit the compact frontier, clear of stars,
 	# their orbital belts, each other, and protected graph links.
 	for player in range(player_count):

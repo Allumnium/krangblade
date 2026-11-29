@@ -29,10 +29,10 @@ const CUES: Dictionary = {
 	"laser": [0.22, 0.32, 4, 2],
 	"blaster": [0.12, 0.75, 4, 1],
 	"missile": [0.62, 0.23, 3, 3],
-	"explosion_tiny": [0.20, 0.18, 2, 3],
-	"explosion_small": [0.55, 0.27, 4, 4],
-	"explosion_medium": [0.75, 0.30, 3, 4],
-	"explosion_large": [1.0, 0.32, 2, 5],
+	"explosion_tiny": [0.20, 0.54, 2, 4],
+	"explosion_small": [0.55, 0.81, 4, 5],
+	"explosion_medium": [0.75, 0.90, 3, 5],
+	"explosion_large": [1.0, 0.96, 2, 6],
 	"repair": [0.25, 0.085, 2, 0],
 	"tractor": [0.22, 0.075, 2, 0],
 	"select": [0.075, 0.21, 2, 1],
@@ -153,6 +153,8 @@ func set_world_view(center: Vector2, radius: float, zoom_level: float, projectio
 		var kind: String = voice["kind"]
 		var distance: float = point.distance_to(center)
 		var gain: float = weapon_spatial_gain(distance, radius, zoom_level) if kind in ["laser", "blaster", "missile"] else spatial_gain(distance, radius, zoom_level)
+		if kind.begins_with("explosion_"):
+			gain = explosion_spatial_gain(distance, radius, zoom_level)
 		var loudness: float = clampf(gain, 0.0, 1.0) * float(CUES[kind][1])
 		voice["gain"] = loudness
 		player.volume_db = linear_to_db(maxf(0.0001, loudness))
@@ -252,6 +254,14 @@ static func spatial_gain(distance: float, radius: float, zoom_level: float) -> f
 	var edge: float = 1.0 - smoothstep(1.0, 1.8, relative)
 	return WORLD_GAIN * edge * pow(clampf(zoom_level / 8.0, 0.0, 1.0), 0.75) / (1.0 + 3.0 * relative * relative)
 
+static func explosion_spatial_gain(distance: float, radius: float, zoom_level: float) -> float:
+	# Explosions are readable even at strategic zoom; still attenuate offscreen.
+	var relative: float = distance / maxf(1.0, radius)
+	if relative >= 1.8:
+		return 0.0
+	var edge: float = 1.0 - smoothstep(1.0, 1.8, relative)
+	return edge * lerpf(0.55, 1.0, sqrt(clampf(zoom_level / 8.0, 0.0, 1.0))) / (1.0 + 1.5 * relative * relative)
+
 static func weapon_spatial_gain(distance: float, radius: float, zoom_level: float) -> float:
 	# A visible nearby laser should remain audible at tactical zoom, while
 	# distant combat still falls silent at the same spatial boundary.
@@ -272,7 +282,7 @@ static func mining_spatial_gain(distance: float, pixels_per_world_unit: float) -
 
 func offer(kind: String, gain: float, point: Variant = null) -> void:
 	# Keep only the loudest candidates for each cue during a snapshot.
-	var threshold: float = WEAPON_CUE_THRESHOLD if kind in ["laser", "blaster", "missile"] else 0.035
+	var threshold: float = 0.01 if kind.begins_with("explosion_") else (WEAPON_CUE_THRESHOLD if kind in ["laser", "blaster", "missile"] else 0.035)
 	if gain < threshold:
 		return
 	var values: Array = candidates.get(kind, [])

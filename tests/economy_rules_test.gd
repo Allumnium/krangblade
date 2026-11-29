@@ -3220,7 +3220,8 @@ func _test_fused_combat_preparation() -> void:
 func _test_fleet_upkeep() -> void:
 	var state: Dictionary = ECON.create(_planetary_fixture(827, 2, "Grid"), {1: {"team": 1}, 2: {"team": 2}}, [1, 2])
 	assert(float(ECON.empire_totals(state, 1)["upkeep"]) == 8.5)
-	assert(ECON.ship_upkeep("scout") == 0.5 and ECON.ship_upkeep("destroyer") == 10.0)
+	assert(ECON.ship_upkeep("scout") == 1.0 and ECON.ship_upkeep("destroyer") == 20.0)
+	assert(ECON._pirate_power({"kind": "ship", "hp": ECON.ship_max_hp("ship")}) == 0.0)
 	var fighter: Dictionary = {"owner": 1, "kind": "fighter"}
 	var miner: Dictionary = {"owner": 1, "kind": "miner"}
 	var gate: Dictionary = {"owner": 1, "kind": "warp_gate"}
@@ -7431,7 +7432,7 @@ func _test_map_layouts() -> void:
 						assert(not access.has(home))
 						assert(center.distance_to(points[home]) - float(field["radius"]) + 0.01 >= float(galaxy["antimatter_home_clearance"]))
 						assert(center.distance_to(galaxy["size"] * 0.5) < (points[home] as Vector2).distance_to(galaxy["size"] * 0.5))
-				assert(deposits == (1 if player_count <= 2 else 2))
+				assert(deposits == 0)
 	assert(MAP.LAYOUTS == ["Radial"])
 	assert(not MAP.valid_layout("Grid"))
 	assert(MAP.generate(7021, 4, "Grid") == MAP.generate(7021, 4, "Radial"))
@@ -7521,8 +7522,8 @@ func _test_antimatter_extraction() -> void:
 			else:
 				nearest_ordinary = minf(nearest_ordinary, distance)
 				assert(ECON.field_inventory(field)[ECON.ANTIMATTER] == 0.0)
-		assert(special_count == (1 if player_count <= 2 else 2))
-		assert(furthest_special <= nearest_ordinary)
+		assert(special_count == 0)
+		assert(furthest_special == 0.0)
 	var map_data: Dictionary = _planetary_fixture(7021, 2, "Grid")
 	var points: Array = map_data["points"]
 	var deposit: Vector2 = points[0] + Vector2(400.0, 0.0)
@@ -7571,7 +7572,7 @@ func _test_antimatter_extraction() -> void:
 	assert(not ECON.issue_unit_order(state, 1, [901], {"kind": "collect", "target": 0}, false))
 	assert(not ECON.command_unload_cargo(state, 1, [901]))
 	assert(ECON.raw_antimatter_totals(bytes_to_var(var_to_bytes(state)), 1)["cargo"] == 1.0)
-	print("PASS: Pulsar generation, science-only collection, 30-year timer, retained cargo and state serialization")
+	print("PASS: no generated Pulsars; synthetic science-only collection, timer, retained cargo and serialization")
 
 func _test_match_elimination() -> void:
 	var state: Dictionary = _funded_fixture(_planetary_fixture(827, 3, "Grid"), {1: {"team": 1}, 2: {"team": 2}, 3: {"team": 2}}, [1, 2, 3], false)

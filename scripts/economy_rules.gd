@@ -110,7 +110,7 @@ const PIRATE_ADVANTAGE: float = 1.15
 const PIRATE_MAX_BASES: int = 24
 const PIRATE_DEFENSE_RANGE: float = 1600.0
 # Annual operating wages for completed mobile hulls; structures are exempt.
-const SHIP_UPKEEP_GC = {"scout": 0.5, "miner": 1.0, "fighter": 1.5, "ship": 2.5, "colony_ship": 3.0, "science_ship": 3.0, "cruiser": 4.5, "destroyer": 10.0, "railgun_ship": 6.0, "construction_ship": 2.0}
+const SHIP_UPKEEP_GC = {"scout": 1.0, "miner": 2.0, "fighter": 3.0, "ship": 5.0, "colony_ship": 6.0, "science_ship": 6.0, "cruiser": 9.0, "destroyer": 20.0, "railgun_ship": 12.0, "construction_ship": 4.0}
 # Fixed labor fee, independent of future fluctuating market prices.
 const CONSTRUCTION_CREDIT_FRACTION: float = 0.5
 const CONSTRUCTION_REFERENCE_VALUES = {"Metals": 2.0, "Organics": 1.0, "Crystals": 8.0}
@@ -1284,6 +1284,9 @@ static func _expand_pirate_bases(state: Dictionary, bases: Array, counts: Dictio
 
 static func _pirate_power(ship: Dictionary) -> float:
 	var kind: String = str(ship.get("kind", ""))
+	# Unarmed cargo hulls (including freighters) contribute no fighting power.
+	if kind == "ship" or not armed(ship):
+		return 0.0
 	var strength: float = float({"miner": 0.25, "scout": 0.4, "fighter": 1.0, "cruiser": 5.0, "destroyer": 9.0, "railgun_ship": 5.0}.get(kind, 0.0))
 	return strength * clampf(float(ship.get("hp", ship_max_hp(kind))) / maxf(EPS, ship_max_hp(kind)), 0.0, 1.0)
 
@@ -5281,6 +5284,16 @@ static func _miner_handoff(state: Dictionary, graph: Dictionary, miner: Dictiona
 	var point: Vector2 = miner["position"]
 	if not _salvage_safe(state, graph, owner, point, local_sector(graph, miner), threats):
 		return 0.0
+	# A station that can accept this cargo at the current berth wins over
+	# a nearby freighter. Leave the normal station delivery worker in charge.
+	var now: float = float(state["elapsed"])
+	for node in range(state["planets"].size()):
+		var station: Dictionary = state["planets"][node]
+		if int(station["owner"]) != owner or not has_station(station) or point.distance_squared_to(station_position(state, node, now)) > STATION_DOCK_RANGE * STATION_DOCK_RANGE:
+			continue
+		for resource in RESOURCES + [ANTIMATTER]:
+			if float(miner["cargo"].get(resource, 0.0)) > EPS and empire_storage_free(state, station, resource) > EPS:
+				return 0.0
 	var total: float = 0.0
 	var budget: float = _dropoff_budget(miner, dt)
 	for freighter in receivers:
@@ -5943,7 +5956,7 @@ static func _work_miner_rendezvous(state: Dictionary, graph: Dictionary, miner: 
 		var depot: int = _mining_depot(state, miner, teams, team, int(miner["at"]), resource, cache)
 		if depot >= 0:
 			depot_eta = minf(depot_eta, maxf(0.0, position.distance_to(station_position(state, depot, float(state["elapsed"]))) - STATION_DOCK_RANGE) / MINER_SPEED)
-	if eta + 0.5 >= depot_eta or not _salvage_safe(state, graph, owner, position, local_sector(graph, miner), threats) or not _salvage_safe(state, graph, owner, meeting, int(best["resource_stage"]["node"]), threats):
+	if depot_eta <= MINING_RENDEZVOUS_RANGE / MINER_SPEED or eta + 0.5 >= depot_eta or not _salvage_safe(state, graph, owner, position, local_sector(graph, miner), threats) or not _salvage_safe(state, graph, owner, meeting, int(best["resource_stage"]["node"]), threats):
 		return false
 	var receiver_id: int = int(best["id"])
 	committed[receiver_id] = float(committed.get(receiver_id, 0.0)) + load
