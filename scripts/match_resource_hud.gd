@@ -138,30 +138,31 @@ func _global_stat(parent: Container, value: String, tint: Color, population: boo
 	label.add_theme_color_override("font_color", tint)
 	label.mouse_filter = Control.MOUSE_FILTER_PASS
 	if population:
-		tile.custom_minimum_size.x = 104.0
+		tile.custom_minimum_size.x = 144.0
 		label.add_theme_font_size_override("font_size", 15)
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-		label.clip_text = true
-		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		label.clip_text = false
+		label.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		var stack := VBoxContainer.new()
 		stack.add_theme_constant_override("separation", 2)
 		tile.add_child(stack)
-		make_population_row.call(stack).add_child(label)
-		var growth_row := HBoxContainer.new()
-		growth_row.add_theme_constant_override("separation", 5)
-		stack.add_child(growth_row)
-		population_rate_label = make_label.call("0/s", 11)
-		population_rate_label.autowrap_mode = TextServer.AUTOWRAP_OFF
-		growth_row.add_child(population_rate_label)
+		var population_row: HBoxContainer = make_population_row.call(stack)
+		population_row.add_child(label)
+		var food_bonus_row := HBoxContainer.new()
+		food_bonus_row.add_theme_constant_override("separation", 1)
+		population_row.add_child(food_bonus_row)
 		food_bonus_label = make_label.call("(+0%", 11)
 		food_bonus_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 		food_bonus_label.add_theme_color_override("font_color", Color("#8ee2a9"))
-		growth_row.add_child(food_bonus_label)
+		food_bonus_row.add_child(food_bonus_label)
 		food_bonus_icon = TextureRect.new()
 		HUD.fixed_icon(food_bonus_icon, HUD.resource_icon("Organics", 12), 12)
-		growth_row.add_child(food_bonus_icon)
+		food_bonus_row.add_child(food_bonus_icon)
 		food_bonus_close = make_label.call(")", 11)
-		growth_row.add_child(food_bonus_close)
+		food_bonus_row.add_child(food_bonus_close)
+		population_rate_label = make_label.call("0/s", 11)
+		population_rate_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+		stack.add_child(population_rate_label)
 		global_resource_tiles["population"] = tile
 	else:
 		tile.add_theme_stylebox_override("panel", HUD.surface(Color.TRANSPARENT, Color.TRANSPARENT, 4, 3))
