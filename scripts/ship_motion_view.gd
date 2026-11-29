@@ -84,16 +84,20 @@ func sync(state: Dictionary, session: Node) -> void:
 			var heading: Vector2 = sample.get("heading", ship.get("heading", Vector2.UP))
 			var previous: Dictionary = ship_visuals.get(id, {})
 			var interval: float = duration if not sample.is_empty() else SNAPSHOT_SECONDS
+			var authority_velocity: Vector2 = ship.get("motion_velocity", Vector2.ZERO)
+			var authority_omega: float = float(ship.get("motion_angular_velocity", 0.0))
 			# Authority revisions, not frame/packet-arrival timing, keep the
 			# acceleration estimate stable across rendering rates and peers.
 			var revision: int = int(sample.get("revision", session.get("motion_base_revision") if guest else session.get("motion_revision")))
 			var speed: int = int(state.get("time_speed", 1))
 			if previous.is_empty():
-				updated[id] = {"from": target, "to": target, "age": interval, "duration": interval, "heading": heading, "motion_revision": revision, "motion_point": target, "motion_speed": speed, "velocity": Vector2.ZERO, "thrust": 0.0, "cruise": 0.0}
+				updated[id] = {"from": target, "to": target, "age": interval, "duration": interval, "heading": heading, "motion_revision": revision, "motion_point": target, "motion_speed": speed, "velocity": Vector2.ZERO, "authority_velocity": authority_velocity, "authority_omega": authority_omega, "thrust": 0.0, "cruise": 0.0}
 				continue
 			var prior_revision: int = int(previous.get("motion_revision", revision))
 			if speed <= 0 or int(previous.get("motion_speed", speed)) != speed or revision < prior_revision:
 				previous["velocity"] = Vector2.ZERO
+				previous["authority_velocity"] = Vector2.ZERO
+				previous["authority_omega"] = 0.0
 				previous["thrust"] = 0.0
 				previous["cruise"] = 0.0
 				previous["motion_speed"] = speed
@@ -117,6 +121,11 @@ func sync(state: Dictionary, session: Node) -> void:
 				previous["cruise"] = cruise_thrust(speed_ratio)
 				previous["thrust"] = maxf(float(previous.get("thrust", 0.0)), thrust) if speed_ratio > 0.04 else 0.0
 				previous["velocity"] = velocity
+				# Fast pose packets retain their compact layout; derive velocity
+				# and angular rate from successive poses when newer than snapshot.
+				previous["authority_velocity"] = velocity if not sample.is_empty() else authority_velocity
+				var old_heading: Vector2 = previous.get("heading", heading)
+				previous["authority_omega"] = old_heading.angle_to(heading) / maxf(0.1, sample_dt) if not sample.is_empty() else authority_omega
 				previous["motion_revision"] = revision
 				previous["motion_point"] = target
 			previous["motion_speed"] = speed
@@ -171,7 +180,7 @@ func poses(state: Dictionary, delta: float, session: Node, ship_visible: Callabl
 			ship_offsets[id] = angle
 		var mining: bool = ship.get("kind", "") == "miner" and ship.get("mining_mode", "idle") in ["outbound", "mining", "return"]
 		var point: Vector2 = half_size + (pos - world_center) * fit * zoom if projected else screen_point.call(pos)
-		poses[id] = {"point": point, "world": pos, "direction": Vector2.from_angle(angle), "mining": mining, "kind": ship.get("kind", ""), "owner": int(ship["owner"])}
+		poses[id] = {"point": point, "world": pos, "direction": Vector2.from_angle(angle), "velocity": visual.get("authority_velocity", ship.get("motion_velocity", Vector2.ZERO)), "angular_velocity": visual.get("authority_omega", ship.get("motion_angular_velocity", 0.0)), "mining": mining, "kind": ship.get("kind", ""), "owner": int(ship["owner"])}
 	pose_frame = frame
 	pose_revision = revision
 	pose_projection = projection.duplicate()
