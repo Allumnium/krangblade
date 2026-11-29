@@ -4124,13 +4124,33 @@ static func _navigate(ship: Dictionary, target: Vector2, budget: float, direct_f
 static func _empty_rock_sweep(before: Vector2, after: Vector2) -> Vector2:
 	return after if (after - before).length_squared() <= EPS * EPS else before.lerp(after, 1.0)
 
-static func _commit_motion_sample(ship: Dictionary, before: Vector2, after: Vector2) -> float:
+const LOCOMOTION = preload("res://scripts/locomotion.gd")
+
+static func _commit_motion_sample(ship: Dictionary, before: Vector2, after: Vector2, desired_facing: Vector2 = Vector2.ZERO) -> float:
 	after = _clip_wall_move(ship, before, after)
 	var displacement: Vector2 = after - before
-	if not displacement.is_zero_approx():
-		ship["heading"] = displacement.normalized()
+	if not displacement.is_zero_approx() or not desired_facing.is_zero_approx():
+		ship["heading"] = LOCOMOTION.facing(ship.get("heading", Vector2.UP), displacement, desired_facing)
 	ship["position"] = after
 	return displacement.length()
+
+# Capture actual movement after all avoidance/contact corrections. Heading
+# is an independent hull property, not reconstructed from velocity here.
+static func _sample_locomotion(ship: Dictionary, before: Vector2, prior_heading: Vector2, dt: float) -> void:
+	var velocity: Vector2 = Vector2.ZERO
+	var omega: float = 0.0
+	if dt > EPS:
+		velocity = ((ship["position"] as Vector2) - before) / dt
+		omega = LOCOMOTION.angular_delta(prior_heading, ship.get("heading", Vector2.UP)) / dt
+	# Zero is implicit for old snapshots and stationary hulls.
+	if velocity.is_zero_approx():
+		ship.erase("motion_velocity")
+	else:
+		ship["motion_velocity"] = velocity
+	if absf(omega) <= EPS:
+		ship.erase("motion_angular_velocity")
+	else:
+		ship["motion_angular_velocity"] = omega
 
 static func _lane_progress(points: Array, ship: Dictionary) -> float:
 	var route: Array = ship["route"]
@@ -13838,7 +13858,7 @@ static func _apply_separation(graph: Dictionary, ship: Dictionary, before: Vecto
 	var displacement: Vector2 = candidate - before
 	ship["position"] = candidate
 	if not displacement.is_zero_approx():
-		ship["heading"] = displacement.normalized()
+		ship["heading"] = LOCOMOTION.facing(ship.get("heading", Vector2.UP), displacement)
 	if not (ship["route"] as Array).is_empty():
 		ship["leg"] = _lane_progress(graph["points"], ship)
 
@@ -14600,7 +14620,10 @@ static func _step_formations(state: Dictionary, frame: STEP_FRAME, dt: float) ->
 	_dispatch_operations(state, combat_graph)
 	var combat_positions: Dictionary = frame.combat_positions
 	for craft in state["ships"]:
-		combat_positions[int(craft["id"])] = craft["position"]
+		var id: int = int(craft["id"])
+		combat_positions[id] = craft["position"]
+		if not is_static_structure(craft):
+			frame.motion_headings[id] = craft.get("heading", Vector2.UP)
 	if frame.persistent_avoidance_enabled:
 		_begin_persistent_ship_avoidance(state, combat_positions)
 	else:
@@ -14756,6 +14779,7 @@ static func _step_hull_overrides(state: Dictionary, frame: STEP_FRAME, ship: Dic
 		_work_warp_order(state, combat_graph, ship, dt)
 		if float(ship.get("warp_ready", 0.0)) > previous_warp:
 			frame.combat_positions[int(ship["id"])] = ship["position"]
+			frame.motion_headings[int(ship["id"])] = ship.get("heading", Vector2.UP)
 		return true
 	if colony_morphing(ship):
 		if _work_colony(state, ship, dt):
@@ -15033,6 +15057,11 @@ static func _step_settle_movement(state: Dictionary, frame: STEP_FRAME, dt: floa
 	_separate_ships(state, frame.graph, frame.combat_positions, dt, repair_parked, frame.persistent_avoidance_enabled, null, contact_snapshot if fuse_spatial else null, _separation_batch if fuse_spatial else null)
 	if dt > 0.0:
 		_resolve_ship_contacts(state, frame.graph, frame.combat_positions, dt, repair_parked, frame.persistent_avoidance_enabled, contact_snapshot)
+	for craft in state["ships"]:
+		if is_static_structure(craft):
+			continue
+		var id: int = int(craft["id"])
+		_sample_locomotion(craft, frame.combat_positions.get(id, craft["position"]), frame.motion_headings.get(id, craft.get("heading", Vector2.UP)), dt)
 
 const OPENING_OBJECTIVES = {"economic": "medium_shipyard", "military": "military_built"}
 

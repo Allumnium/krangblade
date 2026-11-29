@@ -43,6 +43,7 @@ func _initialize() -> void:
 	assert(ECON._stance_weapon_range(defensive_fixture) == ECON.LASER_RANGE)
 	_test_stance_acquisition()
 	_test_guard_ring_slots()
+	_test_locomotion_foundation()
 	var scout_threats: Array[Vector2] = [Vector2(4000, 0)]
 	assert(not ECON._scout_route_safe(Vector2.ZERO, Vector2(8000, 0), scout_threats))
 	assert(ECON._scout_route_safe(Vector2.ZERO, Vector2(0, 8000), scout_threats))
@@ -1000,3 +1001,24 @@ func _test_guard_ring_slots() -> void:
 	assert((slots[1]["point"] as Vector2).is_equal_approx(center - Vector2.RIGHT * ECON.FOLLOW_DISTANCE))
 	assert((slots[3]["point"] as Vector2).is_equal_approx(center + Vector2.RIGHT * ECON.FOLLOW_DISTANCE))
 	assert(ECON.guard_ring_radius(20) > ECON.FOLLOW_DISTANCE)
+
+func _test_locomotion_foundation() -> void:
+	var L = preload("res://scripts/locomotion.gd")
+	var stats: Dictionary = L.profile(1, 100.0)
+	assert(stats["reverse"] == 50.0 and stats["strafe"] == 60.0)
+	assert(stats["acceleration"] == 200.0 and stats["braking"] == 300.0)
+	assert(is_equal_approx(stats["turn_speed"], PI))
+	assert(L.facing(Vector2.UP, Vector2.LEFT, Vector2.RIGHT) == Vector2.RIGHT)
+	var craft: Dictionary = {"position": Vector2(0, 10), "heading": Vector2.RIGHT}
+	ECON._sample_locomotion(craft, Vector2.ZERO, Vector2.UP, 0.5)
+	assert(craft["motion_velocity"] == Vector2(0, 20))
+	assert(craft["heading"] == Vector2.RIGHT)
+	assert(is_equal_approx(craft["motion_angular_velocity"], PI))
+	ECON._sample_locomotion(craft, craft["position"], craft["heading"], 0.5)
+	assert(not craft.has("motion_velocity") and not craft.has("motion_angular_velocity"))
+	assert(is_equal_approx(L.stopping_distance(100.0, 200.0), 25.0))
+	assert(is_equal_approx(L.safe_approach_speed(25.0, 200.0, 200.0), 100.0))
+	var limited: Vector2 = L.directional_limit(Vector2(100, 60), Vector2.RIGHT, 100.0, 50.0, 60.0)
+	assert(is_equal_approx(Vector2(limited.x / 100.0, limited.y / 60.0).length(), 1.0))
+	var turn: Vector2 = L.angular_step(0.0, 0.0, PI * 0.5, PI, TAU, 0.1)
+	assert(turn.x > 0.0 and turn.y <= TAU * 0.1 + ECON.EPS)
