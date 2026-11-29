@@ -44,6 +44,7 @@ func _initialize() -> void:
 	_test_stance_acquisition()
 	_test_guard_ring_slots()
 	_test_locomotion_foundation()
+	_test_weapon_arcs()
 	var scout_threats: Array[Vector2] = [Vector2(4000, 0)]
 	assert(not ECON._scout_route_safe(Vector2.ZERO, Vector2(8000, 0), scout_threats))
 	assert(ECON._scout_route_safe(Vector2.ZERO, Vector2(0, 8000), scout_threats))
@@ -1024,3 +1025,13 @@ func _test_locomotion_foundation() -> void:
 	assert(L.linear_step(Vector2(100, 0), Vector2.ZERO, 200.0, 300.0, 0.1) == Vector2(70, 0))
 	var turn: Vector2 = L.angular_step(0.0, 0.0, PI * 0.5, PI, TAU, 0.1)
 	assert(turn.x > 0.0 and turn.y <= TAU * 0.1 + ECON.EPS)
+
+func _test_weapon_arcs() -> void:
+	assert(ECON.preferred_engagement_range("destroyer") == ECON.LASER_RANGE)
+	assert(ECON.preferred_engagement_range("railgun_ship") == ECON.RAILGUN_RANGE)
+	assert(ECON.preferred_engagement_range("ship") == 0.0)
+	var blaster: Dictionary = ECON.weapon_mounts("scout")[0]
+	assert(ECON.mount_can_fire(blaster, Vector2.RIGHT, Vector2(100, 0)))
+	assert(not ECON.mount_can_fire(blaster, Vector2.RIGHT, Vector2(-100, 0)))
+	assert(not ECON.mount_can_fire(blaster, Vector2.RIGHT, Vector2(200, 0)))
+	assert(ECON._best_weapon_heading("scout", Vector2.LEFT, Vector2(100, 0)).dot(Vector2.RIGHT) > 0.99)

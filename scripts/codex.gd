@@ -372,10 +372,11 @@ func _ships() -> void:
 	_table(["Ship", "Upkeep"], rows)
 
 func _combat() -> void:
+	_body("Weapons fire within mount arcs and choose targets independently. Ships favor the shortest mounted weapon’s maximum range, kite shorter-range enemies and circle longer-range enemies.")
 	_body("Defensive: attack in weapon range, chase briefly, protect nearby allies under attack when idle. Aggressive: seek enemies within sensor range when idle. Click the stance card to switch. Explicit combat orders override stance; exploring Scouts avoid hostiles.")
 	_table(["Command", "Effect"], [["Attack Move", "Engage enemies along the route."], ["Move", "Prioritize destination; defensive ships only return fire."], ["Guard", "Defend a point or escort a ship in a circular formation with matching facing."], ["Hold", "Maintain position; fire according to stance."], ["Auto-Retreat", "Withdraw damaged armed ships for repairs."]])
 	_section("Weapons")
-	_table(["Weapon", "Damage", "Range"], [["Blaster", "%.1f" % E.BLASTER_DAMAGE, "%.0f" % E.LASER_RANGE], ["Capital laser", "%.0f" % E.LASER_DAMAGE, "%.0f" % E.LASER_RANGE], ["Mining laser", "%.1f" % E.MINER_LASER_DAMAGE, "%.0f" % E.LASER_RANGE], ["Missile", "%.0f" % E.MISSILE_DAMAGE, "%.0f" % E.MISSILE_RANGE], ["Railgun", "%.0f" % E.RAILGUN_DAMAGE, "%.0f" % E.RAILGUN_RANGE], ["PDS", "%.0f" % E.PDS_DAMAGE, "%.0f" % E.PDS_RANGE]])
+	_table(["Weapon", "Damage", "Range", "Arc"], [["Blaster", "%.1f" % E.BLASTER_DAMAGE, "%.0f" % E.LASER_RANGE, "90°"], ["Capital laser", "%.0f" % E.LASER_DAMAGE, "%.0f" % E.LASER_RANGE, "180°"], ["Mining laser", "%.1f" % E.MINER_LASER_DAMAGE, "%.0f" % E.LASER_RANGE, "90°"], ["Missile", "%.0f" % E.MISSILE_DAMAGE, "%.0f" % E.MISSILE_RANGE, "360°"], ["Railgun", "%.0f" % E.RAILGUN_DAMAGE, "%.0f" % E.RAILGUN_RANGE, "30°"], ["PDS", "%.0f" % E.PDS_DAMAGE, "%.0f" % E.PDS_RANGE, "360°"]])
 	_section("Defenses")
 	_body("Stations have built-in defensive weapons. Arm planets with a Planetary Defense System (PDS) laser to attack nearby hostiles.")
 	_body("Military shields absorb damage before hulls and add no construction cost. Cloaked Scouts can be detected by Science Vessels and stations. Science Vessel Scan reveals an area temporarily.")
