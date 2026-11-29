@@ -290,7 +290,7 @@ func _resources() -> void:
 	rows.append(["{credit}", "%.0f" % E.STARTING_GC])
 	_table(["Resource", "Amount"], rows)
 	_section("Upkeep")
-	_body("Ships need {credit} to remain loyal. Repeated missed wages in the last minute increase defection risk, even between successful payments. After %.0f s continuously unpaid they defect and seek pirates. Stations and gates have no upkeep." % E.ROGUE_GRACE_YEARS)
+	_body("Ships need {credit} to remain loyal. Repeated missed wages in the last minute increase defection risk, even between successful payments. After %.0f s continuously unpaid they defect and seek pirates. Stations and gates have no upkeep. Disband releases selected owned ships immediately: they keep cargo and crew, flee and may join pirates. No refund." % E.ROGUE_GRACE_YEARS)
 	_body("Freighters may keep loading or unloading continuously, but must wait 3 simulation seconds after their last transfer before reversing cargo direction.")
 	_section("Antimatter")
 	_body("Science Vessels carry up to 10 Crystals or one Antimatter item (full hold). Deliver Crystals using another cargo ship’s Unload command. Pulsars are temporarily absent from generated maps. Auto-Research (Z) prepares Crystal supplies from nearby owned cargo ships or a physical station dock. Research projects and consumption are not yet active.")

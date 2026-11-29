@@ -13108,6 +13108,17 @@ static func _leave_armada(ship: Dictionary) -> void:
 	for key in ["armada_id", "armada_owner", "ai_fleet_phase", "ai_fleet_target", "armada_reform_pending", "ai_convoy_armada", "armada_trade_plan"]:
 		ship.erase(key)
 
+static func authority_disband_for(state: Dictionary, player: int, ids: Array) -> bool:
+	if not _authority_active_player(state, player) or not state.has("diplomacy") or ids.is_empty() or ids.size() > state["ships"].size():
+		return false
+	var units: Array = _owned_units(state, player, ids)
+	if units.is_empty() or units.any(func(craft: Dictionary) -> bool: return not SHIP_KINDS.has(craft["kind"]) or bool(craft.get("rogue", false))):
+		return false
+	# Voluntary release shares the wage-defection transition, not its warning.
+	for craft in units:
+		_make_rogue(craft)
+	return true
+
 static func authority_armada_for(state: Dictionary, player: int, ids: Array, dissolve: bool) -> bool:
 	if not _authority_active_player(state, player) or ids.is_empty() or ids.size() > ARMADA_LIMIT:
 		return false

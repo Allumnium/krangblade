@@ -1,5 +1,7 @@
 # Warbound — standing project instructions
 
+- v0.140.0: All normal controllable mobile hulls have a click-only Disband button in an unused command-card cell. Reliable host/worker validation uses the existing neutral escape transition, preserves physical hull/cargo/crew/health and clears orders/Armada; no refund or unpaid-wage notice. Reduce shared hull/structure local fill by 10% without changing stellar/planet illumination. Repair spatial cue uses healing-beam.mp3 via existing mixer. Codex and focused assertions updated; runtime, UI/audio and actual ENet validation pending.
+
 - v0.139.8: Remove extra quote before auto_explore in match command-card list; parser/runtime and ENet validation pending.
 
 - v0.139.7: Science Vessel Auto-Research toggle (Z, off by default) prepares physically supplied Crystals, nearby owned miner/freighter handoff and owned dock resupply. Honor freighter directional cooldown, explicit orders, holding, direct control and Armada membership. No project or Crystal consumption yet. Codex, semantic and ENet request assertions updated; parser/runtime/visual validation pending.

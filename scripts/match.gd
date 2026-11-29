@@ -2050,7 +2050,7 @@ func _command_slot(id: String, hint: String, action: Callable, existing_slot: Co
 	active_border.draw.connect(_draw_active_command.bind(active_border))
 	active_border.visible = false
 	button.set_meta("active_border", active_border)
-	if id not in ["stance", "warp_build"]:
+	if id not in ["stance", "warp_build", "disband"]:
 		hotkeys.register(button, "fleet_" + id)
 	return button
 
@@ -2112,6 +2112,11 @@ func _build_command_card(parent: VBoxContainer) -> void:
 	command_card_ui.set_face(warp, "Warp\nGate", command_card_ui.icon("transform"))
 	warp.hide()
 	warp.get_parent().hide()
+	var disband: Button = _command_slot("disband", "Disband selected owned ships · they leave with their cargo and crew and may become pirates. No refund.", _disband_selected, command_card.get_child(13))
+	command_card_ui.set_face(disband, "Disband", command_card_ui.icon("disband"))
+	command_card_ui.set_hint(disband, "Disband selected owned ships · they leave with their cargo and crew and may become pirates. No refund.")
+	disband.toggle_mode = false
+	disband.hide()
 	constructor_build_grid = command_card_ui.create_grid(parent)
 	for entry in [["build_depot", "Resource\nDepot", "Build Resource Depot · 600 Metals, 40 Crystals"], ["build_cannon", "Defensive\nLaser", "Build Defensive Laser · 500 Metals, 60 Crystals"], ["build_wall", "Wall", "Build Wall · click node or drag a connected chain"]]:
 		var id: String = entry[0]
@@ -2282,6 +2287,11 @@ func _layout_fleet_card(state: Dictionary) -> void:
 				slots["auto_research"] = 6
 				if state.get("objectives", {}).get(_me(), {}).get("rewards", []).has("warp_gate"):
 					slots["transform"] = 11
+		# Use an unused cell without displacing any existing hull ability.
+		for index in [13, 11, 8, 7, 9, 5, 6, 12, 14, 10]:
+			if not slots.values().has(index):
+				slots["disband"] = index
+				break
 	for index in range(command_card.get_child_count()):
 		command_card.get_child(index).visible = index < 16
 	for id in command_buttons:
@@ -2454,6 +2464,15 @@ func _expand_armada_selection(state: Dictionary) -> void:
 	for craft in state["ships"]:
 		if _is_commandable_ship(craft) and groups.has(ECONOMY.armada_id(craft)) and not selected_units.has(int(craft["id"])):
 			selected_units.append(int(craft["id"]))
+
+func _disband_selected() -> void:
+	var owned: Array[int] = _selected_owned_units(_state(), true)
+	if owned.is_empty():
+		return
+	pending_command = ""
+	sound_mixer.play_cue("order")
+	session.call("request_disband", owned)
+	_refresh_command_mode()
 
 func _stop_selected() -> void:
 	pending_command = ""
