@@ -6,6 +6,9 @@ const FIGHTER_SPRITE = preload("res://assets/sprites/fighters/pixellab-top-down-
 const FREIGHTER_SPRITE = preload("res://assets/sprites/freighters/pixellab-top-down-white-large-space-shi-1795760979407_d.png")
 const HARVESTER_SPRITE = preload("res://assets/sprites/harvester/pixellab-top-down-white-large-space-shi-1795933972030_d.png")
 const STATION_SPRITE = preload("res://assets/sprites/space-station/pixellab-top-down-circular-white-large--1795936943442_d.png")
+const SHIPYARD_SPRITE = preload("res://assets/sprites/shipyard/pixellab-top-down-rectangular-white-lar-1795940016505_d.png")
+const SHIPYARD_HALF_LENGTH: float = 17.0
+const SHIPYARD_HALF_WIDTH: float = SHIPYARD_HALF_LENGTH * 0.75
 const HARVESTER_GRID: int = 4
 const FREIGHTER_GRID: int = 4
 const FIGHTER_GRID: int = 4
@@ -15,7 +18,7 @@ const DEFAULT_SPRITE_VARIANT: int = 0
 var sprite_textures: Dictionary = {}
 var sprite_kinds: Dictionary = {}
 
-const AUTHORED_SPRITE_KINDS: Array[String] = ["science_ship", "fighter", "ship", "miner", "station"]
+const AUTHORED_SPRITE_KINDS: Array[String] = ["science_ship", "fighter", "ship", "miner", "station", "shipyard"]
 
 static func has_authored_sprite(kind: String) -> bool:
 	return kind in AUTHORED_SPRITE_KINDS
@@ -53,6 +56,19 @@ static func sprite_cell(atlas: Texture2D, columns: int, rows: int, variant: int 
 	var origin := Vector2i(index % columns, floori(float(index) / float(columns))) * cell
 	return source.get_region(Rect2i(origin, cell))
 
+# Preserve the rectangular drydock and its matching maps in the square
+# instance pipeline. Pad, never stretch or independently rotate a map.
+static func shipyard_image(source: Texture2D) -> Image:
+	var image: Image = source.get_image()
+	if image.is_compressed():
+		image.decompress()
+	image.convert(Image.FORMAT_RGBA8)
+	var size: int = maxi(image.get_width(), image.get_height())
+	var padded: Image = Image.create(size, size, false, Image.FORMAT_RGBA8)
+	var offset: Vector2i = (Vector2i.ONE * size - image.get_size()) / 2
+	padded.blit_rect(image, Rect2i(Vector2i.ZERO, image.get_size()), offset)
+	return padded
+
 static func sprite_image(kind: String) -> Image:
 	if kind == "fighter":
 		return sprite_cell(FIGHTER_SPRITE, FIGHTER_GRID, FIGHTER_GRID)
@@ -62,6 +78,8 @@ static func sprite_image(kind: String) -> Image:
 		return sprite_cell(HARVESTER_SPRITE, HARVESTER_GRID, HARVESTER_GRID)
 	if kind == "station":
 		return STATION_SPRITE.get_image()
+	if kind == "shipyard":
+		return shipyard_image(SHIPYARD_SPRITE)
 	return SCIENCE_SPRITE.get_image()
 
 func sprite_texture(kind: String, empire: Color) -> Texture2D:
@@ -78,8 +96,8 @@ func sprite_texture(kind: String, empire: Color) -> Texture2D:
 					var value: float = maxf(c.r, maxf(c.g, c.b))
 					var accent := Color(empire.r * value, empire.g * value, empire.b * value, c.a)
 					# Recolor the authored decals, not neutral hull plating.
-					# Fighter/Freighter/Harvester/Station trim is red; Science Vessel trim is cyan.
-					var trim: bool = c.r > maxf(c.g, c.b) * 1.20 and c.r - minf(c.g, c.b) > 0.08 if kind in ["fighter", "ship", "miner", "station"] else minf(c.g, c.b) > c.r * 1.16 and maxf(c.g, c.b) - c.r > 0.07
+					# Fighter/Freighter/Harvester/Station/Shipyard trim is red; Science Vessel trim is cyan.
+					var trim: bool = c.r > maxf(c.g, c.b) * 1.20 and c.r - minf(c.g, c.b) > 0.08 if kind in ["fighter", "ship", "miner", "station", "shipyard"] else minf(c.g, c.b) > c.r * 1.16 and maxf(c.g, c.b) - c.r > 0.07
 					if trim:
 						image.set_pixel(x, y, c.lerp(accent, 0.94))
 		var texture: Texture2D = ImageTexture.create_from_image(image)
