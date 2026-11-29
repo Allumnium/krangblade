@@ -2868,7 +2868,22 @@ func _test_sfx_rules() -> void:
 	for i in range(100):
 		instance.offer("laser", float(i) / 100.0)
 	assert(instance.candidates["laser"].size() == 4)
-	assert(instance.candidates["laser"].min() >= 0.96)
+	for candidate in instance.candidates["laser"]:
+		assert(float(candidate[0]) >= 0.96)
+	var tracker = preload("res://scripts/match_audio_tracker.gd")
+	assert(tracker.explosion_cue("probe") == "explosion_tiny")
+	for kind in ECON.SHIP_KINDS:
+		assert(tracker.explosion_cue(kind) == ["explosion_small", "explosion_medium", "explosion_large"][ECON.ship_size(kind) - 1])
+	for kind in ["station", "shipyard", "pirate_base", "warp_gate"]:
+		assert(tracker.explosion_cue(kind) == "explosion_large")
+	for kind in ["wall_segment", "resource_depot", "defense_cannon", "pds"]:
+		assert(tracker.explosion_cue(kind) == "explosion_medium")
+	assert(tracker.explosion_cue("wall_node") == "explosion_small")
+	for cue in mixer.EXPLOSION_SOUNDS:
+		assert(mixer.EXPLOSION_SOUNDS[cue].get_length() > 0.0)
+		for i in range(20):
+			instance.offer(cue, 1.0, Vector2.ZERO)
+		assert(instance.candidates[cue].size() == int(mixer.CUES[cue][2]))
 	var wav: AudioStreamWAV = instance._synthesize("laser", 0)
 	assert(wav.data.size() > 0 and wav.mix_rate == 22050)
 	assert(mixer.objective_cue({"player": 1, "objective": "test", "first": true}, 1) == "objective_first")

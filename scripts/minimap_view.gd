@@ -229,5 +229,3 @@ func draw(selected: int, selected_units: Array[int], selected_field: int, select
 	if clipped.has_area():
 		minimap.draw_rect(clipped, Color(HUD.ACCENT, 0.08))
 		minimap.draw_rect(clipped, HUD.ACCENT, false, 1.2)
-
-

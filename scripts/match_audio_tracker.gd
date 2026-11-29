@@ -73,6 +73,18 @@ func _weapon_edge(key: String, stamp: float, observed: Dictionary, initial: bool
 static func mining_beam_active(ship: Dictionary) -> bool:
 	return bool(ship.get("mining_active", false)) and ship.get("mining_mode", "") == "mining" and not ECONOMY.salvage_active(ship) and not bool(ship.get("holding", false)) and ship.has("mining_rock")
 
+# Ship size follows the authoritative hull class. Fixed infrastructure
+# uses a sound tier appropriate to its physical scale.
+static func explosion_cue(kind: String) -> String:
+	match kind:
+		"probe": return "explosion_tiny"
+		"wall_node": return "explosion_small"
+		"wall_segment", "resource_depot", "defense_cannon", "pds": return "explosion_medium"
+		"station", "shipyard", "pirate_base", "warp_gate": return "explosion_large"
+	if ECONOMY.SHIP_KINDS.has(kind):
+		return ["explosion_small", "explosion_medium", "explosion_large"][clampi(ECONOMY.ship_size(kind) - 1, 0, 2)]
+	return "explosion_small"
+
 func sync_world_audio(state: Dictionary, local_player: int, center: Vector2, radius: float, zoom_level: float, ship_visible: Callable, sound_mixer: Node) -> void:
 	var now: float = float(state["elapsed"])
 	var initial: bool = sound_elapsed < 0.0
@@ -84,8 +96,7 @@ func sync_world_audio(state: Dictionary, local_player: int, center: Vector2, rad
 		sound_destruction_sequence = sequence
 		if not initial:
 			var gain: float = _sound_gain(event["position"], center, radius, zoom_level)
-			var heavy: bool = event["kind"] in ["station", "shipyard", "cruiser", "destroyer"]
-			sound_mixer.offer("heavy_explosion" if heavy else "explosion", gain, event["position"])
+			sound_mixer.offer(explosion_cue(str(event["kind"])), gain, event["position"])
 	var notices: Dictionary = {}
 	var reward_cue: String = ""
 	for event in state.get("objective_events", []):
