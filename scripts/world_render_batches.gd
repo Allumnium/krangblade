@@ -481,7 +481,8 @@ func _flush_hull_batches(hull_art: HULL_ART, instances: Dictionary, batches: Dic
 			elif not hull_art.sprite_kind(texture).is_empty():
 				var kind: String = hull_art.sprite_kind(texture)
 				instance.material = authored_lighting.get(kind, vector_lighting)
-				# Station art sits beneath its CanvasItem shipyards, job and shield overlays.
+				# Station art is above the dedicated celestial background, but below
+				# its CanvasItem shipyards, job and shield overlays.
 				instance.show_behind_parent = kind == "station"
 				instance.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 			else:

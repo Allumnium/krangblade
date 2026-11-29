@@ -19,6 +19,8 @@ const METAL_PLANET_VARIANTS: int = 9
 const METAL_PLANET_CELL: int = 64
 const METAL_PLANET_DIFFUSE = preload("res://assets/sprites/metal_planet/pixellab-top-down-lustrous-grey-rocky-p-1795763765639_d.png")
 const ROCK_GRID: int = 8
+var celestial_layer: Node2D
+var star_sprite_nodes: Dictionary = {}
 var asteroid_sprite_nodes: Dictionary = {}
 var planet_sprite_nodes: Dictionary = {}
 var metal_planet_textures: Dictionary = {}
@@ -58,6 +60,17 @@ func set_asteroid_lights(canvas: Control, lights: Array) -> void:
 	material.set_shader_parameter("light_colors", colors)
 	material.set_shader_parameter("light_count", count)
 
+# All celestial art precedes stations, even when a newly discovered
+# planet or star creates its render node after the station batch.
+func _background_layer(canvas: Control) -> Node2D:
+	if not is_instance_valid(celestial_layer):
+		celestial_layer = Node2D.new()
+		celestial_layer.name = "CelestialBackground"
+		celestial_layer.show_behind_parent = true
+		canvas.add_child(celestial_layer)
+		canvas.move_child(celestial_layer, 0)
+	return celestial_layer
+
 func _show_asteroid_mesh(canvas: Control, field_index: int, mesh: ArrayMesh) -> void:
 	if mesh == null:
 		return
@@ -70,7 +83,7 @@ func _show_asteroid_mesh(canvas: Control, field_index: int, mesh: ArrayMesh) -> 
 		instance.material = _rock_material()
 		# Live terrain precedes ships, effects and the fog.
 		instance.show_behind_parent = true
-		canvas.add_child(instance)
+		_background_layer(canvas).add_child(instance)
 		asteroid_sprite_nodes[field_index] = instance
 	if instance.mesh != mesh:
 		instance.mesh = mesh
@@ -108,6 +121,9 @@ func reset_clocks() -> void:
 	planet_detail_seed = -1
 
 func begin_frame() -> void:
+	for instance in star_sprite_nodes.values():
+		if is_instance_valid(instance):
+			instance.hide()
 	for instance in asteroid_sprite_nodes.values():
 		if is_instance_valid(instance):
 			instance.hide()
@@ -127,6 +143,10 @@ func prepare_map(state: Dictionary) -> void:
 			if is_instance_valid(instance):
 				instance.queue_free()
 		planet_sprite_nodes.clear()
+		for instance in star_sprite_nodes.values():
+			if is_instance_valid(instance):
+				instance.queue_free()
+		star_sprite_nodes.clear()
 		asteroid_cache_seed = seed_value
 
 # At overview scale, plot each actual rock, never its enclosing belt.
@@ -299,7 +319,7 @@ func draw_lit_body(canvas: Control, key: Vector2i, body: Dictionary, point: Vect
 		if body.get("resource", "") == "Metals":
 			sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		sprite.show_behind_parent = true
-		canvas.add_child(sprite)
+		_background_layer(canvas).add_child(sprite)
 		planet_sprite_nodes[key] = sprite
 	sprite.position = point
 	sprite.scale = Vector2.ONE * (radius * 2.0 / float(sprite.texture.get_width()))
@@ -415,9 +435,18 @@ func draw_star(index: int, pos: Vector2, radius: float, tint: Color, cool: bool,
 	var rotation: float = float(index) * 2.399963 + visual_clock * (0.012 + 0.003 * float(index % 5))
 	var modulation: Color = Color.WHITE.lerp(tint.lightened(0.30), 0.20)
 	modulation.a = opacity
-	map_canvas.draw_set_transform(pos, rotation)
-	map_canvas.draw_texture_rect(texture, Rect2(-Vector2.ONE * extent, Vector2.ONE * extent * 2.0), false, modulation)
-	map_canvas.draw_set_transform(Vector2.ZERO)
+	var sprite: Sprite2D = star_sprite_nodes.get(index)
+	if not is_instance_valid(sprite):
+		sprite = Sprite2D.new()
+		sprite.name = "Star_%d" % index
+		_background_layer(map_canvas).add_child(sprite)
+		star_sprite_nodes[index] = sprite
+	sprite.texture = texture
+	sprite.position = pos
+	sprite.rotation = rotation
+	sprite.scale = Vector2.ONE * (extent * 2.0 / float(texture.get_width()))
+	sprite.modulate = modulation
+	sprite.show()
 
 # Thin metallic latitude/longitude ribs, clipped to the planet silhouette.
 func draw_pds_frame(center: Vector2, radius: float, opacity: float, map_canvas: Control) -> void:

@@ -593,11 +593,32 @@ func _run_lighting_test() -> void:
 	var celestial = LIGHT_CELESTIAL.new()
 	var star := Vector2(viewport.size) * 0.5 - Vector2(18.0, 12.0)
 	var tint := Color("#ffe6bb")
-	# Draw the actual star art. No fog, selection, exhaust or impact lights.
-	canvas.draw.connect(func() -> void:
-		celestial.draw_star(0, star, 44.0, tint, false, 1.0, canvas, 0.0)
-	)
-	canvas.queue_redraw()
+	# Overlap the real station and star deliberately. At the opaque station
+	# center, the image must match a station-only capture, not the star.
+	# Create the station batch first to cover late celestial node creation.
+	var station_texture: Texture2D = art.hull_texture("station", Color.WHITE, true)
+	batches.begin_frame()
+	batches.queue_overview_hull(station_texture, star, 0.0, 56.0)
+	batches.set_world_lights([])
+	batches.flush_world(0.0, art)
+	var station_batch: MultiMeshInstance2D = batches.overview_batches[station_texture]
+	var station_material: Material = station_batch.material
+	station_batch.material = null
+	var station_only: Image = await _lighting_capture(viewport)
+	celestial.draw_star(0, star, 44.0, tint, false, 1.0, canvas, 0.0)
+	var overlap: Image = await _lighting_capture(viewport)
+	station_batch.hide()
+	var star_only: Image = await _lighting_capture(viewport)
+	var probe := Vector2i(star)
+	var expected: Color = station_only.get_pixelv(probe)
+	var actual: Color = overlap.get_pixelv(probe)
+	var obscuring: Color = star_only.get_pixelv(probe)
+	if expected.a < 0.99 or absf(_lighting_luma(expected) - _lighting_luma(obscuring)) < 0.10 or absf(_lighting_luma(expected) - _lighting_luma(actual)) > 0.03:
+		push_error("Station must render in front of the overlapping star.")
+		quit(1)
+		return
+	station_batch.material = station_material
+	# Continue the actual directional-lighting tests with the same star layer.
 	var kinds: Array[String] = []
 	# Include every gameplay hull, vector structure and authored material.
 	# New assets registered here automatically enter all direction cases.
@@ -622,6 +643,7 @@ func _run_lighting_test() -> void:
 				var samples: Array[Dictionary] = []
 				batches.begin_frame()
 				celestial.begin_frame()
+				celestial.draw_star(0, star, 44.0, tint, false, 1.0, canvas, 0.0)
 				var rocks: Array = []
 				for kind_index in range(page_start, mini(page_start + 3, kinds.size())):
 					var kind: String = kinds[kind_index]
