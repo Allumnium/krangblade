@@ -67,7 +67,7 @@ static func ship_stats(kind: String) -> String:
 	var details: String = ""
 	match kind:
 		"ship": details = "Transports resources · Cargo %.0f" % ECONOMY.CARGO_CAPACITY
-		"colony_ship": details = "%s\nSettles a neutral system · %.0f settlers\nFarm %.1f/s · Cargo %.0f" % [colony_population_requirement(), ECONOMY.COLONY_POPULATION, ECONOMY.COLONY_FARM_RATE, ECONOMY.COLONY_CAPACITY]
+		"colony_ship": details = "%s\nSettles a neutral system · %.0f settlers\nCargo %.0f" % [colony_population_requirement(), ECONOMY.COLONY_POPULATION, ECONOMY.COLONY_CAPACITY]
 		"scout": details = "Fast reconnaissance · " + blaster_summary(kind)
 		"cruiser", "destroyer": details = capital_weapon_summary(kind)
 		"railgun_ship": details = railgun_summary(kind)

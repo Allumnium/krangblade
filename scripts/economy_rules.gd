@@ -158,7 +158,7 @@ const FIELD_MINING_LIMIT: float = 20.0
 const MINER_CAPACITY: float = 15.0
 const FIGHTER_CAPACITY: float = 0.0
 const COLONY_CAPACITY: float = 25.0
-const COLONY_FARM_RATE: float = 0.5
+const COLONY_DROPOFF_RATE: float = 10.0
 const TRACTOR_RANGE: float = 180.0
 const TRACTOR_RATE: float = 2.0
 const FREIGHTER_TRACTOR_RATE: float = 1.0
@@ -194,7 +194,7 @@ const FIGHTER_SPEED: float = FREIGHTER_SPEED * 1.2
 const AUTOCAST_COOLDOWN_YEARS: float = 30.0
 const MINING_SALVAGE_COOLDOWN_YEARS: float = 5.0
 const MOVE_ARRIVAL_WAIT_YEARS: float = AUTOCAST_COOLDOWN_YEARS
-const AUTOCAST_MODES = ["explore", "wander", "mine", "mine_metal", "mine_crystal", "salvage", "repair", "trade", "farm", "collect", "retreat"]
+const AUTOCAST_MODES = ["explore", "wander", "mine", "mine_metal", "mine_crystal", "salvage", "repair", "trade", "collect", "retreat"]
 const SHIP_SIZE: int = 1 # Legacy small-class reference.
 const SHIP_SIZES = {"fighter": 1, "miner": 1, "ship": 2, "colony_ship": 2, "science_ship": 3, "scout": 1, "cruiser": 2, "destroyer": 3, "railgun_ship": 3, "construction_ship": 1}
 const TRANSFER_EVENT_LIMIT: int = 192
@@ -257,7 +257,7 @@ const PASSIVE_REGEN: float = 1.0 / 30.0
 const STATION_HP: float = 500.0
 const REINFORCED_STATION_HP: float = STATION_HP + 150.0
 const STATION_LASER_COUNT: int = 2
-const STATION_UPGRADES = ["reinforced_plating", "laser_matrix", "dyson_sphere"]
+const STATION_UPGRADES = ["dyson_sphere"]
 const STATION_SALVAGE_FRACTION: float = 0.20
 const LASER_DAMAGE: float = 2.0
 const PDS_DAMAGE: float = LASER_DAMAGE * 2.0
@@ -1675,23 +1675,6 @@ static func send_colony(state: Dictionary, player: int, ship_id: int, target: in
 		return true
 	return false
 
-# Farms produce into the physical hold, not directly into station stock.
-# Suspend production during a delivery so the existing unload job can finish.
-static func _grow_colony_cargo(ship: Dictionary, dt: float) -> void:
-	if not autocast_enabled(ship, "farm") or _salvage_active(ship) or ship.has("cargo_order"):
-		return
-	var amount: float = minf(cargo_free(ship), COLONY_FARM_RATE * maxf(0.0, dt))
-	ship["cargo"]["Organics"] = float(ship["cargo"].get("Organics", 0.0)) + amount
-	ship["food_produced"] = float(ship.get("food_produced", 0.0)) + amount
-
-static func _begin_farm_delivery(state: Dictionary, ship: Dictionary) -> bool:
-	if not autocast_enabled(ship, "farm") or cargo_free(ship) > EPS or not _is_idle_ship(ship) or _unit_order_running(ship) or not ship.get("order_queue", []).is_empty():
-		return false
-	if not command_unload_cargo(state, int(ship["owner"]), [ship["id"]]):
-		return false
-	ship["farm_auto_delivery"] = true
-	return true
-
 static func can_transform_colony(state: Dictionary, graph: Dictionary, ship: Dictionary) -> bool:
 	if ship.get("kind", "") != "colony_ship" or not ship.get("route", []).is_empty() or ship.has("colony_transform_progress"):
 		return false
@@ -1831,8 +1814,15 @@ static func _regenerate_eco(p: Dictionary, dt: float, residents: float) -> void:
 	p["eco_population"] = next
 	p["population"] = float(p["population"]) + next - residents
 
+static func next_orbital_housing_level(p: Dictionary) -> int:
+	var level: int = int(p.get("orbital_housing", 0)) + 1
+	for item in p.get("queue", []):
+		if item["kind"] == "orbital_housing":
+			level += 1
+	return level
+
 static func orbital_housing_available(p: Dictionary, state: Dictionary = {}) -> bool:
-	return not has_planets(p) and int(p.get("owner", 0)) != 0 and affordable(p, ORBITAL_HOUSING_COST, state)
+	return not has_planets(p) and int(p.get("owner", 0)) != 0 and affordable(p, _cost("orbital_housing", next_orbital_housing_level(p)), state)
 
 static func overpopulation_penalty(planet: Dictionary, capacity_factor: float = 1.0) -> float:
 	if not has_planets(planet):
@@ -1936,11 +1926,9 @@ static func _update_population(planet: Dictionary, dt: float, basis: Dictionary 
 	var current: float = planetary_population(planet)
 	var housing: float = habitation_capacity(planet) if basis.is_empty() else float(basis["housing"])
 	var target: float = minf(population_capacity(planet, basis), housing)
-	# Stockpiled/imported food can sustain residents while a farm is built.
-	# It does not raise the long-term growth target above existing residents.
+	# Lack of food stops growth; it does not kill residents. Housing remains a constraint.
 	var food_available: float = civilian_stock_access(planet, "Organics") + rate(planet, "Organics", basis) * dt
-	if food_available + EPS >= organics_demand(planet) * dt:
-		target = maxf(target, minf(current, housing))
+	target = maxf(target, minf(current, housing))
 	var velocity: float = population_growth(planet)
 	if target >= current and velocity < 0.0:
 		velocity = 0.0
@@ -1966,6 +1954,9 @@ static func _update_population(planet: Dictionary, dt: float, basis: Dictionary 
 	if food_available + EPS < organics_demand(planet) * dt:
 		next = minf(next, current)
 		next_velocity = minf(next_velocity, 0.0)
+	if next < minf(current, housing):
+		next = minf(current, housing)
+		next_velocity = maxf(0.0, next_velocity)
 	planet["population"] = maxf(0.0, next) + eco
 	planet["population_velocity"] = minf(next_velocity, growth_constant * next) if next > 0.0 else 0.0
 	_regenerate_eco(planet, dt, eco)
@@ -2147,8 +2138,14 @@ static func habitation_cost(p: Dictionary) -> Dictionary:
 static func habitation_available(p: Dictionary, state: Dictionary = {}) -> bool:
 	return has_planets(p) and int(p.get("habitation_level", 0)) < 3 and not _has_job(p, "habitation", "") and affordable(p, habitation_cost(p), state)
 
-static func building_cost(_p: Dictionary, resource: String) -> Dictionary:
-	return ECONOMY_BUILDINGS[resource]["cost"].duplicate()
+static func building_tier_cost(resource: String, level: int) -> Dictionary:
+	var cost: Dictionary = ECONOMY_BUILDINGS[resource]["cost"].duplicate()
+	for material in cost:
+		cost[material] = float(cost[material]) * maxi(1, level)
+	return cost
+
+static func building_cost(p: Dictionary, resource: String) -> Dictionary:
+	return building_tier_cost(resource, next_building_level(p, resource))
 
 static func pds_job(p: Dictionary) -> Dictionary:
 	for item in p.get("queue", []):
@@ -2196,7 +2193,7 @@ static func enqueue(state: Dictionary, player: int, index: int, kind: String, ta
 	kind = resolved["kind"]
 	target = resolved["target"]
 	var level: int = resolved["level"]
-	var cost: Dictionary = building_cost(p, target) if kind == "economy_building" else construction_cost(p, kind, level)
+	var cost: Dictionary = building_tier_cost(target, level) if kind == "economy_building" else construction_cost(p, kind, level)
 	var gc: float = construction_credit_cost(cost, kind)
 	if not affordable(p, cost, state) or not _pay_credits(state, player, gc):
 		return false
@@ -2249,7 +2246,7 @@ static func _resolve_enqueue(p: Dictionary, kind: String, target: String, planet
 			if station_slot == 0:
 				return {}
 			target = ""
-		"reinforced_plating", "laser_matrix", "dyson_sphere":
+		"dyson_sphere":
 			if not target.is_empty() or not station_upgrade_available(p, kind, state):
 				return {}
 		"yard_upgrade":
@@ -2278,6 +2275,7 @@ static func _resolve_enqueue(p: Dictionary, kind: String, target: String, planet
 					if not orbital_housing_available(p, state):
 						return {}
 					kind = target
+					level = next_orbital_housing_level(p)
 					target = ""
 				"habitation", "warehouse":
 					if not (habitation_available(p, state) if target == "habitation" else warehouse_available(p, state)):
@@ -2613,16 +2611,28 @@ static func cancel(state: Dictionary, player: int, index: int, job_id: int) -> b
 		_refund_credits(state, player, float(item.get("credit_cost", 0.0)))
 		if item["kind"] == "yard":
 			_compact_shipyard_orders(state, p, int(item["level"]))
-		elif item["kind"] == "economy_building":
-			var level: int = int(p["buildings"].get(item["target"], 0))
+		elif item["kind"] in ["economy_building", "orbital_housing"]:
+			var kind: String = str(item["kind"])
+			var level: int = int(p["buildings"].get(item["target"], 0)) if kind == "economy_building" else int(p.get("orbital_housing", 0))
 			for queued in p["queue"]:
-				if queued["kind"] == "economy_building" and queued["target"] == item["target"]:
+				if queued["kind"] == kind and queued["target"] == item["target"]:
 					level += 1
 					if int(queued["level"]) != level:
 						# Preserve completed work fraction when a queued tier is renumbered.
 						var fraction: float = clampf(float(queued["progress"]) / maxf(EPS, float(queued["work"])), 0.0, 1.0)
+						var cost: Dictionary = building_tier_cost(str(queued["target"]), level) if kind == "economy_building" else construction_cost(p, kind, level)
+						var allocated: Dictionary = empty_stock()
+						for resource in RESOURCES:
+							allocated[resource] = minf(float(queued["allocated"].get(resource, 0.0)), float(cost.get(resource, 0.0)))
+							p["stock"][resource] = float(p["stock"][resource]) + float(queued["allocated"].get(resource, 0.0)) - float(allocated[resource])
+						var paid_gc: float = float(queued.get("credit_cost", 0.0))
+						var reduced_gc: float = minf(paid_gc, construction_credit_cost(cost, kind))
+						_refund_credits(state, player, paid_gc - reduced_gc)
+						queued["credit_cost"] = reduced_gc
+						queued["allocated"] = allocated
+						queued["cost"] = cost
 						queued["level"] = level
-						queued["work"] = _work("economy_building", level)
+						queued["work"] = _work(kind, level)
 						queued["progress"] = fraction * float(queued["work"])
 		return true
 	return false
@@ -4882,7 +4892,7 @@ static func dropoff_rate(kind: String) -> float:
 	match kind:
 		"miner": return 12.0 # Independent of extraction balance.
 		"ship": return FREIGHTER_TRACTOR_RATE * 20.0
-		"colony_ship": return COLONY_FARM_RATE * 20.0
+		"colony_ship": return COLONY_DROPOFF_RATE
 	return TRACTOR_RATE * 20.0
 
 # Build once before movement; entries retain authoritative fleet order.
@@ -6723,7 +6733,6 @@ static func supports_autocast(ship: Dictionary, mode: String) -> bool:
 		"repair": return ship.get("kind", "") in ["miner", "science_ship"]
 		"salvage": return ship.get("kind", "") in ["ship", "miner", "science_ship"]
 		"trade": return ship.get("kind", "") == "ship"
-		"farm": return ship.get("kind", "") == "colony_ship"
 		"collect": return ship.get("kind", "") == "science_ship"
 		"retreat": return not is_static_structure(ship) and armed(ship)
 	return false
@@ -6747,7 +6756,7 @@ static func autocast_enabled(ship: Dictionary, mode: String) -> bool:
 
 static func autocast_duration(mode: String) -> float:
 	match mode:
-		"repair", "farm", "retreat", "explore": return 0.0
+		"repair", "retreat", "explore": return 0.0
 		"mine", "mine_metal", "mine_crystal", "salvage": return MINING_SALVAGE_COOLDOWN_YEARS
 	return AUTOCAST_COOLDOWN_YEARS
 
@@ -6824,9 +6833,6 @@ static func set_autocast(state: Dictionary, player: int, ids: Array, mode: Strin
 			ship.erase("science_years")
 			_finish_manual(ship)
 			ship["navigation_target"] = ship["position"]
-		if mode == "farm" and not enabled and bool(ship.get("farm_auto_delivery", false)):
-			_cancel_salvage_order(ship)
-			ship.erase("unit_order")
 		if mode == "wander":
 			if enabled and autocast_remaining(state, ship) > EPS:
 				ship["wander_cooldown_override"] = true
@@ -13929,8 +13935,8 @@ static func _begin_empire_demographics(state: Dictionary, dt: float, bases: Dict
 		var demand: float = current / POPULATION_PER_ORGANICS_RATE * dt
 		var target: float = minf(housing, output * POPULATION_PER_ORGANICS_RATE)
 		var fed: bool = food + output * dt + EPS >= demand
-		if fed:
-			target = maxf(target, minf(current, housing))
+		# Starvation can halt growth, but never lowers the housing-supported population.
+		target = maxf(target, minf(current, housing))
 		var velocity: float = info["velocity"]
 		if target >= current and velocity < 0.0:
 			velocity = 0.0
@@ -13949,6 +13955,9 @@ static func _begin_empire_demographics(state: Dictionary, dt: float, bases: Dict
 		if not fed:
 			next = minf(next, current)
 			next_velocity = minf(next_velocity, 0.0)
+		if next < minf(current, housing):
+			next = minf(current, housing)
+			next_velocity = maxf(0.0, next_velocity)
 		next = maxf(0.0, next)
 		var remaining: float = next
 		var stations: Array = info["stations"]
@@ -14353,13 +14362,6 @@ static func _step_hull_overrides(state: Dictionary, frame: STEP_FRAME, ship: Dic
 	if ship.get("_handoff_delivery", false):
 		ship.erase("_handoff_delivery")
 		return true
-	if ship.get("kind", "") == "colony_ship":
-		var previous_food: float = float(ship.get("food_produced", 0.0))
-		_grow_colony_cargo(ship, dt)
-		var produced: float = float(ship.get("food_produced", 0.0)) - previous_food
-		if produced > 0.0:
-			var progress: Dictionary = objective_progress(state, int(ship["owner"]))
-			progress["colony_food"] = float(progress.get("colony_food", 0.0)) + produced
 	if bool(ship.get("retreating", false)) and armed(ship):
 		ship.erase("repair_target")
 		var before_hp: float = float(ship["hp"])
@@ -14456,9 +14458,6 @@ static func _step_hull_routine(state: Dictionary, frame: STEP_FRAME, ship: Dicti
 	var profile: Dictionary = frame.profile
 	var detailed_profile: bool = bool(profile.get("_detail", false))
 	if ship.get("kind", "ship") == "colony_ship":
-		if _begin_farm_delivery(state, ship):
-			_work_salvage(state, combat_graph, ship, dt)
-			return true
 		if _work_colony(state, ship, dt):
 			_remove_indexed_hull(state, ship)
 			return true
@@ -15138,8 +15137,6 @@ const OBJECTIVE_SPECS = {
 	"colonies_2": ["economic", "colonies", 4, "Colonize 4 systems", "colonies"],
 	"colonies_3": ["economic", "colonies", 8, "Colonize 8 systems", "colonies_2"],
 	"advanced_colonies": ["economic", "colonies", 12, "Colonize 12 systems", "colonies_3"],
-	"colony_food": ["economic", "colony_food", 100, "Produce 100 colony ship food", ""],
-	"colony_food_2": ["economic", "colony_food", 300, "Produce 300 colony ship food", "colony_food"],
 	"metals": ["economic", "metals", 300, "Have 300 Metals", ""],
 	"metals_2": ["economic", "metals", 600, "Have 600 Metals", "metals"],
 	"metals_3": ["economic", "metals", 1000, "Have 1k Metals", "metals_2"],
@@ -15160,7 +15157,6 @@ const OBJECTIVE_SPECS = {
 
 # category, first lifetime target, incremental step, label format, fixed prerequisite
 const REPEAT_OBJECTIVES = {
-	"colony_food": ["economic", 500, 200, "Produce %s colony ship food", "colony_food_2"],
 	"colony_ships_built": ["economic", 4, 2, "Build %s colony ships", "colony_ships"],
 	"produced_metals": ["economic", 500, 300, "Produce %s Metals", ""],
 	"produced_organics": ["economic", 500, 300, "Produce %s Organics", ""],

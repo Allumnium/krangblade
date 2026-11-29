@@ -48,7 +48,11 @@ static func base_cost(kind: String, level: int, _crystal_multiplier: float, upgr
 		"habitation":
 			var factor: float = pow(3.0, level - 1)
 			return {"Metals": 75.0 * factor}
-		"orbital_housing": return orbital_housing_cost.duplicate()
+		"orbital_housing":
+			var cost: Dictionary = orbital_housing_cost.duplicate()
+			for resource in cost:
+				cost[resource] = float(cost[resource]) * maxi(1, level)
+			return cost
 	return {}
 
 static func has_queued_job(planet: Dictionary, kind: String, target: String) -> bool:
