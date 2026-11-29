@@ -29,6 +29,8 @@ var hold_release_verified: bool = false
 var stop_hold_sent: bool = false
 var stop_sent: bool = false
 var stop_verified: bool = false
+var direct_test_stage: int = 0
+var direct_verified: bool = false
 var miner_weapon_verified: bool = false
 var next_diagnostic: float = 10.0
 var speed_stage: int = 0
@@ -980,8 +982,18 @@ func _check_economy_sync() -> void:
 			elif stop_hold_sent and not stop_sent and bool(craft.get("holding", false)):
 				stop_sent = true
 				session.call("request_unit_orders", [{"ids": [hold_release_id], "order": {"kind": "stop"}}], false)
-			elif stop_sent and not bool(craft.get("holding", false)):
+			elif stop_sent and not stop_verified and not bool(craft.get("holding", false)):
 				stop_verified = craft["route"].is_empty() and not craft.has("unit_order")
+			if stop_verified and direct_test_stage == 0:
+				direct_test_stage = 1
+				session.call("request_unit_orders", [{"ids": [hold_release_id], "order": {"kind": "direct_control"}}], false)
+			elif direct_test_stage == 1 and ECON.direct_control_active(craft):
+				session.call("request_direct_input", hold_release_id, Vector3(0, 1, 0), craft["position"], false)
+				if (craft.get("motion_velocity", Vector2.ZERO) as Vector2).length() > ECON.EPS and craft["unit_order"].get("controls") == Vector3(0, 1, 0):
+					direct_test_stage = 2
+					session.call("request_unit_orders", [{"ids": [hold_release_id], "order": {"kind": "stop"}}], false)
+			elif direct_test_stage == 2 and not ECON.direct_control_active(craft):
+				direct_verified = true
 		var own: Dictionary = state["planets"][home_index]
 		_send_station_commands(own)
 		if not cancel_sent:
@@ -1225,7 +1237,7 @@ func _check_economy_sync() -> void:
 			if event["kind"] == "station" and int(event["ship"]) == ECON.station_target_id(state, target_index):
 				station_destroyed = true
 		var station_verified: bool = station_destroyed and int(target["owner"]) == 0 and not ECON.has_station(target)
-		if cancel_sent and yard_rebuilt and hold_release_verified and stop_verified and verified == expected_players and orbital_verified and station_verified and miner_weapon_verified:
+		if cancel_sent and yard_rebuilt and hold_release_verified and stop_verified and direct_verified and verified == expected_players and orbital_verified and station_verified and miner_weapon_verified:
 			var home: Dictionary = state["planets"][home_index]
 			if ECON.next_shipyard_slot(home) != 0:
 				_fail("A fourth shipyard slot must not be available.")

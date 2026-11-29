@@ -206,6 +206,13 @@ var yard_costs: GridContainer
 var yard_progress: ProgressBar
 var yard_upgrades: Dictionary = {}
 var yard_cancel: Button
+var direct_control_id: int = -1
+var direct_control_started_ms: int = 0
+var direct_control_confirmed: bool = false
+var direct_input_elapsed: float = 0.0
+var direct_fire_held: bool = false
+var direct_fire_pending: bool = false
+var direct_click_aim: Vector2 = Vector2.ZERO
 var selected_ship_id: int = -1
 var selected_units: Array[int] = []
 var command_kind: String = ""
@@ -969,6 +976,9 @@ func _layout_command_grids() -> void:
 	_layout_right_panel()
 
 func _minimap_input(event: InputEvent) -> void:
+	if direct_control_id >= 0:
+		minimap.accept_event()
+		return
 	if match_menu.visible or (is_instance_valid(codex) and codex.visible):
 		return
 	minimap_view.handle_input(event, pending_command, _minimap_order, _minimap_pan_to)
@@ -2112,6 +2122,8 @@ func _build_command_card(parent: VBoxContainer) -> void:
 	build.hide()
 	_command_slot("cancel_site", "Cancel unfinished construction", _arm_command.bind("cancel_site"), command_card.get_child(8)).hide()
 	_command_slot("upgrade_cannon", "Upgrade completed Defense Cannon", _arm_command.bind("upgrade_cannon"), command_card.get_child(7)).hide()
+	var direct: Button = _command_slot("direct_control", "Direct Control · W/S thrust, A/D turn, Q/E strafe, LMB fire, Esc exit", _toggle_direct_control, command_card.get_child(10))
+	command_card_ui.set_face(direct, "Direct\nControl", command_card_ui.icon("direct_control"))
 	constructor_build_grid = command_card_ui.create_grid(parent)
 	for entry in [["build_depot", "Resource\nDepot", "Build Resource Depot · 600 Metals, 40 Crystals"], ["build_cannon", "Defense\nCannon", "Build Defense Cannon · 500 Metals, 60 Crystals"], ["build_wall", "Wall", "Build Wall · click node or drag a connected chain"]]:
 		var id: String = entry[0]
@@ -2291,6 +2303,7 @@ func _active_command(ship: Dictionary) -> String:
 		return ""
 	var order: Dictionary = ship.get("unit_order", {})
 	match str(order.get("kind", "")):
+		"direct_control": return "direct_control"
 		"guard": return "guard"
 		"follow": return "guard" if bool(order.get("guard", false)) else "move"
 		"position", "sector", "sector_entry": return "move" if bool(order.get("move_only", false)) else "attack"
@@ -2314,14 +2327,94 @@ func _refresh_command_mode() -> void:
 				active[command] = true
 	for id in command_buttons:
 		var button: Button = command_buttons[id]
-		button.set_pressed_no_signal(id == pending_command or active.has(id))
+		button.set_pressed_no_signal(id == pending_command or active.has(id) or (id == "direct_control" and direct_control_id >= 0))
 		var border: Control = button.get_meta("active_border")
 		border.visible = active.has(id)
 		border.queue_redraw()
 	_refresh_autocast_cards()
+	if direct_control_id >= 0:
+		for id in command_buttons:
+			if id != "direct_control":
+				command_buttons[id].hide()
 	if is_instance_valid(yard_command_card):
 		yard_commands["rally"].set_pressed_no_signal(pending_command == "rally")
-	map_canvas.mouse_default_cursor_shape = Control.CURSOR_CROSS if not pending_command.is_empty() else Control.CURSOR_ARROW
+	map_canvas.mouse_default_cursor_shape = Control.CURSOR_CROSS if not pending_command.is_empty() or direct_control_id >= 0 else Control.CURSOR_ARROW
+
+func _toggle_direct_control() -> void:
+	if direct_control_id >= 0:
+		_exit_direct_control()
+		return
+	var ship: Dictionary = _selected_ship(_state())
+	if ship.is_empty() or selected_units.size() > 1 or not _is_commandable_ship(ship) or not ship["kind"] in ECONOMY.SHIP_KINDS:
+		return
+	direct_control_id = int(ship["id"])
+	direct_control_started_ms = Time.get_ticks_msec()
+	direct_control_confirmed = false
+	direct_input_elapsed = 0.1
+	direct_fire_held = false
+	direct_fire_pending = false
+	pending_command = ""
+	formation_button = 0
+	selecting_units = false
+	drag_button = 0
+	camera.following = true
+	_issue_order([direct_control_id], {"kind": "direct_control"})
+	_refresh()
+
+func _exit_direct_control(send_stop: bool = true) -> void:
+	var id: int = direct_control_id
+	direct_control_id = -1
+	direct_control_confirmed = false
+	direct_fire_held = false
+	direct_fire_pending = false
+	if send_stop and id >= 0:
+		session.call("request_direct_input", id, Vector3.ZERO, Vector2.ZERO, false)
+		_issue_order([id], {"kind": "stop"})
+	_refresh()
+
+func _update_direct_control(state: Dictionary, poses: Dictionary, delta: float) -> void:
+	if direct_control_id < 0:
+		return
+	if selected_ship_id != direct_control_id or selected_units.size() > 1:
+		_exit_direct_control()
+		return
+	if not poses.has(direct_control_id):
+		_exit_direct_control(false)
+		return
+	camera.following = true
+	_center_world(poses[direct_control_id]["world"])
+	direct_input_elapsed += delta
+	if direct_input_elapsed < 0.1:
+		return
+	direct_input_elapsed = 0.0
+	var ship: Dictionary = _selected_ship(state)
+	if ship.is_empty() or not _is_commandable_ship(ship):
+		_exit_direct_control(false)
+		return
+	if ECONOMY.direct_control_active(ship):
+		direct_control_confirmed = true
+	elif direct_control_confirmed:
+		_exit_direct_control(false)
+		return
+	elif Time.get_ticks_msec() - direct_control_started_ms > 2000:
+		_exit_direct_control()
+		return
+	var controls := Vector3.ZERO
+	var focus: Control = get_viewport().gui_get_focus_owner()
+	var enabled: bool = get_window().has_focus() and not notice_ui.is_open() and not _dev_console_modal_open() and not empire_ui.war_confirmation_visible() and not (focus is LineEdit or focus is TextEdit)
+	if enabled:
+		controls.x = float(Input.is_physical_key_pressed(KEY_E)) - float(Input.is_physical_key_pressed(KEY_Q))
+		controls.y = float(Input.is_physical_key_pressed(KEY_W)) - float(Input.is_physical_key_pressed(KEY_S))
+		controls.z = float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A))
+	else:
+		direct_fire_held = false
+		direct_fire_pending = false
+	direct_fire_held = direct_fire_held and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+	var cursor: Vector2 = map_canvas.get_local_mouse_position()
+	var aim: Vector2 = direct_click_aim if direct_fire_pending else _world_point(cursor)
+	var fire: bool = enabled and (direct_fire_pending or (direct_fire_held and Rect2(Vector2.ZERO, map_canvas.size).has_point(cursor)))
+	session.call("request_direct_input", direct_control_id, controls, aim, fire)
+	direct_fire_pending = false
 
 func _stop_selected() -> void:
 	pending_command = ""
@@ -2706,6 +2799,13 @@ func _refresh_ship_panels(state: Dictionary, ship: Dictionary) -> void:
 		command_card_ui.set_hint(transform, "Transform into Space Station [J] · construction fee prepaid with colony ship")
 	command_buttons["deliver_farm"].visible = has_farm
 	command_buttons["deliver_farm"].disabled = not loaded_farm
+	var can_pilot: bool = not multiple and _is_commandable_ship(ship) and kind in ECONOMY.SHIP_KINDS
+	command_buttons["direct_control"].visible = can_pilot
+	command_buttons["direct_control"].disabled = not can_pilot
+	var direct_caption: Label = command_buttons["direct_control"].get_meta("caption")
+	direct_caption.text = "Exit\nControl" if direct_control_id == int(ship["id"]) else "Direct\nControl"
+	if direct_control_id == int(ship["id"]):
+		ship_title.text += " · Direct Control"
 	if command_kind.is_empty() or not command_buttons.has(pending_command) or (command_buttons[pending_command] as Button).disabled:
 		pending_command = ""
 	_refresh_command_mode()
@@ -4286,6 +4386,19 @@ func _map_input(event: InputEvent) -> void:
 		return
 	if notice_ui.contains_point(map_canvas.get_global_mouse_position()):
 		return
+	if direct_control_id >= 0:
+		if event is InputEventMouseButton:
+			var pilot_mouse: InputEventMouseButton = event
+			if pilot_mouse.button_index == MOUSE_BUTTON_LEFT:
+				direct_fire_held = pilot_mouse.pressed
+				if pilot_mouse.pressed:
+					direct_click_aim = _world_point(pilot_mouse.position)
+					direct_fire_pending = true
+					direct_input_elapsed = 0.1
+			elif pilot_mouse.pressed and pilot_mouse.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+				_zoom_at(map_canvas.size * 0.5, match_settings.wheel_zoom_percent / 100.0 * (1.0 if pilot_mouse.button_index == MOUSE_BUTTON_WHEEL_UP else -1.0))
+		map_canvas.accept_event()
+		return
 	if event is InputEventMouseButton:
 		var mouse: InputEventMouseButton = event
 		if mouse.button_index == MOUSE_BUTTON_LEFT and mouse.pressed and notice_ui.jump_tactical_alert(mouse.position):
@@ -4551,6 +4664,11 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if not is_instance_valid(match_menu) or str(session.get("phase")) != "match":
 		return
 	var key: int = event.physical_keycode
+	if direct_control_id >= 0 and not _dev_console_modal_open():
+		if key == KEY_ESCAPE or key == hotkeys.value("fleet_direct_control", hotkeys.overrides):
+			_exit_direct_control()
+		get_viewport().set_input_as_handled()
+		return
 	if is_instance_valid(codex) and codex.visible:
 		if key == KEY_ESCAPE:
 			codex.hide()
@@ -4711,6 +4829,8 @@ func _select_all_military() -> void:
 		map_canvas.queue_redraw()
 
 func _keyboard_pan(delta: float) -> void:
+	if direct_control_id >= 0:
+		return
 	if empire_ui.war_confirmation_visible():
 		return
 	if (notice_ui.is_open()):
@@ -4792,7 +4912,10 @@ func _process(delta: float) -> void:
 			var pose: Dictionary = poses.get(selected_ship_id, {})
 			var velocity: Vector2 = pose.get("velocity", Vector2.ZERO)
 			ship_velocity.text = "Velocity: —" if pose.is_empty() else "Velocity: %.0f u/s" % (velocity.length() if int(state.get("time_speed", 1)) > 0 else 0.0)
-		_follow_selection(state, poses)
+		if direct_control_id >= 0:
+			_update_direct_control(state, poses, delta)
+		else:
+			_follow_selection(state, poses)
 		mining_audio_elapsed += delta
 		if mining_audio_elapsed >= 0.1:
 			mining_audio_elapsed = 0.0

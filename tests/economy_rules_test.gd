@@ -1489,6 +1489,52 @@ func _test_motion_sleep_wake() -> void:
 	assert(ECON._motion_sleep_modes.is_empty())
 	print("PASS: persistent motion sleep, exact hold state, stop deadline and wake guards")
 
+func _test_direct_control() -> void:
+	var state: Dictionary = _funded_fixture(_planetary_fixture(426), {1: {"team": 1}, 2: {"team": 2}}, [1, 2])
+	var craft: Dictionary = {}
+	for hull in state["ships"]:
+		if int(hull["owner"]) == 1 and hull["kind"] == "miner":
+			craft = hull
+			break
+	assert(not craft.is_empty())
+	var id: int = int(craft["id"])
+	assert(not ECON.issue_unit_order(state, 2, [id], {"kind": "direct_control"}, false))
+	assert(ECON.issue_unit_order(state, 1, [id], {"kind": "direct_control"}, false))
+	assert(ECON.direct_control_active(craft))
+	assert(not ECON.authority_direct_input_for(state, 2, id, Vector3.ONE, Vector2.ZERO, true))
+	assert(not ECON.authority_direct_input_for(state, 1, id, Vector3.INF, Vector2.ZERO, true))
+	assert(ECON.authority_direct_input_for(state, 1, id, Vector3(0, 1, 0), Vector2.ZERO, false))
+	var before: Vector2 = craft["position"]
+	ECON._work_direct_control(state, ECON.military_graph(state), craft, 0.1)
+	assert((craft["position"] as Vector2).distance_to(before) > 0.0)
+	assert(is_inf(ECON.direct_ray_entry(Vector2.ZERO, Vector2.RIGHT, 100.0, Vector2(50, 20), 10.0)))
+	assert(is_equal_approx(ECON.direct_ray_entry(Vector2.ZERO, Vector2.RIGHT, 100.0, Vector2(50, 0), 10.0), 40.0))
+	# Exercise mounted weapon damage, not just the ray primitive. A nearby
+	# hostile is not automatically acquired when the pilot aims beside it.
+	if not ECON.empires_hostile(state, 1, 2):
+		assert(ECON.diplomacy_declare_war(state, 1, 2))
+	var frame := ECON.COMBAT_FRAME.new()
+	var target: int = 999999
+	var origin: Vector2 = craft["position"]
+	craft["heading"] = Vector2.RIGHT
+	frame.positions[target] = origin + Vector2(100, 0)
+	frame.by_id[target] = {"kind": "fighter", "owner": 2}
+	frame.team_by_id[target] = ECON._combat_group(state, 2)
+	frame.health[target] = 100.0
+	ECON._combat_wall_grid = {}
+	craft["laser_cooldown"] = 0.0
+	ECON._fire_mounted_weapons(state, frame, craft, origin, ECON._combat_group(state, 1), 0.1, -1, false, origin + Vector2(100, 40))
+	assert(frame.damage.is_empty() and float(craft["laser_cooldown"]) > 0.0 and not craft["mounted_shots"].is_empty())
+	craft["laser_cooldown"] = 0.0
+	ECON._fire_mounted_weapons(state, frame, craft, origin, ECON._combat_group(state, 1), 0.1, -1, false, origin + Vector2(100, 0))
+	assert(float(frame.damage.get(target, 0.0)) > 0.0)
+	state["objective_clock"] = float(craft["unit_order"]["input_until"]) + 0.1
+	assert(not ECON._direct_input_live(state, craft))
+	assert(ECON.issue_unit_order(state, 1, [id], {"kind": "stop"}, false))
+	assert(not ECON.direct_control_active(craft))
+	assert(not ECON.authority_direct_input_for(state, 1, id, Vector3.ONE, Vector2.ZERO, true))
+	print("PASS: direct control ownership, input validation, motion, aim and expiry")
+
 func _test_direct_order_dispatch() -> void:
 	var map: Dictionary = {"seed": 42, "points": [Vector2.ZERO, Vector2(5000, 0)], "edges": [[0, 1]], "fields": []}
 	var state: Dictionary = _funded_fixture(map, {1: {"team": 1}}, [1], false)
@@ -3552,6 +3598,7 @@ func _initialize() -> void:
 	_test_ai_strategic_diplomacy()
 	_test_stop_order()
 	_test_motion_sleep_wake()
+	_test_direct_control()
 	_test_direct_order_dispatch()
 	_test_deadline_calendars()
 	_test_nearest_colony_and_queued_hold()
