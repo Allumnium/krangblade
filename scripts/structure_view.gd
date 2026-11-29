@@ -106,6 +106,37 @@ func draw_station(state: Dictionary, index: int, tint: Color, elapsed: float, sp
 		for band in [[3.0, 0.10], [1.75, 0.23], [0.65, 0.70]]:
 			map_canvas.draw_arc(center, radius, 0.0, TAU, 48, Color(0.47, 0.8, 1.0, float(band[1])), float(band[0]), true)
 
+# Shared ship/site construction animation: a persistent blueprint, followed by
+# the perimeter being traced and a progressively opaque hull fill.
+static func draw_construction_shape(canvas: CanvasItem, hull: PackedVector2Array, progress: float, tint: Color, line_width: float) -> void:
+	if hull.size() < 3:
+		return
+	var u: float = clampf(progress, 0.0, 1.0)
+	var valid: bool = not Geometry2D.triangulate_polygon(hull).is_empty()
+	if valid:
+		canvas.draw_colored_polygon(hull, Color(tint, 0.12 + 0.70 * u))
+	var outline: PackedVector2Array = hull.duplicate()
+	outline.append(hull[0])
+	canvas.draw_polyline(outline, Color(tint, 0.5), maxf(0.75, line_width), true)
+	var edge_progress: float = u * 2.0 * float(hull.size())
+	for k in range(mini(hull.size(), ceili(edge_progress))):
+		var a: Vector2 = hull[k]
+		var b: Vector2 = hull[(k + 1) % hull.size()]
+		canvas.draw_line(a, a.lerp(b, clampf(edge_progress - float(k), 0.0, 1.0)), tint, maxf(0.75, line_width), true)
+
+func draw_static_construction(canvas: CanvasItem, site: Dictionary, point: Vector2, scale: float, tint: Color) -> void:
+	var kind: String = str(site["kind"])
+	var hull: PackedVector2Array
+	if kind == "wall_segment":
+		var a: Vector2 = screen_point.call(site["wall_a"])
+		var b: Vector2 = screen_point.call(site["wall_b"])
+		var side: Vector2 = a.direction_to(b).orthogonal() * maxf(1.0, scale * 2.5)
+		hull = PackedVector2Array([a + side, b + side, b - side, a - side])
+	else:
+		var axis: Vector2 = Vector2.UP
+		hull = hull_art.polygon(point, axis * scale, axis.orthogonal() * scale, HULL_ART.HULL_OUTLINES.get(kind, HULL_ART.FREIGHTER_OUTLINE))
+	draw_construction_shape(canvas, hull, float(site.get("build_progress", 0.0)), tint, 0.75 * scale)
+
 func _draw_shipyard_construction(state: Dictionary, index: int, job: Dictionary, tint: Color, elapsed: float) -> void:
 	var port: int = int(job.get("station_slot", job["level"]))
 	var point: Vector2 = screen_point.call(ECONOMY.shipyard_port_position(state, index, port, elapsed))
@@ -162,9 +193,5 @@ func draw_shipyards(state: Dictionary, index: int, tint: Color, elapsed: float, 
 			var hull := PackedVector2Array()
 			for vertex in shape:
 				hull.append(point + side * vertex.x * scale * 0.5 + axis * vertex.y * scale * 0.5)
-			var edges: int = mini(hull.size(), floori(u * 2.0 * hull.size()))
-			for k in range(edges):
-				map_canvas.draw_line(hull[k], hull[(k + 1) % hull.size()], tint, 0.75 * scale, true)
-			if u > 0.5 and not Geometry2D.triangulate_polygon(hull).is_empty():
-				map_canvas.draw_colored_polygon(hull, Color(tint, (u - 0.5) * 2.0))
+			draw_construction_shape(map_canvas, hull, u, tint, 0.75 * scale)
 			break

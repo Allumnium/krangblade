@@ -10,7 +10,7 @@ var _icons: Dictionary = {}
 var _unavailable_build_style: StyleBoxFlat = HUD.surface(Color("#0b1621"), Color("#263748"), 3, 5)
 var _impossible_build_style: StyleBoxFlat = HUD.surface(Color("#24181e"), Color("#58343e"), 3, 5)
 const INFO_HEIGHT_RATIO: float = 0.55
-const INFO_MAX_HEIGHT_RATIO: float = 0.65
+const INFO_MAX_HEIGHT_RATIO: float = 0.85
 const INFO_PADDING: Vector2 = Vector2(7.0, 5.0)
 var _info_host: Panel
 var _anchor: Control
@@ -199,7 +199,7 @@ func refresh_info(viewport: Viewport) -> void:
 		_info.add_theme_font_size_override("normal_font_size", 12)
 		CostButton.fill_info(_info, description, recipe, missing, crew_icon, effect, unmet)
 		# Prefer the normal text size. Shrink only for longer descriptions;
-		# the panel can grow slightly, but never beyond 65% of the deck.
+		# allow additional room for larger costs and wrapped descriptions.
 		for font_size in [12, 11, 10]:
 			_info.add_theme_font_size_override("normal_font_size", font_size)
 			if _info.get_content_height() <= _info.size.y:

@@ -119,7 +119,7 @@ static func economy_building_effect(p: Dictionary, resource: String) -> String:
 	upgraded[resource] = int(buildings[resource]) + 1
 	preview["buildings"] = upgraded
 	var actual: float = ECONOMY.rate(preview, resource) - ECONOMY.rate(baseline, resource)
-	var result: String = "Yield: %s/s" % signed_yield(actual)
+	var result: String = "%s: %s/s" % [resource, signed_yield(actual)]
 	if resource == "Organics":
 		result += "\n+%s food-supported population" % compact_amount(ECONOMY.population_capacity(preview) - ECONOMY.population_capacity(baseline))
 	return result
