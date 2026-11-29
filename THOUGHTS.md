@@ -1,5 +1,7 @@
 # Warbound — active thoughts
 
+- v0.140.0: Disband uses the same physical rogue conversion as wage defection, without falsely emitting an unpaid wage notice. Shared hull/structure local illumination reduced 10% to retain matching appearance; existing repair cue now uses supplied MP3, retains spatial attenuation and voice cap. Button intentionally has no hotkey to avoid accidental release. Runtime, visual/audio and ENet verification pending.
+
 - v0.139.8: Correct reported duplicate quote in Auto-Explore list, no gameplay change. Codex unchanged; runtime validation pending.
 
 - v0.139.7: Auto-Research is opt-in and currently prepares cargo only; actual research must wait for project state and agreed voting edge cases. Nearby physical supply uses spatial receiver index and existing throughput/cooldown, station resupply consumes actual local stock. Armada formation and explicit orders take priority; further AI research and project integration needed. Godot validation pending.

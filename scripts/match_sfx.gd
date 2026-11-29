@@ -7,6 +7,7 @@ const UI_VOICES: int = 4
 const MINING_LOOP_PATH: String = "res://assets/sfx/ElevenLabs_audio_elevenlabs-sound-effects-v3_Continuous spac_2026-11-28T20_38_06.mp3"
 const MINING_LOOP = preload("res://assets/sfx/ElevenLabs_audio_elevenlabs-sound-effects-v3_Continuous spac_2026-11-28T20_38_06.mp3")
 const BLASTER_SOUND = preload("res://assets/sfx/blaster.mp3")
+const REPAIR_SOUND = preload("res://assets/sfx/healing-beam.mp3")
 const EXPLOSION_SOUNDS: Dictionary = {
 	"explosion_tiny": preload("res://assets/sfx/explosion-tiny.mp3"),
 	"explosion_small": preload("res://assets/sfx/explosion-small.mp3"),
@@ -84,6 +85,10 @@ func _ready() -> void:
 			var blaster: AudioStreamMP3 = BLASTER_SOUND.duplicate() as AudioStreamMP3
 			blaster.loop = false
 			variants.append(blaster)
+		elif kind == "repair":
+			var healing: AudioStreamMP3 = REPAIR_SOUND.duplicate() as AudioStreamMP3
+			healing.loop = false
+			variants.append(healing)
 		elif EXPLOSION_SOUNDS.has(kind):
 			var explosion: AudioStreamMP3 = EXPLOSION_SOUNDS[kind].duplicate() as AudioStreamMP3
 			explosion.loop = false

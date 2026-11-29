@@ -223,6 +223,7 @@ func icon(kind: String, pixels: int = 64) -> Texture2D:
 		"build_cannon": '<path fill="#d6b779" d="M4 12H20V7H29V17H20V21H4Z"/><path stroke="#433d35" stroke-width="2" d="M10 12V21"/>',
 		"upgrade_cannon": '<path fill="#b4e6ab" d="M16 3L27 14H21V28H11V14H5Z"/>',
 		"build_depot": '<path fill="#9fc7d8" d="M4 7H28V25H4Z"/><path stroke="#273c50" stroke-width="2" d="M12 7V25M20 7V25M4 16H28"/>',
+		"disband": '<path fill="#a8becd" d="M3 3H10V29H3ZM10 3H20V7H10ZM10 25H20V29H10Z"/><path fill="#ef8c88" d="M12 12H22V6L30 16L22 26V20H12Z"/>',
 		"cancel_site": '<path stroke="#ef8c88" stroke-width="4" d="M7 7L25 25M25 7L7 25"/>',
 		"scan": '<circle cx="16" cy="16" r="12" fill="none" stroke="#a7e9c5" stroke-width="2"/><path d="M16 16L25 7M16 2V8M16 24V30M2 16H8M24 16H30" stroke="#d9f8ff" stroke-width="2"/><circle cx="16" cy="16" r="4" fill="#c7efff"/>',
 		"auto_retreat": '<path fill="#f6aa79" d="M3 16L15 4V11H28V21H15V28Z"/><path stroke="#ffe5cc" stroke-width="2" d="M18 7L28 7M18 25L28 25"/>',

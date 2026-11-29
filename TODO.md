@@ -1,5 +1,7 @@
 # Warbound — development TODO
 
+- [ ] v0.140.0: Voluntary Disband for owned mobile hulls (not static/probes/irreversible morphs), reliable sender ownership checks, existing rogue escape and pirate recruitment, no refund or wage warning. Verify every hull card, mixed/foreign selection, direct-control exit, neutral escape and actual ENet. Shared hull local fill 10% lower; verify visuals and healing-beam spatial audio. Semantic regression added; runtime pending.
+
 - [ ] v0.139.8: Correct reported match.gd Auto-Explore command-card syntax error; verify parser and ENet.
 
 - [ ] v0.139.7: Add Auto-Research (Z, default off) to Science Vessels using existing validated autocast dispatch. Opted-in idle vessels receive nearby same-owner miner/freighter Crystal cargo respecting freighter reversal deadlines and explicit orders; when empty travel to owned station with actual local stock, load physically, wait when supplied. Armada members excluded from autonomous research logistics pending coordination design; manual supply remains legal. No project active or consumption until voting/research project implementation. Codex, semantic and ENet assertions updated; runtime and visual validation pending.

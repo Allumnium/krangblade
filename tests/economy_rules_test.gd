@@ -3570,6 +3570,33 @@ func _test_pirate_base_recruitment() -> void:
 	assert(int(hull["pirate_faction"]) == -1)
 	print("PASS: pirate base recruitment, physical arrival, retarget and orphan fallback")
 
+func _test_voluntary_disband() -> void:
+	var state: Dictionary = ECON.create(_planetary_fixture(827, 2, "Grid"), {1: {"team": 1}, 2: {"team": 2}}, [1, 2])
+	ECON.initialize_diplomacy(state)
+	var hull: Dictionary = state["ships"][0]
+	var id: int = int(hull["id"])
+	var owner: int = int(hull["owner"])
+	var enemy: int = 2 if owner == 1 else 1
+	var point: Vector2 = hull["position"]
+	var crew: float = float(hull["crew"])
+	var hp: float = float(hull["hp"])
+	var credits: float = float(state["galactic_credits"][owner])
+	hull["cargo"]["Metals"] = 3.0
+	hull["unit_order"] = {"kind": "stop"}
+	hull["armada_id"] = 42
+	hull["armada_owner"] = owner
+	assert(not ECON.authority_disband_for(state, enemy, [id]))
+	assert(not ECON.authority_disband_for(state, owner, [id, id]))
+	assert(not ECON.authority_disband_for(state, owner, [id, -1]))
+	assert(int(hull["owner"]) == owner)
+	assert(ECON.authority_disband_for(state, owner, [id]))
+	assert(int(hull["owner"]) == 0 and bool(hull["rogue"]) and hull["pirate_phase"] == "escape")
+	assert(hull["position"] == point and float(hull["crew"]) == crew and float(hull["hp"]) == hp)
+	assert(float(hull["cargo"]["Metals"]) == 3.0 and not hull.has("unit_order") and ECON.armada_id(hull) == 0)
+	assert(float(state["galactic_credits"][owner]) == credits and state.get("rogue_events", {}).is_empty())
+	assert(not ECON.authority_disband_for(state, owner, [id]))
+	print("PASS: voluntary disband preserves hull, rejects invalid ownership and clears orders")
+
 func _test_rogue_defection() -> void:
 	var state: Dictionary = ECON.create(_planetary_fixture(827, 2, "Grid"), {1: {"team": 1}, 2: {"team": 2}}, [1, 2])
 	ECON.initialize_diplomacy(state)
@@ -3941,6 +3968,7 @@ func _initialize() -> void:
 	_test_authority_substep_boundary()
 	_test_pirate_reinforcements()
 	_test_pirate_base_recruitment()
+	_test_voluntary_disband()
 	_test_rogue_defection()
 	_test_fleet_upkeep()
 	_test_shared_economy_censuses()

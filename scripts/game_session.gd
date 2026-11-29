@@ -992,6 +992,27 @@ func _unit_hold_for(id: int, ids: Array, release: bool) -> void:
 	elif ECONOMY.authority_unit_hold_for(economy, id, ids, release):
 		_publish_economy()
 
+func request_disband(ids: Array) -> void:
+	if phase != "match":
+		return
+	if is_solo or multiplayer.is_server():
+		_disband_for(1, ids)
+	else:
+		_rpc_disband.rpc_id(1, ids)
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_disband(ids: Array) -> void:
+	if multiplayer.is_server():
+		_disband_for(multiplayer.get_remote_sender_id(), ids)
+
+func _disband_for(id: int, ids: Array) -> void:
+	if not _match_peer(id):
+		return
+	if threaded_authority_active:
+		_dispatch_authority_command("authority_disband_for", [id, ids])
+	elif ECONOMY.authority_disband_for(economy, id, ids):
+		_publish_economy()
+
 func request_armada(ids: Array, dissolve: bool) -> void:
 	if phase != "match":
 		return
