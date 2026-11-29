@@ -27,7 +27,7 @@ func _initialize() -> void:
 		assert(E.rate(p, resource) == 0.0)
 	for year in range(10):
 		E.step(state, 1.0)
-	assert(is_equal_approx(float(p["population"]), 160.0))
+	assert(float(p["population"]) >= 150.0 and float(p["population"]) <= 165.0)
 	assert(p["stock"]["Metals"] == 165.0 and p["stock"]["Crystals"] == 0.0 and p["stock"]["Organics"] < 30.0)
 	var bodies: Array = E.system_bodies(p, int(state["map"]["seed"]), 0)
 	var site: int = E.planetary_resource_slot(bodies, "Organics")

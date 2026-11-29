@@ -9,6 +9,7 @@ const CRUISE_THRUST_MAX: float = 0.28
 
 var pose_frame: int = -1
 var pose_revision: Array = []
+var pose_projection: Array = []
 var pose_world_cache: Dictionary = {}
 var ship_visuals: Dictionary = {}
 var ship_offsets: Dictionary = {}
@@ -140,6 +141,13 @@ func poses(state: Dictionary, delta: float, session: Node, ship_visible: Callabl
 	var frame: int = Engine.get_process_frames()
 	var revision: Array = [session.get("motion_revision"), session.get("motion_base_revision"), state.get("elapsed"), state["ships"].size(), state.get("time_speed")]
 	if delta <= 0.0 and pose_frame == frame and pose_revision == revision:
+		# Follow updates the camera after sampling world poses. Reproject the
+		# same interpolated positions rather than reusing stale screen points.
+		if pose_projection != projection:
+			for pose in pose_world_cache.values():
+				var world: Vector2 = pose["world"]
+				pose["point"] = (projection[0] as Vector2) + (world - (projection[1] as Vector2)) * float(projection[2]) * float(projection[3]) if projection.size() == 4 else screen_point.call(world)
+			pose_projection = projection.duplicate()
 		return pose_world_cache
 	sync(state, session)
 	var points: Array = state["map"]["points"]
@@ -166,6 +174,7 @@ func poses(state: Dictionary, delta: float, session: Node, ship_visible: Callabl
 		poses[id] = {"point": point, "world": pos, "direction": Vector2.from_angle(angle), "mining": mining, "kind": ship.get("kind", ""), "owner": int(ship["owner"])}
 	pose_frame = frame
 	pose_revision = revision
+	pose_projection = projection.duplicate()
 	pose_world_cache = poses
 	return poses
 

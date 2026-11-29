@@ -135,7 +135,7 @@ const HABITABLE_GROWTH_BONUS: float = 0.25
 const FOOD_GROWTH_BONUS: float = 0.20
 const FOOD_GROWTH_THRESHOLD: float = 0.5
 const PRODUCTION_PER_LEVEL: float = 0.4
-const CRYSTALS_PER_LEVEL: float = 0.01
+const CRYSTALS_PER_LEVEL: float = 0.20
 const CRYSTAL_COST_MULTIPLIER: float = 4.0
 const ORGANICS_PER_LEVEL: float = 0.4
 # Every 2,500 resident Pop consume one Food per simulation second.
@@ -1878,8 +1878,9 @@ static func rate(planet: Dictionary, resource: String, basis: Dictionary = {}) -
 	var bonus: float = _industrial_bonus(planet, resource) if basis.is_empty() else float(basis["bonus"][resource])
 	return base * bonus
 
-static func food_growth_active(stock: float, capacity: float) -> bool:
-	return capacity > EPS and stock > capacity * FOOD_GROWTH_THRESHOLD
+static func food_growth_modifier(stock: float, capacity: float) -> float:
+	var fraction: float = clampf(stock / capacity, 0.0, 1.0) if capacity > EPS else 0.0
+	return lerpf(-1.0, FOOD_GROWTH_BONUS, clampf(fraction / FOOD_GROWTH_THRESHOLD, 0.0, 1.0))
 
 static func _growth_bonus(planet: Dictionary) -> float:
 	return _rank_factor(planet, "rank_growth", 0.05) + (0.15 if has_reward(planet, "population") else 0.0)
@@ -1890,16 +1891,16 @@ static func habitation_growth_per_level(planet: Dictionary) -> float:
 static func system_population_modifier(planet: Dictionary) -> float:
 	return 1.0 + HABITABLE_GROWTH_BONUS if has_planets(planet) and bool(planet.get("habitable_growth", false)) else 1.0
 
-static func station_population_growth(planet: Dictionary, food_bonus: bool = false) -> float:
+static func station_population_growth(planet: Dictionary, food_modifier: float = 0.0) -> float:
 	if int(planet.get("owner", 0)) <= 0 or not has_station(planet):
 		return 0.0
 	var levels: int = int(planet.get("habitation_level", 0)) + int(planet.get("orbital_housing", 0))
 	var base: float = STATION_POPULATION_GROWTH + float(levels) * habitation_growth_per_level(planet)
-	return base * system_population_modifier(planet) * _growth_bonus(planet) * (1.0 + FOOD_GROWTH_BONUS if food_bonus else 1.0)
+	return base * system_population_modifier(planet) * _growth_bonus(planet) * (1.0 + clampf(food_modifier, -1.0, FOOD_GROWTH_BONUS))
 
 static func _update_population(planet: Dictionary, dt: float, _basis: Dictionary = {}) -> void:
-	var food_bonus: bool = food_growth_active(float(planet["stock"].get("Organics", 0.0)), storage_capacity(planet, "Organics"))
-	var growth: float = station_population_growth(planet, food_bonus)
+	var food_modifier: float = food_growth_modifier(float(planet["stock"].get("Organics", 0.0)), storage_capacity(planet, "Organics"))
+	var growth: float = station_population_growth(planet, food_modifier)
 	planet["population"] = maxf(0.0, float(planet["population"])) + growth * dt
 	planet["population_velocity"] = growth
 	if not has_planets(planet):
@@ -2071,9 +2072,16 @@ static func building_blocker(p: Dictionary, resource: String) -> String:
 		return "No suitable planetary resource deposit" if has_planets(p) else "Requires a planet"
 	return ""
 
+static func next_warehouse_level(p: Dictionary) -> int:
+	var level: int = int(p.get("warehouse_level", 0)) + 1
+	for item in p.get("queue", []):
+		if item["kind"] == "warehouse":
+			level += 1
+	return level
+
 static func warehouse_available(p: Dictionary, state: Dictionary = {}) -> bool:
-	var level: int = int(p.get("warehouse_level", 0))
-	return level < 3 and not _has_job(p, "warehouse", "") and affordable(p, WAREHOUSE_COSTS[level], state)
+	var level: int = next_warehouse_level(p)
+	return level <= WAREHOUSE_COSTS.size() and affordable(p, WAREHOUSE_COSTS[level - 1], state)
 
 static func habitation_cost(p: Dictionary) -> Dictionary:
 	var factor: float = pow(3.0, int(p.get("habitation_level", 0)))
@@ -2106,11 +2114,11 @@ static func next_pds(p: Dictionary) -> int:
 			return slot
 	return -1
 
-# Include active infrastructure and pending planetary deliveries until finished.
+# Count only unfinished station construction, not irrevocable planetary deliveries.
 static func station_queue_count(p: Dictionary) -> int:
 	var count: int = 0
 	for item in p.get("queue", []):
-		if int(item["size"]) == 0 and item["kind"] != "yard_upgrade":
+		if int(item["size"]) == 0 and item["kind"] != "yard_upgrade" and not item.has("delivery_slot"):
 			count += 1
 	return count
 
@@ -2225,7 +2233,7 @@ static func _resolve_enqueue(p: Dictionary, kind: String, target: String, planet
 					if not (habitation_available(p, state) if target == "habitation" else warehouse_available(p, state)):
 						return {}
 					kind = target
-					level = int(p.get(kind + "_level", 0)) + 1
+					level = next_warehouse_level(p) if kind == "warehouse" else int(p.get(kind + "_level", 0)) + 1
 					target = ""
 				_:
 					if not building_available(p, target):
@@ -2505,7 +2513,7 @@ static func construction_position(state: Dictionary, index: int, item: Dictionar
 			if item["kind"] in ["economy_building", "production"]:
 				destination += planetary_building_offset(radius * float(bodies[slot]["size"]) * 0.55, str(item["target"]))
 			var fraction: float = upgrade_delivery_fraction(p, item)
-			return station_position(state, index, elapsed).lerp(destination, fraction)
+			return (item.get("delivery_origin", station_position(state, index, elapsed)) as Vector2).lerp(destination, fraction)
 	if item["kind"] == "yard":
 		return shipyard_port_position(state, index, int(item.get("station_slot", item["level"])), elapsed)
 	if SHIP_KINDS.has(item["kind"]):
@@ -2529,6 +2537,8 @@ static func cancel(state: Dictionary, player: int, index: int, job_id: int) -> b
 	for item in p["queue"]:
 		if int(item["id"]) != job_id:
 			continue
+		if item.has("delivery_slot"):
+			return false
 		# Refund the actual prepaid amounts, even if storage is now full.
 		for resource in RESOURCES:
 			p["stock"][resource] = float(p["stock"][resource]) + float(item["allocated"][resource])
@@ -2555,13 +2565,13 @@ static func cancel(state: Dictionary, player: int, index: int, job_id: int) -> b
 		_refund_credits(state, player, float(item.get("credit_cost", 0.0)))
 		if item["kind"] == "yard":
 			_compact_shipyard_orders(state, p, int(item["level"]))
-		elif item["kind"] in ["economy_building", "orbital_housing"]:
+		elif item["kind"] in ["economy_building", "orbital_housing", "warehouse"]:
 			var kind: String = str(item["kind"])
-			var level: int = int(p["buildings"].get(item["target"], 0)) if kind == "economy_building" else int(p.get("orbital_housing", 0))
+			var level: int = int(p["buildings"].get(item["target"], 0)) if kind == "economy_building" else int(p.get("warehouse_level" if kind == "warehouse" else "orbital_housing", 0))
 			for queued in p["queue"]:
 				if queued["kind"] == kind and queued["target"] == item["target"]:
 					level += 1
-					if int(queued["level"]) != level:
+					if int(queued["level"]) != level and not queued.has("delivery_slot"):
 						# Preserve completed work fraction when a queued tier is renumbered.
 						var fraction: float = clampf(float(queued["progress"]) / maxf(EPS, float(queued["work"])), 0.0, 1.0)
 						var cost: Dictionary = building_tier_cost(str(queued["target"]), level) if kind == "economy_building" else construction_cost(p, kind, level)
@@ -3104,12 +3114,16 @@ static func _work_station_queue(state: Dictionary, index: int, p: Dictionary, dt
 		var slot: int = planetary_upgrade_slot(state, index, item)
 		if slot >= 0:
 			item["delivery_slot"] = slot
+			item["delivery_origin"] = station_position(state, index, float(state["elapsed"]))
 			item["delivery_remaining"] = PLANET_UPGRADE_DELIVERY_TIME
 		else:
 			_finish(state, index, p, item)
 
 static func _work_planet(state: Dictionary, index: int, dt: float, basis: Dictionary = {}, census: Dictionary = {}, empire_demographics: bool = false) -> void:
 	var p: Dictionary = state["planets"][index]
+	# Launched pods finish even when the station has been destroyed.
+	if not p["queue"].is_empty():
+		_work_upgrade_deliveries(state, index, p, dt)
 	if int(p["owner"]) == 0 or not has_station(p):
 		return
 	p["flows"] = {}
@@ -3122,7 +3136,6 @@ static func _work_planet(state: Dictionary, index: int, dt: float, basis: Dictio
 	p["farm_factor"] = 1.0
 	_produce_planet_resources(state, p, dt, basis, empire_demographics)
 	if not p["queue"].is_empty():
-		_work_upgrade_deliveries(state, index, p, dt)
 		_work_station_queue(state, index, p, dt)
 	_refill_yard_autobuild(state, index, p)
 	_refill_continuous(state, index, p, census)
@@ -9687,13 +9700,13 @@ static func _destroy_station(state: Dictionary, graph: Dictionary, index: int) -
 	p["crew_rate"] = 0.0
 	p["orbital_housing"] = 0
 	p["warehouse_level"] = 0
-	p["levels"] = empty_stock()
-	p["buildings"] = {}
-	p.erase("planet_building_levels")
+	# Planet-side infrastructure survives station loss and can be inherited.
 	p.erase("planet_production_cycles")
 	p["yards"] = []
-	p["pds"] = {}
-	p["queue"] = []
+	for battery in p.get("pds", {}).values():
+		battery["target"] = -1
+		battery["laser_until"] = -1.0
+	p["queue"] = p["queue"].filter(func(item: Dictionary) -> bool: return item.has("delivery_slot"))
 	p["continuous"] = {}
 	p["maintain"] = {}
 	p["repeat_cycle"] = {}
@@ -13868,10 +13881,10 @@ static func _begin_empire_demographics(state: Dictionary, dt: float, _bases: Dic
 		system["crew_rate"] = 0.0
 	for owner in owners:
 		var info: Dictionary = owners[owner]
-		var food_bonus: bool = food_growth_active(float(info["food"]), float(info["food_capacity"]))
+		var food_modifier: float = food_growth_modifier(float(info["food"]), float(info["food_capacity"]))
 		var stations: Array = info["stations"]
 		for system in stations:
-			var growth: float = station_population_growth(system, food_bonus)
+			var growth: float = station_population_growth(system, food_modifier)
 			system["population"] = maxf(0.0, float(system["population"])) + growth * dt
 			system["population_velocity"] = growth
 			system["demographic_rate"] = growth

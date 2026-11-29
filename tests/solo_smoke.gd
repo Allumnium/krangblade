@@ -29,11 +29,15 @@ func _initialize() -> void:
 	assert(is_equal_approx(LIGHT_BATCHES.ship_flag_opacity(0.1), 1.0))
 	assert(is_equal_approx(LIGHT_BATCHES.ship_flag_opacity(0.6), 0.5))
 	assert(is_zero_approx(LIGHT_BATCHES.ship_flag_opacity(1.0)))
-	assert(not ECON.food_growth_active(100.0, 200.0))
-	assert(ECON.food_growth_active(100.1, 200.0))
+	assert(is_equal_approx(ECON.food_growth_modifier(0.0, 200.0), -1.0))
+	assert(is_equal_approx(ECON.food_growth_modifier(50.0, 200.0), -0.4))
+	assert(is_equal_approx(ECON.food_growth_modifier(100.0, 200.0), 0.2))
+	assert(is_equal_approx(ECON.food_growth_modifier(200.0, 200.0), 0.2))
+	assert(is_equal_approx(ECON.CRYSTALS_PER_LEVEL, 0.2))
+	assert(ECON.next_warehouse_level({"warehouse_level": 0, "queue": [{"kind": "warehouse"}]}) == 2)
 	var demographic_site: Dictionary = {"owner": 1, "station": {"hp": 100.0}, "population": 100.0, "habitation_level": 2, "habitable_growth": true, "stock": {"Organics": 0.0}}
 	assert(is_equal_approx(ECON.station_population_growth(demographic_site), 3.75))
-	assert(is_equal_approx(ECON.station_population_growth(demographic_site, true), 4.5))
+	assert(is_equal_approx(ECON.station_population_growth(demographic_site, 0.2), 4.5))
 	demographic_site["population"] = 5000.0
 	assert(is_equal_approx(ECON.station_population_growth(demographic_site), 3.75))
 	assert(is_equal_approx(ECON.organics_demand(demographic_site), 2.0))

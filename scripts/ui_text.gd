@@ -126,5 +126,5 @@ static func economy_building_effect(p: Dictionary, resource: String) -> String:
 	var actual: float = ECONOMY.rate(preview, resource) - ECONOMY.rate(baseline, resource)
 	var result: String = "%s: %s/s" % [HUD.resource_name(resource), signed_yield(actual)]
 	if resource == "Organics":
-		result += "\nHelps maintain Food bonus +20%"
+		result += "\nImproves Food growth modifier (−100% to +20%)"
 	return result
