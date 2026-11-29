@@ -1,5 +1,7 @@
 # Warbound — standing project instructions
 
+- v0.139.7: Science Vessel Auto-Research toggle (Z, off by default) prepares physically supplied Crystals, nearby owned miner/freighter handoff and owned dock resupply. Honor freighter directional cooldown, explicit orders, holding, direct control and Armada membership. No project or Crystal consumption yet. Codex, semantic and ENet request assertions updated; parser/runtime/visual validation pending.
+
 - v0.139.6: Three simulation-second freighter cargo reversal cooldown, successful transfers refresh only opposite deadline; include passive handoff, manual, salvage, station/depot, construction and Armada trade. Preserve same-direction throughput and forced destruction drops. Semantic regression assertions/Codex updated; runtime/ENet pending.
 
 - v0.139.5: Correct Colony flag orientation on both axes and consolidate role glyph shader coordinates to centered unflipped UV. Preserve other glyph silhouettes algebraically; wrench uses authored diagonal axes rather than branch-specific inversion. New role glyphs must use the same centered UV basis, with no per-role corrective sign flips; visually verify asymmetric glyphs in normal/sensor/Armada markers. Visual/runtime validation pending.

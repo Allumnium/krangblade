@@ -4056,6 +4056,7 @@ func _initialize() -> void:
 	_test_precise_patrol()
 	_test_indivisible_antimatter()
 	_test_science_crystal_hold()
+	_test_science_research_supply()
 	_test_salvage()
 	_test_opportunistic_salvage()
 	_test_remote_salvage()
@@ -6752,6 +6753,43 @@ func _test_precise_patrol() -> void:
 			break
 	assert(reached and not craft.has("patrol_from") and craft["unit_order"]["kind"] == "sector")
 	print("PASS: exact local and open-space patrol, return, queue and input validation")
+
+func _test_science_research_supply() -> void:
+	var state: Dictionary = _funded_fixture(_planetary_fixture(705, 2), {1: {"team": 1}, 2: {"team": 2}}, [1, 2])
+	var vessel: Dictionary = {}
+	var supplier: Dictionary = {}
+	for craft in state["ships"]:
+		if int(craft["owner"]) == 1:
+			if craft["kind"] == "science_ship":
+				vessel = craft
+			elif craft["kind"] == "ship":
+				supplier = craft
+	assert(not vessel.is_empty() and not supplier.is_empty())
+	ECON._finish_manual(vessel)
+	ECON._finish_manual(supplier)
+	vessel.erase("unit_order")
+	vessel.erase("launch_rally")
+	supplier.erase("unit_order")
+	supplier.erase("launch_rally")
+	assert(not ECON.set_autocast(state, 2, [vessel["id"]], "research", true))
+	assert(ECON.set_autocast(state, 1, [vessel["id"]], "research", true))
+	vessel["position"] = ECON.station_position(state, 0, float(state["elapsed"]))
+	vessel["motion_velocity"] = Vector2.ZERO
+	supplier["position"] = vessel["position"]
+	supplier["cargo"]["Crystals"] = 4.0
+	supplier["cargo"]["Metals"] = 2.0
+	assert(is_equal_approx(ECON._research_supply_handoff(state, supplier, vessel, 10.0), 4.0))
+	assert(vessel["cargo"]["Crystals"] == 4.0 and supplier["cargo"]["Crystals"] == 0.0 and supplier["cargo"]["Metals"] == 2.0)
+	var station: Dictionary = state["planets"][0]
+	station["stock"]["Crystals"] = 20.0
+	assert(ECON._work_science_supply(state, ECON.military_graph(state), vessel, 10.0))
+	assert(is_equal_approx(float(vessel["cargo"]["Crystals"]), 10.0))
+	assert(is_equal_approx(float(station["stock"]["Crystals"]), 14.0))
+	assert(ECON._work_science_supply(state, ECON.military_graph(state), vessel, 10.0))
+	assert(vessel["cargo"]["Crystals"] == 10.0)
+	assert(ECON.set_autocast(state, 1, [vessel["id"]], "research", false))
+	assert(not ECON._work_science_supply(state, ECON.military_graph(state), vessel, 10.0))
+	print("PASS: physical research supply, ownership, station stock and no pre-project consumption")
 
 func _test_science_crystal_hold() -> void:
 	var state: Dictionary = _funded_fixture(_planetary_fixture(705, 2), {1: {"team": 1}, 2: {"team": 2}}, [1, 2])
