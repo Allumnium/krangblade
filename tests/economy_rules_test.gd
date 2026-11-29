@@ -1584,6 +1584,7 @@ func _test_shared_cruise_and_standoff() -> void:
 	cargo_b["cargo"]["Crystals"] = 15.0
 	var combined: Dictionary = ECON._armada_trade_cargo([cargo_a, cargo_b])
 	assert(combined["Metals"] == 130.0 and combined["Crystals"] == 15.0 and cargo_a["cargo"]["Metals"] == 70.0)
+	assert(combined["Organics"] == 0.0 and cargo_b["cargo"]["Metals"] == 60.0)
 	assert(ECON._armada_trade_available(escort, [cargo_a, escort]))
 	escort["holding"] = true
 	assert(not ECON._armada_trade_available(escort, [cargo_a, escort]))

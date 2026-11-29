@@ -9442,6 +9442,10 @@ static func _work_construction_freight(state: Dictionary, graph: Dictionary, shi
 	if not bool(ship.get("construction_supply_loaded", false)):
 		var source: int = _site_pickup_source(state, ship, site)
 		if source >= 0 and cargo_free(ship) > EPS:
+			if bool(ship.get("_armada_local_trade", false)) and not friendly_sector_travel(state, graph, owner, ship["position"], station_position(state, source, float(state["elapsed"]))):
+				_clear_static_freight(ship)
+				_resource_haul(ship)
+				return false
 			if not _manual_travel(state, graph, ship, source, station_position(state, source, float(state["elapsed"])), dt, STATION_DOCK_RANGE):
 				return true
 			_load_site_materials(state, ship, site, source, dt)
@@ -9464,6 +9468,10 @@ static func _work_construction_freight(state: Dictionary, graph: Dictionary, shi
 		_resource_haul(ship)
 		return false
 	var point: Vector2 = builder["position"]
+	if bool(ship.get("_armada_local_trade", false)) and not friendly_sector_travel(state, graph, owner, ship["position"], point):
+		_clear_static_freight(ship)
+		_resource_haul(ship)
+		return false
 	var node: int = patrol_node(state, graph, owner, point)
 	if node < 0 or not _manual_travel(state, graph, ship, node, point, dt, TRACTOR_RANGE):
 		return true
@@ -9510,6 +9518,10 @@ static func _work_depot_freight(state: Dictionary, graph: Dictionary, ship: Dict
 	var loaded: bool = bool(job.get("loaded", false))
 	var at_depot: bool = loaded == to_depot
 	var point: Vector2 = depot["position"] if at_depot else station_position(state, index, float(state["elapsed"]))
+	if bool(ship.get("_armada_local_trade", false)) and not friendly_sector_travel(state, graph, owner, ship["position"], point):
+		_clear_static_freight(ship)
+		_resource_haul(ship)
+		return false
 	var node: int = patrol_node(state, graph, owner, point) if at_depot else index
 	if node < 0 or not _manual_travel(state, graph, ship, node, point, dt, TRACTOR_RANGE if at_depot else STATION_DOCK_RANGE):
 		return true
@@ -9567,6 +9579,8 @@ static func _try_static_freight(state: Dictionary, graph: Dictionary, ship: Dict
 		var site: Dictionary = _static_freight_entity(state, int(candidate.get("construction_target", -1)))
 		if site.is_empty() or static_complete(site) or _site_reserved_total(site) <= EPS or _construction_freight_waiting(state, candidate, int(site["id"])):
 			continue
+		if bool(ship.get("_armada_local_trade", false)) and not friendly_sector_travel(state, graph, owner, ship["position"], candidate["position"]):
+			continue
 		var distance: float = (ship["position"] as Vector2).distance_squared_to(candidate["position"])
 		if distance < best:
 			best = distance
@@ -9593,13 +9607,15 @@ static func _try_static_freight(state: Dictionary, graph: Dictionary, ship: Dict
 					if _depot_freight_amount(p, depot, resource, to_depot, state) <= EPS:
 						continue
 					var pickup: Vector2 = station_point if to_depot else depot["position"]
+					if bool(ship.get("_armada_local_trade", false)) and (not friendly_sector_travel(state, graph, owner, ship["position"], pickup) or not friendly_sector_travel(state, graph, owner, station_point, depot["position"])):
+						continue
 					var distance: float = (ship["position"] as Vector2).distance_to(pickup) + station_point.distance_to(depot["position"])
 					if best_job.is_empty() or (not to_depot and bool(best_job["to_depot"])) or (to_depot == bool(best_job["to_depot"]) and distance < best):
 						best = distance
 						best_job = {"depot": depot["id"], "station": index, "resource": resource, "to_depot": to_depot, "loaded": false}
 	if best_job.is_empty():
 		return false
-	if bool(best_job["to_depot"]) and state.has("diplomacy"):
+	if bool(best_job["to_depot"]) and state.has("diplomacy") and not bool(ship.get("_armada_local_trade", false)):
 		var teams: Array[int] = planet_teams(state)
 		_choose_international_delivery(state, ship, teams, _combat_group(state, owner), {}, true)
 		if int(ship.get("source", -1)) >= 0:
@@ -13198,7 +13214,7 @@ static func _armada_trade_new_plan(state: Dictionary, frame: STEP_FRAME, freight
 	var dest: int = int(proxy["dest"])
 	var source: int = int(proxy["source"])
 	if dest < 0:
-		return {"armada": armada_id(first), "phase": "idle", "retry": float(state["elapsed"]) + 2.0}
+		return {"armada": armada_id(first), "phase": "idle", "retry": float(state["elapsed"]) + 2.0, "rally": _armada_centroid(group), "axis": Vector2.RIGHT}
 	var target: int = source if source >= 0 else dest
 	var center: Vector2 = _armada_centroid(group)
 	var axis: Vector2 = center.direction_to(station_position(state, target, float(state["elapsed"])))
@@ -13304,20 +13320,31 @@ static func _prepare_armada_trade_group(state: Dictionary, frame: STEP_FRAME, gr
 		# Let a local mining stage fill its hold before routing a partial load,
 		# but bound the wait once cargo exists.
 		var loading: bool = freighters.any(func(craft: Dictionary) -> bool: return craft.has("resource_stage") and _cargo_total(craft) > EPS and cargo_free(craft) > EPS and now - float(craft.get("resource_loaded_at", now)) < 5.0)
+		var local_job: bool = freighters.any(func(craft: Dictionary) -> bool: return craft.has("construction_supply_builder") or craft.has("depot_freight"))
+		if local_job:
+			var local_until: float = float(plan.get("local_until", now + 15.0))
+			if now < local_until:
+				loading = true
+				plan["local_until"] = local_until
 		if not loading:
 			plan = _armada_trade_new_plan(state, frame, freighters, available)
 			if plan["phase"] != "idle":
 				for freight in freighters:
 					_armada_trade_clear_job(state, freight)
 		else:
-			plan = {"armada": armada_id(freighters[0]), "phase": "idle", "retry": now + 1.0}
+			plan = {"armada": armada_id(freighters[0]), "phase": "idle", "retry": now + 1.0, "rally": plan.get("rally", _armada_centroid(available)), "local_until": plan.get("local_until", now + 15.0)}
 	for craft in group:
 		craft["armada_trade_plan"] = plan
 	if plan["phase"] == "idle":
-		for freight in freighters:
-			var pos: Vector2 = freight["position"]
-			var local: bool = friendly_sector_travel(state, frame.graph, owner, pos, pos)
-			frame.armada_trade[int(freight["id"])] = {"action": "local" if local else "wait"}
+		var idle_center: Vector2 = plan.get("rally", _armada_centroid(available))
+		var idle_slots: Dictionary = armada_slots(available, Vector2.RIGHT)
+		var idle_bounds: Vector2 = state["map"]["size"]
+		for craft in available:
+			var id: int = int(craft["id"])
+			var pos: Vector2 = craft["position"]
+			var local: bool = freighters.has(craft) and friendly_sector_travel(state, frame.graph, owner, pos, pos)
+			var point: Vector2 = (idle_center + idle_slots[id]).clamp(Vector2.ZERO, idle_bounds - Vector2.ONE)
+			frame.armada_trade[id] = {"action": "local"} if local else {"action": "idle_formation", "point": point, "axis": Vector2.RIGHT}
 		return
 	var target: int = int(plan["source"]) if int(plan["source"]) >= 0 else int(plan["dest"])
 	var dock: Vector2 = station_position(state, target, now)
@@ -13352,7 +13379,9 @@ static func _work_armada_trade_local(state: Dictionary, frame: STEP_FRAME, ship:
 	if not stage.is_empty() and not friendly_sector_travel(state, frame.graph, int(ship["owner"]), ship["position"], stage["point"]):
 		_clear_resource_stage(ship)
 	ship["_armada_local_trade"] = true
-	var worked: bool = _work_resource_stage(state, frame.graph, ship, frame.teams, frame.cache, frame.salvage_threats, frame.salvage_cells, frame.salvage_busy, dt)
+	var worked: bool = _try_static_freight(state, frame.graph, ship, dt)
+	if not worked:
+		worked = _work_resource_stage(state, frame.graph, ship, frame.teams, frame.cache, frame.salvage_threats, frame.salvage_cells, frame.salvage_busy, dt)
 	if not worked:
 		worked = _work_opportunistic_salvage(state, frame.graph, ship, dt, frame.salvage_busy, frame.salvage_cells, false, frame.salvage_threats)
 	if not worked and _cargo_total(ship) <= EPS and float(state["elapsed"]) >= float(ship.get("next_resource_stage_search", 0.0)):
@@ -13368,18 +13397,32 @@ static func _work_armada_trade(state: Dictionary, frame: STEP_FRAME, ship: Dicti
 	if action == "local":
 		_work_armada_trade_local(state, frame, ship, dt)
 		return
+	if action == "idle_formation" or action == "formation":
+		var goal: Vector2 = intent["point"]
+		var pos: Vector2 = ship["position"]
+		var distance: float = maxf(0.0, pos.distance_to(goal) - 30.0)
+		var budget: float = _cruise_travel_speed(ship, distance, dt, pos.direction_to(goal)) * dt
+		ship["route"] = []
+		ship["leg"] = 0.0
+		_navigate(ship, goal, minf(budget, distance))
+		if pos.distance_to(goal) <= 30.01:
+			ship["motion_facing_target"] = intent["axis"]
+		if action == "formation":
+			var route_plan: Dictionary = intent["plan"]
+			if bool(intent["freight"]):
+				ship["source"] = int(route_plan["source"])
+				ship["dest"] = int(route_plan["dest"])
+			# A rally is not a station arrival. Only physical docking
+			# may update civilian at; escorts update after actual transit.
+			if route_plan["phase"] == "dock" and ship["kind"] != "ship" and (ship["position"] as Vector2).distance_to(goal) <= 30.01:
+				ship["at"] = int(intent["node"])
+		return
 	var plan: Dictionary = intent["plan"]
 	var node: int = int(intent["node"])
 	var point: Vector2 = intent["point"]
-	var reach: float = STATION_DOCK_RANGE if action == "dock" else 30.0
-	var arrived: bool = _manual_travel(state, frame.graph, ship, node, point, dt, reach)
-	if bool(intent["freight"]):
-		ship["source"] = int(plan["source"])
-		ship["dest"] = int(plan["dest"])
-	if action != "dock":
-		if arrived:
-			ship["motion_facing_target"] = intent["axis"]
-		return
+	var arrived: bool = _manual_travel(state, frame.graph, ship, node, point, dt, STATION_DOCK_RANGE)
+	ship["source"] = int(plan["source"])
+	ship["dest"] = int(plan["dest"])
 	var done: Dictionary = plan["done"]
 	var id: int = int(ship["id"])
 	if not arrived or done.has(id) or dt <= EPS:
@@ -16398,6 +16441,9 @@ static func _step_hull(state: Dictionary, frame: STEP_FRAME, ship: Dictionary, d
 			frame.repair_parked[int(ship["id"])] = true
 		return
 	var trade_intent: Dictionary = frame.armada_trade.get(int(ship["id"]), {})
+	if not trade_intent.is_empty() and bool(ship.get("_handoff_delivery", false)):
+		ship.erase("_handoff_delivery")
+		return
 	if not trade_intent.is_empty() and not frame.coordinated.has(int(ship["id"])):
 		_motion_sleep_modes.erase(int(ship["id"]))
 		_work_armada_trade(state, frame, ship, trade_intent, dt)
