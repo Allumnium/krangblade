@@ -7356,7 +7356,7 @@ static func supports_autocast(ship: Dictionary, mode: String) -> bool:
 	match mode:
 		"aggressive": return not is_static_structure(ship) and armed(ship)
 		"explore": return ship.get("kind", "") == "scout"
-		"wander": return SHIP_KINDS.has(ship.get("kind", ""))
+		"wander": return SHIP_KINDS.has(ship.get("kind", "")) and armada_id(ship) <= 0
 		"mine", "mine_metal", "mine_crystal": return ship.get("kind", "") == "miner"
 		"repair": return ship.get("kind", "") in ["miner", "science_ship"]
 		"salvage": return ship.get("kind", "") in ["ship", "miner", "science_ship"]

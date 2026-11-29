@@ -372,6 +372,15 @@ func flush_indicators() -> void:
 	_flush_effect_batch(health_batch, health_entries)
 	_flush_effect_batch(ring_batch, ring_entries)
 
+static func armada_flag_priority(kind: String) -> int:
+	match kind:
+		"colony_ship": return 5
+		"ship", "miner": return 4
+		"fighter", "cruiser", "destroyer", "railgun_ship": return 3
+		"science_ship", "scout": return 2
+		"construction_ship": return 1
+	return 0
+
 static func ship_flag_role(kind: String) -> int:
 	if kind in ["fighter", "cruiser", "destroyer", "railgun_ship"]:
 		return FLAG_COMBAT

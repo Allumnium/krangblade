@@ -1572,6 +1572,10 @@ func _test_shared_cruise_and_standoff() -> void:
 	ECON._sync_ai_convoy_armadas(convoy, 1, {99001: cargo_a, 99002: cargo_b}, [escort])
 	var convoy_id: int = ECON.armada_id(cargo_a)
 	assert(convoy_id > 0 and ECON.armada_id(cargo_b) == convoy_id and ECON.armada_id(escort) == convoy_id)
+	assert(not ECON.supports_autocast(cargo_a, "wander") and not ECON.autocast_enabled(escort, "wander"))
+	var detached: Dictionary = cargo_a.duplicate(true)
+	ECON._leave_armada(detached)
+	assert(ECON.supports_autocast(detached, "wander") and ECON.autocast_enabled(detached, "wander"))
 	ECON._sync_ai_convoy_armadas(convoy, 1, {99001: cargo_a, 99002: cargo_b}, [escort])
 	assert(ECON.armada_id(cargo_a) == convoy_id)
 	# Local docking or a distinct physical arrival must not split a shared trade plan.
