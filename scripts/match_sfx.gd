@@ -7,6 +7,12 @@ const UI_VOICES: int = 4
 const MINING_LOOP_PATH: String = "res://assets/sfx/ElevenLabs_audio_elevenlabs-sound-effects-v3_Continuous spac_2026-11-28T20_38_06.mp3"
 const MINING_LOOP = preload("res://assets/sfx/ElevenLabs_audio_elevenlabs-sound-effects-v3_Continuous spac_2026-11-28T20_38_06.mp3")
 const BLASTER_SOUND = preload("res://assets/sfx/blaster.mp3")
+const EXPLOSION_SOUNDS: Dictionary = {
+	"explosion_tiny": preload("res://assets/sfx/explosion-tiny.mp3"),
+	"explosion_small": preload("res://assets/sfx/explosion-small.mp3"),
+	"explosion_medium": preload("res://assets/sfx/explosion-medium.mp3"),
+	"explosion_large": preload("res://assets/sfx/explosion-large.mp3"),
+}
 const THRUST_LOOP = preload("res://assets/sfx/ElevenLabs_audio_elevenlabs-sound-effects-v3_Continuous spac_2026-11-28T22_19_51.mp3")
 const THRUST_GAIN: float = 0.18
 const THRUST_SIZE_GAINS: Array[float] = [0.70, 1.0, 1.40]
@@ -23,8 +29,10 @@ const CUES: Dictionary = {
 	"laser": [0.22, 0.32, 4, 2],
 	"blaster": [0.12, 0.75, 4, 1],
 	"missile": [0.62, 0.23, 3, 3],
-	"explosion": [0.55, 0.27, 4, 4],
-	"heavy_explosion": [1.0, 0.32, 2, 5],
+	"explosion_tiny": [0.20, 0.18, 2, 3],
+	"explosion_small": [0.55, 0.27, 4, 4],
+	"explosion_medium": [0.75, 0.30, 3, 4],
+	"explosion_large": [1.0, 0.32, 2, 5],
 	"repair": [0.25, 0.085, 2, 0],
 	"tractor": [0.22, 0.075, 2, 0],
 	"select": [0.075, 0.21, 2, 1],
@@ -76,12 +84,16 @@ func _ready() -> void:
 			var blaster: AudioStreamMP3 = BLASTER_SOUND.duplicate() as AudioStreamMP3
 			blaster.loop = false
 			variants.append(blaster)
+		elif EXPLOSION_SOUNDS.has(kind):
+			var explosion: AudioStreamMP3 = EXPLOSION_SOUNDS[kind].duplicate() as AudioStreamMP3
+			explosion.loop = false
+			variants.append(explosion)
 		elif ResourceLoader.exists(path, "AudioStream"):
 			var replacement := load(path) as AudioStream
 			if replacement != null:
 				variants.append(replacement)
 		if variants.is_empty():
-			for variant in range(5 if kind in ["laser", "blaster", "missile", "explosion", "heavy_explosion"] else (3 if kind in ["repair", "tractor", "click", "select"] else 1)):
+			for variant in range(5 if kind in ["laser", "blaster", "missile"] else (3 if kind in ["repair", "tractor", "click", "select"] else 1)):
 				variants.append(_synthesize(kind, variant))
 		streams[kind] = variants
 	for i in range(WORLD_VOICES):
@@ -277,7 +289,7 @@ func offer(kind: String, gain: float, point: Variant = null) -> void:
 	candidates[kind] = values
 
 func flush() -> void:
-	for kind in ["heavy_explosion", "explosion", "missile", "laser", "blaster", "repair", "tractor"]:
+	for kind in ["explosion_large", "explosion_medium", "explosion_small", "explosion_tiny", "missile", "laser", "blaster", "repair", "tractor"]:
 		var values: Array = candidates.get(kind, [])
 		if values.is_empty():
 			continue
@@ -369,7 +381,7 @@ func _synthesize(kind: String, variant: int) -> AudioStreamWAV:
 		var t: float = float(i) / SAMPLE_RATE
 		var u: float = t / duration
 		var noise: float = noise_rng.randf_range(-1.0, 1.0)
-		low = lerpf(low, noise, 0.045 if kind == "heavy_explosion" else 0.12)
+		low = lerpf(low, noise, 0.045 if kind == "explosion_large" else 0.12)
 		mid = lerpf(mid, noise, 0.28)
 		var grit: float = mid - low
 		var frequency: float = 440.0
@@ -396,8 +408,8 @@ func _synthesize(kind: String, variant: int) -> AudioStreamWAV:
 				var launch: float = (low * 1.8 + sin(phase) * 0.28 + noise * 0.16) * exp(-3.5 * u)
 				var impact: float = (low * 1.5 + sin(TAU * 70.0 * t) * 0.36) * exp(-12.0 * maxf(0.0, u - 0.63)) if u >= 0.63 else 0.0
 				sample = launch * (0.8 + 0.2 * sin(TAU * 31.0 * t)) + impact + grit * 0.45 * exp(-18.0 * u)
-			"explosion", "heavy_explosion":
-				var heavy: bool = kind == "heavy_explosion"
+			"explosion_tiny", "explosion_small", "explosion_medium", "explosion_large":
+				var heavy: bool = kind == "explosion_large"
 				frequency = lerpf(100.0 if heavy else 160.0, 32.0 if heavy else 55.0, u)
 				var debris: float = grit * pow(maxf(0.0, sin(TAU * (17.0 + variant * 3.0) * t)), 6.0) * exp(-2.4 * u)
 				sample = (sin(phase) * 0.32 + sin(phase * 0.57) * 0.18 + low * 2.4 + noise * 0.42 * exp(-14.0 * u)) * exp(-4.6 * u) + debris * 0.55
@@ -432,7 +444,7 @@ func _synthesize(kind: String, variant: int) -> AudioStreamWAV:
 		var tap: int = i % delay_length
 		var echo: float = delay[tap]
 		delay[tap] = sample * envelope + echo * 0.22
-		var wet: float = 0.24 if kind in ["explosion", "heavy_explosion", "missile", "objective_complete", "objective_first"] else 0.08
+		var wet: float = 0.24 if kind.begins_with("explosion_") or kind in ["missile", "objective_complete", "objective_first"] else 0.08
 		pcm.encode_s16(i * 2, roundi(tanh((sample * envelope + echo * wet) * minf(1.0, (duration - t) / 0.025)) * 28000.0))
 	var wav := AudioStreamWAV.new()
 	wav.format = AudioStreamWAV.FORMAT_16_BITS
