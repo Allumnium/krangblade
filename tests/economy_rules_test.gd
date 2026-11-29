@@ -3336,6 +3336,39 @@ func _test_mining_selection() -> void:
 	assert(ECON._best_mining_chunk(state, ship, teams, cache, -1, -1).is_empty())
 	print("PASS: mining selection preserves access and rock ties, preferred rock, live depletion and storage wakeups")
 
+func _test_manual_mining_retarget() -> void:
+	var rock := Vector2(800, 0)
+	var map: Dictionary = {"seed": 42, "points": [Vector2.ZERO, Vector2(5000, 0)], "edges": [[0, 1]], "fields": [{"anchor": 0, "position": rock, "radius": 40.0, "Metals": 1.0, "Crystals": 1.0, "chunks": [{"id": 7, "position": rock, "resource": "Metals", "remaining": 30.0}, {"id": 8, "position": rock + Vector2(0, 30), "resource": "Crystals", "remaining": 30.0}]}]}
+	var state: Dictionary = _funded_fixture(map, {1: {"team": 1}}, [1], false)
+	state["fog_of_war"] = false
+	state["planets"][0]["stock"]["Metals"] = 0.0
+	state["planets"][0]["stock"]["Crystals"] = 0.0
+	var position := Vector2(500, 0)
+	for mode in ["delivery", "return", "outbound", "mining", "idle"]:
+		var miner: Dictionary = {"id": 100, "kind": "miner", "owner": 1, "origin": 0, "at": 0, "dest": 0, "source": -1, "route": [0], "leg": 0.4, "position": position, "heading": Vector2.RIGHT, "hp": ECON.SHIP_HP, "cargo": ECON.empty_stock(), "mining_mode": mode, "field": -1 if mode in ["delivery", "idle"] else 0, "chunk": 7, "mine_metal_auto": false, "mine_crystal_auto": false}
+		miner["cargo"]["Metals"] = 4.0
+		state["ships"] = [miner]
+		var stock: Dictionary = state["planets"][0]["stock"].duplicate(true)
+		assert(ECON.command_miners(state, 1, [100], 0, 8))
+		assert(miner["mining_mode"] == "outbound" and miner["chunk"] == 8)
+		assert(miner["position"] == position and miner["cargo"]["Metals"] == 4.0)
+		assert(miner["route"].is_empty() and miner["dest"] == -1 and miner["source"] == -1)
+		assert(state["planets"][0]["stock"] == stock)
+		assert(ECON.mining_resource_allowed(miner, "Crystals"))
+	# Full hold must unload first, even for an explicit target.
+	var full: Dictionary = {"id": 101, "kind": "miner", "owner": 1, "origin": 0, "at": 0, "dest": -1, "source": -1, "route": [], "leg": 0.0, "position": position, "heading": Vector2.RIGHT, "hp": ECON.SHIP_HP, "cargo": ECON.empty_stock(), "mining_mode": "idle", "field": -1, "mine_auto": false}
+	full["cargo"]["Metals"] = ECON.MINER_CAPACITY
+	state["ships"] = [full]
+	assert(ECON.command_miners(state, 1, [101], 0, 8))
+	assert(full["mining_mode"] == "delivery" and full["cargo"]["Metals"] == ECON.MINER_CAPACITY)
+	assert(full["manual_mine"] and full["assigned_chunk"] == 8)
+	full["position"] = ECON.station_position(state, 0, float(state["elapsed"]))
+	ECON._unload_miner(state, full, ECON.planet_teams(state), {}, 100.0)
+	assert(full["mining_mode"] == "idle" and ECON.cargo_total(full) <= ECON.EPS and full["manual_mine"])
+	ECON._work_miner(state, full, ECON.planet_teams(state), {}, [], 0.1)
+	assert(full["mining_mode"] == "outbound" and full["chunk"] == 8)
+	print("PASS: explicit mining retargets preserve partial loads; full holds unload and resume ordered rock")
+
 func _test_shared_formation_batches() -> void:
 	# Use an unsorted roster, mixed owners, roles and a 64-bit owner to
 	# exercise compact lookup and canonical string-key fallback.
@@ -3423,6 +3456,7 @@ func _initialize() -> void:
 	_test_radial_territory_and_reveal()
 	_test_vision_span_stamping()
 	_test_mining_selection()
+	_test_manual_mining_retarget()
 	if OS.get_cmdline_user_args().has("--mining-selection-only"):
 		quit()
 		return
