@@ -20,7 +20,7 @@ float stellar_visibility(vec2 pos, vec2 light_pos, vec2 receiver) {
 		if (j >= shadow_count) { break; }
 		vec2 center = shadow_discs[j].xy;
 		float radius = shadow_discs[j].z;
-		if (distance(receiver, center) <= radius + 0.5) { continue; }
+		if (distance(receiver, center) <= radius * 1.01) { continue; }
 		float t = dot(center - pos, ray) / length_sq;
 		if (t <= 0.0 || t >= 1.0) { continue; }
 		float clearance = distance(center, pos + ray * t);
@@ -52,7 +52,7 @@ vec3 surface_lighting(vec2 pos, vec2 axis_x, vec2 axis_y, vec3 normal, vec3 geom
 	for (int i = 0; i < 16; i++) {
 		if (i >= light_count) { break; }
 		vec2 delta = light_points[i].xy - pos;
-		float radius = max(1.0, light_points[i].z);
+		float radius = max(0.001, light_points[i].z);
 		float distance_sq = dot(delta, delta);
 		if (distance_sq >= radius * radius) { continue; }
 		float falloff = 1.0 - sqrt(distance_sq) / radius;
@@ -102,7 +102,7 @@ void vertex() {
 		for (int i = 0; i < 16; i++) {
 			if (i >= light_count) { break; }
 			vec2 delta = light_points[i].xy - center;
-			float f = max(0.0, 1.0 - length(delta) / max(1.0, light_points[i].z));
+			float f = max(0.0, 1.0 - length(delta) / max(0.001, light_points[i].z));
 			vec2 radial = surface_position - center;
 			float facing = 0.08 + 0.92 * max(0.0, dot(normalize(radial + vec2(0.0001)), normalize(delta + vec2(0.0001))));
 			illumination += light_colors[i].rgb * f * f * light_points[i].w * facing;

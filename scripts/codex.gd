@@ -325,7 +325,7 @@ func _expansion() -> void:
 	_table(["Colony requirement", "Amount"], [["Settlers", "%.0f Pop" % E.COLONY_POPULATION], ["Cost", _recipe(E._cost("colony_ship", 1), "colony_ship")]])
 	_section("New systems")
 	_body("Colonies include a Small shipyard, but no free production. Supply food and materials. Planetless systems use orbital housing instead of planetary production.")
-	_body("Territory comes from completed stations, not ships. Territory alone does not block movement.")
+	_body("Territory comes from completed stations, not ships. Territory alone does not block movement. Click the Territory lens to cycle Full, Outline and None on the map and minimap.")
 	_section("The Empire & pirates")
 	_body("The central Empire starts allied with every player. Pirates fly dark red flags, operate from frontier bases and attack vulnerable ships. Destroy a base to stop its reinforcements.")
 

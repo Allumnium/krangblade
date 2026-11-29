@@ -11,7 +11,13 @@ func _initialize() -> void:
 	var fit: float = 0.015
 	for zoom in [0.91, 1.0, 8.0, 64.0, 512.0]:
 		assert(is_equal_approx(camera_script.ship_art_scale(fit, float(zoom)) / (fit * float(zoom)), camera_script.SHIP_WORLD_SCALE))
-	assert(is_equal_approx(LIGHT_BATCHES.SHIP_FLAG_RADIUS, 2.0))
+	assert(is_equal_approx(LIGHT_BATCHES.SHIP_FLAG_RADIUS, 4.0))
+	var territory_lens_test = preload("res://scripts/territory_view.gd").new()
+	assert(territory_lens_test.display_mode == 0)
+	territory_lens_test.set_display_mode(1)
+	assert(territory_lens_test.display_mode == 1)
+	territory_lens_test.set_display_mode(2)
+	assert(territory_lens_test.display_mode == 2)
 	if "--lighting-test" in OS.get_cmdline_user_args():
 		call_deferred("_run_lighting_test")
 	else:
