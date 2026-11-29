@@ -1830,7 +1830,7 @@ static func farm_potential(planet: Dictionary, basis: Dictionary = {}) -> float:
 		return 0.0
 	var base: float = _farm_base(planet) if basis.is_empty() else float(basis["farm_base"])
 	var bonus: float = _farm_bonus(planet) if basis.is_empty() else float(basis["farm_bonus"])
-	return base * float(planet.get("farm_factor", 1.0)) * bonus
+	return base * bonus
 
 static func population_capacity(planet: Dictionary, basis: Dictionary = {}) -> float:
 	return farm_potential(planet, basis) * POPULATION_PER_ORGANICS_RATE
@@ -1887,20 +1887,13 @@ static func _industrial_bonus(planet: Dictionary, resource: String) -> float:
 static func rate(planet: Dictionary, resource: String, basis: Dictionary = {}) -> float:
 	if not has_station(planet) or int(planet["owner"]) == 0 or not ACTIVE_PRODUCTION.has(resource):
 		return 0.0
-	if bool(planet.get("planet_blockaded", false)) or not has_planets(planet):
+	if not has_planets(planet):
 		return eco_organics(planet) if resource == "Organics" else 0.0
 	if resource == "Organics":
-		# Small populations still produce a surplus; farm capacity limits output.
-		var farm: float = farm_potential(planet, basis)
-		var capacity: float = farm * POPULATION_PER_ORGANICS_RATE
-		if capacity <= EPS:
-			return eco_organics(planet)
-		var labor: float = sqrt(clampf(planetary_population(planet) / capacity, 0.0, 1.0))
-		return farm * labor + eco_organics(planet)
-	var labor: float = population_multiplier(planet)
+		return farm_potential(planet, basis) + eco_organics(planet)
 	var base: float = _industrial_base(planet, resource) if basis.is_empty() else float(basis["base"][resource])
 	var bonus: float = _industrial_bonus(planet, resource) if basis.is_empty() else float(basis["bonus"][resource])
-	return base * labor * bonus
+	return base * bonus
 
 static func food_growth_multiplier(planet: Dictionary) -> float:
 	# Orbital residents are self-sufficient; only terrestrial growth is food-limited.
@@ -2075,7 +2068,7 @@ static func production_available(p: Dictionary, resource: String) -> bool:
 	return RESOURCES.has(resource) and (not MINED_RESOURCES.has(resource) or float(p["abundance"].get(resource, 0.0)) > 0.0)
 
 static func production_unlocked(p: Dictionary, resource: String) -> bool:
-	return production_available(p, resource) and float(p["population"]) + EPS >= float(production_population(resource, int(p["levels"][resource]) + 1))
+	return production_available(p, resource)
 
 # Station-held materials are the spendable empire ledger. Never include
 # mobile cargo, resource depots, or another empire's station inventory.
@@ -2120,13 +2113,11 @@ static func building_blocker(p: Dictionary, resource: String) -> String:
 		return "Unknown building"
 	if not production_available(p, resource):
 		return "No suitable planetary resource deposit" if has_planets(p) else "Requires a planet"
-	if float(p["population"]) + EPS < float(building_population(resource, next_building_level(p, resource))):
-		return "Insufficient local population"
 	return ""
 
 static func warehouse_available(p: Dictionary, state: Dictionary = {}) -> bool:
 	var level: int = int(p.get("warehouse_level", 0))
-	return level < 3 and not _has_job(p, "warehouse", "") and float(p["population"]) + EPS >= float(WAREHOUSE_POPULATIONS[level]) and affordable(p, WAREHOUSE_COSTS[level], state)
+	return level < 3 and not _has_job(p, "warehouse", "") and affordable(p, WAREHOUSE_COSTS[level], state)
 
 static func habitation_cost(p: Dictionary) -> Dictionary:
 	var factor: float = pow(3.0, int(p.get("habitation_level", 0)))
@@ -3066,7 +3057,7 @@ static func _work_planet(state: Dictionary, index: int, dt: float, basis: Dictio
 	p["crew_rate"] = 0.0
 	var before_population: float = float(p["population"])
 	var elapsed: float = float(state["elapsed"])
-	p["farm_factor"] = 1.0 + FARM_VARIATION * sin(TAU * elapsed / FARM_CYCLE_SECONDS + float(p["farm_phase"]))
+	p["farm_factor"] = 1.0
 	_update_population(p, dt, basis)
 	p["demographic_rate"] = (float(p["population"]) - before_population) / maxf(EPS, dt)
 	_produce_planet_resources(state, p, dt, basis)
