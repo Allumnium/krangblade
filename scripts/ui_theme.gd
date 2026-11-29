@@ -36,6 +36,27 @@ static func resource_icon(resource: String, pixels: int) -> Texture2D:
 		pixel_icons[key] = ImageTexture.create_from_image(image)
 	return pixel_icons[key]
 
+# Internal markup token, never displayed as a currency abbreviation.
+const CREDIT_MARKER: String = "{credit}"
+
+static func add_credit_text(label: RichTextLabel, value: String, pixels: int = 14) -> void:
+	var parts: PackedStringArray = value.split(CREDIT_MARKER)
+	for i in range(parts.size()):
+		if i > 0:
+			label.add_image(resource_icon("GC", pixels), pixels, pixels)
+		label.add_text(parts[i])
+
+static func currency_label(points: int = 14, tint: Color = TEXT) -> RichTextLabel:
+	var label := RichTextLabel.new()
+	label.fit_content = true
+	label.scroll_active = false
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	label.add_theme_font_size_override("normal_font_size", points)
+	label.add_theme_color_override("default_color", tint)
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	return label
+
 static func fixed_icon(control: TextureRect, texture: Texture2D, pixels: int) -> void:
 	control.texture = texture
 	control.custom_minimum_size = Vector2(pixels, pixels)

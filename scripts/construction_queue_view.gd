@@ -94,4 +94,4 @@ func refresh(queue: HFlowContainer, rows: Dictionary, system: Dictionary, jobs: 
 		tile.tooltip_text = "%s · %s (%.0f%%)%s%s" % [_job_name(job, selected_system), ("Delivering" if job.has("delivery_slot") else ("Building" if id == active_id else "Queued")), percent, "\n" + widgets["bar"].tooltip_text if blocked else "", "\nCancel: full refund" if owned else ""]
 
 		if float(job.get("credit_cost", 0.0)) > 0.0:
-			tile.tooltip_text += "\n%.0f GC reserved%s" % [float(job["credit_cost"]), " · refunded on cancellation" if owned else ""]
+			tile.tooltip_text += "\n{credit} %.0f reserved%s" % [float(job["credit_cost"]), " · refunded on cancellation" if owned else ""]

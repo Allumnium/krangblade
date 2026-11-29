@@ -122,11 +122,18 @@ func _build_trade_controls(parent: VBoxContainer) -> void:
 		stock.custom_minimum_size.x = 112.0
 		stock.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		row.add_child(stock)
+		var price_row := HBoxContainer.new()
+		price_row.custom_minimum_size.x = 78.0
+		price_row.alignment = BoxContainer.ALIGNMENT_END
+		price_row.add_theme_constant_override("separation", 2)
+		row.add_child(price_row)
+		var credit_icon := TextureRect.new()
+		HUD.fixed_icon(credit_icon, HUD.resource_icon("GC", 12), 12)
+		price_row.add_child(credit_icon)
 		var price := _label("", 12)
 		price.autowrap_mode = TextServer.AUTOWRAP_OFF
-		price.custom_minimum_size.x = 78.0
 		price.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		row.add_child(price)
+		price_row.add_child(price)
 		var slider := TradeRange.new()
 		slider.custom_minimum_size.y = 26
 		parent.add_child(slider)
@@ -166,7 +173,7 @@ func _refresh_trade_controls(state: Dictionary) -> void:
 		var policy: Dictionary = ECONOMY.empire_trade_policy(state, _me(), resource)
 		var capacity: float = ECONOMY.empire_storage_capacity(state, _me(), resource)
 		entry["stock"].text = "%s / %s" % [UI_TEXT.resource_amount(float(stock[resource]), 0, true), UI_TEXT.resource_amount(capacity, 0, true)]
-		entry["price"].text = "%.2f GC/t" % ECONOMY.market_price(state, resource)
+		entry["price"].text = "%.2f/t" % ECONOMY.market_price(state, resource)
 		slider.set_stock(float(stock[resource]), capacity, HUD.COLORS[resource])
 		slider.enabled = not inactive
 		entry["import"].disabled = inactive

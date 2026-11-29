@@ -7126,7 +7126,40 @@ static func _valid_follow_target(state: Dictionary, ship: Dictionary, target: in
 		current = int(order["target"])
 	return true
 
-static func _work_follow(state: Dictionary, graph: Dictionary, ship: Dictionary, refs: Dictionary, dt: float) -> bool:
+# Ring slots use frozen target position and heading. Rebuild once per substep;
+# stable hull IDs provide deterministic slot assignment across peers.
+static func guard_ring_radius(count: int) -> float:
+	return maxf(FOLLOW_DISTANCE, SHIP_SEPARATION_RADIUS * 1.25 / (2.0 * sin(PI / float(count)))) if count > 1 else FOLLOW_DISTANCE
+
+static func _guard_formation_slots(state: Dictionary, refs: Dictionary) -> Dictionary:
+	var groups: Dictionary = {}
+	var slots: Dictionary = {}
+	for craft in state["ships"]:
+		var order: Dictionary = craft.get("unit_order", {})
+		if order.get("kind", "") != "follow" or not bool(order.get("guard", false)) or bool(craft.get("retreating", false)) or bool(craft.get("holding", false)):
+			continue
+		var target: int = int(order["target"])
+		if not refs.has(target):
+			continue
+		if not groups.has(target):
+			groups[target] = []
+		groups[target].append(int(craft["id"]))
+	for target in groups:
+		var ids: Array = groups[target]
+		ids.sort()
+		var ref: Dictionary = refs[target]
+		var center: Vector2 = ref["position"]
+		var heading: Vector2 = ref["entity"].get("heading", Vector2.UP)
+		if heading.is_zero_approx():
+			heading = Vector2.UP
+		heading = heading.normalized()
+		var radius: float = guard_ring_radius(ids.size())
+		for i in range(ids.size()):
+			var offset: Vector2 = heading.rotated(PI + TAU * float(i) / float(ids.size())) * radius
+			slots[ids[i]] = {"point": center + offset, "heading": heading, "radius": radius}
+	return slots
+
+static func _work_follow(state: Dictionary, graph: Dictionary, ship: Dictionary, refs: Dictionary, dt: float, guard_slots: Dictionary = {}) -> bool:
 	var order: Dictionary = ship.get("unit_order", {})
 	if order.get("kind", "") != "follow":
 		return false
@@ -7141,6 +7174,34 @@ static func _work_follow(state: Dictionary, graph: Dictionary, ship: Dictionary,
 		return true
 	var point: Vector2 = ref["position"]
 	var pos: Vector2 = ship["position"]
+	if bool(order.get("guard", false)):
+		var slot: Dictionary = guard_slots.get(int(ship["id"]), {})
+		if slot.is_empty():
+			var axis: Vector2 = ref["entity"].get("heading", Vector2.UP)
+			if axis.is_zero_approx():
+				axis = Vector2.UP
+			slot = {"point": point - axis.normalized() * FOLLOW_DISTANCE, "heading": axis.normalized(), "radius": FOLLOW_DISTANCE}
+		var goal: Vector2 = slot["point"]
+		var radius: float = float(slot["radius"])
+		var node: int = _attack_destination(graph, ref["entity"])
+		if node < 0 or node >= graph["points"].size():
+			return true
+		ship.erase("move_only")
+		if pos.distance_to(point) > radius + FOLLOW_DISTANCE:
+			_manual_travel(state, graph, ship, node, goal, dt, FOLLOW_ARRIVAL_TOLERANCE)
+		else:
+			ship["route"] = []
+			ship["leg"] = 0.0
+			# Match the leader's cruise pace when necessary, including slow hulls
+			# catching up using their own existing forward cruise ceiling.
+			var base: float = base_ship_speed(str(ship["kind"]))
+			var leader_speed: float = base_ship_speed(str(ref["entity"].get("kind", "ship")))
+			var leader_cruise: float = float(ref["entity"].get("cruise_time", 0.0))
+			var pace: float = minf(base * CRUISE_SPEED_MULTIPLIER, maxf(base, leader_speed * (CRUISE_SPEED_MULTIPLIER if leader_cruise > 0.0 else 1.0)))
+			_navigate(ship, goal, minf(pace * dt, maxf(0.0, pos.distance_to(goal) - FOLLOW_ARRIVAL_TOLERANCE)))
+			ship["heading"] = slot["heading"]
+		ship["follow_arrived"] = (ship["position"] as Vector2).distance_to(goal) <= FOLLOW_ARRIVAL_TOLERANCE + 1.0
+		return true
 	# Small deterministic spacing variation helps groups avoid occupying
 	# one point while retaining a predictable near-target standoff.
 	var reach: float = FOLLOW_DISTANCE + float(int(ship["id"]) % 4) * SHIP_SEPARATION_RADIUS * 0.5
@@ -11169,7 +11230,10 @@ static func _combat_hull(state: Dictionary, frame: COMBAT_FRAME, ship: Dictionar
 		_normalize_inactive_lasers(ship, dt)
 		_fire_blaster(state, ship, -1, frame.positions, frame.damage, frame.killed_by, frame.health, dt, frame.hull_slots, frame.hull_health)
 		return
-	_fire_hull_lasers(state, frame, ship, fighter, moving_only, pos, team, hull_slot, weapon_damage, dt)
+	var escort: bool = ship.get("unit_order", {}).get("kind", "") == "follow" and bool(ship.get("unit_order", {}).get("guard", false))
+	if escort:
+		ship["passing_fire"] = true
+	_fire_hull_lasers(state, frame, ship, fighter, moving_only or escort, pos, team, hull_slot, weapon_damage, dt)
 
 # Cannon fire is part of the same simultaneous damage frame as ship weapons.
 static func _fire_defense_cannon(state: Dictionary, frame: COMBAT_FRAME, cannon: Dictionary, dt: float, peaceful: bool) -> void:
@@ -14545,6 +14609,7 @@ static func _step_formations(state: Dictionary, frame: STEP_FRAME, dt: float) ->
 	frame.idle_targets = _idle_formation_targets(state, combat_graph)
 	frame.coordinated = _coordinate_formations(state, combat_graph, dt)
 	frame.service_refs = _movement_service_targets(state) if frame.persistent_combat_enabled else service_targets(state)
+	frame.guard_slots = _guard_formation_slots(state, frame.service_refs)
 	if frame.persistent_combat_enabled:
 		if not is_same(state, _repair_index_state) or not is_same(state["ships"], _repair_index_roster):
 			_repair_index_state = state
@@ -14719,8 +14784,8 @@ static func _step_hull_overrides(state: Dictionary, frame: STEP_FRAME, ship: Dic
 		return true
 	var service_refs: Dictionary = frame.service_refs
 	var follow: Dictionary = ship.get("unit_order", {})
-	var escort_far: bool = follow.get("kind", "") == "follow" and bool(follow.get("guard", false)) and (ship["position"] as Vector2).distance_to(service_refs.get(int(follow["target"]), {}).get("position", Vector2.INF)) > FOLLOW_DISTANCE * 2.0
-	if (escort_far or _priority_travel(ship) or not (ship.get("kind", "") in MILITARY_KINDS and _engaged(ship) and not bool(ship.get("holding", false)))) and _work_follow(state, combat_graph, ship, service_refs, dt):
+	var escort: bool = follow.get("kind", "") == "follow" and bool(follow.get("guard", false))
+	if (escort or _priority_travel(ship) or not (ship.get("kind", "") in MILITARY_KINDS and _engaged(ship) and not bool(ship.get("holding", false)))) and _work_follow(state, combat_graph, ship, service_refs, dt, frame.guard_slots):
 		return true
 	if ship.has("attack_order"):
 		var ref: Dictionary = service_refs.get(int(ship["attack_order"]), {})
