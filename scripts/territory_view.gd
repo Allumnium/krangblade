@@ -23,7 +23,7 @@ var _field_high: ImageTexture
 var _palette: ImageTexture
 var _minimap_texture: ImageTexture
 var _minimap_outline: ImageTexture
-var display_mode: int = 0
+var display_mode: int = 2
 var territory_lens: Button
 var lens_icons: Array[Texture2D] = []
 var _viewer: int = 0
@@ -44,6 +44,7 @@ func build(parent: Control) -> void:
 	_mesh_root.material = _fill_material
 	_mesh_root.draw.connect(_draw_claims)
 	_mesh_root.hide()
+	set_display_mode(display_mode)
 
 const DISPLAY_MODES: Array[String] = ["Full", "Outline", "None"]
 
@@ -80,6 +81,8 @@ func _update_lens() -> void:
 
 # Setup preview uses the actual starting infrastructure, without spawning fleets.
 func prepare_preview(map_data: Dictionary, _players: Dictionary, ordered: Array[int], colors: Array[Color]) -> void:
+	# Lobby preview still shows starting ownership, independent of the match lens.
+	set_display_mode(0)
 	_observed.clear()
 	_minimap_texture = null
 	if map_data.is_empty() or ordered.is_empty():
