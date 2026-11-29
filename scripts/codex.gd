@@ -292,7 +292,7 @@ func _resources() -> void:
 	_section("Upkeep")
 	_body("Ships need {credit} to remain loyal. Repeated missed wages in the last minute increase defection risk, even between successful payments. After %.0f s continuously unpaid they defect and seek pirates. Stations and gates have no upkeep." % E.ROGUE_GRACE_YEARS)
 	_section("Antimatter")
-	_body("Pulsars are temporarily absent from generated maps. Antimatter collection remains reserved for Science Vessels when a deposit is available.")
+	_body("Science Vessels carry up to 10 Crystals or one Antimatter item (full hold). Deliver Crystals using another cargo ship’s Unload command. Pulsars are temporarily absent from generated maps.")
 
 func _population() -> void:
 	_body("Homes start with %.0f residents. Station economic upgrades cost Galactic Credits only; shipyards and PDS retain material requirements. Residents pay taxes, consume Food and provide ship crews. Population has fixed base growth and no capacity or starvation losses." % (E.HOME_POPULATION + E.ORBITAL_HOUSING_POPULATION))

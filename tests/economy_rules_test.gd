@@ -4032,6 +4032,7 @@ func _initialize() -> void:
 	_test_tactical_orders()
 	_test_precise_patrol()
 	_test_indivisible_antimatter()
+	_test_science_crystal_hold()
 	_test_salvage()
 	_test_opportunistic_salvage()
 	_test_remote_salvage()
@@ -6726,6 +6727,47 @@ func _test_precise_patrol() -> void:
 			break
 	assert(reached and not craft.has("patrol_from") and craft["unit_order"]["kind"] == "sector")
 	print("PASS: exact local and open-space patrol, return, queue and input validation")
+
+func _test_science_crystal_hold() -> void:
+	var state: Dictionary = _funded_fixture(_planetary_fixture(705, 2), {1: {"team": 1}, 2: {"team": 2}}, [1, 2])
+	ECON.initialize_diplomacy(state)
+	var vessel: Dictionary = {}
+	var supplier: Dictionary = {}
+	for craft in state["ships"]:
+		if int(craft["owner"]) == 1:
+			if craft["kind"] == "science_ship":
+				vessel = craft
+			elif craft["kind"] == "ship":
+				supplier = craft
+	assert(not vessel.is_empty() and not supplier.is_empty())
+	assert(ECON.cargo_capacity("science_ship") == 10.0 and ECON.cargo_free(vessel) == 10.0)
+	assert(ECON.cargo_resource_free(vessel, "Metals") == 0.0 and ECON.cargo_resource_free(vessel, "Organics") == 0.0)
+	assert(ECON.cargo_resource_free(vessel, ECON.ANTIMATTER) == 1.0)
+	vessel["cargo"]["Crystals"] = 3.0
+	assert(ECON.cargo_resource_free(vessel, ECON.ANTIMATTER) == 0.0)
+	assert(ECON.cargo_resource_free(vessel, "Crystals") == 7.0)
+	var antimatter: Dictionary = {"resource": ECON.ANTIMATTER, "amount": 1.0}
+	ECON._collect_salvage(vessel, antimatter, 1.0)
+	assert(antimatter["amount"] == 1.0 and vessel["cargo"].get(ECON.ANTIMATTER, 0.0) == 0.0)
+	vessel["cargo"]["Crystals"] = 0.0
+	ECON._collect_salvage(vessel, antimatter, 1.0)
+	assert(antimatter["amount"] == 0.0 and ECON.cargo_free(vessel) == 0.0)
+	assert(ECON.cargo_total(vessel) == 1.0 and ECON.cargo_resource_free(vessel, "Crystals") == 0.0)
+	vessel["cargo"][ECON.ANTIMATTER] = 0.0
+	vessel["cargo"]["Crystals"] = 3.0
+	supplier["cargo"]["Metals"] = 5.0
+	assert(not ECON.can_deposit(state, supplier, int(vessel["id"])))
+	supplier["cargo"]["Crystals"] = 10.0
+	assert(ECON.can_deposit(state, supplier, int(vessel["id"])))
+	assert(ECON.issue_unit_order(state, 1, [supplier["id"]], {"kind": "deposit", "target": vessel["id"]}, false))
+	supplier["position"] = vessel["position"]
+	supplier["route"] = []
+	ECON._work_cargo_order(state, ECON.military_graph(state), supplier, ECON.service_targets(state), 10.0)
+	assert(is_equal_approx(float(vessel["cargo"]["Crystals"]), 10.0))
+	assert(is_equal_approx(float(supplier["cargo"]["Crystals"]), 3.0))
+	assert(supplier["cargo"]["Metals"] == 5.0 and vessel["cargo"].get("Metals", 0.0) == 0.0)
+	assert(not ECON.can_deposit(state, supplier, int(vessel["id"])))
+	print("PASS: physical Science Vessel Crystal supply and exclusive Antimatter hold")
 
 func _test_indivisible_antimatter() -> void:
 	var state: Dictionary = _funded_fixture(_planetary_fixture(705, 2), {1: {"team": 1}, 2: {"team": 2}}, [1, 2], false)

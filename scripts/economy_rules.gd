@@ -248,7 +248,7 @@ const CANNON_TURN_SPEED: float = PI / 2.0
 const CANNON_AIM_TOLERANCE: float = PI / 18.0
 const CANNON_COOLDOWN: float = 2.0
 const DEPOT_HP: float = 62.5
-const SCIENCE_CAPACITY: float = 1.0
+const SCIENCE_CAPACITY: float = 10.0
 const SCIENCE_COLLECTION_YEARS: float = 30.0
 const SHIPYARD_QUEUE_LIMIT = 4
 const STATION_QUEUE_LIMIT = 4
@@ -3677,15 +3677,19 @@ static func cargo_capacity(kind: String) -> float:
 	return CARGO_CAPACITY
 
 static func cargo_free(ship: Dictionary) -> float:
+	if ship.get("kind", "") == "science_ship" and float(ship.get("cargo", {}).get(ANTIMATTER, 0.0)) > EPS:
+		return 0.0 # one indivisible item occupies the whole hold
 	return maxf(0.0, cargo_capacity(str(ship.get("kind", "ship"))) - _cargo_total(ship))
 
 # Antimatter is a single physical item, not a divisible commodity. It
 # still needs room in an eligible hold, and cannot occupy depot storage.
 static func cargo_resource_free(ship: Dictionary, resource: String) -> float:
-	var free: float = cargo_free(ship)
+	var science: bool = ship.get("kind", "") == "science_ship"
 	if resource == ANTIMATTER:
-		return minf(free, maxf(0.0, ANTIMATTER_HOLDER_CAPACITY - float(ship.get("cargo", {}).get(resource, 0.0)))) if ship.get("kind", "") == "science_ship" else 0.0
-	return 0.0 if ship.get("kind", "") == "science_ship" else free
+		return ANTIMATTER_HOLDER_CAPACITY if science and _cargo_total(ship) <= EPS else 0.0
+	if science and resource != "Crystals":
+		return 0.0
+	return cargo_free(ship)
 
 # A positive transfer opportunity moves a whole item at once. Ordinary
 # material transfers retain their existing throughput and precision.
@@ -7391,7 +7395,7 @@ static func _damaged(target: Dictionary) -> bool:
 
 static func can_deposit(state: Dictionary, ship: Dictionary, target_id: int) -> bool:
 	var ref: Dictionary = service_targets(state, target_id).get(target_id, {})
-	if ship.get("kind", "") == "science_ship" or ref.get("entity", {}).get("kind", "") in ["science_ship", "colony_ship"]:
+	if ship.get("kind", "") == "science_ship" or ref.get("entity", {}).get("kind", "") == "colony_ship":
 		return false
 	if ship.get("kind", "") == "colony_ship" and ref.get("kind", "") != "station":
 		return false
@@ -7625,7 +7629,7 @@ static func _work_cargo_order(state: Dictionary, graph: Dictionary, ship: Dictio
 	var order: Dictionary = ship["cargo_order"]
 	var ref: Dictionary = targets.get(int(order.get("target", -1)), {})
 	var drop: bool = order["kind"] == "drop"
-	if not drop and (not _cargo_target_allowed(state, int(ship["owner"]), ref) or ref.get("entity", {}).get("kind", "") in ["science_ship", "colony_ship"]):
+	if not drop and (not _cargo_target_allowed(state, int(ship["owner"]), ref) or ref.get("entity", {}).get("kind", "") == "colony_ship"):
 		ship.erase("cargo_order")
 		_finish_manual(ship)
 		return false
@@ -7924,7 +7928,7 @@ static func _work_science(state: Dictionary, graph: Dictionary, ship: Dictionary
 	if order.get("kind", "") != "collect":
 		if not _is_idle_ship(ship) or _unit_order_running(ship) or not ship.get("order_queue", []).is_empty():
 			return false
-		if _cargo_total(ship) >= SCIENCE_CAPACITY - EPS:
+		if cargo_free(ship) <= EPS:
 			ship["navigation_target"] = ship["position"]
 			return true
 		if not autocast_ready(state, ship, "collect"):
@@ -8538,7 +8542,7 @@ static func _unit_order_running(ship: Dictionary) -> bool:
 		"warp_travel", "direct_control":
 			return true
 		"collect":
-			return ship["kind"] == "science_ship" and _cargo_total(ship) < SCIENCE_CAPACITY - EPS
+			return ship["kind"] == "science_ship" and cargo_resource_free(ship, ANTIMATTER) >= 1.0 - EPS
 		"mine":
 			var target: int = int(order["target"])
 			return target >= 0 and int(ship.get("assigned_field", -1)) == target and (int(ship.get("field", -1)) != target or ship.get("mining_mode", "") != "mining")
