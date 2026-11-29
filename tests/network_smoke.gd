@@ -185,6 +185,9 @@ func _phase_changed() -> void:
 			_fail("Imperial core identity or ownership did not initialize.")
 			return
 		for player in session.get("players"):
+			if not state.get("imperial_favor", {}).has(player) or ECON.imperial_favor(state, int(player)) != 0.0:
+				_fail("Initial Imperial favor did not replicate.")
+				return
 			if not ECON.empires_allied(state, imperial, int(player)) or not ECON.open_borders(state, imperial, int(player)):
 				_fail("Imperial alliance or open borders missing.")
 				return
@@ -1311,8 +1314,8 @@ func _check_imperial_favor(state: Dictionary) -> bool:
 		_fail("Public Imperial favor roster did not replicate.")
 		return false
 	for peer in session.get("players"):
-		if not favor.has(peer) or ECON.imperial_favor(state, int(peer)) != 0.0:
-			_fail("Imperial favor did not start at neutral for every player.")
+		if not favor.has(peer) or not is_finite(float(favor[peer])) or absf(float(favor[peer])) > 100.0:
+			_fail("Public Imperial favor was absent or out of bounds.")
 			return false
 	if not state.get("objectives", {}).is_empty() or not state.get("objective_events", []).is_empty():
 		_fail("Retired conquest objectives or awards appeared in the live match.")

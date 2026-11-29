@@ -2981,6 +2981,29 @@ static func empire_export_surplus(state: Dictionary, player: int, resource: Stri
 static func market_price(state: Dictionary, resource: String) -> float:
 	return float(state.get("market_prices", {}).get(resource, CONSTRUCTION_REFERENCE_VALUES.get(resource, 0.0)))
 
+const IMPERIAL_TRADE_MAX_MODIFIER: float = 0.25
+const IMPERIAL_TRADE_GC_PER_FAVOR: float = 100.0
+
+# The shared market price is unchanged; the actual bilateral quote depends on
+# the non-Imperial counterparty. Domestic and ordinary foreign trade stay unchanged.
+static func trade_price(state: Dictionary, seller: int, buyer: int, resource: String) -> float:
+	var base: float = market_price(state, resource)
+	if seller == buyer:
+		return base
+	if is_imperial_owner(state, seller):
+		return base * (1.0 - IMPERIAL_TRADE_MAX_MODIFIER * imperial_favor(state, buyer) / IMPERIAL_FAVOR_MAX)
+	if is_imperial_owner(state, buyer):
+		return base * (1.0 + IMPERIAL_TRADE_MAX_MODIFIER * imperial_favor(state, seller) / IMPERIAL_FAVOR_MAX)
+	return base
+
+static func _award_imperial_trade_favor(state: Dictionary, seller: int, buyer: int, settled_gc: float) -> void:
+	if seller == buyer or settled_gc <= 0.0:
+		return
+	if is_imperial_owner(state, seller):
+		adjust_imperial_favor(state, buyer, settled_gc / IMPERIAL_TRADE_GC_PER_FAVOR)
+	elif is_imperial_owner(state, buyer):
+		adjust_imperial_favor(state, seller, settled_gc / IMPERIAL_TRADE_GC_PER_FAVOR)
+
 static func _move_market_price(state: Dictionary, resource: String, quantity: float, purchase: bool) -> void:
 	var prices: Dictionary = state.get("market_prices", {})
 	var base: float = float(CONSTRUCTION_REFERENCE_VALUES[resource])
@@ -2997,7 +3020,7 @@ static func _recover_market_prices(state: Dictionary, dt: float) -> void:
 static func market_trade_quantity(state: Dictionary, seller: int, buyer: int, resource: String) -> float:
 	if not RESOURCES.has(resource) or seller == buyer or not diplomacy_allows(state, seller, buyer, "trade") or state.get("eliminated", []).has(seller) or state.get("eliminated", []).has(buyer):
 		return 0.0
-	return minf(empire_export_surplus(state, seller, resource), minf(empire_import_need(state, buyer, resource), credit_balance(state, buyer) / maxf(EPS, market_price(state, resource))))
+	return minf(empire_export_surplus(state, seller, resource), minf(empire_import_need(state, buyer, resource), credit_balance(state, buyer) / maxf(EPS, trade_price(state, seller, buyer, resource))))
 
 # Called only after the complete recipe and credit balance have passed
 # admission. Prefer the order's station, then stable system-index order.
@@ -5559,7 +5582,7 @@ static func _load_international_trade(state: Dictionary, ship: Dictionary, sourc
 		var quantity: float = minf(cargo_free(ship), market_trade_quantity(state, seller_id, buyer_id, resource))
 		if quantity <= EPS:
 			continue
-		var price: float = market_price(state, resource)
+		var price: float = trade_price(state, seller_id, buyer_id, resource)
 		if not exporting and not _pay_credits(state, buyer_id, quantity * price):
 			continue
 		_spend_empire_material(state, seller, "Trade exports", resource, quantity)
@@ -5567,6 +5590,7 @@ static func _load_international_trade(state: Dictionary, ship: Dictionary, sourc
 		_record_transfer(state, station_target_id(state, source), seller, int(ship["id"]), ship, resource, quantity)
 		if not exporting:
 			_refund_credits(state, seller_id, quantity * price)
+			_award_imperial_trade_favor(state, seller_id, buyer_id, quantity * price)
 			_move_market_price(state, resource, quantity, true)
 		loaded += quantity
 	if exporting and loaded > EPS:
@@ -5581,7 +5605,7 @@ static func _carried_export_quantity(state: Dictionary, ship: Dictionary, buyer:
 	var cargo: float = float(ship["cargo"].get(resource, 0.0))
 	var threshold: float = empire_storage_capacity(state, owner, resource) * float(policy["max"]) / 100.0
 	var surplus: float = maxf(0.0, float(empire_station_stock(state, owner)[resource]) + cargo - threshold)
-	return minf(cargo, minf(surplus, minf(empire_import_need(state, buyer, resource), credit_balance(state, buyer) / maxf(EPS, market_price(state, resource)))))
+	return minf(cargo, minf(surplus, minf(empire_import_need(state, buyer, resource), credit_balance(state, buyer) / maxf(EPS, trade_price(state, owner, buyer, resource)))))
 
 static func _choose_carried_export(state: Dictionary, ship: Dictionary, teams: Array[int], team: int, cache: Dictionary) -> bool:
 	if not state.has("diplomacy") or not autocast_ready(state, ship, "trade") or bool(ship.get("retreating", false)) or _engaged(ship):
@@ -5597,7 +5621,7 @@ static func _choose_carried_export(state: Dictionary, ship: Dictionary, teams: A
 			continue
 		var value: float = 0.0
 		for resource in RESOURCES:
-			value += _carried_export_quantity(state, ship, buyer, resource) * market_price(state, resource)
+			value += _carried_export_quantity(state, ship, buyer, resource) * trade_price(state, owner, buyer, resource)
 		if value <= EPS:
 			continue
 		var path: Array[int] = _path(state, teams, team, int(ship["at"]), node, cache)
@@ -5629,7 +5653,7 @@ static func _sell_international_cargo(state: Dictionary, ship: Dictionary, dest:
 	var sold: float = 0.0
 	var budget: float = _dropoff_budget(ship, dt)
 	for resource in RESOURCES:
-		var price: float = market_price(state, resource)
+		var price: float = trade_price(state, owner, buyer_id, resource)
 		var quantity: float = minf(budget, minf(float(ship["cargo"].get(resource, 0.0)), minf(empire_import_need(state, buyer_id, resource), credit_balance(state, buyer_id) / maxf(EPS, price))))
 		if bool(ship.get("carried_export", false)):
 			quantity = minf(quantity, _carried_export_quantity(state, ship, buyer_id, resource))
@@ -5643,6 +5667,7 @@ static func _sell_international_cargo(state: Dictionary, ship: Dictionary, dest:
 		_record_transfer(state, int(ship["id"]), ship, station_target_id(state, dest), buyer, resource, accepted)
 		ship["cargo"][resource] -= accepted
 		_refund_credits(state, owner, accepted * price * (1.0 + TRADE_EXPORT_BONUS))
+		_award_imperial_trade_favor(state, owner, buyer_id, accepted * price)
 		_move_market_price(state, resource, accepted, false)
 		_record_flow(buyer, "Trade imports", resource, accepted)
 		sold += accepted
