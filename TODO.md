@@ -1,5 +1,7 @@
 # Warbound — development TODO
 
+- [ ] v0.128.1: Share warehouse room for production, mining, manual deposits, salvage unload and construction escrow refunds. Allocate accepted deposits into owned station backing ledgers, preferring the actual dock; exclude mobile/depot stock. Station destruction retains bulk stock up to surviving empire capacity and drops overflow as salvage, preserving physical antimatter. Existing trade and food paths still require migration. Add combined warehouse acceptance regression; Codex updated. Static review only; Godot and peers pending.
+
 - [ ] v0.128.0: Begin agreed global economy overhaul with shared station construction funding. Query owned station stock only, charge the complete recipe atomically from local then stable remote station balances, preserve credits and existing cancellation/refund semantics, update AI construction affordability/capacity and command-card previews. Header resource amounts/fills now show spendable station stock only and no segmentation. Existing station dictionaries remain the single backing ledger for now; local production, food, crew, capacity loss and physical logistics still require migration. Add cross-station funding, refund and cargo exclusion assertions. Static review only; Godot and peer validation pending.
 
 ## Global economy overhaul (agreed 2026-11-29)
