@@ -64,6 +64,11 @@ func _lighting_material(kind: String) -> ShaderMaterial:
 		material.set_shader_parameter("occlusion_map", preload("res://assets/sprites/science-vessel/pixellab-top-down-science-vessel-space--1795754091586_o.png"))
 		material.set_shader_parameter("height_map", preload("res://assets/sprites/science-vessel/pixellab-top-down-science-vessel-space--1795754091586_p.png"))
 		material.set_shader_parameter("specular_map", preload("res://assets/sprites/science-vessel/pixellab-top-down-science-vessel-space--1795754091586_s.png"))
+	elif kind == "scout":
+		material.set_shader_parameter("normal_map", ImageTexture.create_from_image(HULL_ART.sprite_cell(preload("res://assets/sprites/scout/pixellab-top-down-white-slim-spaceship--1795945015633_n.png"), HULL_ART.SCOUT_GRID, HULL_ART.SCOUT_GRID)))
+		material.set_shader_parameter("occlusion_map", ImageTexture.create_from_image(HULL_ART.sprite_cell(preload("res://assets/sprites/scout/pixellab-top-down-white-slim-spaceship--1795945015633_o.png"), HULL_ART.SCOUT_GRID, HULL_ART.SCOUT_GRID)))
+		material.set_shader_parameter("height_map", ImageTexture.create_from_image(HULL_ART.sprite_cell(preload("res://assets/sprites/scout/pixellab-top-down-white-slim-spaceship--1795945015633_p.png"), HULL_ART.SCOUT_GRID, HULL_ART.SCOUT_GRID)))
+		material.set_shader_parameter("specular_map", ImageTexture.create_from_image(HULL_ART.sprite_cell(preload("res://assets/sprites/scout/pixellab-top-down-white-slim-spaceship--1795945015633_s.png"), HULL_ART.SCOUT_GRID, HULL_ART.SCOUT_GRID)))
 	elif kind == "fighter":
 		material.set_shader_parameter("normal_map", _fighter_map(preload("res://assets/sprites/fighters/pixellab-top-down-white-large-space-shi-1795757475423_n.png")))
 		material.set_shader_parameter("occlusion_map", _fighter_map(preload("res://assets/sprites/fighters/pixellab-top-down-white-large-space-shi-1795757475423_o.png")))

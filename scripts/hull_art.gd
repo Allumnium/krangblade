@@ -2,6 +2,7 @@ extends RefCounted
 ## Client-only canonical hull silhouettes and texture caches for portraits, shields and world art.
 const ECONOMY = preload("res://scripts/economy_rules.gd")
 const SCIENCE_SPRITE = preload("res://assets/sprites/science-vessel/pixellab-top-down-science-vessel-space--1795754091586_d.png")
+const SCOUT_SPRITE = preload("res://assets/sprites/scout/pixellab-top-down-white-slim-spaceship--1795945015633_d.png")
 const FIGHTER_SPRITE = preload("res://assets/sprites/fighters/pixellab-top-down-white-large-space-shi-1795757475423_d.png")
 const FREIGHTER_SPRITE = preload("res://assets/sprites/freighters/pixellab-top-down-white-large-space-shi-1795760979407_d.png")
 const HARVESTER_SPRITE = preload("res://assets/sprites/harvester/pixellab-top-down-white-large-space-shi-1795933972030_d.png")
@@ -12,13 +13,14 @@ const SHIPYARD_HALF_WIDTH: float = SHIPYARD_HALF_LENGTH * 0.75
 const HARVESTER_GRID: int = 4
 const FREIGHTER_GRID: int = 4
 const FIGHTER_GRID: int = 4
+const SCOUT_GRID: int = 4
 # Default to the first (top-left) design for every hull. Other variants
 # remain authored assets; no style selection or replicated state yet.
 const DEFAULT_SPRITE_VARIANT: int = 0
 var sprite_textures: Dictionary = {}
 var sprite_kinds: Dictionary = {}
 
-const AUTHORED_SPRITE_KINDS: Array[String] = ["science_ship", "fighter", "ship", "miner", "station", "shipyard"]
+const AUTHORED_SPRITE_KINDS: Array[String] = ["science_ship", "fighter", "scout", "ship", "miner", "station", "shipyard"]
 
 static func has_authored_sprite(kind: String) -> bool:
 	return kind in AUTHORED_SPRITE_KINDS
@@ -70,6 +72,8 @@ static func shipyard_image(source: Texture2D) -> Image:
 	return padded
 
 static func sprite_image(kind: String) -> Image:
+	if kind == "scout":
+		return sprite_cell(SCOUT_SPRITE, SCOUT_GRID, SCOUT_GRID)
 	if kind == "fighter":
 		return sprite_cell(FIGHTER_SPRITE, FIGHTER_GRID, FIGHTER_GRID)
 	if kind == "ship":
@@ -96,8 +100,8 @@ func sprite_texture(kind: String, empire: Color) -> Texture2D:
 					var value: float = maxf(c.r, maxf(c.g, c.b))
 					var accent := Color(empire.r * value, empire.g * value, empire.b * value, c.a)
 					# Recolor the authored decals, not neutral hull plating.
-					# Fighter/Freighter/Harvester/Station/Shipyard trim is red; Science Vessel trim is cyan.
-					var trim: bool = c.r > maxf(c.g, c.b) * 1.20 and c.r - minf(c.g, c.b) > 0.08 if kind in ["fighter", "ship", "miner", "station", "shipyard"] else minf(c.g, c.b) > c.r * 1.16 and maxf(c.g, c.b) - c.r > 0.07
+					# Scout/Fighter/Freighter/Harvester/Station/Shipyard trim is red; Science Vessel trim is cyan.
+					var trim: bool = c.r > maxf(c.g, c.b) * 1.20 and c.r - minf(c.g, c.b) > 0.08 if kind in ["scout", "fighter", "ship", "miner", "station", "shipyard"] else minf(c.g, c.b) > c.r * 1.16 and maxf(c.g, c.b) - c.r > 0.07
 					if trim:
 						image.set_pixel(x, y, c.lerp(accent, 0.94))
 		var texture: Texture2D = ImageTexture.create_from_image(image)
@@ -120,7 +124,7 @@ const HULL_OUTLINES: Dictionary = {
 	"resource_depot": [Vector2(22, -16), Vector2(28, -8), Vector2(28, 8), Vector2(22, 16), Vector2(-22, 16), Vector2(-28, 8), Vector2(-28, -8), Vector2(-22, -16)],
 	"probe": [Vector2(8, 0), Vector2(3, 5), Vector2(-4, 5), Vector2(-7, 0), Vector2(-4, -5), Vector2(3, -5)],
 	"railgun_ship": [Vector2(33, 0), Vector2(27, 3), Vector2(9, 3), Vector2(6, 9), Vector2(-12, 12), Vector2(-26, 9), Vector2(-30, 5), Vector2(-30, -5), Vector2(-26, -9), Vector2(-12, -12), Vector2(6, -9), Vector2(9, -3), Vector2(27, -3)],
-	"scout": [Vector2(12, 0), Vector2(4, 2), Vector2(-2, 5), Vector2(-8, 5), Vector2(-6, 2), Vector2(-10, 1.8), Vector2(-10, -1.8), Vector2(-6, -2), Vector2(-8, -5), Vector2(-2, -5), Vector2(4, -2)],
+	"scout": [Vector2(12, 0), Vector2(5, 3), Vector2(-1, 8), Vector2(-5, 11.5), Vector2(-3, 5), Vector2(-9, 1.5), Vector2(-10, 0), Vector2(-9, -1.5), Vector2(-3, -5), Vector2(-5, -11.5), Vector2(-1, -8), Vector2(5, -3)],
 	"cruiser": [Vector2(25, 0), Vector2(19, 4), Vector2(13, 5), Vector2(6, 13), Vector2(-5, 13), Vector2(-9, 7), Vector2(-19, 7), Vector2(-25, 4), Vector2(-25, 0), Vector2(-25, -4), Vector2(-19, -7), Vector2(-9, -7), Vector2(-5, -13), Vector2(6, -13), Vector2(13, -5), Vector2(19, -4)],
 	"destroyer": [Vector2(44, 0), Vector2(38, 7), Vector2(32, 7), Vector2(29, 18), Vector2(20, 20), Vector2(8, 16), Vector2(1, 10), Vector2(-12, 10), Vector2(-18, 23), Vector2(-32, 23), Vector2(-40, 17), Vector2(-40, 9), Vector2(-44, 6), Vector2(-44, 0), Vector2(-44, -6), Vector2(-40, -9), Vector2(-40, -17), Vector2(-32, -23), Vector2(-18, -23), Vector2(-12, -10), Vector2(1, -10), Vector2(8, -16), Vector2(20, -20), Vector2(29, -18), Vector2(32, -7), Vector2(38, -7)],
 	"science_ship": [Vector2(14, 0), Vector2(12, 7), Vector2(7, 12), Vector2(0, 14), Vector2(-7, 12), Vector2(-12, 7), Vector2(-14, 0), Vector2(-12, -7), Vector2(-7, -12), Vector2(0, -14), Vector2(7, -12), Vector2(12, -7)],
@@ -270,6 +274,8 @@ func portrait_scale(kind: String) -> float:
 	return float({"ship": 0.6, "cruiser": 0.52, "destroyer": 0.30, "railgun_ship": 0.42}.get(kind, 1.0))
 
 func texture_half_size(kind: String) -> float:
+	if kind == "scout":
+		return 12.5
 	if kind == "fighter":
 		return 15.0
 	if kind == "science_ship":
