@@ -542,11 +542,72 @@ const PDS_SIGHT: float = 1000.0
 
 static func sight_radius(kind: String) -> float:
 	match kind:
-		"scout": return 2700.0
-		"cruiser", "destroyer", "railgun_ship": return 1500.0
-		"fighter": return 1000.0
+		"scout": return 5400.0
+		"cruiser", "destroyer", "railgun_ship": return 3000.0
+		"fighter": return 2000.0
 		"warp_gate": return 1200.0
-		_: return 850.0
+		_: return 1700.0 if SHIP_KINDS.has(kind) or kind == "probe" else 850.0
+
+static func sensor_radius(kind: String) -> float:
+	return sight_radius(kind) * 2.0 if SHIP_KINDS.has(kind) or kind == "probe" else 0.0
+
+# Separate presentation query: sensor contacts never stamp fog or admit orders.
+# Bucket sources by maximum reach; each target checks at most nine buckets.
+static func team_sensor_contacts(state: Dictionary, team: int, live: Dictionary) -> Dictionary:
+	var contacts: Dictionary = {}
+	if team <= 0:
+		return contacts
+	var sources: Array = []
+	var candidates: Array = []
+	var shares: Dictionary = {}
+	var factors: Dictionary = {}
+	var bucket_size: float = 1.0
+	for ship in state.get("ships", []):
+		var kind: String = str(ship["kind"])
+		var radius: float = sensor_radius(kind)
+		if radius <= 0.0 or not ship.has("position"):
+			continue
+		var position: Vector2 = ship["position"]
+		if not position.is_finite():
+			continue
+		var owner: int = int(ship["owner"])
+		if not shares.has(owner):
+			shares[owner] = _shares_group_vision(state, team, _combat_group(state, owner))
+		if bool(shares[owner]):
+			if military_hull(kind):
+				if not factors.has(owner):
+					factors[owner] = _player_factor(state, owner, "rank_sensor", 0.10)
+				radius *= float(factors[owner])
+			sources.append([position, radius * radius])
+			bucket_size = maxf(bucket_size, radius)
+		elif SHIP_KINDS.has(kind) and not live.has(vision_cell(position)) and ship_visible_to_team(state, ship, team):
+			candidates.append(ship)
+	if sources.is_empty() or candidates.is_empty():
+		return contacts
+	var buckets: Dictionary = {}
+	for source in sources:
+		var source_position: Vector2 = source[0]
+		var cell: Vector2i = Vector2i((source_position / bucket_size).floor())
+		if not buckets.has(cell):
+			buckets[cell] = []
+		buckets[cell].append(source)
+	for ship in candidates:
+		var position: Vector2 = ship["position"]
+		var center: Vector2i = Vector2i((position / bucket_size).floor())
+		var detected: bool = false
+		for y in range(-1, 2):
+			for x in range(-1, 2):
+				for source in buckets.get(center + Vector2i(x, y), []):
+					if position.distance_squared_to(source[0]) <= float(source[1]):
+						detected = true
+						break
+				if detected:
+					break
+			if detected:
+				break
+		if detected:
+			contacts[int(ship["id"])] = true
+	return contacts
 
 static func vision_cell(point: Vector2) -> Vector2i:
 	return Vector2i(floori(point.x / VISION_CELL), floori(point.y / VISION_CELL))
@@ -14616,7 +14677,7 @@ const CONQUEST_REWARDS = {
 	"rank_missile": ["Missile Engineering","Military ship missile damage +10% of base","","military","attack"],
 	"rank_repair": ["Emergency Repairs","Ship repair at stations +15% of base","","military","repair"],
 	"rank_station": ["Reinforced Stations","Station maximum HP +10% of base","","military","reinforced_plating"],
-	"rank_sensor": ["Advanced Sensors","Military ship vision +10% of base","","military","scout"],
+	"rank_sensor": ["Advanced Sensors","Military ship vision and sensor range +10% of base","","military","scout"],
 	"rank_antimatter": ["Antimatter Engineering","Antimatter collection speed +15% of base","","tech","science_ship"],
 	"rank_robotics": ["Advanced Robotics","Shipyard staffing −10% initially (diminishing returns)","","tech","yard"],
 	"rank_delivery": ["Planetary Automation","Planetary upgrade delivery speed +10% of base","","tech","warehouse"],

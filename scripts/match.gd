@@ -5372,6 +5372,18 @@ func _draw_map_content() -> void:
 			var flag_at: Vector2 = point
 			var flag_tint: Color = Color("#8b2028") if owner == ECONOMY.PIRATE_OWNER else empire.lightened(0.18)
 			world_batches.queue_ship_flag(flag_at, WORLD_RENDER_BATCHES.SHIP_FLAG_RADIUS, Color(flag_tint, flag_opacity * (0.45 if cloaked else 1.0)), WORLD_RENDER_BATCHES.ship_flag_role(kind))
+	# Sensor-only contacts never enter hull poses, picking, effects or lighting.
+	if logistics_view.ship_flags_enabled and not fog_state.observing:
+		for ship in state["ships"]:
+			var id: int = int(ship["id"])
+			if poses.has(id) or not fog_state.is_sensor_contact(id) or not _ship_has_flag(ship):
+				continue
+			var point: Vector2 = _screen_point(ship_motion.world_position(ship, points, session))
+			if not viewport_bounds.grow(32.0).has_point(point):
+				continue
+			var owner: int = int(ship["owner"])
+			var tint: Color = Color("#8b2028") if owner == ECONOMY.PIRATE_OWNER else _empire_color(owner).lightened(0.18)
+			world_batches.queue_ship_flag(point, WORLD_RENDER_BATCHES.SHIP_FLAG_RADIUS, tint, WORLD_RENDER_BATCHES.ship_flag_role(str(ship["kind"])), true)
 	world_effects.draw_destructions(viewport_bounds, visual_clock, _ship_scale, _screen_point, world_batches)
 	world_batches.flush_world(visual_clock, hull_art)
 	var transfer_poses: Dictionary = poses

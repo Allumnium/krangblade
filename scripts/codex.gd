@@ -266,7 +266,7 @@ func _overview() -> void:
 	_body("Complete objectives to earn conquest points (CP). Spend each point on one of three offered upgrades. Tech objectives unlock after three economic goals or first antimatter collection.")
 	_body("Purple UNIQUE upgrades can only be claimed by one player. Competing offers refresh without spending CP.")
 	_section("Exploration")
-	_body("Use Scouts with Explore enabled to reveal the map. Explored space darkens when vision is lost; remembered systems may be out of date.")
+	_body("Use Scouts to explore. Ship sensors reach twice as far as vision and show ship flags through fog without revealing terrain or hulls. Explored space darkens when vision is lost.")
 	_section("Victory")
 	_body("An empire is defeated when it loses its stations and cannot establish a new colony. Defeated players can observe the full map.")
 
@@ -289,7 +289,7 @@ func _resources() -> void:
 
 func _population() -> void:
 	_body("Residents pay taxes, consume Food and provide ship crews. Population has fixed base growth and no capacity or starvation losses.")
-	_table(["Growth source", "Effect"], [["Each station", "+%.1f Pop/s" % E.STATION_POPULATION_GROWTH], ["Each Habitation or orbital housing level", "+%.1f Pop/s" % E.HABITATION_POPULATION_GROWTH], ["Habitable or Rich system", "+%.0f%% growth" % (E.HABITABLE_GROWTH_BONUS * 100.0)], ["Empire Food storage", "−100% at empty; +%.0f%% at half-full" % (E.FOOD_GROWTH_BONUS * 100.0)]])
+	_table(["Growth source", "Effect"], [["Each station", "+%.1f Pop/s" % E.STATION_POPULATION_GROWTH], ["Each Habitation or orbital housing level", "+%.1f Pop/s" % E.HABITATION_POPULATION_GROWTH], ["Habitable or Rich system", "+%.0f%% growth" % (E.HABITABLE_GROWTH_BONUS * 100.0)], ["Empire Food storage", "−100%% at empty; +%.0f%% at half-full" % (E.FOOD_GROWTH_BONUS * 100.0)]])
 	_body("Every %.0f resident Pop consume 1 Food/s. Growth scales continuously with Food; empty storage halts growth without killing residents." % E.POPULATION_PER_ORGANICS_RATE)
 	_body("Orbital housing also produces %.2f Food/s per level." % E.ECO_HOUSING_ORGANICS)
 
@@ -338,7 +338,7 @@ func _infrastructure() -> void:
 	_body("Cancel unfinished sites to refund undelivered stock. Delivered materials become salvage. Static structures do not create territory.")
 
 func _ships() -> void:
-	_body("Ship flags show empire color and role: swords = combat, rings = specialist, cube = economy. Flags fade when zooming in; toggle using the lens.")
+	_body("Ship flags show empire color and role: swords = combat, rings = specialist, cube = economy. Visible ship flags fade when zooming in. Sensor-only flags remain visible at every zoom. Toggle using the lens.")
 	_body("Ships accelerate during sustained travel up to %.0f× their tactical speed. Close maneuvers remain slower." % E.CRUISE_SPEED_MULTIPLIER)
 	_body("Select a Shipyard to build ships. Upgrade to Medium or Large to unlock more hulls. Construction reserves local materials, GC and crew.")
 	var rows: Array = []
