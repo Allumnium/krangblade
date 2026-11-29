@@ -129,17 +129,17 @@ const ORBITAL_HOUSING_COST: Dictionary = {"Metals": 25.0}
 const COLONY_POPULATION: float = 250.0
 const COLONY_TRANSFORM_TIME: float = 30.0
 const COLONY_MIN_ORIGIN_POPULATION: float = 500.0
-const POPULATION_DOUBLING_YEARS: float = 60.0
-# Fixed full-growth food reserve, independent of warehouse size and trade policy.
-const POPULATION_FOOD_RESERVE: float = 20.0
+const STATION_POPULATION_GROWTH: float = 1.0
+const HABITATION_POPULATION_GROWTH: float = 1.0
+const HABITABLE_GROWTH_BONUS: float = 0.25
+const FOOD_GROWTH_BONUS: float = 0.20
+const FOOD_GROWTH_THRESHOLD: float = 0.5
 const PRODUCTION_PER_LEVEL: float = 0.4
 const CRYSTALS_PER_LEVEL: float = 0.01
 const CRYSTAL_COST_MULTIPLIER: float = 4.0
 const ORGANICS_PER_LEVEL: float = 0.4
-# Food production and demand both halve; population capacity stays unchanged.
+# Every 2,500 resident Pop consume one Food per simulation second.
 const POPULATION_PER_ORGANICS_RATE: float = 2500.0
-# Critically damped demographic response (seconds = years).
-const POPULATION_RESPONSE: float = 0.065
 const FARM_VARIATION: float = 0.05
 const FARM_CYCLE_SECONDS: float = 100.0
 const START_YEAR: int = 2850
@@ -325,7 +325,9 @@ static func create(map_data: Dictionary, players: Dictionary, ordered: Array[int
 				system["abundance"][resource] = 0.0
 			system["bonuses"]["Organics"] = 1.0
 			system["bonuses"]["Crystals"] = 1.0
-		planets[index]["planet_count"] = system_bodies(planets[index], int(map_data["seed"]), index).size()
+		var bodies: Array = system_bodies(system, int(map_data["seed"]), index)
+		system["planet_count"] = bodies.size()
+		system["habitable_growth"] = bodies.any(func(body: Dictionary) -> bool: return body.get("type", "") in ["Habitable", "Rich"])
 	if starting_fleet:
 		_spawn_starting_fleets(state, planets, ordered)
 	var credits: Dictionary = {}
@@ -371,7 +373,9 @@ static func initialize_imperial_core(state: Dictionary) -> bool:
 		system["abundance"][resource] = maxf(1.0, float(system["abundance"][resource]))
 	system["bonuses"]["Organics"] = maxf(1.5, float(system["bonuses"]["Organics"]))
 	system["eco_population"] = eco_capacity(system)
-	system["population"] = sustainable_population_capacity(system) * 0.80
+	# Preserve an established Imperial population without imposing a capacity.
+	system["population"] = (farm_potential(system) * POPULATION_PER_ORGANICS_RATE + eco_capacity(system)) * 0.80
+	system["habitable_growth"] = true
 	for slot in range(int(system.get("planet_count", 0))):
 		system["pds"][slot] = _new_pds()
 	_spawn_imperial_fleet(state, index, system)
@@ -1469,7 +1473,6 @@ static func empire_totals(state: Dictionary, player: int) -> Dictionary:
 	var stock: Dictionary = empty_stock()
 	var cargo: Dictionary = empty_stock()
 	var depot_cargo: Dictionary = empty_stock()
-	var population_capacity_reference: float = 0.0
 	var total: Dictionary = empty_stock()
 	var population: float = 0.0
 	var ship_population: float = 0.0
@@ -1490,8 +1493,6 @@ static func empire_totals(state: Dictionary, player: int) -> Dictionary:
 		population += float(planet["population"])
 		embarking_population += embarked_construction_population(planet)
 		var station: bool = has_station(planet)
-		if station:
-			population_capacity_reference += habitation_capacity(planet) + eco_capacity(planet)
 		for resource in RESOURCES:
 			stock[resource] = float(stock[resource]) + float(planet["stock"].get(resource, 0.0))
 			if station:
@@ -1522,7 +1523,7 @@ static func empire_totals(state: Dictionary, player: int) -> Dictionary:
 		total[resource] = float(stock[resource]) + float(cargo[resource])
 	# Preserve the legacy aggregate cargo query for economy consumers.
 	# Depot stock is a separate subset for the header, not extra capacity.
-	return {"stock": stock, "cargo": cargo, "depot_cargo": depot_cargo, "resources": total, "storage_reference": storage_reference, "population_capacity_reference": population_capacity_reference, "population": population + ship_population + embarking_population, "resident_population": population, "ship_population": ship_population, "embarking_population": embarking_population,
+	return {"stock": stock, "cargo": cargo, "depot_cargo": depot_cargo, "resources": total, "storage_reference": storage_reference, "population": population + ship_population + embarking_population, "resident_population": population, "ship_population": ship_population, "embarking_population": embarking_population,
 		"planets": planets, "craft": craft, "logistics": logistics, "colonies": colonies, "fighters": fighters, "miners": miners,
 		"upkeep": upkeep, "unpaid_ships": unpaid_ships}
 
@@ -1791,7 +1792,7 @@ static func eco_population(p: Dictionary) -> float:
 	var total: float = maxf(0.0, float(p.get("population", 0.0)))
 	if not has_planets(p):
 		return total
-	return clampf(float(p.get("eco_population", 0.0)), 0.0, minf(total, eco_capacity(p)))
+	return clampf(float(p.get("eco_population", 0.0)), 0.0, total)
 
 static func planetary_population(p: Dictionary) -> float:
 	return maxf(0.0, float(p.get("population", 0.0)) - eco_population(p))
@@ -1804,16 +1805,6 @@ static func _add_eco_residents(p: Dictionary, count: float) -> void:
 	p["population"] = float(p["population"]) + count
 	p["eco_population"] = residents + count
 
-static func _regenerate_eco(p: Dictionary, dt: float, residents: float) -> void:
-	var capacity: float = eco_capacity(p)
-	# Separate bounded habitat growth; even an emptied habitat can be
-	# repopulated. Full habitats do not add free residents each tick.
-	var next: float = residents
-	if residents < capacity:
-		next = minf(capacity, maxf(0.01, residents) * exp(log(2.0) * dt / POPULATION_DOUBLING_YEARS))
-	p["eco_population"] = next
-	p["population"] = float(p["population"]) + next - residents
-
 static func next_orbital_housing_level(p: Dictionary) -> int:
 	var level: int = int(p.get("orbital_housing", 0)) + 1
 	for item in p.get("queue", []):
@@ -1823,12 +1814,6 @@ static func next_orbital_housing_level(p: Dictionary) -> int:
 
 static func orbital_housing_available(p: Dictionary, state: Dictionary = {}) -> bool:
 	return not has_planets(p) and int(p.get("owner", 0)) != 0 and affordable(p, _cost("orbital_housing", next_orbital_housing_level(p)), state)
-
-static func overpopulation_penalty(planet: Dictionary, capacity_factor: float = 1.0) -> float:
-	if not has_planets(planet):
-		return 0.0
-	var fraction: float = clampf(planetary_population(planet) / (habitation_capacity(planet) * capacity_factor), 0.0, 1.0)
-	return pow(fraction, 3.0)
 
 static func _farm_base(planet: Dictionary) -> float:
 	return ORGANICS_PER_LEVEL * production_level(planet, "Organics") * production_modifier(planet, "Organics")
@@ -1843,17 +1828,6 @@ static func farm_potential(planet: Dictionary, basis: Dictionary = {}) -> float:
 	var bonus: float = _farm_bonus(planet) if basis.is_empty() else float(basis["farm_bonus"])
 	return base * bonus
 
-static func population_capacity(planet: Dictionary, basis: Dictionary = {}) -> float:
-	return farm_potential(planet, basis) * POPULATION_PER_ORGANICS_RATE
-
-static func habitation_capacity(planet: Dictionary) -> float:
-	if not has_planets(planet):
-		return 0.0
-	return 5000.0 * float(planet.get("size_factor", 1.0)) * pow(2.0, int(planet.get("habitation_level", 0))) * _rank_factor(planet, "rank_housing", 0.15)
-
-static func sustainable_population_capacity(planet: Dictionary) -> float:
-	return minf(population_capacity(planet), habitation_capacity(planet)) + eco_capacity(planet)
-
 static func population_multiplier(planet: Dictionary) -> float:
 	return float(planet["population"]) / HOME_POPULATION
 
@@ -1861,9 +1835,7 @@ static func population_growth(planet: Dictionary) -> float:
 	return float(planet.get("population_velocity", 0.0))
 
 static func organics_demand(planet: Dictionary) -> float:
-	if not has_planets(planet):
-		return 0.0
-	return planetary_population(planet) / POPULATION_PER_ORGANICS_RATE
+	return maxf(0.0, float(planet.get("population", 0.0))) / POPULATION_PER_ORGANICS_RATE
 
 static func consumption(planet: Dictionary, resource: String) -> float:
 	if resource != "Organics" or int(planet["owner"]) == 0:
@@ -1906,60 +1878,32 @@ static func rate(planet: Dictionary, resource: String, basis: Dictionary = {}) -
 	var bonus: float = _industrial_bonus(planet, resource) if basis.is_empty() else float(basis["bonus"][resource])
 	return base * bonus
 
-static func food_growth_multiplier(planet: Dictionary) -> float:
-	# Orbital residents are self-sufficient; only terrestrial growth is food-limited.
-	if not has_planets(planet):
-		return 1.0
-	return clampf(float(planet["stock"].get("Organics", 0.0)) / POPULATION_FOOD_RESERVE, 0.0, 1.0)
+static func food_growth_active(stock: float, capacity: float) -> bool:
+	return capacity > EPS and stock > capacity * FOOD_GROWTH_THRESHOLD
 
 static func _growth_bonus(planet: Dictionary) -> float:
 	return _rank_factor(planet, "rank_growth", 0.05) + (0.15 if has_reward(planet, "population") else 0.0)
 
-static func _update_population(planet: Dictionary, dt: float, basis: Dictionary = {}) -> void:
-	var eco: float = eco_population(planet)
+static func habitation_growth_per_level(planet: Dictionary) -> float:
+	return HABITATION_POPULATION_GROWTH * _rank_factor(planet, "rank_housing", 0.15)
+
+static func system_population_modifier(planet: Dictionary) -> float:
+	return 1.0 + HABITABLE_GROWTH_BONUS if has_planets(planet) and bool(planet.get("habitable_growth", false)) else 1.0
+
+static func station_population_growth(planet: Dictionary, food_bonus: bool = false) -> float:
+	if int(planet.get("owner", 0)) <= 0 or not has_station(planet):
+		return 0.0
+	var levels: int = int(planet.get("habitation_level", 0)) + int(planet.get("orbital_housing", 0))
+	var base: float = STATION_POPULATION_GROWTH + float(levels) * habitation_growth_per_level(planet)
+	return base * system_population_modifier(planet) * _growth_bonus(planet) * (1.0 + FOOD_GROWTH_BONUS if food_bonus else 1.0)
+
+static func _update_population(planet: Dictionary, dt: float, _basis: Dictionary = {}) -> void:
+	var food_bonus: bool = food_growth_active(float(planet["stock"].get("Organics", 0.0)), storage_capacity(planet, "Organics"))
+	var growth: float = station_population_growth(planet, food_bonus)
+	planet["population"] = maxf(0.0, float(planet["population"])) + growth * dt
+	planet["population_velocity"] = growth
 	if not has_planets(planet):
-		planet["population_velocity"] = 0.0
-		_regenerate_eco(planet, dt, eco)
-		return
-	# Exact solution of x'' + 2*w*x' + w*w*(x-target) = 0
-	# for a constant target during this tick. Stable even for large dt.
-	var current: float = planetary_population(planet)
-	var housing: float = habitation_capacity(planet) if basis.is_empty() else float(basis["housing"])
-	var target: float = minf(population_capacity(planet, basis), housing)
-	# Lack of food stops growth; it does not kill residents. Housing remains a constraint.
-	var food_available: float = civilian_stock_access(planet, "Organics") + rate(planet, "Organics", basis) * dt
-	target = maxf(target, minf(current, housing))
-	var velocity: float = population_growth(planet)
-	if target >= current and velocity < 0.0:
-		velocity = 0.0
-	var error: float = current - target
-	var omega: float = POPULATION_RESPONSE
-	var slope: float = velocity + omega * error
-	var decay: float = exp(-omega * dt)
-	var next: float = target + (error + slope * dt) * decay
-	var next_velocity: float = (velocity - omega * slope * dt) * decay
-	# Far below equilibrium, limit positive growth to a 60-year doubling at full food reserves.
-	# Near capacity the damped response takes over without a hard population cap.
-	var growth_constant: float = log(2.0) / POPULATION_DOUBLING_YEARS * food_growth_multiplier(planet)
-	if current < housing:
-		growth_constant *= 1.0 - pow(clampf(current / housing, 0.0, 1.0), 3.0)
-	else:
-		growth_constant = 0.0
-	growth_constant *= _growth_bonus(planet) if basis.is_empty() else float(basis["growth"])
-	var growth_ceiling: float = current * exp(growth_constant * dt)
-	if next > growth_ceiling:
-		next = growth_ceiling
-		next_velocity = growth_constant * next
-	# A food shortfall prevents positive growth even with demographic momentum.
-	if food_available + EPS < organics_demand(planet) * dt:
-		next = minf(next, current)
-		next_velocity = minf(next_velocity, 0.0)
-	if next < minf(current, housing):
-		next = minf(current, housing)
-		next_velocity = maxf(0.0, next_velocity)
-	planet["population"] = maxf(0.0, next) + eco
-	planet["population_velocity"] = minf(next_velocity, growth_constant * next) if next > 0.0 else 0.0
-	_regenerate_eco(planet, dt, eco)
+		planet["eco_population"] = planet["population"]
 
 static func ship_size(kind: String) -> int:
 	return int(SHIP_SIZES.get(kind, 1))
@@ -2589,7 +2533,7 @@ static func cancel(state: Dictionary, player: int, index: int, job_id: int) -> b
 		for resource in RESOURCES:
 			p["stock"][resource] = float(p["stock"][resource]) + float(item["allocated"][resource])
 		var eco: float = eco_population(p)
-		var eco_refund: float = minf(float(item.get("eco_allocated", 0.0)), maxf(0.0, eco_capacity(p) - eco))
+		var eco_refund: float = float(item.get("eco_allocated", 0.0))
 		p["population"] = float(p["population"]) + float(item.get("population_allocated", 0.0))
 		p["eco_population"] = eco + eco_refund
 		for yard in p["yards"]:
@@ -11759,9 +11703,9 @@ static func _ai_station_goal(state: Dictionary, player: int, home: int, index: i
 	elif index == home and expansion and counts["colony_ship"] == 0:
 		if ship_origin_population_met(p, "colony_ship", state):
 			action = "colony_ship"
-		elif population_capacity(p) < COLONY_MIN_ORIGIN_POPULATION:
+		elif int(p.get("habitation_level", 0)) < 3:
 			action = "economy"
-			target = "Organics"
+			target = "habitation"
 	elif has_yard and counts["fighter"] == 0:
 		action = "fighter"
 	elif has_yard and useful_fields > 0 and counts["miner"] == 0:
@@ -11811,7 +11755,7 @@ static func _ai_late_station_goal(p: Dictionary, home: int, index: int, census: 
 	elif abundance > 0.0 and level < 4:
 		action = "economy"
 		target = "Metals"
-	elif has_planets(p) and farm < 3 and float(p["population"]) > population_capacity(p) * 0.8:
+	elif has_planets(p) and farm < 3 and (rate(p, "Organics") < organics_demand(p) or float(p["stock"]["Organics"]) < storage_capacity(p, "Organics") * FOOD_GROWTH_THRESHOLD):
 		action = "economy"
 		target = "Organics"
 	elif (p["yards"] as Array).is_empty():
@@ -13858,7 +13802,7 @@ static func _prepare_economy_rates(state: Dictionary, enabled: bool) -> Dictiona
 				bonus[resource] = _industrial_bonus(p, resource)
 			entry = {"sampled": now, "due": now + ECONOMY_RATE_INTERVAL, "inputs": inputs.duplicate(true),
 				"basis": {"base": base, "bonus": bonus, "farm_base": _farm_base(p), "farm_bonus": _farm_bonus(p),
-					"housing": habitation_capacity(p), "growth": _growth_bonus(p), "tax": _rank_factor(p, "rank_tax", 0.05)}}
+					"tax": _rank_factor(p, "rank_tax", 0.05)}}
 			_economy_rate_entries[index] = entry
 		bases[index] = entry["basis"]
 	# Remove retired slots (normally the map has a fixed system count).
@@ -13897,8 +13841,7 @@ static func _scheduled_wage_rate(state: Dictionary, ship: Dictionary, tables: Di
 	return float(tables[owner].get(str(ship.get("kind", "")), 0.0))
 
 # Consume food from a single empire balance, including newly produced food.
-# Use the existing critically damped population response and cubic housing
-# penalty with global housing and sustainable food supply as the targets.
+# All residents consume from one empire balance; food only modifies fixed growth.
 static func _empire_food_draw(stations: Array, amount: float) -> float:
 	var remaining: float = amount
 	for system in stations:
@@ -13909,67 +13852,32 @@ static func _empire_food_draw(stations: Array, amount: float) -> float:
 			break
 	return amount - remaining
 
-static func _begin_empire_demographics(state: Dictionary, dt: float, bases: Dictionary) -> Dictionary:
+static func _begin_empire_demographics(state: Dictionary, dt: float, _bases: Dictionary) -> Dictionary:
 	var owners: Dictionary = {}
-	for index in range(state["planets"].size()):
-		var p: Dictionary = state["planets"][index]
-		var owner: int = int(p["owner"])
-		if owner <= 0 or not has_station(p):
+	for system in state["planets"]:
+		var owner: int = int(system["owner"])
+		if owner <= 0 or not has_station(system):
 			continue
 		if not owners.has(owner):
-			owners[owner] = {"stations": [], "housing": 0.0, "population": 0.0, "velocity": 0.0, "food": 0.0, "output": 0.0}
+			owners[owner] = {"stations": [], "population": 0.0, "food": 0.0, "food_capacity": 0.0}
 		var info: Dictionary = owners[owner]
-		info["stations"].append(p)
-		info["housing"] += habitation_capacity(p) + eco_capacity(p)
-		info["population"] += maxf(0.0, float(p["population"]))
-		info["velocity"] += population_growth(p)
-		info["food"] += float(p["stock"]["Organics"])
-		info["output"] += rate(p, "Organics", bases.get(index, {}))
-		p["crew_rate"] = 0.0
+		info["stations"].append(system)
+		info["population"] += maxf(0.0, float(system["population"]))
+		info["food"] += float(system["stock"]["Organics"])
+		info["food_capacity"] += storage_capacity(system, "Organics")
+		system["crew_rate"] = 0.0
 	for owner in owners:
 		var info: Dictionary = owners[owner]
-		var current: float = info["population"]
-		var housing: float = info["housing"]
-		var food: float = info["food"]
-		var output: float = info["output"]
-		var demand: float = current / POPULATION_PER_ORGANICS_RATE * dt
-		var target: float = minf(housing, output * POPULATION_PER_ORGANICS_RATE)
-		var fed: bool = food + output * dt + EPS >= demand
-		# Starvation can halt growth, but never lowers the housing-supported population.
-		target = maxf(target, minf(current, housing))
-		var velocity: float = info["velocity"]
-		if target >= current and velocity < 0.0:
-			velocity = 0.0
-		var error: float = current - target
-		var slope: float = velocity + POPULATION_RESPONSE * error
-		var decay: float = exp(-POPULATION_RESPONSE * dt)
-		var next: float = target + (error + slope * dt) * decay
-		var next_velocity: float = (velocity - POPULATION_RESPONSE * slope * dt) * decay
-		var growth: float = log(2.0) / POPULATION_DOUBLING_YEARS * clampf(food / POPULATION_FOOD_RESERVE, 0.0, 1.0)
-		growth *= 1.0 - pow(clampf(current / maxf(EPS, housing), 0.0, 1.0), 3.0)
-		growth *= _player_factor(state, int(owner), "rank_growth", 0.05)
-		var ceiling: float = current * exp(growth * dt)
-		if next > ceiling:
-			next = ceiling
-			next_velocity = growth * next
-		if not fed:
-			next = minf(next, current)
-			next_velocity = minf(next_velocity, 0.0)
-		if next < minf(current, housing):
-			next = minf(current, housing)
-			next_velocity = maxf(0.0, next_velocity)
-		next = maxf(0.0, next)
-		var remaining: float = next
+		var food_bonus: bool = food_growth_active(float(info["food"]), float(info["food_capacity"]))
 		var stations: Array = info["stations"]
-		for i in range(stations.size()):
-			var system: Dictionary = stations[i]
-			var share: float = (habitation_capacity(system) + eco_capacity(system)) / maxf(EPS, housing) if housing > EPS else 1.0 / stations.size()
-			var amount: float = remaining if i == stations.size() - 1 else minf(remaining, next * share)
-			system["population"] = amount
-			system["eco_population"] = minf(amount, eco_capacity(system))
-			system["population_velocity"] = next_velocity * share
-			system["demographic_rate"] = (next - current) * share / maxf(EPS, dt)
-			remaining -= amount
+		for system in stations:
+			var growth: float = station_population_growth(system, food_bonus)
+			system["population"] = maxf(0.0, float(system["population"])) + growth * dt
+			system["population_velocity"] = growth
+			system["demographic_rate"] = growth
+			if not has_planets(system):
+				system["eco_population"] = system["population"]
+		var demand: float = float(info["population"]) / POPULATION_PER_ORGANICS_RATE * dt
 		info["remaining_food"] = demand - _empire_food_draw(stations, demand)
 	return owners
 
@@ -14719,7 +14627,7 @@ const CONQUEST_REWARDS = {
 	"rank_growth": ["Medical Research", "Maximum planet population growth +5% of base", "", "economic", "habitation"],
 	"rank_orbital": ["Orbital Agriculture", "Orbital Food production +5% of base", "", "economic", "Organics"],
 	"rank_storage": ["Expanded Warehouses", "Station storage +8% of base", "", "general", "warehouse"],
-	"rank_housing": ["Habitat Engineering", "Planet housing +15% of base", "", "general", "habitation"],
+	"rank_housing": ["Habitat Engineering", "Habitation growth +15% of base", "", "general", "habitation"],
 	"rank_crystals": ["Incubator Research", "Planet Crystals production +5% of base", "", "tech", "Crystals"],
 	"rank_science": ["Scientific Fabrication", "Science Ships cost less Metals", "", "tech", "science_ship"],
 	"rank_civilian": ["Civilian Fabrication", "Civilian ships cost less Metals", "", "tech", "ship"],

@@ -109,8 +109,8 @@ static func permanent_station_blocker(p: Dictionary, key: String) -> String:
 	return ""
 
 static func habitation_effect(p: Dictionary) -> String:
-	var housing: float = ECONOMY.habitation_capacity(p)
-	return "Population growth: less overcrowding\n+%s Pop housing (%s total)\nRequires sufficient Food for growth" % [compact_amount(housing), compact_amount(housing * 2.0)]
+	var increment: float = ECONOMY.habitation_growth_per_level(p) * ECONOMY.system_population_modifier(p) * ECONOMY._growth_bonus(p)
+	return "Population growth: +%.2f Pop/s\nPermanent growth increase; Food bonus applies separately" % increment
 
 static func economy_building_effect(p: Dictionary, resource: String) -> String:
 	if not ECONOMY.production_available(p, resource):
@@ -126,5 +126,5 @@ static func economy_building_effect(p: Dictionary, resource: String) -> String:
 	var actual: float = ECONOMY.rate(preview, resource) - ECONOMY.rate(baseline, resource)
 	var result: String = "%s: %s/s" % [HUD.resource_name(resource), signed_yield(actual)]
 	if resource == "Organics":
-		result += "\n+%s food-supported population" % compact_amount(ECONOMY.population_capacity(preview) - ECONOMY.population_capacity(baseline))
+		result += "\nHelps maintain Food bonus +20%"
 	return result

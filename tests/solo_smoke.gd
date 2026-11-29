@@ -26,6 +26,17 @@ func _initialize() -> void:
 	edge_camera.zoom_at(cursor, 1.0, 1000.0, projection, map_extent)
 	assert(edge_camera.world_point(cursor, projection, map_extent).is_equal_approx(anchor_world))
 	assert(is_equal_approx(LIGHT_BATCHES.SHIP_FLAG_RADIUS, 4.0))
+	assert(is_equal_approx(LIGHT_BATCHES.ship_flag_opacity(0.1), 1.0))
+	assert(is_equal_approx(LIGHT_BATCHES.ship_flag_opacity(0.6), 0.5))
+	assert(is_zero_approx(LIGHT_BATCHES.ship_flag_opacity(1.0)))
+	assert(not ECON.food_growth_active(100.0, 200.0))
+	assert(ECON.food_growth_active(100.1, 200.0))
+	var demographic_site: Dictionary = {"owner": 1, "station": {"hp": 100.0}, "population": 100.0, "habitation_level": 2, "habitable_growth": true, "stock": {"Organics": 0.0}}
+	assert(is_equal_approx(ECON.station_population_growth(demographic_site), 3.75))
+	assert(is_equal_approx(ECON.station_population_growth(demographic_site, true), 4.5))
+	demographic_site["population"] = 5000.0
+	assert(is_equal_approx(ECON.station_population_growth(demographic_site), 3.75))
+	assert(is_equal_approx(ECON.organics_demand(demographic_site), 2.0))
 	var food_hud = preload("res://scripts/ui_theme.gd")
 	assert(food_hud.resource_name("Organics") == "Food")
 	assert(food_hud.resource_name("Metals") == "Metals")
