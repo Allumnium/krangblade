@@ -1529,6 +1529,10 @@ func _test_shared_cruise_and_standoff() -> void:
 	var reach: float = ECON.preferred_engagement_range("cruiser")
 	assert(goal.distance_to(opponent) < reach and goal.distance_to(craft["position"]) > ECON.base_ship_speed("cruiser"))
 	assert(ECON.COMBAT_STANDOFF_RATIO + ECON.COMBAT_STANDOFF_TOLERANCE < 1.0)
+	var moving_goal: Vector2 = ECON._tactical_goal(craft, opponent, {"kind": "cruiser", "motion_velocity": Vector2.RIGHT * 500.0}, 0.1)
+	assert(moving_goal.x > goal.x)
+	var crossing_goal: Vector2 = ECON._tactical_goal(craft, opponent, {"kind": "cruiser", "motion_velocity": Vector2.DOWN * 500.0}, 0.1)
+	assert(crossing_goal.y > goal.y)
 	var old_tick: int = ECON._trajectory_tick
 	ECON._trajectory_tick = 0
 	var speed: float = ECON._cruise_travel_speed(craft, 4000.0, 0.1, Vector2.RIGHT)
@@ -3478,6 +3482,19 @@ func _test_rogue_defection() -> void:
 	fleeing["position"] = Vector2(6000, 300)
 	var second_goal: Vector2 = ECON._pirate_pursuit_goal(hunter, fleeing, 0.1)
 	assert(second_goal.x > first_goal.x and second_goal.y > first_goal.y)
+	var pirate_a: Dictionary = {"id": 881, "owner": ECON.PIRATE_OWNER, "kind": "fighter", "position": Vector2.ZERO}
+	var pirate_b: Dictionary = {"id": 882, "owner": ECON.PIRATE_OWNER, "kind": "cruiser", "position": Vector2(100, 0)}
+	var pirate_group: Array = [pirate_a, pirate_b]
+	var armada_state: Dictionary = {"next_armada_id": 1}
+	ECON._sync_pirate_armada(armada_state, pirate_group, {})
+	var pirate_armada: int = ECON.armada_id(pirate_a)
+	assert(pirate_armada > 0 and pirate_armada == ECON.armada_id(pirate_b))
+	ECON._sync_pirate_armada(armada_state, pirate_group, {})
+	assert(ECON.armada_id(pirate_a) == pirate_armada)
+	ECON._pirate_assign_group(pirate_group, "hunt", 780, Vector2(500, 500), Vector2(2000, 2000))
+	assert((pirate_a["pirate_goal"] as Vector2).distance_to(pirate_b["pirate_goal"]) >= ECON.armada_hull_radius("fighter") + ECON.armada_hull_radius("cruiser"))
+	ECON._sync_pirate_armada(armada_state, [pirate_b], {})
+	assert(ECON.armada_id(pirate_b) == 0)
 	# Force the escaped state without introducing a new empire or a spawn.
 	var escape: Vector2 = ECON._pirate_escape_point(position, ECON._pirate_claims(state), state["map"]["size"], candidate)
 	assert(ECON._pirate_claim_depth(escape, ECON._pirate_claims(state), 100.0) <= ECON.EPS)

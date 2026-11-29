@@ -14,6 +14,9 @@ var last_destruction_sequence: int = 0
 var ship_destructions: Array = []
 var transfer_visuals: Dictionary = {}
 var transfer_visual_seed: int = -1
+var blaster_visuals: Dictionary = {} # local shot playback, fixed world origin after launch
+var blaster_visual_seed: int = -1
+var blaster_prune_frame: int = -1
 
 func reset_destructions() -> void:
 	ship_destructions.clear()
@@ -113,10 +116,19 @@ func draw_owned_laser(origin: Vector2, target: Vector2, owner: int, width: float
 	world_batches.queue_beam(origin, target, Color(tint, 0.28), width * 3.0)
 	world_batches.queue_beam(origin, target, tint.lightened(0.28), width)
 
+const BLASTER_MUZZLES = {"scout": [Vector2(11, 0)], "fighter": [Vector2(1, -5), Vector2(1, 5)], "cruiser": [Vector2(17, 0), Vector2(5, -10), Vector2(5, 10)], "destroyer": [Vector2(34, -5), Vector2(34, 5), Vector2(14, -15), Vector2(14, 15)]}
+
 func draw_mounted_shots(state: Dictionary, ship: Dictionary, pose: Dictionary, celestial_view: CELESTIAL_VIEW, project: Callable, empire_color: Callable, ship_scale: Callable, world_batches: WORLD_RENDER_BATCHES) -> void:
 	var now: float = celestial_view.orbit_time(state)
 	var tint: Color = empire_color.call(int(ship["owner"]))
 	var scale: float = ship_scale.call()
+	var seed_value: int = int(state["map"]["seed"])
+	if blaster_visual_seed != seed_value:
+		blaster_visual_seed = seed_value
+		blaster_visuals.clear()
+	if blaster_prune_frame != Engine.get_process_frames():
+		blaster_prune_frame = Engine.get_process_frames()
+		_prune_blaster_visuals(now)
 	for event in ship.get("mounted_shots", []):
 		var age: float = maxf(0.0, now - float(event["started"]))
 		if now > float(event["until"]):
@@ -135,11 +147,31 @@ func draw_mounted_shots(state: Dictionary, ship: Dictionary, pose: Dictionary, c
 				world_batches.queue_beam(tip - axis * 12.0, tip, Color("#ffb36b"), 2.0)
 				world_batches.queue_projectile(tip, 2.0, Color("#fff2d2"))
 			"blaster":
-				if age < ECONOMY.BLASTER_TRAVEL:
-					var point: Vector2 = start.lerp(end, age / ECONOMY.BLASTER_TRAVEL)
+				var key: String = "%d:%s:%d" % [int(ship["id"]), str(event["started"]), int(event.get("mount", 0))]
+				var mounts: Array = BLASTER_MUZZLES.get(ship["kind"], [Vector2.ZERO])
+				var mount: Vector2 = mounts[clampi(int(event.get("mount", 0)), 0, mounts.size() - 1)]
+				var playback: Dictionary = blaster_visuals.get(key, {})
+				if playback.is_empty():
+					# A fresh replicated shot begins at the actually rendered hull,
+					# not a later point along a trajectory using the orbit clock.
+					if float(state["elapsed"]) - float(event["started"]) > 0.35:
+						continue
+					playback = {"started": now, "origin": pose["world"], "heading": pose["direction"]}
+					blaster_visuals[key] = playback
+				var shot_age: float = maxf(0.0, now - float(playback["started"]))
+				if shot_age < ECONOMY.BLASTER_TRAVEL:
+					var heading: Vector2 = playback["heading"]
+					start = project.call(playback["origin"]) + (heading * mount.x + heading.orthogonal() * mount.y) * scale
+					var point: Vector2 = start.lerp(end, shot_age / ECONOMY.BLASTER_TRAVEL)
 					var radius: float = clampf(scale * 0.9, 1.0, 3.5)
 					world_batches.queue_projectile(point, radius * 1.8, Color(tint, 0.24))
 					world_batches.queue_projectile(point, radius, tint.lightened(0.45))
+
+# Prune even when no ships are firing; the normal light collection runs once per frame.
+func _prune_blaster_visuals(now: float) -> void:
+	for key in blaster_visuals.keys():
+		if now - float(blaster_visuals[key]["started"]) > ECONOMY.BLASTER_VISUAL_HISTORY + 0.5:
+			blaster_visuals.erase(key)
 
 func draw_blaster_tracers(state: Dictionary, ship: Dictionary, poses: Dictionary, celestial_view: CELESTIAL_VIEW, screen_point: Callable, empire_color: Callable, ship_scale: Callable, world_batches: WORLD_RENDER_BATCHES) -> void:
 	if not ship.has("blaster_fired"):
@@ -150,7 +182,7 @@ func draw_blaster_tracers(state: Dictionary, ship: Dictionary, poses: Dictionary
 	var mounts: Array = {"scout": [Vector2(11, 0)], "fighter": [Vector2(1, -5), Vector2(1, 5)], "cruiser": [Vector2(17, 0), Vector2(5, -10), Vector2(5, 10)], "destroyer": [Vector2(34, -5), Vector2(34, 5), Vector2(14, -15), Vector2(14, 15)]}.get(ship["kind"], [])
 	var start: Vector2 = screen_point.call(ship["blaster_origin"])
 	var endpoint: Vector2 = screen_point.call(ship["blaster_endpoint"])
-	var direction: Vector2 = poses.get(int(ship["id"]), {}).get("direction", start.direction_to(endpoint))
+	var direction: Vector2 = ship.get("blaster_heading", poses.get(int(ship["id"]), {}).get("direction", start.direction_to(endpoint)))
 	var tint: Color = empire_color.call(int(ship["owner"])).lightened(0.45)
 	var scale: float = ship_scale.call()
 	for prior in range(int(ship.get("blaster_visual_shot", 0)) + 1):

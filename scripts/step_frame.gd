@@ -37,6 +37,7 @@ var mining_commitments: Dictionary = {}
 # Formation and service lookups built before hull work.
 var combat_positions: Dictionary = {}
 var motion_headings: Dictionary = {}
+var motion_velocities: Dictionary = {} # pre-movement target velocity snapshot
 var idle_targets: Dictionary = {}
 var coordinated: Dictionary = {}
 var service_refs: Dictionary = {}
