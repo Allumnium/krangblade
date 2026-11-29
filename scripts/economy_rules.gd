@@ -1359,7 +1359,7 @@ static func _work_pirate(state: Dictionary, ship: Dictionary, dt: float) -> void
 			var live: Vector2 = target["position"]
 			var reach: float = LASER_RANGE * 0.75 if armed(ship) else LASER_RANGE * 2.0
 			destination = live.move_toward(point, reach)
-	_navigate(ship, destination, ship_speed(str(ship["kind"])) * dt)
+	_navigate(ship, destination, base_ship_speed(str(ship["kind"])) * dt)
 
 static func _pirate_fire(state: Dictionary, ship: Dictionary, positions: Dictionary, by_id: Dictionary, cells: Dictionary, teams: Dictionary, damage: Dictionary, killed_by: Dictionary, health: Dictionary, slots: Dictionary, hull_health: PackedFloat64Array, dt: float) -> void:
 	var id: int = int(ship["id"])
@@ -2862,7 +2862,7 @@ static func _work_launch_rally(state: Dictionary, ship: Dictionary, dt: float) -
 	# can otherwise keep a crowded fleet fighting the same arrival target.
 	var distance: float = (ship["position"] as Vector2).distance_to(rally["point"])
 	if distance > RALLY_ARRIVAL_RADIUS:
-		_navigate(ship, rally["point"], minf(ship_speed(str(ship.get("kind", "ship"))) * dt, distance - RALLY_ARRIVAL_RADIUS * 0.9))
+		_navigate(ship, rally["point"], minf(base_ship_speed(str(ship.get("kind", "ship"))) * dt, distance - RALLY_ARRIVAL_RADIUS * 0.9))
 	if (ship["position"] as Vector2).distance_to(rally["point"]) <= RALLY_ARRIVAL_RADIUS:
 		ship.erase("launch_rally")
 		ship.erase("move_only")
@@ -3222,26 +3222,32 @@ static func _produce_planet_resources(state: Dictionary, p: Dictionary, dt: floa
 		else:
 			p["stock"][resource] = maxf(0.0, stored + produced - used)
 
-# Continuous economy is unchanged. Group accepted output into one-year
-# visual cycles, pausing when production is blocked or cannot be stored.
+# Continuous economy is unchanged. Visual cycles use global elapsed time,
+# including blocked or newly completed buildings, rather than per-resource clocks.
+static func planet_production_phase(elapsed: float) -> float:
+	return fposmod(maxf(0.0, elapsed), PLANET_PRODUCTION_DISPLAY_CYCLE) / PLANET_PRODUCTION_DISPLAY_CYCLE
+
 static func _record_planet_production_cycle(p: Dictionary, resource: String, amount: float, dt: float, elapsed: float) -> void:
-	if amount <= EPS or dt <= EPS:
+	if dt <= EPS:
 		return
+	var period: float = PLANET_PRODUCTION_DISPLAY_CYCLE
+	var start: float = maxf(0.0, elapsed - dt)
+	var start_index: int = floori((start + EPS) / period)
+	var end_index: int = floori((elapsed + EPS) / period)
 	var cycles: Dictionary = p.get("planet_production_cycles", {})
-	var cycle: Dictionary = cycles.get(resource, {"progress": 0.0, "amount": 0.0, "last_amount": 0.0, "completed_at": -1.0})
-	var before: float = float(cycle["progress"])
-	var total_time: float = before + dt
-	var rate_now: float = amount / dt
-	var completed: int = floori((total_time + EPS) / PLANET_PRODUCTION_DISPLAY_CYCLE)
-	if completed > 0:
-		var remainder: float = maxf(0.0, total_time - float(completed) * PLANET_PRODUCTION_DISPLAY_CYCLE)
-		cycle["last_amount"] = float(cycle["amount"]) + rate_now * (PLANET_PRODUCTION_DISPLAY_CYCLE - before) if completed == 1 else rate_now * PLANET_PRODUCTION_DISPLAY_CYCLE
-		cycle["completed_at"] = elapsed - remainder
+	var cycle: Dictionary = cycles.get(resource, {})
+	var accumulated: float = float(cycle.get("amount", 0.0)) if int(cycle.get("index", -1)) == start_index else 0.0
+	var rate_now: float = maxf(0.0, amount) / dt
+	if end_index > start_index:
+		var boundary: float = float(end_index) * period
+		var remainder: float = maxf(0.0, elapsed - boundary)
+		cycle["last_amount"] = accumulated + rate_now * maxf(0.0, boundary - start) if end_index == start_index + 1 else rate_now * period
+		cycle["completed_at"] = boundary
 		cycle["amount"] = rate_now * remainder
-		cycle["progress"] = remainder
 	else:
-		cycle["progress"] = total_time
-		cycle["amount"] = float(cycle["amount"]) + amount
+		cycle["amount"] = accumulated + maxf(0.0, amount)
+	cycle["index"] = end_index
+	cycle["progress"] = planet_production_phase(elapsed) * period
 	cycles[resource] = cycle
 	p["planet_production_cycles"] = cycles
 
@@ -4107,7 +4113,51 @@ static func _service_point(state: Dictionary, ship: Dictionary, index: int) -> V
 			return station_position(state, index, float(state["elapsed"]))
 	return state["map"]["points"][index]
 
+const CRUISE_SPEED_MULTIPLIER: float = 2.5
+const CRUISE_ACCELERATION_TIMES = {1: 5.0, 2: 7.5, 3: 10.0}
+
 static func ship_speed(kind: String) -> float:
+	return base_ship_speed(kind) * (CRUISE_SPEED_MULTIPLIER if SHIP_KINDS.has(kind) else 1.0)
+
+static func cruise_multiplier(kind: String, seconds: float) -> float:
+	var duration: float = float(CRUISE_ACCELERATION_TIMES[ship_size(kind)])
+	var t: float = clampf(seconds, 0.0, duration)
+	# Reach 1.65x old speed quickly, then taper to 2.5x.
+	if t <= 1.0:
+		return lerpf(0.55, 1.65, 1.0 - pow(1.0 - t, 2.0))
+	var slow: float = (t - 1.0) / (duration - 1.0)
+	return lerpf(1.65, CRUISE_SPEED_MULTIPLIER, 1.0 - pow(1.0 - slow, 2.0))
+
+# Only sustained travel accelerates above tactical speed. Slow near the
+# final destination, and retain the existing swept navigation integrator.
+static func _cruise_travel_speed(ship: Dictionary, remaining: float, dt: float) -> float:
+	var kind: String = str(ship.get("kind", "ship"))
+	var nominal: float = base_ship_speed(kind)
+	if not SHIP_KINDS.has(kind) or nominal <= EPS or _trajectory_tick < 0:
+		return nominal
+	if remaining <= nominal * 1.5:
+		return nominal
+	ship["_cruise_requested"] = true
+	var multiplier: float = cruise_multiplier(kind, float(ship.get("cruise_time", 0.0)) + dt * 0.5)
+	var approach_cap: float = clampf(remaining / (nominal * 1.5), 1.0, CRUISE_SPEED_MULTIPLIER)
+	return nominal * minf(multiplier, approach_cap)
+
+static func _settle_cruise(ship: Dictionary, before: Vector2, dt: float) -> void:
+	var requested: bool = bool(ship.get("_cruise_requested", false))
+	ship.erase("_cruise_requested")
+	var kind: String = str(ship.get("kind", "ship"))
+	var displacement: Vector2 = (ship["position"] as Vector2) - before
+	if requested and dt > 0.0 and displacement.length() >= base_ship_speed(kind) * dt * 0.25:
+		var previous: Vector2 = ship.get("cruise_heading", Vector2.ZERO)
+		var heading: Vector2 = displacement.normalized()
+		var time: float = float(ship.get("cruise_time", 0.0)) if previous.is_zero_approx() or previous.dot(heading) > 0.5 else 0.0
+		ship["cruise_time"] = minf(float(CRUISE_ACCELERATION_TIMES[ship_size(kind)]), time + dt)
+		ship["cruise_heading"] = heading
+	else:
+		ship.erase("cruise_time")
+		ship.erase("cruise_heading")
+
+static func base_ship_speed(kind: String) -> float:
 	match kind:
 		"warp_gate": return 0.0
 		"probe": return FIGHTER_SPEED * 2.0
@@ -4152,7 +4202,10 @@ static func _move(state: Dictionary, ship: Dictionary, dt: float, explicit_dock:
 	var route: Array = ship["route"]
 	var points: Array = state["map"]["points"]
 	_ensure_position(points, ship)
-	var distance: float = ship_speed(str(ship.get("kind", "ship"))) * dt
+	var remaining: float = INF if route.size() > 1 else ((ship["position"] as Vector2).distance_to(points[int(route[0])]) if not route.is_empty() else 0.0)
+	if route.size() == 1 and explicit_dock.is_finite() and int(route[0]) == dock_index:
+		remaining = (ship["position"] as Vector2).distance_to(explicit_dock)
+	var distance: float = _cruise_travel_speed(ship, remaining, dt) * dt
 	while not route.is_empty() and distance > EPS:
 		var node: int = int(route[0])
 		var next: Vector2 = points[node]
@@ -4687,7 +4740,7 @@ static func _work_resource_stage(state: Dictionary, graph: Dictionary, ship: Dic
 				return true
 	ship["route"] = []
 	ship["leg"] = 0.0
-	_navigate(ship, point, minf(ship_speed(str(ship.get("kind", "ship"))) * dt, (ship["position"] as Vector2).distance_to(point)))
+	_navigate(ship, point, minf(base_ship_speed(str(ship.get("kind", "ship"))) * dt, (ship["position"] as Vector2).distance_to(point)))
 	# Meet the selected worker; recalculate its berth on staggered searches.
 	_work_opportunistic_salvage(state, graph, ship, dt, busy, cells, false, threats)
 	return true
@@ -6840,7 +6893,7 @@ static func _work_cargo_order(state: Dictionary, graph: Dictionary, ship: Dictio
 		return false
 	var reach: float = 0.0 if drop else (STATION_DOCK_RANGE if ref.get("kind") == "station" else TRACTOR_RANGE)
 	if not drop and ship["route"].is_empty() and (ship["position"] as Vector2).distance_to(point) <= reach + EPS:
-		_navigate(ship, _waiting_berth(state, ship, point, reach, point.direction_to(ship["position"])), ship_speed(str(ship["kind"])) * dt)
+		_navigate(ship, _waiting_berth(state, ship, point, reach, point.direction_to(ship["position"])), base_ship_speed(str(ship["kind"])) * dt)
 	elif not _manual_travel(state, graph, ship, node, point, dt, reach):
 		return true
 	if not drop and (ship["position"] as Vector2).distance_to(point) > reach + EPS:
@@ -6924,7 +6977,7 @@ static func _work_miner_repair(state: Dictionary, graph: Dictionary, ship: Dicti
 				return false
 			_manual_travel(state, graph, ship, node, point, dt, LASER_RANGE * 0.8)
 		else:
-			_navigate(ship, point, minf(ship_speed(str(ship.get("kind", "ship"))) * dt, pos.distance_to(point) - LASER_RANGE * 0.8))
+			_navigate(ship, point, minf(base_ship_speed(str(ship.get("kind", "ship"))) * dt, pos.distance_to(point) - LASER_RANGE * 0.8))
 	else:
 		var entity: Dictionary = ref["entity"]
 		entity["hp"] = minf(float(ref["max_hp"]), float(entity.get("hp", ref["max_hp"])) + (SCIENCE_REPAIR_RATE if ship["kind"] == "science_ship" else MINER_REPAIR_RATE) * dt)
@@ -7019,7 +7072,7 @@ static func _work_follow(state: Dictionary, graph: Dictionary, ship: Dictionary,
 			var away: Vector2 = point.direction_to(pos)
 			if away.is_zero_approx():
 				away = Vector2.from_angle(float(ship["id"]) * 2.399963)
-			_navigate(ship, point + away * reach * 0.8, ship_speed(str(ship.get("kind", "ship"))) * dt)
+			_navigate(ship, point + away * reach * 0.8, base_ship_speed(str(ship.get("kind", "ship"))) * dt)
 		return true
 	ship["move_only"] = not bool(order.get("guard", false))
 	var node: int = _attack_destination(graph, ref["entity"])
@@ -7027,7 +7080,7 @@ static func _work_follow(state: Dictionary, graph: Dictionary, ship: Dictionary,
 		return true
 	# Approach the moving hull through the same lane routing as a manual
 	# move, limiting the final step to the current standoff distance.
-	var budget_dt: float = minf(dt, maxf(0.0, distance - reach) / ship_speed(str(ship.get("kind", "ship"))))
+	var budget_dt: float = minf(dt, maxf(0.0, distance - reach) / base_ship_speed(str(ship.get("kind", "ship"))))
 	_manual_travel(state, graph, ship, node, point, budget_dt, reach)
 	ship["follow_arrived"] = (ship["position"] as Vector2).distance_to(point) <= reach + FOLLOW_ARRIVAL_TOLERANCE
 	return true
@@ -7107,7 +7160,7 @@ static func _work_science(state: Dictionary, graph: Dictionary, ship: Dictionary
 
 static func _manual_travel(state: Dictionary, graph: Dictionary, ship: Dictionary, node: int, point: Vector2, dt: float, reach: float = 0.0) -> bool:
 	var pos: Vector2 = ship["position"]
-	var budget: float = ship_speed(str(ship["kind"])) * dt
+	var budget: float = _cruise_travel_speed(ship, maxf(0.0, pos.distance_to(point) - reach), dt) * dt
 	ship["route"] = []
 	ship["leg"] = 0.0
 	var nav: Dictionary = _manual_nav(state, graph, ship, node)
@@ -8838,7 +8891,7 @@ static func _work_probe(state: Dictionary, ship: Dictionary, dt: float) -> void:
 		ship["navigation_target"] = ship["position"]
 		return
 	var point: Vector2 = ship["probe_destination"]
-	_navigate(ship, point, ship_speed("probe") * dt)
+	_navigate(ship, point, base_ship_speed("probe") * dt)
 	if (ship["position"] as Vector2).distance_to(point) <= EPS:
 		ship["probe_expires"] = float(state["elapsed"]) + PROBE_LIFETIME
 		ship["at"] = int(ship["probe_anchor"])
@@ -9167,12 +9220,12 @@ static func _work_local_move(graph: Dictionary, ship: Dictionary, dt: float, sta
 			_redirect_fighter(graph, ship, node, _military_paths(graph, node))
 		var entry: bool = ship.get("unit_order", {}).get("kind", "") == "sector_entry"
 		if (ship["route"] as Array).is_empty():
-			_navigate(ship, ship["local_move_target"] if entry else graph["points"][node], ship_speed(str(ship.get("kind", "ship"))) * dt)
+			_navigate(ship, ship["local_move_target"] if entry else graph["points"][node], base_ship_speed(str(ship.get("kind", "ship"))) * dt)
 		else:
 			_move({"map": graph}, ship, dt, ship["local_move_target"] if entry else Vector2.INF, node)
 		return true
 	var point: Vector2 = ship["local_move_target"]
-	_navigate(ship, point, ship_speed(str(ship.get("kind", "ship"))) * dt)
+	_navigate(ship, point, base_ship_speed(str(ship.get("kind", "ship"))) * dt)
 	if (ship["position"] as Vector2).distance_to(point) <= EPS:
 		if ship.has("arrival_heading"):
 			ship["heading"] = ship["arrival_heading"]
@@ -9201,7 +9254,7 @@ static func _work_local_hold(_graph: Dictionary, ship: Dictionary, dt: float) ->
 	# Return to the precise held coordinate, not the old sector center.
 	ship["route"] = []
 	ship["leg"] = 0.0
-	_navigate(ship, ship["hold_position"], ship_speed(str(ship.get("kind", "ship"))) * dt)
+	_navigate(ship, ship["hold_position"], base_ship_speed(str(ship.get("kind", "ship"))) * dt)
 	if (ship["position"] as Vector2).distance_to(ship["hold_position"]) <= EPS:
 		if ship.has("hold_heading"):
 			ship["heading"] = ship["hold_heading"]
@@ -10097,7 +10150,7 @@ static func _approach_salvage(state: Dictionary, graph: Dictionary, ship: Dictio
 	var waypoint: int = int(reachable.get(best_node, best_node))
 	var approach: Vector2 = graph["points"][waypoint] if waypoint >= 0 and waypoint != best_node else point
 	var stop_range: float = TRACTOR_RANGE * 0.85 if approach == point else 0.0
-	_navigate(ship, approach, minf(ship_speed(str(ship.get("kind", "ship"))) * dt, maxf(0.0, pos.distance_to(approach) - stop_range)))
+	_navigate(ship, approach, minf(base_ship_speed(str(ship.get("kind", "ship"))) * dt, maxf(0.0, pos.distance_to(approach) - stop_range)))
 	# Keep civilian star anchors valid when crossing a field or sector.
 	var entered: int = sector_at(graph, ship["position"], reachable.keys(), sector)
 	if entered >= 0:
@@ -10334,7 +10387,7 @@ static func _salvage_delivery(state: Dictionary, graph: Dictionary, ship: Dictio
 			return true
 	else:
 		var berth: Vector2 = _waiting_berth(state, ship, dock, STATION_DOCK_RANGE, dock.direction_to(ship["position"]))
-		_navigate(ship, berth, ship_speed(str(ship.get("kind", "ship"))) * dt)
+		_navigate(ship, berth, base_ship_speed(str(ship.get("kind", "ship"))) * dt)
 	if (ship["position"] as Vector2).distance_to(dock) > STATION_DOCK_RANGE + EPS:
 		return true
 	var budget: float = _unload_salvage(state, ship, depot, dt)
@@ -12213,7 +12266,8 @@ static func _move_formation(graph: Dictionary, ship: Dictionary, dt: float) -> b
 	var points: Array = graph["points"]
 	var route: Array = ship["route"]
 	_ensure_position(points, ship)
-	var budget: float = ship_speed(str(ship.get("kind", "ship"))) * dt
+	var remaining: float = INF if route.size() > 1 else ((ship["position"] as Vector2).distance_to(points[int(route[0])]) if not route.is_empty() else 0.0)
+	var budget: float = _cruise_travel_speed(ship, remaining, dt) * dt
 	if route.is_empty():
 		# Stationed formations gather around a common point rather than
 		# independently orbiting the star. Keep the full disk in rally range.
@@ -12278,14 +12332,20 @@ static func _coordinate_formations(state: Dictionary, graph: Dictionary, dt: flo
 			progress = minf(progress, own_progress)
 		if not aligned:
 			continue
-		var next_progress: float = minf(length, progress + ship_speed(str(first.get("kind", "ship"))) * FORMATION_TRAVEL_FRACTION * dt)
+		var travel_speeds: Array[float] = []
+		var group_speed: float = INF
+		for craft in group:
+			var speed: float = _cruise_travel_speed(craft, INF if (craft["route"] as Array).size() > 1 else length - progress, dt)
+			travel_speeds.append(speed)
+			group_speed = minf(group_speed, speed)
+		var next_progress: float = minf(length, progress + group_speed * FORMATION_TRAVEL_FRACTION * dt)
 		var arrived: bool = true
 		for i in range(group.size()):
 			var craft: Dictionary = group[i]
 			var offset: Vector2 = offsets[i]
 			# Frozen slot projections were computed before any member moved.
 			var target: Vector2 = origin + axis * maxf(projections[i], next_progress) + offset
-			_navigate(craft, target, ship_speed(str(craft.get("kind", "ship"))) * dt)
+			_navigate(craft, target, travel_speeds[i] * dt)
 			craft["leg"] = clampf(((craft["position"] as Vector2) - origin).dot(axis), 0.0, length)
 			arrived = arrived and (craft["position"] as Vector2).distance_to(endpoint + offset) <= EPS
 			moved[int(craft["id"])] = true
@@ -12411,12 +12471,12 @@ static func _work_withdrawal(state: Dictionary, graph: Dictionary, ship: Diction
 	var distance: float = 0.0
 	if (ship["position"] as Vector2).distance_to(dock) > STATION_REPAIR_RANGE:
 		var berth: Vector2 = _waiting_berth(state, ship, dock, STATION_REPAIR_RANGE, dock.direction_to(ship["position"]))
-		distance = _navigate(ship, berth, ship_speed(str(ship.get("kind", "ship"))) * dt)
+		distance = _navigate(ship, berth, base_ship_speed(str(ship.get("kind", "ship"))) * dt)
 	else:
 		ship["navigation_target"] = ship["position"]
 	if (ship["position"] as Vector2).distance_to(dock) > STATION_REPAIR_RANGE + EPS or not _repair_site_safe(state, graph, int(ship["owner"]), site):
 		return
-	var repair_time: float = maxf(0.0, dt - distance / ship_speed(str(ship.get("kind", "ship"))))
+	var repair_time: float = maxf(0.0, dt - distance / base_ship_speed(str(ship.get("kind", "ship"))))
 	var maximum: float = ship_max_hp(str(ship["kind"]))
 	ship["hp"] = minf(maximum, float(ship.get("hp", maximum)) + REPAIR_PER_YEAR * repair_time * _player_factor(state, int(ship["owner"]), "rank_repair", 0.15))
 	if float(ship["hp"]) >= maximum - EPS:
@@ -12494,7 +12554,7 @@ static func _siege_standoff(ship: Dictionary, opponent: Vector2, dt: float) -> v
 	var distance: float = radial.length()
 	var preferred: float = RAILGUN_RANGE * 0.9
 	if distance < preferred * 0.9 or distance > RAILGUN_RANGE:
-		_navigate(ship, opponent + direction * preferred, ship_speed(str(ship["kind"])) * dt)
+		_navigate(ship, opponent + direction * preferred, base_ship_speed(str(ship["kind"])) * dt)
 	else:
 		ship["navigation_target"] = position
 
@@ -12503,7 +12563,7 @@ static func _maneuver_fighter(ship: Dictionary, opponent: Vector2, dt: float) ->
 	var radial: Vector2 = position - opponent
 	var radius: float = radial.length()
 	var direction: Vector2 = radial / radius if radius > EPS else Vector2.from_angle(float(int(ship["id"]) % 64) * 2.399963)
-	var budget: float = ship_speed(str(ship.get("kind", "ship"))) * dt
+	var budget: float = base_ship_speed(str(ship.get("kind", "ship"))) * dt
 	var preferred_radius: float = LASER_RANGE * 0.60
 	# Move tangentially while gradually correcting distance. An angular
 	# waypoint (rather than a straight tangent) keeps the path curved.
@@ -12519,7 +12579,7 @@ static func _pursue_fighter(ship: Dictionary, opponent: Vector2, dt: float) -> v
 	var separation: Vector2 = opponent - position
 	var travel: float = maxf(0.0, separation.length() - LASER_RANGE * 0.60)
 	var duration: float = minf(dt, float(ship.get("pursuit_left", 0.0)))
-	_navigate(ship, position + separation.normalized() * travel, ship_speed(str(ship.get("kind", "ship"))) * duration)
+	_navigate(ship, position + separation.normalized() * travel, base_ship_speed(str(ship.get("kind", "ship"))) * duration)
 	ship["pursuit_left"] = maxf(0.0, float(ship["pursuit_left"]) - duration)
 
 # Idle ships remain in their current sector. Up to three same-owner,
@@ -12857,7 +12917,7 @@ static func _idle_formation_targets(state: Dictionary, _graph: Dictionary) -> Di
 			var seed: int = int(leader["id"]) % 97
 			var compact: bool = bool(leader.get("rally_pending", false))
 			var radius: float = minf(WANDER_RADIUS, AI_RALLY_RADIUS - 10.0) if compact else WANDER_RADIUS
-			var phase: float = float(state["elapsed"]) * ship_speed(str(leader["kind"])) / radius
+			var phase: float = float(state["elapsed"]) * base_ship_speed(str(leader["kind"])) / radius
 			var angle: float = float(seed) * 2.399963 + phase * 0.55
 			var radial: Vector2 = Vector2.from_angle(angle)
 			var direction: Vector2 = radial.orthogonal()
@@ -13303,7 +13363,7 @@ static func _separate_hull(state: Dictionary, graph: Dictionary, ship: Dictionar
 static func _separation_budget(state: Dictionary, graph: Dictionary, ship: Dictionary, dt: float, repair_parked: Dictionary, reach: float) -> float:
 	if repair_parked.has(int(ship["id"])) or _stop_waiting(state, ship) or bool(ship.get("retreating", false)) or _salvage_active(ship):
 		return -1.0
-	var budget: float = ship_speed(str(ship.get("kind", "ship"))) * dt
+	var budget: float = base_ship_speed(str(ship.get("kind", "ship"))) * dt
 	return -1.0 if _separation_exempt(state, graph, ship, budget, reach) else budget
 
 static func _apply_separation(graph: Dictionary, ship: Dictionary, before: Vector2, budget: float, reach: float, force: Vector2) -> void:
@@ -13590,7 +13650,7 @@ static func _apply_contact_corrections(state: Dictionary, graph: Dictionary, pre
 		if repair_parked.has(int(craft["id"])) or _stop_waiting(state, craft) or (bool(craft.get("holding", false)) and craft.has("hold_heading") and not bool(craft.get("retreating", false))):
 			continue
 		var point: Vector2 = craft["position"]
-		var budget: float = ship_speed(str(craft.get("kind", "ship"))) * dt
+		var budget: float = base_ship_speed(str(craft.get("kind", "ship"))) * dt
 		var before: Vector2 = previous.get(int(craft["id"]), point)
 		var candidate: Vector2 = point + (corrections[i] as Vector2).limit_length(budget * 0.15)
 		if before.distance_to(point) <= budget + EPS:
@@ -14460,7 +14520,7 @@ static func _step_military_motion(state: Dictionary, frame: STEP_FRAME, ship: Di
 		if (ship["position"] as Vector2).distance_to(opponent) <= LASER_RANGE:
 			_maneuver_fighter(ship, opponent, dt)
 		else:
-			_navigate(ship, opponent, ship_speed(str(ship.get("kind", "ship"))) * dt)
+			_navigate(ship, opponent, base_ship_speed(str(ship.get("kind", "ship"))) * dt)
 	elif frame.coordinated.has(int(ship["id"])):
 		pass # Already moved as a group this tick.
 	elif combat_positions.has(pursuit_id):
@@ -14480,7 +14540,7 @@ static func _step_military_motion(state: Dictionary, frame: STEP_FRAME, ship: Di
 		if patrol_point.is_finite():
 			ship["route"] = []
 			ship["leg"] = 0.0
-			_navigate(ship, patrol_point, ship_speed(str(ship.get("kind", "ship"))) * dt)
+			_navigate(ship, patrol_point, base_ship_speed(str(ship.get("kind", "ship"))) * dt)
 			ship["patrol_arrived"] = (ship["position"] as Vector2).distance_to(patrol_point) <= EPS
 			if ship["patrol_arrived"]:
 				ship["at"] = int(ship["patrol_from"] if ship["patrol_returning"] else ship["patrol_to"])
@@ -14505,7 +14565,8 @@ static func _step_settle_movement(state: Dictionary, frame: STEP_FRAME, dt: floa
 		if repair_parked.has(id):
 			ship["navigation_target"] = ship["position"]
 		elif frame.wander_candidates.has(id):
-			_navigate(ship, frame.idle_targets[id], ship_speed(str(ship.get("kind", "ship"))) * dt)
+			_navigate(ship, frame.idle_targets[id], base_ship_speed(str(ship.get("kind", "ship"))) * dt)
+		_settle_cruise(ship, frame.combat_positions.get(id, ship["position"]), dt)
 		ship.erase("_handoff_sent")
 		_mark_sector_arrival(state, ship)
 		if not frame.deadline_schedule_enabled and ship.has("auto_cooldown_until") and float(ship["auto_cooldown_until"]) <= float(state["elapsed"]):

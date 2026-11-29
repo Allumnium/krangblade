@@ -75,52 +75,76 @@ func draw_upgrade_deliveries(state: Dictionary, index: int, center: Vector2, rad
 		if icon_size >= 4.0:
 			map_canvas.draw_texture_rect(icon, Rect2(point - Vector2.ONE * icon_size * 0.5, Vector2.ONE * icon_size), false, Color(1.0, 1.0, 1.0, detail))
 
-# Surface structures follow their planet and grow from their delivery site.
+const MAX_TOWER_LEVEL: int = 3
+
+static func tower_levels(level: int) -> Array[int]:
+	var result: Array[int] = []
+	while level > 0:
+		result.append(mini(MAX_TOWER_LEVEL, level))
+		level -= MAX_TOWER_LEVEL
+	return result
+
+# Distribute towers along a reserved arc around the resource's original rim site.
+# At extreme levels narrow the towers instead of overlapping another resource.
+static func tower_geometry(radius: float, resource: String, stack: int, count: int) -> Vector2:
+	var origin: Vector2 = ECONOMY.planetary_building_offset(radius, resource)
+	var spacing: float = minf(0.31, 1.55 / float(maxi(1, count - 1)))
+	return origin.rotated((float(stack) - float(count - 1) * 0.5) * spacing)
+
+func _draw_tower(point: Vector2, radius: float, offset: Vector2, width: float, level: int, tint: Color, detail: float) -> void:
+	var anchor: Vector2 = point + offset
+	var outward: Vector2 = offset.normalized()
+	var tangent: Vector2 = outward.orthogonal()
+	var height: float = maxf(3.0, radius * (0.26 + 0.22 * log(float(level))))
+	var half: float = width * 0.5
+	var inset: float = radius - sqrt(maxf(0.0, radius * radius - half * half))
+	var foot: Vector2 = anchor - outward * inset
+	var top: Vector2 = anchor + outward * height
+	var left: Vector2 = tangent * half
+	var right: Vector2 = -left
+	map_canvas.draw_colored_polygon(PackedVector2Array([foot + left, foot + right, top + right, top + left]), Color(tint.darkened(0.28), detail))
+	var stripe: Vector2 = tangent * width * 0.28
+	map_canvas.draw_colored_polygon(PackedVector2Array([foot + left, foot + left - stripe, top + left - stripe, top + left]), Color(tint, detail))
+	var roof_top: Vector2 = top + outward * maxf(1.0, width * 0.12)
+	map_canvas.draw_colored_polygon(PackedVector2Array([top + left, top + right, roof_top + right, roof_top + left]), Color(tint.lightened(0.25), detail))
+
+# Surface structures follow the planet; all live bars share one clock.
 # No live resource effects are exposed for last-seen enemy worlds.
 func draw_planet_buildings(system: Dictionary, bodies: Array, slot: int, point: Vector2, radius: float, detail: float, elapsed: float, remembered: bool) -> void:
 	if radius < 5.0 or detail < 0.05 or int(system.get("owner", 0)) <= 0:
 		return
+	var colors: Array[Color] = []
 	for resource in ECONOMY.RESOURCES:
 		var level: int = ECONOMY.planet_building_level(system, bodies, slot, resource)
 		if level <= 0:
 			continue
-		var offset: Vector2 = ECONOMY.planetary_building_offset(radius, resource)
-		var anchor: Vector2 = point + offset
-		var outward: Vector2 = offset.normalized()
-		var tangent: Vector2 = outward.orthogonal()
-		var width: float = maxf(2.0, radius * 0.24)
-		# Diminishing growth keeps advanced towers readable without hiding planets.
-		var height: float = maxf(3.0, radius * (0.26 + 0.22 * log(float(level))))
+		var stacks: Array[int] = tower_levels(level)
+		var width: float = minf(maxf(2.0, radius * 0.24), radius * 1.4 / float(maxi(1, stacks.size() - 1)))
 		var tint: Color = HUD.COLORS[resource]
-		# Seat both bottom corners on the circumference.
-		var half: float = width * 0.5
-		var inset: float = radius - sqrt(maxf(0.0, radius * radius - half * half))
-		var foot: Vector2 = anchor - outward * inset
-		var top: Vector2 = anchor + outward * height
-		var left: Vector2 = tangent * half
-		var right: Vector2 = -left
-		map_canvas.draw_colored_polygon(PackedVector2Array([foot + left, foot + right, top + right, top + left]), Color(tint.darkened(0.28), detail))
-		var stripe: Vector2 = tangent * width * 0.28
-		map_canvas.draw_colored_polygon(PackedVector2Array([foot + left, foot + left - stripe, top + left - stripe, top + left]), Color(tint, detail))
-		var roof: float = maxf(1.0, width * 0.12)
-		var roof_top: Vector2 = top + outward * roof
-		map_canvas.draw_colored_polygon(PackedVector2Array([top + left, top + right, roof_top + right, roof_top + left]), Color(tint.lightened(0.25), detail))
+		colors.append(tint)
+		for stack in range(stacks.size()):
+			_draw_tower(point, radius, tower_geometry(radius, resource, stack, stacks.size()), width, stacks[stack], tint, detail)
 		if remembered:
 			continue
 		var cycle: Dictionary = system.get("planet_production_cycles", {}).get(resource, {})
-		var progress: float = clampf(float(cycle.get("progress", 0.0)) / ECONOMY.PLANET_PRODUCTION_DISPLAY_CYCLE, 0.0, 1.0)
-		var bar_width: float = maxf(5.0, width)
-		var indicator: Vector2 = roof_top + outward * (4.0 + bar_width * 0.35)
-		var bar := Rect2(indicator - Vector2(bar_width * 0.5, 1.0), Vector2(bar_width, 2.0))
-		map_canvas.draw_rect(bar, Color(Color("#152331"), detail))
-		if progress > 0.0:
-			map_canvas.draw_rect(Rect2(bar.position, Vector2(bar_width * progress, 2.0)), Color(tint, detail))
 		var age: float = elapsed - float(cycle.get("completed_at", -1.0))
 		var amount: float = float(cycle.get("last_amount", 0.0)) * float(level) / maxf(1.0, float(system.get("buildings", {}).get(resource, 0)))
 		if amount > ECONOMY.EPS and age >= 0.0 and age < 0.9:
 			var label: String = "+%s" % String.num(amount, 3)
 			var font: Font = ThemeDB.fallback_font
 			var label_width: float = font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
-			var text_at: Vector2 = indicator + outward * (7.0 + age * 12.0) + Vector2(-label_width * 0.5, 3.0)
+			var outward: Vector2 = ECONOMY.planetary_building_offset(radius, resource).normalized()
+			var text_at: Vector2 = point + outward * (radius * 1.65 + 7.0 + age * 12.0) + Vector2(-label_width * 0.5, 3.0)
 			map_canvas.draw_string_outline(font, text_at, label, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, 2, Color(Color("#0a111b"), detail * (1.0 - age / 0.9)))
 			map_canvas.draw_string(font, text_at, label, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(tint, detail * (1.0 - age / 0.9)))
+	if remembered or colors.is_empty():
+		return
+	var bar_width: float = maxf(5.0, radius * 1.2)
+	var bar_height: float = maxf(2.0, radius * 0.09)
+	var bar := Rect2(point - Vector2(bar_width, bar_height) * 0.5, Vector2(bar_width, bar_height))
+	map_canvas.draw_rect(bar, Color(Color("#152331"), detail))
+	var filled: float = bar_width * ECONOMY.planet_production_phase(elapsed)
+	var segment: float = filled / float(colors.size())
+	for index in range(colors.size()):
+		if segment > 0.0:
+			map_canvas.draw_rect(Rect2(bar.position + Vector2(segment * index, 0.0), Vector2(segment, bar_height)), Color(colors[index], detail))

@@ -333,7 +333,7 @@ func _infrastructure() -> void:
 	_body("Select a station to build infrastructure. Select a planet to place an eligible building or PDS on that planet. Both use the same station queue.")
 	_body("Right-click eligible station build commands to repeat them automatically. Orders wait until affordable. You can queue multiple production tiers.")
 	_table(["Building", "Purpose"], [["Refinery", "Produces Metals"], ["Farm", "Produces Organics and supports population"], ["Incubator", "Produces Crystals"], ["Habitation", "Doubles housing"], ["Warehouse", "Expands storage"], ["PDS", "Planetary Defense System: laser attacks nearby hostiles"], ["Shipyard", "Builds ships and adds orbital housing"]])
-	_body("Each production level adds fixed base output, multiplied by the system’s fixed resource modifier. Population does not affect output. Hover commands for cost and output.")
+	_body("Each production level adds fixed base output, multiplied by the system’s fixed resource modifier. Planet bars share one production clock. Hover commands for cost and output.")
 	_note("Station and shipyard queues each hold %d jobs. Canceling returns prepaid credits; canceled ship materials drop at the yard." % E.STATION_QUEUE_LIMIT)
 	_section("Static structures")
 	_body("Select a Construction Ship → Build → choose a structure → click the map. Constructors must deliver materials; Freighters can resupply them.")
@@ -341,6 +341,7 @@ func _infrastructure() -> void:
 	_body("Cancel unfinished sites to refund undelivered stock. Delivered materials become salvage. Static structures do not create territory.")
 
 func _ships() -> void:
+	_body("Ships accelerate rapidly into travel, then gradually reach up to 2.5× their former cruising speed. Close maneuvers remain slower.")
 	_body("Select a Shipyard to build ships. Upgrade to Medium or Large to unlock more hulls. Construction reserves local materials, GC and crew.")
 	var rows: Array = []
 	for kind in E.SHIP_KINDS:
