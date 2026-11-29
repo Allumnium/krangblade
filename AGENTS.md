@@ -1,5 +1,7 @@
 # Warbound — standing project instructions
 
+- v0.139.1: Bounded authority-only favor adjustment and one-point-per-simulation-minute neutral decay; pause/speed use existing simulation dt. Record user-approved favor, succession and cooperative research decisions in TODO/THOUGHTS. No new live scoring, cargo, voting, sanctions or succession yet. Codex and semantic tests updated; parser/runtime and ENet validation pending.
+
 - v0.139.0: Retire live conquest objectives/point drafts and reject old reward/refresh authority calls. Public Imperial favor starts at zero per competitor; -100 to +100 read query, own meter and expandable standings; Discovery/Empire/Other empty mission categories. No research/shield unlocks, missions or favor changes yet. Preserve isolated legacy reward effects for later global candidate review only. User-approved detailed politics/research/tournament direction in TODO. Codex and new authority/ENet assertions updated; Godot parser/runtime, visual and actual ENet validation pending.
 
 - v0.138.3: Record the approved direction and open design gates for retiring Conquest Points, Imperial favor, new missions, laws, global research, galactic events and tournaments. No gameplay changes; do not infer unapproved values or policies. Unit veterancy rejected. See TODO.md and THOUGHTS.md.

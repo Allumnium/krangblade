@@ -16189,6 +16189,7 @@ static func _step_economy(state: Dictionary, frame: STEP_FRAME, dt: float, econo
 	var wage_tables: Dictionary = _prepare_wage_tables(state, economy_rates_enabled)
 	_accrue_base_galactic_income(state, dt)
 	_recover_market_prices(state, dt)
+	_decay_imperial_favor(state, dt)
 	_accrue_resident_taxes(state, dt, bases)
 	_pay_fleet_upkeep(state, dt, wage_tables)
 	var previous_elapsed: float = float(state["elapsed"])
@@ -16899,10 +16900,37 @@ static func _step_settle_movement(state: Dictionary, frame: STEP_FRAME, dt: floa
 
 const IMPERIAL_FAVOR_MIN: float = -100.0
 const IMPERIAL_FAVOR_MAX: float = 100.0
+const IMPERIAL_FAVOR_DECAY_PER_SECOND: float = 1.0 / 60.0
 const MISSION_CATEGORIES = ["Discovery", "Empire", "Other"]
 
 static func imperial_favor(state: Dictionary, player: int) -> float:
 	return clampf(float(state.get("imperial_favor", {}).get(player, 0.0)), IMPERIAL_FAVOR_MIN, IMPERIAL_FAVOR_MAX)
+
+# Authority-only adjustment for future trade, combat and research events.
+# No client request can directly set favor.
+static func adjust_imperial_favor(state: Dictionary, player: int, delta: float) -> bool:
+	var scores: Dictionary = state.get("imperial_favor", {})
+	if not scores.has(player) or not state.get("teams", {}).has(player) or is_imperial_owner(state, player) or state.get("eliminated", []).has(player) or not is_finite(delta):
+		return false
+	var previous: float = imperial_favor(state, player)
+	var updated: float = clampf(previous + delta, IMPERIAL_FAVOR_MIN, IMPERIAL_FAVOR_MAX)
+	if previous == updated:
+		return false
+	scores[player] = updated
+	return true
+
+static func _decay_imperial_favor(state: Dictionary, dt: float) -> void:
+	if dt <= 0.0:
+		return
+	var amount: float = dt * IMPERIAL_FAVOR_DECAY_PER_SECOND
+	var scores: Dictionary = state.get("imperial_favor", {})
+	for player in scores:
+		var id: int = int(player)
+		if is_imperial_owner(state, id) or state.get("eliminated", []).has(id):
+			continue
+		var value: float = imperial_favor(state, id)
+		if value != 0.0:
+			scores[player] = move_toward(value, 0.0, amount)
 
 # Legacy reward calculations and isolated fixtures retained for the research review.
 # Neither live simulation nor authority requests may award Conquest Points.
