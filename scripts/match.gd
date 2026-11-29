@@ -1068,7 +1068,7 @@ func _set_cost_tooltip(button: Button, description: String, cost: Dictionary = {
 func _available_cost_resources(p: Dictionary, yard: int = -1) -> Dictionary:
 	var available: Dictionary = ECONOMY.empire_station_stock(_state(), int(p["owner"]))
 	available["GC"] = ECONOMY.credit_balance(_state(), _me())
-	available["Population"] = ECONOMY.available_crew_population(p, yard) if yard >= 0 else maxf(0.0, float(p["population"]) - ECONOMY.reserved_construction_population(p))
+	available["Population"] = ECONOMY.available_crew_population(p, yard, "", _state())
 	return available
 
 func _build_production_summary() -> void:
@@ -1532,7 +1532,7 @@ func _refresh_station_build(p: Dictionary, owned: bool) -> void:
 				available = ECONOMY.orbital_housing_available(p, _state())
 				var preview: Dictionary = p.duplicate()
 				preview["orbital_housing"] = current_level + 1
-				description = "+%s housing and residents\n+%.2f/s Organics" % [UI_TEXT.compact_amount(ECONOMY.ORBITAL_HOUSING_POPULATION), ECONOMY.eco_organics(preview) - ECONOMY.eco_organics(p)]
+				description = "+%s housing capacity\n+%.2f/s Organics" % [UI_TEXT.compact_amount(ECONOMY.ORBITAL_HOUSING_POPULATION), ECONOMY.eco_organics(preview) - ECONOMY.eco_organics(p)]
 		elif key == "yard":
 			var slot: int = ECONOMY.next_shipyard_slot(p)
 			name_text = "Build Shipyard"
@@ -1543,7 +1543,7 @@ func _refresh_station_build(p: Dictionary, owned: bool) -> void:
 			available = eligible
 			description = "All shipyard slots occupied"
 			if eligible:
-				description = "Staffing: %s population\n+1 Small shipyard\n+%s housing and residents" % [UI_TEXT.compact_amount(ECONOMY.SHIPYARD_POPULATION[slot - 1]), UI_TEXT.compact_amount(ECONOMY.ORBITAL_HOUSING_POPULATION)]
+				description = "+1 Small shipyard\n+%s housing capacity" % UI_TEXT.compact_amount(ECONOMY.ORBITAL_HOUSING_POPULATION)
 		elif key == "pds":
 			name_text = "Planetary Defense System (PDS)"
 			current_level = p.get("pds", {}).size()
@@ -1675,7 +1675,7 @@ func _refresh_yard_overview(system: Dictionary, owned: bool) -> void:
 		if int(job["id"]) == active_id:
 			jobs.push_front(job)
 		elif upgrade or int(job.get("yard_slot", -1)) == selected_yard:
-			if ECONOMY.construction_blockers(system, job, selected_yard).is_empty():
+			if ECONOMY.construction_blockers(system, job, selected_yard, _state()).is_empty():
 				jobs.append(job)
 			else:
 				waiting.append(job)
@@ -1694,9 +1694,9 @@ func _refresh_yard_overview(system: Dictionary, owned: bool) -> void:
 		portrait.texture = hull_art.production_icon(kind, _empire_color(int(system["owner"])))
 		portrait.modulate = Color.WHITE if available else Color(0.55, 0.55, 0.55)
 		_set_cost_tooltip(button, "%s · %.1f s\n%s" % [UI_TEXT.ship_kind_name(kind), ECONOMY.nominal_work(kind, 1) / ECONOMY.yard_speed(level), UI_TEXT.ship_stats(kind)], recipe, float(ECONOMY.CREW_COSTS[kind]), _available_cost_resources(system, selected_yard), kind)
-		if not ECONOMY.ship_origin_population_met(system, kind):
+		if not ECONOMY.ship_origin_population_met(system, kind, _state()):
 			(button as CostButton).unmet_requirements.append(UI_TEXT.colony_population_requirement())
-		if not ECONOMY.ship_crew_available(system, kind, selected_yard):
+		if not ECONOMY.ship_crew_available(system, kind, selected_yard, _state()):
 			command_card_ui.set_hint(button, command_card_ui.hint(button) + "\nInsufficient unreserved population")
 			(button as CostButton).unmet_requirements.append("Insufficient unreserved population")
 		if not ECONOMY.yard_fits(system, selected_yard, kind):
@@ -1722,7 +1722,7 @@ func _refresh_yard_overview(system: Dictionary, owned: bool) -> void:
 			_set_cost_tooltip(upgrade, ECONOMY.size_name(target_level) + " unlocked")
 			command_card_ui.add_build_blocker(upgrade, "Already unlocked")
 		else:
-			var hint: String = "Upgrade to %s · %.0f s\nRequires %s resident population for this yard\nUnlocks %s ships · %.1f× build speed\n+%.0f HP · Fully repairs yard" % [ECONOMY.size_name(target_level), ECONOMY.nominal_work("yard_upgrade", target_level), UI_TEXT.compact_amount(ECONOMY.SHIPYARD_POPULATION[selected_yard]), ECONOMY.size_name(target_level), ECONOMY.yard_speed(target_level) / ECONOMY.yard_speed(1), ECONOMY.YARD_HP]
+			var hint: String = "Upgrade to %s · %.0f s\nUnlocks %s ships · %.1f× build speed\n+%.0f HP · Fully repairs yard" % [ECONOMY.size_name(target_level), ECONOMY.nominal_work("yard_upgrade", target_level), ECONOMY.size_name(target_level), ECONOMY.yard_speed(target_level) / ECONOMY.yard_speed(1), ECONOMY.YARD_HP]
 			if not eligible:
 				hint += "\nRequires " + ECONOMY.size_name(target_level - 1) + " shipyard"
 			_set_cost_tooltip(upgrade, hint, ECONOMY.base_recipe_cost("yard_upgrade", target_level), 0.0, _available_cost_resources(system, selected_yard))
@@ -3709,9 +3709,9 @@ func _refresh_group_yard_commands(state: Dictionary) -> void:
 		for ref in refs:
 			var system: Dictionary = state["planets"][ref.x]
 			eligible = eligible or _yard_build_available(system, ref.y, kind)
-			population_met = population_met or (ECONOMY.yard_fits(system, ref.y, kind) and ECONOMY.ship_origin_population_met(system, kind))
+			population_met = population_met or (ECONOMY.yard_fits(system, ref.y, kind) and ECONOMY.ship_origin_population_met(system, kind, _state()))
 			if ECONOMY.yard_fits(system, ref.y, kind):
-				crew_available = maxf(crew_available, ECONOMY.available_crew_population(system, ref.y, kind))
+				crew_available = maxf(crew_available, ECONOMY.available_crew_population(system, ref.y, kind, state))
 				if ECONOMY.shipyard_operational(system, ref.y):
 					operating_fit = true
 					queue_space = queue_space or ECONOMY.shipyard_queue_count(system, ref.y) < ECONOMY.SHIPYARD_QUEUE_LIMIT

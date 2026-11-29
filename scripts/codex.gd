@@ -288,7 +288,7 @@ func _resources() -> void:
 	_body("Select a Science Vessel → Collect Antimatter → Pulsar. Right-click the command to automate. Each collection takes 30 s in range and fills one antimatter slot.")
 
 func _population() -> void:
-	_body("Population grows automatically with food and housing. Residents pay taxes; ship crews count toward total population but not housing capacity.")
+	_body("Population and housing are empire-wide. Residents pay taxes, consume Organics and provide ship crews. Overcrowding and food shortages reduce population.")
 	_table(["To grow faster", "Action"], [["Food", "Build Farms to support more residents."], ["Reserves", "Keep at least %.0f Organics in storage." % E.POPULATION_FOOD_RESERVE], ["Housing", "Build Habitation when nearing capacity; each upgrade doubles it."]])
 	_section("Growth under ideal conditions")
 	var rows: Array = []
@@ -297,7 +297,7 @@ func _population() -> void:
 	_table(["Stored Organics", "Doubling time"], rows)
 	_body("Crowding slows growth. Sustainable capacity is limited by Farm support or Habitation, whichever is lower, plus orbital housing.")
 	_section("Orbital housing")
-	_body("Each completed shipyard or orbital housing module supports %.0f Pop without terrestrial food demand. Dedicated orbital housing produces %.2f Organics/s." % [E.ORBITAL_HOUSING_POPULATION, E.ECO_HOUSING_ORGANICS])
+	_body("Each completed shipyard or orbital housing module adds %.0f housing capacity. Dedicated orbital housing produces %.2f Organics/s." % [E.ORBITAL_HOUSING_POPULATION, E.ECO_HOUSING_ORGANICS])
 
 func _mining() -> void:
 	_body("Select a Harvester and right-click an asteroid to mine it. Auto-Mine Metal and Auto-Mine Crystal are independent, enabled by default. Disable either to specialize; direct asteroid orders override the filters. Manual mining orders redirect partial loads; full holds unload first. Cargo goes to owned storage or nearby Freighters. Harvesters lead moving rocks, then mine in place until out of range.")
@@ -322,7 +322,7 @@ func _trade() -> void:
 func _expansion() -> void:
 	_body("Build a Colony at a Medium or larger shipyard. Select it and right-click a neutral system, or select the system and choose Colonize.")
 	_body("The Colony travels to the station orbit and transforms in %.0f s. Transformation cannot be canceled. All settlers become residents." % E.COLONY_TRANSFORM_TIME)
-	_table(["Colony requirement", "Amount"], [["Settlers", "%.0f Pop" % E.COLONY_POPULATION], ["Origin population", "%.0f Pop" % E.COLONY_MIN_ORIGIN_POPULATION], ["Cost", _recipe(E._cost("colony_ship", 1), "colony_ship")]])
+	_table(["Colony requirement", "Amount"], [["Settlers", "%.0f Pop" % E.COLONY_POPULATION], ["Cost", _recipe(E._cost("colony_ship", 1), "colony_ship")]])
 	_section("New systems")
 	_body("Colonies include a Small shipyard, but no free production. Supply food and materials. Planetless systems use orbital housing instead of planetary production.")
 	_body("Territory comes from completed stations, not ships. Territory alone does not block movement.")
@@ -349,8 +349,8 @@ func _ships() -> void:
 	_section("Shipyard upgrades")
 	rows = []
 	for i in range(1, E.MAX_SHIPYARD_LEVEL + 1):
-		rows.append([E.size_name(i), "%.0f×" % (E.yard_speed(i) / E.yard_speed(1)), "%.0f" % float(E.SHIPYARD_POPULATION[i - 1])])
-	_table(["Yard", "Build speed", "Staff"], rows)
+		rows.append([E.size_name(i), "%.0f×" % (E.yard_speed(i) / E.yard_speed(1))])
+	_table(["Yard", "Build speed"], rows)
 	_body("Set a Rally point for new ships. Right-click eligible build commands to repeat them, or use Empire → Fleet targets to maintain desired ship counts.")
 	_section("Fleet upkeep")
 	rows = []
