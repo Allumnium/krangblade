@@ -5331,11 +5331,12 @@ func _draw_map_content() -> void:
 		var structure_time: float = celestial_view.orbit_time(state) if fog_state.station_visible(state, i, _map_size()) else fog_state.station_observed_time(i)
 		var tint: Color = _empire_color(int(system["owner"]))
 		structure_view.draw_station(station_view, i, tint, structure_time, structure_time, building_selection_kind, selected_buildings)
-		if logistics_view.ship_flags_enabled and int(system["owner"]) > 0:
+		if logistics_view.ship_flags_enabled and int(system["owner"]) != 0:
 			var alpha: float = WORLD_RENDER_BATCHES.ship_flag_opacity(_ship_scale())
 			var at: Vector2 = _screen_point(ECONOMY.station_position(station_view, i, structure_time))
 			if alpha > 0.0 and viewport_bounds.grow(20.0).has_point(at):
-				world_batches.queue_ship_flag(at, WORLD_RENDER_BATCHES.STATION_FLAG_RADIUS, Color(tint.lightened(0.18), alpha), WORLD_RENDER_BATCHES.FLAG_STATION)
+				var flag_tint: Color = Color("#8b2028") if int(system["owner"]) == ECONOMY.PIRATE_OWNER else tint.lightened(0.18)
+				world_batches.queue_ship_flag(at, WORLD_RENDER_BATCHES.STATION_FLAG_RADIUS, Color(flag_tint, alpha), WORLD_RENDER_BATCHES.FLAG_STATION)
 		structure_view.draw_shipyards(station_view, i, tint, structure_time, selected, selected_yard, building_selection_kind, selected_buildings)
 	var pose_overrides: Dictionary = {}
 	_draw_salvage(state, poses, viewport_bounds, font)

@@ -1176,34 +1176,99 @@ static func _reinforce_pirate_factions(state: Dictionary) -> void:
 		elif bool(craft.get("rogue", false)):
 			var faction: int = int(craft.get("pirate_faction", -1))
 			counts[faction] = int(counts.get(faction, 0)) + 1
+	bases.append_array(_pirate_station_sources(state))
 	for base in bases:
 		var faction: int = int(base["id"])
 		var count: int = int(counts.get(faction, 0))
 		if count >= PIRATE_REINFORCEMENT_CAP:
 			continue
-		var wave: int = int(base.get("pirate_reinforcements", 0))
+		var record: Dictionary = state["planets"][int(base["origin"])]["station"] if bool(base.get("station_source", false)) else base
+		var wave: int = int(record.get("pirate_reinforcements", 0))
 		var kind: String = "cruiser" if wave % 4 == 3 else "fighter"
 		_spawn_pirate_hull(state, base, kind, wave + 5)
-		base["pirate_reinforcements"] = wave + 1
+		record["pirate_reinforcements"] = wave + 1
 	_expand_pirate_bases(state, bases, counts)
 
-# Mature factions establish a new installation only where a real pirate
-# hull has reached an unoccupied frontier field. Bound total spawn sources.
+# Claimed systems use canonical destructible station entities as spawn sources.
+static func _pirate_station_sources(state: Dictionary) -> Array:
+	var sources: Array = []
+	for node in range(state["planets"].size()):
+		var system: Dictionary = state["planets"][node]
+		if int(system["owner"]) == PIRATE_OWNER and has_station(system):
+			sources.append({"id": station_target_id(state, node), "origin": node, "at": node, "position": station_position(state, node, float(state["elapsed"])), "station_source": true})
+	return sources
+
+static func _pirate_neutral_site(state: Dictionary, node: int) -> bool:
+	var system: Dictionary = state["planets"][node]
+	if int(system["owner"]) != 0 or has_station(system):
+		return false
+	for ship in state["ships"]:
+		if colony_morphing(ship) and int(ship["dest"]) == node:
+			return false
+	return true
+
+static func _pirate_expansion_goal(state: Dictionary, point: Vector2, bases: Array, claims: Array) -> Vector2:
+	if bases.size() >= PIRATE_MAX_BASES:
+		return Vector2.INF
+	var best: float = INF
+	var goal: Vector2 = Vector2.INF
+	for node in range(state["planets"].size()):
+		if not _pirate_neutral_site(state, node):
+			continue
+		var target: Vector2 = colony_approach_position(state, node, point)
+		var score: float = point.distance_squared_to(target) * 0.85
+		if score < best and _pirate_claim_depth(target, claims) <= EPS:
+			best = score
+			goal = target
+	var fields: Array = state["map"].get("fields", [])
+	for i in range(state["planets"].size(), fields.size()):
+		var field: Dictionary = fields[i]
+		if bool(field.get("antimatter", false)):
+			continue
+		var center: Vector2 = field["position"]
+		var radius: float = float(field.get("radius", 0.0))
+		if radius <= EPS or bases.any(func(base: Dictionary) -> bool: return (base["position"] as Vector2).distance_to(center) <= radius + 300.0):
+			continue
+		var target: Vector2 = center + center.direction_to(point) * radius * 0.65
+		var score: float = point.distance_squared_to(target)
+		if score < best and _pirate_claim_depth(target, claims) <= EPS:
+			best = score
+			goal = target
+	return goal
+
+# Mature factions establish one new installation per reinforcement interval,
+# only at a physically reached vacant site. Bound all spawn sources.
 static func _expand_pirate_bases(state: Dictionary, bases: Array, counts: Dictionary) -> void:
 	if bases.size() >= PIRATE_MAX_BASES:
 		return
 	var claims: Array = _pirate_claims(state)
 	var fields: Array = state["map"].get("fields", [])
+	var living: Dictionary = {}
+	for base in bases:
+		living[int(base["id"])] = true
 	for craft in state["ships"]:
 		if int(craft["owner"]) != PIRATE_OWNER or not bool(craft.get("rogue", false)) or not armed(craft):
 			continue
-		if int(counts.get(int(craft.get("pirate_faction", -1)), 0)) < PIRATE_REINFORCEMENT_CAP:
+		var faction: int = int(craft.get("pirate_faction", -1))
+		if not living.has(faction) or int(counts.get(faction, 0)) < PIRATE_REINFORCEMENT_CAP:
 			continue
 		var point: Vector2 = craft["position"]
 		if _pirate_claim_depth(point, claims, 100.0) > EPS or not _point_clear_of_rocks(point):
 			continue
+		for node in range(state["planets"].size()):
+			if not _pirate_neutral_site(state, node):
+				continue
+			var target: Vector2 = colony_approach_position(state, node, point)
+			if point.distance_squared_to(target) > PIRATE_RECRUIT_RADIUS * PIRATE_RECRUIT_RADIUS:
+				continue
+			var system: Dictionary = state["planets"][node]
+			system["owner"] = PIRATE_OWNER
+			system["station"] = {"hp": STATION_HP, "weapons": [_new_pds(), _new_pds()], "orbit_phase": (target - (state["map"]["points"][node] as Vector2)).angle() - float(state["elapsed"]) * 0.008}
+			return
 		for i in range(state["planets"].size(), fields.size()):
 			var field: Dictionary = fields[i]
+			if bool(field.get("antimatter", false)):
+				continue
 			var center: Vector2 = field["position"]
 			var radius: float = float(field.get("radius", 0.0))
 			if point.distance_squared_to(center) > radius * radius:
@@ -1341,8 +1406,17 @@ static func _pirate_decisions(state: Dictionary) -> void:
 			bases.append(craft)
 		elif bool(craft.get("rogue", false)):
 			pirates.append(craft)
+	bases.append_array(_pirate_station_sources(state))
 	if pirates.is_empty():
 		return
+	var faction_counts: Dictionary = {}
+	var live_factions: Dictionary = {}
+	for base in bases:
+		live_factions[int(base["id"])] = true
+	for craft in pirates:
+		if int(craft["owner"]) == PIRATE_OWNER:
+			var faction: int = int(craft.get("pirate_faction", -1))
+			faction_counts[faction] = int(faction_counts.get(faction, 0)) + 1
 	var claims: Array = _pirate_claims(state)
 	var bounds: Vector2 = state["map"]["size"]
 	var combat_cells: Dictionary = {}
@@ -1387,7 +1461,13 @@ static func _pirate_decisions(state: Dictionary) -> void:
 			phase = "retreat"
 			destination = _pirate_retreat_point(center, combat_cells, claims, bounds, leader_id)
 		else:
-			destination = _pirate_patrol_point(center, cell, pirate_cells, assigned, claims, bounds, leader_id, epoch, int(leader.get("pirate_faction", -1)))
+			var faction: int = int(leader.get("pirate_faction", -1))
+			var expansion: Vector2 = _pirate_expansion_goal(state, center, bases, claims) if live_factions.has(faction) and int(faction_counts.get(faction, 0)) >= PIRATE_REINFORCEMENT_CAP else Vector2.INF
+			if expansion.is_finite():
+				phase = "expand"
+				destination = expansion
+			else:
+				destination = _pirate_patrol_point(center, cell, pirate_cells, assigned, claims, bounds, leader_id, epoch, faction)
 		_pirate_assign_group(group, phase, int(victim.get("id", -1)), destination, bounds)
 
 static func _pirate_gather_group(leader: Dictionary, cell: Vector2i, pirate_cells: Dictionary, assigned: Dictionary) -> Array:
@@ -3218,7 +3298,7 @@ static func _work_planet(state: Dictionary, index: int, dt: float, basis: Dictio
 	# Launched pods finish even when the station has been destroyed.
 	if not p["queue"].is_empty():
 		_work_upgrade_deliveries(state, index, p, dt)
-	if int(p["owner"]) == 0 or not has_station(p):
+	if int(p["owner"]) <= 0 or not has_station(p):
 		return
 	p["flows"] = {}
 	p["flow_dt"] = dt
@@ -4548,6 +4628,23 @@ static func _owned_depot_supply(state: Dictionary, owner: int, resource: String)
 			amount += depot_dispatch_stock(depot, resource)
 	return amount
 
+static func _ai_convoy_owner(state: Dictionary, owner: int) -> bool:
+	return state.get("ai_players", []).has(owner) or is_imperial_owner(state, owner)
+
+static func _ai_convoy_route_counts(state: Dictionary, ship: Dictionary) -> Dictionary:
+	var routes: Dictionary = {}
+	if not _ai_convoy_owner(state, int(ship["owner"])):
+		return routes
+	for other in state["ships"]:
+		if int(other["owner"]) != int(ship["owner"]) or int(other["id"]) == int(ship["id"]) or other["kind"] != "ship":
+			continue
+		var source: int = int(other.get("source", -1))
+		var dest: int = int(other.get("dest", -1))
+		if source >= 0 and dest >= 0:
+			var key := Vector2i(source, dest)
+			routes[key] = int(routes.get(key, 0)) + 1
+	return routes
+
 static func _choose_international_delivery(state: Dictionary, ship: Dictionary, teams: Array[int], team: int, cache: Dictionary, exports_only: bool = false) -> void:
 	var owner: int = int(ship["owner"])
 	if _cargo_total(ship) > EPS or team <= 0:
@@ -4578,6 +4675,7 @@ static func _choose_international_delivery(state: Dictionary, ship: Dictionary, 
 	var dest: int = -1
 	var route: Array[int] = []
 	var now: float = float(state["elapsed"])
+	var convoy_routes: Dictionary = _ai_convoy_route_counts(state, ship)
 	for local in own:
 		var local_point: Vector2 = station_position(state, local, now)
 		for remote in foreign:
@@ -4596,6 +4694,7 @@ static func _choose_international_delivery(state: Dictionary, ship: Dictionary, 
 				# Prefer a valid pickup at the current dock to an empty leg.
 				if a == int(ship["at"]) and (ship["position"] as Vector2).distance_to(pickup) <= STATION_DOCK_RANGE + EPS:
 					score *= 0.5
+				score *= 0.75 if int(convoy_routes.get(Vector2i(a, b), 0)) > 0 else 1.0
 				if score < best:
 					best = score
 					source = a
@@ -4629,6 +4728,7 @@ static func _choose_delivery(state: Dictionary, ship: Dictionary, teams: Array[i
 	var best_dest: int = -1
 	var best_path: Array[int] = []
 	var assigned_routes: Dictionary = {}
+	var convoy_routes: Dictionary = _ai_convoy_route_counts(state, ship)
 	for craft in state["ships"]:
 		if int(craft["id"]) == int(ship["id"]) or craft.get("kind", "") != "ship" or int(craft.get("source", -1)) < 0:
 			continue
@@ -4654,7 +4754,8 @@ static func _choose_delivery(state: Dictionary, ship: Dictionary, teams: Array[i
 			var second: Array[int] = _path(state, teams, team, a, b, cache)
 			var distance: float = first_length + station_position(state, a, float(state["elapsed"])).distance_to(station_position(state, b, float(state["elapsed"])))
 			# Prefer unserved routes over another freighter racing for the same stock.
-			distance *= 1.0 + float(assigned_routes.get(Vector2i(a, b), 0))
+			var key := Vector2i(a, b)
+			distance *= 0.75 if int(convoy_routes.get(key, 0)) > 0 else (1.0 + float(assigned_routes.get(key, 0)))
 			if distance < best:
 				best = distance
 				best_source = a
@@ -5345,6 +5446,56 @@ static func _work_international_trade(state: Dictionary, ship: Dictionary, teams
 	# at the same foreign station following an export delivery.
 	_search_idle_trade(state, ship, teams, team, cache, scheduled)
 
+# Stage compatible departures without overriding civilian evacuation.
+static func _ai_convoy_prepare(state: Dictionary, dt: float) -> void:
+	var groups: Dictionary = {}
+	var loading: Dictionary = {}
+	var now: float = float(state["elapsed"])
+	for ship in state["ships"]:
+		if ship["kind"] != "ship" or not _ai_convoy_owner(state, int(ship["owner"])):
+			continue
+		ship.erase("_ai_convoy_wait")
+		var dest: int = int(ship.get("dest", -1))
+		var here: int = int(ship["at"])
+		if dest < 0 or dest == here or ship.has("unit_order"):
+			ship.erase("_ai_convoy_leg")
+			continue
+		var key := Vector3i(int(ship["owner"]), here, dest)
+		var route: Array = ship["route"]
+		if int(ship.get("source", -1)) == here and route.is_empty():
+			loading[key] = int(loading.get(key, 0)) + 1
+		if route.is_empty() or int(ship.get("source", -1)) >= 0:
+			ship.erase("_ai_convoy_leg")
+			continue
+		if not groups.has(key):
+			groups[key] = []
+		groups[key].append(ship)
+	for key in groups:
+		var group: Array = groups[key]
+		var dock: Vector2 = station_position(state, key.y, now)
+		for ship in group:
+			var route: Array = ship["route"]
+			var leg := Vector3i(key.y, int(route[0]), key.z)
+			if ship.get("_ai_convoy_leg", Vector3i(-1, -1, -1)) != leg:
+				ship["_ai_convoy_leg"] = leg
+				ship["_ai_convoy_deadline"] = now + 4.0
+			if int(loading.get(key, 0)) > 0 and now < float(ship.get("_ai_convoy_deadline", 0.0)) and (ship["position"] as Vector2).distance_to(dock) <= STATION_DOCK_RANGE * 2.0:
+				ship["_ai_convoy_wait"] = true
+		if group.size() < 2 or dt <= EPS:
+			continue
+		for ship in group:
+			var pace: float = float(_locomotion_speed_caps.get(int(ship["id"]), INF))
+			var position: Vector2 = ship["position"]
+			var target: Vector2 = state["map"]["points"][int(ship["route"][0])]
+			var own_distance: float = position.distance_to(target)
+			for other in group:
+				if int(other["id"]) == int(ship["id"]) or int(other["route"][0]) != int(ship["route"][0]) or position.distance_squared_to(other["position"]) > 1200.0 * 1200.0:
+					continue
+				pace = minf(pace, float(_locomotion_speed_caps.get(int(other["id"]), INF)))
+				if own_distance + 240.0 < (other["position"] as Vector2).distance_to(target):
+					pace = minf(pace, base_ship_speed("ship"))
+			_locomotion_speed_caps[int(ship["id"])] = pace
+
 static func _work_ship(state: Dictionary, ship: Dictionary, teams: Array[int], cache: Dictionary, dt: float, scheduled: bool = false) -> void:
 	# Active work, a new order or a cargo arrival invalidates an idle retry.
 	if not ship["route"].is_empty() or int(ship.get("source", -1)) >= 0 or int(ship.get("dest", -1)) >= 0 or _cargo_total(ship) > EPS or not scheduled:
@@ -5360,6 +5511,8 @@ static func _work_ship(state: Dictionary, ship: Dictionary, teams: Array[int], c
 				_evacuate_civilian(state, ship, teams)
 			if not (ship["route"] as Array).is_empty():
 				_move(state, ship, dt)
+		return
+	if bool(ship.get("_ai_convoy_wait", false)):
 		return
 	if team == 0 or not _move(state, ship, dt, Vector2.INF, -1, STATION_DOCK_RANGE):
 		return
@@ -12579,8 +12732,10 @@ static func _ai_hunt_pirates(state: Dictionary, player: int, ready: Array) -> bo
 	center /= float(ready.size())
 	var victim: int = -1
 	var best: float = INF
+	var team: int = _combat_group(state, player)
+	var vision: Dictionary = team_vision(state, team)
 	for craft in state["ships"]:
-		if int(craft["owner"]) != PIRATE_OWNER or not ship_visible_to_team(state, craft, _combat_group(state, player)):
+		if int(craft["owner"]) != PIRATE_OWNER or not vision.has(vision_cell(craft["position"])) or not ship_visible_to_team(state, craft, team):
 			continue
 		var distance: float = center.distance_to(craft["position"])
 		if craft["kind"] == "pirate_base":
@@ -12588,7 +12743,14 @@ static func _ai_hunt_pirates(state: Dictionary, player: int, ready: Array) -> bo
 		if distance < best:
 			best = distance
 			victim = int(craft["id"])
-	if victim < 0:
+	for source in _pirate_station_sources(state):
+		if not vision.has(vision_cell(source["position"])):
+			continue
+		var distance: float = center.distance_to(source["position"]) * 0.75
+		if distance < best:
+			best = distance
+			victim = int(source["id"])
+	if victim == -1:
 		return false
 	var ids: Array = []
 	for craft in ready:
@@ -15246,6 +15408,7 @@ static func _step_formations(state: Dictionary, frame: STEP_FRAME, dt: float) ->
 	frame.idle_targets = _idle_formation_targets(state, combat_graph)
 	frame.service_refs = _movement_service_targets(state) if frame.persistent_combat_enabled else service_targets(state)
 	frame.guard_slots = _guard_formation_slots(state, frame.service_refs, dt)
+	_ai_convoy_prepare(state, dt)
 	frame.coordinated = _coordinate_formations(state, combat_graph, dt)
 	if frame.persistent_combat_enabled:
 		if not is_same(state, _repair_index_state) or not is_same(state["ships"], _repair_index_roster):
