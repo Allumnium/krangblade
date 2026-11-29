@@ -3088,9 +3088,17 @@ static func colony_station_position(state: Dictionary, index: int, elapsed: floa
 	return _colony_orbit_point(state, index, center, axis)
 
 static func _colony_orbit_point(state: Dictionary, index: int, center: Vector2, axis: Vector2) -> Vector2:
+	# The orbital mining POI lies inside the belt, not on the system edge.
+	# Its navigation bisector must not shrink the physical station orbit.
+	# Generated systems have one canonical belt per star, even when depleted.
+	var fields: Array = state["map"].get("fields", [])
+	if index < fields.size():
+		var belt: Dictionary = fields[index]
+		var belt_radius: float = float(belt.get("orbit_radius", 0.0))
+		if int(belt.get("anchor", -1)) == index and belt.has("orbit_center") and belt_radius > EPS:
+			return center + axis * (belt_radius * 0.5)
+	# Legacy/synthetic maps without an orbital belt retain safe fallback geometry.
 	var graph: Dictionary = military_graph(state)
-	# Orbit is independent of stellar art and territory strength. Only
-	# constrain it for compact navigation sectors; reserve room for berths.
 	var safe: float = sqrt(float(graph["sector_inner_squared"][index]))
 	var radius: float = minf(STATION_ORBIT_RADIUS, maxf(safe * 0.5, safe - STATION_DOCK_RANGE - SHIPYARD_PORT_RADIUS))
 	return center + axis * radius

@@ -33,7 +33,7 @@ const ORBIT_ROCK_MIN: int = 128
 const ORBIT_ROCK_MAX: int = 160
 const BELT_TRAVEL_YEARS: float = 12.0
 # Keep existing belt and map generation geometry independent of station art/orbit.
-const ORBIT_WORLD_RADIUS: float = 435.0 + MINER_TRAVEL_SPEED * BELT_TRAVEL_YEARS
+const ORBIT_WORLD_RADIUS: float = (435.0 + MINER_TRAVEL_SPEED * BELT_TRAVEL_YEARS) * 1.10
 const STAR_EDGE_BELT_RADII: float = 4.0
 const STAR_SITE_CHANCE: float = 0.30
 const ASTEROID_SITE_CHANCE: float = 0.35
