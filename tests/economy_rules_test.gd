@@ -3917,6 +3917,10 @@ func _initialize() -> void:
 	assert(ECON._sell_international_cargo(market, trading, 1, 100.0) == 0.0)
 	assert(ECON._load_international_trade(market, trading, 0, 0) == 0.0)
 
+	# Only science vessels can collect and store physical antimatter.
+	assert(ECON.cargo_resource_free({"kind": "ship", "cargo": ECON.empty_stock()}, ECON.ANTIMATTER) == 0.0)
+	assert(ECON.cargo_resource_free({"kind": "science_ship", "cargo": ECON.empty_stock()}, ECON.ANTIMATTER) == 1.0)
+	assert(ECON.deposit_station_stock(warehouse, storage_dock, ECON.ANTIMATTER, 1.0) == 0.0)
 	# Rolling window measures spendable station stock, excluding loaded cargo.
 	var history: Dictionary = {}
 	var rolling: Dictionary = _funded_fixture(graph, players, ids, false)
