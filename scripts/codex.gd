@@ -348,12 +348,18 @@ func _infrastructure() -> void:
 func _ships() -> void:
 	_body("Ships accelerate, brake and rotate according to hull size. Short moves can strafe; cruise is forward-only. Fleets match the slowest ship; guards leave formation during combat and regroup afterward.")
 	_body("Ship flags show empire color and role: swords = combat, rings = specialist, cube = economy. Visible ship flags fade when zooming in. Sensor-only flags remain visible at every zoom. Toggle using the lens.")
-	_body("Ships accelerate during sustained travel up to %.0f× their tactical speed. Sharp turns restart acceleration; combat and close approaches use tactical speed." % E.CRUISE_SPEED_MULTIPLIER)
+	_body("Forward cruise reaches %.0f× tactical speed. Ships counterthrust before sharp turns and arrivals." % E.CRUISE_SPEED_MULTIPLIER)
 	_body("Select a Shipyard to build ships. Upgrade to Medium or Large to unlock more hulls. Construction reserves local materials, {credit} and crew.")
 	var rows: Array = []
 	for kind in E.SHIP_KINDS:
 		rows.append([UI_TEXT.ship_kind_name(kind), E.size_name(E.ship_size(kind)), _recipe(E._cost(kind, 1), kind), "%.0f" % float(E.CREW_COSTS[kind])])
 	_table(["Ship", "Yard", "Cost", "Crew"], rows)
+	_section("Locomotion")
+	rows = []
+	for kind in E.SHIP_KINDS:
+		var motion: Dictionary = E.locomotion_profile(kind)
+		rows.append([UI_TEXT.ship_kind_name(kind), "%.0f / %.0f / %.0f" % [motion["forward"], motion["reverse"], motion["strafe"]], "%.0f / %.0f" % [motion["acceleration"], motion["braking"]], "%.0f / %.0f" % [rad_to_deg(motion["turn_speed"]), rad_to_deg(motion["turn_acceleration"])]])
+	_table(["Ship", "Fwd / Rev / Strafe", "Accel / Brake", "°/s / °/s²"], rows)
 	_section("Additional shipyards")
 	rows = []
 	for i in range(1, E.MAX_SHIPYARDS + 1):
@@ -372,7 +378,7 @@ func _ships() -> void:
 	_table(["Ship", "Upkeep"], rows)
 
 func _combat() -> void:
-	_body("Weapons fire within mount arcs and choose targets independently. Ships favor the shortest mounted weapon’s maximum range, kite shorter-range enemies and circle longer-range enemies.")
+	_body("Weapons fire within mount arcs and choose targets independently. Ships favor the shortest mounted weapon’s maximum range, kite shorter-range enemies and circle longer-range enemies. Toggle Weapon arcs lens for selected ships.")
 	_body("Defensive: attack in weapon range, chase briefly, protect nearby allies under attack when idle. Aggressive: seek enemies within sensor range when idle. Click the stance card to switch. Explicit combat orders override stance; exploring Scouts avoid hostiles.")
 	_table(["Command", "Effect"], [["Attack Move", "Engage enemies along the route."], ["Move", "Prioritize destination; defensive ships only return fire."], ["Guard", "Defend a point or escort a ship in a circular formation with matching facing."], ["Hold", "Maintain position; fire according to stance."], ["Auto-Retreat", "Withdraw damaged armed ships for repairs."]])
 	_section("Weapons")

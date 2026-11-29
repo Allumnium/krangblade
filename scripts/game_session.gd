@@ -17,10 +17,10 @@ const MAP = preload("res://scripts/planet_map.gd")
 const SIM_STEP: float = 0.1
 const SNAPSHOT_INTERVAL: float = 0.2 # Local authority UI refresh.
 const REPLICATION_INTERVAL: float = 0.5
-# 57 records x 20 bytes = 1140 bytes, leaving room for RPC/ENet headers.
-# IDs and positions retain their previous precision; only visual headings use half floats.
-const MOTION_RECORD_BYTES: int = 20
-const MOTION_BATCH: int = 57
+# 35 records x 32 bytes = 1120 bytes, leaving room for RPC/ENet headers.
+# IDs/positions retain precision; heading, velocity and thrust use half floats.
+const MOTION_RECORD_BYTES: int = 32
+const MOTION_BATCH: int = 35
 const PORT: int = 24567
 const DISCOVERY_PORT: int = 24568
 const DISCOVERY_QUERY: String = "WARBOUND_DISCOVER_1:"
@@ -1574,7 +1574,11 @@ func _send_motion() -> void:
 		var position: Vector2 = ship["position"]
 		var heading: Vector2 = ship.get("heading", Vector2.UP)
 		var id: int = int(ship["id"])
-		var pose := Vector4(position.x, position.y, heading.x, heading.y)
+		var velocity: Vector2 = ship.get("motion_velocity", Vector2.ZERO)
+		var omega: float = float(ship.get("motion_angular_velocity", 0.0))
+		var thrust: Vector2 = ship.get("motion_thrust", Vector2.ZERO)
+		var torque: float = float(ship.get("motion_turn_thrust", 0.0))
+		var pose: Array = [position, heading, velocity, omega, thrust, torque]
 		current[id] = pose
 		if not refresh and last_sent_motion.get(id) == pose:
 			continue
@@ -1585,6 +1589,12 @@ func _send_motion() -> void:
 		packet.encode_float(offset + 12, position.y)
 		packet.encode_half(offset + 16, heading.x)
 		packet.encode_half(offset + 18, heading.y)
+		packet.encode_half(offset + 20, velocity.x)
+		packet.encode_half(offset + 22, velocity.y)
+		packet.encode_half(offset + 24, omega)
+		packet.encode_half(offset + 26, thrust.x)
+		packet.encode_half(offset + 28, thrust.y)
+		packet.encode_half(offset + 30, torque)
 		if packet.size() >= MOTION_BATCH * MOTION_RECORD_BYTES:
 			_send_motion_batch(guests, packet)
 			packet = PackedByteArray()
@@ -1619,8 +1629,12 @@ func _rpc_motion(update_round: int, revision: int, packet: PackedByteArray) -> v
 			continue
 		var position := Vector2(packet.decode_float(offset + 8), packet.decode_float(offset + 12))
 		var heading := Vector2(packet.decode_half(offset + 16), packet.decode_half(offset + 18))
-		if position.is_finite() and heading.is_finite():
-			motion_samples[id] = {"position": position, "heading": heading, "revision": revision}
+		var velocity := Vector2(packet.decode_half(offset + 20), packet.decode_half(offset + 22))
+		var omega: float = packet.decode_half(offset + 24)
+		var thrust := Vector2(packet.decode_half(offset + 26), packet.decode_half(offset + 28))
+		var torque: float = packet.decode_half(offset + 30)
+		if position.is_finite() and heading.is_finite() and velocity.is_finite() and is_finite(omega) and thrust.is_finite() and is_finite(torque):
+			motion_samples[id] = {"position": position, "heading": heading, "velocity": velocity, "angular_velocity": omega, "thrust": thrust.limit_length(1.0), "turn_thrust": clampf(torque, -1.0, 1.0), "revision": revision}
 
 # Map ore is the only mutable part of generated map geometry. Record just
 # changes from the starting template; -1 means a depleted, removed rock.

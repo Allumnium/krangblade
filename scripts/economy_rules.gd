@@ -11381,6 +11381,7 @@ static func _fire_mounted_weapons(state: Dictionary, frame: COMBAT_FRAME, ship: 
 	var blaster_next: float = float(ship.get("blaster_cooldown", 0.0))
 	var shot: int = int(ship.get("blaster_shot", 0))
 	var blaster_targets: Array = []
+	var blaster_fired: bool = false
 	var laser_fired: bool = false
 	var missile_fired: bool = false
 	var rail_fired: bool = false
@@ -11413,13 +11414,14 @@ static func _fire_mounted_weapons(state: Dictionary, frame: COMBAT_FRAME, ship: 
 			else:
 				laser_fired = true
 				ship["laser_until" if target >= 0 else "yard_laser_until"] = now + duration
-		events.append({"type": type, "origin": pos, "endpoint": impact, "until": now + duration, "started": now})
+		events.append({"type": type, "origin": pos, "endpoint": impact, "until": now + duration + (0.18 if type == "missile" else 0.0), "started": now})
 	if not blaster_targets.is_empty() and dt > 0.0:
 		while blaster_next < dt - EPS:
+			blaster_fired = true
 			for target in blaster_targets:
 				var impact: Vector2 = _weapon_hit(state, pos, frame.positions[target], target, ship, BLASTER_DAMAGE, frame.damage, frame.killed_by, frame.health, frame.hull_slots, frame.hull_health)
 				var fired: float = now - dt + blaster_next
-				events.append({"type": "blaster", "origin": pos, "endpoint": impact, "until": fired + 0.35, "started": fired})
+				events.append({"type": "blaster", "origin": pos, "endpoint": impact, "until": fired + BLASTER_TRAVEL + 0.18, "started": fired})
 				ship["blaster_origin"] = pos
 				ship["blaster_endpoint"] = impact
 				ship["blaster_fired"] = fired
@@ -11437,7 +11439,7 @@ static func _fire_mounted_weapons(state: Dictionary, frame: COMBAT_FRAME, ship: 
 		ship["railgun_cooldown"] = RAILGUN_COOLDOWN if rail_fired else rail_cd
 	if not events.is_empty():
 		ship["mounted_shots"] = events
-		if bool(ship.get("cloak_equipped", false)) and (laser_fired or missile_fired or rail_fired or not blaster_targets.is_empty() and blaster_next > float(ship.get("blaster_cooldown", 0.0)) + dt):
+		if bool(ship.get("cloak_equipped", false)) and (laser_fired or missile_fired or rail_fired or blaster_fired):
 			ship["cloak_reveal_until"] = now + CLOAK_REVEAL_TIME
 	else:
 		ship.erase("mounted_shots")

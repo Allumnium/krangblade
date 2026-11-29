@@ -48,11 +48,14 @@ func world_position(ship: Dictionary, points: Array, session: Node) -> Vector2:
 static func cruise_thrust(speed_ratio: float) -> float:
 	return CRUISE_THRUST_MAX * smoothstep(0.04, 0.55, speed_ratio)
 
+func thrust_vector_for(id: int) -> Vector2:
+	return ship_visuals.get(id, {}).get("authority_thrust", Vector2.ZERO)
+
+func turn_thrust_for(id: int) -> float:
+	return float(ship_visuals.get(id, {}).get("authority_torque", 0.0))
+
 func thrust_for(id: int) -> float:
-	var visual: Dictionary = ship_visuals.get(id, {})
-	var cruise: float = float(visual.get("cruise", 0.0))
-	# Blend the transient acceleration flare above the sustained baseline.
-	return lerpf(cruise, 1.0, clampf(float(visual.get("thrust", 0.0)), 0.0, 1.0))
+	return clampf(thrust_vector_for(id).length() + absf(turn_thrust_for(id)) * 0.35, 0.0, 1.0)
 
 func target_position(id: int) -> Vector2:
 	var visual: Dictionary = ship_visuals.get(id, {})
@@ -61,6 +64,7 @@ func target_position(id: int) -> Vector2:
 func sync(state: Dictionary, session: Node) -> void:
 	var signature: Array = [
 		session.get("motion_revision"),
+		session.get("diagnostic_last_motion_revision"),
 		session.get("motion_base_revision"),
 		state.get("elapsed"),
 		state.get("ships", []).size(),
@@ -84,14 +88,16 @@ func sync(state: Dictionary, session: Node) -> void:
 			var heading: Vector2 = sample.get("heading", ship.get("heading", Vector2.UP))
 			var previous: Dictionary = ship_visuals.get(id, {})
 			var interval: float = duration if not sample.is_empty() else SNAPSHOT_SECONDS
-			var authority_velocity: Vector2 = ship.get("motion_velocity", Vector2.ZERO)
-			var authority_omega: float = float(ship.get("motion_angular_velocity", 0.0))
+			var authority_velocity: Vector2 = sample.get("velocity", ship.get("motion_velocity", Vector2.ZERO))
+			var authority_omega: float = float(sample.get("angular_velocity", ship.get("motion_angular_velocity", 0.0)))
+			var authority_thrust: Vector2 = sample.get("thrust", ship.get("motion_thrust", Vector2.ZERO))
+			var authority_torque: float = float(sample.get("turn_thrust", ship.get("motion_turn_thrust", 0.0)))
 			# Authority revisions, not frame/packet-arrival timing, keep the
 			# acceleration estimate stable across rendering rates and peers.
 			var revision: int = int(sample.get("revision", session.get("motion_base_revision") if guest else session.get("motion_revision")))
 			var speed: int = int(state.get("time_speed", 1))
 			if previous.is_empty():
-				updated[id] = {"from": target, "to": target, "age": interval, "duration": interval, "heading": heading, "motion_revision": revision, "motion_point": target, "motion_speed": speed, "velocity": Vector2.ZERO, "authority_velocity": authority_velocity, "authority_omega": authority_omega, "thrust": 0.0, "cruise": 0.0}
+				updated[id] = {"from": target, "to": target, "age": interval, "duration": interval, "heading": heading, "motion_revision": revision, "motion_point": target, "motion_speed": speed, "velocity": Vector2.ZERO, "authority_velocity": authority_velocity, "authority_omega": authority_omega, "authority_thrust": authority_thrust if speed > 0 else Vector2.ZERO, "authority_torque": authority_torque if speed > 0 else 0.0, "thrust": 0.0, "cruise": 0.0}
 				continue
 			var prior_revision: int = int(previous.get("motion_revision", revision))
 			if speed <= 0 or int(previous.get("motion_speed", speed)) != speed or revision < prior_revision:
@@ -123,9 +129,8 @@ func sync(state: Dictionary, session: Node) -> void:
 				previous["velocity"] = velocity
 				# Fast pose packets retain their compact layout; derive velocity
 				# and angular rate from successive poses when newer than snapshot.
-				previous["authority_velocity"] = velocity if not sample.is_empty() else authority_velocity
-				var old_heading: Vector2 = previous.get("heading", heading)
-				previous["authority_omega"] = old_heading.angle_to(heading) / maxf(0.1, sample_dt) if not sample.is_empty() else authority_omega
+				previous["authority_velocity"] = authority_velocity
+				previous["authority_omega"] = authority_omega
 				previous["motion_revision"] = revision
 				previous["motion_point"] = target
 			previous["motion_speed"] = speed
@@ -135,6 +140,8 @@ func sync(state: Dictionary, session: Node) -> void:
 				previous["age"] = 0.0
 				previous["duration"] = interval
 			previous["heading"] = heading
+			previous["authority_thrust"] = authority_thrust if speed > 0 else Vector2.ZERO
+			previous["authority_torque"] = authority_torque if speed > 0 else 0.0
 			updated[id] = previous
 			if float(previous["age"]) < float(previous["duration"]) or float(previous.get("thrust", 0.0)) > 0.001:
 				next_active_ids.append(id)
@@ -148,7 +155,7 @@ func sync(state: Dictionary, session: Node) -> void:
 # reproduces screen_point arithmetic without a call per hull.
 func poses(state: Dictionary, delta: float, session: Node, ship_visible: Callable, screen_point: Callable, projection: Array = []) -> Dictionary:
 	var frame: int = Engine.get_process_frames()
-	var revision: Array = [session.get("motion_revision"), session.get("motion_base_revision"), state.get("elapsed"), state["ships"].size(), state.get("time_speed")]
+	var revision: Array = [session.get("motion_revision"), session.get("diagnostic_last_motion_revision"), session.get("motion_base_revision"), state.get("elapsed"), state["ships"].size(), state.get("time_speed")]
 	if delta <= 0.0 and pose_frame == frame and pose_revision == revision:
 		# Follow updates the camera after sampling world poses. Reproject the
 		# same interpolated positions rather than reusing stale screen points.

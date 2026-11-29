@@ -556,6 +556,38 @@ func queue_exhaust(kind: String, point: Vector2, direction: Vector2, scale: floa
 		var at: Vector2 = center + direction.normalized().orthogonal() * nozzle.y * sign * scale
 		exhaust_instances.append([Transform2D(direction.angle(), Vector2(plume_length, plume_width * 2.0), 0.0, at), thrust, fposmod(float(id) * 0.173 + sign * 0.15, 1.0), tint])
 
+# Small maneuver jets use the same GPU stream as the main engines. Force
+# points toward acceleration; exhaust leaves the opposite side of the hull.
+func queue_maneuver_jet(point: Vector2, force: Vector2, hull_extent: float, scale: float, strength: float, phase: float, tint: Color) -> void:
+	if strength <= 0.035 or force.is_zero_approx():
+		return
+	var axis: Vector2 = force.normalized()
+	var length: float = lerpf(3.0, 12.0, strength) * scale * EXHAUST_SIZE_MULTIPLIER
+	var width: float = lerpf(0.8, 2.0, strength) * scale
+	var at: Vector2 = point - axis * (hull_extent + length * 0.5)
+	exhaust_instances.append([Transform2D(axis.angle(), Vector2(length, width * 2.0), 0.0, at), strength, phase, tint])
+
+func queue_directional_exhaust(kind: String, point: Vector2, heading: Vector2, force: Vector2, torque: float, scale: float, id: int, bounds: Rect2, tint: Color) -> void:
+	if heading.is_zero_approx():
+		return
+	var axis: Vector2 = heading.normalized()
+	var side: Vector2 = axis.orthogonal()
+	var along: float = force.dot(axis)
+	var lateral: float = force.dot(side)
+	var extent: Vector2 = _exhaust_extent(kind)
+	var phase: float = fposmod(float(id) * 0.173, 1.0)
+	if along > 0.035:
+		queue_exhaust(kind, point, axis, scale, along, id, bounds, tint)
+	elif along < -0.035:
+		queue_maneuver_jet(point, -axis, absf(extent.x) * scale, scale, -along, phase, tint)
+	if absf(lateral) > 0.035:
+		queue_maneuver_jet(point, side * signf(lateral), absf(extent.x) * scale * 0.55, scale, absf(lateral), phase, tint)
+	if absf(torque) > 0.035:
+		var arm: Vector2 = axis * absf(extent.x) * scale * 0.65
+		var turn_force: Vector2 = side * signf(torque)
+		queue_maneuver_jet(point + arm, turn_force, absf(extent.x) * scale * 0.4, scale, absf(torque) * 0.7, phase, tint)
+		queue_maneuver_jet(point - arm, -turn_force, absf(extent.x) * scale * 0.4, scale, absf(torque) * 0.7, phase + 0.5, tint)
+
 func _flush_exhaust(visual_clock: float) -> void:
 	if exhaust_instances.is_empty():
 		return
