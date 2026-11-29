@@ -318,8 +318,10 @@ func _trade() -> void:
 	_section("Warehouse capacity")
 	var rows: Array = []
 	for i in range(E.WAREHOUSE_CAPACITIES.size()):
-		rows.append(["Base" if i == 0 else "Level %d" % i, ("%.0f Metals / %.0f others" % [E.BASE_METAL_CAPACITY, E.WAREHOUSE_CAPACITIES[0]]) if i == 0 else "%.0f per resource" % float(E.WAREHOUSE_CAPACITIES[i]), "—" if i == 0 else _recipe(E.base_recipe_cost("warehouse", i))])
-	_table(["Tier", "Capacity", "Cost"], rows)
+		var metal: float = E.BASE_METAL_CAPACITY + E.WAREHOUSE_CAPACITY_PER_LEVEL * i
+		rows.append(["Base" if i == 0 else "Level %d" % i, "%.0f" % metal, "%.0f" % float(E.WAREHOUSE_CAPACITIES[i]), "—" if i == 0 else _recipe(E.base_recipe_cost("warehouse", i))])
+	_table(["Tier", "Metals", "Crystals", "Cost"], rows)
+	_body("Food capacity equals current resident population and is not increased by warehouses or storage rewards.")
 
 func _expansion() -> void:
 	_body("Build a Colony at a Medium or larger shipyard. Colonies do not produce food. Select it and right-click a neutral system, or select the system and choose Colonize.")
@@ -334,7 +336,7 @@ func _expansion() -> void:
 func _infrastructure() -> void:
 	_body("Select a station to build infrastructure. Select a planet to place an eligible building or PDS on that planet. Both use the same station queue.")
 	_body("Right-click eligible station build commands to repeat them automatically. Orders wait until affordable. You can queue multiple production and warehouse tiers. Launched planetary upgrades always land and leave the station queue. Planetary buildings survive station destruction and can be inherited by new colonies. Economic buildings share one GC price per target level; existing level limits apply. PDS and shipyards use separate recipes.")
-	_table(["Building", "Purpose"], [["Refinery", "Produces Metals"], ["Farm", "Produces Food and supports population"], ["Incubator", "Produces %.2f Crystals/s per level before modifiers" % E.CRYSTALS_PER_LEVEL], ["Habitation", "Adds fixed population growth"], ["Warehouse", "Expands storage"], ["PDS", "Planetary Defense System: laser attacks nearby hostiles"], ["Shipyard", "Builds ships"]])
+	_table(["Building", "Purpose"], [["Refinery", "Produces Metals"], ["Farm", "Produces Food and supports population"], ["Incubator", "Produces %.2f Crystals/s per level before modifiers" % E.CRYSTALS_PER_LEVEL], ["Habitation", "Adds fixed population growth"], ["Warehouse", "Adds 500 Metals and Crystals capacity per level"], ["PDS", "Planetary Defense System: laser attacks nearby hostiles"], ["Shipyard", "Builds ships"]])
 	var tier_prices: PackedStringArray = []
 	for level in range(1, E.ECONOMY_UPGRADE_CREDIT_COSTS.size() + 1):
 		tier_prices.append("%.0f" % E.economy_upgrade_credit_cost(level))

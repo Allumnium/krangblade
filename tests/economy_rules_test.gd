@@ -3021,9 +3021,11 @@ func _test_endless_conquest() -> void:
 	assert(int(second[2]) > int(first[2]))
 	var depot: Dictionary = state["planets"][0]
 	depot["conquest_rewards"] = ["rank_storage", "rank_storage"]
-	assert(is_equal_approx(ECON.storage_capacity(depot), 232.0))
+	assert(is_equal_approx(ECON.storage_capacity(depot, "Crystals"), 232.0))
+	assert(is_equal_approx(ECON.storage_capacity(depot, "Organics"), float(depot["population"])))
 	depot["conquest_rewards"] = ["storage"]
-	assert(is_equal_approx(ECON.storage_capacity(depot), 240.0))
+	assert(is_equal_approx(ECON.storage_capacity(depot, "Crystals"), 240.0))
+	assert(is_equal_approx(ECON.storage_capacity(depot, "Organics"), float(depot["population"])))
 	depot["conquest_rewards"] = ["rank_station", "rank_robotics"]
 	assert(is_equal_approx(ECON.station_max_hp(depot), ECON.STATION_HP * 1.10))
 	assert(ECON.yard_staff_required(depot, 0) == ceilf(float(ECON.SHIPYARD_POPULATION[0]) * 0.9))
@@ -4192,7 +4194,15 @@ func _initialize() -> void:
 	assert(is_zero_approx(ECON.rate(home, "Metals")))
 	assert(is_zero_approx(ECON.rate(home, "Organics")))
 	assert(is_equal_approx(ECON.organics_demand(home), ECON.HOME_POPULATION / ECON.POPULATION_PER_ORGANICS_RATE))
-	for tier in [0, 1, 3]:
+	for tier in [0, 1, 2, 3]:
+		var capacity_probe: Dictionary = home.duplicate(true)
+		capacity_probe["warehouse_level"] = tier
+		assert(ECON.storage_capacity(capacity_probe, "Metals") == 400.0 + 500.0 * tier)
+		assert(ECON.storage_capacity(capacity_probe, "Crystals") == 200.0 + 500.0 * tier)
+		assert(ECON.storage_capacity(capacity_probe, "Organics") == float(capacity_probe["population"]))
+		capacity_probe["population"] = 875.5
+		capacity_probe["conquest_rewards"] = ["storage", "rank_storage"]
+		assert(ECON.storage_capacity(capacity_probe, "Organics") == 875.5)
 		for fraction in [0.0, 0.25, 0.5, 0.75, 1.0]:
 			var sample: Dictionary = home.duplicate(true)
 			sample["warehouse_level"] = tier
@@ -4202,8 +4212,8 @@ func _initialize() -> void:
 			assert(is_equal_approx(ECON.food_growth_modifier(fraction * cap, cap), modifier))
 			ECON._update_population(sample, 10.0)
 			assert(is_equal_approx(float(sample["population"]), ECON.HOME_POPULATION + 10.0 * ECON.STATION_POPULATION_GROWTH * (1.0 + modifier)))
-	home["stock"]["Organics"] = ECON.storage_capacity(home, "Organics")
 	home["population"] = 1000000.0
+	home["stock"]["Organics"] = ECON.storage_capacity(home, "Organics")
 	var initial: float = float(home["population"])
 	ECON._update_population(home, 10.0)
 	assert(is_equal_approx(float(home["population"]), initial + 10.0 * ECON.STATION_POPULATION_GROWTH * (1.0 + ECON.FOOD_GROWTH_BONUS)))
@@ -6796,7 +6806,7 @@ func _test_civilian_waiting_movement() -> void:
 	var miner: Dictionary = state["ships"][2]
 	miner["cargo"]["Crystals"] = 10.0
 	miner["mining_mode"] = "delivery"
-	home["stock"]["Crystals"] = ECON.storage_capacity(home)
+	home["stock"]["Crystals"] = ECON.storage_capacity(home, "Crystals")
 	# Block all mineral pickups by removing chunks; isolate local
 	# movement while the existing loaded miner waits on a full warehouse.
 	for field in state["map"]["fields"]:

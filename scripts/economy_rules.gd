@@ -216,8 +216,9 @@ const MARKET_MAX_FACTOR: float = 4.0
 const MARKET_IMPACT_PER_TON: float = 0.001
 const MARKET_RECOVERY_YEARS: float = 180.0
 const TRADE_EXPORT_BONUS: float = 0.10
-const WAREHOUSE_CAPACITIES = [200.0, 500.0, 1200.0, 3000.0]
+const WAREHOUSE_CAPACITIES = [200.0, 700.0, 1200.0, 1700.0] # Crystal capacity before rewards
 const BASE_METAL_CAPACITY: float = 400.0
+const WAREHOUSE_CAPACITY_PER_LEVEL: float = 500.0
 # Each tier is 3x the previous one, with each price fitting in the
 # immediately preceding warehouse capacity.
 const WAREHOUSE_COSTS = [
@@ -376,13 +377,14 @@ static func initialize_imperial_core(state: Dictionary) -> bool:
 	system["habitation_level"] = 3
 	for resource in RESOURCES:
 		system["buildings"][resource] = 6 if resource == "Organics" else 3
-		system["stock"][resource] = storage_capacity(system, resource) * 0.75
 	for resource in EXTRACTED:
 		system["abundance"][resource] = maxf(1.0, float(system["abundance"][resource]))
 	system["bonuses"]["Organics"] = maxf(1.5, float(system["bonuses"]["Organics"]))
 	system["eco_population"] = eco_capacity(system)
 	# Preserve an established Imperial population without imposing a capacity.
 	system["population"] = (farm_potential(system) * POPULATION_PER_ORGANICS_RATE + eco_capacity(system)) * 0.80
+	for resource in RESOURCES:
+		system["stock"][resource] = storage_capacity(system, resource) * 0.75
 	system["habitable_growth"] = true
 	for slot in range(int(system.get("planet_count", 0))):
 		system["pds"][slot] = _new_pds()
@@ -920,8 +922,10 @@ static func _mining_resources(state: Dictionary, player: int, index: int) -> Arr
 static func storage_capacity(p: Dictionary, resource: String = "Organics") -> float:
 	if resource == ANTIMATTER:
 		return 0.0
-	var level: int = clampi(int(p.get("warehouse_level", 0)), 0, 3)
-	var base: float = BASE_METAL_CAPACITY if level == 0 and resource == "Metals" else float(WAREHOUSE_CAPACITIES[level])
+	if resource == "Organics":
+		return maxf(0.0, float(p.get("population", 0.0)))
+	var level: int = clampi(int(p.get("warehouse_level", 0)), 0, WAREHOUSE_CAPACITIES.size() - 1)
+	var base: float = (BASE_METAL_CAPACITY if resource == "Metals" else float(WAREHOUSE_CAPACITIES[0])) + WAREHOUSE_CAPACITY_PER_LEVEL * level
 	return base * (1.0 + (0.20 if int(p["owner"]) != 0 and has_reward(p, "storage") else 0.0) + 0.08 * reward_rank(p.get("conquest_rewards", []), "rank_storage"))
 
 static func storage_free(p: Dictionary, resource: String) -> float:
@@ -10389,6 +10393,8 @@ static func _destroy_station(state: Dictionary, graph: Dictionary, index: int) -
 		if int(system["owner"]) == owner and has_station(system):
 			survivor = system
 			break
+	if not survivor.is_empty():
+		survivor["population"] = float(survivor["population"]) + float(p["population"])
 	for resource in RESOURCES:
 		var amount: float = float(evacuated.get(resource, 0.0))
 		var retained: float = deposit_station_stock(state, survivor, resource, amount) if not survivor.is_empty() else 0.0
@@ -10408,8 +10414,6 @@ static func _destroy_station(state: Dictionary, graph: Dictionary, index: int) -
 			salvage[resource] += dropped
 			excess -= dropped
 	salvage[ANTIMATTER] = float(evacuated.get(ANTIMATTER, 0.0))
-	if not survivor.is_empty():
-		survivor["population"] = float(survivor["population"]) + float(p["population"])
 	p["owner"] = owner
 	_record_ship_destruction(state, graph, {"id": station_target_id(state, index), "kind": "station", "owner": owner, "position": point, "heading": Vector2.UP, "cargo": salvage})
 	for slot in range(p["yards"].size()):
@@ -16423,7 +16427,7 @@ const CONQUEST_REWARDS = {
 	"crystals": ["Crystalline Synthesis", "Planet Crystals production +25%", "", "economic", "Crystals"],
 	"agriculture": ["Agricultural Revolution", "Planet Food production +15%", "", "economic", "Organics"],
 	"population": ["Population Boom", "Maximum planet population growth +15%", "", "general", "habitation"],
-	"storage": ["Megastructures", "Station storage +20%", "", "general", "warehouse"],
+	"storage": ["Megastructures", "Station Metals and Crystals storage +20%", "", "general", "warehouse"],
 	"shield_1": ["Shields 1", "Military ship shields: 30% of hull HP\nStation shields: 50% of station HP", "No extra construction materials", "military", "guard"],
 	"shield_2": ["Shields 2", "Military ship shields: 60% of hull HP\nStation shields: 100% of station HP", "No extra construction materials", "military", "guard"],
 	"shield_3": ["Shields 3", "Military ship shields: 90% of hull HP\nStation shields: 150% of station HP", "No extra construction materials", "military", "guard"],
@@ -16435,7 +16439,7 @@ const CONQUEST_REWARDS = {
 	"rank_food": ["Cultivation", "Planet Food production +5% of base", "", "economic", "Organics"],
 	"rank_growth": ["Medical Research", "Maximum planet population growth +5% of base", "", "economic", "habitation"],
 	"rank_orbital": ["Orbital Agriculture", "Orbital Food production +5% of base", "", "economic", "Organics"],
-	"rank_storage": ["Expanded Warehouses", "Station storage +8% of base", "", "general", "warehouse"],
+	"rank_storage": ["Expanded Warehouses", "Station Metals and Crystals storage +8% of base", "", "general", "warehouse"],
 	"rank_housing": ["Habitat Engineering", "Habitation growth +15% of base", "", "general", "habitation"],
 	"rank_crystals": ["Incubator Research", "Planet Crystals production +5% of base", "", "tech", "Crystals"],
 	"rank_science": ["Scientific Fabrication", "Science Ships cost less Metals", "", "tech", "science_ship"],
