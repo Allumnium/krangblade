@@ -333,8 +333,12 @@ func _expansion() -> void:
 
 func _infrastructure() -> void:
 	_body("Select a station to build infrastructure. Select a planet to place an eligible building or PDS on that planet. Both use the same station queue.")
-	_body("Right-click eligible station build commands to repeat them automatically. Orders wait until affordable. You can queue multiple production and warehouse tiers. Launched planetary upgrades always land and leave the station queue. Planetary buildings survive station destruction and can be inherited by new colonies. Production and orbital housing costs scale with tier; PDS has a fixed cost.")
+	_body("Right-click eligible station build commands to repeat them automatically. Orders wait until affordable. You can queue multiple production and warehouse tiers. Launched planetary upgrades always land and leave the station queue. Planetary buildings survive station destruction and can be inherited by new colonies. Economic buildings share one GC price per target level; existing level limits apply. PDS and shipyards use separate recipes.")
 	_table(["Building", "Purpose"], [["Refinery", "Produces Metals"], ["Farm", "Produces Food and supports population"], ["Incubator", "Produces %.2f Crystals/s per level before modifiers" % E.CRYSTALS_PER_LEVEL], ["Habitation", "Adds fixed population growth"], ["Warehouse", "Expands storage"], ["PDS", "Planetary Defense System: laser attacks nearby hostiles"], ["Shipyard", "Builds ships"]])
+	var tier_prices: PackedStringArray = []
+	for level in range(1, E.ECONOMY_UPGRADE_CREDIT_COSTS.size() + 1):
+		tier_prices.append("%.0f" % E.economy_upgrade_credit_cost(level))
+	_body("Building levels 1–6: {credit} %s. Higher repeatable levels cost {credit} %.0f." % [" / ".join(tier_prices), E.economy_upgrade_credit_cost(7)])
 	_body("Each production level adds fixed base output, multiplied by the system’s fixed resource modifier. Planet bars share one production clock. Hover commands for cost and output.")
 	_note("Station and shipyard queues each hold %d jobs. Canceling returns prepaid credits; canceled ship materials drop at the yard." % E.STATION_QUEUE_LIMIT)
 	_section("Planet types")
