@@ -4094,6 +4094,8 @@ static func _shared_empty_rock_halo(before: Vector2, target: Vector2, budget: fl
 static func _navigate(ship: Dictionary, target: Vector2, budget: float, direct_fast_path: bool = true, shared_rock_fast_path: bool = true) -> float:
 	ship["navigation_target"] = target
 	var before: Vector2 = ship["position"]
+	if _locomotion_dt > EPS and _locomotion_used.has(int(ship.get("id", -1))):
+		return 0.0
 	var avoid_rocks: bool = ship.get("kind", "") != "miner" and not _rock_cells.is_empty()
 	target = _wall_detour(ship, before, target, budget)
 	if direct_fast_path:
@@ -4125,14 +4127,62 @@ static func _empty_rock_sweep(before: Vector2, after: Vector2) -> Vector2:
 	return after if (after - before).length_squared() <= EPS * EPS else before.lerp(after, 1.0)
 
 const LOCOMOTION = preload("res://scripts/locomotion.gd")
+static var _locomotion_dt: float = 0.0
+static var _locomotion_used: Dictionary = {}
+static var _locomotion_profiles: Dictionary = {}
+
+static func locomotion_profile(kind: String) -> Dictionary:
+	if not _locomotion_profiles.has(kind):
+		_locomotion_profiles[kind] = LOCOMOTION.profile(ship_size(kind), base_ship_speed(kind))
+	return _locomotion_profiles[kind]
 
 static func _commit_motion_sample(ship: Dictionary, before: Vector2, after: Vector2, desired_facing: Vector2 = Vector2.ZERO) -> float:
-	after = _clip_wall_move(ship, before, after)
 	var displacement: Vector2 = after - before
-	if not displacement.is_zero_approx() or not desired_facing.is_zero_approx():
-		ship["heading"] = LOCOMOTION.facing(ship.get("heading", Vector2.UP), displacement, desired_facing)
+	if _locomotion_dt > EPS and not is_static_structure(ship) and not displacement.is_zero_approx():
+		var id: int = int(ship.get("id", -1))
+		if _locomotion_used.has(id):
+			return 0.0
+		_locomotion_used[id] = true
+		var dt: float = _locomotion_dt
+		var kind: String = str(ship.get("kind", "ship"))
+		var stats: Dictionary = locomotion_profile(kind)
+		var heading: Vector2 = ship.get("heading", Vector2.UP)
+		var goal: Vector2 = ship.get("navigation_target", after)
+		var requested: Vector2 = displacement / dt
+		var face: Vector2 = ship.get("motion_facing_target", desired_facing)
+		var short_move: bool = ship.has("local_move_target") and bool(ship.get("move_only", false)) and before.distance_to(goal) < float(stats["forward"]) * 0.75
+		if face.is_zero_approx():
+			face = heading if short_move else displacement.normalized()
+		if bool(ship.get("retreating", false)):
+			face = displacement.normalized()
+		ship["heading"] = face.normalized()
+		var angular: Vector2 = LOCOMOTION.angular_step(heading.angle(), float(ship.get("motion_angular_velocity", 0.0)), face.angle(), float(stats["turn_speed"]), float(stats["turn_acceleration"]), dt)
+		var axis: Vector2 = Vector2.from_angle(angular.x)
+		var forward: float = float(stats["forward"])
+		var aligned: bool = axis.dot(displacement.normalized()) > 0.94
+		var cruise: bool = bool(ship.get("_cruise_requested", false)) and aligned and not ship.has("motion_facing_target")
+		var maximum: float = forward * CRUISE_SPEED_MULTIPLIER if cruise else forward
+		var approach: float = LOCOMOTION.safe_approach_speed(before.distance_to(goal), float(stats["braking"]), maximum)
+		requested = requested.limit_length(approach)
+		requested = LOCOMOTION.directional_limit(requested, axis, maximum, float(stats["reverse"]), float(stats["strafe"]))
+		var velocity: Vector2 = LOCOMOTION.linear_step(ship.get("motion_velocity", Vector2.ZERO), requested, float(stats["acceleration"]), float(stats["braking"]), dt)
+		# Never exceed the original navigation budget or leave its legal
+		# swept corridor on a reverse/avoidance correction. Recheck walls
+		# and exclusion disks for the inertial candidate.
+		var candidate: Vector2 = before + (velocity * dt).limit_length(displacement.length())
+		if (candidate - before).dot(displacement) < 0.0:
+			candidate = before
+		if candidate.distance_to(goal) > before.distance_to(goal) and not goal.is_equal_approx(before):
+			candidate = before + displacement.normalized() * minf(displacement.length(), velocity.length() * dt)
+		if kind != "miner" and not _rock_cells.is_empty():
+			candidate = _clip_rock_step(before, candidate)
+		after = candidate
+	else:
+		if not displacement.is_zero_approx() or not desired_facing.is_zero_approx():
+			ship["heading"] = LOCOMOTION.facing(ship.get("heading", Vector2.UP), displacement, desired_facing)
+	after = _clip_wall_move(ship, before, after)
 	ship["position"] = after
-	return displacement.length()
+	return before.distance_to(after)
 
 # Capture actual movement after all avoidance/contact corrections. Heading
 # is an independent hull property, not reconstructed from velocity here.
@@ -4218,7 +4268,7 @@ static func _settle_cruise(ship: Dictionary, before: Vector2, dt: float) -> void
 	ship.erase("_cruise_requested")
 	var kind: String = str(ship.get("kind", "ship"))
 	var displacement: Vector2 = (ship["position"] as Vector2) - before
-	if requested and dt > 0.0 and displacement.length() >= base_ship_speed(kind) * dt * 0.25:
+	if requested and dt > 0.0 and displacement.length() > EPS:
 		var previous: Vector2 = ship.get("cruise_heading", Vector2.ZERO)
 		var heading: Vector2 = displacement.normalized()
 		var time: float = float(ship.get("cruise_time", 0.0)) if previous.is_zero_approx() or previous.dot(heading) > 0.5 else 0.0
@@ -13857,7 +13907,7 @@ static func _apply_separation(graph: Dictionary, ship: Dictionary, before: Vecto
 	candidate = _clip_wall_move(ship, before, candidate)
 	var displacement: Vector2 = candidate - before
 	ship["position"] = candidate
-	if not displacement.is_zero_approx():
+	if not displacement.is_zero_approx() and _locomotion_dt <= EPS:
 		ship["heading"] = LOCOMOTION.facing(ship.get("heading", Vector2.UP), displacement)
 	if not (ship["route"] as Array).is_empty():
 		ship["leg"] = _lane_progress(graph["points"], ship)
@@ -14190,6 +14240,8 @@ static func step(state: Dictionary, dt: float, profile: Dictionary = {}, motion_
 	_movement_wall_state = state
 	_movement_wall_grid = wall_grid(state)
 	_wall_nav_budget = WALL_NAV_PLAN_LIMIT
+	_locomotion_dt = dt
+	_locomotion_used.clear()
 	_step_formations(state, frame, dt)
 	started = _profile_stage(profile, "Formations / orders", started)
 	if motion_sleep_enabled:
@@ -14197,6 +14249,8 @@ static func step(state: Dictionary, dt: float, profile: Dictionary = {}, motion_
 	for ship in (state["ships"] as Array).duplicate():
 		_step_hull(state, frame, ship, dt)
 	_step_settle_movement(state, frame, dt)
+	_locomotion_dt = 0.0
+	_locomotion_used.clear()
 	_movement_wall_grid = {}
 	_movement_wall_state = {}
 	if not profile.is_empty():
@@ -15061,7 +15115,13 @@ static func _step_settle_movement(state: Dictionary, frame: STEP_FRAME, dt: floa
 		if is_static_structure(craft):
 			continue
 		var id: int = int(craft["id"])
-		_sample_locomotion(craft, frame.combat_positions.get(id, craft["position"]), frame.motion_headings.get(id, craft.get("heading", Vector2.UP)), dt)
+		var prior: Vector2 = frame.motion_headings.get(id, craft.get("heading", Vector2.UP))
+		var desired: Vector2 = craft.get("motion_facing_target", craft.get("heading", prior))
+		if dt > EPS and not prior.is_zero_approx() and not desired.is_zero_approx():
+			var stats: Dictionary = locomotion_profile(str(craft["kind"]))
+			var turn: Vector2 = LOCOMOTION.angular_step(prior.angle(), float(craft.get("motion_angular_velocity", 0.0)), desired.angle(), float(stats["turn_speed"]), float(stats["turn_acceleration"]), dt)
+			craft["heading"] = Vector2.from_angle(turn.x)
+		_sample_locomotion(craft, frame.combat_positions.get(id, craft["position"]), prior, dt)
 
 const OPENING_OBJECTIVES = {"economic": "medium_shipyard", "military": "military_built"}
 

@@ -64,3 +64,11 @@ static func directional_limit(velocity: Vector2, axis: Vector2, forward: float, 
 		lateral = 0.0
 	var ratio: float = Vector2(longitudinal / maxf(0.0001, along_limit), lateral / maxf(0.0001, strafe)).length()
 	return (heading * longitudinal + heading.orthogonal() * lateral) / maxf(1.0, ratio)
+
+# Accelerate a world-space vector toward the desired velocity. Braking
+# uses the stronger counterthrust whenever speed falls or direction reverses.
+static func linear_step(velocity: Vector2, desired: Vector2, acceleration: float, braking: float, dt: float) -> Vector2:
+	if dt <= 0.0:
+		return velocity
+	var slowing: bool = desired.length_squared() < velocity.length_squared() or velocity.dot(desired) < 0.0
+	return velocity.move_toward(desired, maxf(0.0, braking if slowing else acceleration) * dt)
