@@ -269,10 +269,9 @@ func _resource_card(resource: String, description: String, display_name: String 
 
 func _overview() -> void:
 	_body("Start with a station, Small shipyard, 3 Harvesters, 2 Fighters, a Freighter and a Science Vessel. Build your own resource production. Every home system starts with normal Metal and Food production and −50% Crystal production.")
-	_table(["Priority", "Action"], [["1. Supplies", "Mine Metals. Build a Farm and keep food in stock."], ["2. Fleet", "Upgrade your shipyard to Medium; build 7 Fighters."], ["3. Expand", "Build a Colony and send it to a neutral system."], ["4. Defend", "Protect mining ships, supply routes and stations."]])
+	_table(["Priority", "Action"], [["1. Supplies", "Mine Metals. Build a Farm and keep food in stock."], ["2. Fleet", "Upgrade your shipyard and build a defensive fleet."], ["3. Expand", "Build a Colony and send it to a neutral system."], ["4. Defend", "Protect mining ships, supply routes and stations."]])
 	_section("Objectives & research")
-	_body("Complete objectives to earn conquest points (CP). Spend each point on one of three offered upgrades. Tech objectives unlock after three economic goals or first antimatter collection.")
-	_body("Purple UNIQUE upgrades can only be claimed by one player. Competing offers refresh without spending CP.")
+	_body("The objectives panel has Discovery, Empire and Other categories. Imperial favor starts at zero and is publicly visible; missions and favor effects are not yet active.")
 	_section("Exploration")
 	_body("Toggle Explore on a Scout to immediately replace its orders with scouting. Scouts seek nearby unexplored space first, then refresh dark areas, and avoid sensor-detected hostiles. Sensors reach twice as far as vision and show flags through fog. Science Vessels have 3400 sight and 6800 sensor range.")
 	_section("Victory")
@@ -322,7 +321,7 @@ func _trade() -> void:
 		var metal: float = E.BASE_METAL_CAPACITY + E.WAREHOUSE_CAPACITY_PER_LEVEL * i
 		rows.append(["Base" if i == 0 else "Level %d" % i, "%.0f" % metal, "%.0f" % float(E.WAREHOUSE_CAPACITIES[i]), "—" if i == 0 else _recipe(E.base_recipe_cost("warehouse", i))])
 	_table(["Tier", "Metals", "Crystals", "Cost"], rows)
-	_body("Food capacity equals current resident population and is not increased by warehouses or storage rewards.")
+	_body("Food capacity equals current resident population and is not increased by warehouses.")
 
 func _expansion() -> void:
 	_body("Build a Colony at a Medium or larger shipyard. Colonies do not produce food. Select it and right-click a neutral system, or select the system and choose Colonize.")
@@ -394,7 +393,7 @@ func _combat() -> void:
 	_table(["Weapon", "Damage", "Range", "Arc"], [["Blaster", "%.1f" % E.BLASTER_DAMAGE, "%.0f" % E.LASER_RANGE, "90°"], ["Capital laser", "%.0f" % E.LASER_DAMAGE, "%.0f" % E.LASER_RANGE, "180°"], ["Mining laser", "%.1f" % E.MINER_LASER_DAMAGE, "%.0f" % E.LASER_RANGE, "90°"], ["Missile", "%.0f" % E.MISSILE_DAMAGE, "%.0f" % E.MISSILE_RANGE, "360°"], ["Railgun", "%.0f" % E.RAILGUN_DAMAGE, "%.0f" % E.RAILGUN_RANGE, "30°"], ["PDS", "%.0f" % E.PDS_DAMAGE, "%.0f" % E.PDS_RANGE, "360°"]])
 	_section("Defenses")
 	_body("Stations have built-in defensive weapons. Arm planets with a Planetary Defense System (PDS) laser to attack nearby hostiles.")
-	_body("Military shields absorb damage before hulls and add no construction cost. Cloaked Scouts can be detected by Science Vessels and stations. Science Vessel Scan reveals an area temporarily.")
+	_body("Ships start without shields. Science Vessel Scan reveals an area temporarily.")
 	_note("Protect civilian ships and retreat before losing hulls and crew.")
 
 func _controls() -> void:
