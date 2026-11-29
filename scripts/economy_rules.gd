@@ -12866,7 +12866,7 @@ static func _armada_role(kind: String) -> int:
 		"railgun_ship": return 3
 	return 2
 
-static func _armada_slots(units: Array, axis: Vector2) -> Dictionary:
+static func armada_slots(units: Array, axis: Vector2) -> Dictionary:
 	var rows: Array = [[], [], [], []]
 	for craft in units:
 		rows[_armada_role(str(craft["kind"]))].append(craft)
@@ -12886,7 +12886,7 @@ static func _ai_fleet_move(state: Dictionary, graph: Dictionary, player: int, gr
 	var axis: Vector2 = _armada_centroid(group).direction_to(point)
 	if axis.is_zero_approx():
 		axis = Vector2.RIGHT
-	var slots: Dictionary = _armada_slots(group, axis)
+	var slots: Dictionary = armada_slots(group, axis)
 	var bounds: Vector2 = state["map"]["size"]
 	for craft in group:
 		if bool(craft.get("retreating", false)) or (_engaged(craft) and phase != "withdraw"):
@@ -14677,8 +14677,8 @@ static func authority_unit_hold_for(state: Dictionary, id: int, ids: Array, rele
 		return true
 	return false
 
-# Adjust only shared-point move orders for members of the same armada.
-# Preserve distinct explicit drag-formation slots and all specialist orders.
+# Expand each shared Armada center into authoritative role slots.
+# Explicit facing from a drag takes precedence over direction of travel.
 static func _armada_position_orders(state: Dictionary, owner: int, orders: Array) -> Array:
 	var by_id: Dictionary = {}
 	for craft in state["ships"]:
@@ -14687,6 +14687,7 @@ static func _armada_position_orders(state: Dictionary, owner: int, orders: Array
 	if by_id.is_empty():
 		return orders
 	var groups: Dictionary = {}
+	var headings: Dictionary = {}
 	for entry in orders:
 		if not entry is Dictionary or not entry.get("ids") is Array or not entry.get("order") is Dictionary:
 			continue
@@ -14699,6 +14700,8 @@ static func _armada_position_orders(state: Dictionary, owner: int, orders: Array
 			var key: Array = [armada_id(by_id[member]), order["point"]]
 			if not groups.has(key):
 				groups[key] = []
+			if _valid_order_heading(order.get("heading")):
+				headings[key] = (order["heading"] as Vector2).normalized()
 			if not groups[key].has(by_id[member]):
 				groups[key].append(by_id[member])
 	var destinations: Dictionary = {}
@@ -14708,16 +14711,16 @@ static func _armada_position_orders(state: Dictionary, owner: int, orders: Array
 		if units.size() < 2:
 			continue
 		var point: Vector2 = key[1]
-		var axis: Vector2 = _armada_centroid(units).direction_to(point)
+		var axis: Vector2 = headings.get(key, _armada_centroid(units).direction_to(point))
 		if axis.is_zero_approx():
 			axis = Vector2.RIGHT
-		var slots: Dictionary = _armada_slots(units, axis)
+		var slots: Dictionary = armada_slots(units, axis)
 		for craft in units:
 			var member: int = int(craft["id"])
 			var destination: Vector2 = (point + slots[member]).clamp(Vector2.ZERO, (state["map"]["size"] as Vector2) - Vector2.ONE)
 			var node: int = patrol_node(state, graph, owner, destination)
 			if node >= 0:
-				destinations[[member, point]] = {"point": destination, "target": node}
+				destinations[[member, point]] = {"point": destination, "target": node, "heading": axis}
 	if destinations.is_empty():
 		return orders
 	var result: Array = []

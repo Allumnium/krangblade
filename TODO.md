@@ -1,5 +1,7 @@
 # Warbound — development TODO
 
+- [ ] v0.136.6: Treat each selected Armada as one movement layout element. Single Armada click shows role-based member ghosts and drag rotates around the anchor; mixed selections and multiple Armadas distribute group centers along the stroke. Shared authority offsets, explicit heading, per-hull validation and whole-group preview acceptance; remove numeric Armada title. Generic Stop/Hold include all selected owned hulls. Codex and focused assertions updated. Godot UI/runtime and ENet validation pending.
+
 - [ ] v0.136.5: Each warehouse level adds 500 Metals and 500 Crystals to existing base station capacity (400 Metals, 200 Crystals); existing three-level cap and mineral storage rewards retained. Food capacity equals current resident population, independent of warehouse and storage rewards; pooled empire capacity follows resident totals. Preserve existing excess stock policy. Imperial initial Food fill and survivor population transfer account for population-dependent capacity. Warehouse UI, Codex and focused regression assertions updated. Godot runtime, balance and ENet validation pending.
 
 - [ ] v0.136.4: Remove the tactical base-speed cap on guard escorts and leaders; leader cruise is limited by escort maximum with 10% catch-up headroom. Use moving-slot relative approach braking and preserve stationary braking, swept navigation, retreat and combat release. Codex and focused regression assertions updated; Godot runtime, performance and ENet validation pending.
