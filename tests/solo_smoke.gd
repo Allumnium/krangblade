@@ -236,6 +236,12 @@ func _run() -> void:
 		quit(1)
 		return
 	var initial_state: Dictionary = session.get("economy")
+	for home_system in initial_state["planets"]:
+		if not bool(home_system.get("home", false)):
+			continue
+		assert(is_equal_approx(ECON.production_modifier(home_system, "Metals"), 1.0))
+		assert(is_equal_approx(ECON.production_modifier(home_system, "Organics"), 1.0))
+		assert(is_equal_approx(ECON.production_modifier(home_system, "Crystals"), 0.5))
 	var roster: Dictionary = session.get("players")
 	if int(initial_state["map"]["seed"]) != 827 or initial_state["map"]["layout"] != "Radial":
 		push_error("Solo seed or layout was not preserved by the session.")

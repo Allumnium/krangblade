@@ -3663,6 +3663,11 @@ func _initialize() -> void:
 			if field.get("pattern_cluster", false):
 				pattern_clusters += 1
 				assert(not field.has("orbit_center") and not field.get("antimatter", false))
+				assert(field["outline"].size() == MAP.RANDOM_FIELD_OUTLINE_POINTS)
+				assert(float(field["radius"]) >= 1100.0 * sqrt(MAP.RANDOM_FIELD_AREA_MULTIPLIER) - ECON.EPS)
+				assert(field["chunks"].size() >= MAP.RANDOM_FIELD_ROCK_MIN and field["chunks"].size() <= MAP.RANDOM_FIELD_ROCK_MAX)
+				for rock in field["chunks"]:
+					assert(MAP.terrain_contains(field, rock["position"]))
 			if field.has("orbit_center"):
 				ring_count += 1
 				assert(field["orbit_center"] == cluster_points[int(field["anchor"])])
@@ -3680,7 +3685,7 @@ func _initialize() -> void:
 			for resource in ECON.FIELD_RESOURCES:
 				assert(ECON.field_limit(field, resource) > 10.0 if float(ore[resource]) > 0.0 else is_zero_approx(ECON.field_limit(field, resource)))
 			assert(ECON.field_limit(field, "Organics") == 0.0)
-			assert(field["outline"].size() >= 12 if field.has("belt_lobes") else field["outline"].size() == 12)
+			assert(field["outline"].size() >= 12 if field.has("belt_lobes") or field.get("pattern_cluster", false) else field["outline"].size() == 12)
 			if field.has("belt_lobes"):
 				var lobes: Array = field["belt_lobes"]
 				assert(lobes.size() >= 2 and lobes.size() <= 13)
@@ -7245,7 +7250,8 @@ func _test_map_layouts() -> void:
 				# Compact the interstellar layout, not the physical systems or belts.
 				var expected_inner: float = maxf(26400.0, 18000.0 / (2.0 * sin(PI / float(player_count * 2))))
 				var expected_home: float = expected_inner + 36000.0
-				assert(absf(map_size.x - expected_home * 3.0) < 0.1 and is_equal_approx(map_size.x, map_size.y))
+				var expected_extent: float = maxf(expected_home * MAP.FRONTIER_RADIUS_FACTOR, expected_home + MAP.ORBIT_WORLD_RADIUS * 1.10 * MAP.STAR_EDGE_BELT_RADII + 1.0)
+				assert(absf(map_size.x - expected_extent * 2.0) < 0.1 and is_equal_approx(map_size.x, map_size.y))
 				var galaxy_center: Vector2 = map_size * 0.5
 				assert(galaxy["imperial_system"] == player_count and points[player_count] == galaxy_center)
 				assert(not galaxy["planetless"].has(player_count))

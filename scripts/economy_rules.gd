@@ -478,8 +478,13 @@ static func _generate_system(rng: RandomNumberGenerator, i: int, ordered: Array[
 	var owner: int = ordered[i] if home else 0
 	var yards: Array = []
 	if home:
-		# Bootstrap values are test data, not final economy balance.
-		abundance["Metals"] = maxf(1.0, float(abundance["Metals"]))
+		# Home production modifiers are identical across every player/seed.
+		# Neutralize abundance as well as bonuses: the product is displayed
+		# and used for production, so crystals must be exactly 0.5×.
+		for resource in EXTRACTED:
+			abundance[resource] = 1.0
+		for resource in RESOURCES:
+			bonuses[resource] = 0.5 if resource == "Crystals" else 1.0
 		# Each new station includes one Small shipyard; production is explicit.
 		stock = STARTING_STOCK.duplicate()
 		yards.append(_starting_shipyard())
@@ -489,6 +494,8 @@ static func _generate_system(rng: RandomNumberGenerator, i: int, ordered: Array[
 	richness += float(bonuses["Organics"]) - 1.0
 	# Environment is generated separately, not inferred from size or deposits.
 	var advanced: float = rng.randf_range(1.1, 1.6) if rng.randf() < 0.3 else 1.0
+	if home:
+		advanced = 1.0
 	return {"size_factor": lerpf(0.86, 1.18, clampf(richness / 6.8, 0.0, 1.0)), "advanced_bonus": advanced, "owner": owner, "home": home, "population": HOME_POPULATION + ORBITAL_HOUSING_POPULATION if home else 0.0, "eco_population": ORBITAL_HOUSING_POPULATION if home else 0.0, "population_velocity": 0.0, "farm_phase": float(i) * 2.399963, "farm_factor": 1.0, "stock": stock, "levels": levels,
 		"abundance": abundance, "bonuses": bonuses, "thresholds": thresholds,
 		"station": {"hp": STATION_HP, "weapons": [_new_pds(), _new_pds()]} if home else {}, "yards": yards, "queue": [], "continuous": {}, "buildings": {}, "warehouse_level": 0, "pds": {}}
