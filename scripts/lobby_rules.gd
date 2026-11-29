@@ -2,9 +2,9 @@ extends RefCounted
 ## Pure logic for lobby readiness, team assignments, and load barrier.
 const MAX_PLAYERS: int = 8
 const FIRST_AI_ID: int = 2147483648
-const EMPIRE_COLORS = [Color("#607286"), Color("#67d4a9"), Color("#f4a46a"), Color("#77aafe"),
+const EMPIRE_COLORS = [Color("#607286"), Color("#67d4a9"), Color("#d8dce5"), Color("#77aafe"),
 	Color("#ce91ed"), Color("#eed16b"), Color("#f084a6"), Color("#6bcbd4"), Color("#ed7577")]
-const COLOR_NAMES = ["Neutral", "Jade", "Orange", "Blue", "Violet", "Gold", "Rose", "Cyan", "Red"]
+const COLOR_NAMES = ["Neutral", "Jade", "Silver", "Blue", "Violet", "Gold", "Rose", "Cyan", "Red"]
 
 static func color_available(players: Dictionary, id: int, choice: int) -> bool:
 	if choice < 1 or choice > MAX_PLAYERS:

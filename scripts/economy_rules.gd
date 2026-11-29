@@ -4164,12 +4164,29 @@ static func cruise_multiplier(kind: String, seconds: float) -> float:
 
 # Only sustained travel accelerates above tactical speed. Slow near the
 # final destination, and retain the existing swept navigation integrator.
-static func _cruise_travel_speed(ship: Dictionary, remaining: float, dt: float) -> float:
+static func _cruise_turn_requires_restart(previous: Vector2, direction: Vector2) -> bool:
+	return not previous.is_zero_approx() and not direction.is_zero_approx() and previous.dot(direction) <= 0.5
+
+static func _reset_cruise(ship: Dictionary) -> void:
+	ship.erase("cruise_time")
+	ship.erase("cruise_heading")
+	ship.erase("_cruise_requested")
+
+static func _cruise_travel_speed(ship: Dictionary, remaining: float, dt: float, direction: Vector2 = Vector2.ZERO) -> float:
 	var kind: String = str(ship.get("kind", "ship"))
 	var nominal: float = base_ship_speed(kind)
 	if not SHIP_KINDS.has(kind) or nominal <= EPS or _trajectory_tick < 0:
 		return nominal
+	# A long-range explicit attack can cruise toward its objective, but
+	# approaching weapon range and active engagement use tactical speed.
+	var combat_approach: float = RAILGUN_RANGE if railgun_count(kind) > 0 else (MISSILE_RANGE if missile_count(kind) > 0 else LASER_RANGE)
+	if _engaged(ship) or (ship.has("attack_order") and remaining <= combat_approach):
+		_reset_cruise(ship)
+		return nominal
+	if _cruise_turn_requires_restart(ship.get("cruise_heading", Vector2.ZERO), direction):
+		_reset_cruise(ship)
 	if remaining <= nominal * 1.5:
+		_reset_cruise(ship)
 		return nominal
 	ship["_cruise_requested"] = true
 	var multiplier: float = cruise_multiplier(kind, float(ship.get("cruise_time", 0.0)) + dt * 0.5)
@@ -4239,7 +4256,13 @@ static func _move(state: Dictionary, ship: Dictionary, dt: float, explicit_dock:
 	var remaining: float = INF if route.size() > 1 else ((ship["position"] as Vector2).distance_to(points[int(route[0])]) if not route.is_empty() else 0.0)
 	if route.size() == 1 and explicit_dock.is_finite() and int(route[0]) == dock_index:
 		remaining = (ship["position"] as Vector2).distance_to(explicit_dock)
-	var distance: float = _cruise_travel_speed(ship, remaining, dt) * dt
+	var first_target: Vector2 = points[int(route[0])] if not route.is_empty() else points[int(ship["at"])]
+	if route.size() == 1:
+		if explicit_dock.is_finite() and int(route[0]) == dock_index:
+			first_target = explicit_dock
+		elif ship.get("kind", "") not in MILITARY_KINDS and (int(ship.get("source", -1)) == int(route[0]) or int(ship.get("dest", -1)) == int(route[0]) or ship.get("mining_mode", "") == "approach"):
+			first_target = _service_point(state, ship, int(route[0]))
+	var distance: float = _cruise_travel_speed(ship, remaining, dt, (ship["position"] as Vector2).direction_to(first_target)) * dt
 	while not route.is_empty() and distance > EPS:
 		var node: int = int(route[0])
 		var next: Vector2 = points[node]
@@ -7214,7 +7237,7 @@ static func _work_science(state: Dictionary, graph: Dictionary, ship: Dictionary
 
 static func _manual_travel(state: Dictionary, graph: Dictionary, ship: Dictionary, node: int, point: Vector2, dt: float, reach: float = 0.0) -> bool:
 	var pos: Vector2 = ship["position"]
-	var budget: float = _cruise_travel_speed(ship, maxf(0.0, pos.distance_to(point) - reach), dt) * dt
+	var budget: float = _cruise_travel_speed(ship, maxf(0.0, pos.distance_to(point) - reach), dt, pos.direction_to(point)) * dt
 	ship["route"] = []
 	ship["leg"] = 0.0
 	var nav: Dictionary = _manual_nav(state, graph, ship, node)
@@ -12406,7 +12429,8 @@ static func _move_formation(graph: Dictionary, ship: Dictionary, dt: float) -> b
 	var route: Array = ship["route"]
 	_ensure_position(points, ship)
 	var remaining: float = INF if route.size() > 1 else ((ship["position"] as Vector2).distance_to(points[int(route[0])]) if not route.is_empty() else 0.0)
-	var budget: float = _cruise_travel_speed(ship, remaining, dt) * dt
+	var initial_direction: Vector2 = (ship["position"] as Vector2).direction_to(points[int(route[0])]) if not route.is_empty() else Vector2.ZERO
+	var budget: float = _cruise_travel_speed(ship, remaining, dt, initial_direction) * dt
 	if route.is_empty():
 		# Stationed formations gather around a common point rather than
 		# independently orbiting the star. Keep the full disk in rally range.
@@ -12474,7 +12498,7 @@ static func _coordinate_formations(state: Dictionary, graph: Dictionary, dt: flo
 		var travel_speeds: Array[float] = []
 		var group_speed: float = INF
 		for craft in group:
-			var speed: float = _cruise_travel_speed(craft, INF if (craft["route"] as Array).size() > 1 else length - progress, dt)
+			var speed: float = _cruise_travel_speed(craft, INF if (craft["route"] as Array).size() > 1 else length - progress, dt, axis)
 			travel_speeds.append(speed)
 			group_speed = minf(group_speed, speed)
 		var next_progress: float = minf(length, progress + group_speed * FORMATION_TRAVEL_FRACTION * dt)
@@ -13858,8 +13882,10 @@ static func _apply_contact_corrections(state: Dictionary, graph: Dictionary, pre
 		var budget: float = base_ship_speed(str(craft.get("kind", "ship"))) * dt
 		var before: Vector2 = previous.get(int(craft["id"]), point)
 		var candidate: Vector2 = point + (corrections[i] as Vector2).limit_length(budget * 0.15)
-		if before.distance_to(point) <= budget + EPS:
-			candidate = before + (candidate - before).limit_length(budget)
+		# Contact pushes may redirect existing motion, not add extra speed
+		# to a hull that already spent its full cruise budget.
+		var motion_limit: float = maxf(budget, before.distance_to(point))
+		candidate = before + (candidate - before).limit_length(motion_limit)
 		var sector: int = local_sector(graph, craft)
 		if sector >= 0 and sector_contains(graph, sector, point) and not sector_contains(graph, sector, candidate):
 			candidate = _clip_to_sector(graph, sector, point, candidate, 10)

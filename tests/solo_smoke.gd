@@ -27,7 +27,8 @@ func _initialize() -> void:
 	assert(edge_camera.world_point(cursor, projection, map_extent).is_equal_approx(anchor_world))
 	assert(is_equal_approx(LIGHT_BATCHES.SHIP_FLAG_RADIUS, 4.0))
 	assert(is_equal_approx(LIGHT_BATCHES.ship_flag_opacity(0.1), 1.0))
-	assert(is_equal_approx(LIGHT_BATCHES.ship_flag_opacity(0.6), 0.5))
+	assert(is_equal_approx(LIGHT_BATCHES.ship_flag_opacity(0.525), 0.5))
+	assert(is_zero_approx(LIGHT_BATCHES.ship_flag_opacity(0.75)))
 	assert(is_zero_approx(LIGHT_BATCHES.ship_flag_opacity(1.0)))
 	var defensive_fixture: Dictionary = {"id": 1, "kind": "fighter", "owner": 1, "route": []}
 	assert(ECON.supports_autocast(defensive_fixture, "aggressive"))
@@ -103,7 +104,7 @@ func _initialize() -> void:
 	assert(LIGHT_BATCHES.ship_flag_role("miner") == LIGHT_BATCHES.FLAG_ECONOMY)
 	assert(LIGHT_BATCHES.ship_flag_role("construction_ship") == LIGHT_BATCHES.FLAG_ECONOMY)
 	assert(is_equal_approx(ECON.TRACTOR_RANGE, 180.0) and is_equal_approx(ECON.STATION_DOCK_RANGE, 256.0))
-	assert(is_equal_approx(ECON.STATION_ORBIT_RADIUS, 900.0))
+	assert(is_equal_approx(ECON.STATION_ORBIT_RADIUS, 1150.0))
 	assert(is_equal_approx(ECON.SHIPYARD_PORT_RADIUS, 150.0))
 	var territory_lens_test = preload("res://scripts/territory_view.gd").new()
 	assert(territory_lens_test.display_mode == 2)
@@ -112,6 +113,9 @@ func _initialize() -> void:
 	assert(traffic.tower_levels(3) == [3])
 	assert(traffic.tower_levels(7) == [3, 3, 1])
 	assert(is_equal_approx(ECON.planet_production_phase(12.25), 0.25))
+	assert(ECON._cruise_turn_requires_restart(Vector2.RIGHT, Vector2.LEFT))
+	assert(ECON._cruise_turn_requires_restart(Vector2.RIGHT, Vector2.UP))
+	assert(not ECON._cruise_turn_requires_restart(Vector2.RIGHT, Vector2.RIGHT))
 	for kind in ["fighter", "cruiser", "destroyer"]:
 		assert(ECON.cruise_multiplier(kind, 0.0) < ECON.cruise_multiplier(kind, 1.0))
 		assert(ECON.cruise_multiplier(kind, 1.0) < ECON.cruise_multiplier(kind, 10.0))
