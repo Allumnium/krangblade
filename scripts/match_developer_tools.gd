@@ -11,6 +11,8 @@ var console_clear: Callable
 var reveal_requested: Callable
 var mining_audio_requested: Callable
 var diagnostic_label: Label
+var info_label: Label
+var info_elapsed: float = 0.0
 var diagnostic_panel: VBoxContainer
 var diagnostic_bars: VBoxContainer
 var diagnostic_button: Button
@@ -33,15 +35,25 @@ func build_perf(owner: Control, parent: Container, make_button: Callable, make_l
 	diagnostic_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	owner.add_child(diagnostic_panel)
 	diagnostic_panel.position = Vector2(14, 70)
-	diagnostic_panel.add_theme_constant_override("separation", 3)
-	diagnostic_label = make_label.call("", 11)
+	diagnostic_panel.add_theme_constant_override("separation", 1)
+	diagnostic_label = make_label.call("", 9)
 	diagnostic_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	diagnostic_panel.add_child(diagnostic_label)
 	diagnostic_bars = VBoxContainer.new()
 	diagnostic_bars.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	diagnostic_bars.add_theme_constant_override("separation", 2)
+	diagnostic_bars.add_theme_constant_override("separation", 0)
 	diagnostic_panel.add_child(diagnostic_bars)
 	diagnostic_panel.hide()
+	info_label = make_label.call("", 10)
+	info_label.z_index = 5
+	info_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	info_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+	owner.add_child(info_label)
+	info_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	info_label.offset_top = 70.0
+	info_label.offset_left = -340.0
+	info_label.offset_right = -12.0
+	info_label.hide()
 
 func _diagnostic_bar(title: String, value: float, maximum: float, unit: String) -> void:
 	var row := HBoxContainer.new()
@@ -49,12 +61,12 @@ func _diagnostic_bar(title: String, value: float, maximum: float, unit: String) 
 	diagnostic_bars.add_child(row)
 	var name_label := Label.new()
 	name_label.text = title
-	name_label.add_theme_font_size_override("font_size", 11)
-	name_label.custom_minimum_size.x = 112
+	name_label.add_theme_font_size_override("font_size", 9)
+	name_label.custom_minimum_size.x = 92
 	name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(name_label)
 	var bar := ProgressBar.new()
-	bar.custom_minimum_size = Vector2(120, 10)
+	bar.custom_minimum_size = Vector2(88, 6)
 	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bar.show_percentage = false
@@ -66,7 +78,7 @@ func _diagnostic_bar(title: String, value: float, maximum: float, unit: String) 
 	row.add_child(bar)
 	var amount := Label.new()
 	amount.text = "%.2f %s" % [value, unit]
-	amount.add_theme_font_size_override("font_size", 11)
+	amount.add_theme_font_size_override("font_size", 9)
 	amount.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(amount)
 
@@ -160,6 +172,47 @@ func update_perf(delta: float) -> void:
 
 			diagnostic_elapsed = 0.0
 
+func update_info(delta: float, state: Dictionary, player: int, intensity: int, playing: int) -> void:
+	if not OS.is_debug_build():
+		return
+	info_elapsed += delta
+	if info_elapsed < 1.0:
+		return
+	info_elapsed = 0.0
+	session.call("report_debug_music", intensity, playing)
+	if not is_instance_valid(info_label) or not info_label.visible:
+		return
+	var roster: Dictionary = session.get("players")
+	var reports: Dictionary = session.get("debug_music_levels")
+	var lines: PackedStringArray = ["DEBUG · %.1f s · %dx" % [float(state.get("elapsed", 0.0)), int(state.get("time_speed", 1))], "Music intensity / playing tier"]
+	var ids: Array = roster.keys()
+	ids.sort()
+	for id in ids:
+		if bool(roster[id].get("ai", false)):
+			continue
+		var report: Dictionary = reports.get(id, {})
+		var fresh: bool = int(report.get("round", -1)) == int(session.get("round_id")) and Time.get_ticks_msec() - int(report.get("received", -10000)) < 4000
+		var levels: String = "%d / %d" % [intensity, playing] if int(id) == player else ("%d / %d" % [int(report["level"]), int(report["playing"])] if fresh else "—")
+		lines.append("%s: %s" % [str(roster[id].get("name", id)), levels])
+	var ships: Array = state.get("ships", [])
+	var pirates: int = 0
+	var bases: int = 0
+	for craft in ships:
+		if int(craft["owner"]) == -1:
+			if craft["kind"] == "pirate_base":
+				bases += 1
+			else:
+				pirates += 1
+	var stations: int = 0
+	var pirate_stations: int = 0
+	for system in state.get("planets", []):
+		if not system.get("station", {}).is_empty():
+			stations += 1
+			pirate_stations += int(int(system["owner"]) == -1)
+	lines.append("Entities %d · Stations %d · Pirates %d" % [ships.size(), stations, pirates])
+	lines.append("Pirate bases %d · Pirate stations %d · Fields %d" % [bases, pirate_stations, state.get("map", {}).get("fields", []).size()])
+	info_label.text = "\n".join(lines)
+
 func build_chat_controls(parent: Container, make_button: Callable, output: Callable, clear: Callable) -> void:
 	console_output = output
 	console_clear = clear
@@ -197,8 +250,12 @@ func submit_command(raw: String) -> void:
 		"/miningaudio", "/testmining":
 			if mining_audio_requested.is_valid():
 				_dev_console_print(str(mining_audio_requested.call(words[0].to_lower() == "/testmining")))
+		"/info":
+			if is_instance_valid(info_label):
+				info_label.visible = not info_label.visible
+				info_elapsed = 1.0
 		"/help":
-			_dev_console_print("/help · /clear · /status · /devmode · /reveal · /miningaudio · /testmining" + (" · /speed <0|1|2|5> (host/solo)" if dev_mode else ""))
+			_dev_console_print("/help · /clear · /status · /info · /devmode · /reveal · /miningaudio · /testmining" + (" · /speed <0|1|2|5> (host/solo)" if dev_mode else ""))
 		"/clear":
 			console_clear.call()
 		"/status":

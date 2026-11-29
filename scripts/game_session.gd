@@ -62,6 +62,8 @@ var discovery_nonce: String = ""
 var discovery_target: String = ""
 var discovery_next: int = 0
 var round_id: int = 0
+# Debug-only client music telemetry, never part of authority or snapshots.
+var debug_music_levels: Dictionary = {}
 var loaded: Dictionary = {}
 var load_timer: Timer
 var economy_timer: Timer
@@ -1139,6 +1141,38 @@ func _active_player(id: int) -> bool:
 
 func _match_peer(id: int) -> bool:
 	return phase == "match" and players.has(id) and (id == 1 or multiplayer.get_peers().has(id))
+
+func report_debug_music(level: int, playing: int) -> void:
+	if not OS.is_debug_build() or phase != "match":
+		return
+	if is_solo or multiplayer.is_server():
+		_accept_debug_music(1, round_id, level, playing)
+	else:
+		_rpc_debug_music.rpc_id(1, round_id, level, playing)
+
+@rpc("any_peer", "call_remote", "unreliable")
+func _rpc_debug_music(match_round: int, level: int, playing: int) -> void:
+	if multiplayer.is_server():
+		_accept_debug_music(multiplayer.get_remote_sender_id(), match_round, level, playing)
+
+func _accept_debug_music(sender: int, match_round: int, level: int, playing: int) -> void:
+	if not OS.is_debug_build() or match_round != round_id or not _match_peer(sender) or bool(players[sender].get("ai", false)) or level < 1 or level > 5 or playing < 0 or playing > 5:
+		return
+	var now: int = Time.get_ticks_msec()
+	var prior: Dictionary = debug_music_levels.get(sender, {})
+	if int(prior.get("round", -1)) == round_id and now - int(prior.get("received", -10000)) < 500:
+		return
+	_store_debug_music(sender, match_round, level, playing)
+	if not is_solo:
+		_rpc_debug_music_observed.rpc(sender, match_round, level, playing)
+
+@rpc("authority", "call_remote", "unreliable")
+func _rpc_debug_music_observed(sender: int, match_round: int, level: int, playing: int) -> void:
+	if OS.is_debug_build() and phase == "match" and match_round == round_id and players.has(sender):
+		_store_debug_music(sender, match_round, level, playing)
+
+func _store_debug_music(sender: int, match_round: int, level: int, playing: int) -> void:
+	debug_music_levels[sender] = {"round": match_round, "level": level, "playing": playing, "received": Time.get_ticks_msec()}
 
 func request_operation(index: int, kind: String, target: String = "") -> void:
 	if phase != "match":

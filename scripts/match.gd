@@ -222,6 +222,7 @@ var ship_title: Label
 var ship_detail: RichTextLabel
 var ship_population: Label
 var ship_velocity: Label
+var ship_task: Label
 var colony_morph_progress: ProgressBar
 var fleet_scroll: ScrollContainer
 var fleet_overview: VBoxContainer
@@ -657,6 +658,10 @@ func _build_selection_overview() -> VBoxContainer:
 	ship_velocity.add_theme_color_override("font_color", Color("#b9d9ed"))
 	crew_row.add_child(ship_velocity)
 	ship_velocity.hide()
+	ship_task = _label("", 12)
+	ship_task.add_theme_color_override("font_color", Color("#b9d9ed"))
+	ship_overview.add_child(ship_task)
+	ship_task.hide()
 	crew_row.hide()
 	selection_inspector.build_weapons(overview, _label)
 	return selection_content
@@ -2646,12 +2651,101 @@ func _refresh_field_panels(state: Dictionary) -> void:
 	if not special:
 		_refresh_field_commands(state, special)
 
+func _task_target(state: Dictionary, target: int) -> String:
+	if target == -1:
+		return "target"
+	var ref: Dictionary = ECONOMY.service_targets(state, target).get(target, {})
+	if ref.is_empty():
+		return "target"
+	if ref.get("kind", "") == "station":
+		return "%s station" % _system_name(int(ref["node"]))
+	if ref.get("kind", "") == "yard":
+		return "%s shipyard" % _system_name(int(ref["node"]))
+	var entity: Dictionary = ref["entity"]
+	if not _ship_visible(state, entity):
+		return "target"
+	return UI_TEXT.ship_kind_name(str(entity.get("kind", "ship")))
+
+func _task_resources(ship: Dictionary) -> String:
+	var names: PackedStringArray = []
+	for resource in ECONOMY.RESOURCES + [ECONOMY.ANTIMATTER]:
+		if float(ship.get("cargo", {}).get(resource, 0.0)) > ECONOMY.EPS:
+			names.append(str(resource))
+	return ", ".join(names) if not names.is_empty() else "cargo"
+
+func _ship_task_text(state: Dictionary, ship: Dictionary) -> String:
+	var kind: String = str(ship["kind"])
+	var order: Dictionary = ship.get("unit_order", {})
+	var task: String = str(order.get("kind", ""))
+	var target: int = int(order.get("target", -1))
+	var source: int = int(ship.get("source", -1))
+	var dest: int = int(ship.get("dest", -1))
+	var cargo: String = _task_resources(ship)
+	if bool(ship.get("retreating", false)):
+		return "Retreating for repairs"
+	if ECONOMY.direct_control_active(ship):
+		return "Under direct control"
+	var attack: int = int(ship.get("combat_target", -1))
+	if attack != -1:
+		return "Attacking %s" % _task_target(state, attack)
+	if ship.has("repair_order"):
+		return "Repairing %s" % _task_target(state, int(ship["repair_order"]))
+	if ship.has("construction_target"):
+		return ("Collecting materials for %s" if bool(ship.get("construction_loading", false)) else "Constructing %s") % _task_target(state, int(ship["construction_target"]))
+	if bool(ship.get("holding", false)):
+		return "Holding position"
+	if int(ship.get("salvage_target", -1)) >= 0 or int(ship.get("auto_salvage_target", -1)) >= 0:
+		return "Collecting salvage"
+	match task:
+		"attack": return "Attacking %s" % _task_target(state, target)
+		"follow": return ("Escorting %s" if bool(order.get("guard", false)) else "Following %s") % _task_target(state, target)
+		"patrol": return "Patrolling"
+		"colonize": return "Colonizing %s" % _system_name(dest)
+		"collect": return "Collecting antimatter"
+		"deposit", "drop", "unload": return "Delivering %s" % cargo
+		"load": return "Loading cargo"
+		"position", "sector_entry": return "Moving"
+	if kind == "ship":
+		var planets: Array = state["planets"]
+		if ship.has("trade_export_partner") and dest >= 0:
+			return "Selling %s to %s" % [cargo, _system_name(dest)]
+		if source >= 0 and source < planets.size() and dest >= 0 and dest < planets.size():
+			var seller: int = int(planets[source]["owner"])
+			var buyer: int = int(planets[dest]["owner"])
+			var resources: PackedStringArray = []
+			for resource in ECONOMY.RESOURCES:
+				if ECONOMY.market_trade_quantity(state, seller, buyer, resource) > ECONOMY.EPS:
+					resources.append(str(resource))
+			var goods: String = ", ".join(resources) if not resources.is_empty() else "goods"
+			if seller != int(ship["owner"]):
+				return "Buying %s from %s" % [goods, _system_name(source)]
+			return "Collecting %s to sell to %s" % [goods, _system_name(dest)]
+		if ship.has("resource_stage"):
+			return "Collecting mining cargo"
+		if ship.has("construction_supply_site"):
+			return "Delivering construction materials"
+		if dest >= 0:
+			return "Delivering %s to %s" % [cargo, _system_name(dest)]
+		return "Seeking trade"
+	if kind == "miner":
+		var mode: String = str(ship.get("mining_mode", "idle"))
+		if mode in ["mining", "outbound", "approach"]:
+			return "Mining %s" % str(ship.get("mining_resource", "asteroids"))
+		if mode in ["return", "delivery"]:
+			return "Delivering %s%s" % [cargo, " to " + _system_name(dest) if dest >= 0 else ""]
+		return "Seeking asteroids"
+	if bool(ship.get("explore_auto", false)) or task == "explore":
+		return "Exploring"
+	if not ship.get("route", []).is_empty():
+		return "Traveling to %s" % _system_name(dest) if dest >= 0 else "Traveling"
+	return "Awaiting orders"
+
 func _refresh_ship_panels(state: Dictionary, ship: Dictionary) -> void:
 	field_command_grid.hide()
 	var kind: String = ship.get("kind", "ship")
 	var owner: int = int(ship["owner"])
 	ship_title.text = ("Pirate " if int(ship["owner"]) == ECONOMY.PIRATE_OWNER else ("Independent " if bool(ship.get("rogue", false)) else "")) + UI_TEXT.ship_kind_name(kind)
-	# Details describe the hull and its statistics, not the current order.
+	# Hull statistics remain separate from the live task line.
 	var status: String = ""
 	if kind == "colony_ship":
 		status = "Food %.1f / %.0f" % [float(ship["cargo"].get("Organics", 0.0)), ECONOMY.COLONY_CAPACITY]
@@ -2717,6 +2811,9 @@ func _refresh_ship_panels(state: Dictionary, ship: Dictionary) -> void:
 	if ship_velocity.visible:
 		var velocity: Vector2 = ship.get("motion_velocity", Vector2.ZERO)
 		ship_velocity.text = "Velocity: %.0f u/s" % (velocity.length() if int(state.get("time_speed", 1)) > 0 else 0.0)
+	ship_task.visible = ship_velocity.visible and owner == _me()
+	if ship_task.visible:
+		ship_task.text = _ship_task_text(state, ship)
 	_sync_command_kind(state)
 	command_card.visible = not command_kind.is_empty() and not constructor_build_open
 	constructor_build_grid.visible = constructor_build_open
@@ -3037,6 +3134,7 @@ func _refresh() -> void:
 	interaction_scroll.visible = not other_selected and not body_selected and not yard_selected and not p.is_empty() and int(p["owner"]) == 0 and not grouped_buildings
 	ship_overview.visible = other_selected
 	ship_population.get_parent().hide()
+	ship_task.hide()
 	colony_morph_progress.hide()
 	ship_title.visible = other_selected
 	ship_detail.visible = other_selected
@@ -4875,6 +4973,7 @@ func _process(delta: float) -> void:
 	var state: Dictionary = _state()
 	if not state.is_empty() and str(session.get("phase")) == "match":
 		music_director.advance(delta, state, _me(), fog_state)
+		developer_tools.update_info(delta, state, _me(), music_director.intensity, music_director.playing_level)
 	if not state.is_empty():
 		celestial_view.update_orbit_clock(state, delta)
 		celestial_view.update_planet_detail(state, delta, _fit(), camera.zoom)
