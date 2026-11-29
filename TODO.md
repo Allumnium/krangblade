@@ -1,5 +1,18 @@
 # Warbound — development TODO
 
+## Galactic politics and events (approved direction; design gates open)
+
+- [ ] Retire Conquest Points and existing conquest goals; retain the objectives HUD for new missions and convert the CP meter/table to an Imperial favor tracker. Audit reward effects, authority/worker dispatch, replica fields, AI, Codex and test dependencies before removal. Decision required: disposition of existing upgrades/unlocks (not automatically transferred to global research), baseline stats, objective replacement timing.
+- [ ] Imperial favor: track each participating empire's relationship with the central Empire; show own meter and comparative table. Favor benefits/penalties are desired; starting value, range, triggers, thresholds, diplomacy/war interactions and recovery remain for discussion. Favor is not a spendable CP replacement unless explicitly agreed.
+- [ ] New objectives: anomalies, derelict ships, immigrant ships requesting to join, and bounties for specific pirate hulls/Armadas. Discuss discovery, ownership, rewards, completion/expiry, fog and multiplayer competition before implementation.
+- [ ] Build on existing pirate hold/station expansion and reinforcement; discuss additional growth, territory and counterplay before changing behavior.
+- [ ] Galactic laws/policies proposed by Empire and voted on by players; potential global production, unit/upgrade and trade cost modifiers. Voting, scope, duration and AI participation undecided.
+- [ ] Shared galaxy-wide research progresses over time, potentially as announced events (thruster improvements, shield invention). Timing, sequence, affected owners, retrofit and legacy reward disposition undecided.
+- [ ] Galactic events, including possible alien invasion; threat behavior, timing and counterplay undecided.
+- [ ] Imperial tournaments: racing using ships and a separate top-down space marine arena combat minigame; participation, rewards, match-time behavior and multiplayer design undecided. No unit veterancy.
+- [ ] Each approved stage gets an isolated versioned change with authoritative state, Codex and focused simulation/ENet validation. No unapproved balance or feature defaults.
+
+
 - [ ] v0.138.2: Triple all four explosion cue gains while retaining spatial attenuation and voice caps. Apply 0.30 linear Music bus mix gain in both menu and match, preserving saved slider/mute preferences. Music rises after 1 s, falls after 60 s, holds combat for 15 s and crisis for 25 s; crisis starts at three engagements. Allow one-level crossfades and prefer higher tracks on equally close fallback levels. Declared war adds one level, war with every surviving non-Imperial human/AI competitor adds two (including duels); central Empire war alone adds one, pirates do not count. Clamp to five. Codex and policy assertions updated; parser, audio mix/clipping, music transition and ENet validation pending.
 
 - [ ] v0.138.1: Set generated and existing belt-backed system station/colony orbits to half their actual asteroid belt radius; bypass the internal mining-POI sector clamp and retain the compact fallback for beltless fixtures. Increase nominal generated belt radius by 10%, preserving spacing/edge clearance checks. Armada markers scale 5% per visible member up to 150% of normal ship size, with centered count above and matching hit radius. Station marker size unchanged. Codex and seeded midpoint assertions updated; Godot runtime, visual, docking/colonization and ENet validation pending.
