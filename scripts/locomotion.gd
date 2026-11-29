@@ -72,3 +72,14 @@ static func linear_step(velocity: Vector2, desired: Vector2, acceleration: float
 		return velocity
 	var slowing: bool = desired.length_squared() < velocity.length_squared() or velocity.dot(desired) < 0.0
 	return velocity.move_toward(desired, maxf(0.0, braking if slowing else acceleration) * dt)
+
+# Forward flight loses speed continuously with angular misalignment, rather
+# than switching to a tactical cap at a small angle. At 90 degrees the
+# normal strafe limit applies, and at 180 degrees the reverse limit applies.
+static func steering_speed_limit(direction: Vector2, axis: Vector2, forward: float, reverse: float, strafe: float) -> float:
+	if direction.is_zero_approx() or axis.is_zero_approx():
+		return 0.0
+	var angle: float = absf(axis.angle_to(direction))
+	if angle <= PI * 0.5:
+		return lerpf(forward, strafe, angle / (PI * 0.5))
+	return lerpf(strafe, reverse, (angle - PI * 0.5) / (PI * 0.5))

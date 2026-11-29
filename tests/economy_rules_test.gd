@@ -1516,6 +1516,29 @@ func _test_music_policy() -> void:
 	assert(director.intensity == 1)
 	print("PASS: adaptive music suffix, hysteresis and dwell policy")
 
+func _test_shared_cruise_and_standoff() -> void:
+	var motion = preload("res://scripts/locomotion.gd")
+	var forward: float = 500.0
+	var shallow: float = motion.steering_speed_limit(Vector2.RIGHT.rotated(deg_to_rad(10.0)), Vector2.RIGHT, forward, 30.0, 40.0)
+	var steep: float = motion.steering_speed_limit(Vector2.RIGHT.rotated(deg_to_rad(45.0)), Vector2.RIGHT, forward, 30.0, 40.0)
+	assert(forward > shallow and shallow > steep and steep > 40.0)
+	assert(is_equal_approx(motion.steering_speed_limit(Vector2.UP, Vector2.RIGHT, forward, 30.0, 40.0), 40.0))
+	var craft: Dictionary = {"id": 90123, "kind": "cruiser", "position": Vector2(2000, 2000), "heading": Vector2.RIGHT, "attack_order": 90124, "combat_target": 90124, "cruise_time": 7.5, "cruise_heading": Vector2.RIGHT}
+	var opponent: Vector2 = Vector2(6000, 2000)
+	var goal: Vector2 = ECON._tactical_goal(craft, opponent, {"kind": "cruiser"}, 0.1)
+	var reach: float = ECON.preferred_engagement_range("cruiser")
+	assert(goal.distance_to(opponent) < reach and goal.distance_to(craft["position"]) > ECON.base_ship_speed("cruiser"))
+	assert(ECON.COMBAT_STANDOFF_RATIO + ECON.COMBAT_STANDOFF_TOLERANCE < 1.0)
+	var old_tick: int = ECON._trajectory_tick
+	ECON._trajectory_tick = 0
+	var speed: float = ECON._cruise_travel_speed(craft, 4000.0, 0.1, Vector2.RIGHT)
+	assert(speed > ECON.base_ship_speed("cruiser") * 4.0)
+	craft.erase("attack_order")
+	craft["combat_target"] = -1
+	assert(is_equal_approx(speed, ECON._cruise_travel_speed(craft, 4000.0, 0.1, Vector2.RIGHT)))
+	ECON._trajectory_tick = old_tick
+	print("PASS: proportional turn limits, shared pursuit cruise and in-range standoff")
+
 func _test_direct_control() -> void:
 	var state: Dictionary = _funded_fixture(_planetary_fixture(426), {1: {"team": 1}, 2: {"team": 2}}, [1, 2])
 	var craft: Dictionary = {}
@@ -3680,6 +3703,7 @@ func _initialize() -> void:
 	_test_stop_order()
 	_test_motion_sleep_wake()
 	_test_music_policy()
+	_test_shared_cruise_and_standoff()
 	_test_direct_control()
 	_test_direct_order_dispatch()
 	_test_deadline_calendars()
@@ -5060,7 +5084,7 @@ func _initialize() -> void:
 	assert(int(distant_hunter["pursuit_target"]) == 983 and int(distant_hunter["combat_target"]) == -1)
 	assert(float(fleeing["hp"]) == hp_before)
 	ECON._pursue_fighter(distant_hunter, fleeing["position"], 0.1)
-	assert(is_equal_approx((distant_hunter["position"] as Vector2).length(), ECON.ship_speed(str(distant_hunter["kind"])) * 0.1))
+	assert(is_equal_approx((distant_hunter["position"] as Vector2).length(), ECON.base_ship_speed(str(distant_hunter["kind"])) * 0.1))
 	distant_hunter["pursuit_left"] = 0.0
 	ECON._combat(distant_chase, distant_graph, 0.1)
 	# An unheld fighter can acquire a hostile beyond weapon range in the same sector.

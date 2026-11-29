@@ -348,14 +348,14 @@ func _infrastructure() -> void:
 func _ships() -> void:
 	_body("Ships accelerate, brake and rotate according to hull size. Short moves can strafe; cruise is forward-only. Ships may overlap and gently steer apart while moving. Fleets match the slowest ship; guards regroup after combat.")
 	_body("Flags show empire color and role: swords = combat, eye = specialist, cube = economy, wrench = builder, larger rings = station. Flags fade when zooming in; sensor contacts remain visible. Select the orbiting station itself to manage it.")
-	_body("Forward cruise reaches %.0f× tactical speed. Ships counterthrust before sharp turns and arrivals. Selected ships show current velocity (world units/s)." % E.CRUISE_SPEED_MULTIPLIER)
+	_body("Travel and pursuit share %.0f× forward cruise. Turning reduces speed progressively; strafe and reverse remain slower. Combat ships aim inside their shortest weapon range." % E.CRUISE_SPEED_MULTIPLIER)
 	_body("Select a Shipyard to build ships. Upgrade to Medium or Large to unlock more hulls. Construction reserves local materials, {credit} and crew.")
 	var rows: Array = []
 	for kind in E.SHIP_KINDS:
 		rows.append([UI_TEXT.ship_kind_name(kind), E.size_name(E.ship_size(kind)), _recipe(E._cost(kind, 1), kind), "%.0f" % float(E.CREW_COSTS[kind])])
 	_table(["Ship", "Yard", "Cost", "Crew"], rows)
 	_section("Direct Control")
-	_body("Select one owned ship and click the steering wheel or press Ctrl+D. W/S thrust, A/D turn, Q/E strafe. Hold W straight to reach normal cruise speed; maneuvering brakes toward tactical speed. Click/hold to fire within weapon arcs. Esc or Ctrl+D exits. Camera stays centered; automation pauses.")
+	_body("Select one owned ship and click the steering wheel or press Ctrl+D. W/S thrust, A/D turn, Q/E strafe. Hold W to reach cruise speed; turns reduce forward speed progressively. Click/hold to fire within weapon arcs. Esc or Ctrl+D exits. Camera stays centered; automation pauses.")
 	_section("Locomotion")
 	rows = []
 	for kind in E.SHIP_KINDS:
