@@ -29,6 +29,26 @@ func _initialize() -> void:
 	assert(is_equal_approx(LIGHT_BATCHES.ship_flag_opacity(0.1), 1.0))
 	assert(is_equal_approx(LIGHT_BATCHES.ship_flag_opacity(0.6), 0.5))
 	assert(is_zero_approx(LIGHT_BATCHES.ship_flag_opacity(1.0)))
+	assert(ECON.sight_radius("scout") == 5400.0 and ECON.sight_radius("fighter") == 2000.0)
+	assert(ECON.sight_radius("cruiser") == 3000.0 and ECON.sight_radius("miner") == 1700.0)
+	assert(ECON.sight_radius("warp_gate") == 1200.0 and ECON.sensor_radius("warp_gate") == 0.0)
+	for kind in ECON.SHIP_KINDS:
+		assert(ECON.sensor_radius(kind) == ECON.sight_radius(kind) * 2.0)
+	var sensor_fixture: Dictionary = {"teams": {1: 1, 2: 2}, "ships": [
+		{"id": 1, "kind": "fighter", "owner": 1, "position": Vector2(1000, 1000)},
+		{"id": 2, "kind": "miner", "owner": 2, "position": Vector2(2000, 1000)},
+		{"id": 3, "kind": "miner", "owner": 2, "position": Vector2(4500, 1000)},
+		{"id": 4, "kind": "miner", "owner": 2, "position": Vector2(5100, 1000)},
+		{"id": 5, "kind": "miner", "owner": 2, "position": Vector2(4500, 1000), "cloaked": true},
+		{"id": 6, "kind": "warp_gate", "owner": 2, "position": Vector2(4500, 1000)}]}
+	var sensor_live: Dictionary = {}
+	sensor_live[ECON.vision_cell(Vector2(2000, 1000))] = true
+	var sensor_contacts: Dictionary = ECON.team_sensor_contacts(sensor_fixture, 1, sensor_live)
+	assert(sensor_contacts.size() == 1 and sensor_contacts.has(3))
+	sensor_fixture["ships"][2]["position"] = Vector2(5100, 1000)
+	assert(ECON.team_sensor_contacts(sensor_fixture, 1, sensor_live).is_empty())
+	assert(ECON.base_recipe_cost("yard", 1).get("Crystals", 0.0) == 0.0)
+	assert(ECON.base_recipe_cost("yard", 2)["Crystals"] == 10.0 and ECON.base_recipe_cost("yard", 3)["Crystals"] == 10.0)
 	assert(is_equal_approx(ECON.food_growth_modifier(0.0, 200.0), -1.0))
 	assert(is_equal_approx(ECON.food_growth_modifier(50.0, 200.0), -0.4))
 	assert(is_equal_approx(ECON.food_growth_modifier(100.0, 200.0), 0.2))

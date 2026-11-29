@@ -5,6 +5,7 @@ const ECONOMY = preload("res://scripts/economy_rules.gd")
 const MAP = preload("res://scripts/planet_map.gd")
 
 var _live: Dictionary = {}
+var _sensor_contacts: Dictionary = {}
 var observing: bool = false
 var revealed: bool = false
 var _mask_stride: int = 1
@@ -31,6 +32,7 @@ func update(state: Dictionary, player: int, motion_revision: Variant, map_size: 
 		revealed = false
 		_mask_live.clear()
 		_live.clear()
+		_sensor_contacts.clear()
 		_ship_vision_cache.clear()
 		_explored.clear()
 		_systems.clear()
@@ -49,6 +51,7 @@ func update(state: Dictionary, player: int, motion_revision: Variant, map_size: 
 		_map_identity = identity
 		_mask_image = null
 		_live.clear()
+		_sensor_contacts.clear()
 		_ship_vision_cache.clear()
 		_explored.clear()
 		_systems.clear()
@@ -71,6 +74,7 @@ func update(state: Dictionary, player: int, motion_revision: Variant, map_size: 
 	_revision = revision
 	if next_observing:
 		observing = true
+		_sensor_contacts.clear()
 		texture = null
 		_mask_image = null
 		_observe_rocks(state, map_size)
@@ -83,6 +87,9 @@ func update(state: Dictionary, player: int, motion_revision: Variant, map_size: 
 	var prior_live: Dictionary = _live
 	_live = ECONOMY.team_vision(state, team, _ship_vision_cache)
 	profile["vision"] = float(Time.get_ticks_usec() - started) / 1000.0
+	started = Time.get_ticks_usec()
+	_sensor_contacts = ECONOMY.team_sensor_contacts(state, team, _live)
+	profile["sensors"] = float(Time.get_ticks_usec() - started) / 1000.0
 	started = Time.get_ticks_usec()
 	var coverage_changed: bool = _live != prior_live
 	if coverage_changed:
@@ -304,6 +311,9 @@ func observed_state(state: Dictionary, map_size: Vector2) -> Dictionary:
 
 func is_explored(point: Vector2, map_size: Vector2) -> bool:
 	return point.is_finite() and Rect2(Vector2.ZERO, map_size).has_point(point) and (observing or _explored.has(ECONOMY.vision_cell(point)) or _live.has(ECONOMY.vision_cell(point)))
+
+func is_sensor_contact(id: int) -> bool:
+	return not observing and _sensor_contacts.has(id)
 
 func is_visible(point: Vector2, map_size: Vector2) -> bool:
 	return point.is_finite() and Rect2(Vector2.ZERO, map_size).has_point(point) and (observing or _live.has(ECONOMY.vision_cell(point)))

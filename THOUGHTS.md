@@ -1,5 +1,7 @@
 # Warbound — active thoughts
 
+- v0.128.28: Double mobile ship and probe sight radii; ship sensor radius is twice new sight, including existing military sensor research. Separate client contact query uses shared vision and existing cloak eligibility, without stamping explored cells or granting hull selection/combat visibility. Sensor-only empire/role flags use an above-fog GPU batch at full opacity regardless of zoom; existing flag lens applies, normal flag fade and static structure sight unchanged. Additional shipyard slots cost 10 Crystals each (previously 75/250); first slot remains Crystal-free, metal and upgrade recipes unchanged. Escape literal percent in Codex population formatting. Add contact, sight and recipe regression assertions; runtime, rendering, performance and multiplayer validation pending.
+
 - v0.128.27: Place GC immediately after Population in the top HUD. Double sustained ship cruise ceiling from 2.5× to 5× tactical speed, retain close-range movement and initial acceleration curve; double probe movement speed. Halve all ship and structure hull HP (including reinforced station bonus, shipyard tiers, PDS, pirate bases, gates, wall nodes/segments, depots and cannon tiers); preserve 46% automatic retreat threshold and existing damage/repair rates. Double station sight radius 1,500→3,000, leave other sight and territory unchanged. Codex and static regression assertions updated; Godot runtime and multiplayer validation pending.
 
 ## Deferred design — ship locomotion (2026-11-29)

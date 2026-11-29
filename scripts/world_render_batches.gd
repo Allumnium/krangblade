@@ -23,6 +23,8 @@ const FLAG_LIGHT_STRENGTH: float = 0.85
 var mobile_hulls: Node2D
 var ship_flag_batch: MultiMeshInstance2D
 var ship_flag_entries: Array = []
+var sensor_flag_batch: MultiMeshInstance2D
+var sensor_flag_entries: Array = []
 var health_batch: MultiMeshInstance2D
 var ring_batch: MultiMeshInstance2D
 var health_entries: Array = []
@@ -260,10 +262,16 @@ void fragment() {
 	var flag_material := ShaderMaterial.new()
 	flag_material.shader = flag_shader
 	ship_flag_batch.material = flag_material
+	# Sensor-only flags sit above fog; ordinary hull flags keep their layer.
+	sensor_flag_batch = _build_effect_batch(false, true)
+	sensor_flag_batch.z_index = 3
+	sensor_flag_batch.material = flag_material
 
 func begin_frame() -> void:
 	ship_flag_entries.clear()
 	ship_flag_batch.hide()
+	sensor_flag_entries.clear()
+	sensor_flag_batch.hide()
 	lamp_glow_entries.clear()
 	lamp_glow_batch.hide()
 	health_entries.clear()
@@ -292,6 +300,7 @@ func flush_world(visual_clock: float, hull_art: HULL_ART) -> void:
 	_flush_effect_batch(projectile_batch, projectile_instances)
 	_flush_overview_hulls(hull_art)
 	_flush_effect_batch(ship_flag_batch, ship_flag_entries)
+	_flush_effect_batch(sensor_flag_batch, sensor_flag_entries)
 
 func flush_indicators() -> void:
 	_flush_effect_batch(health_batch, health_entries)
@@ -304,8 +313,9 @@ static func ship_flag_role(kind: String) -> int:
 		return FLAG_SPECIALIST
 	return FLAG_ECONOMY
 
-func queue_ship_flag(point: Vector2, radius: float, tint: Color, role: int = FLAG_ECONOMY) -> void:
-	ship_flag_entries.append([Transform2D(0.0, Vector2.ONE * radius * 10.0, 0.0, point), tint, float(role) * 0.5])
+func queue_ship_flag(point: Vector2, radius: float, tint: Color, role: int = FLAG_ECONOMY, sensor_only: bool = false) -> void:
+	var entries: Array = sensor_flag_entries if sensor_only else ship_flag_entries
+	entries.append([Transform2D(0.0, Vector2.ONE * radius * 10.0, 0.0, point), tint, float(role) * 0.5])
 
 func queue_health_rect(rect: Rect2, tint: Color) -> void:
 	if rect.size.x <= 0.0 or not rect.intersects(Rect2(Vector2.ZERO, map_canvas.size), true):
