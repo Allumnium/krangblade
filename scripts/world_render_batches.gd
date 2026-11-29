@@ -19,7 +19,7 @@ const FLAG_COMBAT: int = 0
 const FLAG_SPECIALIST: int = 1
 const FLAG_ECONOMY: int = 2
 const FLAG_LIGHT_RADIUS: float = 95.0
-const FLAG_LIGHT_STRENGTH: float = 0.85
+const FLAG_LIGHT_STRENGTH: float = 0.75
 var mobile_hulls: Node2D
 var structure_hulls: Node2D
 var shipyard_hulls: Node2D
@@ -586,13 +586,13 @@ func _flush_exhaust(visual_clock: float) -> void:
 	(exhaust_batch.material as ShaderMaterial).set_shader_parameter("visual_time", visual_clock)
 	exhaust_batch.show()
 
-func queue_overview_hull(texture: Texture2D, point: Vector2, angle: float, extent: float, cloaked: bool = false, draw_order: float = -1.0, flag_light: float = 0.0) -> void:
+func queue_overview_hull(texture: Texture2D, point: Vector2, angle: float, extent: float, cloaked: bool = false, draw_order: float = -1.0, flag_light: float = 1.0) -> void:
 	var instances: Dictionary = cloaked_overview_instances if cloaked else overview_instances
 	if not instances.has(texture):
 		instances[texture] = HullInstanceStream.new()
 	var stream: HullInstanceStream = instances[texture]
 	stream.draw_order = draw_order
-	stream.append_transform(Transform2D(angle, Vector2.ONE * extent * 2.0, 0.0, point), flag_light)
+	stream.append_transform(Transform2D(angle, Vector2.ONE * extent * 2.0, 0.0, point), 0.0 if cloaked else flag_light)
 
 func _flush_overview_hulls(hull_art: HULL_ART) -> void:
 	_flush_hull_batches(hull_art, overview_instances, overview_batches, 1.0)

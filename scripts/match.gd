@@ -5406,7 +5406,7 @@ func _draw_map_content() -> void:
 		if shield > 0.0:
 			world_batches.queue_overview_hull(hull_art.shield_texture(kind), point, direction.angle(), (half_size + 8.0) * scale, cloaked, draw_order - 0.1)
 		var art_angle: float = direction.angle() + HULL_ART.sprite_heading_offset(kind)
-		world_batches.queue_overview_hull(texture, point, art_angle, half_size * scale, cloaked, draw_order, 1.0 if has_flag and not cloaked else 0.0)
+		world_batches.queue_overview_hull(texture, point, art_angle, half_size * scale, cloaked, draw_order, 0.0 if cloaked else 1.0)
 		if has_flag and flag_opacity > 0.001:
 			var flag_at: Vector2 = point
 			var flag_tint: Color = Color("#8b2028") if owner == ECONOMY.PIRATE_OWNER else empire.lightened(0.18)
