@@ -1,5 +1,9 @@
 # Fleet performance baseline
 
+## v0.136.13 — AI strategy query reuse (unmeasured)
+
+Pirate defense totals are memoized only during a single strategic decision, preserving frozen positions, sample order and defense arithmetic. AI task forces query only their explicit entity targets instead of building full hull/station service dictionaries for every strategic turn. These reduce repeated work in pirate-heavy and multi-fleet scenarios, not necessarily the synthetic non-AI fleet benchmark. Compare v0.136.12 and v0.136.13 using identical seeded live AI/pirate scenarios, 100/200/400/800 hulls where practical, 1× and 5× separately, record AI / routing setup and Combat / repair p50/p95 and overall batch deadline misses. Also verify deterministic replay and actual peers. Godot not available in the editing environment; no speedup measured.
+
 ## v0.130.1 — combat and lighting work reduction (unmeasured)
 
 Compare identical `battle` and `swarm` fixtures against v0.130.0; the per-combat-frame candidate cache is capped at 256 neighborhoods and 65,536 entries, and cooling mounts avoid unused candidate construction. Also compare real match draw timings with identical fog, camera and lighting conditions. No measured speedup or runtime acceptance yet.

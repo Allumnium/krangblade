@@ -1390,12 +1390,23 @@ static func _pirate_defense(point: Vector2, cells: Dictionary, claims: Array) ->
 			total += 7.0
 	return total
 
-static func _pirate_safe_victim(power: float, target: Dictionary, cells: Dictionary, claims: Array) -> bool:
-	return not target.is_empty() and int(target.get("owner", 0)) > 0 and float(target.get("hp", 1.0)) > EPS and _pirate_defense(target["position"], cells, claims) * PIRATE_ADVANTAGE <= power
+# Positions, claims and defenders are fixed throughout a strategic decision.
+# This cache belongs to that call only, never to a subsequent movement tick.
+static func _pirate_cached_defense(point: Vector2, cells: Dictionary, claims: Array, cache: Variant = null) -> float:
+	if cache == null:
+		return _pirate_defense(point, cells, claims)
+	if not cache.has(point):
+		cache[point] = _pirate_defense(point, cells, claims)
+	return float(cache[point])
 
-static func _pirate_pick_target(point: Vector2, power: float, targets: Array, cells: Dictionary, claims: Array, epoch: int, seed: int, committed: Dictionary = {}) -> Dictionary:
+const PIRATE_PREY_PRIORITY = {"ship": 4.0, "miner": 3.5, "colony_ship": 3.0, "science_ship": 2.5}
+
+static func _pirate_safe_victim(power: float, target: Dictionary, cells: Dictionary, claims: Array, defense_cache: Variant = null) -> bool:
+	return not target.is_empty() and int(target.get("owner", 0)) > 0 and float(target.get("hp", 1.0)) > EPS and _pirate_cached_defense(target["position"], cells, claims, defense_cache) * PIRATE_ADVANTAGE <= power
+
+static func _pirate_pick_target(point: Vector2, power: float, targets: Array, cells: Dictionary, claims: Array, epoch: int, seed: int, committed: Dictionary = {}, defense_cache: Variant = null) -> Dictionary:
 	# A safe hunt remains committed until the victim dies, defects or becomes protected.
-	if _pirate_safe_victim(power, committed, cells, claims):
+	if _pirate_safe_victim(power, committed, cells, claims, defense_cache):
 		return committed
 	if power <= EPS or targets.is_empty():
 		return {}
@@ -1408,11 +1419,15 @@ static func _pirate_pick_target(point: Vector2, power: float, targets: Array, ce
 	for i in range(samples):
 		var target: Dictionary = targets[(start + i) % targets.size()]
 		var location: Vector2 = target["position"]
-		var defense: float = _pirate_defense(location, cells, claims)
-		if float(target.get("hp", 1.0)) <= EPS or defense * PIRATE_ADVANTAGE > power:
+		if float(target.get("hp", 1.0)) <= EPS:
 			continue
-		var priority: float = float({"ship": 4.0, "miner": 3.5, "colony_ship": 3.0, "science_ship": 2.5}.get(str(target["kind"]), 1.0))
-		var health_fraction: float = clampf(float(target.get("hp", ship_max_hp(str(target["kind"])))) / maxf(EPS, ship_max_hp(str(target["kind"]))), 0.0, 1.0)
+		var defense: float = _pirate_cached_defense(location, cells, claims, defense_cache)
+		if defense * PIRATE_ADVANTAGE > power:
+			continue
+		var kind: String = str(target["kind"])
+		var priority: float = float(PIRATE_PREY_PRIORITY.get(kind, 1.0))
+		var maximum: float = ship_max_hp(kind)
+		var health_fraction: float = clampf(float(target.get("hp", maximum)) / maxf(EPS, maximum), 0.0, 1.0)
 		var value: float = priority * 900.0 - point.distance_to(location) * 1.5 - defense * 300.0 + (1.0 - health_fraction) * 1500.0
 		if value > best_score:
 			best_score = value
@@ -1499,6 +1514,7 @@ static func _pirate_decisions(state: Dictionary) -> void:
 			continue
 		_spatial_insert(pirate_cells, point, PIRATE_GROUP_RANGE, craft)
 	var assigned: Dictionary = {}
+	var defense_cache: Dictionary = {}
 	for leader in pirates:
 		var leader_id: int = int(leader["id"])
 		if int(leader["owner"]) != PIRATE_OWNER or assigned.has(leader_id):
@@ -1509,16 +1525,16 @@ static func _pirate_decisions(state: Dictionary) -> void:
 		var power: float = _pirate_power(leader)
 		for k in range(1, group.size()):
 			power += _pirate_power(group[k])
-		var threat: float = _pirate_defense(center, combat_cells, claims)
+		var threat: float = _pirate_cached_defense(center, combat_cells, claims, defense_cache)
 		var committed: Dictionary = {}
 		for mate in group:
 			if mate.get("pirate_phase", "") != "hunt":
 				continue
 			var previous: Dictionary = targets_by_id.get(int(mate.get("pirate_target", -1)), {})
-			if _pirate_safe_victim(power, previous, combat_cells, claims):
+			if _pirate_safe_victim(power, previous, combat_cells, claims, defense_cache):
 				committed = previous
 				break
-		var victim: Dictionary = _pirate_pick_target(center, power, targets, combat_cells, claims, epoch, leader_id, committed) if power >= threat * PIRATE_ADVANTAGE else {}
+		var victim: Dictionary = _pirate_pick_target(center, power, targets, combat_cells, claims, epoch, leader_id, committed, defense_cache) if power >= threat * PIRATE_ADVANTAGE else {}
 		var destination: Vector2 = center
 		var phase: String = "roam"
 		if not victim.is_empty():
@@ -12961,7 +12977,12 @@ static func _ai_task_forces(state: Dictionary, graph: Dictionary, player: int, h
 	for id in own.keys():
 		if not groups.has(id):
 			own.erase(id)
-	var refs: Dictionary = service_targets(state)
+	var requested: Dictionary = {}
+	for id in groups:
+		var target: int = int(own[id].get("target", -1))
+		if target != -1:
+			requested[target] = true
+	var refs: Dictionary = service_targets(state, -1, requested) if not requested.is_empty() else {}
 	for id in groups:
 		var group: Array = groups[id]
 		var record: Dictionary = own[id]
