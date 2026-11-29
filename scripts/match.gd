@@ -1066,7 +1066,7 @@ func _set_cost_tooltip(button: Button, description: String, cost: Dictionary = {
 	command_card_ui.set_hint(button, description if shortcut.is_empty() else (description + "\n[" + shortcut + "]" if not description.is_empty() else "[" + shortcut + "]"))
 
 func _available_cost_resources(p: Dictionary, yard: int = -1) -> Dictionary:
-	var available: Dictionary = p["stock"].duplicate()
+	var available: Dictionary = ECONOMY.empire_station_stock(_state(), int(p["owner"]))
 	available["GC"] = ECONOMY.credit_balance(_state(), _me())
 	available["Population"] = ECONOMY.available_crew_population(p, yard) if yard >= 0 else maxf(0.0, float(p["population"]) - ECONOMY.reserved_construction_population(p))
 	return available
@@ -1335,7 +1335,7 @@ func _refresh_planet_commands(p: Dictionary) -> void:
 			recipe = ECONOMY.habitation_cost(p)
 			work = ECONOMY.nominal_work(key, int(p.get("habitation_level", 0)) + 1)
 			description = "Habitation · doubles system housing capacity"
-			can_build = ECONOMY.habitation_available(p)
+			can_build = ECONOMY.habitation_available(p, _state())
 		else:
 			level = 1 if p.get("pds", {}).has(selected_body) else 0
 			recipe = ECONOMY.base_recipe_cost("pds", 1)
@@ -1502,7 +1502,7 @@ func _refresh_station_build(p: Dictionary, owned: bool) -> void:
 			current_level = level
 			name_text = "Warehouse"
 			eligible = level < 3
-			available = ECONOMY.warehouse_available(p)
+			available = ECONOMY.warehouse_available(p, _state())
 			work = ECONOMY.nominal_work("warehouse", level + 1)
 			description = "Storage: %s Metals · %s other resources" % [UI_TEXT.resource_amount(ECONOMY.storage_capacity(p, "Metals"), 0), UI_TEXT.resource_amount(ECONOMY.storage_capacity(p), 0)]
 			if eligible:
@@ -1521,7 +1521,7 @@ func _refresh_station_build(p: Dictionary, owned: bool) -> void:
 				current_level = level
 				name_text = "Habitation"
 				eligible = level < 3
-				available = ECONOMY.habitation_available(p)
+				available = ECONOMY.habitation_available(p, _state())
 				recipe = ECONOMY.habitation_cost(p) if eligible else {}
 				description = "+%s housing capacity (%s total)" % [UI_TEXT.compact_amount(ECONOMY.habitation_capacity(p)), UI_TEXT.compact_amount(ECONOMY.habitation_capacity(p) * 2.0)] if eligible else "Maximum housing: %s" % UI_TEXT.compact_amount(ECONOMY.habitation_capacity(p))
 			else:
@@ -1529,7 +1529,7 @@ func _refresh_station_build(p: Dictionary, owned: bool) -> void:
 				current_level = int(p.get("orbital_housing", 0))
 				name_text = "Orbital Eco-Housing"
 				recipe = ECONOMY.ORBITAL_HOUSING_COST
-				available = ECONOMY.orbital_housing_available(p)
+				available = ECONOMY.orbital_housing_available(p, _state())
 				var preview: Dictionary = p.duplicate()
 				preview["orbital_housing"] = current_level + 1
 				description = "+%s housing and residents\n+%.2f/s Organics" % [UI_TEXT.compact_amount(ECONOMY.ORBITAL_HOUSING_POPULATION), ECONOMY.eco_organics(preview) - ECONOMY.eco_organics(p)]
@@ -5513,17 +5513,17 @@ func _station_buildable(key: String, p: Dictionary) -> bool:
 		return ECONOMY.building_available(p, key) and ECONOMY.construction_affordable(_state(), p, ECONOMY.building_cost(p, key))
 	match key:
 		"warehouse":
-			return ECONOMY.warehouse_available(p) and ECONOMY.construction_affordable(_state(), p, ECONOMY.WAREHOUSE_COSTS[int(p.get("warehouse_level", 0))])
+			return ECONOMY.warehouse_available(p, _state()) and ECONOMY.construction_affordable(_state(), p, ECONOMY.WAREHOUSE_COSTS[int(p.get("warehouse_level", 0))])
 		"housing":
 			if ECONOMY.has_planets(p):
-				return ECONOMY.habitation_available(p) and ECONOMY.construction_affordable(_state(), p, ECONOMY.habitation_cost(p))
-			return ECONOMY.orbital_housing_available(p) and ECONOMY.construction_affordable(_state(), p, ECONOMY.ORBITAL_HOUSING_COST)
+				return ECONOMY.habitation_available(p, _state()) and ECONOMY.construction_affordable(_state(), p, ECONOMY.habitation_cost(p))
+			return ECONOMY.orbital_housing_available(p, _state()) and ECONOMY.construction_affordable(_state(), p, ECONOMY.ORBITAL_HOUSING_COST)
 		"yard":
 			var level: int = ECONOMY.next_shipyard_slot(p)
 			return level > 0 and ECONOMY.construction_affordable(_state(), p, ECONOMY.base_recipe_cost("yard", level))
 		"pds":
 			return ECONOMY.next_pds(p) >= 0 and ECONOMY.pds_job(p).is_empty() and ECONOMY.construction_affordable(_state(), p, ECONOMY.base_recipe_cost("pds", 1))
-	return ECONOMY.station_upgrade_available(p, key) and ECONOMY.construction_affordable(_state(), p, ECONOMY.base_recipe_cost(key, 1))
+	return ECONOMY.station_upgrade_available(p, key, _state()) and ECONOMY.construction_affordable(_state(), p, ECONOMY.base_recipe_cost(key, 1))
 
 # Local debug-build command registry. No evaluation and no development RPCs.
 func _dev_console_modal_open() -> bool:

@@ -907,7 +907,7 @@ static func ship_crew_available(p: Dictionary, kind: String, yard_slot: int = -1
 	return crew <= EPS or (available_crew_population(p, yard_slot, kind) + EPS >= crew)
 
 static func construction_affordable(state: Dictionary, p: Dictionary, cost: Dictionary, kind: String = "", yard_slot: int = -1) -> bool:
-	return ship_origin_population_met(p, kind) and ship_crew_available(p, kind, yard_slot) and affordable(p, cost) and can_pay_credits(state, int(p["owner"]), construction_credit_cost(cost, kind))
+	return ship_origin_population_met(p, kind) and ship_crew_available(p, kind, yard_slot) and affordable(p, cost, state) and can_pay_credits(state, int(p["owner"]), construction_credit_cost(cost, kind))
 
 static func ship_origin_population_met(p: Dictionary, kind: String) -> bool:
 	return kind != "colony_ship" or float(p.get("population", 0.0)) + EPS >= COLONY_MIN_ORIGIN_POPULATION
@@ -1781,8 +1781,8 @@ static func _regenerate_eco(p: Dictionary, dt: float, residents: float) -> void:
 	p["eco_population"] = next
 	p["population"] = float(p["population"]) + next - residents
 
-static func orbital_housing_available(p: Dictionary) -> bool:
-	return not has_planets(p) and int(p.get("owner", 0)) != 0 and affordable(p, ORBITAL_HOUSING_COST)
+static func orbital_housing_available(p: Dictionary, state: Dictionary = {}) -> bool:
+	return not has_planets(p) and int(p.get("owner", 0)) != 0 and affordable(p, ORBITAL_HOUSING_COST, state)
 
 static func overpopulation_penalty(planet: Dictionary, capacity_factor: float = 1.0) -> float:
 	if not has_planets(planet):
@@ -2008,8 +2008,8 @@ static func shipyard_port_job(p: Dictionary, port: int) -> Dictionary:
 static func station_max_hp(p: Dictionary) -> float:
 	return (REINFORCED_STATION_HP if bool(p.get("station", {}).get("reinforced_plating", false)) else STATION_HP) * _rank_factor(p, "rank_station", 0.10)
 
-static func station_upgrade_available(p: Dictionary, kind: String) -> bool:
-	return STATION_UPGRADES.has(kind) and (kind != "dyson_sphere" or p.get("conquest_rewards", []).has("dyson_sphere")) and has_station(p) and not bool(p["station"].get(kind, false)) and not _has_job(p, kind, "") and affordable(p, _cost(kind, 1))
+static func station_upgrade_available(p: Dictionary, kind: String, state: Dictionary = {}) -> bool:
+	return STATION_UPGRADES.has(kind) and (kind != "dyson_sphere" or p.get("conquest_rewards", []).has("dyson_sphere")) and has_station(p) and not bool(p["station"].get(kind, false)) and not _has_job(p, kind, "") and affordable(p, _cost(kind, 1), state)
 
 # Move later construction down one slot when an earlier job is cancelled.
 # Preserve its fractional work, but retain only the cheaper recipe's
@@ -2048,11 +2048,25 @@ static func production_available(p: Dictionary, resource: String) -> bool:
 static func production_unlocked(p: Dictionary, resource: String) -> bool:
 	return production_available(p, resource) and float(p["population"]) + EPS >= float(production_population(resource, int(p["levels"][resource]) + 1))
 
-static func affordable(p: Dictionary, cost: Dictionary) -> bool:
+# Station-held materials are the spendable empire ledger. Never include
+# mobile cargo, resource depots, or another empire's station inventory.
+# During the staged migration, station dictionaries remain the sole backing
+# store, including for existing snapshots, refunds and logistics.
+static func empire_station_stock(state: Dictionary, player: int) -> Dictionary:
+	var result: Dictionary = empty_stock()
+	for system in state.get("planets", []):
+		if int(system["owner"]) != player or not has_station(system):
+			continue
+		for resource in RESOURCES:
+			result[resource] = float(result[resource]) + float(system["stock"].get(resource, 0.0))
+	return result
+
+static func affordable(p: Dictionary, cost: Dictionary, state: Dictionary = {}) -> bool:
 	if cost.is_empty():
 		return false
+	var stock: Dictionary = p["stock"] if state.is_empty() else empire_station_stock(state, int(p["owner"]))
 	for resource in cost:
-		if float(p["stock"].get(resource, 0.0)) + EPS < float(cost[resource]):
+		if float(stock.get(resource, 0.0)) + EPS < float(cost[resource]):
 			return false
 	return true
 
@@ -2081,16 +2095,16 @@ static func building_blocker(p: Dictionary, resource: String) -> String:
 		return "Insufficient local population"
 	return ""
 
-static func warehouse_available(p: Dictionary) -> bool:
+static func warehouse_available(p: Dictionary, state: Dictionary = {}) -> bool:
 	var level: int = int(p.get("warehouse_level", 0))
-	return level < 3 and not _has_job(p, "warehouse", "") and float(p["population"]) + EPS >= float(WAREHOUSE_POPULATIONS[level]) and affordable(p, WAREHOUSE_COSTS[level])
+	return level < 3 and not _has_job(p, "warehouse", "") and float(p["population"]) + EPS >= float(WAREHOUSE_POPULATIONS[level]) and affordable(p, WAREHOUSE_COSTS[level], state)
 
 static func habitation_cost(p: Dictionary) -> Dictionary:
 	var factor: float = pow(3.0, int(p.get("habitation_level", 0)))
 	return {"Metals": 75.0 * factor}
 
-static func habitation_available(p: Dictionary) -> bool:
-	return has_planets(p) and int(p.get("habitation_level", 0)) < 3 and not _has_job(p, "habitation", "") and affordable(p, habitation_cost(p))
+static func habitation_available(p: Dictionary, state: Dictionary = {}) -> bool:
+	return has_planets(p) and int(p.get("habitation_level", 0)) < 3 and not _has_job(p, "habitation", "") and affordable(p, habitation_cost(p), state)
 
 static func building_cost(_p: Dictionary, resource: String) -> Dictionary:
 	return ECONOMY_BUILDINGS[resource]["cost"].duplicate()
@@ -2135,7 +2149,7 @@ static func enqueue(state: Dictionary, player: int, index: int, kind: String, ta
 		var key: String = "pds" if kind == "pds" else target if kind == "economy" else ""
 		if not planet_build_site_available(p, bodies, planet_slot, key):
 			return false
-	var resolved: Dictionary = _resolve_enqueue(p, kind, target, planet_slot)
+	var resolved: Dictionary = _resolve_enqueue(p, kind, target, planet_slot, state)
 	if resolved.is_empty():
 		return false
 	kind = resolved["kind"]
@@ -2143,12 +2157,12 @@ static func enqueue(state: Dictionary, player: int, index: int, kind: String, ta
 	var level: int = resolved["level"]
 	var cost: Dictionary = building_cost(p, target) if kind == "economy_building" else construction_cost(p, kind, level)
 	var gc: float = construction_credit_cost(cost, kind)
-	if not affordable(p, cost) or not _pay_credits(state, player, gc):
+	if not affordable(p, cost, state) or not _pay_credits(state, player, gc):
 		return false
 	var paid: Dictionary = empty_stock()
 	for material in cost:
 		paid[material] = float(cost[material])
-		_spend_material(p, "Construction: " + kind, material, float(cost[material]))
+		_spend_empire_material(state, p, "Construction: " + kind, material, float(cost[material]))
 	var id: int = int(state["next_id"])
 	state["next_id"] = id + 1
 	p["queue"].append({"id": id, "kind": kind, "target": target, "yard_slot": yard_slot, "level": level,
@@ -2180,7 +2194,7 @@ static func _enqueue_admissible(p: Dictionary, kind: String, yard_slot: int) -> 
 	return true
 
 # Returns the canonical queued kind, target, level and station port, or {} when the request is invalid.
-static func _resolve_enqueue(p: Dictionary, kind: String, target: String, planet_slot: int = -1) -> Dictionary:
+static func _resolve_enqueue(p: Dictionary, kind: String, target: String, planet_slot: int = -1, state: Dictionary = {}) -> Dictionary:
 	var level: int = 1
 	var station_slot: int = 0
 	match kind:
@@ -2195,7 +2209,7 @@ static func _resolve_enqueue(p: Dictionary, kind: String, target: String, planet
 				return {}
 			target = ""
 		"reinforced_plating", "laser_matrix", "dyson_sphere":
-			if not target.is_empty() or not station_upgrade_available(p, kind):
+			if not target.is_empty() or not station_upgrade_available(p, kind, state):
 				return {}
 		"yard_upgrade":
 			if not target.is_valid_int():
@@ -2220,12 +2234,12 @@ static func _resolve_enqueue(p: Dictionary, kind: String, target: String, planet
 		"economy":
 			match target:
 				"orbital_housing":
-					if not orbital_housing_available(p):
+					if not orbital_housing_available(p, state):
 						return {}
 					kind = target
 					target = ""
 				"habitation", "warehouse":
-					if not (habitation_available(p) if target == "habitation" else warehouse_available(p)):
+					if not (habitation_available(p, state) if target == "habitation" else warehouse_available(p, state)):
 						return {}
 					kind = target
 					level = int(p.get(kind + "_level", 0)) + 1
@@ -2575,6 +2589,23 @@ static func set_thresholds(state: Dictionary, player: int, index: int, resource:
 		return false
 	p["thresholds"][resource] = {"min": minimum, "max": maximum, "import": importing, "export": exporting}
 	return true
+
+# Called only after the complete recipe and credit balance have passed
+# admission. Prefer the order's station, then stable system-index order.
+static func _spend_empire_material(state: Dictionary, p: Dictionary, category: String, resource: String, amount: float) -> void:
+	var local_amount: float = minf(amount, maxf(0.0, float(p["stock"].get(resource, 0.0))))
+	if local_amount > 0.0:
+		_spend_material(p, category, resource, local_amount)
+	var remaining: float = amount - local_amount
+	for system in state.get("planets", []):
+		if remaining <= EPS:
+			break
+		if is_same(system, p) or int(system["owner"]) != int(p["owner"]) or not has_station(system):
+			continue
+		var quantity: float = minf(remaining, maxf(0.0, float(system["stock"].get(resource, 0.0))))
+		if quantity > 0.0:
+			_spend_material(system, category, resource, quantity)
+			remaining -= quantity
 
 static func _spend_material(p: Dictionary, category: String, resource: String, amount: float) -> void:
 	p["stock"][resource] = maxf(0.0, float(p["stock"][resource]) - amount)
@@ -11366,17 +11397,19 @@ static func _ai_pursue_station_goal(state: Dictionary, player: int, index: int, 
 	# Capital hulls (and enabling upgrades) cannot fit the initial
 	# warehouse. Reserve a normal warehouse upgrade before saving.
 	var capacity_blocked: bool = false
+	var capacity: Dictionary = empire_totals(state, player)["storage_reference"]
+	var stock: Dictionary = empire_station_stock(state, player)
 	for resource in price:
-		capacity_blocked = capacity_blocked or float(price[resource]) > storage_capacity(p, str(resource)) + EPS
+		capacity_blocked = capacity_blocked or float(price[resource]) > float(capacity.get(resource, 0.0)) + EPS
 	if capacity_blocked:
-		if warehouse_available(p):
+		if warehouse_available(p, state):
 			enqueue(state, player, index, "economy", "warehouse")
 		return
-	if not affordable(p, price):
+	if not affordable(p, price, state):
 		# Saving for an unaffordable hull must not leave mature systems
 		# waiting indefinitely for food or local extraction.
 		for resource in price:
-			if float(p["stock"][resource]) >= float(price[resource]) or not ECONOMY_BUILDINGS.has(resource):
+			if float(stock[resource]) >= float(price[resource]) or not ECONOMY_BUILDINGS.has(resource):
 				continue
 			if resource == "Metals" and abundance <= EPS:
 				continue
@@ -11387,7 +11420,7 @@ static func _ai_pursue_station_goal(state: Dictionary, player: int, index: int, 
 				continue
 			if int(p.get("buildings", {}).get(resource, 0)) >= 3:
 				continue
-			if affordable(p, building_cost(p, resource)) and enqueue(state, player, index, "economy", resource):
+			if affordable(p, building_cost(p, resource), state) and enqueue(state, player, index, "economy", resource):
 				break
 		return
 	if not can_pay_credits(state, player, construction_credit_cost(price, action)):
