@@ -22,6 +22,10 @@ var _field_low: ImageTexture
 var _field_high: ImageTexture
 var _palette: ImageTexture
 var _minimap_texture: ImageTexture
+var _minimap_outline: ImageTexture
+var display_mode: int = 0
+var territory_lens: Button
+var lens_icons: Array[Texture2D] = []
 var _viewer: int = 0
 var _base_radius: float = 1.0
 
@@ -40,6 +44,39 @@ func build(parent: Control) -> void:
 	_mesh_root.material = _fill_material
 	_mesh_root.draw.connect(_draw_claims)
 	_mesh_root.hide()
+
+const DISPLAY_MODES: Array[String] = ["Full", "Outline", "None"]
+
+func build_lens(parent: Container, strip_width: float, make_button: Callable, make_icon: Callable, redraw_map: Callable, redraw_minimap: Callable) -> void:
+	territory_lens = make_button.call("", _cycle_display.bind(redraw_map, redraw_minimap), parent, false)
+	lens_icons = [
+		make_icon.call('<path d="M4 9L16 3L28 9V23L16 29L4 23Z" fill="#ffffff" fill-opacity=".28"/>', 32),
+		make_icon.call('<path d="M4 9L16 3L28 9V23L16 29L4 23Z"/>', 32),
+		make_icon.call('<path d="M4 9L16 3L28 9V23L16 29L4 23Z" stroke-opacity=".4"/><path d="M4 28L28 4"/>', 32)]
+	territory_lens.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	territory_lens.expand_icon = true
+	territory_lens.add_theme_constant_override("icon_max_width", 24)
+	territory_lens.custom_minimum_size = Vector2.ONE * strip_width
+	territory_lens.focus_mode = Control.FOCUS_NONE
+	_update_lens()
+
+func _cycle_display(redraw_map: Callable, redraw_minimap: Callable) -> void:
+	set_display_mode((display_mode + 1) % DISPLAY_MODES.size())
+	redraw_map.call()
+	redraw_minimap.call()
+
+func set_display_mode(mode: int) -> void:
+	display_mode = clampi(mode, 0, DISPLAY_MODES.size() - 1)
+	if is_instance_valid(layer):
+		layer.visible = display_mode != 2
+	if _fill_material != null:
+		_fill_material.set_shader_parameter("outline_only", display_mode == 1)
+	_update_lens()
+
+func _update_lens() -> void:
+	if is_instance_valid(territory_lens):
+		territory_lens.icon = lens_icons[display_mode]
+		territory_lens.tooltip_text = "Territory lens · " + DISPLAY_MODES[display_mode] + " (click to cycle)"
 
 # Setup preview uses the actual starting infrastructure, without spawning fleets.
 func prepare_preview(map_data: Dictionary, _players: Dictionary, ordered: Array[int], colors: Array[Color]) -> void:
@@ -66,6 +103,7 @@ uniform sampler2D field_high : filter_linear, repeat_disable;
 uniform sampler2D palette : filter_nearest, repeat_disable;
 uniform vec2 map_extent = vec2(1.0);
 uniform float claim_threshold = 0.0745098;
+uniform bool outline_only = false;
 varying vec2 world_point;
 void vertex() {
 	world_point = VERTEX;
@@ -95,7 +133,7 @@ void fragment() {
 	float rim = max(1.0 - smoothstep(aa, aa * 2.1, abs(edge)),
 		1.0 - smoothstep(rival_width, rival_width * 1.8, difference));
 	vec3 tint = texture(palette, vec2((float(winner) + 0.5) / 8.0, 0.5)).rgb;
-	COLOR = vec4(mix(tint, mix(tint, vec3(1.0), 0.12), rim), coverage * mix(0.045, 0.19, rim));
+	COLOR = vec4(mix(tint, mix(tint, vec3(1.0), 0.12), rim), coverage * (outline_only ? 0.19 * rim : mix(0.045, 0.19, rim)));
 }
 """
 	var material := ShaderMaterial.new()
@@ -247,6 +285,10 @@ func _rebuild_field(empire_color: Callable) -> void:
 		pixels[offset + 2] = roundi(tint.b * 255.0)
 		pixels[offset + 3] = 65 if best - CLAIM_THRESHOLD <= 3 or best - runner <= 3 else 28
 	_minimap_texture = ImageTexture.create_from_image(Image.create_from_data(dimensions.x, dimensions.y, false, Image.FORMAT_RGBA8, pixels))
+	for pixel in range(pixel_count):
+		if pixels[pixel * 4 + 3] == 28:
+			pixels[pixel * 4 + 3] = 0
+	_minimap_outline = ImageTexture.create_from_image(Image.create_from_data(dimensions.x, dimensions.y, false, Image.FORMAT_RGBA8, pixels))
 
 func _stamp_field(data: PackedByteArray, dimensions: Vector2i, source: Dictionary, channel: int) -> void:
 	var reach: float = ECONOMY.territory_kernel_reach(_base_radius, int(source["weight"]))
@@ -269,8 +311,11 @@ func _draw_claims() -> void:
 		_mesh_root.draw_rect(Rect2(Vector2.ZERO, _extent), Color.WHITE)
 
 func draw_claims(canvas: CanvasItem, origin: Vector2, display_size: Vector2) -> void:
-	if _minimap_texture != null:
-		canvas.draw_texture_rect(_minimap_texture, Rect2(origin, display_size), false)
+	if display_mode == 2 or _minimap_texture == null:
+		return
+	var texture: ImageTexture = _minimap_outline if display_mode == 1 else _minimap_texture
+	if texture != null:
+		canvas.draw_texture_rect(texture, Rect2(origin, display_size), false)
 
 func set_geometry(origin: Vector2, display_size: Vector2) -> void:
 	_mesh_root.position = origin

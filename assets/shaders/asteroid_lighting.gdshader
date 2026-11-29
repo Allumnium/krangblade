@@ -27,7 +27,7 @@ vec3 surface_lighting(vec2 pos, vec2 axis_x, vec2 axis_y, vec3 normal, vec2 loca
 	for (int i = 0; i < 16; i++) {
 		if (i >= light_count) { break; }
 		vec2 delta = light_points[i].xy - pos;
-		float radius = max(1.0, light_points[i].z);
+		float radius = max(0.001, light_points[i].z);
 		float distance_sq = dot(delta, delta);
 		if (distance_sq >= radius * radius) { continue; }
 		float falloff = 1.0 - sqrt(distance_sq) / radius;

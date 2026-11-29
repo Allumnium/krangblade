@@ -202,7 +202,7 @@ func _impact_entry(lights: Array, world: Vector2, color: Color, strength: float,
 	var priority: float = distance / maxf(0.1, strength)
 	# Merge multiple simultaneous hits on the same target.
 	for entry in lights:
-		if (entry[0] as Vector2).distance_squared_to(point) < 9.0:
+		if (entry[0] as Vector2).distance_squared_to(point) < pow(radius * 0.0625, 2.0):
 			entry[3] = minf(2.5, maxf(float(entry[3]), strength) + 0.15)
 			return
 	var index: int = lights.size()
@@ -227,9 +227,9 @@ static func mining_beam_active(ship: Dictionary) -> bool:
 
 func mining_lights(state: Dictionary, poses: Dictionary, bounds: Rect2, scale: float, now: float, project: Callable, visible: Callable, empire_color: Callable) -> Array:
 	var lights: Array = []
-	if scale < 0.65:
+	if scale <= 0.0:
 		return lights
-	var radius: float = maxf(18.0, 80.0 * scale)
+	var radius: float = 80.0 * scale
 	for ship in state["ships"]:
 		if not poses.has(int(ship["id"])) or bool(ship.get("cloaked", false)) or not mining_beam_active(ship):
 			continue
@@ -240,10 +240,10 @@ func mining_lights(state: Dictionary, poses: Dictionary, bounds: Rect2, scale: f
 
 func impact_lights(state: Dictionary, poses: Dictionary, refs: Dictionary, bounds: Rect2, scale: float, now: float, project: Callable, visible: Callable, empire_color: Callable) -> Array:
 	var lights: Array = []
-	if scale < 0.42:
+	if scale <= 0.0:
 		return lights
 	var elapsed: float = float(state["elapsed"])
-	var radius: float = maxf(15.0, 48.0 * scale)
+	var radius: float = 48.0 * scale
 	for ship in state["ships"]:
 		if not poses.has(int(ship["id"])):
 			continue

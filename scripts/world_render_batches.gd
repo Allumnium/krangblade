@@ -8,7 +8,7 @@ const CLOAK_OPACITY: float = 0.30
 const EXHAUST_SIZE_MULTIPLIER: float = 2.0
 
 var map_canvas: Control
-const SHIP_FLAG_RADIUS: float = 2.0
+const SHIP_FLAG_RADIUS: float = 4.0
 var ship_flag_batch: MultiMeshInstance2D
 var ship_flag_entries: Array = []
 var health_batch: MultiMeshInstance2D
@@ -128,7 +128,7 @@ func light_level(point: Vector2, normal: Vector2 = Vector2.ZERO, _receiver: Vect
 	var amount: float = 0.16
 	for entry in world_lights:
 		var delta: Vector2 = (entry[0] as Vector2) - point
-		var falloff: float = maxf(0.0, 1.0 - delta.length() / maxf(1.0, float(entry[1])))
+		var falloff: float = maxf(0.0, 1.0 - delta.length() / maxf(0.001, float(entry[1])))
 		if falloff <= 0.0:
 			continue
 		var facing: float = 1.0 if normal.is_zero_approx() else 0.035 + 0.965 * maxf(0.0, normal.dot(delta.normalized()))
@@ -177,8 +177,23 @@ func build(canvas: Control) -> void:
 	health_batch = _build_effect_batch(false)
 	health_batch.z_index = 2
 	ring_batch = _build_ring_batch()
-	ship_flag_batch = _build_effect_batch(true)
+	ship_flag_batch = _build_effect_batch(false)
 	ship_flag_batch.z_index = 1
+	# One instanced quad per flag: a solid empire core and soft white halo.
+	var flag_shader := Shader.new()
+	flag_shader.code = """
+shader_type canvas_item;
+render_mode unshaded;
+void fragment() {
+	float r = length(UV * 2.0 - 1.0);
+	float core = 1.0 - smoothstep(0.36, 0.4, r);
+	float halo = 0.26 * pow(max(0.0, 1.0 - r), 2.0);
+	COLOR = vec4(mix(vec3(1.0), COLOR.rgb, core), COLOR.a * max(core, halo));
+}
+"""
+	var flag_material := ShaderMaterial.new()
+	flag_material.shader = flag_shader
+	ship_flag_batch.material = flag_material
 
 func begin_frame() -> void:
 	ship_flag_entries.clear()
@@ -217,7 +232,7 @@ func flush_indicators() -> void:
 	_flush_effect_batch(ring_batch, ring_entries)
 
 func queue_ship_flag(point: Vector2, radius: float, tint: Color) -> void:
-	ship_flag_entries.append([Transform2D(0.0, Vector2.ONE * radius * 2.0, 0.0, point), tint])
+	ship_flag_entries.append([Transform2D(0.0, Vector2.ONE * radius * 5.0, 0.0, point), tint])
 
 func queue_health_rect(rect: Rect2, tint: Color) -> void:
 	if rect.size.x <= 0.0 or not rect.intersects(Rect2(Vector2.ZERO, map_canvas.size), true):

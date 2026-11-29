@@ -545,6 +545,7 @@ func _build_command_deck() -> void:
 		lens_column.draw_rect(Rect2(Vector2.ZERO, lens_column.size), HUD.CONSOLE_BACKGROUND))
 	lens_column.resized.connect(lens_column.queue_redraw)
 	logistics_view.build(lens_column, LENS_STRIP_WIDTH, _button, _command_icon)
+	territory_view.build_lens(lens_column, LENS_STRIP_WIDTH, _button, _command_icon, map_canvas.queue_redraw, minimap.queue_redraw)
 	# The center and contextual command panel remain independent of selection.
 	console_columns = deck
 	console_columns.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -2829,11 +2830,11 @@ func _refresh() -> void:
 				control_group_manager.control_groups[1] = {"kind": "station", "refs": {Vector2i(i, 0): 0}}
 				if not planets[i]["yards"].is_empty():
 					control_group_manager.control_groups[2] = {"kind": "shipyard", "refs": {Vector2i(i, 0): planets[i]["yards"].size()}}
-				# Center the initial camera on the player's home system.
-				_frame_starting_sector(i)
+				# Center the initial camera on the player's home station.
+				_frame_starting_station(i)
 				# The first snapshot can arrive before the HUD containers have
 				# settled; frame again using the final unobstructed viewport.
-				call_deferred("_frame_starting_sector", i)
+				call_deferred("_frame_starting_station", i)
 				_load_thresholds()
 				break
 	var ship: Dictionary = _selected_ship(state)
@@ -4798,18 +4799,14 @@ func _bounds_zoom(bounds: Rect2) -> float:
 func _center_world(point: Vector2) -> void:
 	camera.set_world_center(point, _projection_size(), _map_size())
 
-func _frame_starting_sector(index: int) -> void:
+func _frame_starting_station(index: int) -> void:
 	var state: Dictionary = _state()
 	if selected != index or index < 0 or index >= state.get("planets", []).size() or selected_ship_id >= 0 or selected_yard >= 0 or selected_body >= 0 or selected_buildings.size() > 1:
 		return
-	# The same clipped command-sector boundary used for local navigation.
-	var graph: Dictionary = ECONOMY.military_graph(state)
-	var extent := Vector2.ZERO
-	for i in range(64):
-		var direction: Vector2 = Vector2.from_angle(TAU * float(i) / 64.0)
-		extent = extent.max((direction * ECONOMY.sector_limit(graph, index, direction)).abs())
+	# Frame the station, attached yard and starting fleet at tactical scale.
+	var extent := Vector2(500.0, 500.0)
 	camera.zoom = _bounds_zoom(Rect2(-extent, extent * 2.0))
-	_center_world(state["map"]["points"][index])
+	_center_world(ECONOMY.station_position(state, index, celestial_view.orbit_time(state)))
 	_position_territory()
 	map_canvas.queue_redraw()
 
@@ -4983,7 +4980,7 @@ func _prepare_world_lighting(state: Dictionary, points: Array, poses: Dictionary
 	var stars: Array = []
 	var lamps: Array = []
 	var center: Vector2 = bounds.get_center()
-	var radius: float = maxf(12.0, 10800.0 * render_scale)
+	var radius: float = 10800.0 * render_scale
 	var blockers: Array = []
 	for index in range(points.size()):
 		if not fog_state.discovered(state, _me(), "planets", index) or not fog_state.is_explored(points[index], _map_size()):
@@ -4993,38 +4990,36 @@ func _prepare_world_lighting(state: Dictionary, points: Array, poses: Dictionary
 			continue
 		var tint: Color = Color("#ffe6bb") if ECONOMY.has_planets(state["planets"][index]) else Color("#a7c9ff")
 		_keep_near_light(stars, [pos, radius, tint, 1.55, center.distance_squared_to(pos), true])
-		world_batches.draw_resource_glow(pos, minf(radius, 240.0), tint, 0.15)
+		world_batches.draw_resource_glow(pos, 1800.0 * render_scale, tint, 0.15)
 		# Only nearby visible planets cast eclipses, and only onto other planets.
 		if not _fog_visible(points[index]):
 			continue
 		var system_radius: float = _planet_radius(index, state)
-		if celestial_view.planet_detail_opacity(index, system_radius) > 0.05:
-			for body in celestial_view.system_visual(index, state)["bodies"]:
-				var at: Vector2 = pos + celestial_view.body_position(body, system_radius, celestial_view.orbit_time(state))
-				var disc_radius: float = system_radius * float(body["size"]) * 0.55
-				if disc_radius >= 5.0 and bounds.grow(disc_radius * 2.0).has_point(at):
-					_keep_near_light(blockers, [at, disc_radius, null, 0.0, center.distance_squared_to(at)])
+		for body in celestial_view.system_visual(index, state)["bodies"]:
+			var at: Vector2 = pos + celestial_view.body_position(body, system_radius, celestial_view.orbit_time(state))
+			var disc_radius: float = system_radius * float(body["size"]) * 0.55
+			if disc_radius > 0.0 and bounds.grow(disc_radius * 2.0).has_point(at):
+				_keep_near_light(blockers, [at, disc_radius, null, 0.0, center.distance_squared_to(at)])
 	var scale: float = _ship_scale()
 	var running: bool = int(state.get("time_speed", 1)) > 0
-	if scale >= 0.325:
-		for ship in state["ships"]:
-			var id: int = int(ship["id"])
-			if not poses.has(id) or bool(ship.get("cloaked", false)) or ECONOMY.is_static_structure(ship):
-				continue
-			var pose: Dictionary = poses[id]
-			var pos: Vector2 = pose["point"]
-			var hull_scale: float = scale * HULL_ART.visual_scale(str(ship["kind"]))
-			if hull_scale < 0.65 or not bounds.grow(120.0 * hull_scale).has_point(pos):
-				continue
-			var direction: Vector2 = pose["direction"]
-			var thrust: float = ship_motion.thrust_for(id) if running else 0.0
-			if thrust <= 0.035:
-				continue
-			pos = world_batches.exhaust_center(str(ship["kind"]), pos, direction, hull_scale, thrust)
-			var radius_px: float = (22.0 + 18.0 * thrust) * hull_scale
-			var strength: float = 0.32 * thrust
-			if bounds.grow(radius_px).has_point(pos):
-				_keep_near_light(lamps, [pos, radius_px, _empire_color(int(ship["owner"])), strength, center.distance_squared_to(pos)])
+	for ship in state["ships"]:
+		var id: int = int(ship["id"])
+		if not poses.has(id) or bool(ship.get("cloaked", false)) or ECONOMY.is_static_structure(ship):
+			continue
+		var pose: Dictionary = poses[id]
+		var pos: Vector2 = pose["point"]
+		var hull_scale: float = scale * HULL_ART.visual_scale(str(ship["kind"]))
+		if hull_scale <= 0.0 or not bounds.grow(120.0 * hull_scale).has_point(pos):
+			continue
+		var direction: Vector2 = pose["direction"]
+		var thrust: float = ship_motion.thrust_for(id) if running else 0.0
+		if thrust <= 0.035:
+			continue
+		pos = world_batches.exhaust_center(str(ship["kind"]), pos, direction, hull_scale, thrust)
+		var radius_px: float = (22.0 + 18.0 * thrust) * hull_scale
+		var strength: float = 0.32 * thrust
+		if bounds.grow(radius_px).has_point(pos):
+			_keep_near_light(lamps, [pos, radius_px, _empire_color(int(ship["owner"])), strength, center.distance_squared_to(pos)])
 	var impacts: Array = world_effects.impact_lights(state, poses, _frame_service_refs(state), bounds, scale, celestial_view.orbit_time(state), _screen_point, _fog_visible, _empire_color)
 	# Keep the total 16-source shader budget. Combat impacts retain priority;
 	# active mining impacts then take priority over exhaust lights.
@@ -5317,10 +5312,10 @@ func _draw_map_content() -> void:
 		if ship_id == selected_ship_id or selected_lookup.has(ship_id):
 			var radius: float = maxf(5.0, hull_art.ui_radius(kind) * scale)
 			world_batches.draw_selection_ring(point, radius)
-		# All zoom levels use the same world-space hull and rear flag anchor.
+		# All zoom levels use the same world-space hull and centered flag.
 		var metrics: Dictionary = ship_metrics_cache.get(kind, {})
 		if metrics.is_empty():
-			metrics = {"radius": hull_art.ui_radius(kind), "max_hp": ECONOMY.ship_max_hp(kind), "half_size": hull_art.texture_half_size(kind), "flag_offset": hull_art.ship_flag_offset(kind), "cargo_capacity": ECONOMY.cargo_capacity(kind) if kind in ECONOMY.SHIP_KINDS else 0.0}
+			metrics = {"radius": hull_art.ui_radius(kind), "max_hp": ECONOMY.ship_max_hp(kind), "half_size": hull_art.texture_half_size(kind), "cargo_capacity": ECONOMY.cargo_capacity(kind) if kind in ECONOMY.SHIP_KINDS else 0.0}
 			ship_metrics_cache[kind] = metrics
 		var radius: float = float(metrics["radius"])
 		var maximum_hp: float = ECONOMY.hull_max_hp(ship) if ECONOMY.is_static_structure(ship) else float(metrics["max_hp"])
@@ -5354,7 +5349,7 @@ func _draw_map_content() -> void:
 		var art_angle: float = direction.angle() + HULL_ART.sprite_heading_offset(kind)
 		world_batches.queue_overview_hull(texture, point, art_angle, half_size * scale, cloaked)
 		if logistics_view.ship_flags_enabled and (owner == ECONOMY.PIRATE_OWNER or (owner > 0 and not bool(ship.get("rogue", false)))) and not ECONOMY.is_static_structure(ship) and kind != "probe":
-			var flag_at: Vector2 = point + direction * float(metrics["flag_offset"])
+			var flag_at: Vector2 = point
 			var flag_tint: Color = Color("#8b2028") if owner == ECONOMY.PIRATE_OWNER else empire.lightened(0.18)
 			world_batches.queue_ship_flag(flag_at, WORLD_RENDER_BATCHES.SHIP_FLAG_RADIUS, Color(flag_tint, 0.45 if cloaked else 1.0))
 	world_effects.draw_destructions(viewport_bounds, visual_clock, _ship_scale, _screen_point, world_batches)
