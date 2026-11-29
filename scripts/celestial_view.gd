@@ -71,13 +71,33 @@ func _background_layer(canvas: Control) -> Node2D:
 		canvas.move_child(celestial_layer, 0)
 	return celestial_layer
 
-func _show_asteroid_mesh(canvas: Control, field_index: int, mesh: ArrayMesh) -> void:
-	if mesh == null:
-		return
+func _show_asteroid_mesh(canvas: Control, field_index: int, vertices: PackedVector3Array, colors: PackedColorArray, uvs: PackedVector2Array) -> void:
 	var instance: MeshInstance2D = asteroid_sprite_nodes.get(field_index)
+	if vertices.is_empty():
+		if is_instance_valid(instance):
+			instance.hide()
+		return
+	# MeshInstance2D queues its next draw when the resource is replaced.
+	# Keep the same mesh RID alive across redraws: the old canvas command
+	# can still reference it until the queued draw is processed.
+	var mesh: ArrayMesh
+	if is_instance_valid(instance):
+		mesh = instance.mesh as ArrayMesh
+	else:
+		mesh = ArrayMesh.new()
+	var arrays: Array = []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+	arrays[Mesh.ARRAY_COLOR] = colors
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	if mesh.get_surface_count() > 0:
+		mesh.clear_surfaces()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	if not is_instance_valid(instance):
 		instance = MeshInstance2D.new()
 		instance.name = "AsteroidAtlas_%d" % field_index
+		instance.hide()
+		instance.mesh = mesh
 		instance.texture = ROCK_ATLAS
 		instance.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		instance.material = _rock_material()
@@ -85,22 +105,7 @@ func _show_asteroid_mesh(canvas: Control, field_index: int, mesh: ArrayMesh) -> 
 		instance.show_behind_parent = true
 		_background_layer(canvas).add_child(instance)
 		asteroid_sprite_nodes[field_index] = instance
-	if instance.mesh != mesh:
-		instance.mesh = mesh
 	instance.show()
-
-static func _rock_mesh(vertices: PackedVector3Array, colors: PackedColorArray, uvs: PackedVector2Array = PackedVector2Array()) -> ArrayMesh:
-	if vertices.is_empty():
-		return null
-	var arrays: Array = []
-	arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX] = vertices
-	arrays[Mesh.ARRAY_COLOR] = colors
-	if not uvs.is_empty():
-		arrays[Mesh.ARRAY_TEX_UV] = uvs
-	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	return mesh
 
 var asteroid_cache_seed: int = -1
 var orbit_visual_time: float = -1.0
@@ -137,6 +142,9 @@ func prepare_map(state: Dictionary) -> void:
 		asteroid_shape_cache.clear()
 		for instance in asteroid_sprite_nodes.values():
 			if is_instance_valid(instance):
+				instance.hide()
+				# Retire the canvas command before the node releases its mesh.
+				RenderingServer.canvas_item_clear(instance.get_canvas_item())
 				instance.queue_free()
 		asteroid_sprite_nodes.clear()
 		for instance in planet_sprite_nodes.values():
@@ -226,8 +234,7 @@ func draw_asteroid_chunks(field: Dictionary, viewport_bounds: Rect2, render_scal
 		map_canvas.draw_multiline(distant_metals, Color("#777b80"), 1.25)
 	if not distant_crystals.is_empty():
 		map_canvas.draw_multiline(distant_crystals, Color("#a76b85"), 1.25)
-	var sprites: ArrayMesh = _rock_mesh(sprite_vertices, sprite_colors, sprite_uvs)
-	_show_asteroid_mesh(map_canvas, field_index, sprites)
+	_show_asteroid_mesh(map_canvas, field_index, sprite_vertices, sprite_colors, sprite_uvs)
 
 func system_visual(index: int, state: Dictionary) -> Dictionary:
 	var seed_value: int = int(state["map"]["seed"])
