@@ -21,6 +21,8 @@ var resource_hover_label: Label
 var hovered_resource: String = ""
 var global_population_label: Label
 var food_bonus_label: Label
+var food_bonus_icon: TextureRect
+var food_bonus_close: Label
 var population_rate_label: Label
 var global_credit_label: Label
 
@@ -151,11 +153,15 @@ func _global_stat(parent: Container, value: String, tint: Color, population: boo
 		population_rate_label = make_label.call("0/s", 11)
 		population_rate_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 		growth_row.add_child(population_rate_label)
-		food_bonus_label = make_label.call("Food bonus +20%", 11)
+		food_bonus_label = make_label.call("(+0%", 11)
 		food_bonus_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 		food_bonus_label.add_theme_color_override("font_color", Color("#8ee2a9"))
 		growth_row.add_child(food_bonus_label)
-		food_bonus_label.hide()
+		food_bonus_icon = TextureRect.new()
+		HUD.fixed_icon(food_bonus_icon, HUD.resource_icon("Organics", 12), 12)
+		growth_row.add_child(food_bonus_icon)
+		food_bonus_close = make_label.call(")", 11)
+		growth_row.add_child(food_bonus_close)
 		global_resource_tiles["population"] = tile
 	else:
 		tile.add_theme_stylebox_override("panel", HUD.surface(Color.TRANSPARENT, Color.TRANSPARENT, 4, 3))
@@ -290,6 +296,11 @@ func refresh(state: Dictionary) -> void:
 	global_population_label.text = UI_TEXT.compact_amount(population_total)
 	population_rate_label.text = "%+.2f/s" % population_net
 	population_rate_label.add_theme_color_override("font_color", Color("#8ee2a9") if population_net >= 0.0 else Color("#f49a9a"))
-	food_bonus_label.visible = ECONOMY.food_growth_active(float(spendable["Organics"]), float(totals["storage_reference"]["Organics"]))
+	var modifier: float = ECONOMY.food_growth_modifier(float(spendable["Organics"]), float(totals["storage_reference"]["Organics"]))
+	var percent: int = roundi(modifier * 100.0)
+	var tint: Color = Color("#8ee2a9") if percent > 0 else (Color("#f49a9a") if percent < 0 else HUD.MUTED)
+	food_bonus_label.text = "(%+d%%" % percent
+	food_bonus_label.add_theme_color_override("font_color", tint)
+	food_bonus_close.add_theme_color_override("font_color", tint)
 	global_population_label.tooltip_text = ""
 

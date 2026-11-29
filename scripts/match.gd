@@ -1438,10 +1438,10 @@ func _refresh_station_build(p: Dictionary, owned: bool) -> void:
 			if next_level > current_level + 1:
 				description += "\n%d queued" % (next_level - current_level - 1)
 		elif key == "warehouse":
-			var level: int = int(p.get("warehouse_level", 0))
-			current_level = level
+			var level: int = ECONOMY.next_warehouse_level(p) - 1
+			current_level = int(p.get("warehouse_level", 0))
 			name_text = "Warehouse"
-			eligible = level < 3
+			eligible = level < ECONOMY.WAREHOUSE_COSTS.size()
 			available = ECONOMY.warehouse_available(p, _state())
 			work = ECONOMY.nominal_work("warehouse", level + 1)
 			description = "Storage: %s Metals · %s other resources" % [UI_TEXT.resource_amount(ECONOMY.storage_capacity(p, "Metals"), 0), UI_TEXT.resource_amount(ECONOMY.storage_capacity(p), 0)]
@@ -1449,7 +1449,11 @@ func _refresh_station_build(p: Dictionary, owned: bool) -> void:
 				recipe = ECONOMY.WAREHOUSE_COSTS[level]
 				var preview: Dictionary = p.duplicate()
 				preview["warehouse_level"] = level + 1
-				description = "+%s Metals · +%s other resources (%s each total)" % [UI_TEXT.resource_amount(ECONOMY.storage_capacity(preview, "Metals") - ECONOMY.storage_capacity(p, "Metals"), 0), UI_TEXT.resource_amount(ECONOMY.storage_capacity(preview) - ECONOMY.storage_capacity(p), 0), UI_TEXT.resource_amount(ECONOMY.storage_capacity(preview), 0)]
+				var previous: Dictionary = p.duplicate()
+				previous["warehouse_level"] = level
+				description = "+%s Metals · +%s other resources (%s each total)" % [UI_TEXT.resource_amount(ECONOMY.storage_capacity(preview, "Metals") - ECONOMY.storage_capacity(previous, "Metals"), 0), UI_TEXT.resource_amount(ECONOMY.storage_capacity(preview) - ECONOMY.storage_capacity(previous), 0), UI_TEXT.resource_amount(ECONOMY.storage_capacity(preview), 0)]
+				if level > current_level:
+					description += "\n%d queued" % (level - current_level)
 		elif key == "housing":
 			kind = "habitation" if ECONOMY.has_planets(p) else "orbital_housing"
 			var caption: Label = button.get_meta("caption")
@@ -1691,7 +1695,7 @@ func _job_icon(job: Dictionary, owner: int) -> Texture2D:
 func _refresh_station_queue(system: Dictionary, owned: bool) -> void:
 	var jobs: Array = []
 	for job in system["queue"]:
-		if int(job["size"]) == 0 and job["kind"] != "yard_upgrade":
+		if int(job["size"]) == 0 and job["kind"] != "yard_upgrade" and not job.has("delivery_slot"):
 			jobs.append(job)
 	station_queue_panel.show()
 	station_queue_heading.text = "Queue (%d/%d)" % [jobs.size(), ECONOMY.STATION_QUEUE_LIMIT]
@@ -4852,11 +4856,11 @@ func _follow_selection(state: Dictionary, poses: Dictionary, center_only: bool =
 		var system: Dictionary = state["planets"][selected]
 		var center: Vector2 = state["map"]["points"][selected]
 		if selected_yard >= 0 and selected_yard < system["yards"].size():
-			_center_world(ECONOMY.shipyard_position(state, selected, selected_yard, float(state["elapsed"])))
+			_center_world(ECONOMY.shipyard_position(state, selected, selected_yard, celestial_view.orbit_time(state)))
 		elif selected_body >= 0 and selected_body < int(system.get("planet_count", 0)):
 			_center_world(_building_world(state, Vector2i(selected, selected_body), "pds"))
 		elif ECONOMY.has_station(system):
-			_center_world(ECONOMY.station_position(state, selected, float(state["elapsed"])))
+			_center_world(ECONOMY.station_position(state, selected, celestial_view.orbit_time(state)))
 		else:
 			_center_world(center)
 		return
@@ -5421,7 +5425,7 @@ func _station_buildable(key: String, p: Dictionary) -> bool:
 		return ECONOMY.building_available(p, key) and ECONOMY.construction_affordable(_state(), p, ECONOMY.building_cost(p, key))
 	match key:
 		"warehouse":
-			return ECONOMY.warehouse_available(p, _state()) and ECONOMY.construction_affordable(_state(), p, ECONOMY.WAREHOUSE_COSTS[int(p.get("warehouse_level", 0))])
+			return ECONOMY.warehouse_available(p, _state()) and ECONOMY.construction_affordable(_state(), p, ECONOMY.WAREHOUSE_COSTS[ECONOMY.next_warehouse_level(p) - 1])
 		"housing":
 			if ECONOMY.has_planets(p):
 				return ECONOMY.habitation_available(p, _state()) and ECONOMY.construction_affordable(_state(), p, ECONOMY.habitation_cost(p))

@@ -62,7 +62,7 @@ func draw_upgrade_deliveries(state: Dictionary, index: int, center: Vector2, rad
 		if slot < 0 or slot >= bodies.size():
 			continue
 		var fraction: float = ECONOMY.upgrade_delivery_fraction(system, item, elapsed - float(state["elapsed"]))
-		var origin: Vector2 = screen_point.call(ECONOMY.station_position(state, index, elapsed))
+		var origin: Vector2 = screen_point.call(item.get("delivery_origin", ECONOMY.station_position(state, index, elapsed)))
 		var destination: Vector2 = center + celestial_view.body_position(bodies[slot], radius, elapsed)
 		if item["kind"] in ["economy_building", "production"]:
 			destination += ECONOMY.planetary_building_offset(radius * float(bodies[slot]["size"]) * 0.55, str(item["target"]))
@@ -111,9 +111,10 @@ func _draw_tower(point: Vector2, radius: float, offset: Vector2, width: float, l
 # Surface structures follow the planet; all live bars share one clock.
 # No live resource effects are exposed for last-seen enemy worlds.
 func draw_planet_buildings(system: Dictionary, bodies: Array, slot: int, point: Vector2, radius: float, detail: float, elapsed: float, remembered: bool) -> void:
-	if radius < 5.0 or detail < 0.05 or int(system.get("owner", 0)) <= 0:
+	if radius < 5.0 or detail < 0.05:
 		return
 	var colors: Array[Color] = []
+	var inactive: bool = remembered or not ECONOMY.has_station(system) or int(system.get("owner", 0)) <= 0
 	for resource in ECONOMY.RESOURCES:
 		var level: int = ECONOMY.planet_building_level(system, bodies, slot, resource)
 		if level <= 0:
@@ -124,7 +125,7 @@ func draw_planet_buildings(system: Dictionary, bodies: Array, slot: int, point: 
 		colors.append(tint)
 		for stack in range(stacks.size()):
 			_draw_tower(point, radius, tower_geometry(radius, resource, stack, stacks.size()), width, stacks[stack], tint, detail)
-		if remembered:
+		if inactive:
 			continue
 		var cycle: Dictionary = system.get("planet_production_cycles", {}).get(resource, {})
 		var age: float = elapsed - float(cycle.get("completed_at", -1.0))
@@ -137,7 +138,7 @@ func draw_planet_buildings(system: Dictionary, bodies: Array, slot: int, point: 
 			var text_at: Vector2 = point + outward * (radius * 1.65 + 7.0 + age * 12.0) + Vector2(-label_width * 0.5, 3.0)
 			map_canvas.draw_string_outline(font, text_at, label, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, 2, Color(Color("#0a111b"), detail * (1.0 - age / 0.9)))
 			map_canvas.draw_string(font, text_at, label, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(tint, detail * (1.0 - age / 0.9)))
-	if remembered or colors.is_empty():
+	if inactive or colors.is_empty():
 		return
 	var bar_width: float = maxf(5.0, radius * 1.2)
 	var bar_height: float = maxf(2.0, radius * 0.09)
