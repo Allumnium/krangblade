@@ -324,7 +324,7 @@ func _phase_changed() -> void:
 						var graph: Dictionary = ECON.military_graph(state)
 						var repair_point: Vector2 = graph["points"][index] + Vector2.DOWN * minf(350.0, ECON.sector_limit(graph, index, Vector2.DOWN) * 0.5)
 						var repairer: Dictionary = {"id": 980000 + index, "kind": "miner", "owner": system["owner"], "origin": index, "at": index, "dest": -1, "source": -1, "route": [], "leg": 0.0, "position": repair_point, "heading": Vector2.UP, "hp": ECON.SHIP_HP, "holding": true, "cargo": ECON.empty_stock(), "mining_mode": "delivery", "field": -1}
-						repairer["cargo"][ECON.ANTIMATTER] = 1.0
+						repairer["cargo"]["Metals"] = 1.0
 						var repair_victim: Dictionary = repairer.duplicate(true)
 						repair_victim.merge({"id": 990000 + index, "kind": "ship", "position": repair_point + Vector2.RIGHT * 40, "hp": ECON.FREIGHTER_HP - 12.0, "cargo": ECON.empty_stock()}, true)
 						state["ships"].append(repairer)
@@ -357,7 +357,7 @@ func _phase_changed() -> void:
 						salvage_craft.merge({"id": 911000 + index, "origin": outpost_node, "at": outpost_node, "position": point, "holding": true, "cargo": ECON.empty_stock(), "hp": ECON.FREIGHTER_HP, "salvage_auto": false, "trade_auto": false, "wander_auto": false}, true)
 						state["ships"].append(salvage_craft)
 						var pile_id: int = 910000 + index
-						state["salvage"][pile_id] = {"id": pile_id, "resource": ECON.ANTIMATTER, "amount": 1.0, "origin": point, "position": point, "drift": Vector2.ZERO, "born": 0.0, "claim": -1}
+						state["salvage"][pile_id] = {"id": pile_id, "resource": "Metals", "amount": 1.0, "origin": point, "position": point, "drift": Vector2.ZERO, "born": 0.0, "claim": -1}
 						# A separate held hull passively collects a local pile, without RPCs.
 						ECON._finish(state, index, system, {"id": 930000 + index, "kind": "ship", "population_allocated": ECON.CREW_COSTS["ship"]})
 						var auto_craft: Dictionary = state["ships"].back()
@@ -690,15 +690,16 @@ func _check_time_controls(state: Dictionary) -> bool:
 		var outpost: Dictionary = state["planets"][outpost_index]
 		if not bool(get_meta("station_queue_sent", false)):
 			set_meta("station_queue_sent", true)
+			set_meta("station_credits_before", float(state["galactic_credits"][session.multiplayer.get_unique_id()]))
 			session.call("request_operation", outpost_index, "economy", "orbital_housing")
 			return false
 		if not bool(get_meta("station_cancel_sent", false)):
 			for job in outpost["queue"]:
 				if job["kind"] == "orbital_housing":
-					if int(outpost.get("orbital_housing", 0)) != 0 or int(job["size"]) != 0 or job["cost"] != ECON.ORBITAL_HOUSING_COST or float(job["work"]) != ECON._work("orbital_housing", 1) or float(job["progress"]) != 0.0:
+					if int(outpost.get("orbital_housing", 0)) != 0 or int(job["size"]) != 0 or not job["cost"].is_empty() or float(job["work"]) != ECON._work("orbital_housing", 1) or float(job["progress"]) != 0.0:
 						_fail("Station infrastructure queue did not replicate correctly.")
 						return false
-					if float(job.get("credit_cost", 0.0)) != ECON.construction_credit_cost(ECON.ORBITAL_HOUSING_COST):
+					if not is_equal_approx(float(job.get("credit_cost", 0.0)), ECON.economy_upgrade_credit_cost(1)) or not is_equal_approx(float(state["galactic_credits"][session.multiplayer.get_unique_id()]), float(get_meta("station_credits_before")) - ECON.economy_upgrade_credit_cost(1)):
 						_fail("Construction GC reservation did not replicate.")
 						return false
 					set_meta("station_cancel_job", int(job["id"]))
@@ -708,13 +709,16 @@ func _check_time_controls(state: Dictionary) -> bool:
 			return false
 		if not outpost["queue"].is_empty():
 			return false
+		if not is_equal_approx(float(state["galactic_credits"][session.multiplayer.get_unique_id()]), float(get_meta("station_credits_before"))):
+			_fail("Station construction cancellation did not refund reserved GC.")
+			return false
 		for resource in ECON.ORBITAL_HOUSING_COST:
 			var recovered: float = 0.0
 			for pile in state["salvage"].values():
 				if int(pile.get("construction_job", -1)) == int(get_meta("station_cancel_job", -2)) and pile["resource"] == resource:
 					recovered += float(pile["amount"])
 			if not is_equal_approx(float(outpost["stock"][resource]), float(ECON.ORBITAL_HOUSING_COST[resource])) or not is_zero_approx(recovered):
-				_fail("Station construction cancellation did not replicate direct material refund.")
+				_fail("GC-only construction changed material stocks or spawned material salvage.")
 				return false
 		var morph_id: int = 945000 + home_index
 		session.call("request_unit_orders", [{"ids": [morph_id], "order": {"kind": "stop"}}], false)
@@ -1025,17 +1029,7 @@ func _check_economy_sync() -> void:
 			var thresholds: Dictionary = system["thresholds"]["Metals"]
 			var flags: Dictionary = system["continuous"]
 			var policy: Dictionary = ECON.mining_policy(state, owner, 0)
-			var raw_policy_ok: bool = false
-			var raw_fields: int = 0
-			for field_index in range(state["map"]["fields"].size()):
-				var field: Dictionary = state["map"]["fields"][field_index]
-				if bool(field.get("antimatter", false)):
-					raw_fields += 1
-					var raw_policy: Dictionary = ECON.mining_policy(state, owner, field_index)
-					if not raw_policy["enabled"]:
-						raw_fields = -1
-						break
-			raw_policy_ok = raw_fields > 0
+			var no_generated_pulsars: bool = not state["map"]["fields"].any(func(field: Dictionary) -> bool: return bool(field.get("antimatter", false)))
 			var ship_progress: bool = false
 			var fighter_pending: bool = false
 			var upgrade_pending: bool = false
@@ -1077,7 +1071,7 @@ func _check_economy_sync() -> void:
 					correct_upgrade_costs = correct_upgrade_costs and job["cost"] == ECON._cost(job["kind"], int(job["level"]))
 			var pds_jobs: Array = system["queue"].filter(func(order: Dictionary) -> bool: return order["kind"] == "pds")
 			var target_slot: int = 1
-			var defense_ok: bool = pds_jobs.size() == 1 and pds_jobs[0]["target"] == str(target_slot) and pds_jobs[0]["cost"] == ECON._cost("pds", target_slot + 1)
+			var defense_ok: bool = pds_jobs.size() == 1 and pds_jobs[0]["target"] == str(target_slot) and pds_jobs[0]["cost"] == ECON._cost("pds", 1)
 			defense_ok = defense_ok or (pds_jobs.is_empty() and system.get("pds", {}).has(0) and system["pds"].has(target_slot) and system["pds"].size() == 2)
 			# Commands complete at different times on different systems. Record
 			# each replicated condition when observed, rather than requiring
@@ -1122,7 +1116,8 @@ func _check_economy_sync() -> void:
 			var auto_salvage: bool = false
 			var follow_verified: bool = false
 			var dock_delivered: int = 0
-			var farm_verified: bool = false
+			var salvage_delivered: bool = false
+			var removed_farm_rejected: bool = false
 			var colony_order_verified: bool = false
 			var science_verified: bool = false
 			var guard_verified: bool = false
@@ -1137,6 +1132,8 @@ func _check_economy_sync() -> void:
 					assigned_miners += 1
 				if int(craft["id"]) in [941000 + owner_home * 2, 941001 + owner_home * 2] and ECON._cargo_total(craft) <= ECON.EPS:
 					dock_delivered += 1
+				if int(craft["id"]) == 911000 + owner_home:
+					salvage_delivered = float(craft.get("tons_picked", 0.0)) >= 1.0 - ECON.EPS and float(craft.get("tons_dropped", 0.0)) >= 1.0 - ECON.EPS and ECON._cargo_total(craft) <= ECON.EPS
 				if int(craft["id"]) == 943000 + owner_home:
 					guard_verified = craft.get("unit_order", {}).get("kind", "") == "guard" and int(craft["unit_order"]["target"]) == owner_home
 				if int(craft["id"]) == 942000 + owner_home:
@@ -1146,14 +1143,14 @@ func _check_economy_sync() -> void:
 					var pending: Array = craft.get("order_queue", [])
 					colony_order_verified = active.get("kind", "") == "colonize" and bool(active.get("automatic", false)) or pending.any(func(order: Dictionary) -> bool: return order.get("kind", "") == "colonize")
 				if int(craft["id"]) == 939000 + owner_home:
-					farm_verified = ECON.autocast_enabled(craft, "farm") and not ECON.supports_autocast(craft, "salvage") and float(craft["cargo"]["Organics"]) > ECON.EPS and ECON._cargo_total(craft) <= ECON.COLONY_CAPACITY + ECON.EPS
+					removed_farm_rejected = not ECON.supports_autocast(craft, "farm") and not bool(craft.get("farm_auto", false)) and not ECON.supports_autocast(craft, "salvage") and float(craft["cargo"]["Organics"]) <= ECON.EPS
 				if int(craft["id"]) == 930000 + owner_home:
 					auto_salvage = bool(craft.get("holding", false)) and is_equal_approx(float(craft["cargo"]["Crystals"]), 2.0)
 				if int(craft["id"]) == 989000 + owner_home:
 					follow_verified = craft.get("unit_order", {}).get("kind", "") == "follow" and bool(craft["unit_order"].get("guard", false)) and int(craft["unit_order"]["target"]) == 988000 + owner_home and bool(craft.get("follow_arrived", false))
 				if int(craft["id"]) == 980000 + owner_home:
 					repair_toggled = not ECON.autocast_enabled(craft, "repair") and not ECON.autocast_enabled(craft, "mine") and ECON.autocast_enabled(craft, "salvage") and not ECON.autocast_enabled(craft, "wander")
-					deposited = float(craft["cargo"].get(ECON.ANTIMATTER, 0.0)) <= ECON.EPS and is_equal_approx(float(system["stock"].get(ECON.ANTIMATTER, 0.0)), 1.0)
+					deposited = float(craft["cargo"].get("Metals", 0.0)) <= ECON.EPS and float(craft.get("tons_dropped", 0.0)) >= 1.0 - ECON.EPS
 				if int(craft["id"]) == 990000 + owner_home:
 					repaired = float(craft["hp"]) >= ECON.FREIGHTER_HP - ECON.EPS
 			var checks: Dictionary = {
@@ -1167,9 +1164,9 @@ func _check_economy_sync() -> void:
 				"patrol": patrol_verified,
 				"attack_target": attack_verified,
 				"unit_order_queue": order_queue_verified,
-				"salvage_delivery": not state.get("salvage", {}).has(910000 + owner_home) and is_equal_approx(float(state["planets"][int(state["map"]["planetless"][owner_home])]["stock"].get(ECON.ANTIMATTER, 0.0)), 1.0),
+				"salvage_delivery": not state.get("salvage", {}).has(910000 + owner_home) and salvage_delivered,
 				"crowded_dock_delivery": dock_delivered == 2,
-				"colony_farming": farm_verified,
+				"removed_colony_farm_rejected": removed_farm_rejected,
 				"contextual_colony_queue": colony_order_verified,
 				"science_collect_toggle": science_verified,
 				"guard_order": guard_verified,
@@ -1206,7 +1203,7 @@ func _check_economy_sync() -> void:
 				"20": ship_progress,
 				"21": ECON.shipyard_count(system) == 3,
 				"22": policy["enabled"],
-				"raw_policy": raw_policy_ok,
+				"no_generated_pulsars": no_generated_pulsars,
 				"23": not policy["Metals"],
 				"24": policy["Crystals"]
 			}
