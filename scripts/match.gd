@@ -1686,6 +1686,8 @@ func _refresh_yard_overview(system: Dictionary, owned: bool) -> void:
 func _job_icon(job: Dictionary, owner: int) -> Texture2D:
 	if ECONOMY.SHIP_KINDS.has(job["kind"]):
 		return hull_art.production_icon(str(job["kind"]), _empire_color(owner), 44)
+	if job["kind"] == "yard":
+		return hull_art.production_icon("shipyard", _empire_color(owner), 44)
 	if job["kind"] == "yard_upgrade":
 		return command_card_ui.icon("upgrade", 44)
 	return command_card_ui.icon(str(job["target"]) if job["kind"] in ["economy_building", "production"] else str(job["kind"]), 44)
@@ -3277,7 +3279,7 @@ func _yard_hit(point: Vector2, state: Dictionary) -> Vector2i:
 			if not _fog_visible(ECONOMY.shipyard_position(state, index, slot, elapsed)):
 				continue
 			var distance: float = offset.length_squared()
-			if absf(offset.dot(axis)) <= 14.0 * scale + 3.0 and absf(offset.dot(axis.orthogonal())) <= 17.0 * scale + 3.0 and distance < nearest:
+			if absf(offset.dot(axis)) <= HULL_ART.SHIPYARD_HALF_WIDTH * scale + 3.0 and absf(offset.dot(axis.orthogonal())) <= HULL_ART.SHIPYARD_HALF_LENGTH * scale + 3.0 and distance < nearest:
 				nearest = distance
 				hit = Vector2i(index, slot)
 	return hit

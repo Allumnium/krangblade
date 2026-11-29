@@ -83,13 +83,8 @@ func draw_colony_transform(ship: Dictionary, point: Vector2, heading: Vector2, s
 		var dock: Vector2 = point + (screen_point.call((ship["position"] as Vector2) + axis * ECONOMY.SHIPYARD_PORT_RADIUS) - screen_point.call(ship["position"])) * u
 		map_canvas.draw_line(point + axis * radius * 0.35, dock, Color("#71869b"), maxf(1.0, radius * 0.12), true)
 		var yard_scale: float = ship_scale.call(true) * u
-		for sign in [-1.0, 1.0]:
-			var rail: Array = [Vector2(-17, sign * 8), Vector2(-15, sign * 13), Vector2(-10, sign * 14), Vector2(10, sign * 14), Vector2(15, sign * 13), Vector2(17, sign * 8), Vector2(12, sign * 7), Vector2(-12, sign * 7)]
-			if yard_scale > 0.05:
-				var hull: PackedVector2Array = hull_art.polygon(dock, axis.orthogonal() * yard_scale, axis * yard_scale, rail)
-				map_canvas.draw_colored_polygon(hull, Color("#607387"))
-				hull.append(hull[0])
-				map_canvas.draw_polyline(hull, tint, maxf(0.65, yard_scale), true)
+		if yard_scale > 0.05:
+			world_batches.queue_overview_hull(hull_art.hull_texture("shipyard", tint, true), dock, axis.orthogonal().angle(), HULL_ART.SHIPYARD_HALF_LENGTH * yard_scale)
 	var texture: Texture2D = hull_art.hull_texture("colony_ship", tint, true)
 	var half: float = hull_art.texture_half_size("colony_ship")
 	map_canvas.draw_set_transform(point, heading.angle(), Vector2.ONE * scale * lerpf(1.0, 0.35, u))
@@ -123,24 +118,14 @@ func _draw_shipyard_construction(state: Dictionary, index: int, job: Dictionary,
 	if not Rect2(Vector2.ZERO, map_canvas.size).grow(maxf(16.0, 32.0 * scale)).has_point(point):
 		return
 	var u: float = clampf(float(job["progress"]) / maxf(ECONOMY.EPS, float(job["work"])), 0.0, 1.0)
-	var angle: float = float(port - 1) * TAU / 3.0 + elapsed * 0.008
-	var lateral: Vector2 = Vector2.from_angle(angle) * scale
-	var forward: Vector2 = lateral.orthogonal()
-	for sign in [-1.0, 1.0]:
-		var rail: Array = [Vector2(-17, sign * 8), Vector2(-15, sign * 13), Vector2(-10, sign * 14), Vector2(10, sign * 14), Vector2(15, sign * 13), Vector2(17, sign * 8), Vector2(12, sign * 7), Vector2(-12, sign * 7)]
-		var hull: PackedVector2Array = hull_art.polygon(point, forward, lateral, rail)
-		for k in range(hull.size()):
-			var a: Vector2 = hull[k]
-			var b: Vector2 = hull[(k + 1) % hull.size()]
-			map_canvas.draw_line(a, b, Color(tint, 0.18), scale, true)
-			var part: float = clampf(u * 2.0 * float(hull.size()) - float(k), 0.0, 1.0)
-			if part > 0.0:
-				map_canvas.draw_line(a, a.lerp(b, part), tint.lightened(0.4), scale, true)
-		if u > 0.5 and not Geometry2D.triangulate_polygon(hull).is_empty():
-			map_canvas.draw_colored_polygon(hull, Color(Color("#607387"), (u - 0.5) * 2.0))
-	for end in [-1.0, 1.0]:
-		var bridge: Vector2 = point + forward * end * 16.0
-		map_canvas.draw_line(bridge - lateral * 8.5, bridge + lateral * 8.5, Color(tint, clampf(u * 2.0, 0.18, 1.0)), scale, true)
+	var angle: float = float(port - 1) * TAU / 3.0 + station_angle(elapsed)
+	var axis: Vector2 = Vector2.from_angle(angle)
+	var half: float = HULL_ART.SHIPYARD_HALF_LENGTH * scale
+	# A translucent full-size blueprint and growing authored hull retain
+	# the berth and indicate work without the old unrelated rail geometry.
+	world_batches.queue_overview_hull(hull_art.hull_texture("shipyard", tint, true), point, axis.orthogonal().angle(), half, true)
+	if u > 0.0:
+		world_batches.queue_overview_hull(hull_art.hull_texture("shipyard", tint, true), point, axis.orthogonal().angle(), half * smoothstep(0.0, 1.0, u))
 
 func draw_shipyards(state: Dictionary, index: int, tint: Color, elapsed: float, selected: int, selected_yard: int, building_selection_kind: String, selected_buildings: Dictionary) -> void:
 	var planet: Dictionary = state["planets"][index]
@@ -156,51 +141,9 @@ func draw_shipyards(state: Dictionary, index: int, tint: Color, elapsed: float, 
 		var point: Vector2 = screen_point.call(ECONOMY.shipyard_position(state, index, slot, elapsed))
 		if not Rect2(Vector2.ZERO, map_canvas.size).grow(maxf(16.0, 32.0 * scale)).has_point(point):
 			continue
-		var illumination: float = world_batches.light_level(point)
 		var conversion: float = clampf((elapsed - float(yard.get("converted_at", -100.0))) / 3.0, 0.0, 1.0)
-		var frame: PackedVector2Array = PackedVector2Array([point - axis * 11.0 * scale - side * 17.0 * scale, point + axis * 11.0 * scale - side * 17.0 * scale, point + axis * 11.0 * scale + side * 17.0 * scale, point - axis * 11.0 * scale + side * 17.0 * scale])
-		if conversion < 1.0:
-			var heading: Vector2 = yard.get("colony_heading", Vector2.UP)
-			var cross: Vector2 = heading.orthogonal()
-			var original := PackedVector2Array([point + heading * 6.0 * scale, point + cross * 3.5 * scale, point - heading * 4.5 * scale, point - cross * 3.5 * scale])
-			for k in range(4):
-				frame[k] = original[k].lerp(frame[k], smoothstep(0.0, 1.0, conversion))
-			if not Geometry2D.triangulate_polygon(frame).is_empty():
-				map_canvas.draw_colored_polygon(frame, Color(tint.lightened(0.35), 1.0 - conversion))
-		if conversion < 1.0:
-			for k in range(4):
-				map_canvas.draw_line(frame[k], frame[(k + 1) % 4], tint, 2.0 * scale, true)
-		else:
-			# Industrial drydock: open central berth, two reinforced gantries,
-			# habitat pods, end clamps and work lights. Draw the large
-			# silhouette at every zoom, the finer hardware only up close.
-			var forward: Vector2 = side * scale
-			var lateral: Vector2 = axis * scale
-			for sign in [-1.0, 1.0]:
-				var rail: Array = [Vector2(-17, sign * 8), Vector2(-15, sign * 13), Vector2(-10, sign * 14), Vector2(10, sign * 14), Vector2(15, sign * 13), Vector2(17, sign * 8), Vector2(12, sign * 7), Vector2(-12, sign * 7)]
-				var hull: PackedVector2Array = hull_art.polygon(point, forward, lateral, rail)
-				var rail_light: float = world_batches.light_level(point + lateral * sign * 10.5, axis * sign, point)
-				if not Geometry2D.triangulate_polygon(hull).is_empty():
-					map_canvas.draw_colored_polygon(hull, Color("#607387").darkened(1.0 - rail_light))
-				hull.append(hull[0])
-				map_canvas.draw_polyline(hull, tint.darkened(1.0 - rail_light), scale, true)
-				if scale >= 0.42:
-					for longitudinal in [-8.0, 1.0, 9.0]:
-						var module: Vector2 = point + forward * longitudinal + lateral * sign * 10.5
-						var panel: PackedVector2Array = hull_art.polygon(module, forward, lateral, [Vector2(-3.5, -2), Vector2(3.5, -2), Vector2(3.5, 2), Vector2(-3.5, 2)])
-						map_canvas.draw_colored_polygon(panel, Color("#23384b").darkened(1.0 - rail_light))
-						map_canvas.draw_line(module - forward * 2.4, module + forward * 2.4, Color("#b0d5e6").darkened(1.0 - rail_light), scale, true)
-					for end in [-1.0, 1.0]:
-						var clamp_origin: Vector2 = point + forward * end * 14.0 + lateral * sign * 8.0
-						map_canvas.draw_line(clamp_origin, clamp_origin - lateral * sign * 3.0, Color("#d6a965").darkened(1.0 - illumination), 2.0 * scale, true)
-						map_canvas.draw_circle(clamp_origin, scale, tint)
-			for end in [-1.0, 1.0]:
-				var bridge: Vector2 = point + forward * end * 16.0
-				map_canvas.draw_line(bridge - lateral * 8.5, bridge + lateral * 8.5, Color("#829aad").darkened(1.0 - illumination), 2.0 * scale, true)
-			if scale >= 0.42:
-				for end in [-1.0, 1.0]:
-					var light: Vector2 = point + forward * end * 16.0
-					map_canvas.draw_line(light - lateral * 3.0, light + lateral * 3.0, tint, scale, true)
+		var half: float = HULL_ART.SHIPYARD_HALF_LENGTH * scale * lerpf(0.35, 1.0, smoothstep(0.0, 1.0, conversion))
+		world_batches.queue_overview_hull(hull_art.hull_texture("shipyard", tint, true), point, side.angle(), half)
 		if (selected == index and selected_yard == slot) or (building_selection_kind == "shipyard" and selected_buildings.has(Vector2i(index, slot))):
 			world_batches.draw_selection_ring(point, maxf(9.0, 23.0 * scale))
 		var health: float = float(yard.get("hp", ECONOMY.YARD_HP * int(yard["level"]))) / (ECONOMY.YARD_HP * int(yard["level"]))

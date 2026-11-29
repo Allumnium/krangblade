@@ -67,6 +67,11 @@ func _lighting_material(kind: String) -> ShaderMaterial:
 		material.set_shader_parameter("occlusion_map", preload("res://assets/sprites/space-station/pixellab-top-down-circular-white-large--1795936943442_o.png"))
 		material.set_shader_parameter("height_map", preload("res://assets/sprites/space-station/pixellab-top-down-circular-white-large--1795936943442_p.png"))
 		material.set_shader_parameter("specular_map", preload("res://assets/sprites/space-station/pixellab-top-down-circular-white-large--1795936943442_s.png"))
+	elif kind == "shipyard":
+		material.set_shader_parameter("normal_map", ImageTexture.create_from_image(HULL_ART.shipyard_image(preload("res://assets/sprites/shipyard/pixellab-top-down-rectangular-white-lar-1795940016505_n.png"))))
+		material.set_shader_parameter("occlusion_map", ImageTexture.create_from_image(HULL_ART.shipyard_image(preload("res://assets/sprites/shipyard/pixellab-top-down-rectangular-white-lar-1795940016505_o.png"))))
+		material.set_shader_parameter("height_map", ImageTexture.create_from_image(HULL_ART.shipyard_image(preload("res://assets/sprites/shipyard/pixellab-top-down-rectangular-white-lar-1795940016505_p.png"))))
+		material.set_shader_parameter("specular_map", ImageTexture.create_from_image(HULL_ART.shipyard_image(preload("res://assets/sprites/shipyard/pixellab-top-down-rectangular-white-lar-1795940016505_s.png"))))
 	return material
 
 func _harvester_map(atlas: Texture2D) -> Texture2D:
@@ -498,11 +503,15 @@ func _flush_hull_batches(hull_art: HULL_ART, instances: Dictionary, batches: Dic
 				instance.material = authored_lighting.get(kind, vector_lighting)
 				# Station art is above the dedicated celestial background, but below
 				# its CanvasItem shipyards, job and shield overlays.
-				instance.show_behind_parent = kind == "station"
+				instance.show_behind_parent = kind in ["station", "shipyard"]
 				instance.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 			else:
 				instance.material = vector_lighting
 			map_canvas.add_child(instance)
+			# Late discovery/recolor must not put a station above an existing yard.
+			if hull_art.sprite_kind(texture) == "station":
+				var background: Node = map_canvas.get_node_or_null("CelestialBackground")
+				map_canvas.move_child(instance, background.get_index() + 1 if background != null else 0)
 			batches[texture] = instance
 		var batch: MultiMeshInstance2D = batches[texture]
 		var mesh: MultiMesh = batch.multimesh

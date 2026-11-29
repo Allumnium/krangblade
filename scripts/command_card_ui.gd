@@ -1,6 +1,7 @@
 extends RefCounted
 ## Reusable command-card presentation. Does not own selection, hotkeys or orders.
 const HUD = preload("res://scripts/ui_theme.gd")
+const HULL_ART = preload("res://scripts/hull_art.gd")
 const UI_TEXT = preload("res://scripts/ui_text.gd")
 const CostButton = preload("res://scripts/cost_button.gd")
 
@@ -213,6 +214,9 @@ func refresh_info(viewport: Viewport) -> void:
 func icon(kind: String, pixels: int = 64) -> Texture2D:
 	var key: String = "%s:%d" % [kind, pixels]
 	if _icons.has(key):
+		return _icons[key]
+	if kind == "yard" or kind == "shipyard":
+		_icons[key] = ImageTexture.create_from_image(HULL_ART.shipyard_image(HULL_ART.SHIPYARD_SPRITE))
 		return _icons[key]
 	var paths: Dictionary = {
 		"build_wall": '<path fill="#a7bccd" d="M2 12H8V20H2ZM24 12H30V20H24ZM8 14H24V18H8Z"/><path stroke="#e5f5ff" stroke-width="2" d="M8 16H24"/>',

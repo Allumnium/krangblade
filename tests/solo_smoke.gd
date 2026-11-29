@@ -191,6 +191,13 @@ func _run() -> void:
 	var authored_station_texture: Texture2D = art.hull_texture("station", Color.WHITE, true)
 	assert(HULL_ART.has_authored_sprite("station") and art.sprite_kind(authored_station_texture) == "station")
 	assert(art.production_icon("station", Color.WHITE) == authored_station_texture)
+	var authored_yard_texture: Texture2D = art.hull_texture("shipyard", Color.WHITE, true)
+	assert(HULL_ART.has_authored_sprite("shipyard") and art.sprite_kind(authored_yard_texture) == "shipyard")
+	assert(art.production_icon("shipyard", Color.WHITE) == authored_yard_texture)
+	var yard_source: Image = HULL_ART.SHIPYARD_SPRITE.get_image()
+	var yard_padded: Image = HULL_ART.sprite_image("shipyard")
+	assert(yard_padded.get_width() == yard_padded.get_height())
+	assert(yard_padded.get_used_rect().size == yard_source.get_used_rect().size)
 	var mining_effects = preload("res://scripts/world_effects.gd").new()
 	var light_ship: Dictionary = {"id": 77, "owner": 1, "kind": "miner", "mining_active": true, "mining_mode": "mining", "mining_rock": Vector2(50, 50)}
 	var light_state: Dictionary = {"ships": [light_ship], "map": {"fields": []}}
