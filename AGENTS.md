@@ -1,5 +1,7 @@
 # Warbound — standing project instructions
 
+- v0.137.4: Replace packed Armada command unions with focused per-hull-type cards for all fleet selections. Tab/Shift+Tab changes the card and white portrait outline without narrowing eligibility or dispatch; common Attack/Patrol slots remain present on construction cards, with Build at bottom-left. Specialized commands keep their type-specific slots; shared orders target eligible owned ships. Codex updated. Static review only; Godot parser, visual/interaction and ENet validation pending.
+
 - v0.137.3: Armada command cards expose the union of member capabilities via distinct slots and eligible-only dispatch (including separate warp deployment when a Colony Ship is selected). Larger overview marker uses visible hull priority colony > economy > combat > specialist > builder, count alongside. Armada membership disables Wander through canonical eligibility while retaining the prior preference for departure. Cargo bars snap to screen pixels and enforce one-pixel dividers, minimum three pixels per five units. Visual/interaction, parser and ENet validation pending.
 
 - v0.137.2: Size-aware Armada role rows pack hull envelopes with 24-unit spacing, center the complete formation and wrap at six hulls; common slots drive preview and authority. Direct Control dispatch precedes trade/handoff/sleep; exclude pilots from AI trade escorts and stale tactical retasking. Focused spacing and stale logistics pilot assertions added. Direct-control symptom not reproduced here; runtime/visual and ENet validation pending.

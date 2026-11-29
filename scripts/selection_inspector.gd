@@ -151,7 +151,7 @@ func _selection_icon(kind: String, tint: Color) -> Texture2D:
 		selection_icons[key] = ImageTexture.create_from_image(image)
 	return selection_icons[key]
 
-func refresh_tiles(state: Dictionary, selected_units: Array[int], selected_ship_id: int, select_tile: Callable) -> void:
+func refresh_tiles(state: Dictionary, selected_units: Array[int], selected_ship_id: int, select_tile: Callable, focused_kind: String, owner: int) -> void:
 	var living: Dictionary = {}
 	var wanted: Dictionary = {}
 	for id in selected_units:
@@ -172,6 +172,11 @@ func refresh_tiles(state: Dictionary, selected_units: Array[int], selected_ship_
 			tile.pressed.connect(select_tile.bind(id))
 			selection_grid.add_child(tile)
 			selection_tiles[id] = tile
+		var focused: bool = not focused_kind.is_empty() and str(craft["kind"]) == focused_kind and int(craft["owner"]) == owner
+		if bool(tile.get_meta("command_focused", false)) != focused:
+			tile.set_meta("command_focused", focused)
+			tile.add_theme_stylebox_override("normal", HUD.surface(HUD.CONSOLE_BACKGROUND, Color.WHITE if focused else Color("#284661"), 2, 2))
+			tile.add_theme_stylebox_override("hover", HUD.surface(HUD.CONSOLE_BACKGROUND.lightened(0.06), Color.WHITE if focused else HUD.ACCENT, 2, 2))
 		var hp: float = clampf(float(craft.get("hp", ECONOMY.ship_max_hp(str(craft["kind"])))) / ECONOMY.ship_max_hp(str(craft["kind"])), 0.0, 1.0)
 		var tint: Color = health_color.call(hp)
 		if tile.get_meta("health_color", Color.TRANSPARENT) != tint or tile.get_meta("hull_kind", "") != craft["kind"]:
