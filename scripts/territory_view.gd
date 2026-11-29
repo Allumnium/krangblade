@@ -3,7 +3,7 @@ extends RefCounted
 ## Legacy tactical warnings remain separate from the presentation field.
 const ECONOMY = preload("res://scripts/economy_rules.gd")
 const FIELD_RESOLUTION: int = 384
-const MAX_EMPIRES: int = 8
+const MAX_EMPIRES: int = 10 # Eight players, central Empire and pirates.
 const SCORE_SCALE: float = ECONOMY.TERRITORY_SCORE_SCALE
 const CLAIM_THRESHOLD: int = ECONOMY.TERRITORY_CLAIM_THRESHOLD
 
@@ -20,6 +20,7 @@ var _observed: Dictionary = {}
 var _signature: Array = []
 var _field_low: ImageTexture
 var _field_high: ImageTexture
+var _field_extra: ImageTexture
 var _palette: ImageTexture
 var _minimap_texture: ImageTexture
 var _minimap_outline: ImageTexture
@@ -103,6 +104,8 @@ shader_type canvas_item;
 render_mode unshaded;
 uniform sampler2D field_low : filter_linear, repeat_disable;
 uniform sampler2D field_high : filter_linear, repeat_disable;
+uniform sampler2D field_extra : filter_linear, repeat_disable;
+uniform int active_owners = 0;
 uniform sampler2D palette : filter_nearest, repeat_disable;
 uniform vec2 map_extent = vec2(1.0);
 uniform float claim_threshold = 0.0745098;
@@ -115,11 +118,13 @@ void fragment() {
 	vec2 uv = world_point / map_extent;
 	vec4 lo = texture(field_low, uv);
 	vec4 hi = texture(field_high, uv);
+	vec4 extra = vec4(0.0);
+	if (active_owners > 8) { extra = texture(field_extra, uv); }
 	float best = 0.0;
 	float runner = 0.0;
 	int winner = 0;
-	for (int i = 0; i < 8; i++) {
-		float strength = i < 4 ? lo[i] : hi[i - 4];
+	for (int i = 0; i < active_owners; i++) {
+		float strength = i < 4 ? lo[i] : (i < 8 ? hi[i - 4] : extra[i - 8]);
 		if (strength > best) {
 			runner = best;
 			best = strength;
@@ -135,7 +140,7 @@ void fragment() {
 	float rival_width = max(fwidth(difference), 0.00005);
 	float rim = max(1.0 - smoothstep(aa, aa * 2.1, abs(edge)),
 		1.0 - smoothstep(rival_width, rival_width * 1.8, difference));
-	vec3 tint = texture(palette, vec2((float(winner) + 0.5) / 8.0, 0.5)).rgb;
+	vec3 tint = texture(palette, vec2((float(winner) + 0.5) / 10.0, 0.5)).rgb;
 	COLOR = vec4(mix(tint, mix(tint, vec3(1.0), 0.12), rim), coverage * (outline_only ? 0.19 * rim : mix(0.045, 0.19, rim)));
 }
 """
@@ -183,7 +188,7 @@ func refresh(state: Dictionary, local_player: int, map_size: Vector2, empire_col
 				_observed.erase(index)
 			continue
 		var weight: int = ECONOMY.system_presence_weight(system)
-		if owner <= 0 or weight <= 0:
+		if (owner <= 0 and owner != ECONOMY.PIRATE_OWNER) or weight <= 0 or not ECONOMY.has_station(system):
 			_observed.erase(index)
 		else:
 			_observed[index] = {"point": points[index], "owner": owner, "weight": 1}
@@ -232,19 +237,25 @@ func _rebuild_field(empire_color: Callable) -> void:
 	var pixel_count: int = dimensions.x * dimensions.y
 	var low := PackedByteArray()
 	var high := PackedByteArray()
+	var extra := PackedByteArray()
 	low.resize(pixel_count * 4)
 	high.resize(pixel_count * 4)
+	extra.resize(pixel_count * 4)
 	var owners: Array[int] = []
 	for source in _observed.values():
 		var owner: int = int(source["owner"])
 		if not owners.has(owner):
 			owners.append(owner)
 	owners.sort()
+	# Keep the existing positive-owner precedence on exactly tied kernels.
+	if owners.has(ECONOMY.PIRATE_OWNER):
+		owners.erase(ECONOMY.PIRATE_OWNER)
+		owners.append(ECONOMY.PIRATE_OWNER)
 	var colors := PackedColorArray()
 	colors.resize(MAX_EMPIRES)
 	var palette_image := Image.create(MAX_EMPIRES, 1, false, Image.FORMAT_RGBA8)
 	for slot in range(mini(owners.size(), MAX_EMPIRES)):
-		colors[slot] = empire_color.call(owners[slot])
+		colors[slot] = Color("#8b2028") if owners[slot] == ECONOMY.PIRATE_OWNER else empire_color.call(owners[slot])
 		palette_image.set_pixel(slot, 0, Color(colors[slot], 1.0))
 	var sites: Array = _observed.keys()
 	sites.sort()
@@ -255,14 +266,19 @@ func _rebuild_field(empire_color: Callable) -> void:
 			continue
 		if slot < 4:
 			_stamp_field(low, dimensions, source, slot)
-		else:
+		elif slot < 8:
 			_stamp_field(high, dimensions, source, slot - 4)
+		else:
+			_stamp_field(extra, dimensions, source, slot - 8)
 	_field_low = ImageTexture.create_from_image(Image.create_from_data(dimensions.x, dimensions.y, false, Image.FORMAT_RGBA8, low))
 	_field_high = ImageTexture.create_from_image(Image.create_from_data(dimensions.x, dimensions.y, false, Image.FORMAT_RGBA8, high))
+	_field_extra = ImageTexture.create_from_image(Image.create_from_data(dimensions.x, dimensions.y, false, Image.FORMAT_RGBA8, extra))
 	_palette = ImageTexture.create_from_image(palette_image)
 	if _fill_material != null:
 		_fill_material.set_shader_parameter("field_low", _field_low)
 		_fill_material.set_shader_parameter("field_high", _field_high)
+		_fill_material.set_shader_parameter("field_extra", _field_extra)
+		_fill_material.set_shader_parameter("active_owners", mini(owners.size(), MAX_EMPIRES))
 		_fill_material.set_shader_parameter("palette", _palette)
 	# The small minimap uses the same cached samples, winner and threshold.
 	var pixels := PackedByteArray()
@@ -273,7 +289,7 @@ func _rebuild_field(empire_color: Callable) -> void:
 		var runner: int = 0
 		var winner: int = 0
 		for slot in range(mini(owners.size(), MAX_EMPIRES)):
-			var strength: int = low[offset + slot] if slot < 4 else high[offset + slot - 4]
+			var strength: int = low[offset + slot] if slot < 4 else (high[offset + slot - 4] if slot < 8 else extra[offset + slot - 8])
 			if strength > best:
 				runner = best
 				best = strength
