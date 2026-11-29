@@ -1,5 +1,7 @@
 # Warbound — active thoughts
 
+- v0.139.5: Repeated role orientation corrections came from mixed conventions in one flag shader: common Y inversion plus a separate wrench 180° inversion. Normalize all glyphs to centered UV; preserve previously approved geometry and rotate Colony flag as requested. This is a source-level finding, not a verified GPU/driver issue. Verify actual on-screen orientation and use asymmetric previews for future glyphs.
+
 - v0.139.4: Science Vessel cargo now physically receives up to 10 Crystals, or holds one Antimatter exclusively. Keep actual item count separate from occupied capacity; manual deposits retain normal ownership, range and transfer rules. No automatic science supply/resupply or research consumption until separate implementation. Need playtest around supplying moving vessels, emptying Crystal holds before collecting Antimatter and UI display. Runtime/ENet pending.
 
 - v0.139.3: Approved combat favor integrated at actual destruction, with original war initiator stored in diplomacy and station/PDS lethal-hit attribution using existing frozen health and damage kernel. Avoid double-counting yards lost indirectly with station; unspecified asset types unscored. Need runtime/ENet and combat attribution validation. Succession, exact victory rules and signed vote/zero tie cases remain design gates; do not infer answers from general implementation go-ahead.

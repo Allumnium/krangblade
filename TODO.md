@@ -1,5 +1,7 @@
 # Warbound — development TODO
 
+- [ ] v0.139.5: Rotate Colony flag glyph 180 degrees relative to previous rendering; normalize shared role shader to centered UV and migrate existing geometry without changing other icons. Confirm visually at all zooms for single ships, Armadas and sensor-only contacts; Godot parser/render and ENet smoke pending.
+
 ## Galactic politics and events (approved direction; staged implementation)
 
 - [ ] v0.139.0: Retire live CP objective generation and player/AI CP upgrades; reject legacy reward/refresh authority requests, retain old helpers and isolated fixtures for candidate research audit only. Reuse objectives HUD for Discovery, Empire, Other and show own public Imperial favor and expandable standings (-100 to +100, starting 0). No live missions or favor changes yet. New matches have no shields until shared research is implemented. Review legacy upgrades as optional minor galactic events/global research; no individual upgrades. Godot parser, simulation, visual and ENet validation pending.
