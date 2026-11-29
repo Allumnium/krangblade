@@ -1528,6 +1528,8 @@ static func _pirate_assign_group(group: Array, phase: String, target_id: int, de
 		var craft: Dictionary = group[i]
 		craft["pirate_phase"] = phase
 		craft["pirate_target"] = target_id
+		craft["pirate_group_leader"] = int(group[0]["id"])
+		craft["pirate_group_slot"] = i
 		craft["pirate_goal"] = (destination + Vector2.from_angle(float(i) * 2.399963) * (0.0 if i == 0 else 65.0)).clamp(Vector2.ZERO, bounds)
 		if phase != "hunt":
 			craft["combat_target"] = -1
@@ -1541,7 +1543,14 @@ static func _work_pirate(state: Dictionary, ship: Dictionary, dt: float) -> void
 		if not target.is_empty() and int(target["owner"]) > 0:
 			var live: Vector2 = target["position"]
 			var reach: float = preferred_engagement_range(str(ship["kind"])) * COMBAT_STANDOFF_RATIO if armed(ship) else LASER_RANGE * 2.0
-			destination = live.move_toward(point, reach)
+			if point.distance_to(live) <= AI_TASK_FORCE_CONTACT:
+				destination = live.move_toward(point, reach)
+			else:
+				var leader: Dictionary = _hulls_by_id.get(int(ship.get("pirate_group_leader", -1)), {})
+				if not leader.is_empty() and leader != ship:
+					var lead: Vector2 = leader["position"]
+					var slot: int = int(ship.get("pirate_group_slot", 0))
+					destination = lead + Vector2.from_angle(float(slot) * 2.399963) * 65.0
 	_navigate(ship, destination, _navigation_budget(ship, destination, dt))
 
 static func _pirate_fire(state: Dictionary, ship: Dictionary, positions: Dictionary, by_id: Dictionary, cells: Dictionary, teams: Dictionary, damage: Dictionary, killed_by: Dictionary, health: Dictionary, slots: Dictionary, hull_health: PackedFloat64Array, dt: float) -> void:
@@ -4312,6 +4321,7 @@ static func _begin_direct_control(state: Dictionary, player: int, ids: Array) ->
 	if not command_stop_units(state, player, ids):
 		return false
 	var ship: Dictionary = units[0]
+	_leave_armada(ship)
 	_set_unit_order(state, ship, {"kind": "direct_control"})
 	ship.erase("stop_until")
 	ship.erase("arrival_wait_until")
@@ -12743,6 +12753,243 @@ static func _ai_colony_target(state: Dictionary, player: int, ship: Dictionary, 
 			target = node
 	return target
 
+const ARMADA_LIMIT: int = 64
+const AI_TASK_FORCE_LIMIT: int = 12
+const AI_TASK_FORCE_RALLY: float = 160.0
+const AI_TASK_FORCE_CONTACT: float = 1100.0
+
+static func armada_id(ship: Dictionary) -> int:
+	return int(ship.get("armada_id", 0)) if int(ship.get("owner", 0)) == int(ship.get("armada_owner", 0)) else 0
+
+static func _new_armada_id(state: Dictionary) -> int:
+	var id: int = int(state.get("next_armada_id", 1))
+	state["next_armada_id"] = id + 1
+	return id
+
+static func _join_armada(ship: Dictionary, id: int) -> void:
+	ship["armada_id"] = id
+	ship["armada_owner"] = int(ship["owner"])
+
+static func _leave_armada(ship: Dictionary) -> void:
+	for key in ["armada_id", "armada_owner", "ai_fleet_phase", "ai_fleet_target"]:
+		ship.erase(key)
+
+static func authority_armada_for(state: Dictionary, player: int, ids: Array, dissolve: bool) -> bool:
+	if not _authority_active_player(state, player) or ids.is_empty() or ids.size() > ARMADA_LIMIT:
+		return false
+	var units: Array = _owned_units(state, player, ids)
+	if units.is_empty() or units.any(func(craft: Dictionary) -> bool: return not SHIP_KINDS.has(craft["kind"]) or bool(craft.get("rogue", false)) or direct_control_active(craft)):
+		return false
+	var groups: Dictionary = {}
+	var selected: Dictionary = {}
+	for craft in units:
+		selected[int(craft["id"])] = true
+		if armada_id(craft) > 0:
+			groups[armada_id(craft)] = true
+	for craft in state["ships"]:
+		if int(craft["owner"]) == player and groups.has(armada_id(craft)) and not selected.has(int(craft["id"])) and not colony_morphing(craft):
+			units.append(craft)
+			selected[int(craft["id"])] = true
+	if dissolve:
+		if groups.is_empty():
+			return false
+		for craft in units:
+			_leave_armada(craft)
+		return true
+	if units.size() < 2 or units.size() > ARMADA_LIMIT:
+		return false
+	var id: int = _new_armada_id(state)
+	for craft in units:
+		_leave_armada(craft)
+		_join_armada(craft, id)
+	return true
+
+static func _armada_centroid(units: Array) -> Vector2:
+	var center: Vector2 = Vector2.ZERO
+	for craft in units:
+		center += craft["position"]
+	return center / maxf(1.0, float(units.size()))
+
+static func _armada_role(kind: String) -> int:
+	match kind:
+		"fighter", "scout": return 0
+		"cruiser", "destroyer": return 1
+		"railgun_ship": return 3
+	return 2
+
+static func _armada_slots(units: Array, axis: Vector2) -> Dictionary:
+	var rows: Array = [[], [], [], []]
+	for craft in units:
+		rows[_armada_role(str(craft["kind"]))].append(craft)
+	var result: Dictionary = {}
+	for row in range(rows.size()):
+		var members: Array = rows[row]
+		members.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a["id"]) < int(b["id"]))
+		for i in range(members.size()):
+			var row_index: int = floori(float(i) / 6.0)
+			var lateral: float = (float(i % 6) - float(mini(6, members.size() - row_index * 6) - 1) * 0.5) * 48.0
+			result[int(members[i]["id"])] = axis * (float(1 - row) * 60.0 - float(row_index) * 48.0) + axis.orthogonal() * lateral
+	return result
+
+# Use the existing per-hull movement integrator and command admission;
+# role slots define actual world-space destinations rather than teleports.
+static func _ai_fleet_move(state: Dictionary, graph: Dictionary, player: int, group: Array, point: Vector2, phase: String, attack_move: bool) -> void:
+	var axis: Vector2 = _armada_centroid(group).direction_to(point)
+	if axis.is_zero_approx():
+		axis = Vector2.RIGHT
+	var slots: Dictionary = _armada_slots(group, axis)
+	var bounds: Vector2 = state["map"]["size"]
+	for craft in group:
+		if bool(craft.get("retreating", false)) or (_engaged(craft) and phase != "withdraw"):
+			continue
+		var destination: Vector2 = (point + slots[int(craft["id"])]).clamp(Vector2.ZERO, bounds - Vector2.ONE)
+		var order: Dictionary = craft.get("unit_order", {})
+		var previous: Vector2 = order.get("point", Vector2.INF)
+		if craft.get("ai_fleet_phase", "") == phase and order.get("kind", "") == "position" and previous.distance_to(destination) <= 100.0:
+			continue
+		var node: int = patrol_node(state, graph, player, destination)
+		if node >= 0 and issue_unit_order(state, player, [int(craft["id"])], {"kind": "position", "target": node, "point": destination, "move_only": not attack_move}, false):
+			craft["ai_fleet_phase"] = phase
+			craft["direct_order"] = true
+
+# Fixed task-force membership. Active formations are never fed single
+# reinforcements; reserve ships assemble separately for the next launch.
+static func _ai_task_forces(state: Dictionary, graph: Dictionary, player: int, home: int, goal: int, victim: int, candidates: Array, defense: int, defenders: int) -> void:
+	if home < 0:
+		return
+	var records: Dictionary = state.get("ai_task_forces", {})
+	var own: Dictionary = records.get(player, {})
+	var groups: Dictionary = {}
+	var reserve: Array = []
+	var rally: Vector2 = graph["points"][home]
+	for craft in candidates:
+		if not armed(craft):
+			continue
+		var id: int = armada_id(craft)
+		if id > 0 and own.has(id):
+			if not groups.has(id):
+				groups[id] = []
+			groups[id].append(craft)
+		elif not bool(craft.get("retreating", false)):
+			reserve.append(craft)
+	for id in own.keys():
+		if not groups.has(id):
+			own.erase(id)
+	var refs: Dictionary = service_targets(state)
+	for id in groups:
+		var group: Array = groups[id]
+		var record: Dictionary = own[id]
+		var target: int = int(record.get("target", -1))
+		var node: int = int(record.get("goal", -1))
+		var ref: Dictionary = refs.get(target, {})
+		var point: Vector2 = ref.get("position", Vector2.INF) if target != -1 and _hostile_hull(state, player, ref) else (graph["points"][node] if target == -1 and node >= 0 and node < graph["points"].size() else Vector2.INF)
+		var ready: Array = group.filter(func(craft: Dictionary) -> bool: return not bool(craft.get("retreating", false)))
+		if ready.is_empty():
+			continue
+		var center: Vector2 = _armada_centroid(ready)
+		var power: float = 0.0
+		var engaged: bool = false
+		var spread: float = 0.0
+		for craft in ready:
+			power += _pirate_power(craft)
+			engaged = engaged or _engaged(craft)
+			spread = maxf(spread, center.distance_to(craft["position"]))
+		var phase: String = str(record.get("phase", "assemble"))
+		if phase == "withdraw" or not point.is_finite() or power < 1.5 or (target == -1 and node < state["planets"].size() and not _hostile_system(state, player, node) and not engaged):
+			record["phase"] = "withdraw"
+			_ai_fleet_move(state, graph, player, ready, rally, "withdraw", false)
+			if not engaged and ready.all(func(craft: Dictionary) -> bool: return (craft["position"] as Vector2).distance_to(rally) <= AI_TASK_FORCE_RALLY * 1.8) and ready.size() == group.size():
+				for craft in group:
+					_leave_armada(craft)
+				own.erase(id)
+			continue
+		if phase == "assemble":
+			_ai_fleet_move(state, graph, player, ready, rally, "assemble", false)
+			if ready.size() != group.size() or not ready.all(func(craft: Dictionary) -> bool: return (craft["position"] as Vector2).distance_to(rally) <= AI_TASK_FORCE_RALLY * 1.8):
+				continue
+			record["phase"] = "deploy"
+			phase = "deploy"
+		if phase == "engage" and not engaged and center.distance_to(point) > AI_TASK_FORCE_CONTACT * 1.5:
+			record["phase"] = "regroup"
+			phase = "regroup"
+		if phase == "regroup" or (phase == "deploy" and spread > AI_TASK_FORCE_RALLY * 2.5):
+			if not record.has("regroup_point"):
+				record["regroup_point"] = center
+			var regroup: Vector2 = record["regroup_point"]
+			_ai_fleet_move(state, graph, player, ready, regroup, "regroup", false)
+			if ready.all(func(craft: Dictionary) -> bool: return (craft["position"] as Vector2).distance_to(regroup) <= AI_TASK_FORCE_RALLY * 1.8):
+				record.erase("regroup_point")
+				record["phase"] = "deploy"
+			continue
+		if center.distance_to(point) <= AI_TASK_FORCE_CONTACT or engaged:
+			record["phase"] = "engage"
+			if target != -1 and not ref.is_empty():
+				var attack_ids: Array = []
+				for craft in ready:
+					if int(craft.get("attack_order", -1)) != target:
+						attack_ids.append(int(craft["id"]))
+				if not attack_ids.is_empty():
+					command_attack(state, player, attack_ids, target)
+			else:
+				_ai_fleet_move(state, graph, player, ready, point, "engage", true)
+		else:
+			_ai_fleet_move(state, graph, player, ready, point, "deploy", false)
+	# Maintain a local defense reserve; only surplus hulls are assembled.
+	var defense_point: Vector2 = graph["points"][defense if defense >= 0 else home]
+	reserve.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return (a["position"] as Vector2).distance_squared_to(defense_point) < (b["position"] as Vector2).distance_squared_to(defense_point))
+	var pool: Array = []
+	for i in range(reserve.size()):
+		var craft: Dictionary = reserve[i]
+		if i < defenders or (goal < 0 and victim == -1):
+			if int(craft.get("operation_target", -1)) != defense and not _engaged(craft):
+				command_fighters(state, player, [int(craft["id"])], defense)
+		else:
+			pool.append(craft)
+	var minimum: float = 5.0 if is_imperial_owner(state, player) else 3.0
+	var limit: int = 2 if is_imperial_owner(state, player) else maxi(1, mini(4, 1 + floori(float(candidates.size()) / 12.0)))
+	if own.size() < limit and (goal >= 0 or victim != -1):
+		if not pool.is_empty():
+			_ai_fleet_move(state, graph, player, pool, rally, "reserve", false)
+		var assembled: Array = pool.filter(func(craft: Dictionary) -> bool: return not _engaged(craft) and (craft["position"] as Vector2).distance_to(rally) <= AI_TASK_FORCE_RALLY * 1.8)
+		if assembled.size() > AI_TASK_FORCE_LIMIT:
+			assembled.resize(AI_TASK_FORCE_LIMIT)
+		var strength: float = 0.0
+		for craft in assembled:
+			strength += _pirate_power(craft)
+		if assembled.size() >= 2 and strength >= minimum:
+			var id: int = _new_armada_id(state)
+			for craft in assembled:
+				_join_armada(craft, id)
+			own[id] = {"goal": goal, "target": victim, "phase": "assemble"}
+	records[player] = own
+	state["ai_task_forces"] = records
+
+# Common formation travel limiter applies only to coordinated transit;
+# independent fighting and repair retain normal maneuvering.
+static func _pace_armadas(state: Dictionary) -> void:
+	var groups: Dictionary = {}
+	for craft in state["ships"]:
+		var id: int = armada_id(craft)
+		var order: Dictionary = craft.get("unit_order", {})
+		if id <= 0 or not craft.has("local_move_target") or order.get("kind", "") != "position" or _engaged(craft) or bool(craft.get("retreating", false)):
+			continue
+		if not groups.has(id):
+			groups[id] = []
+		groups[id].append(craft)
+	for units in groups.values():
+		if units.size() < 2:
+			continue
+		var pace: float = INF
+		var farthest: float = 0.0
+		for craft in units:
+			pace = minf(pace, base_ship_speed(str(craft["kind"])) * CRUISE_SPEED_MULTIPLIER)
+			farthest = maxf(farthest, (craft["position"] as Vector2).distance_to(craft["local_move_target"]))
+		for craft in units:
+			var distance: float = (craft["position"] as Vector2).distance_to(craft["local_move_target"])
+			var cap: float = pace if farthest - distance < 180.0 else minf(pace, base_ship_speed(str(craft["kind"])) * 0.5)
+			var id: int = int(craft["id"])
+			_locomotion_speed_caps[id] = minf(cap, float(_locomotion_speed_caps.get(id, INF)))
+
 static func _ai_turn(state: Dictionary, graph: Dictionary, player: int) -> void:
 	var home: int = military_home(state, player)
 	if home < 0:
@@ -12796,6 +13043,9 @@ static func _ai_trade_escorts(state: Dictionary, player: int, fighters: Array) -
 		var key: Vector2i = Vector2i(int(craft.get("source", -1)), int(craft.get("dest", -1)))
 		groups[key] = int(groups.get(key, 0)) + 1
 	for craft in fighters:
+		if armada_id(craft) > 0:
+			available.append(craft)
+			continue
 		if bool(craft.get("retreating", false)) or not armed(craft):
 			continue
 		var order: Dictionary = craft.get("unit_order", {})
@@ -12816,7 +13066,7 @@ static func _ai_trade_escorts(state: Dictionary, player: int, fighters: Array) -
 			var nearest: Dictionary = {}
 			var distance: float = INF
 			for craft in available:
-				if craft["kind"] != kind:
+				if craft["kind"] != kind or armada_id(craft) > 0:
 					continue
 				var d: float = (craft["position"] as Vector2).distance_squared_to(freight["position"])
 				if d < distance:
@@ -12861,11 +13111,9 @@ static func _ai_hunt_pirates(state: Dictionary, player: int, ready: Array) -> bo
 			victim = int(source["id"])
 	if victim == -1:
 		return false
-	var ids: Array = []
-	for craft in ready:
-		if int(craft.get("attack_order", -1)) != victim:
-			ids.append(int(craft["id"]))
-	return ids.is_empty() or command_attack(state, player, ids, victim)
+	var home: int = military_home(state, player)
+	_ai_task_forces(state, military_graph(state), player, home, -1, victim, ready, home, ceili(float(ready.size()) * 0.25))
+	return true
 
 
 ## A surviving colony hull can establish a new home even after the empire
@@ -13144,9 +13392,9 @@ static func _ai_military_orders(state: Dictionary, graph: Dictionary, player: in
 		state["ai_objectives"] = {}
 	state["ai_objectives"][player] = goal
 	var defenders: int = ceili(float(ready.size()) * defense_weight / 100.0)
-	if ready.size() - defenders < AI_WAVE_MIN:
+	if ready.size() - defenders < 2:
 		defenders = ready.size()
-	_ai_assign_military(state, graph, player, ready, defense, goal, defenders)
+	_ai_task_forces(state, graph, player, home, goal, -1, fighters, defense, defenders)
 
 # The combat-ready hull nearest the cohort centroid stands in for the whole group when ranking objectives.
 static func _ai_reference_hull(state: Dictionary, graph: Dictionary, home: int, ready: Array) -> Dictionary:
@@ -14380,11 +14628,67 @@ static func authority_unit_hold_for(state: Dictionary, id: int, ids: Array, rele
 		return true
 	return false
 
+# Adjust only shared-point move orders for members of the same armada.
+# Preserve distinct explicit drag-formation slots and all specialist orders.
+static func _armada_position_orders(state: Dictionary, owner: int, orders: Array) -> Array:
+	var by_id: Dictionary = {}
+	for craft in state["ships"]:
+		if int(craft["owner"]) == owner and armada_id(craft) > 0:
+			by_id[int(craft["id"])] = craft
+	if by_id.is_empty():
+		return orders
+	var groups: Dictionary = {}
+	for entry in orders:
+		if not entry is Dictionary or not entry.get("ids") is Array or not entry.get("order") is Dictionary:
+			continue
+		var order: Dictionary = entry["order"]
+		if order.get("kind", "") != "position" or not order.get("point") is Vector2 or not (order["point"] as Vector2).is_finite():
+			continue
+		for member in entry["ids"]:
+			if not member is int or not by_id.has(member):
+				continue
+			var key: Array = [armada_id(by_id[member]), order["point"]]
+			if not groups.has(key):
+				groups[key] = []
+			if not groups[key].has(by_id[member]):
+				groups[key].append(by_id[member])
+	var destinations: Dictionary = {}
+	var graph: Dictionary = military_graph(state)
+	for key in groups:
+		var units: Array = groups[key]
+		if units.size() < 2:
+			continue
+		var point: Vector2 = key[1]
+		var axis: Vector2 = _armada_centroid(units).direction_to(point)
+		if axis.is_zero_approx():
+			axis = Vector2.RIGHT
+		var slots: Dictionary = _armada_slots(units, axis)
+		for craft in units:
+			var member: int = int(craft["id"])
+			var destination: Vector2 = (point + slots[member]).clamp(Vector2.ZERO, (state["map"]["size"] as Vector2) - Vector2.ONE)
+			var node: int = patrol_node(state, graph, owner, destination)
+			if node >= 0:
+				destinations[[member, point]] = {"point": destination, "target": node}
+	if destinations.is_empty():
+		return orders
+	var result: Array = []
+	for entry in orders:
+		if not entry is Dictionary or not entry.get("ids") is Array or not entry.get("order") is Dictionary or entry["order"].get("kind", "") != "position":
+			result.append(entry)
+			continue
+		for member in entry["ids"]:
+			var order: Dictionary = entry["order"].duplicate()
+			var adjusted: Dictionary = destinations.get([member, order.get("point", Vector2.INF)], {})
+			if not adjusted.is_empty():
+				order.merge(adjusted, true)
+			result.append({"ids": [member], "order": order})
+	return result
+
 static func authority_unit_orders_for(state: Dictionary, id: int, orders: Array, append: bool) -> bool:
 	if not _authority_active_player(state, id) or orders.size() > state["ships"].size():
 		return false
 	var changed: bool = false
-	for entry in orders:
+	for entry in _armada_position_orders(state, id, orders):
 		if entry is Dictionary and entry.get("ids") is Array and entry.get("order") is Dictionary:
 			changed = issue_unit_order(state, id, entry["ids"], entry["order"], append) or changed
 	if changed:
@@ -15324,7 +15628,10 @@ static func _step_ai(state: Dictionary, frame: STEP_FRAME, dt: float) -> void:
 	var empire: int = int(state.get("imperial_owner", 0))
 	if empire > 0 and not state.get("ai_players", []).has(empire) and ai_now + EPS >= float(ai_schedule.get(empire, 0.0)):
 		var imperial_fleet: Array = state["ships"].filter(func(craft: Dictionary) -> bool: return int(craft["owner"]) == empire and craft["kind"] in MILITARY_KINDS)
-		_ai_hunt_pirates(state, empire, _ai_trade_escorts(state, empire, imperial_fleet))
+		var imperial_ready: Array = _ai_trade_escorts(state, empire, imperial_fleet)
+		if not _ai_hunt_pirates(state, empire, imperial_ready):
+			var home: int = military_home(state, empire)
+			_ai_task_forces(state, frame.graph, empire, home, -1, -1, imperial_ready, home, imperial_ready.size())
 		ai_schedule[empire] = _next_ai_slot(ai_now, empire)
 	state["_ai_schedule"] = ai_schedule
 
@@ -15520,6 +15827,7 @@ static func _step_formations(state: Dictionary, frame: STEP_FRAME, dt: float) ->
 	frame.service_refs = _movement_service_targets(state) if frame.persistent_combat_enabled else service_targets(state)
 	frame.guard_slots = _guard_formation_slots(state, frame.service_refs, dt)
 	_ai_convoy_prepare(state, dt)
+	_pace_armadas(state)
 	frame.coordinated = _coordinate_formations(state, combat_graph, dt)
 	if frame.persistent_combat_enabled:
 		if not is_same(state, _repair_index_state) or not is_same(state["ships"], _repair_index_roster):

@@ -2104,6 +2104,9 @@ func _build_command_card(parent: VBoxContainer) -> void:
 	_command_slot("upgrade_cannon", "Upgrade completed Defensive Laser", _arm_command.bind("upgrade_cannon"), command_card.get_child(7)).hide()
 	var direct: Button = _command_slot("direct_control", "Direct Control · W/S thrust, A/D turn, Q/E strafe, LMB fire, Esc exit", _toggle_direct_control, command_card.get_child(10))
 	command_card_ui.set_face(direct, "Direct\nControl", command_card_ui.icon("direct_control"))
+	var armada: Button = _command_slot("armada", "Form or dissolve Armada", _toggle_armada, command_card.get_child(10))
+	command_card_ui.set_face(armada, "Armada", command_card_ui.icon("guard"))
+	armada.hide()
 	constructor_build_grid = command_card_ui.create_grid(parent)
 	for entry in [["build_depot", "Resource\nDepot", "Build Resource Depot · 600 Metals, 40 Crystals"], ["build_cannon", "Defensive\nLaser", "Build Defensive Laser · 500 Metals, 60 Crystals"], ["build_wall", "Wall", "Build Wall · click node or drag a connected chain"]]:
 		var id: String = entry[0]
@@ -2396,9 +2399,37 @@ func _update_direct_control(state: Dictionary, poses: Dictionary, delta: float) 
 	session.call("request_direct_input", direct_control_id, controls, aim, fire)
 	direct_fire_pending = false
 
+func _selected_armada(state: Dictionary) -> int:
+	var id: int = 0
+	for craft in _selected_ship_entries(state):
+		var group: int = ECONOMY.armada_id(craft)
+		if not _is_commandable_ship(craft) or group <= 0 or (id > 0 and group != id):
+			return 0
+		id = group
+	return id
+
+func _toggle_armada() -> void:
+	var state: Dictionary = _state()
+	var ids: Array[int] = _selected_owned_units(state, true)
+	var dissolve: bool = _selected_armada(state) > 0
+	if ids.size() >= 2 or dissolve:
+		session.call("request_armada", ids, dissolve)
+		sound_mixer.play_cue("order")
+
+func _expand_armada_selection(state: Dictionary) -> void:
+	var groups: Dictionary = {}
+	for craft in _selected_ship_entries(state):
+		if _is_commandable_ship(craft) and ECONOMY.armada_id(craft) > 0:
+			groups[ECONOMY.armada_id(craft)] = true
+	if groups.is_empty():
+		return
+	for craft in state["ships"]:
+		if _is_commandable_ship(craft) and groups.has(ECONOMY.armada_id(craft)) and not selected_units.has(int(craft["id"])):
+			selected_units.append(int(craft["id"]))
+
 func _stop_selected() -> void:
 	pending_command = ""
-	var owned: Array[int] = _selected_owned_units(_state())
+	var owned: Array[int] = _selected_owned_units(_state(), _selected_armada(_state()) > 0)
 	if not owned.is_empty():
 		_issue_order(owned, {"kind": "stop"}, Input.is_key_pressed(KEY_SHIFT))
 	_refresh_command_mode()
@@ -2871,7 +2902,12 @@ func _refresh_ship_panels(state: Dictionary, ship: Dictionary) -> void:
 		command_card_ui.set_hint(transform, "Transform into Space Station [J] · construction fee prepaid with colony ship")
 	command_buttons["deliver_farm"].visible = has_farm
 	command_buttons["deliver_farm"].disabled = not loaded_farm
-	var can_pilot: bool = not multiple and _is_commandable_ship(ship) and kind in ECONOMY.SHIP_KINDS
+	var group_id: int = _selected_armada(state)
+	var armada_button: Button = command_buttons["armada"]
+	armada_button.visible = not gate and (_selected_owned_units(state, true).size() >= 2 or group_id > 0)
+	armada_button.disabled = not armada_button.visible
+	(armada_button.get_meta("caption") as Label).text = "Dissolve\nArmada" if group_id > 0 else "Form\nArmada"
+	var can_pilot: bool = not armada_button.visible and not multiple and _is_commandable_ship(ship) and kind in ECONOMY.SHIP_KINDS
 	command_buttons["direct_control"].visible = can_pilot
 	command_buttons["direct_control"].disabled = not can_pilot
 	var direct_caption: Label = command_buttons["direct_control"].get_meta("caption")
@@ -2881,8 +2917,8 @@ func _refresh_ship_panels(state: Dictionary, ship: Dictionary) -> void:
 	if command_kind.is_empty() or not command_buttons.has(pending_command) or (command_buttons[pending_command] as Button).disabled:
 		pending_command = ""
 	_refresh_command_mode()
-	fleet_title.visible = _command_kinds(state).size() > 1
-	fleet_title.text = "%s · Tab" % UI_TEXT.ship_kind_name(command_kind)
+	fleet_title.visible = group_id > 0 or _command_kinds(state).size() > 1
+	fleet_title.text = ("Armada %d · %d ships · %s" % [group_id, selected_units.size(), UI_TEXT.ship_kind_name(command_kind)]) if group_id > 0 else ("%s · Tab" % UI_TEXT.ship_kind_name(command_kind))
 	fleet_detail.visible = false
 	fleet_cargo_footer.visible = ECONOMY.cargo_total({"cargo": cargo}) > ECONOMY.EPS
 	if fleet_cargo_footer.visible:
@@ -4015,6 +4051,7 @@ func _select_at(point: Vector2, additive: bool = false, double_click: bool = fal
 				if not selected_units.is_empty():
 					selected_ship_id = selected_units[0]
 			break
+	_expand_armada_selection(state)
 	selected_field = -1
 	selected_rock = -1
 	if selected_ship_id < 0:
@@ -4066,6 +4103,7 @@ func _select_box(rect: Rect2, additive: bool) -> void:
 		var id: int = int(craft["id"])
 		if poses.has(id) and rect.has_point(poses[id]["point"]) and not selected_units.has(id):
 			selected_units.append(id)
+	_expand_armada_selection(state)
 	selected_ship_id = selected_units[0] if not selected_units.is_empty() else -1
 	camera.following = false
 	selected = -1
@@ -4134,7 +4172,7 @@ func _asteroid_hit(point: Vector2, state: Dictionary, mining: bool) -> Vector2i:
 
 func _command_at(point: Vector2, force_position: bool = false, patrol: bool = false, move_only: bool = true, explicit_attack: bool = false, append: bool = false, contextual: bool = false, minimap_hint: Dictionary = {}) -> void:
 	var state: Dictionary = _state()
-	var owned: Array[int] = _selected_owned_units(state, not patrol and not explicit_attack)
+	var owned: Array[int] = _selected_owned_units(state, (not patrol and not explicit_attack) or _selected_armada(state) > 0)
 	if state.is_empty() or owned.is_empty():
 		return
 	var graph: Dictionary = ECONOMY.military_graph(state)
@@ -4329,7 +4367,7 @@ func _any_selected_holding() -> bool:
 
 func _hold_selected() -> void:
 	pending_command = ""
-	var owned: Array[int] = _selected_owned_units(_state())
+	var owned: Array[int] = _selected_owned_units(_state(), _selected_armada(_state()) > 0)
 	if not owned.is_empty():
 		if Input.is_key_pressed(KEY_SHIFT):
 			_issue_order(owned, {"kind": "hold"}, true)
@@ -4374,7 +4412,7 @@ func _unload_selected() -> void:
 
 func _formation_orders(state: Dictionary) -> Array:
 	var entries: Array = []
-	var owned: Array[int] = _selected_owned_units(state, formation_mode not in ["attack", "patrol"])
+	var owned: Array[int] = _selected_owned_units(state, formation_mode not in ["attack", "patrol"] or _selected_armada(state) > 0)
 	if owned.is_empty() or formation_length < ORDER_VIEW.MIN_FORMATION_DRAG:
 		return entries
 	var graph: Dictionary = ECONOMY.military_graph(state)

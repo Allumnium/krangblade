@@ -3227,6 +3227,9 @@ func _test_fleet_upkeep() -> void:
 	assert(ECON.CANNON_EMITTERS == 2)
 	assert(ECON.HOME_POPULATION + ECON.ORBITAL_HOUSING_POPULATION == 450.0)
 	assert(ECON.BASE_GALACTIC_INCOME == 24.0)
+	assert(ECON.base_recipe_cost("warehouse", 1).has("GC"))
+	assert(ECON.base_recipe_cost("pds", 1).has("Metals"))
+	assert(ECON.base_recipe_cost("yard", 1).has("Metals"))
 	var fighter: Dictionary = {"owner": 1, "kind": "fighter"}
 	var miner: Dictionary = {"owner": 1, "kind": "miner"}
 	var gate: Dictionary = {"owner": 1, "kind": "warp_gate"}

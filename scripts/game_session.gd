@@ -992,6 +992,27 @@ func _unit_hold_for(id: int, ids: Array, release: bool) -> void:
 	elif ECONOMY.authority_unit_hold_for(economy, id, ids, release):
 		_publish_economy()
 
+func request_armada(ids: Array, dissolve: bool) -> void:
+	if phase != "match":
+		return
+	if is_solo or multiplayer.is_server():
+		_armada_for(1, ids, dissolve)
+	else:
+		_rpc_armada.rpc_id(1, ids, dissolve)
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_armada(ids: Array, dissolve: bool) -> void:
+	if multiplayer.is_server():
+		_armada_for(multiplayer.get_remote_sender_id(), ids, dissolve)
+
+func _armada_for(id: int, ids: Array, dissolve: bool) -> void:
+	if not _match_peer(id):
+		return
+	if threaded_authority_active:
+		_dispatch_authority_command("authority_armada_for", [id, ids, dissolve])
+	elif ECONOMY.authority_armada_for(economy, id, ids, dissolve):
+		_publish_economy()
+
 func request_unit_orders(orders: Array, append: bool = false) -> void:
 	if phase != "match":
 		return
