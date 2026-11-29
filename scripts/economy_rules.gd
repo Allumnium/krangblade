@@ -8136,7 +8136,7 @@ static func _update_tactical_orders(state: Dictionary, graph: Dictionary) -> voi
 	var by_id: Dictionary = {}
 	var paths: Dictionary = {}
 	for craft in state["ships"]:
-		if bool(craft.get("rogue", false)) or not armed(craft) or bool(craft.get("retreating", false)):
+		if direct_control_active(craft) or bool(craft.get("rogue", false)) or not armed(craft) or bool(craft.get("retreating", false)):
 			continue
 		var goal: int = -1
 		var attack: int = int(craft.get("attack_order", -1))
@@ -12940,18 +12940,45 @@ static func _armada_role(kind: String) -> int:
 		"railgun_ship": return 3
 	return 2
 
+# Conservative world-space hull envelopes; keep clear of the rendered
+# silhouette, including a margin for arrival tolerance and turning.
+static func armada_hull_radius(kind: String) -> float:
+	match kind:
+		"miner", "scout", "fighter": return 22.0
+		"ship", "science_ship": return 52.0
+		"destroyer": return 65.0
+	return 55.0
+
 static func armada_slots(units: Array, axis: Vector2) -> Dictionary:
-	var rows: Array = [[], [], [], []]
+	var roles: Array = [[], [], [], []]
 	for craft in units:
-		rows[_armada_role(str(craft["kind"]))].append(craft)
-	var result: Dictionary = {}
-	for row in range(rows.size()):
-		var members: Array = rows[row]
+		roles[_armada_role(str(craft["kind"]))].append(craft)
+	var rows: Array = []
+	var total_depth: float = 0.0
+	const GAP: float = 24.0
+	for members in roles:
 		members.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a["id"]) < int(b["id"]))
-		for i in range(members.size()):
-			var row_index: int = floori(float(i) / 6.0)
-			var lateral: float = (float(i % 6) - float(mini(6, members.size() - row_index * 6) - 1) * 0.5) * 48.0
-			result[int(members[i]["id"])] = axis * (float(1 - row) * 60.0 - float(row_index) * 48.0) + axis.orthogonal() * lateral
+		for first in range(0, members.size(), 6):
+			var row: Array = members.slice(first, mini(first + 6, members.size()))
+			var width: float = GAP * float(row.size() - 1)
+			var radius: float = 0.0
+			for craft in row:
+				var hull: float = armada_hull_radius(str(craft["kind"]))
+				width += hull * 2.0
+				radius = maxf(radius, hull)
+			rows.append({"members": row, "width": width, "radius": radius})
+			total_depth += radius * 2.0 + GAP
+	var result: Dictionary = {}
+	var front: float = maxf(0.0, total_depth - GAP) * 0.5
+	for row in rows:
+		var radius: float = row["radius"]
+		var forward: float = front - radius
+		var left: float = -float(row["width"]) * 0.5
+		for craft in row["members"]:
+			var hull: float = armada_hull_radius(str(craft["kind"]))
+			result[int(craft["id"])] = axis * forward + axis.orthogonal() * (left + hull)
+			left += hull * 2.0 + GAP
+		front -= radius * 2.0 + GAP
 	return result
 
 # Use the existing per-hull movement integrator and command admission;
@@ -13179,7 +13206,7 @@ static func _pace_armadas(state: Dictionary) -> void:
 # docking, payment and movement. The small route plan is authority-owned on
 # member hulls (survives loss of the first freighter); frame intents are ephemeral.
 static func _armada_trade_available(craft: Dictionary, group: Array) -> bool:
-	if bool(craft.get("rogue", false)) or bool(craft.get("retreating", false)) or _engaged(craft) or bool(craft.get("holding", false)) or colony_morphing(craft) or craft.has("stop_until") or craft.has("cargo_order") or craft.has("repair_order") or craft.has("launch_rally") or craft.has("local_move_target") or not craft.get("order_queue", []).is_empty():
+	if direct_control_active(craft) or bool(craft.get("rogue", false)) or bool(craft.get("retreating", false)) or _engaged(craft) or bool(craft.get("holding", false)) or colony_morphing(craft) or craft.has("stop_until") or craft.has("cargo_order") or craft.has("repair_order") or craft.has("launch_rally") or craft.has("local_move_target") or not craft.get("order_queue", []).is_empty():
 		return false
 	var order: Dictionary = craft.get("unit_order", {})
 	if order.is_empty():
@@ -13490,7 +13517,7 @@ static func _ai_trade_escorts(state: Dictionary, player: int, fighters: Array) -
 	var guarded: Dictionary = {}
 	var cruiser_guarded: Dictionary = {}
 	for craft in state["ships"]:
-		if int(craft["owner"]) != player or craft["kind"] != "ship":
+		if int(craft["owner"]) != player or craft["kind"] != "ship" or direct_control_active(craft):
 			continue
 		freighters[int(craft["id"])] = craft
 		var key: Vector2i = Vector2i(int(craft.get("source", -1)), int(craft.get("dest", -1)))
@@ -16439,6 +16466,11 @@ static func _step_hull(state: Dictionary, frame: STEP_FRAME, ship: Dictionary, d
 		_work_probe(state, ship, dt)
 		if ship.has("probe_expires"):
 			frame.repair_parked[int(ship["id"])] = true
+		return
+	if direct_control_active(ship):
+		_motion_sleep_modes.erase(int(ship["id"]))
+		ship.erase("_handoff_delivery")
+		_work_direct_control(state, frame.graph, ship, dt)
 		return
 	var trade_intent: Dictionary = frame.armada_trade.get(int(ship["id"]), {})
 	if not trade_intent.is_empty() and bool(ship.get("_handoff_delivery", false)):

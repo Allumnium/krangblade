@@ -1557,6 +1557,14 @@ func _test_shared_cruise_and_standoff() -> void:
 	var east: Dictionary = ECON.armada_slots(armada_units, Vector2.RIGHT)
 	var south: Dictionary = ECON.armada_slots(armada_units, Vector2.DOWN)
 	assert(east.size() == 2 and east[1] != east[2])
+	var heavy: Array = []
+	for index in range(14):
+		heavy.append({"id": index + 100, "kind": ["destroyer", "cruiser", "ship", "science_ship"][index % 4]})
+	var heavy_slots: Dictionary = ECON.armada_slots(heavy, Vector2.RIGHT)
+	for a in range(heavy.size()):
+		for b in range(a + 1, heavy.size()):
+			var minimum: float = ECON.armada_hull_radius(heavy[a]["kind"]) + ECON.armada_hull_radius(heavy[b]["kind"])
+			assert((heavy_slots[heavy[a]["id"]] as Vector2).distance_to(heavy_slots[heavy[b]["id"]]) >= minimum)
 	var cargo_a: Dictionary = {"id": 99001, "owner": 1, "kind": "ship", "position": Vector2.ZERO, "at": 0, "dest": 1}
 	var cargo_b: Dictionary = {"id": 99002, "owner": 1, "kind": "ship", "position": Vector2(100, 0), "at": 0, "dest": 1}
 	var escort: Dictionary = {"id": 99003, "owner": 1, "kind": "fighter", "position": Vector2.ZERO, "unit_order": {"kind": "follow", "target": 99001, "guard": true}}
@@ -1615,6 +1623,17 @@ func _test_direct_control() -> void:
 	var before: Vector2 = craft["position"]
 	ECON._work_direct_control(state, ECON.military_graph(state), craft, 0.1)
 	assert((craft["position"] as Vector2).distance_to(before) > 0.0)
+	# A stale logistics intent must not take control away from a pilot.
+	var pilot_freight: Dictionary = craft.duplicate(true)
+	pilot_freight["kind"] = "ship"
+	pilot_freight["id"] = 999997
+	pilot_freight["_handoff_delivery"] = true
+	var pilot_frame := ECON.STEP_FRAME.new()
+	pilot_frame.graph = ECON.military_graph(state)
+	pilot_frame.armada_trade[999997] = {"action": "wait"}
+	var pilot_start: Vector2 = pilot_freight["position"]
+	ECON._step_hull(state, pilot_frame, pilot_freight, 0.1)
+	assert((pilot_freight["position"] as Vector2).distance_to(pilot_start) > 0.0 and ECON.direct_control_active(pilot_freight))
 	# Repeated pilot samples use the normal forward cruise ceiling and
 	# braking profile. Work and settlement are paired as in a real tick.
 	var graph: Dictionary = ECON.military_graph(state)
