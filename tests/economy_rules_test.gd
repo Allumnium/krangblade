@@ -3871,6 +3871,29 @@ func _initialize() -> void:
 	assert(ECON.cancel(shared_people, 1, 0, int(crew_job["id"])))
 	assert(is_equal_approx(ECON.empire_residents(shared_people, 1), 1000.0))
 
+	# Market quotes are shared, bounded and recover; either neutral party
+	# can close trade, and alliance transitions do not reopen a closed route.
+	var market: Dictionary = _funded_fixture(graph, players, ids, false)
+	ECON.initialize_diplomacy(market)
+	assert(ECON.diplomacy_allows(market, 1, 2, "trade"))
+	assert(ECON.diplomacy_set_permission(market, 2, 1, "trade", false))
+	assert(not ECON.diplomacy_allows(market, 1, 2, "trade"))
+	assert(ECON.diplomacy_offer_alliance(market, 1, 2))
+	assert(ECON.diplomacy_offer_alliance(market, 2, 1))
+	assert(not ECON.diplomacy_allows(market, 1, 2, "trade"))
+	assert(ECON.diplomacy_set_permission(market, 2, 1, "trade", true))
+	assert(ECON.diplomacy_allows(market, 1, 2, "trade"))
+	assert(ECON.set_thresholds(market, 1, -1, "Metals", 20.0, 70.0))
+	assert(float(ECON.empire_trade_policy(market, 1, "Metals")["max"]) == 70.0)
+	var quote: float = ECON.market_price(market, "Metals")
+	ECON._move_market_price(market, "Metals", 100.0, true)
+	var higher: float = ECON.market_price(market, "Metals")
+	assert(higher > quote)
+	ECON._recover_market_prices(market, 100.0)
+	assert(ECON.market_price(market, "Metals") > quote and ECON.market_price(market, "Metals") < higher)
+	ECON._move_market_price(market, "Metals", 100000.0, false)
+	assert(is_equal_approx(ECON.market_price(market, "Metals"), quote * ECON.MARKET_MIN_FACTOR))
+
 	# Rolling window measures net holdings, not internal cargo transfers.
 	var history: Dictionary = {}
 	var rolling: Dictionary = _funded_fixture(graph, players, ids, false)
