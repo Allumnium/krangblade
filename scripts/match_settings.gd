@@ -4,6 +4,8 @@ const HUD = preload("res://scripts/ui_theme.gd")
 const HOTKEYS = preload("res://scripts/command_hotkeys.gd")
 const CARD_UI = preload("res://scripts/command_card_ui.gd")
 
+const MUSIC_MIX_GAIN: float = 0.30
+
 var settings := ConfigFile.new()
 var music_volume: float = 100.0
 var sfx_volume: float = 100.0
@@ -76,8 +78,10 @@ func apply_settings() -> void:
 			AudioServer.add_bus()
 			index = AudioServer.bus_count - 1
 			AudioServer.set_bus_name(index, bus_name)
-		var volume: float = _audio_volume(bus_name)
-		AudioServer.set_bus_volume_db(index, linear_to_db(maxf(0.0001, volume / 100.0)))
+		var volume: float = _audio_volume(bus_name) / 100.0
+		if bus_name == "Music":
+			volume *= MUSIC_MIX_GAIN
+		AudioServer.set_bus_volume_db(index, linear_to_db(maxf(0.0001, volume)))
 		AudioServer.set_bus_mute(index, _audio_muted(bus_name))
 	background_music.bus = "Music"
 

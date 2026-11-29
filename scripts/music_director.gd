@@ -3,8 +3,10 @@ extends RefCounted
 const ECON = preload("res://scripts/economy_rules.gd")
 const MUSIC_DIR: String = "res://assets/music/"
 const SAMPLE_SECONDS: float = 1.0
-const RISE_SECONDS: float = 3.0
-const FALL_SECONDS: float = 20.0
+const RISE_SECONDS: float = 1.0
+const FALL_SECONDS: float = 60.0
+const COMBAT_HOLD_SECONDS: float = 15.0
+const CRISIS_HOLD_SECONDS: float = 25.0
 const FADE_SECONDS: float = 4.0
 const SILENT_DB: float = -80.0
 const STATION_THREAT_RADIUS: float = 1800.0
@@ -37,7 +39,7 @@ static func track_level(filename: String) -> int:
 	return level if level >= 1 and level <= 5 else 0
 
 static func should_switch(from_level: int, to_level: int) -> bool:
-	return abs(from_level - to_level) >= 2
+	return from_level != to_level
 
 func configure(parent: Node, first: AudioStreamPlayer) -> void:
 	var second := AudioStreamPlayer.new()
@@ -100,7 +102,7 @@ func _available_level(wanted: int) -> int:
 	if _tracks.has(wanted) and not _tracks[wanted].is_empty():
 		return wanted
 	for distance in range(1, 5):
-		for level in [wanted - distance, wanted + distance]:
+		for level in [wanted + distance, wanted - distance]:
 			if _tracks.has(level) and not _tracks[level].is_empty():
 				return level
 	return 0
@@ -157,6 +159,26 @@ func advance(delta: float, state: Dictionary, player: int, fog: RefCounted) -> v
 		_play_level(intensity, false)
 	elif should_switch(playing_level, intensity) and _available_level(intensity) != playing_level:
 		_play_level(intensity, true)
+
+# Pirates are always hostile, but do not constitute a declared war.
+# The central Empire can raise tension, but is not a competing player.
+static func war_intensity_bonus(state: Dictionary, player: int) -> int:
+	var opponents: int = 0
+	var wars: int = 0
+	var any_war: bool = false
+	for other in state.get("teams", {}):
+		var id: int = int(other)
+		if id <= 0 or id == player or state.get("eliminated", []).has(id):
+			continue
+		var at_war: bool = ECON.diplomatic_relation(state, player, id) == ECON.DIPLO_WAR
+		any_war = any_war or at_war
+		if ECON.is_imperial_owner(state, id):
+			continue
+		opponents += 1
+		wars += int(at_war)
+	if opponents > 0 and wars == opponents:
+		return 2
+	return 1 if any_war else 0
 
 func _sample(state: Dictionary, player: int, fog: RefCounted, seconds: float) -> int:
 	var now: float = float(state.get("elapsed", 0.0))
@@ -225,9 +247,9 @@ func _sample(state: Dictionary, player: int, fog: RefCounted, seconds: float) ->
 	_combat_hold = maxf(0.0, _combat_hold - seconds)
 	_crisis_hold = maxf(0.0, _crisis_hold - seconds)
 	if engagements > 0 or losses > 0:
-		_combat_hold = 5.0
-	if station_hit or engagements >= 5 or losses >= 2:
-		_crisis_hold = 8.0
+		_combat_hold = COMBAT_HOLD_SECONDS
+	if station_hit or engagements >= 3 or losses >= 2:
+		_crisis_hold = CRISIS_HOLD_SECONDS
 	var raw: int = 1
 	if threats > 0:
 		raw = 2
@@ -235,5 +257,5 @@ func _sample(state: Dictionary, player: int, fog: RefCounted, seconds: float) ->
 		raw = 3
 	if _crisis_hold > 0.0 or station_threat:
 		raw = 4
-	# Future scenario controller can set 5 explicitly. Normal play never does.
-	return maxi(raw, clampi(scenario_intensity, 0, 5))
+	# War adds a persistent intensity floor and can push active battles to 5.
+	return clampi(maxi(raw + war_intensity_bonus(state, player), scenario_intensity), 1, 5)
