@@ -151,12 +151,12 @@ func sync_world_audio(state: Dictionary, local_player: int, center: Vector2, rad
 	sound_elapsed = now
 	sound_mixer.flush()
 
-func sync_mining_view(center: Vector2, radius: float, zoom_level: float, sound_mixer: Node) -> void:
+func sync_mining_view(center: Vector2, pixels_per_world_unit: float, sound_mixer: Node) -> void:
 	var gain: float = 0.0
 	var strongest: Variant = null
-	if Time.get_ticks_msec() - mining_snapshot_ms <= 2500:
+	if pixels_per_world_unit > SFX.MINING_MIN_PROJECTION and Time.get_ticks_msec() - mining_snapshot_ms <= 2500:
 		for point in mining_points:
-			var candidate: float = SFX.mining_spatial_gain(point.distance_to(center), radius, zoom_level)
+			var candidate: float = SFX.mining_spatial_gain(point.distance_to(center), pixels_per_world_unit)
 			if candidate > gain:
 				gain = candidate
 				strongest = point
