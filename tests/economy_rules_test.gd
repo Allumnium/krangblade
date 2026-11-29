@@ -2633,7 +2633,7 @@ func _test_reward_redraft() -> void:
 	ECON._apply_reward_damage(hull, 100.0, 16.0, 6.0)
 	assert(is_equal_approx(float(hull["hp"]), 77.675))
 	var price: Dictionary = ECON.construction_cost({"conquest_rewards": ["shield_1", "shield_2", "armor"]}, "fighter", 1)
-	assert(price["Crystals"] == 10.0 and price["Metals"] == 30.0)
+	assert(not price.has("Crystals") and price["Metals"] == 30.0)
 	print("PASS: categorized conquest rewards, stale drafts, hidden zero-balance offers, shield absorption/recharge and armor costs")
 
 func _test_unique_rewards() -> void:

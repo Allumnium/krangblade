@@ -15,6 +15,8 @@ func _initialize() -> void:
 		var price: Dictionary = E.construction_cost(home, kind, 1)
 		assert(price["Metals"] == metals[kind])
 		assert(float(price.get("Organics", 0.0)) == (10.0 if kind == "colony_ship" else 0.0))
+		for shields in [["shield_1"], ["shield_1", "shield_2"], ["shield_1", "shield_2", "shield_3"]]:
+			assert(E.construction_cost({"conquest_rewards": shields}, kind, 1) == E.construction_cost({}, kind, 1))
 		for reward_set in [[], ["rank_military_metal", "shield_1", "armor"], ["rank_civilian"]]:
 			var rewarded: Dictionary = E.construction_cost({"conquest_rewards": reward_set, "station": {"dyson_sphere": true}}, kind, 1)
 			for resource in rewarded:

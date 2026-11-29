@@ -95,6 +95,6 @@ void fragment() {
 	vec3 normal = normalize(texture(normal_map, UV).rgb * 2.0 - 1.0 + vec3(-dx * 0.08, dy * 0.08, 0.28));
 	float ao = mix(0.68, 1.0, texture(occlusion_map, UV).r);
 	float specular = texture(specular_map, UV).r;
-	vec3 lit = surface_lighting(surface_position, axis_x, axis_y, normal, local_offset, diffuse, specular, vec3(0.16, 0.17, 0.19), ao);
+	vec3 lit = surface_lighting(surface_position, axis_x, axis_y, normal, local_offset, diffuse, specular, vec3(0.20, 0.21, 0.23), ao);
 	COLOR = vec4(clamp(compress_highlights(lit), vec3(0.0), vec3(1.0)), base.a);
 }

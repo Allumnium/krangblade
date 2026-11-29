@@ -71,15 +71,15 @@ func _build_global_bar(stats: Container) -> void:
 	for resource in ECONOMY.RESOURCES:
 		var tile := PanelContainer.new()
 		tile.custom_minimum_size.x = 104.0
-		tile.add_theme_stylebox_override("panel", HUD.surface(Color("#12233780"), Color("#28466100"), 4, 3))
+		tile.add_theme_stylebox_override("panel", HUD.surface(Color("#12233780"), Color("#28466100"), 2, 3))
 		stats.add_child(tile)
 		var stack := VBoxContainer.new()
-		stack.add_theme_constant_override("separation", 2)
+		stack.add_theme_constant_override("separation", 0)
 		tile.add_child(stack)
 		var line := HBoxContainer.new()
 		stack.add_child(line)
 		var icon := TextureRect.new()
-		HUD.fixed_icon(icon, HUD.resource_icon(resource, 18), 18)
+		HUD.fixed_icon(icon, HUD.resource_icon(resource, 16), 16)
 		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		line.add_child(icon)
 		var value: Label = make_label.call("0", 15)
@@ -107,14 +107,14 @@ func _build_credit_stat(parent: Container) -> void:
 	tile.add_theme_stylebox_override("panel", HUD.surface(Color("#12233780"), Color("#28466100"), 2, 3))
 	parent.add_child(tile)
 	var stack := VBoxContainer.new()
-	stack.add_theme_constant_override("separation", 2)
+	stack.add_theme_constant_override("separation", 0)
 	tile.add_child(stack)
 	var balance_row := HBoxContainer.new()
 	balance_row.add_theme_constant_override("separation", 2)
 	balance_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	stack.add_child(balance_row)
 	var credit_icon := TextureRect.new()
-	HUD.fixed_icon(credit_icon, HUD.resource_icon("GC", 18), 18)
+	HUD.fixed_icon(credit_icon, HUD.resource_icon("GC", 16), 16)
 	credit_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	balance_row.add_child(credit_icon)
 	global_credit_label = make_label.call("0", 15)
@@ -131,20 +131,20 @@ func _build_credit_stat(parent: Container) -> void:
 
 func _global_stat(parent: Container, value: String, tint: Color, population: bool = false) -> Label:
 	var tile := PanelContainer.new()
-	tile.add_theme_stylebox_override("panel", HUD.surface(Color("#12233780"), Color("#28466100"), 4, 3))
+	tile.add_theme_stylebox_override("panel", HUD.surface(Color("#12233780"), Color("#28466100"), 2, 3))
 	parent.add_child(tile)
 	var label: Label = make_label.call(value, 12)
 	label.autowrap_mode = TextServer.AUTOWRAP_OFF
 	label.add_theme_color_override("font_color", tint)
 	label.mouse_filter = Control.MOUSE_FILTER_PASS
 	if population:
-		tile.custom_minimum_size.x = 144.0
+		tile.custom_minimum_size.x = 156.0
 		label.add_theme_font_size_override("font_size", 15)
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		label.clip_text = false
 		label.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		var stack := VBoxContainer.new()
-		stack.add_theme_constant_override("separation", 2)
+		stack.add_theme_constant_override("separation", 0)
 		tile.add_child(stack)
 		var population_row: HBoxContainer = make_population_row.call(stack)
 		population_row.add_child(label)
@@ -159,6 +159,7 @@ func _global_stat(parent: Container, value: String, tint: Color, population: boo
 		HUD.fixed_icon(food_bonus_icon, HUD.resource_icon("Organics", 12), 12)
 		food_bonus_row.add_child(food_bonus_icon)
 		food_bonus_close = make_label.call(")", 11)
+		food_bonus_close.autowrap_mode = TextServer.AUTOWRAP_OFF
 		food_bonus_row.add_child(food_bonus_close)
 		population_rate_label = make_label.call("0/s", 11)
 		population_rate_label.autowrap_mode = TextServer.AUTOWRAP_OFF
