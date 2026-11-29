@@ -1,5 +1,7 @@
 # Warbound — development TODO
 
+- [ ] v0.136.11: Integrate AI trade convoys into Armada membership using stable IDs for compatible nearby freighters and assigned escorts. Preserve each freighter's independent logistics orders and guard target, detach stale/split memberships, do not conscript convoy escorts into offensive task forces. Bounded membership, no manual player changes. Codex and focused membership assertions updated; convoy gameplay/runtime and ENet validation pending.
+
 - [ ] v0.136.10: AI task forces regroup at a fixed center/facing with stable all-member slots after disengagement or repair, waiting for surviving members before redeployment; do not interrupt live combat. Human Armada participants completing an explicit attack regroup at their centroid unless superseded by a manual or queued order. Keep independent specialist tasks and existing withdrawal, avoid teleportation. Codex and focused slot assertions updated; gameplay/runtime and ENet validation pending.
 
 - [ ] v0.136.9: At flag zoom levels show a single owner-colored Armada marker at the centroid of visible members, with hull count and member-based picking/box selection. Preserve individual art, per-hull damage/selection, hidden sensor contacts and fog. Aggregate visible membership only, no hidden enemy counts. Codex updated; Godot visual/runtime and ENet validation pending.

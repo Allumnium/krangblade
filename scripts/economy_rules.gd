@@ -12855,7 +12855,7 @@ static func _join_armada(ship: Dictionary, id: int) -> void:
 	ship["armada_owner"] = int(ship["owner"])
 
 static func _leave_armada(ship: Dictionary) -> void:
-	for key in ["armada_id", "armada_owner", "ai_fleet_phase", "ai_fleet_target", "armada_reform_pending"]:
+	for key in ["armada_id", "armada_owner", "ai_fleet_phase", "ai_fleet_target", "armada_reform_pending", "ai_convoy_armada"]:
 		ship.erase(key)
 
 static func authority_armada_for(state: Dictionary, player: int, ids: Array, dissolve: bool) -> bool:
@@ -13184,7 +13184,7 @@ static func _ai_trade_escorts(state: Dictionary, player: int, fighters: Array) -
 		var key: Vector2i = Vector2i(int(craft.get("source", -1)), int(craft.get("dest", -1)))
 		groups[key] = int(groups.get(key, 0)) + 1
 	for craft in fighters:
-		if armada_id(craft) > 0:
+		if armada_id(craft) > 0 and not bool(craft.get("ai_convoy_armada", false)):
 			available.append(craft)
 			continue
 		if bool(craft.get("retreating", false)) or not armed(craft):
@@ -13197,6 +13197,8 @@ static func _ai_trade_escorts(state: Dictionary, player: int, fighters: Array) -
 			elif craft["kind"] == "cruiser":
 				cruiser_guarded[target] = true
 			continue
+		if bool(craft.get("ai_convoy_armada", false)):
+			_leave_armada(craft)
 		available.append(craft)
 	for target in freighters:
 		var freight: Dictionary = freighters[target]
@@ -13219,7 +13221,64 @@ static func _ai_trade_escorts(state: Dictionary, player: int, fighters: Array) -
 					guarded[target] = true
 				else:
 					cruiser_guarded[target] = true
+	_sync_ai_convoy_armadas(state, player, freighters, fighters)
 	return available
+
+# Use Armada membership for compatible nearby cargo hulls and their
+# escorts without substituting combat orders for trade or guard work.
+static func _sync_ai_convoy_armadas(state: Dictionary, player: int, freighters: Dictionary, fighters: Array) -> void:
+	var escorts: Dictionary = {}
+	for craft in fighters:
+		var order: Dictionary = craft.get("unit_order", {})
+		var target: int = int(order.get("target", -1))
+		if order.get("kind", "") != "follow" or not bool(order.get("guard", false)) or not freighters.has(target) or (armada_id(craft) > 0 and not bool(craft.get("ai_convoy_armada", false))):
+			continue
+		if not escorts.has(target):
+			escorts[target] = []
+		escorts[target].append(craft)
+	var routes: Dictionary = {}
+	var groups: Array = []
+	for target in freighters:
+		var freight: Dictionary = freighters[target]
+		if armada_id(freight) > 0 and not bool(freight.get("ai_convoy_armada", false)):
+			continue
+		var members: Array = [freight]
+		members.append_array(escorts.get(target, []))
+		var source: int = int(freight.get("source", -1))
+		var dest: int = int(freight.get("dest", -1))
+		var key: Array = [source, int(freight.get("at", -1)), dest] if dest >= 0 and not freight.has("unit_order") else [target]
+		if not routes.has(key):
+			routes[key] = []
+		var joined: bool = false
+		for group in routes[key]:
+			if group.size() + members.size() <= ARMADA_LIMIT and (group[0]["position"] as Vector2).distance_squared_to(freight["position"]) <= 1200.0 * 1200.0:
+				group.append_array(members)
+				joined = true
+				break
+		if not joined:
+			routes[key].append(members)
+			groups.append(members)
+	var assigned: Dictionary = {}
+	var used: Dictionary = {}
+	for group in groups:
+		if group.size() < 2:
+			continue
+		var id: int = 0
+		for craft in group:
+			var previous: int = armada_id(craft)
+			if previous > 0 and bool(craft.get("ai_convoy_armada", false)) and not used.has(previous):
+				id = previous
+				break
+		if id <= 0:
+			id = _new_armada_id(state)
+		used[id] = true
+		for craft in group:
+			_join_armada(craft, id)
+			craft["ai_convoy_armada"] = true
+			assigned[int(craft["id"])] = true
+	for craft in state["ships"]:
+		if int(craft["owner"]) == player and bool(craft.get("ai_convoy_armada", false)) and not assigned.has(int(craft["id"])):
+			_leave_armada(craft)
 
 # Prefer visible pirate installations and ships over ordinary offensive
 # objectives. Existing command validation and withdrawal stay authoritative.
