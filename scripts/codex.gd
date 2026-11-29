@@ -354,6 +354,8 @@ func _ships() -> void:
 	for kind in E.SHIP_KINDS:
 		rows.append([UI_TEXT.ship_kind_name(kind), E.size_name(E.ship_size(kind)), _recipe(E._cost(kind, 1), kind), "%.0f" % float(E.CREW_COSTS[kind])])
 	_table(["Ship", "Yard", "Cost", "Crew"], rows)
+	_section("Direct Control")
+	_body("Select one owned ship and click the steering wheel (N). W/S thrust forward/back, A/D rotate, Q/E strafe. Left-click or hold to fire; aim manually within weapon arcs. Esc exits. The camera stays centered. Automation and auto-retreat pause while piloting.")
 	_section("Locomotion")
 	rows = []
 	for kind in E.SHIP_KINDS:

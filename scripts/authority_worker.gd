@@ -194,7 +194,7 @@ func _execute(state: Dictionary, job: Dictionary) -> Dictionary:
 		# The method name is selected by a server handler, not an RPC argument.
 		var accepted: bool = bool(_rules.callv(str(job["method"]), [state] + job["args"]))
 		result["accepted"] = accepted
-		if accepted:
+		if accepted and job["method"] != "authority_direct_input_for":
 			result["snapshot"] = _copy_snapshot(state)
 		return result
 	var dt: float = float(job["dt"])

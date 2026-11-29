@@ -1011,6 +1011,43 @@ func _unit_orders_for(id: int, orders: Array, append: bool) -> void:
 	elif ECONOMY.authority_unit_orders_for(economy, id, orders, append):
 		_publish_economy()
 
+# A pilot sends sampled axes and a world-space aim point, never a target ID,
+# position, damage, speed or owner. Only the host applies them.
+func request_direct_input(ship_id: int, controls: Vector3, aim: Vector2, fire: bool) -> void:
+	if phase != "match":
+		return
+	if is_solo or multiplayer.is_server():
+		_direct_input_for(1, ship_id, controls, aim, fire)
+	else:
+		_rpc_direct_input.rpc_id(1, ship_id, controls, aim, fire)
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_direct_input(ship_id: int, controls: Vector3, aim: Vector2, fire: bool) -> void:
+	if multiplayer.is_server():
+		_direct_input_for(multiplayer.get_remote_sender_id(), ship_id, controls, aim, fire)
+
+func _direct_input_for(id: int, ship_id: int, controls: Vector3, aim: Vector2, fire: bool) -> void:
+	if not _match_peer(id) or not controls.is_finite() or not aim.is_finite():
+		return
+	if threaded_authority_active:
+		var args: Array = [id, ship_id, controls, aim, fire]
+		# At most one pending input per peer between ordinary commands. Do
+		# not move a sample ahead of an enter/exit or any other order.
+		for i in range(_authority_jobs.size() - 1, -1, -1):
+			var job: Dictionary = _authority_jobs[i]
+			if job["kind"] != "command" or int(job["args"][0]) != id:
+				continue
+			if job["method"] == "authority_direct_input_for":
+				# Retain a pending short click until one sample is consumed.
+				if int(job["args"][1]) == ship_id and bool(job["args"][4]) and not fire:
+					args[3] = job["args"][3]
+					args[4] = true
+				_authority_jobs.remove_at(i)
+			break
+		_dispatch_authority_command("authority_direct_input_for", args)
+	else:
+		ECONOMY.authority_direct_input_for(economy, id, ship_id, controls, aim, fire)
+
 # No ordinary movement or attack RPC can change diplomatic state.
 # The client must explicitly request a confirmed declaration or agreement.
 func request_diplomacy(action: String, other: int, enabled: bool = true) -> void:
@@ -1399,7 +1436,7 @@ func _process(_delta: float) -> void:
 	diagnostic_worker_publish_ms = 0.0
 	_authority_publishing = true
 	if result["kind"] == "command":
-		if bool(result["accepted"]):
+		if bool(result["accepted"]) and result.has("snapshot"):
 			economy = result["snapshot"]
 			_publish_economy()
 	else:

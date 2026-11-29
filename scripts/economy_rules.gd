@@ -1656,7 +1656,7 @@ static func nearest_idle_colony(state: Dictionary, player: int, target: int) -> 
 	var best: float = INF
 	var chosen: int = -1
 	for ship in state["ships"]:
-		if int(ship["owner"]) != player or ship["kind"] != "colony_ship":
+		if int(ship["owner"]) != player or ship["kind"] != "colony_ship" or direct_control_active(ship):
 			continue
 		if ship.get("unit_order", {}).get("kind", "") == "colonize" and int(ship.get("dest", -1)) >= 0:
 			continue
@@ -4136,6 +4136,87 @@ static func locomotion_profile(kind: String) -> Dictionary:
 	if not _locomotion_profiles.has(kind):
 		_locomotion_profiles[kind] = LOCOMOTION.profile(ship_size(kind), base_ship_speed(kind))
 	return _locomotion_profiles[kind]
+
+# Direct Control uses the normal hull state, bounded motion profile and
+# authoritative combat frame. Input expires on the real-time authority clock
+# (including pause), so missing packets or a lost peer cannot keep firing.
+const DIRECT_INPUT_LEASE: float = 0.45
+
+static func direct_control_active(ship: Dictionary) -> bool:
+	return ship.get("unit_order", {}).get("kind", "") == "direct_control" and not bool(ship.get("rogue", false)) and not colony_morphing(ship)
+
+static func _direct_input_live(state: Dictionary, ship: Dictionary) -> bool:
+	return direct_control_active(ship) and float(ship["unit_order"].get("input_until", -1.0)) > float(state.get("objective_clock", state["elapsed"]))
+
+static func authority_direct_input_for(state: Dictionary, player: int, ship_id: int, controls: Vector3, aim: Vector2, fire: bool) -> bool:
+	if not _authority_active_player(state, player) or not controls.is_finite() or not aim.is_finite():
+		return false
+	var units: Array = _owned_units(state, player, [ship_id])
+	if units.is_empty() or not direct_control_active(units[0]):
+		return false
+	var order: Dictionary = units[0]["unit_order"]
+	order["controls"] = controls.clamp(-Vector3.ONE, Vector3.ONE)
+	order["aim"] = aim.clamp(-state["map"]["size"], state["map"]["size"] * 2.0)
+	order["fire"] = fire
+	order["input_until"] = float(state.get("objective_clock", state["elapsed"])) + DIRECT_INPUT_LEASE
+	return true
+
+static func _begin_direct_control(state: Dictionary, player: int, ids: Array) -> bool:
+	if ids.size() != 1:
+		return false
+	var units: Array = _owned_units(state, player, ids)
+	if units.is_empty() or bool(units[0].get("rogue", false)):
+		return false
+	for craft in state["ships"]:
+		if int(craft["owner"]) == player and direct_control_active(craft) and int(craft["id"]) != int(ids[0]):
+			command_stop_units(state, player, [craft["id"]])
+	if not command_stop_units(state, player, ids):
+		return false
+	var ship: Dictionary = units[0]
+	_set_unit_order(state, ship, {"kind": "direct_control"})
+	ship.erase("stop_until")
+	ship.erase("arrival_wait_until")
+	ship["mining_active"] = false
+	for key in ["operation_id", "formation_slot", "formation_size", "formation_extent"]:
+		ship.erase(key)
+	_reset_cruise(ship)
+	return true
+
+static func _work_direct_control(state: Dictionary, graph: Dictionary, ship: Dictionary, dt: float) -> void:
+	if dt <= EPS:
+		return
+	var controls: Vector3 = ship["unit_order"].get("controls", Vector3.ZERO) if _direct_input_live(state, ship) else Vector3.ZERO
+	var stats: Dictionary = locomotion_profile(str(ship["kind"]))
+	var before: Vector2 = ship["position"]
+	var heading: Vector2 = ship.get("heading", Vector2.UP)
+	var previous_omega: float = float(ship.get("motion_angular_velocity", 0.0))
+	var max_turn: float = float(stats["turn_speed"])
+	var turn_accel: float = float(stats["turn_acceleration"])
+	var omega: float = clampf(move_toward(previous_omega, controls.z * max_turn, turn_accel * dt), -max_turn, max_turn)
+	var axis: Vector2 = heading.rotated(omega * dt).normalized()
+	ship["heading"] = axis
+	ship["motion_turn_thrust"] = clampf((omega - previous_omega) / maxf(EPS, turn_accel * dt), -1.0, 1.0)
+	var longitudinal: float = controls.y * float(stats["forward"] if controls.y >= 0.0 else stats["reverse"])
+	var desired: Vector2 = axis * longitudinal + axis.rotated(PI * 0.5) * controls.x * float(stats["strafe"])
+	desired = LOCOMOTION.directional_limit(desired, axis, float(stats["forward"]), float(stats["reverse"]), float(stats["strafe"]))
+	var previous_velocity: Vector2 = ship.get("motion_velocity", Vector2.ZERO)
+	var velocity: Vector2 = LOCOMOTION.linear_step(previous_velocity, desired, float(stats["acceleration"]), float(stats["braking"]), dt)
+	ship["motion_thrust"] = ((velocity - previous_velocity) / maxf(EPS, float(stats["braking"]) * dt)).limit_length(1.0)
+	var bounds: Vector2 = state["map"]["size"]
+	var candidate: Vector2 = (before + velocity * dt).clamp(Vector2.ZERO, bounds - Vector2.ONE)
+	if ship["kind"] != "miner" and not _rock_cells.is_empty():
+		candidate = _clip_rock_step(before, candidate)
+	ship["position"] = _clip_wall_move(ship, before, candidate)
+	ship["navigation_target"] = ship["position"]
+	_locomotion_used[int(ship["id"])] = true
+	# Direct flight may enter undiscovered space. Anchor to the actual sector
+	# when there is one, otherwise retain the last valid navigation anchor.
+	var node: int = sector_at(graph, ship["position"], range(graph["points"].size()), int(ship["at"]))
+	if node >= 0:
+		ship["at"] = node if ship["kind"] in MILITARY_KINDS or node < state["planets"].size() else int(state["map"]["fields"][node - state["planets"].size()]["anchor"])
+		if ship["kind"] in MILITARY_KINDS:
+			ship["dest"] = ship["at"]
+			ship["operation_target"] = ship["at"]
 
 static func _commit_motion_sample(ship: Dictionary, before: Vector2, after: Vector2, desired_facing: Vector2 = Vector2.ZERO) -> float:
 	var displacement: Vector2 = after - before
@@ -7981,7 +8062,7 @@ static func _unit_order_running(ship: Dictionary) -> bool:
 			return bool(ship.get("salvage_delivery", false))
 		"colonize":
 			return int(ship.get("dest", -1)) >= 0
-		"warp_travel":
+		"warp_travel", "direct_control":
 			return true
 		"collect":
 			return ship["kind"] == "science_ship" and _cargo_total(ship) < SCIENCE_CAPACITY - EPS
@@ -7996,6 +8077,10 @@ static func _valid_unit_order(state: Dictionary, graph: Dictionary, ship: Dictio
 	var kind: String = str(order.get("kind", ""))
 	var owner: int = int(ship["owner"])
 	var fighter: bool = ship["kind"] in MILITARY_KINDS
+	if kind == "direct_control":
+		return not append and ship["kind"] in SHIP_KINDS and not bool(ship.get("rogue", false))
+	if append and direct_control_active(ship):
+		return false
 	if kind == "warp_build":
 		return not append and can_build_warp_gate(state, graph, ship)
 	if kind == "warp_travel":
@@ -8089,6 +8174,8 @@ static func _valid_targeted_unit_order(state: Dictionary, graph: Dictionary, shi
 static func _execute_unit_order(state: Dictionary, player: int, ids: Array, order: Dictionary) -> bool:
 	var target: int = int(order.get("target", -1))
 	match order["kind"]:
+		"direct_control":
+			return _begin_direct_control(state, player, ids)
 		"build_wall":
 			return _place_wall_chain(state, player, order["start"], order["point"])
 		"build_depot", "build_cannon":
@@ -10877,7 +10964,7 @@ static func _peaceful_combat_possible(state: Dictionary, ships: Array) -> bool:
 	var owners: Dictionary = {}
 	for ship in ships:
 		# Keep the full path for any target cleanup, detection or pirate logic.
-		if bool(ship.get("rogue", false)) or bool(ship.get("cloaked", false)) or ship.has("attack_order") or int(ship.get("combat_target", -1)) != -1 or int(ship.get("pursuit_target", -1)) != -1 or int(ship.get("yard_target", -1)) != -1 or not ship.get("pursuit_blocked", {}).is_empty():
+		if (_direct_input_live(state, ship) and bool(ship["unit_order"].get("fire", false)) and armed(ship)) or bool(ship.get("rogue", false)) or bool(ship.get("cloaked", false)) or ship.has("attack_order") or int(ship.get("combat_target", -1)) != -1 or int(ship.get("pursuit_target", -1)) != -1 or int(ship.get("yard_target", -1)) != -1 or not ship.get("pursuit_blocked", {}).is_empty():
 			return false
 		owners[int(ship["owner"])] = true
 	for system in state["planets"]:
@@ -11363,10 +11450,59 @@ static func _mount_target(state: Dictionary, frame: COMBAT_FRAME, candidates: Ar
 			result = id
 	return result
 
+# Fixed, hull-size hit disks (world units), independent of screen zoom.
+# The first actual intersection wins; the cursor never supplies a target ID.
+static func direct_ray_entry(origin: Vector2, axis: Vector2, distance: float, center: Vector2, radius: float) -> float:
+	var offset: Vector2 = center - origin
+	var along: float = offset.dot(axis)
+	var cross_squared: float = maxf(0.0, offset.length_squared() - along * along)
+	if cross_squared > radius * radius:
+		return INF
+	var half: float = sqrt(maxf(0.0, radius * radius - cross_squared))
+	if along + half < 0.0 or along - half > distance:
+		return INF
+	return maxf(0.0, along - half)
+
+static func _direct_ray(state: Dictionary, frame: COMBAT_FRAME, ship: Dictionary, pos: Vector2, team: int, mount: Dictionary, aim: Vector2) -> Dictionary:
+	var offset: Vector2 = aim - pos
+	if offset.is_zero_approx():
+		return {}
+	var axis: Vector2 = offset.normalized()
+	var reach: float = float(mount["range"])
+	if not mount_can_fire(mount, ship.get("heading", Vector2.UP), axis * reach * 0.9999):
+		return {}
+	var nearest: float = reach
+	var result: int = -1
+	for candidate in _stance_candidates(frame, pos, reach + STATION_VISUAL_RADIUS):
+		var id: int = int(candidate)
+		if not _stance_valid(state, frame, team, id):
+			continue
+		var radius: float = STATION_VISUAL_RADIUS if frame.station_targets.has(id) else 34.0
+		if frame.by_id.has(id):
+			var kind: String = str(frame.by_id[id]["kind"])
+			radius = float({"scout": 12.5, "fighter": 15.0, "miner": 15.0, "ship": 48.0, "science_ship": 36.0, "cruiser": 27.0, "destroyer": 46.0, "railgun_ship": 33.0, "wall_node": 10.0}.get(kind, 20.0))
+			if kind == "wall_segment":
+				continue # Wall segments use the exact wall intersection below.
+		var entry: float = direct_ray_entry(pos, axis, reach, frame.positions[id], radius)
+		if entry < nearest or (entry == nearest and (result == -1 or id < result)):
+			nearest = entry
+			result = id
+	return {"target": result, "endpoint": pos + axis * nearest}
+
+static func _direct_weapon_impact(state: Dictionary, frame: COMBAT_FRAME, ship: Dictionary, pos: Vector2, endpoint: Vector2, target: int, amount: float) -> Vector2:
+	if target != -1:
+		return _weapon_hit(state, pos, endpoint, target, ship, amount, frame.damage, frame.killed_by, frame.health, frame.hull_slots, frame.hull_health)
+	var wall: Dictionary = wall_first_hit(state, _combat_wall_grid, int(ship["owner"]), pos, endpoint, false)
+	if not wall.is_empty():
+		if empires_hostile(state, int(ship["owner"]), int(wall["owner"])):
+			_ship_hit(frame.damage, frame.killed_by, frame.health, int(wall["id"]), ship, amount, frame.hull_slots, frame.hull_health)
+		return wall["point"]
+	return endpoint
+
 # Existing simultaneous damage, splash, wall and cooldown kernels remain the
 # authority. Every mount may select a different contact; timers share the
 # original cadence per weapon family so aggregate DPS does not increase.
-static func _fire_mounted_weapons(state: Dictionary, frame: COMBAT_FRAME, ship: Dictionary, pos: Vector2, team: int, dt: float, focus: int, allow_fallback: bool) -> void:
+static func _fire_mounted_weapons(state: Dictionary, frame: COMBAT_FRAME, ship: Dictionary, pos: Vector2, team: int, dt: float, focus: int, allow_fallback: bool, manual_aim: Vector2 = Vector2.INF) -> void:
 	var kind: String = str(ship["kind"])
 	var heading: Vector2 = ship.get("heading", Vector2.UP)
 	var candidates: Array = _stance_candidates(frame, pos, _stance_weapon_range(ship)) if allow_fallback else []
@@ -11389,24 +11525,37 @@ static func _fire_mounted_weapons(state: Dictionary, frame: COMBAT_FRAME, ship: 
 		var type: String = mount["type"]
 		if (type == "laser" and laser_cd > EPS) or (type == "missile" and missile_cd > EPS) or (type == "railgun" and rail_cd > EPS):
 			continue
-		var target: int = _mount_target(state, frame, candidates, mount, pos, heading, team, focus)
-		if target == -1:
-			continue
-		var endpoint: Vector2 = frame.positions[target]
+		var target: int = -1
+		var endpoint: Vector2
+		if manual_aim.is_finite():
+			var ray: Dictionary = _direct_ray(state, frame, ship, pos, team, mount, manual_aim)
+			if ray.is_empty():
+				continue
+			target = int(ray["target"])
+			endpoint = ray["endpoint"]
+		else:
+			target = _mount_target(state, frame, candidates, mount, pos, heading, team, focus)
+			if target == -1:
+				continue
+			endpoint = frame.positions[target]
 		if type == "blaster":
-			blaster_targets.append(target)
+			blaster_targets.append({"target": target, "endpoint": endpoint})
 			continue
 		var impact: Vector2 = endpoint
 		var duration: float = 0.2
 		if type == "missile":
-			impact = _missile_splash(state, frame.cells, frame.positions, frame.team_by_id, team, target, ship, float(mount["damage"]) * _player_factor(state, int(ship["owner"]), "rank_missile", 0.10), frame.damage, frame.killed_by, frame.health, frame.hull_slots, frame.hull_health, frame.missile_splash_groups)
+			var amount: float = float(mount["damage"]) * _player_factor(state, int(ship["owner"]), "rank_missile", 0.10)
+			if target == -1:
+				impact = _direct_weapon_impact(state, frame, ship, pos, endpoint, target, amount)
+			else:
+				impact = _missile_splash(state, frame.cells, frame.positions, frame.team_by_id, team, target, ship, amount, frame.damage, frame.killed_by, frame.health, frame.hull_slots, frame.hull_health, frame.missile_splash_groups)
 			missile_fired = true
 			duration = 0.65
 			ship["missile_origin"] = pos
 			ship["missile_endpoint"] = impact
 			ship["missile_until"] = now + duration
 		else:
-			impact = _weapon_hit(state, pos, endpoint, target, ship, float(mount["damage"]), frame.damage, frame.killed_by, frame.health, frame.hull_slots, frame.hull_health)
+			impact = _direct_weapon_impact(state, frame, ship, pos, endpoint, target, float(mount["damage"]))
 			if type == "railgun":
 				rail_fired = true
 				duration = RAILGUN_EFFECT_YEARS
@@ -11418,8 +11567,8 @@ static func _fire_mounted_weapons(state: Dictionary, frame: COMBAT_FRAME, ship: 
 	if not blaster_targets.is_empty() and dt > 0.0:
 		while blaster_next < dt - EPS:
 			blaster_fired = true
-			for target in blaster_targets:
-				var impact: Vector2 = _weapon_hit(state, pos, frame.positions[target], target, ship, BLASTER_DAMAGE, frame.damage, frame.killed_by, frame.health, frame.hull_slots, frame.hull_health)
+			for entry in blaster_targets:
+				var impact: Vector2 = _direct_weapon_impact(state, frame, ship, pos, entry["endpoint"], int(entry["target"]), BLASTER_DAMAGE)
 				var fired: float = now - dt + blaster_next
 				events.append({"type": "blaster", "origin": pos, "endpoint": impact, "until": fired + BLASTER_TRAVEL + 0.18, "started": fired})
 				ship["blaster_origin"] = pos
@@ -11477,6 +11626,14 @@ static func _combat_hull(state: Dictionary, frame: COMBAT_FRAME, ship: Dictionar
 		return
 	if miner:
 		ship["mining_active"] = false
+	if direct_control_active(ship):
+		if not peaceful and _direct_input_live(state, ship) and bool(ship["unit_order"].get("fire", false)):
+			var aim: Vector2 = ship["unit_order"].get("aim", Vector2.INF)
+			if aim.is_finite():
+				_fire_mounted_weapons(state, frame, ship, frame.positions[int(ship["id"])], _combat_group(state, int(ship["owner"])), dt, -1, false, aim)
+				return
+		_advance_peaceful_weapons(state, frame, ship, dt)
+		return
 	var weapon_damage: float = MINER_LASER_DAMAGE if miner else LASER_DAMAGE * float(capital_lasers(str(ship["kind"])))
 	var moving_only: bool = _priority_travel(ship) or (bool(ship.get("move_only", false)) and (ship.has("launch_rally") or not (ship["route"] as Array).is_empty() or (ship.has("hold_position") and (ship["position"] as Vector2).distance_to(ship["hold_position"]) > EPS)))
 	if not moving_only:
@@ -12765,7 +12922,7 @@ static func _group_operations(state: Dictionary, by_id: Dictionary, indexed: boo
 	# Only the canonical string keys are published, in original roster order.
 	var group_lookup: Dictionary = {}
 	for ship in state["ships"]:
-		if bool(ship.get("rogue", false)) or ship.get("kind", "") not in MILITARY_KINDS:
+		if direct_control_active(ship) or bool(ship.get("rogue", false)) or ship.get("kind", "") not in MILITARY_KINDS:
 			continue
 		var owner: int = int(ship["owner"])
 		var target: int = int(ship.get("operation_target", ship.get("withdrawal_objective", ship.get("dest", -1))))
@@ -13093,7 +13250,7 @@ static func _prepare_withdrawals(state: Dictionary, graph: Dictionary) -> void:
 	var threat_cells: Variant = null
 	var threat_index_ready: bool = false
 	for ship in state["ships"]:
-		if not armed(ship):
+		if not armed(ship) or direct_control_active(ship):
 			continue
 		if _priority_travel(ship) or bool(ship.get("holding", false)) or _stop_waiting(state, ship):
 			continue
@@ -13286,7 +13443,7 @@ static func ship_activity(ship: Dictionary) -> ShipActivity:
 	var order: Variant = ship.get("unit_order")
 	if order != null:
 		var order_kind: String = order.get("kind", "")
-		if order_kind == "follow" or order_kind == "guard":
+		if order_kind in ["follow", "guard", "direct_control"]:
 			return ShipActivity.MOVING
 	if int(ship.get("salvage_target", -1)) >= 0:
 		return ShipActivity.WORKING
@@ -14842,6 +14999,8 @@ static func _index_postcombat_hulls(state: Dictionary, frame: STEP_FRAME) -> voi
 		_begin_logistics_indexes(state)
 	for craft in state["ships"]:
 		_mark_hull_salvage_busy(craft, frame.salvage_busy)
+		if direct_control_active(craft):
+			continue
 		var kind: String = str(craft.get("kind", ""))
 		if supports_autocast(craft, "repair") and not bool(craft.get("rogue", false)):
 			frame.has_repairers = true
@@ -15070,6 +15229,9 @@ static func _step_hull_overrides(state: Dictionary, frame: STEP_FRAME, ship: Dic
 		_work_pirate(state, ship, dt)
 		return true
 	if ship.get("kind", "") == "warp_gate":
+		return true
+	if direct_control_active(ship):
+		_work_direct_control(state, combat_graph, ship, dt)
 		return true
 	if ship.get("unit_order", {}).get("kind", "") == "warp_travel" and not bool(ship.get("retreating", false)):
 		var previous_warp: float = float(ship.get("warp_ready", 0.0))
@@ -15361,7 +15523,7 @@ static func _step_settle_movement(state: Dictionary, frame: STEP_FRAME, dt: floa
 		var desired: Vector2 = craft.get("motion_facing_target", craft.get("heading", prior))
 		if not craft.has("motion_facing_target") and not _locomotion_used.has(id) and craft.has("motion_arrival_facing"):
 			desired = craft["motion_arrival_facing"]
-		if dt > EPS and not prior.is_zero_approx() and not desired.is_zero_approx():
+		if not direct_control_active(craft) and dt > EPS and not prior.is_zero_approx() and not desired.is_zero_approx():
 			var stats: Dictionary = locomotion_profile(str(craft["kind"]))
 			var turn: Vector2 = LOCOMOTION.angular_step(prior.angle(), float(craft.get("motion_angular_velocity", 0.0)), desired.angle(), float(stats["turn_speed"]), float(stats["turn_acceleration"]), dt)
 			craft["heading"] = Vector2.from_angle(turn.x)
@@ -15372,6 +15534,9 @@ static func _step_settle_movement(state: Dictionary, frame: STEP_FRAME, dt: floa
 				craft.erase("motion_arrival_facing")
 			elif not craft.has("motion_facing_target") and not _locomotion_used.has(id):
 				craft["motion_arrival_facing"] = desired
+		if direct_control_active(craft):
+			var bounds: Vector2 = state["map"]["size"]
+			craft["position"] = (craft["position"] as Vector2).clamp(Vector2.ZERO, bounds - Vector2.ONE)
 		_sample_locomotion(craft, frame.combat_positions.get(id, craft["position"]), prior, dt)
 
 const OPENING_OBJECTIVES = {"economic": "medium_shipyard", "military": "military_built"}

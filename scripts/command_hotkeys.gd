@@ -12,6 +12,7 @@ const DEFINITIONS = {
 	"empire": ["General", KEY_F4, "Empire"],
 	"focus": ["General", KEY_F, "Focus selection"],
 	"fleet_move": ["Fleet", KEY_M, "Move"],
+	"fleet_direct_control": ["Fleet", KEY_N, "Direct Control"],
 	"fleet_stop": ["Fleet", KEY_S, "Stop"],
 	"fleet_hold": ["Fleet", KEY_H, "Hold Position"],
 	"fleet_patrol": ["Fleet", KEY_P, "Patrol"],
@@ -118,7 +119,7 @@ static func editor_applies(category: String, id: String) -> bool:
 	if EDITOR_AUTOCAST.has(id):
 		return ECONOMY.supports_autocast(hull, str(EDITOR_AUTOCAST[id]))
 	match id:
-		"fleet_move", "fleet_stop", "fleet_hold": return true
+		"fleet_move", "fleet_stop", "fleet_hold", "fleet_direct_control": return true
 		"fleet_patrol", "fleet_guard": return kind in ECONOMY.MILITARY_KINDS
 		"fleet_attack": return ECONOMY.armed(hull)
 		"fleet_load", "fleet_unload": return ECONOMY.supports_autocast(hull, "salvage") or kind == "construction_ship"
