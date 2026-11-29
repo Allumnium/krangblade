@@ -31,6 +31,11 @@ static func stopping_distance(speed: float, braking: float) -> float:
 static func safe_approach_speed(distance: float, braking: float, maximum: float) -> float:
 	return minf(maximum, sqrt(2.0 * maxf(0.0, distance) * maxf(0.0, braking)))
 
+# Brake relative to a receding destination, retaining ordinary stationary braking.
+static func moving_approach_speed(distance: float, braking: float, maximum: float, target_speed: float) -> float:
+	var carried: float = maxf(0.0, target_speed)
+	return minf(maximum, sqrt(carried * carried + 2.0 * maxf(0.0, distance) * maxf(0.0, braking)))
+
 # Signed shortest-path angular controller, in radians. Stop at the target
 # without an overshoot step. This is pure groundwork; navigation has not
 # yet switched to this controller.

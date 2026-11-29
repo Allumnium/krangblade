@@ -4286,7 +4286,7 @@ static func _shared_empty_rock_halo(before: Vector2, target: Vector2, budget: fl
 		_empty_rock_halos[cell] = clear
 	return clear
 
-static func _navigate(ship: Dictionary, target: Vector2, budget: float, direct_fast_path: bool = true, shared_rock_fast_path: bool = true) -> float:
+static func _navigate(ship: Dictionary, target: Vector2, budget: float, direct_fast_path: bool = true, shared_rock_fast_path: bool = true, target_velocity: Vector2 = Vector2.ZERO) -> float:
 	ship["navigation_target"] = target
 	var before: Vector2 = ship["position"]
 	if _locomotion_dt > EPS and _locomotion_used.has(int(ship.get("id", -1))):
@@ -4296,7 +4296,7 @@ static func _navigate(ship: Dictionary, target: Vector2, budget: float, direct_f
 	if direct_fast_path:
 		var sample: Variant = _direct_motion_sample(ship, before, target, budget, avoid_rocks)
 		if sample != null:
-			return _commit_motion_sample(ship, before, sample)
+			return _commit_motion_sample(ship, before, sample, Vector2.ZERO, target_velocity)
 	var empty_halo: bool = avoid_rocks and shared_rock_fast_path and _shared_empty_rock_halo(before, target, budget, int(ship.get("id", -1)))
 	if avoid_rocks and not empty_halo:
 		target = _field_detour(before, target, budget, int(ship.get("id", -1)))
@@ -4312,10 +4312,10 @@ static func _navigate(ship: Dictionary, target: Vector2, budget: float, direct_f
 			var clipped: Vector2 = _empty_rock_sweep(before, steered) if empty_halo else _clip_rock_step(before, steered)
 			if clipped.is_equal_approx(steered):
 				# The original final sweep uses the same before/steered pair.
-				return _commit_motion_sample(ship, before, clipped)
+				return _commit_motion_sample(ship, before, clipped, Vector2.ZERO, target_velocity)
 	if avoid_rocks:
 		after = _empty_rock_sweep(before, after) if empty_halo else _clip_rock_step(before, after)
-	return _commit_motion_sample(ship, before, after)
+	return _commit_motion_sample(ship, before, after, Vector2.ZERO, target_velocity)
 
 # Preserve the exact reference sweep arithmetic even in an empty cell halo.
 static func _empty_rock_sweep(before: Vector2, after: Vector2) -> Vector2:
@@ -4424,7 +4424,7 @@ static func _work_direct_control(state: Dictionary, graph: Dictionary, ship: Dic
 			ship["dest"] = ship["at"]
 			ship["operation_target"] = ship["at"]
 
-static func _commit_motion_sample(ship: Dictionary, before: Vector2, after: Vector2, desired_facing: Vector2 = Vector2.ZERO) -> float:
+static func _commit_motion_sample(ship: Dictionary, before: Vector2, after: Vector2, desired_facing: Vector2 = Vector2.ZERO, target_velocity: Vector2 = Vector2.ZERO) -> float:
 	var displacement: Vector2 = after - before
 	if _locomotion_dt > EPS and not is_static_structure(ship) and not displacement.is_zero_approx():
 		var id: int = int(ship.get("id", -1))
@@ -4451,7 +4451,7 @@ static func _commit_motion_sample(ship: Dictionary, before: Vector2, after: Vect
 		var maximum: float = forward * CRUISE_SPEED_MULTIPLIER if cruise else forward
 		if not bool(ship.get("retreating", false)):
 			maximum = minf(maximum, float(_locomotion_speed_caps.get(id, INF)))
-		var approach: float = LOCOMOTION.safe_approach_speed(before.distance_to(goal), float(stats["braking"]), maximum)
+		var approach: float = LOCOMOTION.moving_approach_speed(before.distance_to(goal), float(stats["braking"]), maximum, target_velocity.dot(before.direction_to(goal)))
 		requested = requested.limit_length(approach)
 		requested = requested.limit_length(LOCOMOTION.steering_speed_limit(requested, axis, maximum, float(stats["reverse"]), float(stats["strafe"])))
 		var previous_velocity: Vector2 = ship.get("motion_velocity", Vector2.ZERO)
@@ -7683,14 +7683,12 @@ static func _guard_formation_slots(state: Dictionary, refs: Dictionary, dt: floa
 		var center: Vector2 = ref["position"]
 		var heading: Vector2 = leader.get("heading", Vector2.UP)
 		if dt > EPS and not bool(leader.get("retreating", false)) and not _engaged(leader):
-			var pace: float = base_ship_speed(str(leader.get("kind", "ship")))
+			var pace: float = ship_speed(str(leader.get("kind", "ship")))
 			for id in ids:
-				pace = minf(pace, base_ship_speed(str(members[id].get("kind", "ship"))))
-			# Guard ring uses tactical pace so lateral corrections can keep up.
+				pace = minf(pace, ship_speed(str(members[id].get("kind", "ship"))) * 0.9)
 			_locomotion_speed_caps[target] = minf(pace, float(_locomotion_speed_caps.get(target, INF)))
-			for id in ids:
-				_locomotion_speed_caps[id] = minf(pace, float(_locomotion_speed_caps.get(id, INF)))
-		center += (leader.get("motion_velocity", Vector2.ZERO) as Vector2) * dt
+		var leader_velocity: Vector2 = leader.get("motion_velocity", Vector2.ZERO)
+		center += leader_velocity * dt
 		heading = heading.rotated(float(leader.get("motion_angular_velocity", 0.0)) * dt)
 		if heading.is_zero_approx():
 			heading = Vector2.UP
@@ -7698,7 +7696,8 @@ static func _guard_formation_slots(state: Dictionary, refs: Dictionary, dt: floa
 		var radius: float = guard_ring_radius(ids.size())
 		for i in range(ids.size()):
 			var offset: Vector2 = heading.rotated(PI + TAU * float(i) / float(ids.size())) * radius
-			slots[ids[i]] = {"point": center + offset, "heading": heading, "radius": radius}
+			var slot_velocity: Vector2 = leader_velocity + offset.orthogonal() * float(leader.get("motion_angular_velocity", 0.0))
+			slots[ids[i]] = {"point": center + offset, "heading": heading, "radius": radius, "velocity": slot_velocity}
 	return slots
 
 static func _work_follow(state: Dictionary, graph: Dictionary, ship: Dictionary, refs: Dictionary, dt: float, guard_slots: Dictionary = {}) -> bool:
@@ -7734,14 +7733,13 @@ static func _work_follow(state: Dictionary, graph: Dictionary, ship: Dictionary,
 		else:
 			ship["route"] = []
 			ship["leg"] = 0.0
-			# Match the leader's cruise pace when necessary, including slow hulls
-			# catching up using their own existing forward cruise ceiling.
-			var base: float = base_ship_speed(str(ship["kind"]))
-			var leader_speed: float = base_ship_speed(str(ref["entity"].get("kind", "ship")))
-			var leader_cruise: float = float(ref["entity"].get("cruise_time", 0.0))
-			var pace: float = minf(base * CRUISE_SPEED_MULTIPLIER, maxf(base, leader_speed * (CRUISE_SPEED_MULTIPLIER if leader_cruise > 0.0 else 1.0)))
+			# Brake relative to the moving slot rather than stopping at it.
+			var slot_velocity: Vector2 = slot.get("velocity", Vector2.ZERO)
+			var remaining: float = maxf(0.0, pos.distance_to(goal) - FOLLOW_ARRIVAL_TOLERANCE)
+			var moving_toward: bool = slot_velocity.dot(pos.direction_to(goal)) > EPS
+			var pace: float = _cruise_travel_speed(ship, INF if moving_toward else remaining, dt)
 			ship["motion_facing_target"] = slot["heading"]
-			_navigate(ship, goal, minf(minf(pace * dt, _navigation_budget(ship, goal, dt, FOLLOW_ARRIVAL_TOLERANCE)), maxf(0.0, pos.distance_to(goal) - FOLLOW_ARRIVAL_TOLERANCE)))
+			_navigate(ship, goal, minf(pace * dt, remaining), true, true, slot_velocity)
 			ship["heading"] = slot["heading"]
 		ship["follow_arrived"] = (ship["position"] as Vector2).distance_to(goal) <= FOLLOW_ARRIVAL_TOLERANCE + 1.0
 		return true

@@ -1537,7 +1537,23 @@ func _test_shared_cruise_and_standoff() -> void:
 	craft["combat_target"] = -1
 	assert(is_equal_approx(speed, ECON._cruise_travel_speed(craft, 4000.0, 0.1, Vector2.RIGHT)))
 	ECON._trajectory_tick = old_tick
-	print("PASS: proportional turn limits, shared pursuit cruise and in-range standoff")
+	assert(is_equal_approx(motion.moving_approach_speed(0.0, 100.0, 500.0, 400.0), 400.0))
+	assert(motion.moving_approach_speed(5.0, 100.0, 500.0, 400.0) > 400.0)
+	assert(is_equal_approx(motion.moving_approach_speed(5.0, 100.0, 500.0, 0.0), motion.safe_approach_speed(5.0, 100.0, 500.0)))
+	var freight_speed: float = ECON.ship_speed("ship")
+	var freight: Dictionary = {"id": 90125, "kind": "ship", "position": Vector2(3000, 2000), "heading": Vector2.RIGHT, "motion_velocity": Vector2.RIGHT * freight_speed}
+	var guard: Dictionary = {"id": 90126, "kind": "fighter", "position": Vector2(3000 - ECON.FOLLOW_DISTANCE, 2000), "heading": Vector2.RIGHT, "unit_order": {"kind": "follow", "target": 90125, "guard": true}}
+	ECON._locomotion_speed_caps.clear()
+	var slots: Dictionary = ECON._guard_formation_slots({"ships": [freight, guard]}, {90125: {"entity": freight, "position": freight["position"]}}, 0.1)
+	assert(is_equal_approx(float(ECON._locomotion_speed_caps[90125]), freight_speed))
+	assert(not ECON._locomotion_speed_caps.has(90126))
+	assert((slots[90126]["velocity"] as Vector2).is_equal_approx(Vector2.RIGHT * freight_speed))
+	guard["kind"] = "destroyer"
+	ECON._locomotion_speed_caps.clear()
+	ECON._guard_formation_slots({"ships": [freight, guard]}, {90125: {"entity": freight, "position": freight["position"]}}, 0.1)
+	assert(is_equal_approx(float(ECON._locomotion_speed_caps[90125]), ECON.ship_speed("destroyer") * 0.9))
+	ECON._locomotion_speed_caps.clear()
+	print("PASS: proportional turn limits, shared pursuit and escort cruise, and in-range standoff")
 
 func _test_direct_control() -> void:
 	var state: Dictionary = _funded_fixture(_planetary_fixture(426), {1: {"team": 1}, 2: {"team": 2}}, [1, 2])
