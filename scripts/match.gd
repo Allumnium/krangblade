@@ -828,65 +828,6 @@ func _build_station_interaction(body: VBoxContainer) -> void:
 
 
 func _build_trade_controls() -> void:
-	var trade_page: GridContainer = _inspector_page("Trade")
-	for resource in ECONOMY.RESOURCES:
-		var logistics: VBoxContainer = HUD.section(trade_page, "", true)
-		logistics.get_child(0).hide()
-		logistics.add_theme_constant_override("separation", 0)
-		logistics.get_parent().add_theme_stylebox_override("panel", HUD.surface(HUD.CONSOLE_BACKGROUND, Color("#233e56"), 1, 3))
-		var trade_row := HBoxContainer.new()
-		logistics.add_child(trade_row)
-		var resource_icon := TextureRect.new()
-		HUD.fixed_icon(resource_icon, HUD.resource_icon(resource, 14), 14)
-		trade_row.add_child(resource_icon)
-		var name_label := _label(resource, 11)
-		name_label.autowrap_mode = TextServer.AUTOWRAP_OFF
-		name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		name_label.add_theme_color_override("font_color", HUD.COLORS[resource])
-		trade_row.add_child(name_label)
-		var stock_label := _label("", 10)
-		stock_label.autowrap_mode = TextServer.AUTOWRAP_OFF
-		stock_label.custom_minimum_size.x = 64
-		stock_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		trade_row.add_child(stock_label)
-		trade_stock_labels[resource] = stock_label
-		var slider := TradeRange.new()
-		slider.custom_minimum_size.y = 26
-		slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		slider.tooltip_text = "%s thresholds\nImport below min · Export above max 100%% = %.0f." % [resource, ECONOMY.TRADE_REFERENCE]
-		command_card_ui.register_info(slider, str(resource) + " thresholds")
-		slider.committed.connect(_apply_thresholds.bind(resource))
-		logistics.add_child(slider)
-		trade_sliders[resource] = slider
-		var switch_inset := MarginContainer.new()
-		switch_inset.add_theme_constant_override("margin_left", 8)
-		switch_inset.add_theme_constant_override("margin_right", 6)
-		logistics.add_child(switch_inset)
-		logistics.move_child(switch_inset, slider.get_index())
-		var switches := HBoxContainer.new()
-		switches.add_theme_constant_override("separation", 6)
-		switch_inset.add_child(switches)
-		var incoming := CheckBox.new()
-		incoming.text = "Import"
-		incoming.tooltip_text = "Import " + str(resource) + "\nEnable imports below the left threshold."
-		command_card_ui.register_info(incoming, "Import " + str(resource))
-		incoming.add_theme_font_size_override("font_size", 10)
-		_compact_trade_check(incoming)
-		incoming.button_pressed = true
-		switches.add_child(incoming)
-		var outgoing := CheckBox.new()
-		outgoing.text = "Export"
-		outgoing.tooltip_text = "Export " + str(resource) + "\nEnable exports above the right threshold."
-		command_card_ui.register_info(outgoing, "Export " + str(resource))
-		outgoing.add_theme_font_size_override("font_size", 10)
-		_compact_trade_check(outgoing)
-		outgoing.button_pressed = true
-		incoming.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		outgoing.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		switches.add_child(outgoing)
-		trade_checks[resource] = [incoming, outgoing]
-		incoming.toggled.connect(_trade_toggle.bind(resource))
-		outgoing.toggled.connect(_trade_toggle.bind(resource))
 	for grid in command_grids.values():
 		for card in grid.get_children():
 			card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1078,7 +1019,7 @@ func _build_production_summary() -> void:
 	var blank := Control.new()
 	blank.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(blank)
-	for column in [["Stock", 48], ["Lv", 18], ["/s", 44], ["Bonus", 36]]:
+	for column in [["Lv", 18], ["/s", 44], ["Bonus", 36]]:
 		var title_label := _label(str(column[0]), 10)
 		title_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 		title_label.custom_minimum_size.x = float(column[1])
@@ -1101,6 +1042,7 @@ func _build_production_summary() -> void:
 		stock.custom_minimum_size.x = 48
 		stock.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		row.add_child(stock)
+		stock.hide()
 		var level := _label("", 11)
 		level.autowrap_mode = TextServer.AUTOWRAP_OFF
 		level.custom_minimum_size.x = 18
@@ -1291,7 +1233,7 @@ func _build_station_command_card(parent: Container) -> void:
 	station_select_yards_button = _station_button(station_primary_grid, "Shipyards", "yard", _station_select_yards)
 	hotkeys.register(station_select_yards_button, "station_port_1")
 	command_card_ui.add_spacer(station_primary_grid)
-	hotkeys.register(_station_button(station_primary_grid, "Trade", "trade", _station_card_to.bind("trade")), "station_trade")
+	hotkeys.register(_station_button(station_primary_grid, "Empire", "trade", _open_empire), "station_trade")
 	command_card_ui.add_spacer(station_primary_grid)
 	station_trade = VBoxContainer.new()
 	station_trade.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -2816,53 +2758,16 @@ func _me() -> int:
 	return 1 if bool(session.get("is_solo")) else multiplayer.get_unique_id()
 
 func _load_thresholds() -> void:
-	var p: Dictionary = _planet()
-	if p.is_empty():
-		return
-	for resource in ECONOMY.RESOURCES:
-		var t: Dictionary = p["thresholds"][resource]
-		var slider: TradeRange = trade_sliders[resource]
-		slider.set_range(float(t["min"]), float(t["max"]))
-	_update_trade_stock(p)
+	pass
 
-func _update_trade_stock(p: Dictionary) -> void:
-	for resource in ECONOMY.RESOURCES:
-		var slider: TradeRange = trade_sliders[resource]
-		var stock: float = float(p["stock"][resource])
-		var capacity: float = ECONOMY.storage_capacity(p, resource)
-		slider.set_stock(stock, capacity, HUD.COLORS[resource])
-		trade_stock_labels[resource].text = "%s / %s" % [UI_TEXT.resource_amount(stock, 0, true), UI_TEXT.resource_amount(capacity, 0, true)]
-		trade_stock_labels[resource].tooltip_text = "%.1f / %.0f" % [stock, capacity]
-		command_card_ui.set_hint(slider, "%s thresholds\nImport below min · Export above max 100%% = %.0f units.%s" % [resource, capacity, "\nEdits apply to all selected owned stations; display shows primary station." if building_selection_kind == "station" and selected_buildings.size() > 1 else ""])
-		# Preserve this handle while dragging, even when a snapshot arrives.
-		if slider.active_handle < 0:
-			var t: Dictionary = p["thresholds"][resource]
-			slider.import_enabled = bool(t.get("import", true))
-			slider.export_enabled = bool(t.get("export", true))
-			trade_checks[resource][0].set_pressed_no_signal(slider.import_enabled)
-			trade_checks[resource][1].set_pressed_no_signal(slider.export_enabled)
-			trade_checks[resource][0].text = "Import %d%%" % roundi(float(t["min"]))
-			trade_checks[resource][1].text = "Export %d%%" % roundi(float(t["max"]))
-			slider.queue_redraw()
-			if not is_equal_approx(slider.lower, float(t["min"])) or not is_equal_approx(slider.upper, float(t["max"])):
-				slider.set_range(float(t["min"]), float(t["max"]))
+func _update_trade_stock(_p: Dictionary) -> void:
+	pass
 
-func _apply_thresholds(minimum: float, maximum: float, resource: String) -> void:
-	var slider: TradeRange = trade_sliders[resource]
-	var indices: Array[int] = _owned_station_selection(_state())
-	var importing: bool = slider.import_enabled
-	var exporting: bool = slider.export_enabled
-	for index in indices:
-		session.call("request_thresholds", index, resource, minimum, maximum, importing, exporting)
+func _apply_thresholds(_minimum: float, _maximum: float, _resource: String) -> void:
+	pass
 
-func _trade_toggle(_pressed: bool, resource: String) -> void:
-	var slider: TradeRange = trade_sliders[resource]
-	slider.import_enabled = trade_checks[resource][0].button_pressed
-	slider.export_enabled = trade_checks[resource][1].button_pressed
-	if slider.import_enabled and slider.export_enabled and slider.lower > slider.upper:
-		slider.upper = slider.lower
-	slider.queue_redraw()
-	_apply_thresholds(slider.lower, slider.upper, resource)
+func _trade_toggle(_pressed: bool, _resource: String) -> void:
+	pass
 
 func _operation(kind: String, target: String = "") -> void:
 	if building_selection_kind == "station" and selected_buildings.size() > 1:
@@ -3081,26 +2986,22 @@ func _refresh() -> void:
 
 func _refresh_local_resources(p: Dictionary) -> void:
 	for resource in ECONOMY.RESOURCES:
-		var amount: float = float(p["stock"][resource])
-		production_values[resource]["stock"].text = UI_TEXT.resource_amount(amount)
 		production_values[resource]["level"].text = str(int(p["levels"][resource]) + int(p.get("buildings", {}).get(resource, 0)))
 		var percent: int = roundi(100.0 * ECONOMY.production_modifier(p, resource))
 		var bonus: Label = production_values[resource]["bonus"]
 		bonus.text = "—" if percent == 100 else "%d%%" % (percent - 100) if percent < 100 else "+%d%%" % (percent - 100)
 		bonus.add_theme_color_override("font_color", HUD.ACCENT if percent > 100 else (Color("#e4a479") if percent < 100 else HUD.MUTED))
-		var annual: float = MATCH_RESOURCE_HUD.resource_delta(p, resource)
+		var annual: float = ECONOMY.rate(p, resource)
 		var delta_label: Label = production_values[resource]["rate"]
 		MATCH_RESOURCE_HUD.set_resource_delta(delta_label, annual)
 	var population: float = float(p["population"])
 	var raw: float = float(p["stock"].get(ECONOMY.ANTIMATTER, 0.0))
-	raw_antimatter_label.visible = raw > ECONOMY.EPS
-	raw_antimatter_label.text = "Antimatter · %.0f" % raw
-	raw_antimatter_label.tooltip_text = "%.0f / 1 item stored locally" % raw
-	population_label.text = "%s" % UI_TEXT.compact_amount(population)
-	var change: float = float(p.get("demographic_rate", ECONOMY.population_growth(p))) - float(p.get("crew_rate", 0.0))
-	population_delta_label.text = "(%s%s/s)" % ["+" if change >= 0.0 else "-", UI_TEXT.compact_amount(absf(change))]
-	population_delta_label.add_theme_color_override("font_color", Color("#7cdb9b") if change >= 0.0 else Color("#eb8585"))
-	population_label.tooltip_text = ""
+	raw_antimatter_label.visible = raw 	var housing: float = ECONOMY.habitation_capacity(p) + ECONOMY.eco_capacity(p) if ECONOMY.has_station(p) else 0.0
+	raw_antimatter_label.hide()
+	population_label.text = UI_TEXT.compact_amount(housing)
+	population_delta_label.text = "housing"
+	population_delta_label.add_theme_color_override("font_color", HUD.MUTED)
+	population_label.tooltip_text = "Empire housing contribution"
 
 func _system_name(index: int) -> String:
 	var names: Array = _state().get("map", {}).get("names", [])

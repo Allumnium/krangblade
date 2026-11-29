@@ -3,6 +3,7 @@ extends RefCounted
 const HUD = preload("res://scripts/ui_theme.gd")
 const UI_TEXT = preload("res://scripts/ui_text.gd")
 const ECONOMY = preload("res://scripts/economy_rules.gd")
+const TradeRange = preload("res://scripts/trade_range.gd")
 
 var owner: Control
 var session: Node
@@ -16,6 +17,7 @@ var diplomacy_rows: VBoxContainer
 var diplomacy_signature: String = ""
 var war_confirmation: ConfirmationDialog
 var empire_controls: Dictionary = {}
+var trade_controls: Dictionary = {}
 var empire_signature: String = ""
 
 func dialog_visible() -> bool:
@@ -77,7 +79,12 @@ func build(owner_node: Control, session_node: Node, player_query: Callable, colo
 	diplomacy_rows = VBoxContainer.new()
 	diplomacy_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	diplomacy_rows.add_theme_constant_override("separation", 3)
-	diplomacy_scroll.add_child(diplomacy_rows)
+	var left := VBoxContainer.new()
+	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	diplomacy_scroll.add_child(left)
+	left.add_child(diplomacy_rows)
+	left.add_child(HSeparator.new())
+	_build_trade_controls(left)
 	split.add_child(VSeparator.new())
 	var fleet := VBoxContainer.new()
 	fleet.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -98,6 +105,73 @@ func build(owner_node: Control, session_node: Node, player_query: Callable, colo
 	HUD.action(close)
 	content.add_child(close)
 	close.pressed.connect(empire_dialog.hide)
+
+func _build_trade_controls(parent: VBoxContainer) -> void:
+	parent.add_child(_label("Empire trade", 18))
+	parent.add_child(_label("Import below minimum · Export above maximum", 12))
+	for resource in ECONOMY.RESOURCES:
+		var row := HBoxContainer.new()
+		parent.add_child(row)
+		var name_label := _label(resource, 13)
+		name_label.modulate = HUD.COLORS[resource]
+		name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(name_label)
+		var stock := _label("", 12)
+		row.add_child(stock)
+		var price := _label("", 12)
+		row.add_child(price)
+		var slider := TradeRange.new()
+		slider.custom_minimum_size.y = 26
+		parent.add_child(slider)
+		var switches := HBoxContainer.new()
+		parent.add_child(switches)
+		var incoming := CheckBox.new()
+		incoming.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		switches.add_child(incoming)
+		var outgoing := CheckBox.new()
+		outgoing.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		switches.add_child(outgoing)
+		trade_controls[resource] = {"stock": stock, "price": price, "slider": slider, "import": incoming, "export": outgoing}
+		slider.committed.connect(_commit_trade_policy.bind(resource))
+		incoming.toggled.connect(_toggle_trade_policy.bind(resource))
+		outgoing.toggled.connect(_toggle_trade_policy.bind(resource))
+
+func _commit_trade_policy(minimum: float, maximum: float, resource: String) -> void:
+	var entry: Dictionary = trade_controls[resource]
+	session.call("request_thresholds", -1, resource, minimum, maximum, entry["import"].button_pressed, entry["export"].button_pressed)
+
+func _toggle_trade_policy(_enabled: bool, resource: String) -> void:
+	var entry: Dictionary = trade_controls[resource]
+	var slider: TradeRange = entry["slider"]
+	slider.import_enabled = entry["import"].button_pressed
+	slider.export_enabled = entry["export"].button_pressed
+	if slider.import_enabled and slider.export_enabled and slider.lower > slider.upper:
+		slider.upper = slider.lower
+	slider.queue_redraw()
+	_commit_trade_policy(slider.lower, slider.upper, resource)
+
+func _refresh_trade_controls(state: Dictionary) -> void:
+	var stock: Dictionary = ECONOMY.empire_station_stock(state, _me())
+	var inactive: bool = state.get("eliminated", []).has(_me()) or not state.get("match_result", {}).is_empty()
+	for resource in trade_controls:
+		var entry: Dictionary = trade_controls[resource]
+		var slider: TradeRange = entry["slider"]
+		var policy: Dictionary = ECONOMY.empire_trade_policy(state, _me(), resource)
+		var capacity: float = ECONOMY.empire_storage_capacity(state, _me(), resource)
+		entry["stock"].text = "%s / %s" % [UI_TEXT.resource_amount(float(stock[resource]), 0, true), UI_TEXT.resource_amount(capacity, 0, true)]
+		entry["price"].text = "%.2f GC/t" % ECONOMY.market_price(state, resource)
+		slider.set_stock(float(stock[resource]), capacity, HUD.COLORS[resource])
+		slider.enabled = not inactive
+		entry["import"].disabled = inactive
+		entry["export"].disabled = inactive
+		if slider.active_handle < 0:
+			slider.import_enabled = bool(policy["import"])
+			slider.export_enabled = bool(policy["export"])
+			entry["import"].set_pressed_no_signal(slider.import_enabled)
+			entry["export"].set_pressed_no_signal(slider.export_enabled)
+			slider.set_range(float(policy["min"]), float(policy["max"]))
+		entry["import"].text = "Import %d%%" % roundi(slider.lower)
+		entry["export"].text = "Export %d%%" % roundi(slider.upper)
 
 func _diplomacy_action(action: String, other: int, enabled: bool = true) -> void:
 	session.call("request_diplomacy", action, other, enabled)
@@ -254,6 +328,7 @@ func refresh(state: Dictionary) -> void:
 	if state.is_empty():
 		return
 	_refresh_diplomacy_rows(state)
+	_refresh_trade_controls(state)
 	var counts: Dictionary = ECONOMY.empire_fleet_counts(state, _me())
 	var targets: Dictionary = state.get("empire_targets", {}).get(_me(), {})
 	var visible_kinds: Array = []
