@@ -1,5 +1,7 @@
 # Warbound — development TODO
 
+- [ ] v0.136.16: Auto-Trade and Science Vessel Collect use the existing five-second mining/salvage automation cooldown, making Wander the only 30-second autocast mode. Preserve immediate repair, retreat, explore and stance; explicit Stop pause and active orders remain unchanged. Shared authority/UI duration, Codex and focused order/arrival deadline boundary assertions updated. Godot runtime and ENet validation pending.
+
 - [ ] v0.136.15: Give Colony Ships a distinct owner-tinted flag-on-pole overview glyph, including sensor-only contacts; retain existing role glyphs, zoom fade, selection and Armada aggregation. Re-encode six batch roles within the normalized custom-data range; Codex legend updated. Presentation only; shader/runtime, visual and ENet validation pending.
 
 - [ ] v0.136.14: Migrate confirmed obsolete normal ENet smoke fixtures: GC-only orbital housing reservation/refund with unchanged material stocks, legal Metals salvage and miner delivery rather than station-stored Antimatter, removed Colony farming rejection, absent generated Pulsars, and flat PDS recipe. Keep gameplay unchanged and retain existing normal/threaded scenarios. Latest available run 46237378402 was on an older commit; core parser and normal 2/3/8-peer jobs failed, threaded and disconnect jobs passed. Static review only; fresh Godot/ENet run and other fixture migrations remain pending.

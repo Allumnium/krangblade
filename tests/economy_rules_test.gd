@@ -6206,6 +6206,23 @@ func _test_autocast_modes() -> void:
 	assert(ECON.set_autocast(state, 1, [9809], "wander", false))
 	assert(not ECON._idle_formation_targets(state, graph).has(9809))
 	assert(ECON.autocast_ready(state, miner, "salvage") and not ECON.autocast_ready(state, miner, "mine"))
+	# Both order and arrival deadlines use the common 30-second timestamp.
+	# Short automation must be ready at five seconds without releasing Wander.
+	var clock: Dictionary = {"elapsed": 100.0}
+	var freighter: Dictionary = {"kind": "ship", "auto_cooldown_until": 130.0}
+	var science: Dictionary = {"kind": "science_ship", "arrival_wait_until": 130.0, "collect_auto": true}
+	assert(ECON.autocast_duration("trade") == 5.0 and ECON.autocast_duration("collect") == 5.0)
+	assert(ECON.autocast_duration("salvage") == 5.0 and ECON.autocast_duration("wander") == 30.0)
+	assert(ECON.autocast_remaining(clock, freighter, "trade") == 5.0)
+	assert(ECON.autocast_remaining(clock, science, "collect") == 5.0)
+	clock["elapsed"] = 104.9
+	assert(not ECON.autocast_ready(clock, freighter, "trade") and not ECON.autocast_ready(clock, science, "collect"))
+	assert(not ECON.autocast_ready(clock, freighter, "salvage"))
+	clock["elapsed"] = 105.0
+	assert(ECON.autocast_ready(clock, freighter, "trade") and ECON.autocast_ready(clock, science, "collect"))
+	assert(ECON.autocast_ready(clock, freighter, "salvage") and not ECON.autocast_ready(clock, freighter, "wander"))
+	clock["elapsed"] = 130.0
+	assert(ECON.autocast_ready(clock, freighter, "wander"))
 	print("PASS: independent autocast modes, permission validation and command cooldown")
 
 func _test_sector_entry_orders() -> void:

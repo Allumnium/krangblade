@@ -306,7 +306,7 @@ func _mining() -> void:
 	_table(["Mining", "Value"], [["Tractor range", "%.0f" % E.TRACTOR_RANGE], ["Station transfer range", "%.0f" % E.STATION_DOCK_RANGE], ["Harvester hold", "%.0f" % E.MINER_CAPACITY], ["Extraction", "%.1f/s" % E.MINER_RATE], ["Mining range (rock surface)", "%.0f" % E.MINING_RANGE], ["Freighter hold", "%.0f" % E.CARGO_CAPACITY]])
 	_body("Freighters with Auto-Trade support miners and transport resources. Full mining holds wait for storage or pickup; resources are not discarded. Asteroids do not block movement.")
 	_section("Salvage & repair")
-	_body("Auto-Salvage collects nearby wreck debris. Harvesters prioritize salvage over mining. Freighters can salvage too.")
+	_body("Auto-Salvage collects nearby wreck debris. Harvesters prioritize salvage over mining. Mining, Salvage, Auto-Trade and Collect resume after %.0f s; Wander waits %.0f s. Stop remains a separate pause." % [E.autocast_duration("salvage"), E.autocast_duration("wander")])
 	_table(["Repair ship", "HP/s"], [["Harvester", "%.0f" % E.MINER_REPAIR_RATE], ["Science Vessel", "%.0f" % E.SCIENCE_REPAIR_RATE]])
 
 func _trade() -> void:

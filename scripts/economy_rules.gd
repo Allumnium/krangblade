@@ -7380,7 +7380,7 @@ static func autocast_enabled(ship: Dictionary, mode: String) -> bool:
 static func autocast_duration(mode: String) -> float:
 	match mode:
 		"repair", "retreat", "explore", "aggressive": return 0.0
-		"mine", "mine_metal", "mine_crystal", "salvage": return MINING_SALVAGE_COOLDOWN_YEARS
+		"mine", "mine_metal", "mine_crystal", "salvage", "trade", "collect": return MINING_SALVAGE_COOLDOWN_YEARS
 	return AUTOCAST_COOLDOWN_YEARS
 
 static func autocast_remaining(state: Dictionary, ship: Dictionary, mode: String = "") -> float:
