@@ -2807,8 +2807,8 @@ func _refresh_ship_panels(state: Dictionary, ship: Dictionary) -> void:
 	var status: String = ""
 	if kind == "colony_ship":
 		status = "Food %.1f / %.0f" % [float(ship["cargo"].get("Organics", 0.0)), ECONOMY.COLONY_CAPACITY]
-	elif kind == "science_ship" and ECONOMY.cargo_total(ship) > ECONOMY.EPS:
-		status = "Antimatter: 1 unit"
+	elif kind == "science_ship":
+		status = "Antimatter: 1 unit · Full hold" if float(ship["cargo"].get(ECONOMY.ANTIMATTER, 0.0)) > ECONOMY.EPS else "Crystals %.1f / %.0f" % [float(ship["cargo"].get("Crystals", 0.0)), ECONOMY.SCIENCE_CAPACITY]
 	if ECONOMY.is_static_structure(ship):
 		status = "Construction: %.0f%%" % (float(ship.get("build_progress", 0.0)) * 100.0)
 		if kind == "defense_cannon":
@@ -5793,7 +5793,8 @@ func _draw_map_content() -> void:
 		var shield: float = _shield_fraction(ship)
 		var has_flag: bool = logistics_view.ship_flags_enabled and _ship_has_flag(ship) and not ECONOMY.colony_morphing(ship)
 		var visible_flag_opacity: float = flag_opacity * (0.45 if cloaked else 1.0) if has_flag else 0.0
-		_draw_damage_bar(point, radius * scale, float(ship.get("hp", maximum_hp)) / maximum_hp, shield, ship.get("cargo", {}), float(metrics["cargo_capacity"]), ship_id == selected_ship_id or selected_lookup.has(ship_id), 1.0 - visible_flag_opacity)
+		var display_capacity: float = 1.0 if kind == "science_ship" and float(ship.get("cargo", {}).get(ECONOMY.ANTIMATTER, 0.0)) > ECONOMY.EPS else float(metrics["cargo_capacity"])
+		_draw_damage_bar(point, radius * scale, float(ship.get("hp", maximum_hp)) / maximum_hp, shield, ship.get("cargo", {}), display_capacity, ship_id == selected_ship_id or selected_lookup.has(ship_id), 1.0 - visible_flag_opacity)
 		if kind == "colony_ship" and ship.has("colony_transform_progress"):
 			structure_view.draw_colony_transform(ship, point, direction.normalized(), scale, empire, float(state["elapsed"]))
 			continue

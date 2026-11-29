@@ -1,5 +1,7 @@
 # Warbound — standing project instructions
 
+- v0.139.4: Science Vessel cargo capacity 10 Crystals, or one Antimatter occupying the whole hold. Preserve actual Antimatter count 1 and exclusive admission; enable existing physical manual deposit to Science Vessels and Crystal salvage; keep other cargo blocked. Correct collection state and inspector/bar. Research/resupply not implemented yet. Codex and tests updated; runtime/ENet pending.
+
 - v0.139.3: Apply approved combat favor on directly destroyed hulls, stations and yards; station/PDS laser hits use existing lethal attribution, retain initiating party through peace offers. Defenders 20%, Imperial assets triple, pirate kills positive; no scoring for unspecified kinds or indirect yard losses from station destruction. Codex and semantic assertions updated. Runtime and ENet pending.
 
 - v0.139.2: Imperial bilateral trade quote ±25% at favor extremes, award 1 favor/100 GC settled excluding existing export bonus, update affordability, carried export scoring and UI quote tooltip. No ordinary trade favor. Record agreed combat, succession, continuous voting and science logistics design in TODO/THOUGHTS. Parser, economy, visual and ENet validation pending.
