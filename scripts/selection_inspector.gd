@@ -104,7 +104,7 @@ func refresh_portrait(ship: Dictionary, system: Dictionary, body_selected: bool,
 	if kind.is_empty():
 		return
 	var tint: Color = health_color.call(clampf(hp / maximum, 0.0, 1.0)) if maximum > 0.0 else HUD.MUTED
-	selection_portrait_art.texture = hull_art.selection_portrait_icon(kind)
+	selection_portrait_art.texture = hull_art.selection_portrait_icon(kind, int(ship.get("owner", 0)))
 	selection_portrait_art.modulate = tint
 	selection_portrait_health.visible = maximum > 0.0
 	selection_portrait_health.text = "%.0f / %.0f" % [hp, maximum] if maximum > 0.0 else ""
@@ -144,8 +144,19 @@ func refresh_weapons(ship: Dictionary, system: Dictionary, body_selected: bool, 
 	weapon_details.text = details
 	weapon_details.visible = not details.is_empty()
 
-func _selection_icon(kind: String, tint: Color) -> Texture2D:
-	var key: String = kind + ":" + tint.to_html(false)
+func _selection_icon(kind: String, tint: Color, owner: int = 0) -> Texture2D:
+	var variant: int = hull_art.variant_for(kind, owner)
+	var key: String = "%s:%s:%d" % [kind, tint.to_html(false), variant]
+	if HULL_ART.has_authored_sprite(kind):
+		if not selection_icons.has(key):
+			var image: Image = hull_art.selection_portrait_icon(kind, owner).get_image()
+			image.resize(32, 32, Image.INTERPOLATE_LANCZOS)
+			for y in range(image.get_height()):
+				for x in range(image.get_width()):
+					var pixel: Color = image.get_pixel(x, y)
+					image.set_pixel(x, y, Color(tint, pixel.a))
+			selection_icons[key] = ImageTexture.create_from_image(image)
+		return selection_icons[key]
 	if not selection_icons.has(key):
 		var points: Array = HULL_ART.HULL_OUTLINES.get(kind, HULL_ART.FREIGHTER_OUTLINE)
 		var coords: PackedStringArray = []
@@ -189,7 +200,7 @@ func refresh_tiles(state: Dictionary, selected_units: Array[int], selected_ship_
 		if tile.get_meta("health_color", Color.TRANSPARENT) != tint or tile.get_meta("hull_kind", "") != craft["kind"]:
 			tile.set_meta("health_color", tint)
 			tile.set_meta("hull_kind", craft["kind"])
-			tile.icon = _selection_icon(str(craft["kind"]), tint)
+			tile.icon = _selection_icon(str(craft["kind"]), tint, int(craft["owner"]))
 		var shield_bar: ProgressBar = tile.get_meta("shield_bar")
 		var shield: float = shield_fraction.call(craft)
 		shield_bar.visible = shield >= 0.0 and shield < 1.0

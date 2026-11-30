@@ -336,6 +336,23 @@ func _run() -> void:
 	var yard_padded: Image = HULL_ART.sprite_image("shipyard")
 	assert(yard_padded.get_width() == yard_padded.get_height())
 	assert(yard_padded.get_used_rect().size == yard_source.get_used_rect().size)
+	var variant_fixture: Dictionary = {"map": {"seed": 7564}, "starting_empires": [8, 2, 1, 5], "imperial_owner": ECON.IMPERIAL_OWNER_START}
+	var peer_art = HULL_ART.new()
+	art.configure_variants(variant_fixture, 1)
+	peer_art.configure_variants(variant_fixture, 8)
+	assert(art.faction_variants == peer_art.faction_variants)
+	for kind in ["fighter", "scout", "ship", "miner"]:
+		var used: Dictionary = {}
+		for owner in [1, 2, 5, 8, ECON.IMPERIAL_OWNER_START, ECON.PIRATE_OWNER]:
+			var variant: int = art.variant_for(kind, owner)
+			assert(variant >= 0 and variant < HULL_ART.variant_count(kind) and not used.has(variant))
+			used[variant] = true
+		var selected_texture: Texture2D = art.hull_texture(kind, Color.WHITE, true, 1)
+		assert(art.texture_variant(selected_texture) == art.variant_for(kind, 1))
+		assert(art.production_icon(kind, Color.WHITE, 64, 1) == selected_texture)
+		assert(art.hull_texture(kind, Color.WHITE, true) == selected_texture)
+		assert(art.selection_portrait_icon(kind, 1) == art.selection_portrait_icon(kind))
+	assert(art.variant_for("science_ship", 1) == 0)
 	var mining_effects = preload("res://scripts/world_effects.gd").new()
 	var light_ship: Dictionary = {"id": 77, "owner": 1, "kind": "miner", "mining_active": true, "mining_mode": "mining", "mining_rock": Vector2(50, 50)}
 	var light_state: Dictionary = {"ships": [light_ship], "map": {"fields": []}}

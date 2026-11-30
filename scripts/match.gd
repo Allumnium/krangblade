@@ -275,6 +275,7 @@ var menu_exit: Button
 func _ready() -> void:
 	theme = HUD.create()
 	session = get_node("/root/GameSession")
+	hull_art.configure_variants(_state(), _me())
 	developer_tools.session = session
 	developer_tools.reveal_requested = _reveal_debug_map
 	developer_tools.mining_audio_requested = _mining_audio_debug
@@ -1646,7 +1647,7 @@ func _refresh_yard_overview(system: Dictionary, owned: bool) -> void:
 		var auto: bool = yard.get("autobuild", []).has(kind)
 		(button.get_meta("auto_border") as Control).visible = auto
 		var portrait: TextureRect = button.get_meta("portrait")
-		portrait.texture = hull_art.production_icon(kind, _empire_color(int(system["owner"])))
+		portrait.texture = hull_art.production_icon(kind, _empire_color(int(system["owner"])), 64, int(system["owner"]))
 		portrait.modulate = Color.WHITE if available else Color(0.55, 0.55, 0.55)
 		_set_cost_tooltip(button, "%s · %.1f s\n%s" % [UI_TEXT.ship_kind_name(kind), ECONOMY.nominal_work(kind, 1) / ECONOMY.yard_speed(level), UI_TEXT.ship_stats(kind)], recipe, float(ECONOMY.CREW_COSTS[kind]), _available_cost_resources(system, selected_yard), kind)
 		if not ECONOMY.ship_origin_population_met(system, kind, _state()):
@@ -1695,7 +1696,7 @@ func _refresh_yard_overview(system: Dictionary, owned: bool) -> void:
 
 func _job_icon(job: Dictionary, owner: int) -> Texture2D:
 	if ECONOMY.SHIP_KINDS.has(job["kind"]):
-		return hull_art.production_icon(str(job["kind"]), _empire_color(owner), 44)
+		return hull_art.production_icon(str(job["kind"]), _empire_color(owner), 44, owner)
 	if job["kind"] == "yard":
 		return hull_art.production_icon("shipyard", _empire_color(owner), 44)
 	if job["kind"] == "yard_upgrade":
@@ -3104,6 +3105,7 @@ func _refresh() -> void:
 	if not resource_hud.is_built():
 		return
 	var state: Dictionary = _state()
+	hull_art.configure_variants(state, _me())
 	_update_fog(state)
 	ship_motion.invalidate_poses()
 	_sync_command_kind(state)
@@ -5863,7 +5865,7 @@ func _draw_map_content() -> void:
 			hull_texture_cache[kind] = owner_textures
 		var texture: Texture2D = owner_textures.get(owner)
 		if texture == null:
-			texture = hull_art.hull_texture(kind, empire, true)
+			texture = hull_art.hull_texture(kind, empire, true, owner)
 			owner_textures[owner] = texture
 		var draw_order: float = -1.0 if ECONOMY.is_static_structure(ship) else float(ECONOMY.ship_size(kind)) * 1000.0 + half_size * HULL_ART.visual_scale(kind)
 		if shield > 0.0:
