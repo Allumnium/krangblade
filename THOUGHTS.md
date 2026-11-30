@@ -1,5 +1,7 @@
 # Solarchy — active thoughts
 
+- v0.151.0: Existing colonization rejects owner-zero systems with a surviving station. Collapse therefore decommissions remaining orbital stations through the existing teardown, preserving planet-side upgrades; no new neutral station capture mechanic. Fixed installations are removed rather than creating neutral firing structures. Research history and player grants retained, favor frozen. Resolve collapse after station damage batch.
+
 - v0.150.0: Expose the single approved shield project via existing Council overlay and authenticated request dispatch; no speculative extra technologies. Research progress is replicated, no local gameplay mutation.
 
 - v0.149.0: Reuse legacy shield damage/recharge and presentation, but shared tech eligibility comes from installed ship IDs and station faction entitlement. Single live shield project only. No-vote selection is seed-stable and retained until positive support changes it; remaining tied IDs sorted for deterministic fallback. No extra gameplay currency.

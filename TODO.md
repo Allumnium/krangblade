@@ -1,5 +1,7 @@
 # Solarchy — development TODO
 
+- [ ] v0.151.0: Validate capital destruction by players/pirates, simultaneous station damage, rogue recruitment, fixed installation cleanup, remaining station teardown, diplomacy revision, no phantom victory participant, stopped research/favor and retained entitlements, collapsed Council HUD and snapshots. Godot/ENet pending.
+
 - [ ] v0.150.0: Validate Council shield progress HUD, leader ties, early/global unlock, Vote/Abstain, forged/stale round rejection, threaded and synchronous authority, layout and ENet. Multi-project interface remains future work when more projects are approved.
 
 - [ ] v0.149.0: Validate Imperial bootstrap shield nomination, active selection, vote ties/no votes, switch retention, 240/300 RP milestones, civilian/military/station shield capacity and recharge, retrofit and replica display. Council vote RPC/UI and collapse pending; Godot/ENet pending.

@@ -8136,7 +8136,7 @@ static func _science_target_valid(state: Dictionary, graph: Dictionary, ship: Di
 
 # Research preparation is a physical logistics job, subordinate to explicit orders.
 static func _research_supply_available(state: Dictionary, ship: Dictionary) -> bool:
-	return ship.get("kind", "") == "science_ship" and autocast_ready(state, ship, "research") and _is_idle_ship(ship) and not _unit_order_running(ship) and ship.get("order_queue", []).is_empty() and not direct_control_active(ship) and armada_id(ship) <= 0 and float(ship.get("cargo", {}).get(ANTIMATTER, 0.0)) <= EPS
+	return not bool(state.get("imperial_collapsed", false)) and ship.get("kind", "") == "science_ship" and autocast_ready(state, ship, "research") and _is_idle_ship(ship) and not _unit_order_running(ship) and ship.get("order_queue", []).is_empty() and not direct_control_active(ship) and armada_id(ship) <= 0 and float(ship.get("cargo", {}).get(ANTIMATTER, 0.0)) <= EPS
 
 static func _research_supply_handoff(state: Dictionary, supplier: Dictionary, vessel: Dictionary, dt: float) -> float:
 	if supplier.get("kind", "") not in ["miner", "ship"] or (supplier.get("kind", "") == "ship" and not autocast_enabled(supplier, "logistics")) or int(supplier["owner"]) != int(vessel["owner"]) or bool(supplier.get("rogue", false)) or bool(supplier.get("retreating", false)) or _engaged(supplier) or _unit_order_running(supplier) or not supplier.get("order_queue", []).is_empty() or supplier.has("trade_export_partner") or supplier.has("cargo_order") or direct_control_active(supplier) or armada_id(supplier) > 0:
@@ -8264,7 +8264,7 @@ static func _propose_shared_research(state: Dictionary, project_id: String, cost
 	return true
 
 static func _research_voter_eligible(state: Dictionary, player: int) -> bool:
-	return player > 0 and state.get("teams", {}).has(player) and not state.get("eliminated", []).has(player) and (is_imperial_owner(state, player) or state.get("imperial_favor", {}).has(player))
+	return not bool(state.get("imperial_collapsed", false)) and player > 0 and state.get("teams", {}).has(player) and not state.get("eliminated", []).has(player) and (is_imperial_owner(state, player) or state.get("imperial_favor", {}).has(player))
 
 # Replace one existing ballot rather than accumulating votes. Empty is abstain.
 # The eventual session dispatcher must supply the authenticated sender ID.
@@ -11100,6 +11100,66 @@ static func _drop_salvage(state: Dictionary, ship: Dictionary, position: Vector2
 
 # Losing a warehouse reduces global capacity. Keep whatever fits in
 # remaining warehouses and drop the rest at the destroyed station.
+# Resolve collapse after all simultaneous station damage, not during the
+# target loop. This prevents invalidating another station's damage entry.
+static func _collapse_empire_if_capital_lost(state: Dictionary, graph: Dictionary) -> bool:
+	var owner: int = int(state.get("imperial_owner", 0))
+	var capital: int = int(state["map"].get("imperial_system", -1))
+	if owner <= 0 or capital < 0 or capital >= state["planets"].size():
+		return false
+	var core: Dictionary = state["planets"][capital]
+	if int(core["owner"]) == owner and has_station(core):
+		return false
+	state["imperial_collapsed"] = true
+	state["imperial_owner"] = 0
+	var research: Dictionary = state.get("shared_research", {})
+	var active: String = str(research.get("active", ""))
+	if not active.is_empty():
+		research["paused_progress"][active] = float(research["progress"])
+	research["active"] = ""
+	research["cost"] = 0.0
+	research["progress"] = 0.0
+	research["ballots"] = {}
+	for ship in state["ships"].duplicate():
+		if int(ship["owner"]) != owner or not state["ships"].has(ship):
+			continue
+		if is_static_structure(ship) or ship.get("kind", "") == "probe" or colony_morphing(ship):
+			# Abandon fixed installations and incomplete conversions using
+			# the normal removal path; preserve delivered goods as salvage.
+			if is_static_structure(ship) and not static_complete(ship):
+				_refund_site(state, ship, true)
+			_remove_indexed_hull(state, ship)
+		else:
+			_make_rogue(ship)
+	for index in range(state["planets"].size()):
+		var system: Dictionary = state["planets"][index]
+		if int(system["owner"]) != owner:
+			continue
+		# Existing colonization requires an unclaimed, stationless system.
+		# Reuse station teardown to preserve planet-side infrastructure.
+		if has_station(system):
+			_destroy_station(state, graph, index)
+		else:
+			system["owner"] = 0
+		system["queue"] = []
+		system["continuous"] = {}
+		system["maintain"] = {}
+		system["flows"] = {}
+	state["teams"].erase(owner)
+	state["galactic_credits"].erase(owner)
+	state.get("ai_players", []).erase(owner)
+	state.get("ai_waves", {}).erase(owner)
+	state.get("_ai_schedule", {}).erase(owner)
+	var diplomacy: Dictionary = state.get("diplomacy", {})
+	for pair in diplomacy.keys():
+		if pair is Vector2i and (pair.x == owner or pair.y == owner):
+			diplomacy.erase(pair)
+	state["diplomacy_revision"] = int(state.get("diplomacy_revision", 0)) + 1
+	graph.erase("travel_influence")
+	graph.erase("travel_permissions")
+	_sector_query_cache.clear()
+	return true
+
 static func _destroy_station(state: Dictionary, graph: Dictionary, index: int) -> void:
 	var p: Dictionary = state["planets"][index]
 	if not has_station(p):
@@ -13334,6 +13394,7 @@ static func _resolve_combat_damage(state: Dictionary, graph: Dictionary, frame: 
 			if killed_by.has(id):
 				_award_combat_favor(state, int(killed_by[id]["owner"]), int(state["planets"][index]["owner"]), "station")
 			_destroy_station(state, graph, index)
+	_collapse_empire_if_capital_lost(state, graph)
 
 # Remove in reverse slot order to preserve indices during compaction.
 static func _resolve_shipyard_damage(state: Dictionary, graph: Dictionary, yard_targets: Dictionary, damage: Dictionary, killed_by: Dictionary = {}) -> void:
@@ -17653,7 +17714,7 @@ static func imperial_vote_weight(state: Dictionary, player: int) -> float:
 # No client request can directly set favor.
 static func adjust_imperial_favor(state: Dictionary, player: int, delta: float) -> bool:
 	var scores: Dictionary = state.get("imperial_favor", {})
-	if not scores.has(player) or not state.get("teams", {}).has(player) or is_imperial_owner(state, player) or state.get("eliminated", []).has(player) or not is_finite(delta):
+	if bool(state.get("imperial_collapsed", false)) or not scores.has(player) or not state.get("teams", {}).has(player) or is_imperial_owner(state, player) or state.get("eliminated", []).has(player) or not is_finite(delta):
 		return false
 	var previous: float = imperial_favor(state, player)
 	var updated: float = clampf(previous + delta, IMPERIAL_FAVOR_MIN, IMPERIAL_FAVOR_MAX)
@@ -17663,7 +17724,7 @@ static func adjust_imperial_favor(state: Dictionary, player: int, delta: float) 
 	return true
 
 static func _decay_imperial_favor(state: Dictionary, dt: float) -> void:
-	if dt <= 0.0:
+	if bool(state.get("imperial_collapsed", false)) or dt <= 0.0:
 		return
 	var amount: float = dt * IMPERIAL_FAVOR_DECAY_PER_SECOND
 	var scores: Dictionary = state.get("imperial_favor", {})

@@ -155,6 +155,9 @@ func draw(state: Dictionary) -> void:
 				y += CATEGORY_HEIGHT
 	y = _favor_heading_y(state)
 	_draw_heading(font, COUNCIL_HEADING, y)
+	if bool(state.get("imperial_collapsed", false)):
+		objectives_overlay.draw_string(font, Vector2(x, y + 21.0), "Empire collapsed · Council dissolved", HORIZONTAL_ALIGNMENT_LEFT, edge - x, 12, HEADER_TINT)
+		return
 	var value: float = ECONOMY.imperial_favor(state, int(local_player.call()))
 	var value_text: String = "%+.0f" % value if not is_zero_approx(value) else "0"
 	objectives_overlay.draw_string(font, Vector2(x, y + 21.0), "Your favor", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, HEADER_TINT)
@@ -269,7 +272,7 @@ func layout() -> void:
 	objectives_toggle.visible = active
 	objectives_toggle.position = Vector2(_heading_left(font, "OBJECTIVES") - height - 4.0, roundf(header_height + 24.0 - font.get_ascent(13)))
 	objectives_toggle.size = Vector2(height, height)
-	favor_toggle.visible = active
+	favor_toggle.visible = active and not bool(state.get("imperial_collapsed", false))
 	favor_toggle.position = Vector2(_heading_left(font, COUNCIL_HEADING) - height - 4.0, roundf(_favor_heading_y(state) - font.get_ascent(13)))
 	favor_toggle.size = Vector2(height, height)
 	var research: Dictionary = state.get("shared_research", {})

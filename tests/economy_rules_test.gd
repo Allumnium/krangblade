@@ -4183,6 +4183,7 @@ func _initialize() -> void:
 	_test_shared_technology_adoption()
 	_test_shared_research_ballots()
 	_test_shared_research_leadership()
+	_test_imperial_collapse()
 	_test_shared_shield_effects()
 	_test_salvage()
 	_test_opportunistic_salvage()
@@ -7067,6 +7068,25 @@ func _test_shared_research_leadership() -> void:
 	research["completed"].append("other")
 	assert(ECON.faction_has_shared_technology(state, 2, "other"))
 	print("PASS: permanent early technology access, ties, switching and global completion")
+
+func _test_imperial_collapse() -> void:
+	var state: Dictionary = _funded_fixture(_planetary_fixture(710, 2), {1: {"team": 1}, 2: {"team": 2}}, [1, 2], false)
+	var owner: int = 99
+	state["imperial_owner"] = owner
+	state["teams"][owner] = owner
+	state["galactic_credits"][owner] = 10.0
+	state["map"]["imperial_system"] = 0
+	assert(ECON._propose_shared_research(state, ECON.SHIELD_PROJECT_ID, ECON.SHIELD_RESEARCH_POINTS))
+	assert(ECON._switch_shared_research(state, ECON.SHIELD_PROJECT_ID, true))
+	assert(ECON._grant_early_shared_technology(state, 1, ECON.SHIELD_PROJECT_ID))
+	var graph: Dictionary = ECON.military_graph(state)
+	assert(ECON._collapse_empire_if_capital_lost(state, graph))
+	assert(bool(state["imperial_collapsed"]) and not state["teams"].has(owner))
+	assert(state["shared_research"]["active"] == "")
+	assert(not ECON.set_shared_research_vote(state, 1, ECON.SHIELD_PROJECT_ID))
+	assert(ECON.faction_has_shared_technology(state, 1, ECON.SHIELD_PROJECT_ID))
+	assert(not ECON._collapse_empire_if_capital_lost(state, graph))
+	print("PASS: Imperial collapse stops research and retains earned technology")
 
 func _test_shared_shield_effects() -> void:
 	var state: Dictionary = _funded_fixture(_planetary_fixture(709, 2), {1: {"team": 1}, 2: {"team": 2}}, [1, 2], false)
