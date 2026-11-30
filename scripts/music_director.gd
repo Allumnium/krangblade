@@ -10,7 +10,7 @@ const SHIPPED_TRACKS: Array[String] = [
 	"Dust and Stardust-3.mp3", "Outpost Alpha-4.mp3",
 	"Frontier Echoes-5.mp3", "frontier standoff-5.mp3", "frontier standoff-round-two-5.mp3",
 ]
-const ARENA_FALLBACK = preload("res://assets/music/Orbital Cadence-menu.mp3")
+const ARENA_LEVEL: int = 5
 const SAMPLE_SECONDS: float = 1.0
 const RISE_SECONDS: float = 1.0
 const FALL_SECONDS: float = 60.0
@@ -53,9 +53,11 @@ static func should_switch(from_level: int, to_level: int) -> bool:
 	return from_level != to_level
 
 func configure(parent: Node, first: AudioStreamPlayer, arena_mode: bool = false) -> void:
-	var second := AudioStreamPlayer.new()
-	parent.add_child(second)
-	_players = [first, second]
+	_players = [first]
+	if not arena_mode:
+		var second := AudioStreamPlayer.new()
+		parent.add_child(second)
+		_players.append(second)
 	_rng.randomize()
 	_arena_mode = arena_mode
 	_reported_empty = false
@@ -83,6 +85,8 @@ func start() -> void:
 		return
 	_active = true
 	_current = 0
+	if _arena_mode:
+		intensity = ARENA_LEVEL
 	_play_level(intensity, false)
 
 func stop() -> void:
@@ -120,6 +124,9 @@ func observe_level(raw: int, seconds: float) -> void:
 		_pending_seconds = 0.0
 
 func _available_level(wanted: int) -> int:
+	# Arena never falls back to quieter or menu tracks.
+	if _arena_mode:
+		return ARENA_LEVEL if not _tracks.get(ARENA_LEVEL, []).is_empty() else 0
 	if _tracks.has(wanted) and not _tracks[wanted].is_empty():
 		return wanted
 	for distance in range(1, 5):
@@ -146,17 +153,14 @@ func _play_level(wanted: int, crossfade: bool) -> void:
 		stream = null
 		level = _available_level(wanted)
 	if stream == null:
-		if _arena_mode and ARENA_FALLBACK.get_length() > 0.0:
-			stream = ARENA_FALLBACK
-			path = ARENA_FALLBACK.resource_path
-			level = wanted
-		else:
-			if not _reported_empty:
-				push_warning("No playable soundtrack found in " + MUSIC_DIR)
-				_reported_empty = true
-			return
+		if not _reported_empty:
+			push_warning("No playable intensity-5 arena soundtrack found" if _arena_mode else "No playable soundtrack found in " + MUSIC_DIR)
+			_reported_empty = true
+		return
 	var track := stream.duplicate() as AudioStreamMP3
-	track.loop = stream == ARENA_FALLBACK
+	track.loop = _arena_mode
+	if _arena_mode:
+		track.loop_offset = 0.0
 	var next: int = 1 - _current if crossfade else _current
 	var player: AudioStreamPlayer = _players[next]
 	player.stop()
@@ -177,6 +181,8 @@ func _set_gain(player: AudioStreamPlayer, gain: float) -> void:
 	player.volume_db = linear_to_db(maxf(0.0001, gain))
 
 func advance(delta: float, state: Dictionary, player: int, fog: RefCounted) -> void:
+	if _arena_mode:
+		return # Fixed looping music has no adaptive update path.
 	if not _active:
 		start()
 	if not _active:
@@ -187,25 +193,6 @@ func advance(delta: float, state: Dictionary, player: int, fog: RefCounted) -> v
 		_sample_elapsed = 0.0
 		observe_level(_sample(state, player, fog, elapsed), minf(elapsed, SAMPLE_SECONDS))
 	_advance_playback(delta)
-
-static func arena_level(phase: String, elapsed: float, remaining_active: int, captured: bool) -> int:
-	match phase:
-		"prepare", "countdown":
-			return 3
-		"playing":
-			return 5 if elapsed >= 45.0 or remaining_active <= 2 or captured else 4
-		"finished":
-			return 2
-	return 3
-
-func advance_arena(delta: float, phase: String, elapsed: float, remaining_active: int, captured: bool) -> void:
-	# Round phase takes precedence over RTS-specific long combat decay.
-	var target: int = arena_level(phase, elapsed, remaining_active, captured)
-	intensity = maxi(intensity, target) if phase == "playing" else target
-	if not _active:
-		start()
-	if _active:
-		_advance_playback(delta)
 
 func _advance_playback(delta: float) -> void:
 	if _fade >= 0.0:

@@ -1,5 +1,7 @@
 # Solarchy — active thoughts
 
+- v0.158.2: User explicitly rejected adaptive arena soundtrack: choose one intensity-5 song locally per scene entry and loop it throughout the round. No non-5 fallback, no dynamic updates; RTS retains adaptive playback. Existing global music gain unchanged.
+
 - v0.158.1: Music silence report after merged v0.158.0. No confirmed root cause without runtime logs. Harden directory discovery with shipped filenames, immediate load retry and arena-only menu music fallback; begin before arena snapshot and log selection/bus state. Preserve user volume and 30% global mix.
 
 - v0.158.0: Octagon retains 480 initial and 100 final center-to-face dimensions (not circumradius); eight cover posts between spawn lanes, 245 retraction threshold. Existing soundtrack uses intensity 3 prepare/countdown, 4 combat, 5 late/last two/near capture and 2 results; normal shared crossfades. Reuse existing blaster MP3, sequence counts avoid cooldown-edge misses. No new music files or reload mechanics. Spectating and richer SFX work interrupted before commit and remain pending.

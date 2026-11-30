@@ -1514,12 +1514,23 @@ func _test_music_policy() -> void:
 	assert(director.track_level("frontier standoff-round-two-5.mp3") == 5)
 	assert(director.track_level("Orbital Cadence-menu.mp3") == 0)
 	assert(director.track_level("other-6.mp3") == 0)
-	assert(director.arena_level("prepare", 0.0, 8, false) == 3)
-	assert(director.arena_level("playing", 0.0, 8, false) == 4)
-	assert(director.arena_level("playing", 0.0, 2, false) == 5)
 	for filename in director.SHIPPED_TRACKS:
 		assert(ResourceLoader.exists(director.MUSIC_DIR + filename, "AudioStream"))
-	assert(director.ARENA_FALLBACK.get_length() > 0.0)
+	# Fixed arena policy must never fall back to other intensities.
+	var arena_director = preload("res://scripts/music_director.gd").new()
+	arena_director._arena_mode = true
+	arena_director._tracks = {1: ["quiet.mp3"], 5: ["combat.mp3"]}
+	assert(arena_director._available_level(1) == 5)
+	assert(arena_director._available_level(5) == 5)
+	arena_director._tracks.erase(5)
+	assert(arena_director._available_level(5) == 0)
+	arena_director.advance(1.0, {}, 1, null)
+	assert(not arena_director._active)
+	var level_five_count: int = 0
+	for filename in director.SHIPPED_TRACKS:
+		if director.track_level(filename) == director.ARENA_LEVEL:
+			level_five_count += 1
+	assert(level_five_count >= 3)
 	assert(director.should_switch(1, 2) and director.should_switch(4, 3))
 	assert(not director.should_switch(3, 3))
 	director.observe_level(3, 0.5)
