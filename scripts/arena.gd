@@ -18,7 +18,6 @@ var session
 var mixer
 var music = MUSIC.new()
 var status: Label
-var roster: Label
 var instructions: Label
 var input_elapsed: float = 0.0
 var last_audio_sequence: int = -1
@@ -69,10 +68,6 @@ func _ready() -> void:
 	leave_button.focus_mode = Control.FOCUS_NONE
 	leave_button.pressed.connect(_leave)
 	add_child(leave_button)
-	roster = Label.new()
-	roster.position = Vector2(16.0, 95.0)
-	roster.add_theme_font_size_override("font_size", 15)
-	add_child(roster)
 	objective_status = Label.new()
 	objective_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	objective_status.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -264,25 +259,8 @@ func _sync() -> void:
 		_:
 			status.text = "Shield Contest  |  %.0fs" % maxf(0.0, RULES.ROUND_SECONDS - float(state["elapsed"]))
 	_update_objective_status(state)
-	var lines: PackedStringArray = []
-	for id in state["marines"]:
-		var marine: Dictionary = state["marines"][id]
-		var line: String = "%s%s — %s" % [str(marine["name"]), " (you)" if id == _local_id() else "", str(marine["status"]).capitalize()]
-		if id == int(state["capture_id"]):
-			line += "  %.1f / %.0fs" % [float(state["capture"]), RULES.CAPTURE_SECONDS]
-		if state["phase"] == "finished":
-			line += "\n  %.0f shield dmg  %d downs  %.0f%% accuracy" % [float(marine["shield_damage"]), int(marine["downs"]), 100.0 * float(marine["shots_hit"]) / maxf(1.0, float(marine["shots_fired"]))]
-			line += "\n  Best capture %.1fs  Rolls %d" % [float(marine["best_capture"]), int(marine["dodges"])]
-		if id == _local_id() and RULES.active(marine) and state["phase"] != "finished":
-			line += "\n  Shield %.0f  HP %.0f" % [marine["shield"], marine["hp"]]
-			line += "  Dodge ready" if float(marine["dodge_cd"]) <= 0.0 else "  Dodge %.1fs" % float(marine["dodge_cd"])
-			if RULES.recharge_pad_at(state, marine["position"]) >= 0:
-				line += "\n  Recharge pad — " + ("shield boosted" if RULES.shield_recharge_rate(state, marine) > 0.0 else "waiting for shield delay")
-		if int(marine["foul"]) > 0:
-			line += "  " + ["", "Warning", "Foul", "Very foul"][int(marine["foul"])]
-		lines.append(line)
-	roster.text = "\n".join(lines)
 	queue_redraw()
+
 
 func _update_objective_status(state: Dictionary) -> void:
 	var phase: String = state["phase"]
@@ -492,6 +470,7 @@ func _draw() -> void:
 	draw_set_transform(Vector2.ZERO)
 	_draw_reticle(state, local_id)
 	_draw_objective_marker(state, local_id)
+	_draw_roster(state, local_id)
 
 # Original procedural placeholder art; no external assets or gameplay geometry.
 func _draw_stadium(state: Dictionary, half: float) -> void:
@@ -544,13 +523,22 @@ func _draw_stadium(state: Dictionary, half: float) -> void:
 		module_color = LOBBY.EMPIRE_COLORS[int(state["marines"][state["capture_id"]]["color"])]
 	draw_circle(Vector2.ZERO, RULES.CAPTURE_RADIUS, Color("#403e33"))
 	draw_arc(Vector2.ZERO, RULES.CAPTURE_RADIUS, 0.0, TAU, 64, module_color, 3.5, true)
-	draw_circle(Vector2.ZERO, 25.0, Color("#101d28"))
-	draw_arc(Vector2.ZERO, 23.0, 0.0, TAU, 40, Color("#647c8b"), 5.0, true)
+	# Layered mechanical pedestal, animated energy core and eight illuminated latches.
+	var pulse: float = 0.7 + 0.3 * sin(float(Time.get_ticks_msec()) * 0.005)
+	var progress: float = clampf(float(state["capture"]) / RULES.CAPTURE_SECONDS, 0.0, 1.0)
+	draw_colored_polygon(RULES.polygon(32.0), Color("#101820"))
+	draw_colored_polygon(RULES.polygon(28.0), Color("#536573"))
+	draw_colored_polygon(RULES.polygon(23.0), Color("#15232f"))
 	for i in range(8):
-		var angle: float = TAU * float(i) / 8.0
-		draw_line(Vector2.RIGHT.rotated(angle) * 15.0, Vector2.RIGHT.rotated(angle) * 27.0, Color("#e0ba70"), 3.0)
-	draw_circle(Vector2.ZERO, 12.0, Color("#ffd995"))
-	draw_circle(Vector2.ZERO, 6.0, Color("#fff4c4"))
+		var normal: Vector2 = RULES.WALL_NORMALS[i]
+		var tangent: Vector2 = normal.rotated(PI * 0.5)
+		var latch: Vector2 = normal * 27.0
+		draw_line(latch - tangent * 5.0, latch + tangent * 5.0, Color("#0a111a"), 6.0, true)
+		draw_line(latch - tangent * 4.0, latch + tangent * 4.0, module_color if float(i) / 8.0 < progress else Color("#80939e"), 2.0, true)
+	draw_circle(Vector2.ZERO, 19.0, Color(module_color, 0.12 * pulse))
+	draw_arc(Vector2.ZERO, 17.0, float(Time.get_ticks_msec()) * 0.001, float(Time.get_ticks_msec()) * 0.001 + PI * 1.55, 32, Color(module_color, pulse), 2.5, true)
+	draw_circle(Vector2.ZERO, 10.0 + pulse * 2.0, Color(module_color, 0.8))
+	draw_circle(Vector2.ZERO, 5.0, Color("#fff4d9"))
 	if float(state["capture"]) > 0.0:
 		draw_arc(Vector2.ZERO, RULES.CAPTURE_RADIUS + 7.0, -PI * 0.5, -PI * 0.5 + TAU * float(state["capture"]) / RULES.CAPTURE_SECONDS, 48, module_color, 5.0, true)
 
@@ -700,6 +688,10 @@ func _draw_marine(state: Dictionary, id: int, marine: Dictionary, pos: Vector2, 
 			draw_line(muzzle - aim * 3.0, muzzle + aim * 12.0, Color(0.86, 0.98, 1.0, flash_alpha), 5.0, true)
 		draw_arc(pos, r + 8.0, -PI * 0.5, -PI * 0.5 + TAU * float(marine["shield"]) / RULES.MAX_SHIELD, 36, Color("#69d9ff"), 3.0, true)
 	if dodging:
+		var roll_direction: Vector2 = marine["dodge_dir"]
+		for i in range(3):
+			var trail: Vector2 = pos - roll_direction * (14.0 + float(i) * 11.0)
+			draw_arc(trail, r + 3.0, roll_direction.angle() + PI * 0.55, roll_direction.angle() + PI * 1.45, 16, Color(tint, 0.42 - float(i) * 0.12), 2.0, true)
 		draw_arc(pos, r + 12.0, 0.0, TAU, 24, Color.WHITE, 2.0, true)
 	if local:
 		draw_arc(pos, r + 15.0, 0.0, TAU, 32, Color.WHITE, 1.5, true)
@@ -708,5 +700,75 @@ func _draw_marine(state: Dictionary, id: int, marine: Dictionary, pos: Vector2, 
 	var recoil: Vector2 = -aim * (3.0 * clampf((float(marine["shot_cd"]) - RULES.SHOT_INTERVAL + 0.1) / 0.1, 0.0, 1.0)) if shooting else Vector2.ZERO
 	draw_texture_rect(art, Rect2(pos + recoil - art_size * 0.5, art_size), false)
 	_draw_shield_flash(pos, r + 8.0, shield_flash)
-	draw_rect(Rect2(pos + Vector2(-16, 27), Vector2(32, 4)), Color("#101820"))
-	draw_rect(Rect2(pos + Vector2(-16, 27), Vector2(32 * float(marine["hp"]) / RULES.MAX_HP, 4)), Color("#79d498"))
+	_draw_meter(Rect2(pos + Vector2(-19, 25), Vector2(38, 5)), float(marine["shield"]) / RULES.MAX_SHIELD, Color("#69d9ff"))
+	_draw_meter(Rect2(pos + Vector2(-19, 32), Vector2(38, 5)), float(marine["hp"]) / RULES.MAX_HP, _health_color(float(marine["hp"]) / RULES.MAX_HP))
+
+# Both roster and world meters use actual replicated fractions; no predicted damage.
+func _health_color(fraction: float) -> Color:
+	return Color("#f07869") if fraction < 0.5 else (Color("#e4ba69") if fraction < 0.75 else Color("#79d498"))
+
+func _draw_meter(rect: Rect2, fraction: float, tint: Color) -> void:
+	draw_rect(rect, Color("#080f17"))
+	var inner := rect.grow(-1.0)
+	var fill_width: float = inner.size.x * clampf(fraction, 0.0, 1.0)
+	if fill_width > 0.0:
+		draw_rect(Rect2(inner.position, Vector2(fill_width, inner.size.y)), tint)
+	draw_rect(rect, Color("#405361"), false, 1.0)
+
+func _draw_roster(state: Dictionary, own_id: int) -> void:
+	var marines: Dictionary = state["marines"]
+	if marines.is_empty():
+		return
+	var ids: Array = marines.keys()
+	ids.sort()
+	if ids.has(own_id):
+		ids.erase(own_id)
+		ids.push_front(own_id)
+	var finished: bool = state["phase"] == "finished"
+	var width: float = minf(280.0, maxf(170.0, size.x * 0.30))
+	var row_height: float = 64.0 if finished else 46.0
+	var available: float = maxf(0.0, size.y - 150.0)
+	# Results can use a second column without hiding the combat view during play.
+	var columns: int = 2 if finished and float(ids.size()) * row_height + 24.0 > available and size.x >= width * 2.0 + 40.0 else 1
+	var rows: int = ceili(float(ids.size()) / float(columns))
+	row_height = minf(row_height, maxf(34.0, (available - 24.0) / float(rows)))
+	var origin := Vector2(16.0, 92.0)
+	var font: Font = get_theme_default_font()
+	draw_rect(Rect2(origin, Vector2(width * columns + 4.0 * (columns - 1), 24.0 + row_height * rows)), Color("#101a26dd"))
+	draw_string(font, origin + Vector2(9.0, 16.0), "CONTESTANTS   /   SHIELD  •  HP", HORIZONTAL_ALIGNMENT_LEFT, width - 18.0, 12, Color("#a8c2d0"))
+	for index in range(ids.size()):
+		var id: int = ids[index]
+		var marine: Dictionary = marines[id]
+		var x: float = origin.x + float(floori(float(index) / float(rows))) * (width + 4.0)
+		var y: float = origin.y + 24.0 + float(index % rows) * row_height
+		var tint: Color = LOBBY.EMPIRE_COLORS[int(marine["color"])]
+		var local: bool = id == own_id
+		var row_rect := Rect2(Vector2(x, y), Vector2(width, row_height))
+		draw_rect(row_rect, Color("#23374b") if local else Color("#172430"))
+		draw_rect(Rect2(row_rect.position, Vector2(3.0, row_height - 1.0)), tint)
+		var label_text: String = str(marine["name"]) + (" (you)" if local else "")
+		var tag: String = str(marine["status"]).capitalize() if not RULES.active(marine) else ""
+		if int(marine["foul"]) > 0:
+			tag = ["", "Warning", "Foul", "Very foul"][int(marine["foul"])]
+		elif id == int(state["winner"]) and finished:
+			tag = "Winner"
+		elif id == int(state["capture_id"]) and not finished:
+			tag = "Capturing"
+		elif local and RULES.active(marine):
+			if RULES.recharge_pad_at(state, marine["position"]) >= 0:
+				tag = "Recharge" if RULES.shield_recharge_rate(state, marine) > 0.0 else "Pad delay"
+			else:
+				tag = "Roll ready" if float(marine["dodge_cd"]) <= 0.0 else "Roll %.1fs" % float(marine["dodge_cd"])
+		var tag_width: float = minf(width * 0.45, font.get_string_size(tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x + 4.0)
+		draw_string(font, Vector2(x + 9.0, y + 14.0), label_text, HORIZONTAL_ALIGNMENT_LEFT, width - tag_width - 20.0, 13, tint.lightened(0.3))
+		if not tag.is_empty():
+			draw_string(font, Vector2(x + width - tag_width - 7.0, y + 14.0), tag, HORIZONTAL_ALIGNMENT_RIGHT, tag_width, 11, Color("#f2bd89") if int(marine["foul"]) > 0 else Color("#d3dce4"))
+		var shield_fraction: float = float(marine["shield"]) / RULES.MAX_SHIELD
+		var hp_fraction: float = float(marine["hp"]) / RULES.MAX_HP
+		_draw_meter(Rect2(Vector2(x + 9.0, y + 18.0), Vector2(width - 18.0, 6.0)), shield_fraction, Color("#69d9ff"))
+		_draw_meter(Rect2(Vector2(x + 9.0, y + 26.0), Vector2(width - 18.0, 6.0)), hp_fraction, _health_color(hp_fraction))
+		if finished and row_height >= 46.0:
+			var accuracy: float = 100.0 * float(marine["shots_hit"]) / maxf(1.0, float(marine["shots_fired"]))
+			draw_string(font, Vector2(x + 9.0, y + 44.0), "%.0f dmg  •  %d downs  •  %.0f%% hits" % [float(marine["shield_damage"]), int(marine["downs"]), accuracy], HORIZONTAL_ALIGNMENT_LEFT, width - 18.0, 11, Color("#c3d1da"))
+			if row_height >= 55.0:
+				draw_string(font, Vector2(x + 9.0, y + 53.0), "Best %.1fs  •  %d rolls" % [float(marine["best_capture"]), int(marine["dodges"])], HORIZONTAL_ALIGNMENT_LEFT, width - 18.0, 11, Color("#a8c2d0"))

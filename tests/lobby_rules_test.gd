@@ -207,6 +207,7 @@ func _test_moving_cover_and_recharge() -> void:
 
 func _initialize() -> void:
 	_test_arena()
+	_test_ai_capture_priority()
 	_test_moving_cover_and_recharge()
 	_test_destructible_cover()
 	_test_arena_staged_cover_and_stats()
@@ -253,3 +254,23 @@ func _initialize() -> void:
 	assert(not RULES.can_start(mixed))
 	print("PASS: 2–8 teams, mixed AI readiness and load barrier")
 	quit(0)
+
+func _test_ai_capture_priority() -> void:
+	var state: Dictionary = ARENA.create({1: {"ai": true}, 2: {}, 3: {}, 4: {}}, 0.0, 0.0)
+	state["phase"] = "playing"
+	state["half"] = 240.0
+	state["marines"][1]["position"] = Vector2(-100, 0)
+	state["marines"][2]["position"] = Vector2(-100, 50)
+	state["marines"][3]["position"] = Vector2.ZERO
+	state["marines"][4]["position"] = Vector2(80, 80)
+	state["capture_id"] = 3
+	state["capture"] = 3.0
+	state["marines"][1]["shield"] = 20.0
+	var control: Dictionary = ARENA._ai_controls(state, 1)
+	assert(control["aim"].dot(Vector2.RIGHT) > 0.99 and control["fire"])
+	assert(control["capture"] and control["movement"].dot(Vector2.RIGHT) > 0.5)
+	state["marines"][4]["position"] = Vector2(-50, 0)
+	state["marines"][4]["status"] = "downed"
+	control = ARENA._ai_controls(state, 1)
+	assert(not control["fire"] or control["aim"].dot(Vector2.RIGHT) < 0.9)
+	print("PASS: AI capture priority, urgent contesting and foul safety")
