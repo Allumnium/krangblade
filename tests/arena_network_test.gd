@@ -11,6 +11,8 @@ var saw_finish: bool = false
 var started: bool = false
 var guest_origin: Vector2 = Vector2.ZERO
 var ready_requested: bool = false
+var first_input_sequence: int = 0
+var saw_ack: bool = false
 
 func _initialize() -> void:
 	call_deferred("_run")
@@ -86,6 +88,8 @@ func _run() -> void:
 		var marine: Dictionary = state["marines"][id]
 		var pos: Vector2 = marine["position"]
 		if state["phase"] == "playing":
+			if first_input_sequence > 0 and int(marine.get("input_ack", 0)) >= first_input_sequence:
+				saw_ack = true
 			if host:
 				var all_moved: bool = true
 				for other_id in state["marines"]:
@@ -94,16 +98,20 @@ func _run() -> void:
 						all_moved = all_moved and other_pos.length() < ARENA.START_HALF * 0.73 - 35.0
 				did_move = did_move or all_moved
 				var movement: Vector2 = -pos.normalized() if pos.length() > 20.0 and did_move else Vector2.ZERO
-				session.request_arena_input(movement, Vector2.RIGHT, false, false, false, did_move)
+				var sent_sequence: int = session.request_arena_input(movement, Vector2.RIGHT, false, false, false, did_move)
+				if first_input_sequence == 0:
+					first_input_sequence = sent_sequence
 			else:
 				did_move = did_move or pos.distance_to(guest_origin) >= 55.0
-				session.request_arena_input(-pos.normalized() * ARENA.WALK_FRACTION if not did_move else Vector2.ZERO, Vector2.RIGHT, false, false, false, false)
+				var sent_sequence: int = session.request_arena_input(-pos.normalized() * ARENA.WALK_FRACTION if not did_move else Vector2.ZERO, Vector2.RIGHT, false, false, false, false)
+				if first_input_sequence == 0:
+					first_input_sequence = sent_sequence
 		elif state["phase"] == "finished":
-			if int(state["winner"]) != 1 or not did_move:
+			if int(state["winner"]) != 1 or not did_move or not saw_ack:
 				_fail("Unexpected result or input not observed")
 				return
 			saw_finish = true
-	if not saw_finish or session.phase != "lobby" or session.game_mode != LOBBY.MODE_ARENA or not session.arena.is_empty():
+	if not saw_finish or session.phase != "lobby" or session.game_mode != LOBBY.MODE_ARENA or not session.arena.is_empty() or session.arena_input_sequence != 0:
 		_fail("Result/return not synchronized")
 		return
 	# All guests acknowledge return by readying again; host sends a final

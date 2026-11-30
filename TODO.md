@@ -1,5 +1,7 @@
 # Solarchy — development TODO
 
+- [ ] v0.157.0: Validate input ack, stale/round rejection, input expiry, return reset, 100 ms remote motion buffer and bounded local replay under real latency/loss; run two-/three-peer ENet and visual playtest. Exact fixed-tick command replay and lag compensation deferred; held-state authority is unchanged. Verify host/guest collision and movement responsiveness.
+
 - [ ] v0.156.0: Validate physical cover and marine collision, diagonal sliding/rolls, wall retraction, point-blank fire and swept hits, impact effect deduplication, AI navigation/dodge/recharge, capture contention and two-/three-peer ENet. First-pass AI heuristics; evaluate balance and cover layout. Full input replay/reconciliation and buffered interpolation, richer footstep/impact/recharge audio, spectator/victory and RTS tournament remain pending.
 
 - [ ] v0.155.0: Playtest marine camera projection and look-ahead, cursor aim/strafe, Shift walk, continuous unlimited fire, shot cadence/sight, remote display correction and sound/placeholder art. Execute Godot parser/import and two-/three-peer ENet. Next approved core passes: full input-sequenced reconciliation and buffered interpolation; v0.156.0 initial physical cover/collision and AI implemented; richer impact/footstep/recharge audio, AI tuning, capture/evacuation feedback and spectator/victory. Timed reload deferred; current arena ignores reload and has unlimited ammo. Do not expand equipment/progression or missions before core playtest.

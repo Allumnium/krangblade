@@ -5,13 +5,14 @@ const LOBBY = preload("res://scripts/lobby_rules.gd")
 const SFX = preload("res://scripts/match_sfx.gd")
 const HUD = preload("res://scripts/ui_theme.gd")
 const MARINE_ART = preload("res://scripts/marine_art.gd")
+const MOTION_VIEW = preload("res://scripts/arena_motion_view.gd")
 const MARINE_ART_SIZE: float = 48.0
 const SHIELD_FLASH_MS: int = 220
 const SHIELD_BREAK_FLASH_MS: int = 320
 const CAMERA_VIEW_HEIGHT: float = 560.0
 const CAMERA_VIEW_WIDTH: float = 850.0
 const CAMERA_LOOK_AHEAD: float = 100.0
-const LOCAL_PREDICTION_LIMIT: float = 32.0
+const INPUT_INTERVAL: float = 1.0 / 30.0
 var session
 var mixer
 var status: Label
@@ -24,6 +25,7 @@ var dodge_requested: bool = false
 var camera_position: Vector2 = Vector2.ZERO
 var camera_initialized: bool = false
 var display_positions: Dictionary = {}
+var motion_view = MOTION_VIEW.new()
 var local_aim: Vector2 = Vector2.ZERO
 var previous_shot_cooldowns: Dictionary = {}
 var last_impact_sequence: int = 0
@@ -112,7 +114,7 @@ func _process(delta: float) -> void:
 	_update_view(minf(delta, 0.05))
 	_update_impacts()
 	input_elapsed += delta
-	if input_elapsed < 0.033 or session.phase != "match":
+	if input_elapsed < INPUT_INTERVAL or session.phase != "match":
 		return
 	input_elapsed = 0.0
 	var state: Dictionary = session.arena
@@ -120,11 +122,14 @@ func _process(delta: float) -> void:
 	if marine.is_empty() or not RULES.active(marine):
 		return
 	if not get_window().has_focus() and DisplayServer.get_name() != "headless":
-		session.request_arena_input(Vector2.ZERO, Vector2.ZERO, false, false, false, false)
+		var neutral_sequence: int = session.request_arena_input(Vector2.ZERO, Vector2.ZERO, false, false, false, false)
+		motion_view.sent(neutral_sequence, Vector2.ZERO, Time.get_ticks_msec() * 0.001)
 		dodge_requested = false
 		return
 	var fire: bool = Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not leave_button.get_global_rect().has_point(get_global_mouse_position())
-	session.request_arena_input(_movement_input(), local_aim, fire, false, dodge_requested or Input.is_physical_key_pressed(KEY_SPACE), Input.is_physical_key_pressed(KEY_E))
+	var movement: Vector2 = _movement_input()
+	var sequence: int = session.request_arena_input(movement, local_aim, fire, false, dodge_requested or Input.is_physical_key_pressed(KEY_SPACE), Input.is_physical_key_pressed(KEY_E))
+	motion_view.sent(sequence, movement, Time.get_ticks_msec() * 0.001)
 	dodge_requested = false
 
 # Render-only prediction and correction. Authority still owns every collision,
@@ -138,6 +143,7 @@ func _update_view(delta: float) -> void:
 	var id: int = _local_id()
 	var playing: bool = state["phase"] == "playing"
 	var remote: bool = not session.is_solo and not multiplayer.is_server()
+	var now: float = Time.get_ticks_msec() * 0.001
 	for marine_id in state["marines"]:
 		var marine: Dictionary = state["marines"][marine_id]
 		var actual: Vector2 = marine["position"]
@@ -146,14 +152,14 @@ func _update_view(delta: float) -> void:
 			shown = actual
 		elif marine_id == id and RULES.active(marine) and float(marine["dodge"]) <= 0.0:
 			var movement: Vector2 = _movement_input()
-			shown = RULES.move_marine(state, marine_id, shown, movement * RULES.MOVE_SPEED * delta)
-			# Correct continuously toward the last authoritative position. Bound
-			# the visual lead to limit mismatch with the actual collision body.
-			shown = actual + (shown - actual).limit_length(LOCAL_PREDICTION_LIMIT)
-			var corrected: Vector2 = shown.lerp(actual, 1.0 - exp(-delta * (9.0 if movement != Vector2.ZERO else 20.0)))
-			shown = RULES.move_marine(state, marine_id, shown, corrected - shown)
+			var predicted: Vector2 = motion_view.predicted_position(state, marine_id, actual, movement, now, input_elapsed + delta)
+			var advanced: Vector2 = RULES.move_marine(state, marine_id, shown, movement * RULES.MOVE_SPEED * delta)
+			var corrected: Vector2 = advanced.lerp(predicted, 1.0 - exp(-delta * 22.0))
+			shown = RULES.move_marine(state, marine_id, actual, (corrected - actual).limit_length(MOTION_VIEW.MAX_LEAD))
+		elif marine_id != id:
+			shown = motion_view.remote_position(marine_id, actual, str(marine["status"]), now)
 		else:
-			shown = shown.lerp(actual, 1.0 - exp(-delta * 19.0))
+			shown = shown.lerp(actual, 1.0 - exp(-delta * 24.0))
 		display_positions[marine_id] = shown
 	var own: Dictionary = state["marines"].get(id, {})
 	if not own.is_empty():
@@ -174,6 +180,10 @@ func _update_view(delta: float) -> void:
 
 func _sync() -> void:
 	var state: Dictionary = session.arena
+	if not session.is_solo and not multiplayer.is_server():
+		motion_view.observe(state, _local_id(), Time.get_ticks_msec() * 0.001)
+	else:
+		motion_view.reset()
 	_sample_marine_motion(state)
 	_sample_shield_hits(state)
 	_sample_weapon_audio(state)

@@ -60,6 +60,7 @@ var game_mode: String = RULES.MODE_RTS
 var arena: Dictionary = {}
 var arena_inputs: Dictionary = {}
 var arena_publish_elapsed: float = 0.0
+var arena_input_sequence: int = 0
 var map_layout: String = MAP.DEFAULT_LAYOUT
 var lobby_map_seed: int = 0
 var discovered_lobbies: Dictionary = {}
@@ -1258,24 +1259,31 @@ func _clear_arena() -> void:
 	arena.clear()
 	arena_inputs.clear()
 	arena_publish_elapsed = 0.0
+	arena_input_sequence = 0
 
-func request_arena_input(movement: Vector2, aim: Vector2, fire: bool, reload: bool, dodge: bool, capture: bool) -> void:
+func request_arena_input(movement: Vector2, aim: Vector2, fire: bool, reload: bool, dodge: bool, capture: bool) -> int:
 	if phase != "match" or game_mode != RULES.MODE_ARENA:
-		return
+		return 0
+	arena_input_sequence += 1
 	if is_solo or multiplayer.is_server():
-		_accept_arena_input(1, round_id, movement, aim, fire, reload, dodge, capture)
+		_accept_arena_input(1, round_id, arena_input_sequence, movement, aim, fire, reload, dodge, capture)
 	else:
-		_rpc_arena_input.rpc_id(1, round_id, movement, aim, fire, reload, dodge, capture)
+		_rpc_arena_input.rpc_id(1, round_id, arena_input_sequence, movement, aim, fire, reload, dodge, capture)
+	return arena_input_sequence
 
 @rpc("any_peer", "call_remote", "unreliable_ordered", 1)
-func _rpc_arena_input(input_round: int, movement: Vector2, aim: Vector2, fire: bool, reload: bool, dodge: bool, capture: bool) -> void:
+func _rpc_arena_input(input_round: int, sequence: int, movement: Vector2, aim: Vector2, fire: bool, reload: bool, dodge: bool, capture: bool) -> void:
 	if multiplayer.is_server():
-		_accept_arena_input(multiplayer.get_remote_sender_id(), input_round, movement, aim, fire, reload, dodge, capture)
+		_accept_arena_input(multiplayer.get_remote_sender_id(), input_round, sequence, movement, aim, fire, reload, dodge, capture)
 
-func _accept_arena_input(id: int, input_round: int, movement: Vector2, aim: Vector2, fire: bool, reload: bool, dodge: bool, capture: bool) -> void:
+func _accept_arena_input(id: int, input_round: int, sequence: int, movement: Vector2, aim: Vector2, fire: bool, reload: bool, dodge: bool, capture: bool) -> void:
 	if game_mode != RULES.MODE_ARENA or input_round != round_id or not _connected_match_player(id) or not movement.is_finite() or not aim.is_finite() or not arena.get("marines", {}).has(id):
 		return
-	arena_inputs[id] = {"movement": movement.limit_length(1.0), "aim": aim.limit_length(1.0), "fire": fire, "reload": reload, "dodge": dodge, "capture": capture, "received": Time.get_ticks_msec()}
+	var marine: Dictionary = arena["marines"][id]
+	var previous: int = maxi(int(marine.get("input_ack", 0)), int(arena_inputs.get(id, {}).get("sequence", 0)))
+	if sequence <= previous or not ARENA.active(marine):
+		return
+	arena_inputs[id] = {"sequence": sequence, "movement": movement.limit_length(1.0), "aim": aim.limit_length(1.0), "fire": fire, "reload": reload, "dodge": dodge, "capture": capture, "received": Time.get_ticks_msec()}
 
 func _physics_process(delta: float) -> void:
 	if phase != "match" or game_mode != RULES.MODE_ARENA or not (is_solo or multiplayer.is_server()) or arena.is_empty():
