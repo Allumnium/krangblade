@@ -1,5 +1,7 @@
 # Solarchy — active thoughts
 
+- v0.167.0: Bounded AI time-of-flight lead (80 units/0.5s) uses actual authority displacement; no aim assist or hitscan. Evacuees pass through active contestants to prevent griefing, cover remains physical; alternate door after 1.2s stalled. Empty arena ends in draw instead of waiting 90s. Solo-only quick rematch; multiplayer still asks ready-up in lobby. User questions: foul and very-foul exact RTS favor penalties, optional coordinated multiplayer rematch, provisional weapon tuning after playtest. Asset requests in v0.166.0 notes.
+
 - v0.166.0: New SFX use synthesized placeholders unless named WAV assets supplied (arena_charge, arena_charge_ready, arena_charged_shot, arena_overheat, arena_weapon_ready, arena_door, arena_near_miss). Crowd reuses gentle/loud cheers; request distinct boos, rising anticipation, crowd gasp, final ring and capture interruption announcer lines. Rules card and ceremonial lights are cosmetic; evaluate readability and cue density. No additional hazards/loadouts or RTS award changes.
 
 - v0.165.0: AI has no omniscient damage bonuses, uses stable cover preference and staggered peek timing, seeks 175 distance and avoids center until an opportunity. Retreat hysteresis and heat pause reduce reckless exchanges. Provisional heuristics; no global pathfinder, no velocity lead yet, risk of camping or cover-goal oscillation to evaluate with actual matches.

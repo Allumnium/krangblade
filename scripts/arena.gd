@@ -22,6 +22,7 @@ var instructions: Label
 var input_elapsed: float = 0.0
 var last_audio_sequence: int = -1
 var leave_button: Button
+var rematch_button: Button
 var dodge_requested: bool = false
 var trigger_pressed: bool = false
 var camera_position: Vector2 = Vector2.ZERO
@@ -36,6 +37,7 @@ var previous_weapon_states: Dictionary = {}
 var show_rules: bool = false
 var crowd_pulse_until: int = 0
 var near_miss_until: int = 0
+var near_miss_point: Vector2 = Vector2.ZERO
 var last_impact_sequence: int = 0
 var impact_flashes: Array[Dictionary] = []
 # Client-local motion samples, never written into the authority snapshot.
@@ -73,6 +75,13 @@ func _ready() -> void:
 	leave_button.focus_mode = Control.FOCUS_NONE
 	leave_button.pressed.connect(_leave)
 	add_child(leave_button)
+	rematch_button = Button.new()
+	rematch_button.text = "Rematch"
+	rematch_button.position = Vector2(105.0, 48.0)
+	rematch_button.focus_mode = Control.FOCUS_NONE
+	rematch_button.pressed.connect(session.rematch_arena_solo)
+	rematch_button.hide()
+	add_child(rematch_button)
 	objective_status = Label.new()
 	objective_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	objective_status.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -125,6 +134,11 @@ func _input(event: InputEvent) -> void:
 		return
 	var state: Dictionary = session.arena
 	var own: Dictionary = state.get("marines", {}).get(_local_id(), {})
+	if not get_window().has_focus() and DisplayServer.get_name() != "headless":
+		if trigger_pressed:
+			trigger_pressed = false
+			session.request_arena_trigger(false, true)
+		return
 	if state.get("phase", "") != "playing" or not RULES.active(own):
 		trigger_pressed = false
 		return
@@ -263,6 +277,7 @@ func _sync() -> void:
 	_sample_shield_hits(state)
 	_sample_weapon_audio(state)
 	_sample_impacts(state)
+	rematch_button.visible = session.is_solo and state.get("phase", "") == "finished"
 	if state.is_empty():
 		status.text = "Shield Contest  |  Waiting for players..."
 		objective_status.text = ""
@@ -457,6 +472,7 @@ func _sample_impacts(state: Dictionary) -> void:
 			if int(impact.get("recipient", -1)) == followed_id:
 				_play_arena_spatial("arena_near_miss", impact["point"])
 				near_miss_until = now + 220
+				near_miss_point = impact["point"]
 			continue
 		var cue: String = "arena_metal_hit"
 		match kind:
@@ -525,6 +541,7 @@ func _draw() -> void:
 	_draw_reticle(state, local_id)
 	_draw_objective_marker(state, local_id)
 	_draw_roster(state, local_id)
+	_draw_near_miss(state, local_id)
 	_draw_weapon_hud(state, local_id)
 	_draw_rules_and_ceremony(state)
 
@@ -851,7 +868,8 @@ func _draw_roster(state: Dictionary, own_id: int) -> void:
 		var label_text: String = str(marine["name"]) + (" (you)" if local else "")
 		var tag: String = str(marine["status"]).capitalize() if not RULES.active(marine) else ""
 		if int(marine["foul"]) > 0:
-			tag = ["", "Warning", "Foul", "Very foul"][int(marine["foul"])]
+			var foul_label: String = ["", "Warning", "Foul", "Very foul"][int(marine["foul"])]
+			tag = foul_label if RULES.active(marine) else ("DQ · " + foul_label if str(marine["status"]) == "disqualified" else str(marine["status"]).capitalize())
 		elif id == int(state["winner"]) and finished:
 			tag = "Winner"
 		elif id == int(state["capture_id"]) and not finished:
@@ -894,8 +912,17 @@ func _draw_weapon_hud(state: Dictionary, id: int) -> void:
 		draw_string(font, origin + Vector2(77, 48), "OVERHEATED  %.1fs" % float(marine["overheat"]), HORIZONTAL_ALIGNMENT_LEFT, width - 85.0, 10, Color("#ff8f79"))
 	elif float(marine["charge"]) >= RULES.CHARGE_SECONDS - 0.01:
 		draw_string(font, origin + Vector2(77, 48), "FULL CHARGE — RELEASE", HORIZONTAL_ALIGNMENT_LEFT, width - 85.0, 10, Color("#b1ecff"))
-	if Time.get_ticks_msec() < near_miss_until:
-		draw_arc(_center(), minf(size.x, size.y) * 0.33, -PI * 0.9, -PI * 0.1, 32, Color(1.0, 0.74, 0.40, 0.48 * float(near_miss_until - Time.get_ticks_msec()) / 220.0), 2.0, true)
+func _draw_near_miss(state: Dictionary, own_id: int) -> void:
+	var remaining: int = near_miss_until - Time.get_ticks_msec()
+	if remaining <= 0:
+		return
+	var followed_id: int = spectator_id if spectator_id >= 0 else own_id
+	var marine: Dictionary = state["marines"].get(followed_id, {})
+	if not RULES.active(marine):
+		return
+	var point: Vector2 = marine["position"]
+	var angle: float = (near_miss_point - point).angle()
+	draw_arc(_center(), minf(size.x, size.y) * 0.33, angle - 0.4, angle + 0.4, 32, Color(1.0, 0.74, 0.40, 0.48 * float(remaining) / 220.0), 2.0, true)
 
 func _draw_rules_and_ceremony(state: Dictionary) -> void:
 	var phase: String = state["phase"]
@@ -909,7 +936,7 @@ func _draw_rules_and_ceremony(state: Dictionary) -> void:
 		draw_rect(Rect2(origin, Vector2(width, 64.0)), Color("#101a26e8"))
 		draw_rect(Rect2(origin, Vector2(width, 3.0)), tint)
 		draw_string(font, origin + Vector2(8, 30), title, HORIZONTAL_ALIGNMENT_CENTER, width - 16.0, 20, tint.lightened(0.25))
-		draw_string(font, origin + Vector2(8, 49), "Shield Contest • " + ("Time expired" if winner < 0 else "Module secured"), HORIZONTAL_ALIGNMENT_CENTER, width - 16.0, 13, Color("#d3dce4"))
+		draw_string(font, origin + Vector2(8, 49), "Shield Contest • " + str(state.get("result_reason", "Time expired" if winner < 0 else "Module secured")), HORIZONTAL_ALIGNMENT_CENTER, width - 16.0, 13, Color("#d3dce4"))
 		return
 	if phase not in ["prepare", "countdown"] and not show_rules:
 		return
@@ -921,15 +948,17 @@ func _draw_rules_and_ceremony(state: Dictionary) -> void:
 		"      Damage, leaving or another active marine resets capture.",
 		"02  Tap LMB for 20 damage; hold 1s and release for 50.",
 		"      Watch heat — a full meter locks the rifle for 3s.",
-		"03  Shields recover after 4s; use cover and recharge pads.",
+		"03  Shield regen begins after 4s without damage.",
+		"      Cover blocks plasma; pads accelerate regeneration.",
 		"04  Shield broken? Your marine exits. No more fighting.",
-		"      Do NOT shoot defeated contestants: fouls disqualify.",
-		"05  Walls close in. Timeout is a draw, even if you survive.",
+		"      Hitting a defeated marine: warning. Below half HP: DQ.",
+		"      Killing a defeated marine: very foul play.",
+		"05  Walls close in. No capture before timeout = draw.",
 		"      Space dodges; Tab cycles spectators after elimination."
 	]
-	draw_rect(Rect2(origin, Vector2(width, 233.0)), Color("#0e1824f2"))
+	draw_rect(Rect2(origin, Vector2(width, 271.0)), Color("#0e1824f2"))
 	draw_rect(Rect2(origin, Vector2(width, 3.0)), Color("#d6b66f"))
 	draw_string(font, origin + Vector2(12, 25), "SHIELD CONTEST  /  RULES", HORIZONTAL_ALIGNMENT_LEFT, width - 24.0, 17, Color("#f5d597"))
 	for i in range(lines.size()):
 		draw_string(font, origin + Vector2(12, 48 + i * 19), lines[i], HORIZONTAL_ALIGNMENT_LEFT, width - 24.0, 13, Color("#d1dfe8"))
-	draw_string(font, origin + Vector2(12, 225), "F1  Toggle rules during the round", HORIZONTAL_ALIGNMENT_LEFT, width - 24.0, 11, Color("#8fa9ba"))
+	draw_string(font, origin + Vector2(12, 263), "F1  Toggle rules during the round", HORIZONTAL_ALIGNMENT_LEFT, width - 24.0, 11, Color("#8fa9ba"))
