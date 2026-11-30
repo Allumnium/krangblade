@@ -1,5 +1,7 @@
 # Solarchy — development TODO
 
+- [ ] v0.146.0: Validate pheromone decay/pruning, transparent cleared pixels, pause/speed, hidden lens and large-fleet cost; objective independent completion, five-second expiry, collapse and Council repositioning, and unchanged snapshot completion. Godot parser, visual, performance and ENet pending.
+
 - [ ] v0.145.1: Validate paused Pheromones re-enable and capped upload cadence at high simulation speeds; selection tile tint and cache count during combat/recovery, variant change, actual structure HP, full-health withdrawal skip, and station/yard icon overlap with moving orbital positions. Actual Godot parser, ENet and large-fleet benchmark runs remain pending.
 
 - [ ] v0.145.0: Validate seeded hull variant assignment across solo/host/client, distinct factions, new construction, portraits, ghosts and material maps, fixed weapon/cargo/exhaust anchors, shader batch count and render cost; confirm all planet orbital periods 5x and unchanged station/asteroid/axial behavior. Godot/parser, actual ENet and benchmarks pending.
