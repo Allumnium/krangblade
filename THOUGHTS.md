@@ -1,5 +1,7 @@
 # Solarchy — active thoughts
 
+- v0.169.0: Shield shell samples actual sprite alpha with padded quad to avoid clipped contours; emissive overlay independent of stadium shadows. Provisional 1.35–5.4 source-pixel thickness, soft outer halo and 320ms break expansion/fade. Twelve-spoke dilation can reveal pixel-art discontinuities; evaluate GL shader compatibility, overlapping marines and frame cost. Exact hit direction comes from projectile contact; fallback damage uses whole-shell flash. No new art required.
+
 - v0.168.4: Escalating respawn delay should make late objective fights more decisive without a shrinking map. Provisional timing convention locks delay at bay arrival using completed active-play minutes (not defeat count or wall-clock time); evaluate total walk-back plus recovery downtime in the larger facility. No live rule changes.
 
 - v0.168.3: Approved unlimited stacking and one random upgrade dropped per ordinary defeat. Test snowballing, repeated stacks (especially cooldown and charge modifiers), pickup stock/respawn cadence and camping; use mathematically valid stat formulas and finite map pickup supply rather than an unapproved upgrade cap. Provisional implementation choices: deterministic authority RNG, drop physical pickup at defeat location, choose uniformly across equipped instances, recover in protected faction bay. Exact pickup values/cadence, bay protection and death during evacuation remain to resolve. Design-only.
