@@ -61,7 +61,7 @@ var shadow_uniforms := PackedVector4Array()
 var planet_lighting: ShaderMaterial
 var metal_planet_lighting: Array[ShaderMaterial] = []
 
-func _lighting_material(kind: String) -> ShaderMaterial:
+func _lighting_material(kind: String, variant: int = 0) -> ShaderMaterial:
 	var material := ShaderMaterial.new()
 	material.shader = HULL_LIGHTING
 	material.set_shader_parameter("authored_sprite", HULL_ART.has_authored_sprite(kind))
@@ -71,25 +71,25 @@ func _lighting_material(kind: String) -> ShaderMaterial:
 		material.set_shader_parameter("height_map", preload("res://assets/sprites/science-vessel/pixellab-top-down-science-vessel-space--1795754091586_p.png"))
 		material.set_shader_parameter("specular_map", preload("res://assets/sprites/science-vessel/pixellab-top-down-science-vessel-space--1795754091586_s.png"))
 	elif kind == "scout":
-		material.set_shader_parameter("normal_map", ImageTexture.create_from_image(HULL_ART.sprite_cell(preload("res://assets/sprites/scout/pixellab-top-down-white-slim-spaceship--1795945015633_n.png"), HULL_ART.SCOUT_GRID, HULL_ART.SCOUT_GRID)))
-		material.set_shader_parameter("occlusion_map", ImageTexture.create_from_image(HULL_ART.sprite_cell(preload("res://assets/sprites/scout/pixellab-top-down-white-slim-spaceship--1795945015633_o.png"), HULL_ART.SCOUT_GRID, HULL_ART.SCOUT_GRID)))
-		material.set_shader_parameter("height_map", ImageTexture.create_from_image(HULL_ART.sprite_cell(preload("res://assets/sprites/scout/pixellab-top-down-white-slim-spaceship--1795945015633_p.png"), HULL_ART.SCOUT_GRID, HULL_ART.SCOUT_GRID)))
-		material.set_shader_parameter("specular_map", ImageTexture.create_from_image(HULL_ART.sprite_cell(preload("res://assets/sprites/scout/pixellab-top-down-white-slim-spaceship--1795945015633_s.png"), HULL_ART.SCOUT_GRID, HULL_ART.SCOUT_GRID)))
+		material.set_shader_parameter("normal_map", ImageTexture.create_from_image(HULL_ART.sprite_cell(preload("res://assets/sprites/scout/pixellab-top-down-white-slim-spaceship--1795945015633_n.png"), HULL_ART.SCOUT_GRID, HULL_ART.SCOUT_GRID, variant)))
+		material.set_shader_parameter("occlusion_map", ImageTexture.create_from_image(HULL_ART.sprite_cell(preload("res://assets/sprites/scout/pixellab-top-down-white-slim-spaceship--1795945015633_o.png"), HULL_ART.SCOUT_GRID, HULL_ART.SCOUT_GRID, variant)))
+		material.set_shader_parameter("height_map", ImageTexture.create_from_image(HULL_ART.sprite_cell(preload("res://assets/sprites/scout/pixellab-top-down-white-slim-spaceship--1795945015633_p.png"), HULL_ART.SCOUT_GRID, HULL_ART.SCOUT_GRID, variant)))
+		material.set_shader_parameter("specular_map", ImageTexture.create_from_image(HULL_ART.sprite_cell(preload("res://assets/sprites/scout/pixellab-top-down-white-slim-spaceship--1795945015633_s.png"), HULL_ART.SCOUT_GRID, HULL_ART.SCOUT_GRID, variant)))
 	elif kind == "fighter":
-		material.set_shader_parameter("normal_map", _fighter_map(preload("res://assets/sprites/fighters/pixellab-top-down-white-large-space-shi-1795757475423_n.png")))
-		material.set_shader_parameter("occlusion_map", _fighter_map(preload("res://assets/sprites/fighters/pixellab-top-down-white-large-space-shi-1795757475423_o.png")))
-		material.set_shader_parameter("height_map", _fighter_map(preload("res://assets/sprites/fighters/pixellab-top-down-white-large-space-shi-1795757475423_p.png")))
-		material.set_shader_parameter("specular_map", _fighter_map(preload("res://assets/sprites/fighters/pixellab-top-down-white-large-space-shi-1795757475423_s.png")))
+		material.set_shader_parameter("normal_map", _fighter_map(preload("res://assets/sprites/fighters/pixellab-top-down-white-large-space-shi-1795757475423_n.png"), variant))
+		material.set_shader_parameter("occlusion_map", _fighter_map(preload("res://assets/sprites/fighters/pixellab-top-down-white-large-space-shi-1795757475423_o.png"), variant))
+		material.set_shader_parameter("height_map", _fighter_map(preload("res://assets/sprites/fighters/pixellab-top-down-white-large-space-shi-1795757475423_p.png"), variant))
+		material.set_shader_parameter("specular_map", _fighter_map(preload("res://assets/sprites/fighters/pixellab-top-down-white-large-space-shi-1795757475423_s.png"), variant))
 	elif kind == "ship":
-		material.set_shader_parameter("normal_map", _freighter_map(preload("res://assets/sprites/freighters/pixellab-top-down-white-large-space-shi-1795760979407_n.png")))
-		material.set_shader_parameter("occlusion_map", _freighter_map(preload("res://assets/sprites/freighters/pixellab-top-down-white-large-space-shi-1795760979407_o.png")))
-		material.set_shader_parameter("height_map", _freighter_map(preload("res://assets/sprites/freighters/pixellab-top-down-white-large-space-shi-1795760979407_p.png")))
-		material.set_shader_parameter("specular_map", _freighter_map(preload("res://assets/sprites/freighters/pixellab-top-down-white-large-space-shi-1795760979407_s.png")))
+		material.set_shader_parameter("normal_map", _freighter_map(preload("res://assets/sprites/freighters/pixellab-top-down-white-large-space-shi-1795760979407_n.png"), variant))
+		material.set_shader_parameter("occlusion_map", _freighter_map(preload("res://assets/sprites/freighters/pixellab-top-down-white-large-space-shi-1795760979407_o.png"), variant))
+		material.set_shader_parameter("height_map", _freighter_map(preload("res://assets/sprites/freighters/pixellab-top-down-white-large-space-shi-1795760979407_p.png"), variant))
+		material.set_shader_parameter("specular_map", _freighter_map(preload("res://assets/sprites/freighters/pixellab-top-down-white-large-space-shi-1795760979407_s.png"), variant))
 	elif kind == "miner":
-		material.set_shader_parameter("normal_map", _harvester_map(preload("res://assets/sprites/harvester/pixellab-top-down-white-large-space-shi-1795933972030_n.png")))
-		material.set_shader_parameter("occlusion_map", _harvester_map(preload("res://assets/sprites/harvester/pixellab-top-down-white-large-space-shi-1795933972030_o.png")))
-		material.set_shader_parameter("height_map", _harvester_map(preload("res://assets/sprites/harvester/pixellab-top-down-white-large-space-shi-1795933972030_p.png")))
-		material.set_shader_parameter("specular_map", _harvester_map(preload("res://assets/sprites/harvester/pixellab-top-down-white-large-space-shi-1795933972030_s.png")))
+		material.set_shader_parameter("normal_map", _harvester_map(preload("res://assets/sprites/harvester/pixellab-top-down-white-large-space-shi-1795933972030_n.png"), variant))
+		material.set_shader_parameter("occlusion_map", _harvester_map(preload("res://assets/sprites/harvester/pixellab-top-down-white-large-space-shi-1795933972030_o.png"), variant))
+		material.set_shader_parameter("height_map", _harvester_map(preload("res://assets/sprites/harvester/pixellab-top-down-white-large-space-shi-1795933972030_p.png"), variant))
+		material.set_shader_parameter("specular_map", _harvester_map(preload("res://assets/sprites/harvester/pixellab-top-down-white-large-space-shi-1795933972030_s.png"), variant))
 	elif kind == "station":
 		material.set_shader_parameter("normal_map", preload("res://assets/sprites/space-station/pixellab-top-down-circular-white-large--1795936943442_n.png"))
 		material.set_shader_parameter("occlusion_map", preload("res://assets/sprites/space-station/pixellab-top-down-circular-white-large--1795936943442_o.png"))
@@ -102,14 +102,26 @@ func _lighting_material(kind: String) -> ShaderMaterial:
 		material.set_shader_parameter("specular_map", ImageTexture.create_from_image(HULL_ART.shipyard_image(preload("res://assets/sprites/shipyard/pixellab-top-down-rectangular-white-lar-1795940016505_s.png"))))
 	return material
 
-func _harvester_map(atlas: Texture2D) -> Texture2D:
-	return ImageTexture.create_from_image(HULL_ART.sprite_cell(atlas, HULL_ART.HARVESTER_GRID, HULL_ART.HARVESTER_GRID))
+func _harvester_map(atlas: Texture2D, variant: int = 0) -> Texture2D:
+	return ImageTexture.create_from_image(HULL_ART.sprite_cell(atlas, HULL_ART.HARVESTER_GRID, HULL_ART.HARVESTER_GRID, variant))
 
-func _freighter_map(atlas: Texture2D) -> Texture2D:
-	return ImageTexture.create_from_image(HULL_ART.sprite_cell(atlas, HULL_ART.FREIGHTER_GRID, HULL_ART.FREIGHTER_GRID))
+func _freighter_map(atlas: Texture2D, variant: int = 0) -> Texture2D:
+	return ImageTexture.create_from_image(HULL_ART.sprite_cell(atlas, HULL_ART.FREIGHTER_GRID, HULL_ART.FREIGHTER_GRID, variant))
 
-func _fighter_map(atlas: Texture2D) -> Texture2D:
-	return ImageTexture.create_from_image(HULL_ART.sprite_cell(atlas, HULL_ART.FIGHTER_GRID, HULL_ART.FIGHTER_GRID))
+func _fighter_map(atlas: Texture2D, variant: int = 0) -> Texture2D:
+	return ImageTexture.create_from_image(HULL_ART.sprite_cell(atlas, HULL_ART.FIGHTER_GRID, HULL_ART.FIGHTER_GRID, variant))
+
+# Allocate only designs actually rendered, and share them between colors.
+func _variant_lighting(kind: String, variant: int) -> ShaderMaterial:
+	if variant == 0:
+		return authored_lighting.get(kind, vector_lighting)
+	var key: String = "%s:%d" % [kind, variant]
+	if not authored_lighting.has(key):
+		var material: ShaderMaterial = _lighting_material(kind, variant)
+		for parameter in ["light_points", "light_colors", "light_count"]:
+			material.set_shader_parameter(parameter, vector_lighting.get_shader_parameter(parameter))
+		authored_lighting[key] = material
+	return authored_lighting[key]
 
 func _build_metal_planet_materials() -> void:
 	for variant in range(CELESTIAL_VIEW.METAL_PLANET_VARIANTS):
@@ -724,7 +736,7 @@ func _flush_hull_batches(hull_art: HULL_ART, instances: Dictionary, batches: Dic
 				instance.z_index = 0 if stream.draw_order >= 0.0 else 1
 			elif not hull_art.sprite_kind(texture).is_empty():
 				var kind: String = hull_art.sprite_kind(texture)
-				instance.material = authored_lighting.get(kind, vector_lighting)
+				instance.material = _variant_lighting(kind, hull_art.texture_variant(texture))
 				instance.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 			else:
 				instance.material = vector_lighting

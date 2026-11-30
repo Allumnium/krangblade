@@ -4642,6 +4642,7 @@ func _initialize() -> void:
 	assert(rich_bodies == ECON.system_bodies(rich, 123, 0))
 	for body in poor_bodies:
 		assert(body["resource"] == "")
+	assert(float(rich_bodies[0]["speed"]) >= 0.13 and float(rich_bodies[0]["speed"]) <= 0.20)
 	var prior_speed: float = INF
 	for body in rich_bodies:
 		assert(float(body["orbit"]) + float(body["size"]) < 1.0)

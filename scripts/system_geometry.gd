@@ -1,4 +1,5 @@
 extends RefCounted
+const PLANET_REVOLUTION_MULTIPLIER: float = 0.2
 ## Pure deterministic system geometry; no simulation mutation or cached state.
 
 # Planet types and bodies are derived from immutable system data, not simulated entities.
@@ -39,7 +40,7 @@ static func system_bodies(system: Dictionary, seed_value: int, index: int, extra
 		if i == 0:
 			system_speed = speed_sample
 		bodies.append({"resource": material, "orbit": orbit,
-			"phase": phase, "speed": system_speed * pow(0.38 / orbit, 1.5),
+			"phase": phase, "speed": PLANET_REVOLUTION_MULTIPLIER * system_speed * pow(0.38 / orbit, 1.5),
 			"size": rng.randf_range(0.035, 0.095), "surface_seed": rng.randi_range(1, 2147483646),
 			"surface_angle": rng.randf_range(0.0, TAU), "muted": rng.randf_range(0.0, 0.65), "bands": rng.randf() < 0.3})
 		var body: Dictionary = bodies.back()

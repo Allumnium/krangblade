@@ -14,11 +14,62 @@ const HARVESTER_GRID: int = 4
 const FREIGHTER_GRID: int = 4
 const FIGHTER_GRID: int = 4
 const SCOUT_GRID: int = 4
-# Default to the first (top-left) design for every hull. Other variants
-# remain authored assets; no style selection or replicated state yet.
+# Single-design and pre-match previews retain the first atlas cell.
 const DEFAULT_SPRITE_VARIANT: int = 0
 var sprite_textures: Dictionary = {}
 var sprite_kinds: Dictionary = {}
+var sprite_variants: Dictionary = {}
+var faction_variants: Dictionary = {}
+var local_variant_owner: int = 0
+var variant_signature: Array = []
+
+static func variant_count(kind: String) -> int:
+	match kind:
+		"scout": return SCOUT_GRID * SCOUT_GRID
+		"fighter": return FIGHTER_GRID * FIGHTER_GRID
+		"ship": return FREIGHTER_GRID * FREIGHTER_GRID
+		"miner": return HARVESTER_GRID * HARVESTER_GRID
+	return 1
+
+# Use only the shared map seed and stable starting roster. Never consume
+# simulation RNG or global random state, and never reshuffle on elimination.
+func configure_variants(state: Dictionary, local_owner: int) -> void:
+	local_variant_owner = local_owner
+	if state.is_empty():
+		return
+	var owners: Array = state.get("starting_empires", state.get("teams", {}).keys()).duplicate()
+	owners.sort()
+	var imperial: int = int(state.get("imperial_owner", 0))
+	if imperial > 0 and not owners.has(imperial):
+		owners.append(imperial)
+	if not owners.has(ECONOMY.PIRATE_OWNER):
+		owners.append(ECONOMY.PIRATE_OWNER)
+	var seed_value: int = int(state.get("map", {}).get("seed", 0))
+	var signature: Array = [seed_value, owners]
+	if signature == variant_signature:
+		return
+	variant_signature = signature
+	faction_variants.clear()
+	for kind in ["scout", "fighter", "ship", "miner"]:
+		var count: int = variant_count(kind)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = seed_value + 9137 + ["scout", "fighter", "ship", "miner"].find(kind) * 7919
+		var available: Array[int] = []
+		var assigned: Dictionary = {}
+		for owner in owners:
+			if available.is_empty():
+				for index in range(count):
+					available.append(index)
+			var slot: int = rng.randi_range(0, available.size() - 1)
+			assigned[int(owner)] = available[slot]
+			available.remove_at(slot)
+		faction_variants[kind] = assigned
+
+func variant_for(kind: String, owner: int = 0) -> int:
+	return int(faction_variants.get(kind, {}).get(local_variant_owner if owner == 0 else owner, DEFAULT_SPRITE_VARIANT))
+
+func texture_variant(texture: Texture2D) -> int:
+	return int(sprite_variants.get(texture, DEFAULT_SPRITE_VARIANT))
 
 const AUTHORED_SPRITE_KINDS: Array[String] = ["science_ship", "fighter", "scout", "ship", "miner", "station", "shipyard"]
 
@@ -71,25 +122,26 @@ static func shipyard_image(source: Texture2D) -> Image:
 	padded.blit_rect(image, Rect2i(Vector2i.ZERO, image.get_size()), offset)
 	return padded
 
-static func sprite_image(kind: String) -> Image:
+static func sprite_image(kind: String, variant: int = DEFAULT_SPRITE_VARIANT) -> Image:
 	if kind == "scout":
-		return sprite_cell(SCOUT_SPRITE, SCOUT_GRID, SCOUT_GRID)
+		return sprite_cell(SCOUT_SPRITE, SCOUT_GRID, SCOUT_GRID, variant)
 	if kind == "fighter":
-		return sprite_cell(FIGHTER_SPRITE, FIGHTER_GRID, FIGHTER_GRID)
+		return sprite_cell(FIGHTER_SPRITE, FIGHTER_GRID, FIGHTER_GRID, variant)
 	if kind == "ship":
-		return sprite_cell(FREIGHTER_SPRITE, FREIGHTER_GRID, FREIGHTER_GRID)
+		return sprite_cell(FREIGHTER_SPRITE, FREIGHTER_GRID, FREIGHTER_GRID, variant)
 	if kind == "miner":
-		return sprite_cell(HARVESTER_SPRITE, HARVESTER_GRID, HARVESTER_GRID)
+		return sprite_cell(HARVESTER_SPRITE, HARVESTER_GRID, HARVESTER_GRID, variant)
 	if kind == "station":
 		return STATION_SPRITE.get_image()
 	if kind == "shipyard":
 		return shipyard_image(SHIPYARD_SPRITE)
 	return SCIENCE_SPRITE.get_image()
 
-func sprite_texture(kind: String, empire: Color) -> Texture2D:
-	var key: String = "%s:%s" % [kind, empire.to_html(false)]
+func sprite_texture(kind: String, empire: Color, owner: int = 0) -> Texture2D:
+	var variant: int = variant_for(kind, owner)
+	var key: String = "%s:%s:%d" % [kind, empire.to_html(false), variant]
 	if not sprite_textures.has(key):
-		var image: Image = sprite_image(kind)
+		var image: Image = sprite_image(kind, variant)
 		if image.is_compressed():
 			image.decompress()
 		image.convert(Image.FORMAT_RGBA8)
@@ -107,6 +159,7 @@ func sprite_texture(kind: String, empire: Color) -> Texture2D:
 		var texture: Texture2D = ImageTexture.create_from_image(image)
 		sprite_textures[key] = texture
 		sprite_kinds[texture] = kind
+		sprite_variants[texture] = variant
 	return sprite_textures[key]
 
 func sprite_kind(texture: Texture2D) -> String:
@@ -286,11 +339,11 @@ func texture_half_size(kind: String) -> float:
 		return 10.0
 	return 50.0 if kind == "destroyer" else 40.0
 
-func production_icon(kind: String, tint: Color, pixels: int = 64) -> Texture2D:
+func production_icon(kind: String, tint: Color, pixels: int = 64, owner: int = 0) -> Texture2D:
 	if kind == "pirate_base":
 		kind = "resource_depot"
 	if has_authored_sprite(kind):
-		return sprite_texture(kind, tint)
+		return sprite_texture(kind, tint, owner)
 	var key: String = "%s:%s:%d" % [kind, tint.to_html(false), pixels]
 	if not production_icons.has(key):
 		var portrait_factor: float = portrait_scale(kind)
@@ -309,12 +362,14 @@ func production_icon(kind: String, tint: Color, pixels: int = 64) -> Texture2D:
 		production_icons[key] = ImageTexture.create_from_image(image)
 	return production_icons[key]
 
-func selection_portrait_icon(kind: String) -> Texture2D:
+func selection_portrait_icon(kind: String, owner: int = 0) -> Texture2D:
 	if kind == "pirate_base":
 		kind = "resource_depot"
-	if has_authored_sprite(kind) and not selection_portrait_icons.has(kind):
+	var variant: int = variant_for(kind, owner)
+	var key: String = "%s:%d" % [kind, variant]
+	if has_authored_sprite(kind) and not selection_portrait_icons.has(key):
 		# Preserve the existing health-tinted portrait contract using the new art.
-		var source: Image = sprite_image(kind)
+		var source: Image = sprite_image(kind, variant)
 		if source.is_compressed():
 			source.decompress()
 		var image := Image.create(source.get_width(), source.get_height(), false, Image.FORMAT_RGBA8)
@@ -328,8 +383,8 @@ func selection_portrait_icon(kind: String) -> Texture2D:
 					edge = minf(minf(source.get_pixel(x - 1, y).a, source.get_pixel(x + 1, y).a), minf(source.get_pixel(x, y - 1).a, source.get_pixel(x, y + 1).a)) < 0.5
 				var alpha: float = pixel.a if edge else pixel.a * lerpf(0.18, 0.80, pixel.get_luminance())
 				image.set_pixel(x, y, Color(1.0, 1.0, 1.0, alpha))
-		selection_portrait_icons[kind] = ImageTexture.create_from_image(image)
-	if not selection_portrait_icons.has(kind):
+		selection_portrait_icons[key] = ImageTexture.create_from_image(image)
+	if not selection_portrait_icons.has(key):
 		# White wireframe art is tinted at runtime by current health, without
 		# recreating textures as combat snapshots arrive.
 		var art: String = '<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 64 64"><g fill="none" stroke="#ffffff" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round">'
@@ -359,14 +414,14 @@ func selection_portrait_icon(kind: String) -> Texture2D:
 					art += '<polygon points="%s" stroke-width="0.7"/>' % portrait_points(freighter_bay_vertices(bay), 0.6)
 		var image := Image.new()
 		image.load_svg_from_string(art + '</g></svg>')
-		selection_portrait_icons[kind] = ImageTexture.create_from_image(image)
-	return selection_portrait_icons[kind]
+		selection_portrait_icons[key] = ImageTexture.create_from_image(image)
+	return selection_portrait_icons[key]
 
-func hull_texture(kind: String, empire: Color, detailed: bool) -> Texture2D:
+func hull_texture(kind: String, empire: Color, detailed: bool, owner: int = 0) -> Texture2D:
 	if kind == "pirate_base":
 		kind = "resource_depot"
 	if has_authored_sprite(kind):
-		return sprite_texture(kind, empire)
+		return sprite_texture(kind, empire, owner)
 	var key: String = "%s:%s:%s" % [kind, empire.to_html(false), str(detailed)]
 	if not hull_textures.has(key):
 		var vertices: Array = HULL_OUTLINES.get(kind, FREIGHTER_OUTLINE if kind == "ship" else [Vector2(9, 0), Vector2(-6, 5), Vector2(-3, 0), Vector2(-6, -5)])
