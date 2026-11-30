@@ -298,7 +298,12 @@ const REPAIR_PER_YEAR: float = 2.0
 const STATION_REPAIR_RANGE: float = LASER_RANGE
 const REPAIR_SAFE_RADIUS: float = LASER_RANGE * 2.0
 static func system_bodies(system: Dictionary, seed_value: int, index: int) -> Array:
-	return SYSTEM_GEOMETRY.system_bodies(system, seed_value, index, EXTRACTED)
+	var bodies: Array = SYSTEM_GEOMETRY.system_bodies(system, seed_value, index, EXTRACTED)
+	if bool(system.get("council_enriched", false)):
+		for body in bodies:
+			if body.get("type", "") == "Habitable":
+				body["type"] = "Rich"
+	return bodies
 
 static func body_position(body: Dictionary, radius: float, elapsed: float) -> Vector2:
 	return SYSTEM_GEOMETRY.body_position(body, radius, elapsed)
@@ -2440,7 +2445,7 @@ static func habitation_cost(p: Dictionary) -> Dictionary:
 	return _cost("habitation", int(p.get("habitation_level", 0)) + 1)
 
 static func habitation_available(p: Dictionary, state: Dictionary = {}) -> bool:
-	return has_planets(p) and int(p.get("habitation_level", 0)) < 3 and not _has_job(p, "habitation", "") and affordable(p, habitation_cost(p), state)
+	return has_planets(p) and int(p.get("habitation_level", 0)) < 3 + (5 if faction_has_shared_technology(state, int(p.get("owner", 0)), "planetary_engineering") else 0) and not _has_job(p, "habitation", "") and affordable(p, habitation_cost(p), state)
 
 static func building_tier_cost(resource: String, level: int) -> Dictionary:
 	return _cost("economy_building", level) if ECONOMY_BUILDINGS.has(resource) else {}
@@ -2516,6 +2521,8 @@ static func enqueue(state: Dictionary, player: int, index: int, kind: String, ta
 
 # Yard fit, crew, population and queue-capacity gates checked before any recipe resolution or payment.
 static func _enqueue_admissible(p: Dictionary, kind: String, yard_slot: int, state: Dictionary = {}) -> bool:
+	if not council_ship_available(state, int(p.get("owner", 0)), kind):
+		return false
 	if yard_slot != -1 and (not SHIP_KINDS.has(kind) or not shipyard_operational(p, yard_slot) or not yard_fits(p, yard_slot, kind)):
 		return false
 	if not ship_crew_available(p, kind, yard_slot, state):
@@ -8444,6 +8451,9 @@ static func _contribute_shared_research(state: Dictionary, ship: Dictionary, dt:
 		var completed_id: String = str(research["active"])
 		research["completed"].append(completed_id)
 		_lock_excluded_council_technology(state, completed_id)
+		if completed_id == "planetary_enrichment":
+			for system in state["planets"]:
+				system["council_enriched"] = true
 		research["paused_progress"].erase(completed_id)
 		var ballots: Dictionary = research["ballots"]
 		for player in ballots.keys():
@@ -18234,10 +18244,12 @@ static func _refresh_reward_defenses(state: Dictionary, dt: float) -> void:
 		cloaks[player] = rewards.has("cloak")
 	var research: Dictionary = state.get("shared_research", {})
 	var shared_shields: bool = research.get("completed", []).has(SHIELD_PROJECT_ID) or not research.get("early_access", {}).is_empty()
-	if not shared_shields and not levels.values().any(func(level: int) -> bool: return level > 0) and not armors.values().any(func(value: float) -> bool: return value > 0.0) and not damage_factors.values().any(func(value: float) -> bool: return value > 1.0) and not cloaks.values().has(true):
+	if not research.get("completed", []).has("reinforced_hulls") and not shared_shields and not levels.values().any(func(level: int) -> bool: return level > 0) and not armors.values().any(func(value: float) -> bool: return value > 0.0) and not damage_factors.values().any(func(value: float) -> bool: return value > 1.0) and not cloaks.values().has(true):
 		return
 	for ship in state["ships"]:
 		var kind: String = str(ship["kind"])
+		if SHIP_KINDS.has(kind) and ship_size(kind) >= 2 and faction_has_shared_technology(state, int(ship["owner"]), "reinforced_hulls"):
+			ship["flat_armor"] = 1.0
 		var has_shared_shield: bool = ship_has_shared_technology(ship, SHIELD_PROJECT_ID) and SHIP_KINDS.has(kind) and kind != "probe" and not is_static_structure(ship)
 		if not military_hull(kind):
 			if has_shared_shield:
@@ -18316,7 +18328,7 @@ static func _apply_reward_damage(entity: Dictionary, maximum: float, amount: flo
 		entity["shield"] = float(entity.get("shield", 0.0)) - absorbed
 		entity["shield_hit"] = now
 		amount -= absorbed
-	entity["hp"] = maxf(0.0, float(entity.get("hp", maximum)) - amount * (1.0 - float(entity.get("armor", 0.0))))
+	entity["hp"] = maxf(0.0, float(entity.get("hp", maximum)) - maxf(0.0, amount - float(entity.get("flat_armor", 0.0))) * (1.0 - float(entity.get("armor", 0.0))))
 
 const OBJECTIVE_REFRESH_SECONDS: float = 60.0
 const OBJECTIVE_COMPLETE_SECONDS: float = 10.0
@@ -18742,3 +18754,12 @@ static func _lock_excluded_council_technology(state: Dictionary, completed_id: S
 		research["early_access"][id].erase(excluded)
 	if excluded == SHIELD_PROJECT_ID and state.has("shield_contest"):
 		state["shield_contest"]["phase"] = "expired"
+
+static func council_ship_available(state: Dictionary, owner: int, kind: String) -> bool:
+	if not state.has("imperial_owner"):
+		return true
+	if kind == "railgun_ship":
+		return faction_has_shared_technology(state, owner, "railgun_technology")
+	if kind == "destroyer":
+		return faction_has_shared_technology(state, owner, "destroyer_doctrine")
+	return true
