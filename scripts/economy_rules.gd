@@ -8156,7 +8156,7 @@ static func _research_supply_handoff(state: Dictionary, supplier: Dictionary, ve
 # until the project catalog and binding vote policy are defined.
 const RESEARCH_CRYSTALS_PER_SECOND: float = 0.2
 const RESEARCH_POINTS_PER_SECOND: float = 1.0
-const SHIELD_RESEARCH_POINTS: float = 300.0
+const SHIELD_RESEARCH_POINTS: float = 600.0
 const SHIELD_PROJECT_ID: String = "shield"
 const RESEARCH_CRYSTALS_PER_FAVOR: float = 10.0
 
@@ -8417,8 +8417,9 @@ static func _contribute_shared_research(state: Dictionary, ship: Dictionary, dt:
 	var cargo: Dictionary = ship["cargo"]
 	var remaining: float = maxf(0.0, float(research["cost"]) - float(research["progress"]))
 	# Work is measured in RP; only the operating supply is measured in Crystals.
-	var crystal_per_point: float = RESEARCH_CRYSTALS_PER_SECOND / RESEARCH_POINTS_PER_SECOND
-	var amount: float = minf(remaining, minf(float(cargo.get("Crystals", 0.0)) / crystal_per_point, dt * RESEARCH_POINTS_PER_SECOND))
+	var point_rate: float = RESEARCH_POINTS_PER_SECOND * (0.5 if is_imperial_owner(state, owner) else 1.0)
+	var crystal_per_point: float = RESEARCH_CRYSTALS_PER_SECOND / point_rate
+	var amount: float = minf(remaining, minf(float(cargo.get("Crystals", 0.0)) / crystal_per_point, dt * point_rate))
 	if amount <= 0.0:
 		return 0.0
 	var consumed: float = amount * crystal_per_point
