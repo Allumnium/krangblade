@@ -1,5 +1,7 @@
 # Solarchy — development TODO
 
+- [ ] v0.143.2: Validate five-entry station, yard and active-plus-pending order caps; repeat, cancellation and queue-full boundaries. Verify Control labels, no Wander card/hotkey, idle behavior retained, ship and Armada icon picking at all zooms for click, attack, follow, load and repair, station overlap priority, fog, and ENet. Runtime and visual checks pending.
+
 - [ ] v0.143.1: Validate canonical Food resource across stock, production, consumption, trade, cargo, recipes, planet visuals, hotkeys, Codex, objectives and ENet snapshots. Verify icon import and matching clients; no balance changes. Godot/ENet pending.
 
 - [ ] v0.143.0: Validate Getting Started objectives under Other, individual construction ticks, delivery completion, independent Medium yard upgrade, cancellation, duplicate/captured upgrades, per-player isolation, persistent completion, HUD spacing/collapse and snapshot/ENet. No rewards assigned. Godot/ENet pending.

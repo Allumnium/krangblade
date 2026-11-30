@@ -1,5 +1,7 @@
 # Solarchy — standing project instructions
 
+- v0.143.2: Rename player-facing Direct Control to Control; remove Wander card and hotkey while retaining underlying autonomous idle behavior. Station and per-yard construction queues and active-plus-pending unit orders each hold five. Selection and contextual/explicit target commands prefer visible ship and Armada overview icon hit areas with five-pixel padding, including foreign visible representatives; sensor-only contacts remain excluded. Station marker padding increased. Codex and regression assertions updated; Godot/ENet and visual validation pending.
+
 - v0.143.1: Food is the canonical resource name throughout active code, UI, resource dictionaries, hotkeys, objectives and tests; rename icon and material helpers. Historical notes retain the old wording. No economy or balance changes. Use matching multiplayer clients; existing Farm hotkey overrides under the previous ID may reset. Runtime/ENet pending.
 
 - v0.143.0: Other objectives include Getting Started (one completed Refinery, Farm, Incubator and Habitation upgrade, any owned station) plus upgrade any shipyard to Medium. Personal permanent completion recorded by authority at actual upgrade application/landing, not queue or capture. Opening Small yard not credited. Retain completed rows; no CP/GC/favor reward specified. Council heading/toggle offset accounts for extra rows. Codex, focused and snapshot/ENet assertions updated; runtime pending.

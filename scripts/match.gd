@@ -26,7 +26,6 @@ const UI_COMMAND_DETAILS = {
 	"deliver_farm": "Unload carried cargo at a nearby station.",
 	"guard": "Choose a sector position to defend.",
 	"transform": "Establish a station in an eligible neutral system.",
-	"auto_wander": "Roam locally when idle.",
 	"auto_explore": "Start exploring immediately; seek unexplored fog, then refresh vision. Avoid sensor-detected hostiles.",
 	"stance": "Defensive: engage nearby enemies, briefly chase and protect visible allies when idle. Aggressive: seek sensed enemies when idle.",
 	"auto_mine": "Automatically mine Metals and deliver cargo.",
@@ -68,7 +67,7 @@ const OVERVIEW_WIDTH: float = 286.0
 const YARD_WIDTH: float = 252.0
 const HEADER_HEIGHT: float = 42.0
 const LENS_STRIP_WIDTH: float = 32.0
-const AUTOCAST_SLOTS = {"auto_explore": "explore", "auto_wander": "wander", "auto_mine": "mine_metal", "auto_mine_crystal": "mine_crystal", "auto_salvage": "salvage", "auto_repair": "repair", "auto_trade": "trade", "auto_logistics": "logistics", "collect": "collect", "auto_retreat": "retreat", "auto_research": "research"}
+const AUTOCAST_SLOTS = {"auto_explore": "explore", "auto_mine": "mine_metal", "auto_mine_crystal": "mine_crystal", "auto_salvage": "salvage", "auto_repair": "repair", "auto_trade": "trade", "auto_logistics": "logistics", "collect": "collect", "auto_retreat": "retreat", "auto_research": "research"}
 const TRADE_MAX_EXTRA_HEIGHT: float = 48.0
 # Projected system radius in logical screen pixels, independent of selection.
 
@@ -2069,8 +2068,8 @@ func _build_command_card(parent: VBoxContainer) -> void:
 	var stance: Button = _command_slot("stance", "Defensive stance", _toggle_autocast.bind("aggressive"), command_card.get_child(8))
 	stance.set_meta("stance_art", command_card_ui.set_face(stance, "Defensive", command_card_ui.icon("hold")))
 	stance.hide()
-	for id in ["collect", "auto_farm", "auto_trade", "auto_repair", "auto_mine", "auto_salvage", "auto_wander", "auto_retreat", "auto_explore", "auto_mine_crystal", "auto_research", "auto_logistics"]:
-		if id == "auto_farm":
+	for id in ["collect", "auto_farm", "auto_trade", "auto_repair", "auto_mine", "auto_salvage", "reserved", "auto_retreat", "auto_explore", "auto_mine_crystal", "auto_research", "auto_logistics"]:
+		if id in ["auto_farm", "reserved"]:
 			command_card_ui.add_spacer(command_card)
 			continue
 		if id == "auto_retreat":
@@ -2104,8 +2103,8 @@ func _build_command_card(parent: VBoxContainer) -> void:
 	build.hide()
 	_command_slot("cancel_site", "Cancel unfinished construction", _arm_command.bind("cancel_site"), command_card.get_child(8)).hide()
 	_command_slot("upgrade_cannon", "Upgrade completed Defensive Laser", _arm_command.bind("upgrade_cannon"), command_card.get_child(7)).hide()
-	var direct: Button = _command_slot("direct_control", "Direct Control · W/S thrust, A/D turn, Q/E strafe, LMB fire, Esc exit", _toggle_direct_control, command_card.get_child(10))
-	command_card_ui.set_face(direct, "Direct\nControl", command_card_ui.icon("direct_control"))
+	var direct: Button = _command_slot("direct_control", "Control · W/S thrust, A/D turn, Q/E strafe, LMB fire, Esc exit", _toggle_direct_control, command_card.get_child(10))
+	command_card_ui.set_face(direct, "Control", command_card_ui.icon("direct_control"))
 	var armada: Button = _command_slot("armada", "Form or dissolve Armada", _toggle_armada, command_card.get_child(10))
 	command_card_ui.set_face(armada, "Armada", command_card_ui.icon("guard"))
 	armada.hide()
@@ -2142,7 +2141,7 @@ func _autocast_title(mode: String) -> String:
 		"mine_metal": return "Auto-Mine Metal"
 		"mine_crystal": return "Auto-Mine Crystal"
 		"collect": return "Collect Antimatter"
-		"wander", "explore": return mode.capitalize()
+		"explore": return mode.capitalize()
 	return "Auto-" + mode.capitalize()
 
 func _autocast_units(state: Dictionary, mode: String) -> Array:
@@ -2234,7 +2233,7 @@ func _refresh_autocast_cards() -> void:
 		command_card_ui.set_hint(button, "%s · %s\nToggle [%s]" % [title_text, status, shortcut])
 		if duration > 0.0:
 			command_card_ui.set_hint(button, command_card_ui.hint(button) + "\nCooldown: %.1f s" % duration)
-		if mode in ["mine_metal", "mine_crystal", "salvage", "repair", "trade", "logistics", "wander", "explore", "research"]:
+		if mode in ["mine_metal", "mine_crystal", "salvage", "repair", "trade", "logistics", "explore", "research"]:
 			command_card_ui.set_hint(button, command_card_ui.hint(button) + "\n" + UI_COMMAND_DETAILS.get(id, ""))
 		if mode == "collect":
 			command_card_ui.set_hint(button, "%s · Auto: %s\n[%s] Select Pulsar · Right-click: Auto\n1 antimatter / %.0f s · Cooldown %.0f s" % [title_text, status, shortcut, ECONOMY.SCIENCE_COLLECTION_YEARS, duration])
@@ -2248,7 +2247,7 @@ func _layout_fleet_card(state: Dictionary) -> void:
 	if command_kind == "warp_gate":
 		slots["transform"] = 7
 	elif command_kind in ECONOMY.SHIP_KINDS:
-		slots = {"move": 0, "stop": 1, "hold": 2, "patrol": 3, "attack": 4, "auto_wander": 15}
+		slots = {"move": 0, "stop": 1, "hold": 2, "patrol": 3, "attack": 4}
 		var hull: Dictionary = {"kind": command_kind}
 		if command_buttons["armada"].visible:
 			slots["armada"] = 10
@@ -2957,9 +2956,9 @@ func _refresh_ship_panels(state: Dictionary, ship: Dictionary) -> void:
 	command_buttons["direct_control"].visible = can_pilot
 	command_buttons["direct_control"].disabled = not can_pilot
 	var direct_caption: Label = command_buttons["direct_control"].get_meta("caption")
-	direct_caption.text = "Exit\nControl" if direct_control_id == int(ship["id"]) else "Direct\nControl"
+	direct_caption.text = "Exit\nControl" if direct_control_id == int(ship["id"]) else "Control"
 	if direct_control_id == int(ship["id"]):
-		ship_title.text += " · Direct Control"
+		ship_title.text += " · Control"
 	if command_kind.is_empty() or not command_buttons.has(pending_command) or (command_buttons[pending_command] as Button).disabled:
 		pending_command = ""
 	_refresh_command_mode()
@@ -3598,7 +3597,7 @@ func _station_hit(point: Vector2, state: Dictionary) -> int:
 		var distance: float = point.distance_to(center)
 		var hit_radius: float = _station_radius() + 3.0
 		if logistics_view.ship_flags_enabled and WORLD_RENDER_BATCHES.ship_flag_opacity(_ship_scale()) > 0.0:
-			hit_radius = maxf(hit_radius, WORLD_RENDER_BATCHES.STATION_FLAG_RADIUS + 3.0)
+			hit_radius = maxf(hit_radius, WORLD_RENDER_BATCHES.STATION_FLAG_RADIUS + 5.0)
 		if distance <= hit_radius and distance < nearest:
 			hit = index
 			nearest = distance
@@ -4011,18 +4010,9 @@ func _select_at(point: Vector2, additive: bool = false, double_click: bool = fal
 	# Objects have priority over the sector's background geometry.
 	# Use the same interpolated physical pose for selection and rendering.
 	var poses: Dictionary = _ship_poses(state)
-	var ship_hit: int = -1
-	var ship_distance: float = INF
-	for id in poses:
-		var distance: float = point.distance_to(poses[id]["point"])
-		if distance <= maxf(5.0, hull_art.ui_radius(str(poses[id]["kind"])) * _ship_scale() * HULL_ART.visual_scale(str(poses[id]["kind"]))) and distance < ship_distance:
-			ship_distance = distance
-			ship_hit = int(id)
-	var marker_hit: Dictionary = _armada_marker_hit(state, poses, point, ship_distance)
-	if not marker_hit.is_empty():
-		ship_hit = int(marker_hit["id"])
-		ship_distance = float(marker_hit["distance"])
-	var next_ship: int = ship_hit
+	var picked: Dictionary = _ship_click_hit(state, poses, point)
+	var next_ship: int = int(picked.get("id", -1))
+	var ship_distance: float = float(picked.get("distance", INF))
 	var body_hit: Vector2i = _body_hit(point, state) if not additive else Vector2i(-1, -1)
 	var yard_hit: Vector2i = _yard_hit(point, state) if not additive else Vector2i(-1, -1)
 	if yard_hit.x >= 0:
@@ -4058,7 +4048,7 @@ func _select_at(point: Vector2, additive: bool = false, double_click: bool = fal
 			_load_thresholds()
 			_refresh()
 			return
-	if body_hit.x >= 0:
+	if body_hit.x >= 0 and not bool(picked.get("icon", false)):
 		selected = body_hit.x
 		selected_yard = -1
 		selected_body = body_hit.y
@@ -4177,14 +4167,12 @@ func _entity_hit(state: Dictionary, point: Vector2) -> int:
 		var center: Vector2 = _screen_point(ECONOMY.station_position(state, station, float(state["elapsed"])))
 		if point.distance_to(center) <= maxf(5.0, _station_radius() * 0.55):
 			return ECONOMY.station_target_id(state, station)
-	var nearest: float = INF
-	var target: int = -1
-	var poses: Dictionary = _ship_poses(state)
-	for id in poses:
-		var distance: float = point.distance_to(poses[id]["point"])
-		if distance <= maxf(5.0, hull_art.ui_radius(str(poses[id]["kind"])) * _ship_scale() * HULL_ART.visual_scale(str(poses[id]["kind"]))) and distance < nearest:
-			nearest = distance
-			target = int(id)
+	var picked: Dictionary = _ship_click_hit(state, _ship_poses(state), point)
+	var target: int = int(picked.get("id", -1))
+	if station >= 0 and bool(picked.get("icon", false)) and logistics_view.ship_flags_enabled and WORLD_RENDER_BATCHES.ship_flag_opacity(_ship_scale()) > 0.001:
+		var center: Vector2 = _screen_point(ECONOMY.station_position(state, station, celestial_view.orbit_time(state)))
+		if point.distance_to(center) <= WORLD_RENDER_BATCHES.STATION_FLAG_RADIUS + 5.0 and point.distance_to(center) < float(picked["distance"]):
+			return ECONOMY.station_target_id(state, station)
 	if target != -1:
 		return target
 	var yard: Vector2i = _yard_hit(point, state)
@@ -5487,17 +5475,42 @@ func _armada_markers(state: Dictionary, poses: Dictionary, overrides: Dictionary
 		marker["point"] /= float(marker["count"])
 	return markers
 
-func _armada_marker_hit(state: Dictionary, poses: Dictionary, point: Vector2, nearest: float) -> Dictionary:
-	if not logistics_view.ship_flags_enabled or WORLD_RENDER_BATCHES.ship_flag_opacity(_ship_scale()) <= 0.001:
-		return {}
+# Prefer visible overview markers to tiny hulls. Both selection and target
+# commands use this exact hit path; sensor-only contacts never enter poses.
+func _ship_click_hit(state: Dictionary, poses: Dictionary, point: Vector2) -> Dictionary:
+	var scale: float = _ship_scale()
+	if logistics_view.ship_flags_enabled and WORLD_RENDER_BATCHES.ship_flag_opacity(scale) > 0.001:
+		var markers: Dictionary = _armada_markers(state, poses)
+		var nearest: float = INF
+		var result: Dictionary = {}
+		for marker in markers.values():
+			if int(marker["count"]) < 2:
+				continue
+			var distance: float = point.distance_to(marker["point"])
+			if distance <= _armada_flag_radius(int(marker["count"])) + 5.0 and distance < nearest:
+				nearest = distance
+				result = {"id": marker["id"], "distance": distance, "icon": true}
+		for ship in state["ships"]:
+			var id: int = int(ship["id"])
+			if not poses.has(id) or not _ship_has_flag(ship) or ECONOMY.colony_morphing(ship):
+				continue
+			var key := Vector2i(int(ship["owner"]), ECONOMY.armada_id(ship))
+			if int(markers.get(key, {}).get("count", 0)) >= 2:
+				continue
+			var distance: float = point.distance_to(poses[id]["point"])
+			if distance <= WORLD_RENDER_BATCHES.SHIP_FLAG_RADIUS + 5.0 and distance < nearest:
+				nearest = distance
+				result = {"id": id, "distance": distance, "icon": true}
+		if not result.is_empty():
+			return result
+	var nearest: float = INF
 	var result: Dictionary = {}
-	for marker in _armada_markers(state, poses).values():
-		if int(marker["owner"]) != _me() or int(marker["count"]) < 2:
-			continue
-		var distance: float = point.distance_to(marker["point"])
-		if distance <= _armada_flag_radius(int(marker["count"])) + 5.0 and distance < nearest:
+	for id in poses:
+		var distance: float = point.distance_to(poses[id]["point"])
+		var kind: String = str(poses[id]["kind"])
+		if distance <= maxf(5.0, hull_art.ui_radius(kind) * scale * HULL_ART.visual_scale(kind)) and distance < nearest:
 			nearest = distance
-			result = {"id": marker["id"], "distance": distance}
+			result = {"id": int(id), "distance": distance, "icon": false}
 	return result
 
 func _ship_has_flag(ship: Dictionary) -> bool:

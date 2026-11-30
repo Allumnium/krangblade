@@ -250,8 +250,8 @@ const CANNON_COOLDOWN: float = 2.0
 const DEPOT_HP: float = 62.5
 const SCIENCE_CAPACITY: float = 10.0
 const SCIENCE_COLLECTION_YEARS: float = 30.0
-const SHIPYARD_QUEUE_LIMIT = 4
-const STATION_QUEUE_LIMIT = 4
+const SHIPYARD_QUEUE_LIMIT = 5
+const STATION_QUEUE_LIMIT = 5
 const MAX_SHIPYARD_LEVEL = 3
 const CREW_COSTS = {"ship": 25.0, "colony_ship": COLONY_POPULATION, "fighter": 10.0, "miner": 15.0, "science_ship": 25.0, "scout": 5.0, "cruiser": 25.0, "destroyer": 75.0, "railgun_ship": 50.0, "construction_ship": 20.0}
 const MINING_STAY: float = 5.0
@@ -8740,7 +8740,7 @@ static func _owned_units(state: Dictionary, player: int, ids: Array) -> Array:
 			units.append(ship)
 	return units if units.size() == requested.size() else []
 
-const MAX_UNIT_ORDERS: int = 4
+const MAX_UNIT_ORDERS: int = 5
 
 # Project previous ship/command origins onto the dragged axis to minimize
 # crossing, and choose the perpendicular closest to the group's travel.

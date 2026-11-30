@@ -306,7 +306,7 @@ func _mining() -> void:
 	_table(["Mining", "Value"], [["Tractor range", "%.0f" % E.TRACTOR_RANGE], ["Station transfer range", "%.0f" % E.STATION_DOCK_RANGE], ["Harvester hold", "%.0f" % E.MINER_CAPACITY], ["Extraction", "%.1f/s" % E.MINER_RATE], ["Mining range (rock surface)", "%.0f" % E.MINING_RANGE], ["Freighter hold", "%.0f" % E.CARGO_CAPACITY]])
 	_body("Freighters with Auto-Logistics support team miners and transport internal resources. Freighters pause autonomous travel while receiving nearby cargo and for 3 s after the last pickup, or until full. Existing blocked cargo waits for storage or pickup; resources are not discarded. Asteroids do not block movement.")
 	_section("Salvage & repair")
-	_body("Auto-Salvage collects nearby wreck debris. Harvesters prioritize salvage over mining. Mining, Salvage, Auto-Trade, Auto-Logistics and Collect resume after %.0f s; Wander waits %.0f s. Stop remains a separate pause." % [E.autocast_duration("salvage"), E.autocast_duration("wander")])
+	_body("Auto-Salvage collects nearby wreck debris. Harvesters prioritize salvage over mining. Mining, Salvage, Auto-Trade, Auto-Logistics and Collect resume after %.0f s. Stop remains a separate pause." % E.autocast_duration("salvage"))
 	_table(["Repair ship", "HP/s"], [["Harvester", "%.0f" % E.MINER_REPAIR_RATE], ["Science Vessel", "%.0f" % E.SCIENCE_REPAIR_RATE]])
 
 func _trade() -> void:
@@ -343,7 +343,7 @@ func _infrastructure() -> void:
 		tier_prices.append("%.0f" % E.economy_upgrade_credit_cost(level))
 	_body("Building levels 1–6: {credit} %s. Higher repeatable levels cost {credit} %.0f." % [" / ".join(tier_prices), E.economy_upgrade_credit_cost(7)])
 	_body("Each production level adds fixed base output, multiplied by the system’s fixed resource modifier. Planet bars share one production clock. Hover commands for cost and output.")
-	_note("Station and shipyard queues each hold %d jobs. Canceling returns prepaid credits; canceled ship materials drop at the yard." % E.STATION_QUEUE_LIMIT)
+	_note("Station and shipyard queues each hold %d jobs. Unit orders hold %d including the active order. Canceling returns prepaid credits; canceled ship materials drop at the yard." % [E.STATION_QUEUE_LIMIT, E.MAX_UNIT_ORDERS])
 	_section("Planet types")
 	_table(["Type", "Resources"], [["Desolate", "No primary deposit"], ["Crystal", "Crystals"], ["Metal-rich", "Metals"], ["Habitable", "Food"], ["Rich", "Metals and Food"]])
 	_body("System resource modifiers still determine output. Rich worlds accept both metal and organic buildings.")
@@ -353,7 +353,7 @@ func _infrastructure() -> void:
 	_body("Cancel unfinished sites to refund undelivered stock. Delivered materials become salvage. Static structures do not create territory.")
 
 func _ships() -> void:
-	_body("Ship details show current task and velocity. Ships accelerate, brake and rotate according to hull size. Railgun Ships have enhanced linear speed, not rotation. Short moves can strafe; cruise is forward-only. Ships may overlap and gently steer apart while moving. Fleets match the slowest ship; escorts cruise with their leader and retain catch-up speed. Guards regroup after combat. Armada attack participants reform after their target is gone unless given another order; AI fleets regroup before redeployment. Select multiple owned mobile ships and press N to form an Armada; click a member to select the group. N dissolves an existing Armada. Click to place its formation; drag to rotate it. Multiple Armadas and loose ships occupy separate line slots. Zoom out to see one Armada icon with its visible ship count above it. Its size grows 5% per member, capped at 150%. Icon priority: colony flag, economy cube, combat, specialist, builder. Larger hulls use wider formation slots. Tab / Shift+Tab cycles selected ship types and outlines the active portraits in white. Each type keeps its command card; displayed commands affect every eligible selected ship. Construction Build is bottom-left. Wander is suspended until a ship leaves its Armada. Mixed fleets retain individual crew, weapons, cargo and upkeep.")
+	_body("Ship details show current task and velocity. Ships accelerate, brake and rotate according to hull size. Railgun Ships have enhanced linear speed, not rotation. Short moves can strafe; cruise is forward-only. Ships may overlap and gently steer apart while moving. Fleets match the slowest ship; escorts cruise with their leader and retain catch-up speed. Guards regroup after combat. Armada attack participants reform after their target is gone unless given another order; AI fleets regroup before redeployment. Select multiple owned mobile ships and press N to form an Armada; click a member to select the group. N dissolves an existing Armada. Click to place its formation; drag to rotate it. Multiple Armadas and loose ships occupy separate line slots. Zoom out to see one Armada icon with its visible ship count above it. Click visible ship or Armada icons to select or target them. Its size grows 5% per member, capped at 150%. Icon priority: colony flag, economy cube, combat, specialist, builder. Larger hulls use wider formation slots. Tab / Shift+Tab cycles selected ship types and outlines the active portraits in white. Each type keeps its command card; displayed commands affect every eligible selected ship. Construction Build is bottom-left. Mixed fleets retain individual crew, weapons, cargo and upkeep.")
 	_body("Flags show empire color and role: swords = combat, eye = specialist, cube = economy, wrench = builder, flag = Colony Ship, larger rings = station. Flags fade when zooming in; sensor contacts remain visible. Select the orbiting station itself to manage it.")
 	_body("Travel and pursuit share %.0f× forward cruise. Turning reduces speed progressively; strafe and reverse remain slower. Combat ships lead moving targets, close further against fleeing ships and aim inside their shortest weapon range. Pirate groups form Armadas and pursue in formation before engaging independently." % E.CRUISE_SPEED_MULTIPLIER)
 	_body("Select a Shipyard to build ships. Upgrade to Medium or Large to unlock more hulls. Construction reserves local materials, {credit} and crew.")
@@ -361,7 +361,7 @@ func _ships() -> void:
 	for kind in E.SHIP_KINDS:
 		rows.append([UI_TEXT.ship_kind_name(kind), E.size_name(E.ship_size(kind)), _recipe(E._cost(kind, 1), kind), "%.0f" % float(E.CREW_COSTS[kind])])
 	_table(["Ship", "Yard", "Cost", "Crew"], rows)
-	_section("Direct Control")
+	_section("Control")
 	_body("Select one owned ship and click the steering wheel or press Ctrl+D. W/S thrust, A/D turn, Q/E strafe. Hold W to reach cruise speed; turns reduce forward speed progressively. Click/hold to fire within weapon arcs. Esc or Ctrl+D exits. Camera stays centered; automation pauses.")
 	_section("Locomotion")
 	rows = []

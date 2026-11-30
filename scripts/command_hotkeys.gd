@@ -12,7 +12,7 @@ const DEFINITIONS = {
 	"empire": ["General", KEY_F4, "Empire"],
 	"focus": ["General", KEY_F, "Focus selection"],
 	"fleet_move": ["Fleet", KEY_M, "Move"],
-	"fleet_direct_control": ["Fleet", KEY_MASK_CTRL | KEY_D, "Direct Control"],
+	"fleet_direct_control": ["Fleet", KEY_MASK_CTRL | KEY_D, "Control"],
 	"fleet_armada": ["Fleet", KEY_N, "Form / dissolve Armada"],
 	"fleet_stop": ["Fleet", KEY_S, "Stop"],
 	"fleet_hold": ["Fleet", KEY_H, "Hold Position"],
@@ -30,7 +30,6 @@ const DEFINITIONS = {
 	"fleet_auto_mine": ["Fleet", KEY_G, "Auto-Mine Metal"],
 	"fleet_auto_mine_crystal": ["Fleet", KEY_I, "Auto-Mine Crystal"],
 	"fleet_auto_salvage": ["Fleet", KEY_V, "Auto-Salvage"],
-	"fleet_auto_wander": ["Fleet", KEY_W, "Wander"],
 	"fleet_guard": ["Fleet", KEY_U, "Guard sector · return to the chosen point after combat"],
 	"fleet_transform": ["Fleet", KEY_J, "Transform into Space Station"],
 	"fleet_auto_retreat": ["Fleet", KEY_K, "Auto-Retreat"],
@@ -99,7 +98,7 @@ const EDITOR_CATEGORIES = {
 	"Neutral System": "Neutral System",
 }
 const EDITOR_AUTOCAST = {
-	"fleet_auto_explore": "explore", "fleet_auto_wander": "wander",
+	"fleet_auto_explore": "explore",
 	"fleet_auto_mine": "mine_metal", "fleet_auto_mine_crystal": "mine_crystal", "fleet_auto_salvage": "salvage",
 	"fleet_auto_repair": "repair", "fleet_auto_trade": "trade", "fleet_auto_logistics": "logistics",
 	"fleet_collect": "collect", "fleet_auto_retreat": "retreat", "fleet_auto_research": "research",

@@ -1,5 +1,7 @@
 # Solarchy — active thoughts
 
+- v0.143.2: Remove the Wander control, not underlying autonomous idle movement. Overview icons use shared picking before tiny hulls; an Armada targets its existing stable visible representative, not a new group-target RPC. Owned Armada selection still expands via existing rules. No sensor-only contact targeting. All three four-entry queue limits become five. Runtime/ENet pending.
+
 - v0.143.1: Canonical Food key replaces legacy resource naming consistently, rather than translating at the HUD. Rename Farm command IDs and icon path, retain default bindings and historical notes. No compatibility migration or balance change; verify runtime and peer parity.
 
 - v0.143.0: Intro objectives use a separate canonical per-player completion ledger, not the retired CP objective state. Count upgrades when applied (planetary pod lands), across owned stations; no credit from starting assets or capturing an upgraded system. Keep completion visible, no rewards until specified. If a pod lands after station loss and owner is neutral it cannot grant credit; consider launch attribution if desired. Validate HUD space with full standings and small screens.
