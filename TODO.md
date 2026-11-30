@@ -1,5 +1,7 @@
 # Solarchy — development TODO
 
+- [ ] v0.152.0: Validate AI science hull investment, physical Crystal supply, Council ballots, research completion/collapse, no human toggle override, normal construction prerequisites and balance. Future multi-project strategic preferences and Imperial replacement investment remain pending.
+
 - [ ] v0.151.0: Validate capital destruction by players/pirates, simultaneous station damage, rogue recruitment, fixed installation cleanup, remaining station teardown, diplomacy revision, no phantom victory participant, stopped research/favor and retained entitlements, collapsed Council HUD and snapshots. Godot/ENet pending.
 
 - [ ] v0.150.0: Validate Council shield progress HUD, leader ties, early/global unlock, Vote/Abstain, forged/stale round rejection, threaded and synchronous authority, layout and ENet. Multi-project interface remains future work when more projects are approved.

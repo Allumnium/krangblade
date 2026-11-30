@@ -4184,6 +4184,7 @@ func _initialize() -> void:
 	_test_shared_research_ballots()
 	_test_shared_research_leadership()
 	_test_imperial_collapse()
+	_test_ai_research_policy()
 	_test_shared_shield_effects()
 	_test_salvage()
 	_test_opportunistic_salvage()
@@ -7068,6 +7069,27 @@ func _test_shared_research_leadership() -> void:
 	research["completed"].append("other")
 	assert(ECON.faction_has_shared_technology(state, 2, "other"))
 	print("PASS: permanent early technology access, ties, switching and global completion")
+
+func _test_ai_research_policy() -> void:
+	var state: Dictionary = _funded_fixture(_planetary_fixture(711, 2), {1: {"team": 1}, 2: {"team": 2}}, [1, 2])
+	state["imperial_owner"] = 99
+	state["teams"][99] = 99
+	assert(ECON._propose_shared_research(state, ECON.SHIELD_PROJECT_ID, ECON.SHIELD_RESEARCH_POINTS))
+	assert(ECON._switch_shared_research(state, ECON.SHIELD_PROJECT_ID, true))
+	var vessel: Dictionary = {}
+	for ship in state["ships"]:
+		if int(ship["owner"]) == 1 and ship["kind"] == "science_ship":
+			vessel = ship
+			break
+	assert(not vessel.is_empty())
+	ECON._ai_research_policy(state, 1)
+	assert(ECON.autocast_enabled(vessel, "research"))
+	assert(state["shared_research"]["ballots"][1] == ECON.SHIELD_PROJECT_ID)
+	ECON._ai_research_policy(state, 99)
+	assert(state["shared_research"]["ballots"][99] == ECON.SHIELD_PROJECT_ID)
+	state["shared_research"]["active"] = ""
+	assert(not ECON._ai_research_active(state))
+	print("PASS: AI research opt-in and Council support")
 
 func _test_imperial_collapse() -> void:
 	var state: Dictionary = _funded_fixture(_planetary_fixture(710, 2), {1: {"team": 1}, 2: {"team": 2}}, [1, 2], false)

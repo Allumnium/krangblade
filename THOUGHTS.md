@@ -1,5 +1,7 @@
 # Solarchy — active thoughts
 
+- v0.152.0: Provisional conservative AI research target of one vessel after basic defense; no bonus research or free supplies. AI supports the current unfinished project because shield is the only approved catalog entry; revisit voting preferences when multiple technologies exist.
+
 - v0.151.0: Existing colonization rejects owner-zero systems with a surviving station. Collapse therefore decommissions remaining orbital stations through the existing teardown, preserving planet-side upgrades; no new neutral station capture mechanic. Fixed installations are removed rather than creating neutral firing structures. Research history and player grants retained, favor frozen. Resolve collapse after station damage batch.
 
 - v0.150.0: Expose the single approved shield project via existing Council overlay and authenticated request dispatch; no speculative extra technologies. Research progress is replicated, no local gameplay mutation.
