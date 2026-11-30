@@ -498,10 +498,10 @@ static func _step_exit(state: Dictionary, id: int, dt: float) -> void:
 		marine["exit_dir"] = best_direction
 		marine["exit_stall"] = 0.0
 
-static func _emit_impact(state: Dictionary, point: Vector2, kind: String, recipient: int = -1) -> void:
+static func _emit_impact(state: Dictionary, point: Vector2, kind: String, recipient: int = -1, direction: Vector2 = Vector2.ZERO) -> void:
 	state["impact_sequence"] = int(state["impact_sequence"]) + 1
 	var impacts: Array = state["impacts"]
-	impacts.append({"sequence": state["impact_sequence"], "point": point, "kind": kind, "recipient": recipient})
+	impacts.append({"sequence": state["impact_sequence"], "point": point, "kind": kind, "recipient": recipient, "direction": direction})
 	if impacts.size() > MAX_IMPACTS:
 		impacts.pop_front()
 
@@ -543,7 +543,11 @@ static func _step_shots(state: Dictionary, dt: float) -> void:
 			var target: Dictionary = marines[victim]
 			var damage: float = float(shot.get("damage", SHOT_DAMAGE))
 			var impact_kind: String = "armor" if not active(target) else ("shield_break" if float(target["shield"]) <= damage else "shield")
-			_emit_impact(state, start + heading * closest, impact_kind)
+			var contact: Vector2 = start + heading * closest
+			var impact_direction: Vector2 = (contact - (target["position"] as Vector2)).normalized()
+			if impact_direction == Vector2.ZERO:
+				impact_direction = -heading
+			_emit_impact(state, contact, impact_kind, victim, impact_direction)
 			var shooter: Dictionary = marines[int(shot["owner"])]
 			shooter["shots_hit"] = int(shooter["shots_hit"]) + 1
 			apply_hit(state, int(shot["owner"]), victim, damage)

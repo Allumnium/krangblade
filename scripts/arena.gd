@@ -8,6 +8,7 @@ const MARINE_ART = preload("res://scripts/marine_art.gd")
 const MOTION_VIEW = preload("res://scripts/arena_motion_view.gd")
 const MUSIC = preload("res://scripts/music_director.gd")
 const LIGHTING = preload("res://scripts/arena_lighting.gd")
+const SHIELD_SHADER = preload("res://shaders/marine_shield.gdshader")
 const MARINE_ART_SIZE: float = 48.0
 const SHIELD_FLASH_MS: int = 220
 const SHIELD_BREAK_FLASH_MS: int = 320
@@ -19,6 +20,8 @@ var session
 var world_canvas: Node2D
 var light_rig: LIGHTING
 var contact_shadow: GradientTexture2D
+var shield_sprites: Array[Sprite2D] = []
+var shield_draw_count: int = 0
 var mixer
 var music = MUSIC.new()
 var status: Label
@@ -121,6 +124,17 @@ func _setup_world_canvas() -> void:
 	world_canvas.add_child(light_rig)
 	light_rig.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	contact_shadow = LIGHTING.make_radial_texture()
+	# Fixed pool: no material or node allocation in the per-frame draw path.
+	for i in range(LOBBY.MAX_PLAYERS):
+		var sprite := Sprite2D.new()
+		var material := ShaderMaterial.new()
+		material.shader = SHIELD_SHADER
+		sprite.material = material
+		sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		sprite.z_index = 1
+		sprite.hide()
+		world_canvas.add_child(sprite)
+		shield_sprites.append(sprite)
 	_refresh_world()
 
 func _refresh_world() -> void:
@@ -423,7 +437,9 @@ func _sample_shield_hits(state: Dictionary) -> void:
 		marine_recharging[id] = charging
 		if shield < previous - 0.001:
 			var broken: bool = shield <= 0.0
-			marine_shield_flashes[id] = {"start": now, "duration": SHIELD_BREAK_FLASH_MS if broken else SHIELD_FLASH_MS, "broken": broken}
+			# Fallback for damage without a projectile impact event. Exact
+			# authority impact data replaces this in _sample_impacts.
+			marine_shield_flashes[id] = {"start": now, "duration": SHIELD_BREAK_FLASH_MS if broken else SHIELD_FLASH_MS, "broken": broken, "direction": Vector2.ZERO}
 	marine_previous_shields = shields
 
 func _update_shield_flashes() -> void:
@@ -437,16 +453,35 @@ func _update_shield_flashes() -> void:
 	# Redraw even on expiry; fade continuously between network snapshots.
 	queue_redraw()
 
-func _draw_shield_flash(pos: Vector2, radius: float, flash: Dictionary) -> void:
-	if flash.is_empty():
+# Overlay the exact frame and recoil transform selected by _draw_marine.
+# Use a separate emissive CanvasItem, leaving armor and HUD lighting intact.
+func _draw_shield_shell(art: Texture2D, point: Vector2, fraction: float, flash: Dictionary, recharging: bool) -> void:
+	var broken: bool = bool(flash.get("broken", false))
+	if (fraction <= 0.0 and not broken) or shield_draw_count >= shield_sprites.size():
 		return
-	var progress: float = clampf(float(Time.get_ticks_msec() - int(flash["start"])) / float(flash["duration"]), 0.0, 1.0)
-	var intensity: float = 1.0 - progress
-	var broken: bool = bool(flash["broken"])
-	var pulse_radius: float = radius + lerpf(0.0, 13.0 if broken else 6.0, progress)
-	world_canvas.draw_circle(pos, radius, Color(0.30, 0.82, 1.0, intensity * 0.18))
-	world_canvas.draw_arc(pos, pulse_radius, 0.0, TAU, 48, Color(0.36, 0.85, 1.0, intensity * 0.8), 5.0, true)
-	world_canvas.draw_arc(pos, pulse_radius, 0.0, TAU, 48, Color(0.94, 0.99, 1.0, intensity), 2.0, true)
+	var progress: float = 0.0
+	if not flash.is_empty():
+		progress = clampf(float(Time.get_ticks_msec() - int(flash["start"])) / float(flash["duration"]), 0.0, 1.0)
+	if broken and progress >= 1.0:
+		return
+	var sprite: Sprite2D = shield_sprites[shield_draw_count]
+	shield_draw_count += 1
+	sprite.texture = art
+	sprite.position = point
+	sprite.scale = Vector2.ONE * MARINE_ART_SIZE / art.get_size()
+	var material: ShaderMaterial = sprite.material as ShaderMaterial
+	material.set_shader_parameter("shield_fraction", clampf(fraction, 0.0, 1.0))
+	material.set_shader_parameter("hit_flash", 0.0 if flash.is_empty() else 1.0 - progress)
+	material.set_shader_parameter("hit_direction", flash.get("direction", Vector2.ZERO))
+	material.set_shader_parameter("breaking", 1.0 if broken else 0.0)
+	material.set_shader_parameter("break_progress", progress if broken else 0.0)
+	material.set_shader_parameter("recharge", 1.0 if recharging else 0.0)
+	sprite.show()
+
+func _hide_unused_shields() -> void:
+	for index in range(shield_draw_count, shield_sprites.size()):
+		shield_sprites[index].hide()
+
 
 func _sample_weapon_audio(state: Dictionary) -> void:
 	if state.is_empty():
@@ -508,6 +543,13 @@ func _sample_impacts(state: Dictionary) -> void:
 				near_miss_until = now + 220
 				near_miss_point = impact["point"]
 			continue
+		if kind in ["shield", "shield_break"]:
+			var victim: int = int(impact.get("recipient", -1))
+			if state["marines"].has(victim):
+				var broken: bool = kind == "shield_break"
+				# Never let a late ordinary hit override a break in the same snapshot.
+				if broken or float(state["marines"][victim]["shield"]) > 0.0:
+					marine_shield_flashes[victim] = {"start": now, "duration": SHIELD_BREAK_FLASH_MS if broken else SHIELD_FLASH_MS, "broken": broken, "direction": impact.get("direction", Vector2.ZERO)}
 		var cue: String = "arena_metal_hit"
 		match kind:
 			"shield": cue = "arena_shield_hit"
@@ -539,8 +581,10 @@ func _draw_impacts() -> void:
 		world_canvas.draw_circle(point, 3.0 + age * 8.0, Color(tint, (1.0 - age) * 0.3))
 
 func _draw_world() -> void:
+	shield_draw_count = 0
 	world_canvas.draw_rect(Rect2(Vector2(-1400.0, -1400.0), Vector2(2800.0, 2800.0)), Color("#0a111d"))
 	if not is_instance_valid(session) or session.arena.is_empty():
+		_hide_unused_shields()
 		return
 	var state: Dictionary = session.arena
 	var half: float = float(state["half"])
@@ -568,6 +612,7 @@ func _draw_world() -> void:
 	for id in ordered:
 		var shown: Vector2 = display_positions.get(id, marines[id]["position"])
 		_draw_marine(state, id, marines[id], shown, id == local_id, state["phase"] == "playing", id == int(state["capture_id"]), marine_sample_velocities.get(id, Vector2.ZERO), float(marine_travel.get(id, 0.0)), marine_shield_flashes.get(id, {}))
+	_hide_unused_shields()
 	_draw_impacts()
 
 func _draw() -> void:
@@ -862,7 +907,6 @@ func _draw_marine(state: Dictionary, id: int, marine: Dictionary, pos: Vector2, 
 			var flash_alpha: float = clampf((float(marine["shot_cd"]) - RULES.SHOT_INTERVAL + 0.14) / 0.14, 0.0, 1.0)
 			world_canvas.draw_circle(muzzle, 10.0, Color(0.30, 0.82, 1.0, flash_alpha * 0.35))
 			world_canvas.draw_line(muzzle - aim * 3.0, muzzle + aim * 12.0, Color(0.86, 0.98, 1.0, flash_alpha), 5.0, true)
-		world_canvas.draw_arc(pos, r + 8.0, -PI * 0.5, -PI * 0.5 + TAU * float(marine["shield"]) / RULES.MAX_SHIELD, 36, Color("#69d9ff"), 3.0, true)
 	if dodging:
 		var roll_direction: Vector2 = marine["dodge_dir"]
 		for i in range(3):
@@ -875,7 +919,7 @@ func _draw_marine(state: Dictionary, id: int, marine: Dictionary, pos: Vector2, 
 	var art_size: Vector2 = Vector2.ONE * MARINE_ART_SIZE
 	var recoil: Vector2 = -aim * (3.0 * clampf((float(marine["shot_cd"]) - RULES.SHOT_INTERVAL + 0.1) / 0.1, 0.0, 1.0)) if shooting else Vector2.ZERO
 	world_canvas.draw_texture_rect(art, Rect2(pos + recoil - art_size * 0.5, art_size), false)
-	_draw_shield_flash(pos, r + 8.0, shield_flash)
+	_draw_shield_shell(art, pos + recoil, float(marine["shield"]) / RULES.MAX_SHIELD if alive else 0.0, shield_flash, alive and bool(marine_recharging.get(id, false)))
 
 # Both roster and world meters use actual replicated fractions; no predicted damage.
 func _health_color(fraction: float) -> Color:

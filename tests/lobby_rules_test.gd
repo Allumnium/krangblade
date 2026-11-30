@@ -212,6 +212,7 @@ func _test_moving_cover_and_recharge() -> void:
 
 func _initialize() -> void:
 	_test_arena()
+	_test_shield_impact_direction()
 	_test_approved_arena_rules()
 	_test_weapon_charge_heat()
 	_test_immediate_evacuation()
@@ -416,3 +417,24 @@ func _test_approved_arena_rules() -> void:
 	assert((state["shots"][0]["velocity"] as Vector2).is_equal_approx(state["shots"][1]["velocity"]))
 	assert(state["shots"][0]["damage"] == ARENA.SHOT_DAMAGE and state["shots"][1]["damage"] == ARENA.CHARGED_DAMAGE)
 	print("PASS: approved charge interruption, equal projectile speed and foul favor mapping")
+
+func _test_shield_impact_direction() -> void:
+	var state: Dictionary = ARENA.create({1: {}, 2: {}}, 0.0, 0.0)
+	state["phase"] = "playing"
+	state["half"] = 240.0
+	state["marines"][1]["position"] = Vector2(-100, 0)
+	state["marines"][2]["position"] = Vector2.ZERO
+	state["shots"].append({"owner": 1, "position": Vector2(-80, 0), "velocity": Vector2.RIGHT * ARENA.SHOT_SPEED, "life": 1.0, "damage": ARENA.SHOT_DAMAGE})
+	ARENA._step_shots(state, 0.15)
+	var event: Dictionary = state["impacts"][-1]
+	assert(event["kind"] == "shield" and event["recipient"] == 2)
+	assert((event["direction"] as Vector2).is_equal_approx(Vector2.LEFT))
+	assert(state["marines"][2]["shield"] == ARENA.MAX_SHIELD - ARENA.SHOT_DAMAGE)
+	state["marines"][2]["shield"] = 10.0
+	state["shots"].append({"owner": 1, "position": Vector2(80, 0), "velocity": Vector2.LEFT * ARENA.SHOT_SPEED, "life": 1.0, "damage": ARENA.SHOT_DAMAGE})
+	ARENA._step_shots(state, 0.15)
+	event = state["impacts"][-1]
+	assert(event["kind"] == "shield_break" and event["recipient"] == 2)
+	assert((event["direction"] as Vector2).is_equal_approx(Vector2.RIGHT))
+	assert(state["marines"][2]["shield"] == 0.0 and state["marines"][2]["hp"] == ARENA.MAX_HP)
+	print("PASS: shield impact recipient/direction and shield-break overflow")
