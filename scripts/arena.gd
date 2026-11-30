@@ -6,6 +6,7 @@ const SFX = preload("res://scripts/match_sfx.gd")
 const HUD = preload("res://scripts/ui_theme.gd")
 const MARINE_ART = preload("res://scripts/marine_art.gd")
 const MOTION_VIEW = preload("res://scripts/arena_motion_view.gd")
+const MUSIC = preload("res://scripts/music_director.gd")
 const MARINE_ART_SIZE: float = 48.0
 const SHIELD_FLASH_MS: int = 220
 const SHIELD_BREAK_FLASH_MS: int = 320
@@ -15,6 +16,7 @@ const CAMERA_LOOK_AHEAD: float = 100.0
 const INPUT_INTERVAL: float = 1.0 / 30.0
 var session
 var mixer
+var music = MUSIC.new()
 var status: Label
 var roster: Label
 var instructions: Label
@@ -27,7 +29,7 @@ var camera_initialized: bool = false
 var display_positions: Dictionary = {}
 var motion_view = MOTION_VIEW.new()
 var local_aim: Vector2 = Vector2.ZERO
-var previous_shot_cooldowns: Dictionary = {}
+var previous_shot_counts: Dictionary = {}
 var last_impact_sequence: int = 0
 var impact_flashes: Array[Dictionary] = []
 # Client-local motion samples, never written into the authority snapshot.
@@ -45,6 +47,10 @@ func _ready() -> void:
 	mixer = SFX.new()
 	add_child(mixer)
 	mixer.reset_arena_audio()
+	var music_player := AudioStreamPlayer.new()
+	music_player.bus = "Music"
+	add_child(music_player)
+	music.configure(self, music_player)
 	var header := HBoxContainer.new()
 	header.position = Vector2(16.0, 12.0)
 	header.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -73,6 +79,19 @@ func _ready() -> void:
 	session.arena_changed.connect(_sync)
 	_sync()
 	session.call_deferred("match_scene_loaded")
+
+func _exit_tree() -> void:
+	music.stop()
+
+func _advance_music(delta: float) -> void:
+	var state: Dictionary = session.arena
+	if state.is_empty():
+		return
+	var active_count: int = 0
+	for marine in state["marines"].values():
+		if RULES.active(marine):
+			active_count += 1
+	music.advance_arena(delta, str(state["phase"]), float(state["elapsed"]), active_count, float(state["capture"]) >= 3.0)
 
 func _leave() -> void:
 	if session.is_solo:
@@ -110,6 +129,7 @@ func _movement_input() -> Vector2:
 	return movement.limit_length(1.0) * (RULES.WALK_FRACTION if Input.is_physical_key_pressed(KEY_SHIFT) else 1.0)
 
 func _process(delta: float) -> void:
+	_advance_music(delta)
 	_update_shield_flashes()
 	_update_view(minf(delta, 0.05))
 	_update_impacts()
@@ -293,20 +313,22 @@ func _draw_shield_flash(pos: Vector2, radius: float, flash: Dictionary) -> void:
 	draw_arc(pos, pulse_radius, 0.0, TAU, 48, Color(0.94, 0.99, 1.0, intensity), 2.0, true)
 
 func _sample_weapon_audio(state: Dictionary) -> void:
-	if state.get("phase", "") != "playing":
-		previous_shot_cooldowns.clear()
+	if state.is_empty():
+		previous_shot_counts.clear()
 		return
-	var cooldowns: Dictionary = {}
+	var counts: Dictionary = {}
 	for id in state["marines"]:
 		var marine: Dictionary = state["marines"][id]
-		var cooldown: float = float(marine["shot_cd"])
-		var previous: float = float(previous_shot_cooldowns.get(id, 0.0))
-		cooldowns[id] = cooldown
-		if RULES.active(marine) and cooldown > previous + 0.01:
+		var count: int = int(marine.get("shots_fired", 0))
+		var previous: int = int(previous_shot_counts.get(id, 0))
+		counts[id] = count
+		if count > previous:
+			# Existing blaster MP3, through the shared spatial SFX pool. One
+			# cue per received update even if multiple shots arrived together.
 			var point: Vector2 = marine["position"]
 			var gain: float = SFX.weapon_spatial_gain(point.distance_to(camera_position), CAMERA_VIEW_WIDTH * 0.55, 8.0)
-			mixer.play_cue("blaster", gain * 0.65, true, point)
-	previous_shot_cooldowns = cooldowns
+			mixer.play_cue("blaster", gain, true, point)
+	previous_shot_counts = counts
 
 func _sample_impacts(state: Dictionary) -> void:
 	if state.is_empty():
@@ -378,30 +400,35 @@ func _draw() -> void:
 # Original procedural placeholder art; no external assets or gameplay geometry.
 func _draw_stadium(state: Dictionary, half: float) -> void:
 	var outer: float = RULES.START_HALF
-	draw_rect(Rect2(-Vector2.ONE * (outer + 145.0), Vector2.ONE * (outer + 145.0) * 2.0), Color("#0e1823"))
+	draw_colored_polygon(RULES.polygon(outer + 145.0), Color("#0e1823"))
 	for tier in range(3):
 		var distance: float = outer + 35.0 + float(tier) * 29.0
-		draw_rect(Rect2(-Vector2.ONE * distance, Vector2.ONE * distance * 2.0), Color("#30404d"), false, 17.0)
-		for normal in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
+		var ring: PackedVector2Array = RULES.polygon(distance)
+		ring.append(ring[0])
+		draw_polyline(ring, Color("#30404d"), 17.0, true)
+		for normal in RULES.WALL_NORMALS:
 			var tangent: Vector2 = normal.rotated(PI * 0.5)
-			for seat in range(-18, 19):
+			var seats: int = floori((RULES.wall_extent(distance) - 10.0) / 25.0)
+			for seat in range(-seats, seats + 1):
 				var seat_pos: Vector2 = normal * distance + tangent * float(seat) * 25.0
 				var tint: Color = Color("#9b967d") if posmod(seat + tier, 5) == 0 else Color("#536a7a")
 				draw_circle(seat_pos, 3.5, tint)
-	draw_rect(Rect2(-Vector2.ONE * outer, Vector2.ONE * outer * 2.0), Color("#172431"))
-	draw_rect(Rect2(-Vector2.ONE * half, Vector2.ONE * half * 2.0), Color("#2b3a45"))
+	draw_colored_polygon(RULES.polygon(outer), Color("#172431"))
+	draw_colored_polygon(RULES.polygon(half), Color("#2b3a45"))
 	for i in range(-8, 9):
 		var axis: float = float(i) * 55.0
 		if absf(axis) < half:
-			draw_line(Vector2(axis, -half), Vector2(axis, half), Color("#364957"), 1.0)
-			draw_line(Vector2(-half, axis), Vector2(half, axis), Color("#364957"), 1.0)
-	for normal in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
+			# On an axis-aligned grid the diagonal faces clip the line ends.
+			var extent: float = minf(half, half * sqrt(2.0) - absf(axis))
+			draw_line(Vector2(axis, -extent), Vector2(axis, extent), Color("#364957"), 1.0)
+			draw_line(Vector2(-extent, axis), Vector2(extent, axis), Color("#364957"), 1.0)
+	for normal in RULES.WALL_NORMALS:
 		var tangent: Vector2 = normal.rotated(PI * 0.5)
-		for stripe in range(-12, 13):
+		var stripes: int = maxi(0, floori((RULES.wall_extent(half - 12.0) - 12.0) / 32.0))
+		for stripe in range(-stripes, stripes + 1):
 			var offset: float = float(stripe) * 32.0
-			if absf(offset) + 12.0 < half:
-				var point: Vector2 = normal * (half - 12.0) + tangent * offset
-				draw_line(point - tangent * 7.0, point + tangent * 7.0 + normal * 6.0, Color("#c99b52"), 3.0)
+			var point: Vector2 = normal * (half - 12.0) + tangent * offset
+			draw_line(point - tangent * 7.0, point + tangent * 7.0 + normal * 6.0, Color("#c99b52"), 3.0)
 	_draw_walls(state, half)
 	draw_circle(Vector2.ZERO, RULES.CAPTURE_RADIUS, Color("#403e33"))
 	draw_arc(Vector2.ZERO, RULES.CAPTURE_RADIUS, 0.0, TAU, 64, Color("#d6b66f"), 2.5, true)
@@ -448,21 +475,22 @@ func _draw_reticle(state: Dictionary, id: int) -> void:
 
 func _draw_walls(state: Dictionary, half: float) -> void:
 	var wall_color := Color("#d19356")
-	for normal in [Vector2.RIGHT, Vector2.LEFT, Vector2.UP, Vector2.DOWN]:
+	var extent: float = RULES.wall_extent(half)
+	for normal in RULES.WALL_NORMALS:
 		var tangent: Vector2 = normal.rotated(PI * 0.5)
 		var gaps: Array[float] = []
 		for marine in state["marines"].values():
 			if marine["exit_dir"] == normal and str(marine["status"]) not in ["exited", "dead"]:
-				gaps.append(clampf((marine["position"] as Vector2).dot(tangent), -half, half))
+				gaps.append(clampf((marine["position"] as Vector2).dot(tangent), -extent + RULES.EXIT_HALF_WIDTH, extent - RULES.EXIT_HALF_WIDTH))
 		gaps.sort()
-		var cursor: float = -half
+		var cursor: float = -extent
 		for gap in gaps:
-			var left: float = maxf(cursor, gap - 24.0)
+			var left: float = maxf(cursor, gap - RULES.EXIT_HALF_WIDTH)
 			if left > cursor:
 				draw_line(normal * half + tangent * cursor, normal * half + tangent * left, wall_color, 7.0, true)
-			cursor = maxf(cursor, gap + 24.0)
-		if cursor < half:
-			draw_line(normal * half + tangent * cursor, normal * half + tangent * half, wall_color, 7.0, true)
+			cursor = maxf(cursor, gap + RULES.EXIT_HALF_WIDTH)
+		if cursor < extent:
+			draw_line(normal * half + tangent * cursor, normal * half + tangent * extent, wall_color, 7.0, true)
 
 # Pose priority follows actual replicated actions; locomotion uses observed
 # displacement, while weapon aim remains the independent simulation vector.

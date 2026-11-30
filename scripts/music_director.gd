@@ -146,6 +146,28 @@ func advance(delta: float, state: Dictionary, player: int, fog: RefCounted) -> v
 		var elapsed: float = _sample_elapsed
 		_sample_elapsed = 0.0
 		observe_level(_sample(state, player, fog, elapsed), minf(elapsed, SAMPLE_SECONDS))
+	_advance_playback(delta)
+
+static func arena_level(phase: String, elapsed: float, remaining_active: int, captured: bool) -> int:
+	match phase:
+		"prepare", "countdown":
+			return 3
+		"playing":
+			return 5 if elapsed >= 45.0 or remaining_active <= 2 or captured else 4
+		"finished":
+			return 2
+	return 3
+
+func advance_arena(delta: float, phase: String, elapsed: float, remaining_active: int, captured: bool) -> void:
+	# Round phase takes precedence over RTS-specific long combat decay.
+	var target: int = arena_level(phase, elapsed, remaining_active, captured)
+	intensity = maxi(intensity, target) if phase == "playing" else target
+	if not _active:
+		start()
+	if _active:
+		_advance_playback(delta)
+
+func _advance_playback(delta: float) -> void:
 	if _fade >= 0.0:
 		_fade += delta
 		var fraction: float = clampf(_fade / FADE_SECONDS, 0.0, 1.0)

@@ -94,8 +94,36 @@ func _test_cover_and_collision() -> void:
 	assert(ARENA.move_marine(state, 1, cover - Vector2(60, 0), Vector2(60, 0)).is_equal_approx(cover))
 	print("PASS: cover movement and projectile blocking, marine collision and retraction")
 
+func _test_octagon() -> void:
+	var roster: Dictionary = {}
+	for id in range(1, 9):
+		roster[id] = {}
+	var state: Dictionary = ARENA.create(roster, 0.0, 0.0)
+	assert(ARENA.polygon(ARENA.START_HALF).size() == 8)
+	for id in roster:
+		var pos: Vector2 = state["marines"][id]["position"]
+		assert(is_equal_approx(pos.length(), ARENA.START_HALF * 0.73))
+		assert(pos.normalized().dot(ARENA.WALL_NORMALS[id - 1]) > 0.999)
+	var diagonal: Vector2 = Vector2.ONE.normalized()
+	var clamped: Vector2 = ARENA.clamp_marine_position(diagonal * 900.0, ARENA.START_HALF)
+	assert(absf(ARENA.wall_support(clamped) - (ARENA.START_HALF - ARENA.MARINE_RADIUS)) < 0.01)
+	# Remove other targets from the ray; diagonal face should match cardinal range.
+	for id in roster:
+		state["marines"][id]["status"] = "exited"
+	assert(ARENA.aim_end(state, 1, Vector2.ZERO, diagonal).distance_to(diagonal * ARENA.START_HALF) < 0.02)
+	state["phase"] = "playing"
+	state["marines"][2]["status"] = "downed"
+	state["marines"][2]["position"] = diagonal * (ARENA.START_HALF - ARENA.MARINE_RADIUS)
+	ARENA.step(state, {}, 0.1)
+	assert(state["marines"][2]["exit_dir"].dot(diagonal) > 0.999)
+	for i in range(5):
+		ARENA.step(state, {}, 0.1)
+	assert(state["marines"][2]["status"] == "exited")
+	print("PASS: eight spawn lanes, diagonal clamp, ray and evacuation")
+
 func _initialize() -> void:
 	_test_arena()
+	_test_octagon()
 	_test_cover_and_collision()
 	_test_arena_movement_and_fire()
 	_test_marine_resources()

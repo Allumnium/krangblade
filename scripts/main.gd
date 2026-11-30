@@ -3,6 +3,7 @@ extends Control
 
 const RULES = preload("res://scripts/lobby_rules.gd")
 const MAP = preload("res://scripts/planet_map.gd")
+const ARENA = preload("res://scripts/arena_rules.gd")
 const TERRITORY = preload("res://scripts/territory_view.gd")
 const CELESTIAL = preload("res://scripts/celestial_view.gd")
 const HUD = preload("res://scripts/ui_theme.gd")
@@ -32,7 +33,13 @@ class MapPreview:
 		if bool(get_meta("arena", false)):
 			var center: Vector2 = size * 0.5
 			var radius: float = minf(size.x, size.y) * 0.38
-			draw_rect(Rect2(center - Vector2.ONE * radius, Vector2.ONE * radius * 2.0), Color("#456178"), false, 3.0)
+			var outline: PackedVector2Array = ARENA.polygon(radius)
+			for i in range(outline.size()):
+				outline[i] += center
+			outline.append(outline[0])
+			draw_polyline(outline, Color("#456178"), 3.0, true)
+			for normal in ARENA.WALL_NORMALS:
+				draw_circle(center + normal * radius * 0.73, 3.0, Color("#a4b9c9"))
 			draw_circle(center, radius * 0.17, Color("#d4ae60"))
 			draw_arc(center, radius * 0.26, 0.0, TAU, 48, Color("#f3d492"), 2.0, true)
 			return
