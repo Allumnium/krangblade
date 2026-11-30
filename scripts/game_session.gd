@@ -10,6 +10,9 @@ signal economy_changed
 signal lobbies_changed
 
 const RULES = preload("res://scripts/lobby_rules.gd")
+const ARENA = preload("res://scripts/arena_rules.gd")
+const ARENA_SFX = preload("res://scripts/match_sfx.gd")
+signal arena_changed
 const ECONOMY = preload("res://scripts/economy_rules.gd")
 const AUTHORITY_WORKER = preload("res://scripts/authority_worker.gd")
 const SNAPSHOT_CODEC = preload("res://scripts/snapshot_codec.gd")
@@ -53,6 +56,10 @@ var diagnostic_worker_snapshot_ms: float = 0.0
 var diagnostic_worker_apply_ms: float = 0.0
 var diagnostic_worker_publish_ms: float = 0.0
 var is_solo: bool = false
+var game_mode: String = RULES.MODE_RTS
+var arena: Dictionary = {}
+var arena_inputs: Dictionary = {}
+var arena_publish_elapsed: float = 0.0
 var map_layout: String = MAP.DEFAULT_LAYOUT
 var lobby_map_seed: int = 0
 var discovered_lobbies: Dictionary = {}
@@ -121,8 +128,8 @@ func _sanitize_name(value: String) -> String:
 	return clean if not clean.is_empty() else "Player"
 
 ## Solo runs the same authoritative match simulation as a host, with no ENet peer.
-func start_solo(team: int = 1, opponent_teams: Array = [], colors: Array = [], map_seed: Variant = null, layout: String = MAP.DEFAULT_LAYOUT) -> bool:
-	if phase != "offline" or not MAP.valid_layout(layout):
+func start_solo(team: int = 1, opponent_teams: Array = [], colors: Array = [], map_seed: Variant = null, layout: String = MAP.DEFAULT_LAYOUT, mode: String = RULES.MODE_RTS) -> bool:
+	if phase != "offline" or not MAP.valid_layout(layout) or not RULES.valid_mode(mode):
 		return false
 	if not RULES.valid_team(team) or opponent_teams.size() > RULES.MAX_PLAYERS - 1:
 		return false
@@ -138,6 +145,7 @@ func start_solo(team: int = 1, opponent_teams: Array = [], colors: Array = [], m
 				return false
 			used[choice] = true
 	is_solo = true
+	game_mode = mode
 	map_layout = layout
 	players = {1: {"name": _sanitize_name(display_name), "team": team, "ready": true, "color": 1 if colors.is_empty() else int(colors[0])}}
 	for i in range(opponent_teams.size()):
@@ -146,7 +154,7 @@ func start_solo(team: int = 1, opponent_teams: Array = [], colors: Array = [], m
 	last_message.clear()
 	round_id = 1
 	_activate_match(players, int(randi()) if map_seed == null else int(map_seed))
-	get_tree().call_deferred("change_scene_to_file", "res://scenes/match.tscn")
+	get_tree().call_deferred("change_scene_to_file", _match_scene_path())
 	return true
 
 func leave_solo() -> void:
@@ -166,6 +174,7 @@ func host_game(wanted_name: String) -> bool:
 		return false
 	multiplayer.multiplayer_peer = peer
 	is_solo = false
+	game_mode = RULES.MODE_RTS
 	map_layout = MAP.DEFAULT_LAYOUT
 	lobby_map_seed = int(randi())
 	display_name = _sanitize_name(wanted_name)
@@ -232,6 +241,8 @@ func _reset_network() -> void:
 	loaded.clear()
 	owners.clear()
 	economy.clear()
+	_clear_arena()
+	game_mode = RULES.MODE_RTS
 	replication_map_template.clear()
 	replication_planet_template.clear()
 	last_sent_motion.clear()
@@ -291,7 +302,12 @@ func _peer_disconnected(peer_id: int) -> void:
 	elif phase == "lobby":
 		_status("Waiting for players.")
 	elif phase == "match":
-		_status("%s disconnected; their territory remains on the map." % name)
+		if game_mode == RULES.MODE_ARENA:
+			ARENA.disconnect_marine(arena, peer_id)
+			arena_inputs.erase(peer_id)
+			_status("%s disconnected; disqualified." % name)
+		else:
+			_status("%s disconnected; their territory remains on the map." % name)
 
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_register(wanted_name: String) -> void:
@@ -335,20 +351,32 @@ func _send_roster() -> void:
 		return
 	var snapshot: Dictionary = players.duplicate(true)
 	for id in _connected_guests():
-		_rpc_roster.rpc_id(id, snapshot, map_layout, lobby_map_seed)
+		_rpc_roster.rpc_id(id, snapshot, map_layout, lobby_map_seed, game_mode)
 	roster_changed.emit()
 
 @rpc("authority", "call_remote", "reliable")
-func _rpc_roster(snapshot: Dictionary, layout: String, seed_value: int) -> void:
-	if phase == "offline" or not MAP.valid_layout(layout):
+func _rpc_roster(snapshot: Dictionary, layout: String, seed_value: int, mode: String) -> void:
+	if phase == "offline" or not MAP.valid_layout(layout) or not RULES.valid_mode(mode):
 		return
 	map_layout = layout
+	game_mode = mode
 	lobby_map_seed = seed_value
 	players = snapshot.duplicate(true)
 	if phase == "connecting":
 		_set_phase("lobby")
 		_status("Connected to lobby.")
 	roster_changed.emit()
+
+func choose_game_mode(mode: String) -> void:
+	if phase != "lobby" or not multiplayer.is_server() or not RULES.valid_mode(mode) or mode == game_mode:
+		return
+	game_mode = mode
+	RULES.reset_guest_ready(players)
+	_send_roster()
+	_status("Game mode changed; guests must ready up again.")
+
+func _match_scene_path() -> String:
+	return "res://scenes/arena.tscn" if game_mode == RULES.MODE_ARENA else "res://scenes/match.tscn"
 
 func choose_map_layout(layout: String) -> void:
 	if phase != "lobby" or not multiplayer.is_server() or not MAP.valid_layout(layout) or layout == map_layout:
@@ -413,7 +441,7 @@ func _poll_discovery() -> void:
 			var nonce: String = query.trim_prefix(DISCOVERY_QUERY)
 			if not nonce.is_valid_int():
 				continue
-			var response: Dictionary = {"nonce": nonce, "version": str(ProjectSettings.get_setting("application/config/version")), "name": str(players.get(1, {}).get("name", "Host")), "players": players.size(), "layout": map_layout}
+			var response: Dictionary = {"nonce": nonce, "version": str(ProjectSettings.get_setting("application/config/version")), "name": str(players.get(1, {}).get("name", "Host")), "players": players.size(), "layout": map_layout, "game_mode": game_mode}
 			if discovery_host.set_dest_address(discovery_host.get_packet_ip(), discovery_host.get_packet_port()) == OK:
 				discovery_host.put_packet(JSON.stringify(response).to_utf8_buffer())
 	if discovery_browser == null or phase != "offline":
@@ -537,7 +565,7 @@ func _rpc_chat_request(value: String) -> void:
 		_accept_chat(multiplayer.get_remote_sender_id(), value)
 
 func _accept_chat(sender: int, value: String) -> void:
-	if phase not in ["lobby", "match"] or not players.has(sender) or bool(players[sender].get("ai", false)) or (phase == "match" and not _match_peer(sender)):
+	if phase not in ["lobby", "match"] or not players.has(sender) or bool(players[sender].get("ai", false)) or (phase == "match" and not _connected_match_player(sender)):
 		return
 	var now: int = Time.get_ticks_msec()
 	if now - int(last_message.get(sender, -100000)) < 650:
@@ -636,26 +664,27 @@ func start_match() -> void:
 	_set_phase("loading")
 	_status("Loading match. Waiting for all players...")
 	load_timer.start()
-	_rpc_prepare.rpc(round_id, snapshot)
+	_rpc_prepare.rpc(round_id, snapshot, game_mode)
 	for id in snapshot:
 		if bool(snapshot[id].get("ai", false)):
 			loaded[id] = true
-	get_tree().call_deferred("change_scene_to_file", "res://scenes/match.tscn")
+	get_tree().call_deferred("change_scene_to_file", _match_scene_path())
 
 @rpc("authority", "call_remote", "reliable")
-func _rpc_prepare(new_round: int, snapshot: Dictionary) -> void:
-	if phase != "lobby" or new_round <= round_id:
+func _rpc_prepare(new_round: int, snapshot: Dictionary, mode: String) -> void:
+	if phase != "lobby" or new_round <= round_id or not RULES.valid_mode(mode):
 		return
 	if not snapshot.has(multiplayer.get_unique_id()):
 		return
 	if not RULES.can_start(snapshot):
 		return
 	round_id = new_round
+	game_mode = mode
 	loaded.clear()
 	players = snapshot.duplicate(true)
 	_set_phase("loading")
 	_status("Loading match. Waiting for players...")
-	get_tree().call_deferred("change_scene_to_file", "res://scenes/match.tscn")
+	get_tree().call_deferred("change_scene_to_file", _match_scene_path())
 
 func match_scene_loaded() -> void:
 	if phase != "loading":
@@ -682,12 +711,12 @@ func _maybe_start_match() -> void:
 	load_timer.stop()
 	var snapshot: Dictionary = players.duplicate(true)
 	var map_seed: int = lobby_map_seed
-	_rpc_begin.rpc(round_id, snapshot, map_seed, map_layout)
+	_rpc_begin.rpc(round_id, snapshot, map_seed, map_layout, game_mode)
 	_activate_match(snapshot, map_seed)
 
 @rpc("authority", "call_remote", "reliable")
-func _rpc_begin(begin_round: int, snapshot: Dictionary, map_seed: int, layout: String) -> void:
-	if phase != "loading" or begin_round != round_id or not MAP.valid_layout(layout):
+func _rpc_begin(begin_round: int, snapshot: Dictionary, map_seed: int, layout: String, mode: String) -> void:
+	if phase != "loading" or begin_round != round_id or not MAP.valid_layout(layout) or mode != game_mode:
 		return
 	if not snapshot.has(multiplayer.get_unique_id()):
 		return
@@ -700,6 +729,18 @@ func _activate_match(snapshot: Dictionary, map_seed: int) -> void:
 	last_message.clear()
 	lobby_map_seed = map_seed
 	players = snapshot.duplicate(true)
+	_clear_arena()
+	if game_mode == RULES.MODE_ARENA:
+		economy.clear()
+		owners.clear()
+		if is_solo or multiplayer.is_server():
+			var prepare_seconds: float = maxf(2.0, ARENA_SFX.ARENA_SOUNDS["prepare"].get_length())
+			var countdown_seconds: float = maxf(1.0, ARENA_SFX.ARENA_SOUNDS["countdown"].get_length())
+			arena = ARENA.create(players, prepare_seconds, countdown_seconds)
+		_set_phase("match")
+		_status("Shield Contest")
+		arena_changed.emit()
+		return
 	snapshot_elapsed = 0.0
 	snapshot_revision = 0
 	snapshot_sent.clear()
@@ -773,6 +814,9 @@ func _rpc_abort(abort_round: int, snapshot: Dictionary, reason: String) -> void:
 		_back_to_lobby(snapshot, reason)
 
 func return_to_lobby() -> void:
+	if is_solo and phase == "match":
+		leave_solo()
+		return
 	if not multiplayer.is_server() or phase != "match":
 		return
 	RULES.reset_guest_ready(players)
@@ -791,6 +835,7 @@ func _back_to_lobby(snapshot: Dictionary, reason: String) -> void:
 	economy_timer.stop()
 	owners.clear()
 	economy.clear()
+	_clear_arena()
 	replication_map_template.clear()
 	replication_planet_template.clear()
 	last_sent_motion.clear()
@@ -1202,8 +1247,60 @@ func _repair_auto_for(id: int, ids: Array, enabled: bool) -> void:
 func _active_player(id: int) -> bool:
 	return _match_peer(id) and economy.get("match_result", {}).is_empty() and not economy.get("eliminated", []).has(id)
 
+func _connected_match_player(id: int) -> bool:
+	return phase == "match" and players.has(id) and not bool(players[id].get("ai", false)) and (id == 1 or multiplayer.get_peers().has(id))
+
 func _match_peer(id: int) -> bool:
-	return phase == "match" and players.has(id) and (id == 1 or multiplayer.get_peers().has(id))
+	return game_mode == RULES.MODE_RTS and _connected_match_player(id)
+
+# Small arena stays on main-thread authority; no economy jobs or RTS wire state.
+func _clear_arena() -> void:
+	arena.clear()
+	arena_inputs.clear()
+	arena_publish_elapsed = 0.0
+
+func request_arena_input(movement: Vector2, aim: Vector2, fire: bool, reload: bool, dodge: bool, capture: bool) -> void:
+	if phase != "match" or game_mode != RULES.MODE_ARENA:
+		return
+	if is_solo or multiplayer.is_server():
+		_accept_arena_input(1, round_id, movement, aim, fire, reload, dodge, capture)
+	else:
+		_rpc_arena_input.rpc_id(1, round_id, movement, aim, fire, reload, dodge, capture)
+
+@rpc("any_peer", "call_remote", "unreliable_ordered", 1)
+func _rpc_arena_input(input_round: int, movement: Vector2, aim: Vector2, fire: bool, reload: bool, dodge: bool, capture: bool) -> void:
+	if multiplayer.is_server():
+		_accept_arena_input(multiplayer.get_remote_sender_id(), input_round, movement, aim, fire, reload, dodge, capture)
+
+func _accept_arena_input(id: int, input_round: int, movement: Vector2, aim: Vector2, fire: bool, reload: bool, dodge: bool, capture: bool) -> void:
+	if game_mode != RULES.MODE_ARENA or input_round != round_id or not _connected_match_player(id) or not movement.is_finite() or not aim.is_finite() or not arena.get("marines", {}).has(id):
+		return
+	arena_inputs[id] = {"movement": movement.limit_length(1.0), "aim": aim.limit_length(1.0), "fire": fire, "reload": reload, "dodge": dodge, "capture": capture, "received": Time.get_ticks_msec()}
+
+func _physics_process(delta: float) -> void:
+	if phase != "match" or game_mode != RULES.MODE_ARENA or not (is_solo or multiplayer.is_server()) or arena.is_empty():
+		return
+	var now: int = Time.get_ticks_msec()
+	for id in arena_inputs.keys():
+		if now - int(arena_inputs[id]["received"]) > 350:
+			arena_inputs.erase(id)
+	ARENA.step(arena, arena_inputs, minf(delta, 0.05))
+	arena_changed.emit()
+	arena_publish_elapsed += delta
+	if arena_publish_elapsed >= 0.075:
+		arena_publish_elapsed = 0.0
+		if not is_solo:
+			for id in _connected_guests():
+				_rpc_arena_state.rpc_id(id, round_id, arena)
+	if str(arena.get("phase", "")) == "finished" and float(arena.get("result_time", 0.0)) >= 6.0:
+		return_to_lobby()
+
+@rpc("authority", "call_remote", "reliable", 2)
+func _rpc_arena_state(update_round: int, snapshot: Dictionary) -> void:
+	if phase != "match" or game_mode != RULES.MODE_ARENA or update_round != round_id:
+		return
+	arena = snapshot
+	arena_changed.emit()
 
 func report_debug_music(level: int, playing: int) -> void:
 	if not OS.is_debug_build() or phase != "match":
@@ -1457,7 +1554,7 @@ func network_diagnostics() -> Dictionary:
 	return {"ping": ping, "loss": loss}
 
 func _economy_tick() -> void:
-	if phase != "match" or not (is_solo or multiplayer.is_server()):
+	if game_mode != RULES.MODE_RTS or phase != "match" or not (is_solo or multiplayer.is_server()):
 		return
 	if threaded_authority_active:
 		# Never accumulate an unbounded catch-up queue. At overload the
@@ -1627,7 +1724,7 @@ func _public_reward_snapshot(state: Dictionary) -> Dictionary:
 
 @rpc("authority", "call_remote", "reliable", 1)
 func _rpc_economy(update_round: int, revision: int, pose_revision: int, compressed: PackedByteArray, own_offers: Dictionary) -> void:
-	if phase != "match" or update_round != round_id:
+	if game_mode != RULES.MODE_RTS or phase != "match" or update_round != round_id:
 		return
 	diagnostic_received_bytes += compressed.size()
 	diagnostic_snapshot_bytes = compressed.size()
@@ -1745,7 +1842,7 @@ func _send_motion_batch(guests: Array[int], packet: PackedByteArray) -> void:
 # A per-ship revision discards late packets without stalling other ships.
 @rpc("authority", "call_remote", "unreliable", 2)
 func _rpc_motion(update_round: int, revision: int, packet: PackedByteArray) -> void:
-	if phase != "match" or update_round != round_id or revision <= motion_base_revision:
+	if game_mode != RULES.MODE_RTS or phase != "match" or update_round != round_id or revision <= motion_base_revision:
 		return
 	if packet.is_empty() or packet.size() > MOTION_BATCH * MOTION_RECORD_BYTES or packet.size() % MOTION_RECORD_BYTES != 0:
 		return
