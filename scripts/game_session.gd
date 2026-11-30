@@ -1362,7 +1362,7 @@ func _physics_process(delta: float) -> void:
 		arena_publish_elapsed = 0.0
 		if not is_solo:
 			for id in _connected_guests():
-				_rpc_arena_state.rpc_id(id, round_id, arena)
+				_rpc_arena_state.rpc_id(id, round_id, ARENA.snapshot_for(arena, id))
 	if str(arena.get("phase", "")) == "finished" and float(arena.get("result_time", 0.0)) >= ARENA.RESULT_SECONDS:
 		return_to_lobby()
 
