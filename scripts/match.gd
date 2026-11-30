@@ -3537,6 +3537,9 @@ func _empire_color_index(owner: int) -> int:
 	var roster: Dictionary = session.get("players")
 	return clampi(int(roster.get(owner, {}).get("color", 0)), 0, RULES.MAX_PLAYERS)
 
+func _overview_flag_color(owner: int) -> Color:
+	return Color("#8b2028") if owner == ECONOMY.PIRATE_OWNER else _empire_color(owner).lightened(0.18)
+
 func _empire_color(owner: int) -> Color:
 	if ECONOMY.is_imperial_owner(_state(), owner):
 		return ECONOMY.IMPERIAL_COLOR
@@ -5632,7 +5635,7 @@ func _draw_map_content() -> void:
 			var alpha: float = WORLD_RENDER_BATCHES.ship_flag_opacity(_ship_scale())
 			var at: Vector2 = _screen_point(ECONOMY.station_position(station_view, i, structure_time))
 			if alpha > 0.0 and viewport_bounds.grow(100.0).has_point(at):
-				var flag_tint: Color = Color("#8b2028") if int(system["owner"]) == ECONOMY.PIRATE_OWNER else tint.lightened(0.18)
+				var flag_tint: Color = _overview_flag_color(int(system["owner"]))
 				world_batches.queue_ship_flag(at, WORLD_RENDER_BATCHES.STATION_FLAG_RADIUS, Color(flag_tint, alpha), WORLD_RENDER_BATCHES.FLAG_STATION)
 				world_batches.queue_station_name(at, _system_name(i), Color(flag_tint, alpha))
 		structure_view.draw_shipyards(station_view, i, tint, structure_time, selected, selected_yard, building_selection_kind, selected_buildings)
@@ -5875,7 +5878,7 @@ func _draw_map_content() -> void:
 		var group_key := Vector2i(owner, ECONOMY.armada_id(ship))
 		if visible_flag_opacity > 0.001 and int(armada_markers.get(group_key, {}).get("count", 0)) < 2:
 			var flag_at: Vector2 = point
-			var flag_tint: Color = Color("#8b2028") if owner == ECONOMY.PIRATE_OWNER else empire.lightened(0.18)
+			var flag_tint: Color = _overview_flag_color(owner)
 			world_batches.queue_ship_flag(flag_at, WORLD_RENDER_BATCHES.SHIP_FLAG_RADIUS, Color(flag_tint, visible_flag_opacity), WORLD_RENDER_BATCHES.ship_flag_role(kind))
 	for marker in armada_markers.values():
 		if int(marker["count"]) < 2:
@@ -5883,7 +5886,7 @@ func _draw_map_content() -> void:
 		var center: Vector2 = marker["point"]
 		if not viewport_bounds.grow(32.0).has_point(center):
 			continue
-		var tint: Color = _empire_color(int(marker["owner"])).lightened(0.18)
+		var tint: Color = _overview_flag_color(int(marker["owner"]))
 		var radius: float = _armada_flag_radius(int(marker["count"]))
 		world_batches.queue_ship_flag(center, radius, Color(tint, flag_opacity), int(marker["role"]))
 		var count_text: String = str(marker["count"])
@@ -5899,7 +5902,7 @@ func _draw_map_content() -> void:
 			if not viewport_bounds.grow(32.0).has_point(point):
 				continue
 			var owner: int = int(ship["owner"])
-			var tint: Color = Color("#8b2028") if owner == ECONOMY.PIRATE_OWNER else _empire_color(owner).lightened(0.18)
+			var tint: Color = _overview_flag_color(owner)
 			world_batches.queue_ship_flag(point, WORLD_RENDER_BATCHES.SHIP_FLAG_RADIUS, tint, WORLD_RENDER_BATCHES.ship_flag_role(str(ship["kind"])), true)
 	world_effects.draw_destructions(viewport_bounds, visual_clock, _ship_scale, _screen_point, world_batches)
 	world_batches.flush_world(visual_clock, hull_art)

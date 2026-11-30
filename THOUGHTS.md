@@ -1,5 +1,7 @@
 # Solarchy — active thoughts
 
+- v0.147.1: Pirate hull art remains grey by design. The visible Armada branch previously used hull tint instead of the red marker tint used by sensor-only contacts. Share overview color selection across marker paths; preserve existing visibility and aggregation rules.
+
 - v0.145.1: Static review found paused traffic toggles could retain stale texture, per-health tile texture cache could grow continuously, and picking compared two different orbital clocks. Keep traffic sampling independent of GPU upload cadence; reuse tintable white icons and avoid redundant regeneration writes. These changes reduce work by construction, not measured frame-time improvements. No runtime available in current environment.
 
 - v0.145.0: Deterministic client art assignment from map seed and stable starting roster avoids adding replicated cosmetic state; variant materials allocated on first use and shared between faction colors. Four existing 4x4 atlases, other ships only have single or vector art. Sprite attachment points are not yet variant-specific; validate visually. Planet angular velocity scaled at canonical body generation with no RNG change.
