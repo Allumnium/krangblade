@@ -276,7 +276,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: warbound-headless-profile-${{ github.run_number }}
+          name: solarchy-headless-profile-${{ github.run_number }}
           path: performance-baseline.json
           if-no-files-found: warn
           retention-days: 30

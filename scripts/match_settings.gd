@@ -6,7 +6,6 @@ const CARD_UI = preload("res://scripts/command_card_ui.gd")
 
 const MUSIC_MIX_GAIN: float = 0.30
 const SETTINGS_PATH: String = "user://solarchy_settings.cfg"
-const LEGACY_SETTINGS_FILE: String = "warbound_settings.cfg"
 
 var settings := ConfigFile.new()
 var music_volume: float = 100.0
@@ -43,14 +42,7 @@ func configure(music: AudioStreamPlayer, bindings: HOTKEYS, cards: CARD_UI, labe
 	viewport_rect = viewport_query
 
 func load_settings() -> void:
-	# Renaming the application changes Godot's default user data directory.
-	# Import the previous profile only if no new profile exists.
-	if FileAccess.file_exists(SETTINGS_PATH):
-		settings.load(SETTINGS_PATH)
-	else:
-		var legacy_path: String = OS.get_user_data_dir().path_join("../Warbound").path_join(LEGACY_SETTINGS_FILE).simplify_path()
-		if settings.load(legacy_path) == OK:
-			settings.save(SETTINGS_PATH)
+	settings.load(SETTINGS_PATH)
 	# Ignore obsolete scaling preferences from earlier releases.
 	if settings.has_section_key("interface", "scale"):
 		settings.erase_section_key("interface", "scale")

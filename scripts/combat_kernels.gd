@@ -8,9 +8,9 @@ static var _native: RefCounted
 static func native_backend() -> RefCounted:
 	if not _native_checked:
 		_native_checked = true
-		if OS.get_cmdline_user_args().has("--warbound-native-kernels"):
-			if ClassDB.class_exists("WarboundNativeKernels"):
-				_native = ClassDB.instantiate("WarboundNativeKernels") as RefCounted
+		if OS.get_cmdline_user_args().has("--solarchy-native-kernels"):
+			if ClassDB.class_exists("SolarchyNativeKernels"):
+				_native = ClassDB.instantiate("SolarchyNativeKernels") as RefCounted
 			if _native == null:
 				push_warning("Solarchy native kernels unavailable; using GDScript.")
 	return _native

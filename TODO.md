@@ -1,6 +1,8 @@
 # Solarchy — development TODO
 
-- [ ] v0.142.5: Verify new app/window/menu/Codex branding, splash motion and layout at supported resolutions, repeated menu entry/exit, legacy profile migration and LAN discovery compatibility. Godot/ENet pending.
+- [ ] v0.142.6: Validate renamed LAN discovery with matching clients, new authority/native flags and project namespace, native builds and parity on Linux/Windows, rendered-lighting CI environment/artifacts, and settings without legacy migration. Runtime/native/ENet pending.
+
+- [ ] v0.142.5: Verify new app/window/menu/Codex branding, splash motion and layout at supported resolutions, repeated menu entry/exit, current profile persistence and LAN discovery. Godot/ENet pending.
 
 - [ ] v0.142.4: Verify Imperial Council HUD heading and collapse toggle alignment at supported resolutions, Codex text and unchanged favor standings. Use Imperial Council for future legislation/research voting interface; retain Empire and Emperor as faction/title. Visual/runtime pending.
 

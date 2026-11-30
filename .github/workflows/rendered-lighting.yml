@@ -8,7 +8,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
-      WARBOUND_LIGHTING_OUTPUT: ${{ github.workspace }}/lighting-artifacts
+      SOLARCHY_LIGHTING_OUTPUT: ${{ github.workspace }}/lighting-artifacts
       LIBGL_ALWAYS_SOFTWARE: "1"
     steps:
       - uses: actions/checkout@v4
@@ -25,10 +25,10 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          mkdir -p "$WARBOUND_LIGHTING_OUTPUT"
-          timeout 180s xvfb-run -a -s "-screen 0 1280x1024x24" godot --path . --rendering-method gl_compatibility --script res://tests/solo_smoke.gd -- --lighting-test 2>&1 | tee "$WARBOUND_LIGHTING_OUTPUT/run.log"
-          if grep -E 'SCRIPT ERROR:|Shader compilation failed|Shader compilation error|SHADER ERROR:' "$WARBOUND_LIGHTING_OUTPUT/run.log"; then exit 1; fi
-          test -s "$WARBOUND_LIGHTING_OUTPUT/report.json"
+          mkdir -p "$SOLARCHY_LIGHTING_OUTPUT"
+          timeout 180s xvfb-run -a -s "-screen 0 1280x1024x24" godot --path . --rendering-method gl_compatibility --script res://tests/solo_smoke.gd -- --lighting-test 2>&1 | tee "$SOLARCHY_LIGHTING_OUTPUT/run.log"
+          if grep -E 'SCRIPT ERROR:|Shader compilation failed|Shader compilation error|SHADER ERROR:' "$SOLARCHY_LIGHTING_OUTPUT/run.log"; then exit 1; fi
+          test -s "$SOLARCHY_LIGHTING_OUTPUT/report.json"
       - name: Upload lighting screenshots and scores
         if: always()
         uses: actions/upload-artifact@v4

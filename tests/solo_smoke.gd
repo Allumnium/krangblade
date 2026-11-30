@@ -740,7 +740,7 @@ func _run_lighting_test() -> void:
 		push_error("Lighting regression requires a rendering display; use xvfb-run on Linux, not --headless.")
 		quit(1)
 		return
-	var output: String = OS.get_environment("WARBOUND_LIGHTING_OUTPUT")
+	var output: String = OS.get_environment("SOLARCHY_LIGHTING_OUTPUT")
 	if output.is_empty():
 		output = "user://lighting-test"
 	output = ProjectSettings.globalize_path(output)

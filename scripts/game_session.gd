@@ -23,7 +23,7 @@ const MOTION_RECORD_BYTES: int = 32
 const MOTION_BATCH: int = 35
 const PORT: int = 24567
 const DISCOVERY_PORT: int = 24568
-const DISCOVERY_QUERY: String = "WARBOUND_DISCOVER_1:"
+const DISCOVERY_QUERY: String = "SOLARCHY_DISCOVER_1:"
 const DISCOVERY_TTL_MS: int = 6500
 const MAX_CHAT: int = 250
 const CHAT_HISTORY: int = 100
@@ -40,7 +40,7 @@ var owners: Array[int] = []
 var economy: Dictionary = {}
 # In threaded mode economy is a detached presentation/replication snapshot.
 # Only the worker owns mutable authority; main-thread jobs contain values.
-var threaded_authority_requested: bool = not OS.get_cmdline_user_args().has("--warbound-synchronous") and (bool(ProjectSettings.get_setting("warbound/performance/threaded_authority", true)) or OS.get_cmdline_user_args().has("--warbound-threaded"))
+var threaded_authority_requested: bool = not OS.get_cmdline_user_args().has("--solarchy-synchronous") and (bool(ProjectSettings.get_setting("solarchy/performance/threaded_authority", true)) or OS.get_cmdline_user_args().has("--solarchy-threaded"))
 var threaded_authority_active: bool = false
 var _authority_worker := AUTHORITY_WORKER.new()
 var _authority_jobs: Array[Dictionary] = []
@@ -742,7 +742,7 @@ func _activate_match(snapshot: Dictionary, map_seed: int) -> void:
 	if threaded_authority_requested and (is_solo or multiplayer.is_server()):
 		threaded_authority_active = _authority_worker.start(economy)
 		if not threaded_authority_active:
-			push_warning("Warbound threaded authority unavailable; using synchronous simulation.")
+			push_warning("Solarchy threaded authority unavailable; using synchronous simulation.")
 	_set_phase("match")
 	_status("Match in progress")
 	if is_solo or multiplayer.is_server():

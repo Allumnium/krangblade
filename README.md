@@ -1,6 +1,6 @@
 # Solarchy - Crown of Suns
 
-A real-time space strategy game of civilization, trade, diplomacy and conquest. Previously developed under the working title Warbound.
+A real-time space strategy game of civilization, trade, diplomacy and conquest.
 
 Current map generation (v0.121.0): radial, square, staggered hex and jittered Scramble patterns have 24 candidate sites per player, guaranteed homes, a 30% neutral star roll and a 35% asteroid-field candidate roll; remaining sites are empty, with a minimum viable neutral star count and capped field access. Longest star link remains 125 travel years. Orbital ore belts are closer to stars and denser. Right-click Colonize on a neutral star to automatically dispatch an available Colony Ship.
 

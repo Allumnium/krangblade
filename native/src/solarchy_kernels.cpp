@@ -20,8 +20,8 @@
 using namespace godot;
 
 // Consume immutable ordered blocks. No gameplay state or SceneTree access.
-class WarboundNativeKernels : public RefCounted {
-    GDCLASS(WarboundNativeKernels, RefCounted);
+class SolarchyNativeKernels : public RefCounted {
+    GDCLASS(SolarchyNativeKernels, RefCounted);
 
     static Array nearest(const Array &blocks, Vector2 pos, double best,
                          int64_t target, bool missile, bool focused, int64_t focus_id) {
@@ -62,15 +62,15 @@ class WarboundNativeKernels : public RefCounted {
 protected:
     static void _bind_methods() {
         ClassDB::bind_method(D_METHOD("avoidance_blocker", "ids", "positions", "slots", "id", "before", "target", "axis", "lookahead", "clearance", "epsilon"),
-                             &WarboundNativeKernels::avoidance_blocker);
+                             &SolarchyNativeKernels::avoidance_blocker);
         ClassDB::bind_method(D_METHOD("separation_batch", "ids", "positions", "active", "cells", "reach", "epsilon"),
-                             &WarboundNativeKernels::separation_batch);
+                             &SolarchyNativeKernels::separation_batch);
         ClassDB::bind_method(D_METHOD("contact_batch", "ids", "positions", "previous", "cells", "bounds", "reach", "epsilon"),
-                             &WarboundNativeKernels::contact_batch);
+                             &SolarchyNativeKernels::contact_batch);
         ClassDB::bind_method(D_METHOD("laser_block_nearest", "blocks", "pos", "best", "target"),
-                             &WarboundNativeKernels::laser_block_nearest);
+                             &SolarchyNativeKernels::laser_block_nearest);
         ClassDB::bind_method(D_METHOD("missile_block_nearest", "blocks", "pos", "best", "target", "focused", "focus_id"),
-                             &WarboundNativeKernels::missile_block_nearest);
+                             &SolarchyNativeKernels::missile_block_nearest);
     }
 
 public:
@@ -236,12 +236,12 @@ public:
 
 static void initialize(ModuleInitializationLevel level) {
     if (level == MODULE_INITIALIZATION_LEVEL_SCENE) {
-        GDREGISTER_CLASS(WarboundNativeKernels);
+        GDREGISTER_CLASS(SolarchyNativeKernels);
     }
 }
 static void uninitialize(ModuleInitializationLevel) {}
 
-extern "C" GDExtensionBool GDE_EXPORT warbound_kernels_init(
+extern "C" GDExtensionBool GDE_EXPORT solarchy_kernels_init(
         GDExtensionInterfaceGetProcAddress get_proc_address,
         GDExtensionClassLibraryPtr library, GDExtensionInitialization *initialization) {
     GDExtensionBinding::InitObject init(get_proc_address, library, initialization);
