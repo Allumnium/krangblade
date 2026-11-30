@@ -614,7 +614,7 @@ func _draw_world() -> void:
 		var tint: Color = Color("#ff9470") if pickup["kind"] == "damage" else (Color("#83e9a1") if pickup["kind"] == "speed" else Color("#79cfff"))
 		world_canvas.draw_circle(point, 15.0, Color(0.05, 0.09, 0.14, 0.95))
 		world_canvas.draw_arc(point, 15.0, 0.0, TAU, 24, tint, 2.0, true)
-		world_canvas.draw_string(get_theme_default_font(), point + Vector2(-5, 5), str(pickup["kind"]).left(1).to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, tint)
+		world_canvas.draw_string(get_theme_default_font(), point + Vector2(-10, 5), str({"damage": "DM", "speed": "MV", "cooling": "HT", "shield": "SH", "dodge": "RL", "projectile": "PL", "charge": "CH"}.get(pickup["kind"], "?")), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, tint)
 	for shot in state["shots"]:
 		var point: Vector2 = shot["position"]
 		if not RULES.visible_to(state, _local_id(), point):
@@ -656,7 +656,7 @@ func _draw() -> void:
 		if str(marine["status"]) == "exited":
 			continue
 		var pos: Vector2 = display_positions.get(id, marine["position"])
-		_draw_meter(Rect2(pos + Vector2(-19, 25), Vector2(38, 5)), float(marine["shield"]) / RULES.MAX_SHIELD, Color("#69d9ff"))
+		_draw_meter(Rect2(pos + Vector2(-19, 25), Vector2(38, 5)), float(marine["shield"]) / RULES.max_shield(marine), Color("#69d9ff"))
 		_draw_meter(Rect2(pos + Vector2(-19, 32), Vector2(38, 5)), float(marine["hp"]) / RULES.MAX_HP, _health_color(float(marine["hp"]) / RULES.MAX_HP))
 	draw_set_transform(Vector2.ZERO)
 	_draw_reticle(state, local_id)
@@ -981,7 +981,7 @@ func _draw_marine(state: Dictionary, id: int, marine: Dictionary, pos: Vector2, 
 	var art_size: Vector2 = Vector2.ONE * MARINE_ART_SIZE
 	var recoil: Vector2 = -aim * (3.0 * clampf((float(marine["shot_cd"]) - RULES.SHOT_INTERVAL + 0.1) / 0.1, 0.0, 1.0)) if shooting else Vector2.ZERO
 	world_canvas.draw_texture_rect(art, Rect2(pos + recoil - art_size * 0.5, art_size), false)
-	_draw_shield_shell(art, pos + recoil, float(marine["shield"]) / RULES.MAX_SHIELD if alive else 0.0, shield_flash, alive and bool(marine_recharging.get(id, false)))
+	_draw_shield_shell(art, pos + recoil, float(marine["shield"]) / RULES.max_shield(marine) if alive else 0.0, shield_flash, alive and bool(marine_recharging.get(id, false)))
 
 # Both roster and world meters use actual replicated fractions; no predicted damage.
 func _health_color(fraction: float) -> Color:
@@ -1046,7 +1046,7 @@ func _draw_roster(state: Dictionary, own_id: int) -> void:
 		draw_string(font, Vector2(x + 9.0, y + 14.0), label_text, HORIZONTAL_ALIGNMENT_LEFT, width - tag_width - 20.0, 13, tint.lightened(0.3))
 		if not tag.is_empty():
 			draw_string(font, Vector2(x + width - tag_width - 7.0, y + 14.0), tag, HORIZONTAL_ALIGNMENT_RIGHT, tag_width, 11, Color("#f2bd89") if int(marine["foul"]) > 0 else Color("#d3dce4"))
-		var shield_fraction: float = float(marine["shield"]) / RULES.MAX_SHIELD
+		var shield_fraction: float = float(marine["shield"]) / RULES.max_shield(marine)
 		var hp_fraction: float = float(marine["hp"]) / RULES.MAX_HP
 		_draw_meter(Rect2(Vector2(x + 9.0, y + 18.0), Vector2(width - 18.0, 6.0)), shield_fraction, Color("#69d9ff"))
 		_draw_meter(Rect2(Vector2(x + 9.0, y + 26.0), Vector2(width - 18.0, 6.0)), hp_fraction, _health_color(hp_fraction))
@@ -1063,6 +1063,7 @@ func _draw_weapon_hud(state: Dictionary, id: int) -> void:
 	var width: float = minf(310.0, size.x - 32.0)
 	var origin := Vector2((size.x - width) * 0.5, size.y - 107.0)
 	var upgrades: Array = marine.get("upgrades", [])
+	draw_string(get_theme_default_font(), origin + Vector2(0, -23), "Shield +%d%%  Roll +%d%%  Plasma +%d%%  Charge +%d%%" % [upgrades.count("shield") * 10, upgrades.count("dodge") * 10, upgrades.count("projectile") * 10, upgrades.count("charge") * 10], HORIZONTAL_ALIGNMENT_CENTER, width, 11, Color("#c9e5f0"))
 	draw_string(get_theme_default_font(), origin + Vector2(0, -8), "Damage +%d%%   Speed +%d%%   Cooling +%d%%" % [upgrades.count("damage") * 10, upgrades.count("speed") * 10, upgrades.count("cooling") * 10], HORIZONTAL_ALIGNMENT_CENTER, width, 12, Color("#c9e5f0"))
 	var hot: bool = float(marine["overheat"]) > 0.0
 	draw_rect(Rect2(origin, Vector2(width, 52.0)), Color("#101a26e8"))
