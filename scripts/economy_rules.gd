@@ -18679,7 +18679,7 @@ static func authority_shield_contest_vote(state: Dictionary, id: int, approve: b
 	contest["votes"][id] = approve
 	return true
 
-static func step_shield_contest(state: Dictionary, dt: float) -> void:
+static func step_shield_contest(state: Dictionary, _dt: float) -> void:
 	var contest: Dictionary = state.get("shield_contest", {})
 	if contest.is_empty():
 		var research: Dictionary = state.get("shared_research", {})
@@ -18692,15 +18692,24 @@ static func step_shield_contest(state: Dictionary, dt: float) -> void:
 		entrants.sort()
 		if entrants.is_empty():
 			return
-		state["shield_contest"] = {"phase": "voting", "entrants": entrants, "votes": {}, "remaining": 30.0}
+		state["shield_contest"] = {"phase": "voting", "entrants": entrants, "votes": {}}
 		return
 	if contest.get("phase", "") != "voting":
 		return
-	contest["remaining"] = maxf(0.0, float(contest["remaining"]) - dt)
-	if float(contest["remaining"]) > 0.0:
+	if state.get("shared_research", {}).get("completed", []).has(SHIELD_PROJECT_ID):
+		contest["phase"] = "expired"
+		return
+	var eligible: Array = []
+	for id in contest["entrants"]:
+		if not state.get("eliminated", []).has(id) and not is_imperial_owner(state, int(id)):
+			eligible.append(id)
+	contest["entrants"] = eligible
+	if eligible.is_empty():
+		contest["phase"] = "expired"
 		return
 	var yes: int = 0
 	for id in contest["entrants"]:
 		if bool(contest["votes"].get(id, false)):
 			yes += 1
-	contest["phase"] = "approved" if yes * 2 >= contest["entrants"].size() else "declined"
+	if yes * 2 >= contest["entrants"].size():
+		contest["phase"] = "approved"
