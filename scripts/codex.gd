@@ -14,7 +14,8 @@ const TOPICS = [
 	["Fleet", "Ships & building", "fighter miner colony logistics crew build queue costs shipyard constructor depot"],
 	["Fleet", "Combat", "laser pds armor plating matrix repair retreat"],
 	["Interface", "Controls", "keyboard hotkeys camera movement patrol rally attack shift ctrl"],
-	["Interface", "Diplomacy", "host guest authority lobby teams ai"]
+	["Interface", "Diplomacy", "host guest authority lobby teams ai"],
+	["Getting started", "Shield Contest", "marine arena game mode dodge plasma shield capture"]
 ]
 var search_box: LineEdit
 var navigation: ItemList
@@ -191,6 +192,7 @@ func _show_topic(index: int) -> void:
 		8: _combat()
 		9: _controls()
 		10: _multiplayer()
+		11: _shield_contest()
 	_make_passive(article)
 	article_scroll.set_deferred("scroll_vertical", 0)
 	article_scroll.set_deferred("scroll_horizontal", 0)
@@ -266,6 +268,11 @@ func _resource_card(resource: String, description: String, display_name: String 
 	row.add_child(text)
 	_label(text, HUD.resource_name(resource) if display_name.is_empty() else display_name, 18, HUD.COLORS[resource])
 	_article_text(text, description)
+
+func _shield_contest() -> void:
+	_body("Select Shield Contest in solo setup or the multiplayer lobby. Fight as a marine and hold E at the central module for five uninterrupted seconds. Damage, leaving the zone or another active marine contesting it resets progress.")
+	_table(["Control", "Action"], [["WASD", "Move"], ["Mouse / LMB", "Aim / fire"], ["R", "Reload"], ["Space", "Dodge"], ["E", "Capture"]])
+	_body("Broken shields permanently disarm marines; walls push active marines inward and evacuate the defeated. Attacking downed marines warns, disqualifies below half HP, and is very foul play on death. Timeout is a draw. The match returns to the lobby after one round (solo returns to menu).")
 
 func _overview() -> void:
 	_body("Start with a station, Small shipyard, 3 Harvesters and a Freighter. Build your own resource production. Every home system starts with normal Metal and Food production and −50% Crystal production.")

@@ -1,5 +1,12 @@
 extends RefCounted
 ## Pure logic for lobby readiness, team assignments, and load barrier.
+const MODE_RTS: String = "Crown of the Sun"
+const MODE_ARENA: String = "Shield Contest"
+const GAME_MODES: Array[String] = [MODE_RTS, MODE_ARENA]
+
+static func valid_mode(mode: String) -> bool:
+	return GAME_MODES.has(mode)
+
 const MAX_PLAYERS: int = 8
 const FIRST_AI_ID: int = 2147483648
 const EMPIRE_COLORS = [Color("#607286"), Color("#67d4a9"), Color("#d8dce5"), Color("#77aafe"),

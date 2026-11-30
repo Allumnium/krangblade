@@ -1,6 +1,8 @@
 # Solarchy — development TODO
 
-- [ ] v0.153.0: Shield Contest audio foundation implemented in match_sfx.gd. Connect its reset/play_arena_event interface to future authoritative round lifecycle and ordered events (prepare, countdown, marine_downed, warning, foul_play, very_foul_play, victory); align countdown clip with actual phase transition, avoid old event replay on join, reset/stop on exit. Add boos when supplied; verify imported durations, priority, mix, mute and real ENet playback.
+- [ ] v0.154.0: Playtest standalone Shield Contest via solo setup/host lobby. Verify parser/import, two-/three-peer mode selection, readiness, load/return/disconnect, input and snapshots, combat/capture/audio, wall doors, AI and provisional 90-second duration/weapon/movement tuning. Dedicated two-/three-peer ENet fixture added to manual CI; execute it. RTS 240 RP offer/reward remains pending.
+
+- [ ] v0.153.0: Shield Contest audio foundation implemented in match_sfx.gd. Standalone arena now calls its reset/play_arena_event interface with ordered events; confirm phase timing against imported clip durations, duplicate suppression and exit cleanup in actual play. Add boos when supplied; verify imported durations, priority, mix, mute and real ENet playback.
 
 - [ ] v0.152.0: Validate AI science hull investment, physical Crystal supply, Council ballots, research completion/collapse, no human toggle override, normal construction prerequisites and balance. Future multi-project strategic preferences and Imperial replacement investment remain pending.
 

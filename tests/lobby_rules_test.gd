@@ -1,7 +1,45 @@
 extends SceneTree
 const RULES = preload("res://scripts/lobby_rules.gd")
 
+const ARENA = preload("res://scripts/arena_rules.gd")
+
+func _test_arena() -> void:
+	assert(RULES.valid_mode(RULES.MODE_RTS) and RULES.valid_mode(RULES.MODE_ARENA))
+	assert(not RULES.valid_mode("invalid"))
+	var roster: Dictionary = {1: {"name": "One"}, 2: {"name": "Two"}}
+	var state: Dictionary = ARENA.create(roster, 0.1, 0.1)
+	ARENA.step(state, {}, 0.2)
+	assert(state["phase"] == "countdown")
+	ARENA.step(state, {}, 0.2)
+	assert(state["phase"] == "playing")
+	ARENA.apply_hit(state, 1, 2, 200.0)
+	assert(state["marines"][2]["status"] == "downed")
+	assert(state["marines"][2]["hp"] == ARENA.MAX_HP)
+	ARENA.apply_hit(state, 1, 2, 20.0)
+	assert(state["marines"][1]["foul"] == 1 and ARENA.active(state["marines"][1]))
+	ARENA.apply_hit(state, 1, 2, 40.0)
+	assert(state["marines"][1]["status"] == "disqualified")
+	ARENA.apply_hit(state, 1, 2, 100.0)
+	assert(state["marines"][2]["status"] == "dead" and state["marines"][1]["foul"] == 3)
+	state = ARENA.create(roster, 0.0, 0.0)
+	state["phase"] = "playing"
+	state["marines"][1]["position"] = Vector2.ZERO
+	state["marines"][2]["position"] = Vector2.ZERO
+	var controls: Dictionary = {1: {"capture": true}}
+	ARENA.step(state, controls, 0.1)
+	assert(state["capture"] == 0.0)
+	state["marines"][2]["position"] = Vector2(200, 0)
+	ARENA.step(state, controls, 0.1)
+	assert(state["capture"] > 0.0)
+	ARENA.apply_hit(state, 2, 1, 10.0)
+	assert(state["capture"] == 0.0)
+	for i in range(51):
+		ARENA.step(state, controls, 0.1)
+	assert(state["phase"] == "finished" and state["winner"] == 1)
+	print("PASS: arena capture, contesting, damage reset, shield overflow and graded fouls")
+
 func _initialize() -> void:
+	_test_arena()
 	assert(not RULES.can_start({1: {"ready": true, "team": 1}}))
 	assert(not RULES.valid_team(0) and not RULES.valid_team(9))
 	assert(RULES.valid_team(1) and RULES.valid_team(8))

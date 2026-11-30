@@ -251,6 +251,31 @@ jobs:
             test "$failures" -eq 0
           }
           run_case "$PLAYER_COUNT" "$CASE_MODE"
+      - name: Standalone Shield Contest ENet
+        if: matrix.mode == 'normal' && (matrix.count == 2 || matrix.count == 3)
+        shell: bash
+        env:
+          PLAYER_COUNT: ${{ matrix.count }}
+        run: |
+          set -euo pipefail
+          pids=()
+          timeout 65s godot --headless --max-fps 60 --path . --script res://tests/arena_network_test.gd -- host "$PLAYER_COUNT" > /tmp/arena-host.log 2>&1 &
+          pids+=("$!")
+          sleep 1
+          for ((n=1;n<PLAYER_COUNT;n++)); do
+            timeout 65s godot --headless --max-fps 60 --path . --script res://tests/arena_network_test.gd -- client "$PLAYER_COUNT" > "/tmp/arena-guest-$n.log" 2>&1 &
+            pids+=("$!")
+          done
+          failures=0
+          for pid in "${pids[@]}"; do
+            wait "$pid" || failures=1
+          done
+          for log in /tmp/arena-host.log /tmp/arena-guest-*.log; do
+            cat "$log"
+            grep -q "PASS: arena network" "$log" || failures=1
+            if grep -q "SCRIPT ERROR:" "$log"; then failures=1; fi
+          done
+          test "$failures" -eq 0
 
   # Informational profiling is independent of the gameplay/network gate.
   # It runs on explicit manual dispatch and never asserts hardware-specific

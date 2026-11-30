@@ -29,6 +29,13 @@ class MapPreview:
 
 	func _draw() -> void:
 		draw_rect(Rect2(Vector2.ZERO, size), Color("#091522"))
+		if bool(get_meta("arena", false)):
+			var center: Vector2 = size * 0.5
+			var radius: float = minf(size.x, size.y) * 0.38
+			draw_rect(Rect2(center - Vector2.ONE * radius, Vector2.ONE * radius * 2.0), Color("#456178"), false, 3.0)
+			draw_circle(center, radius * 0.17, Color("#d4ae60"))
+			draw_arc(center, radius * 0.26, 0.0, TAU, 48, Color("#f3d492"), 2.0, true)
+			return
 		var graph: Dictionary = get_meta("map", {})
 		if graph.is_empty():
 			return
@@ -84,6 +91,9 @@ var solo_rows: Dictionary = {}
 var solo_add_button: Button
 var solo_start_button: Button
 var solo_seed_edit: LineEdit
+var solo_reroll: Button
+var solo_mode_picker: OptionButton
+var lobby_mode_picker: OptionButton
 var solo_layout_picker: OptionButton
 var lobby_layout_picker: OptionButton
 var solo_preview: Control
@@ -353,6 +363,11 @@ func _build_match_setup(solo: bool) -> void:
 	settings.add_theme_constant_override("separation", 8)
 	right.add_child(settings)
 	settings.add_child(_text("Game settings", 20))
+	settings.add_child(_text("Game mode", 13, MUTED))
+	var mode_picker := OptionButton.new()
+	for mode in RULES.GAME_MODES:
+		mode_picker.add_item(mode)
+	settings.add_child(mode_picker)
 	settings.add_child(_text("Map layout", 13, MUTED))
 	var picker := _map_layout_picker()
 	settings.add_child(picker)
@@ -369,6 +384,9 @@ func _build_match_setup(solo: bool) -> void:
 	col.add_child(footer)
 	footer.add_spacer(false)
 	if solo:
+		solo_reroll = reroll
+		solo_mode_picker = mode_picker
+		mode_picker.item_selected.connect(func(_index: int) -> void: _refresh_solo_preview())
 		solo_layout_picker = picker
 		solo_seed_edit = seed_edit
 		solo_preview = preview
@@ -380,6 +398,8 @@ func _build_match_setup(solo: bool) -> void:
 		footer.add_child(solo_start_button)
 		_refresh_solo_roster()
 	else:
+		lobby_mode_picker = mode_picker
+		mode_picker.item_selected.connect(func(index: int) -> void: network.call("choose_game_mode", RULES.GAME_MODES[index]))
 		lobby_layout_picker = picker
 		lobby_seed_edit = seed_edit
 		lobby_reroll = reroll
@@ -396,7 +416,7 @@ func _build_match_setup(solo: bool) -> void:
 		_refresh_chat()
 
 func _apply_lobby_seed() -> void:
-	if screen != "lobby" or not multiplayer.is_server() or not is_instance_valid(lobby_seed_edit):
+	if screen != "lobby" or not multiplayer.is_server() or not is_instance_valid(lobby_seed_edit) or str(network.get("game_mode")) == RULES.MODE_ARENA:
 		return
 	var value: String = lobby_seed_edit.text.strip_edges()
 	if value.is_valid_int():
@@ -514,11 +534,11 @@ func _start_solo_from_setup() -> void:
 		if id != 1:
 			opponents.append(int(id))
 	var seed_text: String = solo_seed_edit.text.strip_edges()
-	if not seed_text.is_empty() and not seed_text.is_valid_int():
+	if solo_mode_picker.selected == 0 and not seed_text.is_empty() and not seed_text.is_valid_int():
 		solo_seed_edit.grab_focus()
 		return
 	var map_seed: int = solo_random_seed if seed_text.is_empty() else seed_text.to_int()
-	network.call("start_solo", 1, opponents, colors, map_seed, MAP.LAYOUTS[solo_layout_picker.selected])
+	network.call("start_solo", 1, opponents, colors, map_seed, MAP.LAYOUTS[solo_layout_picker.selected], RULES.GAME_MODES[solo_mode_picker.selected])
 
 func _show_multiplayer() -> void:
 	screen = "multiplayer"
@@ -624,6 +644,13 @@ func _reroll_solo_map() -> void:
 func _refresh_solo_preview() -> void:
 	if not is_instance_valid(solo_preview) or not is_instance_valid(solo_seed_edit):
 		return
+	var is_arena: bool = solo_mode_picker.selected == 1
+	solo_seed_edit.editable = not is_arena
+	solo_reroll.visible = not is_arena
+	solo_preview.set_meta("arena", is_arena)
+	if is_arena:
+		solo_preview.queue_redraw()
+		return
 	var value: String = solo_seed_edit.text.strip_edges()
 	if not value.is_empty() and not value.is_valid_int():
 		solo_preview.set_meta("map", {})
@@ -678,15 +705,22 @@ func _refresh_roster() -> void:
 	var is_host: bool = multiplayer.is_server()
 	var is_lobby: bool = str(network.get("phase")) == "lobby"
 	_build_roster_rows(roster, roster_data, false)
+	lobby_mode_picker.select(maxi(0, RULES.GAME_MODES.find(str(network.get("game_mode")))))
+	lobby_mode_picker.disabled = not is_host or not is_lobby
+	var is_arena: bool = lobby_mode_picker.selected == 1
+	lobby_preview.set_meta("arena", is_arena)
 	lobby_layout_picker.select(maxi(0, MAP.LAYOUTS.find(str(network.get("map_layout")))))
 	lobby_layout_picker.disabled = true
 	var seed_value: int = int(network.get("lobby_map_seed"))
 	if not lobby_seed_edit.has_focus():
 		lobby_seed_edit.text = str(seed_value)
-	lobby_seed_edit.editable = is_lobby and is_host
-	lobby_reroll.visible = is_host
+	lobby_seed_edit.editable = is_lobby and is_host and not is_arena
+	lobby_reroll.visible = is_host and not is_arena
 	lobby_reroll.disabled = not is_lobby
-	_update_map_preview(lobby_preview, roster_data, seed_value, str(network.get("map_layout")))
+	if is_arena:
+		lobby_preview.queue_redraw()
+	else:
+		_update_map_preview(lobby_preview, roster_data, seed_value, str(network.get("map_layout")))
 	ready_button.visible = not is_host
 	ready_button.disabled = not is_lobby or not roster_data.has(multiplayer.get_unique_id())
 	var my_entry: Dictionary = roster_data.get(multiplayer.get_unique_id(), {})
