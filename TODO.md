@@ -1,6 +1,8 @@
 # Solarchy — development TODO
 
-- [ ] v0.154.1: Validate 64 marine textures, direction orientation, sprite scale, firing/capture/dodge/kneel/death and evacuation pose transitions in solo and ENet play. Asset export contains one frame per pose/direction, not animated cycles; extend art registry if animated exports arrive.
+- [ ] v0.154.2: Verify walking/running cycles in all eight directions, idle/block/dodge/capture/fire transitions, evacuation and solo/remote shield-hit/zero-shield break flashes. Check visual cadence, fade and readability; no simulation or RPC changes.
+
+- [ ] v0.154.1: Validate 64 marine textures, direction orientation, sprite scale, firing/capture/dodge/kneel/death and evacuation pose transitions in solo and ENet play. Asset export contains one frame per pose/direction; v0.154.2 reuses these in walk/run cycles. Extend art registry if full animated exports arrive.
 
 - [ ] v0.154.0: Playtest standalone Shield Contest via solo setup/host lobby. Verify parser/import, two-/three-peer mode selection, readiness, load/return/disconnect, input and snapshots, combat/capture/audio, wall doors, AI and provisional 90-second duration/weapon/movement tuning. Dedicated two-/three-peer ENet fixture added to manual CI; execute it. RTS 240 RP offer/reward remains pending.
 

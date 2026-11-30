@@ -90,6 +90,20 @@ static func direction_index(direction: Vector2) -> int:
 		return 2
 	return posmod(roundi(direction.angle() / (PI / 4.0)), 8)
 
+# Distance-driven cycles reuse the supplied authored poses in every direction.
+# Advance only on actual travel, so stationary or blocked marines do not march.
+const WALK_CYCLE: Array[String] = ["Idle", "walking"]
+const RUN_CYCLE: Array[String] = ["Idle", "walking", "running", "walking"]
+const WALK_FRAME_DISTANCE: float = 26.0
+const RUN_FRAME_DISTANCE: float = 18.0
+
+static func locomotion_pose(pose: String, travel: float) -> String:
+	if pose == "walking":
+		return WALK_CYCLE[posmod(floori(travel / WALK_FRAME_DISTANCE), WALK_CYCLE.size())]
+	if pose == "running":
+		return RUN_CYCLE[posmod(floori(travel / RUN_FRAME_DISTANCE), RUN_CYCLE.size())]
+	return pose
+
 static func texture_for(pose: String, direction: Vector2) -> Texture2D:
 	var directions: Array = POSES.get(pose, POSES["Idle"])
 	return directions[direction_index(direction)] as Texture2D
