@@ -7,6 +7,9 @@ const WALL_NORMALS: Array[Vector2] = [Vector2(1, 0), Vector2(0.7071067812, 0.707
 const EXIT_HALF_WIDTH: float = 24.0
 const END_HALF: float = 100.0
 const ROUND_SECONDS: float = 90.0
+const RESULT_SECONDS: float = 8.0
+const NEAR_MISS_RADIUS: float = 38.0
+const NEAR_CAPTURE_FRACTION: float = 0.7
 const CAPTURE_SECONDS: float = 5.0
 const CAPTURE_RADIUS: float = 58.0
 const MARINE_RADIUS: float = 13.0
@@ -62,7 +65,7 @@ const AI_RETREAT_SHIELD: float = 0.40
 const AI_RECOVER_SHIELD: float = 0.72
 
 static func create(roster: Dictionary, prepare_seconds: float, countdown_seconds: float) -> Dictionary:
-	var state: Dictionary = {"phase": "prepare", "phase_left": prepare_seconds, "countdown_seconds": countdown_seconds, "elapsed": 0.0, "half": START_HALF, "marines": {}, "shots": [], "capture_id": -1, "capture": 0.0, "winner": -1, "result_time": 0.0, "sequence": 0, "events": [], "impact_sequence": 0, "impacts": [], "cover_hp": [], "cover_positions": [], "cover_angle": 0.0, "cover_paused": false}
+	var state: Dictionary = {"phase": "prepare", "phase_left": prepare_seconds, "countdown_seconds": countdown_seconds, "elapsed": 0.0, "half": START_HALF, "marines": {}, "shots": [], "capture_id": -1, "capture": 0.0, "winner": -1, "result_time": 0.0, "sequence": 0, "events": [], "impact_sequence": 0, "impacts": [], "cover_hp": [], "cover_positions": [], "cover_angle": 0.0, "cover_paused": false, "last_crowd_capture": -10.0, "last_standing_announced": false}
 	for index in range(COVER_COUNT):
 		state["cover_hp"].append(cover_max_hp(index))
 		state["cover_positions"].append(cover_center(index))
@@ -91,6 +94,8 @@ static func disconnect_marine(state: Dictionary, id: int) -> void:
 			_reset_capture(state)
 
 static func _reset_capture(state: Dictionary) -> void:
+	if float(state["capture"]) >= CAPTURE_SECONDS * NEAR_CAPTURE_FRACTION and state["phase"] == "playing":
+		_emit(state, "capture_denied")
 	state["capture_id"] = -1
 	state["capture"] = 0.0
 
@@ -119,8 +124,14 @@ static func step(state: Dictionary, inputs: Dictionary, dt: float) -> void:
 			else:
 				state["phase"] = "playing"
 		return
-	state["elapsed"] = float(state["elapsed"]) + dt
+	var previous_elapsed: float = float(state["elapsed"])
+	var previous_half: float = float(state["half"])
+	state["elapsed"] = previous_elapsed + dt
 	state["half"] = lerpf(START_HALF, END_HALF, clampf((float(state["elapsed"]) - WALL_WAIT_SECONDS) / WALL_SHRINK_SECONDS, 0.0, 1.0))
+	if previous_elapsed < WALL_WAIT_SECONDS and float(state["elapsed"]) >= WALL_WAIT_SECONDS:
+		_emit(state, "walls_closing")
+	if previous_half > 150.0 and float(state["half"]) <= 150.0:
+		_emit(state, "final_ring")
 	_step_moving_cover(state, dt)
 	var marines: Dictionary = state["marines"]
 	var controls: Dictionary = {}
@@ -134,6 +145,13 @@ static func step(state: Dictionary, inputs: Dictionary, dt: float) -> void:
 		else:
 			_step_exit(state, id, dt)
 	_step_shots(state, dt)
+	var remaining: int = 0
+	for marine in marines.values():
+		if active(marine):
+			remaining += 1
+	if remaining == 1 and marines.size() > 1 and not bool(state["last_standing_announced"]):
+		state["last_standing_announced"] = true
+		_emit(state, "last_standing")
 	_step_capture(state, controls, dt)
 	if state["phase"] == "playing" and float(state["elapsed"]) >= ROUND_SECONDS:
 		_finish(state, -1)
@@ -441,10 +459,10 @@ static func _step_exit(state: Dictionary, id: int, dt: float) -> void:
 	var movement: Vector2 = _steer_ai(state, id, pos, desired)
 	marine["position"] = move_marine(state, id, pos, movement * minf(MOVE_SPEED * dt, offset.length()))
 
-static func _emit_impact(state: Dictionary, point: Vector2, kind: String) -> void:
+static func _emit_impact(state: Dictionary, point: Vector2, kind: String, recipient: int = -1) -> void:
 	state["impact_sequence"] = int(state["impact_sequence"]) + 1
 	var impacts: Array = state["impacts"]
-	impacts.append({"sequence": state["impact_sequence"], "point": point, "kind": kind})
+	impacts.append({"sequence": state["impact_sequence"], "point": point, "kind": kind, "recipient": recipient})
 	if impacts.size() > MAX_IMPACTS:
 		impacts.pop_front()
 
@@ -469,6 +487,19 @@ static func _step_shots(state: Dictionary, dt: float) -> void:
 			if distance < closest and _shot_in_arena(state, start + heading * distance):
 				closest = distance
 				victim = id
+		# A near miss is purely a presentation event, clipped by first contact.
+		var travelled: float = minf(closest, _wall_distance(start, heading, float(state["half"]), step_distance))
+		var near_ids: Array = shot.get("near_ids", [])
+		for id in marines:
+			if id == shot["owner"] or id == victim or near_ids.has(id) or not active(marines[id]):
+				continue
+			var offset: Vector2 = (marines[id]["position"] as Vector2) - start
+			var along: float = offset.dot(heading)
+			var across: float = absf(offset.cross(heading))
+			if along >= 0.0 and along < travelled and across > MARINE_RADIUS + 4.0 and across <= NEAR_MISS_RADIUS:
+				near_ids.append(id)
+				_emit_impact(state, start + heading * along, "near_miss", id)
+		shot["near_ids"] = near_ids
 		if victim >= 0:
 			var target: Dictionary = marines[victim]
 			var damage: float = float(shot.get("damage", SHOT_DAMAGE))
@@ -570,7 +601,11 @@ static func _step_capture(state: Dictionary, controls: Dictionary, dt: float) ->
 	if int(state["capture_id"]) != id:
 		_reset_capture(state)
 		state["capture_id"] = id
-	state["capture"] = minf(CAPTURE_SECONDS, float(state["capture"]) + dt)
+	var previous_capture: float = float(state["capture"])
+	state["capture"] = minf(CAPTURE_SECONDS, previous_capture + dt)
+	if previous_capture < CAPTURE_SECONDS * NEAR_CAPTURE_FRACTION and float(state["capture"]) >= CAPTURE_SECONDS * NEAR_CAPTURE_FRACTION and float(state["elapsed"]) - float(state["last_crowd_capture"]) >= 4.0:
+		state["last_crowd_capture"] = state["elapsed"]
+		_emit(state, "capture_near")
 	var capturer: Dictionary = state["marines"][id]
 	capturer["best_capture"] = maxf(float(capturer["best_capture"]), float(state["capture"]))
 	if float(state["capture"]) >= CAPTURE_SECONDS:

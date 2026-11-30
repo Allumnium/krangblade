@@ -214,6 +214,7 @@ func _initialize() -> void:
 	_test_arena()
 	_test_weapon_charge_heat()
 	_test_immediate_evacuation()
+	_test_crowd_and_near_miss()
 	_test_ai_capture_priority()
 	_test_ai_cover_strategy()
 	_test_moving_cover_and_recharge()
@@ -353,3 +354,20 @@ func _test_ai_cover_strategy() -> void:
 	control = ARENA._ai_controls(state, 1)
 	assert(control["capture"] and marine["ai_mode"] == "capture")
 	print("PASS: AI opening cover, retreat hysteresis and last survivor capture")
+
+func _test_crowd_and_near_miss() -> void:
+	var state: Dictionary = ARENA.create({1: {}, 2: {}}, 0.0, 0.0)
+	state["phase"] = "playing"
+	state["half"] = 240.0
+	state["marines"][1]["position"] = Vector2(-80, 0)
+	state["marines"][2]["position"] = Vector2(0, 28)
+	state["shots"].append({"owner": 1, "position": Vector2(-30, 0), "velocity": Vector2.RIGHT * ARENA.SHOT_SPEED, "life": 1.0, "damage": ARENA.SHOT_DAMAGE})
+	ARENA._step_shots(state, 0.1)
+	assert(state["impacts"][-1]["kind"] == "near_miss" and state["impacts"][-1]["recipient"] == 2)
+	assert(state["marines"][2]["shield"] == ARENA.MAX_SHIELD)
+	state["marines"][1]["position"] = Vector2(200, 0)
+	ARENA._step_capture(state, {2: {"capture": true}}, ARENA.CAPTURE_SECONDS * 0.72)
+	assert(state["events"][-1]["kind"] == "capture_near")
+	ARENA._step_capture(state, {}, 0.05)
+	assert(state["events"][-1]["kind"] == "capture_denied")
+	print("PASS: damage-free near miss, capture crowd cues and interruption")

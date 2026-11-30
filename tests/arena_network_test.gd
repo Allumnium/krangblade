@@ -13,6 +13,8 @@ var guest_origin: Vector2 = Vector2.ZERO
 var ready_requested: bool = false
 var first_input_sequence: int = 0
 var saw_ack: bool = false
+var sent_tap: bool = false
+var saw_tap: bool = false
 
 func _initialize() -> void:
 	call_deferred("_run")
@@ -109,11 +111,16 @@ func _run() -> void:
 					first_input_sequence = sent_sequence
 			else:
 				did_move = did_move or pos.distance_to(guest_origin) >= 55.0
-				var sent_sequence: int = session.request_arena_input(-pos.normalized() * ARENA.WALK_FRACTION if not did_move else Vector2.ZERO, Vector2.RIGHT, false, false, false, false)
+				if did_move and not sent_tap:
+					session.request_arena_trigger(true)
+					session.request_arena_trigger(false)
+					sent_tap = true
+				saw_tap = saw_tap or int(marine["shots_fired"]) > 0
+				var sent_sequence: int = session.request_arena_input(-pos.normalized() * ARENA.WALK_FRACTION if not did_move else Vector2.ZERO, pos.normalized(), false, false, false, false)
 				if first_input_sequence == 0:
 					first_input_sequence = sent_sequence
 		elif state["phase"] == "finished":
-			if int(state["winner"]) != 1 or not did_move or not saw_ack:
+			if int(state["winner"]) != 1 or not did_move or not saw_ack or (not host and not saw_tap):
 				_fail("Unexpected result or input not observed")
 				return
 			saw_finish = true
