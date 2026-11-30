@@ -504,6 +504,9 @@ func _sample_weapon_audio(state: Dictionary) -> void:
 	for id in state["marines"]:
 		var marine: Dictionary = state["marines"][id]
 		var point: Vector2 = marine["position"]
+		if bool(marine.get("hidden", false)) or not RULES.visible_to(state, _local_id(), point):
+			previous_weapon_states.erase(id)
+			continue
 		var old: Dictionary = previous_weapon_states.get(id, {})
 		var charge: float = float(marine["charge"])
 		var overheat: float = float(marine["overheat"])
@@ -606,12 +609,16 @@ func _draw_world() -> void:
 	_draw_cover(state)
 	for pickup in state.get("equipment", []):
 		var point: Vector2 = pickup["position"]
+		if not RULES.visible_to(state, _local_id(), point):
+			continue
 		var tint: Color = Color("#ff9470") if pickup["kind"] == "damage" else (Color("#83e9a1") if pickup["kind"] == "speed" else Color("#79cfff"))
 		world_canvas.draw_circle(point, 15.0, Color(0.05, 0.09, 0.14, 0.95))
 		world_canvas.draw_arc(point, 15.0, 0.0, TAU, 24, tint, 2.0, true)
 		world_canvas.draw_string(get_theme_default_font(), point + Vector2(-5, 5), str(pickup["kind"]).left(1).to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, tint)
 	for shot in state["shots"]:
 		var point: Vector2 = shot["position"]
+		if not RULES.visible_to(state, _local_id(), point):
+			continue
 		var direction: Vector2 = (shot["velocity"] as Vector2).normalized()
 		var travelled: float = maxf(0.0, (RULES.SHOT_LIFETIME - float(shot["life"])) * RULES.SHOT_SPEED)
 		var tail: Vector2 = point - direction * minf(24.0, travelled)
@@ -628,6 +635,8 @@ func _draw_world() -> void:
 		return a < b if ay == by else ay < by)
 	var local_id: int = _local_id()
 	for id in ordered:
+		if bool(marines[id].get("hidden", false)) or (id != local_id and not RULES.visible_to(state, local_id, marines[id]["position"])):
+			continue
 		var shown: Vector2 = display_positions.get(id, marines[id]["position"])
 		_draw_marine(state, id, marines[id], shown, id == local_id, state["phase"] == "playing", id == int(state["capture_id"]), marine_sample_velocities.get(id, Vector2.ZERO), float(marine_travel.get(id, 0.0)), marine_shield_flashes.get(id, {}))
 	_hide_unused_shields()
@@ -821,7 +830,7 @@ func _draw_contact_shadows(state: Dictionary) -> void:
 		world_canvas.draw_texture_rect(contact_shadow, Rect2(point - Vector2.ONE * radius, Vector2.ONE * radius * 2.0), false, Color(0.0, 0.0, 0.0, 0.64))
 	for id in state["marines"]:
 		var marine: Dictionary = state["marines"][id]
-		if str(marine["status"]) == "exited":
+		if str(marine["status"]) == "exited" or bool(marine.get("hidden", false)) or not RULES.visible_to(state, _local_id(), marine["position"]):
 			continue
 		var point: Vector2 = display_positions.get(id, marine["position"])
 		var extent := Vector2(24.0, 18.0) if str(marine["status"]) != "dead" else Vector2(27.0, 12.0)
