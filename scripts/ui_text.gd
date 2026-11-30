@@ -89,7 +89,7 @@ static func ship_stats(kind: String) -> String:
 
 static func system_bonus_text(p: Dictionary) -> String:
 	var lines: PackedStringArray = []
-	var names: Dictionary = {"Metals": "Metal production", "Crystals": "Crystal production", "Organics": "Food production"}
+	var names: Dictionary = {"Metals": "Metal production", "Crystals": "Crystal production", "Food": "Food production"}
 	for resource in ECONOMY.ACTIVE_PRODUCTION:
 		var percent: int = roundi(ECONOMY.production_modifier(p, resource) * 100.0)
 		if percent != 100:
@@ -134,6 +134,6 @@ static func economy_building_effect(p: Dictionary, resource: String) -> String:
 	preview["buildings"] = upgraded
 	var actual: float = ECONOMY.rate(preview, resource) - ECONOMY.rate(baseline, resource)
 	var result: String = "%s: %s/s" % [HUD.resource_name(resource), signed_yield(actual)]
-	if resource == "Organics":
+	if resource == "Food":
 		result += "\nImproves Food growth modifier (−100% to +20%)"
 	return result

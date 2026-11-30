@@ -28,22 +28,22 @@ func _initialize() -> void:
 	for year in range(10):
 		E.step(state, 1.0)
 	assert(float(p["population"]) >= 150.0 and float(p["population"]) <= 165.0)
-	assert(p["stock"]["Metals"] == 165.0 and p["stock"]["Crystals"] == 0.0 and p["stock"]["Organics"] < 30.0)
+	assert(p["stock"]["Metals"] == 165.0 and p["stock"]["Crystals"] == 0.0 and p["stock"]["Food"] < 30.0)
 	var bodies: Array = E.system_bodies(p, int(state["map"]["seed"]), 0)
-	var site: int = E.planetary_resource_slot(bodies, "Organics")
+	var site: int = E.planetary_resource_slot(bodies, "Food")
 	var before_stock: Dictionary = p["stock"].duplicate()
-	assert(not E.authority_operation_for(state, 1, 0, "planet_build", "%d:Organics" % bodies.size()))
+	assert(not E.authority_operation_for(state, 1, 0, "planet_build", "%d:Food" % bodies.size()))
 	assert(p["stock"] == before_stock and p["queue"].is_empty())
-	assert(E.authority_operation_for(state, 1, 0, "planet_build", "%d:Organics" % site))
+	assert(E.authority_operation_for(state, 1, 0, "planet_build", "%d:Food" % site))
 	assert(int(p["queue"][0]["planet_slot"]) == site)
 	assert(E.planetary_upgrade_slot(state, 0, p["queue"][0]) == site)
 	for year in range(30):
 		E.step(state, 1.0)
-	assert(E.rate(p, "Organics") == 0.0)
+	assert(E.rate(p, "Food") == 0.0)
 	for year in range(4):
 		E.step(state, 1.0)
-	assert(E.rate(p, "Organics") > 0.0 and E.rate(p, "Metals") == 0.0 and E.rate(p, "Crystals") == 0.0)
-	assert(E.planet_building_level(p, bodies, site, "Organics") == 1)
+	assert(E.rate(p, "Food") > 0.0 and E.rate(p, "Metals") == 0.0 and E.rate(p, "Crystals") == 0.0)
+	assert(E.planet_building_level(p, bodies, site, "Food") == 1)
 	assert(E.enqueue(state, 1, 0, "economy", "Metals"))
 	assert(E.enqueue(state, 1, 0, "economy", "Crystals"))
 	for year in range(65):
@@ -55,10 +55,10 @@ func _initialize() -> void:
 	var target: int = 1
 	while not E.has_planets(state["planets"][target]):
 		target += 1
-	var colony: Dictionary = {"id": 999, "owner": 1, "crew": 250.0, "unit_order": {}, "cargo": {"Organics": 20.0}}
+	var colony: Dictionary = {"id": 999, "owner": 1, "crew": 250.0, "unit_order": {}, "cargo": {"Food": 20.0}}
 	assert(E._convert_colony(state, colony, target))
 	var founded: Dictionary = state["planets"][target]
-	assert(founded["population"] == 250.0 and founded["yards"].size() == 1 and founded["yards"][0]["level"] == 1 and founded["stock"]["Organics"] == 20.0)
+	assert(founded["population"] == 250.0 and founded["yards"].size() == 1 and founded["yards"][0]["level"] == 1 and founded["stock"]["Food"] == 20.0)
 	for resource in E.RESOURCES:
 		assert(E.rate(founded, resource) == 0.0)
 	# A roaming/retreating pirate must shoot nearby players without a hunt

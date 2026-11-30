@@ -51,8 +51,8 @@ func _test_wall_navigation() -> void:
 func _test_multi_source_materials() -> void:
 	var state: Dictionary = ECON.create(MAP.generate(712, 2, "Grid"), {1: {"team": 1}, 2: {"team": 2}}, [1, 2], false)
 	state["planets"][1]["owner"] = 1
-	state["planets"][0]["stock"] = {"Metals": 350.0, "Crystals": 0.0, "Organics": 0.0}
-	state["planets"][1]["stock"] = {"Metals": 250.0, "Crystals": 40.0, "Organics": 0.0}
+	state["planets"][0]["stock"] = {"Metals": 350.0, "Crystals": 0.0, "Food": 0.0}
+	state["planets"][1]["stock"] = {"Metals": 250.0, "Crystals": 40.0, "Food": 0.0}
 	var point: Vector2 = ECON.station_position(state, 0, 0.0) + Vector2(100, 100)
 	var stocks: Dictionary = ECON._construction_stocks(state, 1)
 	var before: Dictionary = stocks.duplicate(true)
@@ -117,8 +117,8 @@ func _test_depot_policy() -> void:
 func _test_physical_construction() -> void:
 	var state: Dictionary = ECON.create(MAP.generate(715, 2, "Grid"), {1: {"team": 1}, 2: {"team": 2}}, [1, 2], false)
 	state["planets"][1]["owner"] = 1
-	state["planets"][0]["stock"] = {"Metals": 350.0, "Crystals": 0.0, "Organics": 0.0}
-	state["planets"][1]["stock"] = {"Metals": 250.0, "Crystals": 40.0, "Organics": 0.0}
+	state["planets"][0]["stock"] = {"Metals": 350.0, "Crystals": 0.0, "Food": 0.0}
+	state["planets"][1]["stock"] = {"Metals": 250.0, "Crystals": 40.0, "Food": 0.0}
 	var dock: Vector2 = ECON.station_position(state, 0, 0.0)
 	var point: Vector2 = dock + Vector2(250, 250)
 	var graph: Dictionary = ECON.military_graph(state)
@@ -208,7 +208,7 @@ func _test_physical_freight() -> void:
 	var freight: Dictionary = _freight_hull(101, "ship", dock)
 	state["ships"] = [builder, freight]
 	state["next_id"] = 102
-	state["planets"][0]["stock"] = {"Metals": 600.0, "Crystals": 40.0, "Organics": 0.0}
+	state["planets"][0]["stock"] = {"Metals": 600.0, "Crystals": 40.0, "Food": 0.0}
 	assert(ECON.issue_unit_order(state, 1, [100], {"kind": "build_depot", "point": point}, false))
 	var site: Dictionary = state["ships"].back()
 	builder["construction_target"] = site["id"]
@@ -319,13 +319,13 @@ func _initialize() -> void:
 	assert(ECON.ship_size("construction_ship") == 1)
 	assert(ECON.cargo_capacity("construction_ship") == 180.0)
 	assert(ECON.depot_capacity("Metals") == 2000.0)
-	assert(ECON.depot_capacity("Organics") == 4000.0)
+	assert(ECON.depot_capacity("Food") == 4000.0)
 	assert(ECON.depot_capacity("Crystals") == 500.0)
 	assert(ECON.depot_capacity(ECON.ANTIMATTER) == 0.0)
 	assert(ECON.ship_presence_weight({"kind": "resource_depot"}) == 0)
 	assert(ECON.hull_max_hp({"kind": "resource_depot", "build_progress": 0.0}) == ECON.DEPOT_HP * 0.1)
 	assert(QUERIES.base_work("fighter", 1) == 36.0)
-	assert(QUERIES.base_cost("fighter", 1, ECON.CRYSTAL_COST_MULTIPLIER, ECON.UPGRADE_COST_FACTOR, ECON.WAREHOUSE_COSTS, ECON.ORBITAL_HOUSING_COST) == {"Metals": 270.0, "Organics": 10.0})
+	assert(QUERIES.base_cost("fighter", 1, ECON.CRYSTAL_COST_MULTIPLIER, ECON.UPGRADE_COST_FACTOR, ECON.WAREHOUSE_COSTS, ECON.ORBITAL_HOUSING_COST) == {"Metals": 270.0, "Food": 10.0})
 	var plan: Dictionary = {"queue": [{"kind": "fighter", "target": ""}, {"kind": "production", "target": "Metals"}]}
 	assert(QUERIES.has_queued_job(plan, "fighter", ""))
 	assert(QUERIES.has_queued_job(plan, "production", "Metals"))

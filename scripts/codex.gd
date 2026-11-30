@@ -5,7 +5,7 @@ const HUD = preload("res://scripts/ui_theme.gd")
 const UI_TEXT = preload("res://scripts/ui_text.gd")
 const TOPICS = [
 	["Getting started", "Quick start", "opening start strategy time victory basics"],
-	["Economy", "Resources", "metals organics crystals antimatter mining stock production galactic credits currency taxes treasury gc"],
+	["Economy", "Resources", "metals food crystals antimatter mining stock production galactic credits currency taxes treasury gc"],
 	["Economy", "Population", "growth doubling reserve farming starvation settlements habitat"],
 	["Economy", "Mining & salvage", "miner asteroid crystals cargo repair debris"],
 	["Economy", "Trade & storage", "freighter logistics import export warehouse thresholds blockade"],
@@ -279,7 +279,7 @@ func _overview() -> void:
 
 func _resources() -> void:
 	_resource_card("Metals", "Construction. Mine asteroids or build Refineries.")
-	_resource_card("Organics", "Feeds residents and is used in construction. Build Farms; import shortages.", "Food")
+	_resource_card("Food", "Feeds residents and is used in construction. Build Farms; import shortages.", "Food")
 	_resource_card("Crystals", "Advanced construction. Mine pink deposits or build Incubators.")
 	_resource_card("GC", "Empire-wide currency for construction and ship upkeep. Income: {credit} %.0f/s plus %.1f%% of resident Pop per second." % [E.BASE_GALACTIC_INCOME, E.RESIDENT_TAX_RATE * 100.0], "Galactic Credits")
 	_body("Owned stations share spendable stock and storage capacity. Ship and depot cargo is separate. No free planetary production; build upgrades first.")
@@ -298,8 +298,8 @@ func _resources() -> void:
 func _population() -> void:
 	_body("Homes start with %.0f residents. Station economic upgrades cost Galactic Credits only; shipyards and PDS retain material requirements. Residents pay taxes, consume Food and provide ship crews. Population has fixed base growth and no capacity or starvation losses." % (E.HOME_POPULATION + E.ORBITAL_HOUSING_POPULATION))
 	_table(["Growth source", "Effect"], [["Each station", "+%.1f Pop/s" % E.STATION_POPULATION_GROWTH], ["Each Habitation or orbital housing level", "+%.1f Pop/s" % E.HABITATION_POPULATION_GROWTH], ["Habitable or Rich system", "+%.0f%% growth" % (E.HABITABLE_GROWTH_BONUS * 100.0)], ["Empire Food storage", "−100%% at empty; +%.0f%% at half-full" % (E.FOOD_GROWTH_BONUS * 100.0)]])
-	_body("Every %.0f resident Pop consume 1 Food/s. Growth scales continuously with Food; empty storage halts growth without killing residents." % E.POPULATION_PER_ORGANICS_RATE)
-	_body("Orbital housing also produces %.2f Food/s per level." % E.ECO_HOUSING_ORGANICS)
+	_body("Every %.0f resident Pop consume 1 Food/s. Growth scales continuously with Food; empty storage halts growth without killing residents." % E.POPULATION_PER_FOOD_RATE)
+	_body("Orbital housing also produces %.2f Food/s per level." % E.ECO_HOUSING_FOOD)
 
 func _mining() -> void:
 	_body("Select a Harvester and right-click an asteroid to mine it. Both mining toggles start enabled; Metal takes priority when both ores can be delivered. Direct asteroid orders override the filters. Up to two Harvesters can claim an asteroid; extra direct orders wait for a slot. Manual mining orders redirect partial loads; full holds unload first. Miners only extract ore with warehouse space and can mine another permitted ore if partial cargo cannot unload. Cargo prioritizes nearby owned stations; distant miners may use Freighters. Harvesters lead moving rocks, then mine in place until out of range.")

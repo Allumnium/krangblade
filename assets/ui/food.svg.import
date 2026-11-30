@@ -3,15 +3,15 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dlgrcrq1l2whu"
-path="res://.godot/imported/organics.svg-2d279c860f177dc5f7281be6cc130061.ctex"
+path="res://.godot/imported/food.svg-825656a32e0e153dd0ba316faa69493a.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/ui/organics.svg"
-dest_files=["res://.godot/imported/organics.svg-2d279c860f177dc5f7281be6cc130061.ctex"]
+source_file="res://assets/ui/food.svg"
+dest_files=["res://.godot/imported/food.svg-825656a32e0e153dd0ba316faa69493a.ctex"]
 
 [params]
 

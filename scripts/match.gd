@@ -1488,7 +1488,7 @@ func _refresh_station_build(p: Dictionary, owned: bool) -> void:
 				available = ECONOMY.orbital_housing_available(p, _state())
 				var preview: Dictionary = p.duplicate()
 				preview["orbital_housing"] = current_level + 1
-				description = UI_TEXT.habitation_effect(p) + "\n+%.2f Food/s" % (ECONOMY.eco_organics(preview) - ECONOMY.eco_organics(p))
+				description = UI_TEXT.habitation_effect(p) + "\n+%.2f Food/s" % (ECONOMY.eco_food(preview) - ECONOMY.eco_food(p))
 		elif key == "yard":
 			var slot: int = ECONOMY.next_shipyard_slot(p)
 			name_text = "Build Shipyard"
@@ -2831,7 +2831,7 @@ func _refresh_ship_panels(state: Dictionary, ship: Dictionary) -> void:
 	# Hull statistics remain separate from the live task line.
 	var status: String = ""
 	if kind == "colony_ship":
-		status = "Food %.1f / %.0f" % [float(ship["cargo"].get("Organics", 0.0)), ECONOMY.COLONY_CAPACITY]
+		status = "Food %.1f / %.0f" % [float(ship["cargo"].get("Food", 0.0)), ECONOMY.COLONY_CAPACITY]
 	elif kind == "science_ship":
 		status = "Antimatter: 1 unit · Full hold" if float(ship["cargo"].get(ECONOMY.ANTIMATTER, 0.0)) > ECONOMY.EPS else "Crystals %.1f / %.0f" % [float(ship["cargo"].get("Crystals", 0.0)), ECONOMY.SCIENCE_CAPACITY]
 	if ECONOMY.is_static_structure(ship):
