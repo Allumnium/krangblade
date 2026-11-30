@@ -121,8 +121,36 @@ func _test_octagon() -> void:
 	assert(state["marines"][2]["status"] == "exited")
 	print("PASS: eight spawn lanes, diagonal clamp, ray and evacuation")
 
+func _test_arena_staged_cover_and_stats() -> void:
+	var state: Dictionary = ARENA.create({1: {}, 2: {}}, 0.0, 0.0)
+	state["phase"] = "playing"
+	var post: Vector2 = ARENA.OUTER_COVER_CENTERS[0]
+	var heading: Vector2 = -post.normalized()
+	var origin: Vector2 = post - heading * 65.0
+	state["marines"][1]["position"] = origin
+	state["marines"][2]["position"] = Vector2.ZERO
+	assert(ARENA.outer_cover_active(state) and ARENA.cover_active(state))
+	assert(ARENA.aim_end(state, 1, origin, heading).distance_to(post - heading * ARENA.OUTER_COVER_RADIUS) < 0.02)
+	var stopped: Vector2 = ARENA.move_marine(state, 1, origin, heading * 65.0)
+	assert(stopped.distance_to(post) >= ARENA.OUTER_COVER_RADIUS + ARENA.MARINE_RADIUS - 0.01)
+	state["half"] = ARENA.OUTER_COVER_RETRACT_HALF
+	assert(not ARENA.outer_cover_active(state) and ARENA.cover_active(state))
+	state["half"] = ARENA.COVER_RETRACT_HALF
+	assert(not ARENA.cover_active(state))
+	ARENA.apply_hit(state, 1, 2, 200.0)
+	assert(state["marines"][1]["shield_damage"] == ARENA.MAX_SHIELD)
+	assert(state["marines"][1]["downs"] == 1)
+	ARENA.apply_hit(state, 1, 2, 20.0)
+	assert(state["marines"][1]["shield_damage"] == ARENA.MAX_SHIELD)
+	state["marines"][1]["position"] = Vector2.ZERO
+	assert(ARENA.capture_candidates(state) == [1])
+	ARENA.step(state, {1: {"capture": true}}, 0.1)
+	assert(float(state["marines"][1]["best_capture"]) > 0.0)
+	print("PASS: staged cover, objective eligibility and round statistics")
+
 func _initialize() -> void:
 	_test_arena()
+	_test_arena_staged_cover_and_stats()
 	_test_octagon()
 	_test_cover_and_collision()
 	_test_arena_movement_and_fire()
