@@ -399,8 +399,9 @@ static func initialize_imperial_core(state: Dictionary) -> bool:
 		system["pds"][slot] = _new_pds()
 	_spawn_imperial_fleet(state, index, system)
 	_spawn_imperial_perimeter(state, index, owner)
-	_propose_shared_research(state, SHIELD_PROJECT_ID, SHIELD_RESEARCH_POINTS)
-	_select_council_research(state)
+	for project_id in COUNCIL_TECHNOLOGIES:
+		_propose_shared_research(state, project_id, 600.0)
+	_switch_shared_research(state, "fleet_standardization", true)
 	return true
 
 static func is_imperial_owner(state: Dictionary, owner: int) -> bool:
@@ -8157,6 +8158,8 @@ static func _research_supply_handoff(state: Dictionary, supplier: Dictionary, ve
 const RESEARCH_CRYSTALS_PER_SECOND: float = 0.2
 const RESEARCH_POINTS_PER_SECOND: float = 1.0
 const SHIELD_RESEARCH_POINTS: float = 600.0
+const COUNCIL_TECHNOLOGIES = ["fleet_standardization", "railgun_technology", "destroyer_doctrine", "planetary_engineering", "planetary_enrichment", "reinforced_hulls", SHIELD_PROJECT_ID, "pirate_early_warning", "autonomous_peacekeepers"]
+const COUNCIL_EXCLUSIONS = {"railgun_technology": "destroyer_doctrine", "destroyer_doctrine": "railgun_technology", "planetary_engineering": "planetary_enrichment", "planetary_enrichment": "planetary_engineering", "reinforced_hulls": SHIELD_PROJECT_ID, SHIELD_PROJECT_ID: "reinforced_hulls"}
 const SHIELD_PROJECT_ID: String = "shield"
 const RESEARCH_CRYSTALS_PER_FAVOR: float = 10.0
 
@@ -8387,6 +8390,8 @@ static func _record_shared_research_contribution(state: Dictionary, owner: int, 
 	all_contributions[project_id] = contributions
 	research["contributions"] = all_contributions
 	var awarded: Dictionary = research.get("leadership_awarded", {})
+	if COUNCIL_EXCLUSIONS.has(project_id) and project_id != SHIELD_PROJECT_ID:
+		return
 	if awarded.has(project_id) or float(research["progress"]) < float(research["cost"]) * 0.8:
 		return
 	var best: float = 0.0
@@ -8438,6 +8443,7 @@ static func _contribute_shared_research(state: Dictionary, ship: Dictionary, dt:
 	if float(research["progress"]) >= float(research["cost"]):
 		var completed_id: String = str(research["active"])
 		research["completed"].append(completed_id)
+		_lock_excluded_council_technology(state, completed_id)
 		research["paused_progress"].erase(completed_id)
 		var ballots: Dictionary = research["ballots"]
 		for player in ballots.keys():
@@ -16860,7 +16866,7 @@ static func _prepare_wage_tables(state: Dictionary, enabled: bool) -> Dictionary
 			var factor: float = _player_factor(state, int(owner), "rank_upkeep", 0.05 / 0.95)
 			var rates: Dictionary = {}
 			for kind in SHIP_UPKEEP_GC:
-				rates[kind] = ship_upkeep(kind) / factor
+				rates[kind] = ship_upkeep(kind) / factor * _council_upkeep_multiplier(state, int(owner), kind)
 			entry = {"sampled": now, "due": now + ECONOMY_RATE_INTERVAL, "inputs": inputs.duplicate(true), "rates": rates}
 			_economy_wage_entries[owner] = entry
 		tables[owner] = entry["rates"]
@@ -17918,7 +17924,7 @@ static func _player_factor(state: Dictionary, owner: int, key: String, amount: f
 	return 1.0 + amount * _player_rank(state, owner, key)
 
 static func hull_upkeep(state: Dictionary, ship: Dictionary) -> float:
-	return ship_upkeep(str(ship.get("kind", ""))) / _player_factor(state, int(ship["owner"]), "rank_upkeep", 0.05 / 0.95)
+	return ship_upkeep(str(ship.get("kind", ""))) / _player_factor(state, int(ship["owner"]), "rank_upkeep", 0.05 / 0.95) * _council_upkeep_multiplier(state, int(ship["owner"]), str(ship.get("kind", "")))
 
 static func yard_staff_required(p: Dictionary, slot: int) -> float:
 	return ceilf(float(SHIPYARD_POPULATION[slot]) / _rank_factor(p, "rank_robotics", 1.0 / 0.9 - 1.0))
@@ -18714,3 +18720,21 @@ static func step_shield_contest(state: Dictionary, _dt: float) -> void:
 			yes += 1
 	if yes * 2 >= contest["entrants"].size():
 		contest["phase"] = "approved"
+
+static func _council_upkeep_multiplier(state: Dictionary, owner: int, kind: String) -> float:
+	return 0.5 if kind == "fighter" and faction_has_shared_technology(state, owner, "fleet_standardization") else 1.0
+
+static func _lock_excluded_council_technology(state: Dictionary, completed_id: String) -> void:
+	var excluded: String = str(COUNCIL_EXCLUSIONS.get(completed_id, ""))
+	if excluded.is_empty():
+		return
+	var research: Dictionary = state["shared_research"]
+	research["proposals"].erase(excluded)
+	research["paused_progress"].erase(excluded)
+	for id in research["ballots"].keys():
+		if research["ballots"][id] == excluded:
+			research["ballots"].erase(id)
+	for id in research["early_access"]:
+		research["early_access"][id].erase(excluded)
+	if excluded == SHIELD_PROJECT_ID and state.has("shield_contest"):
+		state["shield_contest"]["phase"] = "expired"
