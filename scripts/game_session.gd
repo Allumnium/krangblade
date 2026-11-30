@@ -58,6 +58,8 @@ var diagnostic_worker_publish_ms: float = 0.0
 var is_solo: bool = false
 var game_mode: String = RULES.MODE_RTS
 var council_tournament: bool = false
+var council_loading: bool = false
+var council_loaded: Dictionary = {}
 var arena: Dictionary = {}
 var arena_inputs: Dictionary = {}
 var arena_triggers: Dictionary = {}
@@ -691,6 +693,12 @@ func _rpc_prepare(new_round: int, snapshot: Dictionary, mode: String) -> void:
 	get_tree().call_deferred("change_scene_to_file", _match_scene_path())
 
 func match_scene_loaded() -> void:
+	if council_tournament and council_loading:
+		if is_solo or multiplayer.is_server():
+			council_loaded[1] = true
+		else:
+			_rpc_council_loaded.rpc_id(1, round_id)
+		return
 	if phase != "loading":
 		return
 	if multiplayer.is_server():
@@ -1335,6 +1343,16 @@ func _accept_arena_trigger(id: int, input_round: int, held: bool, cancel: bool) 
 	arena_triggers[id] = trigger
 
 func _physics_process(delta: float) -> void:
+	if council_tournament and council_loading:
+		if is_solo or multiplayer.is_server():
+			if not council_loaded.has(1):
+				return
+			for id in _connected_guests():
+				if not council_loaded.has(id):
+					return
+			council_loading = false
+		else:
+			return
 	if phase != "match" or game_mode != RULES.MODE_ARENA or not (is_solo or multiplayer.is_server()) or arena.is_empty():
 		return
 	var now: int = Time.get_ticks_msec()
@@ -1375,6 +1393,7 @@ func _physics_process(delta: float) -> void:
 func _rpc_arena_state(update_round: int, snapshot: Dictionary) -> void:
 	if phase != "match" or game_mode != RULES.MODE_ARENA or update_round != round_id:
 		return
+	council_loading = false
 	arena = snapshot
 	arena_changed.emit()
 
@@ -2097,6 +2116,8 @@ func _rpc_council_arena(new_round: int, snapshot: Dictionary) -> void:
 	_enter_council_arena()
 
 func _enter_council_arena() -> void:
+	council_loading = true
+	council_loaded.clear()
 	council_tournament = true
 	game_mode = RULES.MODE_ARENA
 	get_tree().call_deferred("change_scene_to_file", "res://scenes/arena.tscn")
@@ -2125,9 +2146,18 @@ func _rpc_council_resume(new_round: int) -> void:
 	_resume_council_rts()
 
 func _resume_council_rts() -> void:
+	council_loading = false
+	council_loaded.clear()
 	council_tournament = false
 	game_mode = RULES.MODE_RTS
 	_clear_arena()
 	motion_samples.clear()
 	motion_ship_ids.clear()
 	get_tree().call_deferred("change_scene_to_file", "res://scenes/match.tscn")
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_council_loaded(loaded_round: int) -> void:
+	if multiplayer.is_server() and council_tournament and council_loading and loaded_round == round_id:
+		var id: int = multiplayer.get_remote_sender_id()
+		if _connected_match_player(id):
+			council_loaded[id] = true
