@@ -19,6 +19,8 @@ var war_confirmation: ConfirmationDialog
 var empire_controls: Dictionary = {}
 var trade_controls: Dictionary = {}
 var empire_signature: String = ""
+var council_rows: VBoxContainer
+var council_signature: String = ""
 
 func dialog_visible() -> bool:
 	return is_instance_valid(empire_dialog) and empire_dialog.visible
@@ -85,6 +87,9 @@ func build(owner_node: Control, session_node: Node, player_query: Callable, colo
 	left.add_child(diplomacy_rows)
 	left.add_child(HSeparator.new())
 	_build_trade_controls(left)
+	left.add_child(HSeparator.new())
+	council_rows = VBoxContainer.new()
+	left.add_child(council_rows)
 	split.add_child(VSeparator.new())
 	var fleet := VBoxContainer.new()
 	fleet.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -347,6 +352,7 @@ func refresh(state: Dictionary) -> void:
 		return
 	_refresh_diplomacy_rows(state)
 	_refresh_trade_controls(state)
+	_refresh_council(state)
 	var counts: Dictionary = ECONOMY.empire_fleet_counts(state, _me())
 	var targets: Dictionary = state.get("empire_targets", {}).get(_me(), {})
 	var visible_kinds: Array = []
@@ -466,3 +472,61 @@ func open() -> void:
 	refresh(_state())
 	empire_dialog.popup_centered(target)
 
+
+const COUNCIL_DETAILS = {
+	"fleet_standardization": ["Fleet Standardization", "Fighter upkeep reduced by 50%."],
+	"harvester_standardization": ["Harvester Standardization", "Harvester upkeep reduced by 50%."],
+	"railgun_technology": ["Railgun Technology", "Unlocks railgun ships."],
+	"destroyer_doctrine": ["Destroyer Doctrine", "Unlocks destroyers."],
+	"planetary_engineering": ["Planetary Engineering", "Raises the habitation upgrade cap by five."],
+	"planetary_enrichment": ["Planetary Enrichment", "Converts Habitable worlds to Rich worlds."],
+	"reinforced_hulls": ["Reinforced Hulls", "Medium and large hulls gain one point of armor."],
+	"shield": ["Energy Shields", "Unlocks ship energy shields."],
+	"pirate_early_warning": ["Pirate Early Warning Network", "Reveals pirate positions through fog of war."],
+	"autonomous_peacekeepers": ["Autonomous Peacekeepers", "Deploys autonomous Imperial trade escorts."]
+}
+
+func _refresh_council(state: Dictionary) -> void:
+	if not is_instance_valid(council_rows):
+		return
+	var research: Dictionary = state.get("shared_research", {})
+	council_rows.visible = not research.get("proposals", {}).is_empty()
+	if not council_rows.visible:
+		return
+	var tally: Dictionary = ECONOMY.shared_research_tally(state)
+	var active: String = str(research.get("active", ""))
+	var ballot: String = str(research.get("ballots", {}).get(_me(), ""))
+	var eligible: bool = ECONOMY._research_voter_eligible(state, _me()) and state.get("match_result", {}).is_empty()
+	var signature: String = str([active, ballot, eligible, research.get("completed", []), research.get("proposals", {}), roundi(float(research.get("progress", 0.0))), tally])
+	if signature == council_signature:
+		return
+	council_signature = signature
+	for child in council_rows.get_children():
+		council_rows.remove_child(child)
+		child.queue_free()
+	council_rows.add_child(_label("Imperial Council", 18))
+	var active_name: String = str(COUNCIL_DETAILS.get(active, ["No active research"])[0])
+	council_rows.add_child(_label("%s · %d / %d RP" % [active_name, roundi(float(research.get("progress", 0.0))), roundi(float(research.get("cost", 0.0)))], 12))
+	for project in ECONOMY.COUNCIL_TECHNOLOGIES:
+		var detail: Array = COUNCIL_DETAILS[project]
+		var excluded: String = str(ECONOMY.COUNCIL_EXCLUSIONS.get(project, ""))
+		var complete: bool = research.get("completed", []).has(project)
+		var locked: bool = research.get("completed", []).has(excluded)
+		var button := Button.new()
+		button.text = str(detail[0]) + (" · Complete" if complete else " · Locked" if locked else " · Voted" if ballot == project else "")
+		button.disabled = not eligible or complete or locked or not research.get("proposals", {}).has(project)
+		button.tooltip_text = str(detail[1])
+		if not excluded.is_empty():
+			button.tooltip_text += "\nExclusive with " + str(COUNCIL_DETAILS[excluded][0])
+		HUD.action(button)
+		council_rows.add_child(button)
+		button.pressed.connect(_vote_council.bind(str(project)))
+	var abstain := Button.new()
+	abstain.text = "Abstain"
+	abstain.disabled = not eligible or ballot.is_empty()
+	HUD.action(abstain)
+	council_rows.add_child(abstain)
+	abstain.pressed.connect(_vote_council.bind(""))
+
+func _vote_council(project: String) -> void:
+	session.call("request_research_vote", project)
