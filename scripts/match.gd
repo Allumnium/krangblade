@@ -4021,7 +4021,7 @@ func _select_at(point: Vector2, additive: bool = false, double_click: bool = fal
 	var body_hit: Vector2i = _body_hit(point, state) if not additive else Vector2i(-1, -1)
 	var yard_hit: Vector2i = _yard_hit(point, state) if not additive else Vector2i(-1, -1)
 	if yard_hit.x >= 0:
-		var yard_distance: float = point.distance_to(_screen_point(ECONOMY.shipyard_position(state, yard_hit.x, yard_hit.y, float(state["elapsed"]))))
+		var yard_distance: float = point.distance_to(_screen_point(ECONOMY.shipyard_position(state, yard_hit.x, yard_hit.y, celestial_view.orbit_time(state))))
 		if yard_distance <= ship_distance or next_ship < 0:
 			selected = yard_hit.x
 			selected_yard = yard_hit.y
@@ -4042,7 +4042,7 @@ func _select_at(point: Vector2, additive: bool = false, double_click: bool = fal
 			return
 	if not additive:
 		var station_hit: int = _station_hit(point, state)
-		if station_hit >= 0 and (next_ship < 0 or point.distance_to(_screen_point(ECONOMY.station_position(state, station_hit, float(state["elapsed"])))) < ship_distance):
+		if station_hit >= 0 and (next_ship < 0 or point.distance_to(_screen_point(ECONOMY.station_position(state, station_hit, celestial_view.orbit_time(state)))) < ship_distance):
 			var ref := Vector2i(station_hit, 0)
 			_set_building_primary(state, ref, "station")
 			building_selection_kind = "station"
@@ -4169,7 +4169,7 @@ func _entity_hit(state: Dictionary, point: Vector2) -> int:
 	# usable deposit/attack/repair target even when a hull is docked there.
 	var station: int = _station_hit(point, state)
 	if station >= 0:
-		var center: Vector2 = _screen_point(ECONOMY.station_position(state, station, float(state["elapsed"])))
+		var center: Vector2 = _screen_point(ECONOMY.station_position(state, station, celestial_view.orbit_time(state)))
 		if point.distance_to(center) <= maxf(5.0, _station_radius() * 0.55):
 			return ECONOMY.station_target_id(state, station)
 	var picked: Dictionary = _ship_click_hit(state, _ship_poses(state), point)

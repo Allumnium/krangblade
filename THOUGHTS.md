@@ -1,5 +1,7 @@
 # Solarchy — active thoughts
 
+- v0.145.1: Static review found paused traffic toggles could retain stale texture, per-health tile texture cache could grow continuously, and picking compared two different orbital clocks. Keep traffic sampling independent of GPU upload cadence; reuse tintable white icons and avoid redundant regeneration writes. These changes reduce work by construction, not measured frame-time improvements. No runtime available in current environment.
+
 - v0.145.0: Deterministic client art assignment from map seed and stable starting roster avoids adding replicated cosmetic state; variant materials allocated on first use and shared between faction colors. Four existing 4x4 atlases, other ships only have single or vector art. Sprite attachment points are not yet variant-specific; validate visually. Planet angular velocity scaled at canonical body generation with no RNG change.
 
 - v0.144.0: Interpret friendly territory using the visible building-claim kernel (rather than ship-based travel influence). Replace ordinary passive regeneration only inside friendly claims and avoid adding docking repair there. Idle damaged hulls may rest at friendly stations; deliberate tasks/Armadas stay higher priority unless existing emergency retreat applies. Pheromones are local observed moving-hull history, not omniscient telemetry; no decay, capped counts and faint mixed faction colors are provisional. Sample cadence/resolution and performance require playtesting; no benchmark result yet.

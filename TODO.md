@@ -1,5 +1,7 @@
 # Solarchy — development TODO
 
+- [ ] v0.145.1: Validate paused Pheromones re-enable and capped upload cadence at high simulation speeds; selection tile tint and cache count during combat/recovery, variant change, actual structure HP, full-health withdrawal skip, and station/yard icon overlap with moving orbital positions. Actual Godot parser, ENet and large-fleet benchmark runs remain pending.
+
 - [ ] v0.145.0: Validate seeded hull variant assignment across solo/host/client, distinct factions, new construction, portraits, ghosts and material maps, fixed weapon/cargo/exhaust anchors, shader batch count and render cost; confirm all planet orbital periods 5x and unchanged station/asteroid/axial behavior. Godot/parser, actual ENet and benchmarks pending.
 
 - [ ] v0.144.0: Validate friendly regeneration at own/allied borders, hostile/neutral/contested claims, walls, station/yard/PDS orbital positions, pause/speed, cap/death and healing label snapshot parity. Check safe allied rest, civilian routing, explicit orders, Auto-Retreat and formation priority. Verify default Pheromones lens, traffic persistence, visibility/cloak, pause/speed, map reset, territory masking independent of territory lens, and texture/update cost with large fleets; run Godot, actual ENet and benchmarks.
