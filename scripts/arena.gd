@@ -7,6 +7,7 @@ const HUD = preload("res://scripts/ui_theme.gd")
 const MARINE_ART = preload("res://scripts/marine_art.gd")
 const MOTION_VIEW = preload("res://scripts/arena_motion_view.gd")
 const MUSIC = preload("res://scripts/music_director.gd")
+const LIGHTING = preload("res://scripts/arena_lighting.gd")
 const MARINE_ART_SIZE: float = 48.0
 const SHIELD_FLASH_MS: int = 220
 const SHIELD_BREAK_FLASH_MS: int = 320
@@ -15,6 +16,9 @@ const CAMERA_VIEW_WIDTH: float = 850.0
 const CAMERA_LOOK_AHEAD: float = 100.0
 const INPUT_INTERVAL: float = 1.0 / 30.0
 var session
+var world_canvas: Node2D
+var light_rig: LIGHTING
+var contact_shadow: GradientTexture2D
 var mixer
 var music = MUSIC.new()
 var status: Label
@@ -53,6 +57,7 @@ func _ready() -> void:
 	theme = HUD.create()
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	session = get_node("/root/GameSession")
+	_setup_world_canvas()
 	mixer = SFX.new()
 	add_child(mixer)
 	mixer.reset_arena_audio()
@@ -101,6 +106,31 @@ func _ready() -> void:
 	session.arena_changed.connect(_sync)
 	_sync()
 	session.call_deferred("match_scene_loaded")
+
+# Keep the lit world on a separate canvas: screen HUD, rules, and
+# floating status bars never receive CanvasModulate or combat shadows.
+func _setup_world_canvas() -> void:
+	var layer := CanvasLayer.new()
+	layer.layer = -1
+	add_child(layer)
+	world_canvas = Node2D.new()
+	world_canvas.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	layer.add_child(world_canvas)
+	world_canvas.draw.connect(_draw_world)
+	light_rig = LIGHTING.new()
+	world_canvas.add_child(light_rig)
+	light_rig.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	contact_shadow = LIGHTING.make_radial_texture()
+	_refresh_world()
+
+func _refresh_world() -> void:
+	if not is_instance_valid(world_canvas):
+		return
+	var factor: float = _scale_factor()
+	world_canvas.position = _center() - camera_position * factor
+	world_canvas.scale = Vector2.ONE * factor
+	light_rig.update_lighting(session.arena, display_positions, camera_position, _local_id(), local_aim)
+	world_canvas.queue_redraw()
 
 func _exit_tree() -> void:
 	music.stop()
@@ -225,6 +255,7 @@ func _update_view(delta: float) -> void:
 		display_positions.clear()
 		camera_initialized = false
 		spectator_id = -1
+		_refresh_world()
 		return
 	var id: int = _local_id()
 	var playing: bool = state["phase"] == "playing"
@@ -265,6 +296,7 @@ func _update_view(delta: float) -> void:
 		else:
 			local_aim = own["aim"]
 	mixer.set_world_view(camera_position, CAMERA_VIEW_WIDTH * 0.55, 8.0, _scale_factor())
+	_refresh_world()
 	queue_redraw()
 
 func _sync() -> void:
@@ -278,6 +310,8 @@ func _sync() -> void:
 	_sample_weapon_audio(state)
 	_sample_impacts(state)
 	rematch_button.visible = session.is_solo and state.get("phase", "") == "finished"
+	if not is_processing() or not camera_initialized or state.is_empty():
+		_refresh_world()
 	if state.is_empty():
 		status.text = "Shield Contest  |  Waiting for players..."
 		objective_status.text = ""
@@ -410,9 +444,9 @@ func _draw_shield_flash(pos: Vector2, radius: float, flash: Dictionary) -> void:
 	var intensity: float = 1.0 - progress
 	var broken: bool = bool(flash["broken"])
 	var pulse_radius: float = radius + lerpf(0.0, 13.0 if broken else 6.0, progress)
-	draw_circle(pos, radius, Color(0.30, 0.82, 1.0, intensity * 0.18))
-	draw_arc(pos, pulse_radius, 0.0, TAU, 48, Color(0.36, 0.85, 1.0, intensity * 0.8), 5.0, true)
-	draw_arc(pos, pulse_radius, 0.0, TAU, 48, Color(0.94, 0.99, 1.0, intensity), 2.0, true)
+	world_canvas.draw_circle(pos, radius, Color(0.30, 0.82, 1.0, intensity * 0.18))
+	world_canvas.draw_arc(pos, pulse_radius, 0.0, TAU, 48, Color(0.36, 0.85, 1.0, intensity * 0.8), 5.0, true)
+	world_canvas.draw_arc(pos, pulse_radius, 0.0, TAU, 48, Color(0.94, 0.99, 1.0, intensity), 2.0, true)
 
 func _sample_weapon_audio(state: Dictionary) -> void:
 	if state.is_empty():
@@ -501,31 +535,29 @@ func _draw_impacts() -> void:
 		for i in range(count):
 			var direction: Vector2 = Vector2.RIGHT.rotated(TAU * float(i) / float(count) + age * 0.3)
 			var spark: Vector2 = point + direction * (4.0 + age * (45.0 if breaking else 19.0))
-			draw_line(spark, spark + direction * (5.0 * (1.0 - age)), Color(tint, 1.0 - age), 2.0, true)
-		draw_circle(point, 3.0 + age * 8.0, Color(tint, (1.0 - age) * 0.3))
+			world_canvas.draw_line(spark, spark + direction * (5.0 * (1.0 - age)), Color(tint, 1.0 - age), 2.0, true)
+		world_canvas.draw_circle(point, 3.0 + age * 8.0, Color(tint, (1.0 - age) * 0.3))
 
-func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO, size), Color("#0a111d"))
+func _draw_world() -> void:
+	world_canvas.draw_rect(Rect2(Vector2(-1400.0, -1400.0), Vector2(2800.0, 2800.0)), Color("#0a111d"))
 	if not is_instance_valid(session) or session.arena.is_empty():
 		return
 	var state: Dictionary = session.arena
-	var factor: float = _scale_factor()
-	var center: Vector2 = _center()
-	draw_set_transform(center - camera_position * factor, 0.0, Vector2.ONE * factor)
 	var half: float = float(state["half"])
 	_draw_stadium(state, half)
 	_draw_recharge_pads(state)
+	_draw_contact_shadows(state)
 	_draw_cover(state)
 	for shot in state["shots"]:
 		var point: Vector2 = shot["position"]
 		var direction: Vector2 = (shot["velocity"] as Vector2).normalized()
 		var travelled: float = maxf(0.0, (RULES.SHOT_LIFETIME - float(shot["life"])) * RULES.SHOT_SPEED)
 		var tail: Vector2 = point - direction * minf(24.0, travelled)
-		draw_line(tail, point, Color(0.16, 0.73, 1.0, 0.25), 11.0, true)
-		draw_line(tail, point, Color("#69d9ff"), 3.0, true)
+		world_canvas.draw_line(tail, point, Color(0.16, 0.73, 1.0, 0.25), 11.0, true)
+		world_canvas.draw_line(tail, point, Color("#69d9ff"), 3.0, true)
 		var charge: float = float(shot.get("charge", 0.0))
-		draw_circle(point, 6.5 + charge * 5.0, Color(0.25, 0.76, 1.0, 0.35))
-		draw_circle(point, 3.5 + charge * 3.0, Color("#d9fcff"))
+		world_canvas.draw_circle(point, 6.5 + charge * 5.0, Color(0.25, 0.76, 1.0, 0.35))
+		world_canvas.draw_circle(point, 3.5 + charge * 3.0, Color("#d9fcff"))
 	var marines: Dictionary = state["marines"]
 	var ordered: Array = marines.keys()
 	ordered.sort_custom(func(a: int, b: int) -> bool:
@@ -537,6 +569,23 @@ func _draw() -> void:
 		var shown: Vector2 = display_positions.get(id, marines[id]["position"])
 		_draw_marine(state, id, marines[id], shown, id == local_id, state["phase"] == "playing", id == int(state["capture_id"]), marine_sample_velocities.get(id, Vector2.ZERO), float(marine_travel.get(id, 0.0)), marine_shield_flashes.get(id, {}))
 	_draw_impacts()
+
+func _draw() -> void:
+	if not is_instance_valid(session) or session.arena.is_empty():
+		return
+	var state: Dictionary = session.arena
+	var factor: float = _scale_factor()
+	var local_id: int = _local_id()
+	# Draw overhead meters in a separate unlit pass, at the exact same
+	# interpolated/predicted marine positions as the lit world sprites.
+	draw_set_transform(_center() - camera_position * factor, 0.0, Vector2.ONE * factor)
+	for id in state["marines"]:
+		var marine: Dictionary = state["marines"][id]
+		if str(marine["status"]) == "exited":
+			continue
+		var pos: Vector2 = display_positions.get(id, marine["position"])
+		_draw_meter(Rect2(pos + Vector2(-19, 25), Vector2(38, 5)), float(marine["shield"]) / RULES.MAX_SHIELD, Color("#69d9ff"))
+		_draw_meter(Rect2(pos + Vector2(-19, 32), Vector2(38, 5)), float(marine["hp"]) / RULES.MAX_HP, _health_color(float(marine["hp"]) / RULES.MAX_HP))
 	draw_set_transform(Vector2.ZERO)
 	_draw_reticle(state, local_id)
 	_draw_objective_marker(state, local_id)
@@ -548,12 +597,12 @@ func _draw() -> void:
 # Original procedural placeholder art; no external assets or gameplay geometry.
 func _draw_stadium(state: Dictionary, half: float) -> void:
 	var outer: float = RULES.START_HALF
-	draw_colored_polygon(RULES.polygon(outer + 145.0), Color("#0e1823"))
+	world_canvas.draw_colored_polygon(RULES.polygon(outer + 145.0), Color("#0e1823"))
 	for tier in range(3):
 		var distance: float = outer + 35.0 + float(tier) * 29.0
 		var ring: PackedVector2Array = RULES.polygon(distance)
 		ring.append(ring[0])
-		draw_polyline(ring, Color("#30404d"), 17.0, true)
+		world_canvas.draw_polyline(ring, Color("#30404d"), 17.0, true)
 		for normal in RULES.WALL_NORMALS:
 			var tangent: Vector2 = normal.rotated(PI * 0.5)
 			var seats: int = floori((RULES.wall_extent(distance) - 10.0) / 25.0)
@@ -562,61 +611,61 @@ func _draw_stadium(state: Dictionary, half: float) -> void:
 				var tint: Color = Color("#9b967d") if posmod(seat + tier, 5) == 0 else Color("#536a7a")
 				if Time.get_ticks_msec() < crowd_pulse_until and posmod(seat + tier + int(Time.get_ticks_msec() / 100), 4) == 0:
 					tint = Color("#f5d597")
-				draw_circle(seat_pos, 3.5, tint)
-	draw_colored_polygon(RULES.polygon(outer), Color("#172431"))
-	draw_colored_polygon(RULES.polygon(half), Color("#2b3a45"))
+				world_canvas.draw_circle(seat_pos, 3.5, tint)
+	world_canvas.draw_colored_polygon(RULES.polygon(outer), Color("#172431"))
+	world_canvas.draw_colored_polygon(RULES.polygon(half), Color("#2b3a45"))
 	_draw_arena_lighting(state, half)
 	for i in range(-8, 9):
 		var axis: float = float(i) * 55.0
 		if absf(axis) < half:
 			# On an axis-aligned grid the diagonal faces clip the line ends.
 			var extent: float = minf(half, half * sqrt(2.0) - absf(axis))
-			draw_line(Vector2(axis, -extent), Vector2(axis, extent), Color("#364957"), 1.0)
-			draw_line(Vector2(-extent, axis), Vector2(extent, axis), Color("#364957"), 1.0)
+			world_canvas.draw_line(Vector2(axis, -extent), Vector2(axis, extent), Color("#364957"), 1.0)
+			world_canvas.draw_line(Vector2(-extent, axis), Vector2(extent, axis), Color("#364957"), 1.0)
 	for normal in RULES.WALL_NORMALS:
 		var tangent: Vector2 = normal.rotated(PI * 0.5)
 		var stripes: int = maxi(0, floori((RULES.wall_extent(half - 12.0) - 12.0) / 32.0))
 		for stripe in range(-stripes, stripes + 1):
 			var offset: float = float(stripe) * 32.0
 			var point: Vector2 = normal * (half - 12.0) + tangent * offset
-			draw_line(point - tangent * 7.0, point + tangent * 7.0 + normal * 6.0, Color("#c99b52"), 3.0)
+			world_canvas.draw_line(point - tangent * 7.0, point + tangent * 7.0 + normal * 6.0, Color("#c99b52"), 3.0)
 	# Embedded lane strips and numbered gates give the stadium spatial identity.
 	for index in range(RULES.WALL_COUNT):
 		var normal: Vector2 = RULES.WALL_NORMALS[index]
 		var tangent: Vector2 = normal.rotated(PI * 0.5)
 		for side in [-1.0, 1.0]:
 			var lane_offset: Vector2 = tangent * side * 19.0
-			draw_line(normal * (RULES.CAPTURE_RADIUS + 22.0) + lane_offset, normal * (half - 18.0) + lane_offset, Color("#657179"), 1.5, true)
+			world_canvas.draw_line(normal * (RULES.CAPTURE_RADIUS + 22.0) + lane_offset, normal * (half - 18.0) + lane_offset, Color("#657179"), 1.5, true)
 		if half > 360.0:
 			var gate: Vector2 = normal * (half - 30.0)
-			draw_line(gate - tangent * 29.0, gate + tangent * 29.0, Color("#96b3c3"), 3.0, true)
-			draw_string(get_theme_default_font(), gate + Vector2(-5.0, 6.0), str(index + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("#b7ced9"))
+			world_canvas.draw_line(gate - tangent * 29.0, gate + tangent * 29.0, Color("#96b3c3"), 3.0, true)
+			world_canvas.draw_string(get_theme_default_font(), gate + Vector2(-5.0, 6.0), str(index + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("#b7ced9"))
 	_draw_walls(state, half)
 	var candidates: Array[int] = RULES.capture_candidates(state)
 	var contested: bool = candidates.size() > 1
 	var module_color: Color = Color("#ef805e") if contested else Color("#d6b66f")
 	if int(state["capture_id"]) >= 0:
 		module_color = LOBBY.EMPIRE_COLORS[int(state["marines"][state["capture_id"]]["color"])]
-	draw_circle(Vector2.ZERO, RULES.CAPTURE_RADIUS, Color("#403e33"))
-	draw_arc(Vector2.ZERO, RULES.CAPTURE_RADIUS, 0.0, TAU, 64, module_color, 3.5, true)
+	world_canvas.draw_circle(Vector2.ZERO, RULES.CAPTURE_RADIUS, Color("#403e33"))
+	world_canvas.draw_arc(Vector2.ZERO, RULES.CAPTURE_RADIUS, 0.0, TAU, 64, module_color, 3.5, true)
 	# Layered mechanical pedestal, animated energy core and eight illuminated latches.
 	var pulse: float = 0.7 + 0.3 * sin(float(Time.get_ticks_msec()) * 0.005)
 	var progress: float = clampf(float(state["capture"]) / RULES.CAPTURE_SECONDS, 0.0, 1.0)
-	draw_colored_polygon(RULES.polygon(32.0), Color("#101820"))
-	draw_colored_polygon(RULES.polygon(28.0), Color("#536573"))
-	draw_colored_polygon(RULES.polygon(23.0), Color("#15232f"))
+	world_canvas.draw_colored_polygon(RULES.polygon(32.0), Color("#101820"))
+	world_canvas.draw_colored_polygon(RULES.polygon(28.0), Color("#536573"))
+	world_canvas.draw_colored_polygon(RULES.polygon(23.0), Color("#15232f"))
 	for i in range(8):
 		var normal: Vector2 = RULES.WALL_NORMALS[i]
 		var tangent: Vector2 = normal.rotated(PI * 0.5)
 		var latch: Vector2 = normal * 27.0
-		draw_line(latch - tangent * 5.0, latch + tangent * 5.0, Color("#0a111a"), 6.0, true)
-		draw_line(latch - tangent * 4.0, latch + tangent * 4.0, module_color if float(i) / 8.0 < progress else Color("#80939e"), 2.0, true)
-	draw_circle(Vector2.ZERO, 19.0, Color(module_color, 0.12 * pulse))
-	draw_arc(Vector2.ZERO, 17.0, float(Time.get_ticks_msec()) * 0.001, float(Time.get_ticks_msec()) * 0.001 + PI * 1.55, 32, Color(module_color, pulse), 2.5, true)
-	draw_circle(Vector2.ZERO, 10.0 + pulse * 2.0, Color(module_color, 0.8))
-	draw_circle(Vector2.ZERO, 5.0, Color("#fff4d9"))
+		world_canvas.draw_line(latch - tangent * 5.0, latch + tangent * 5.0, Color("#0a111a"), 6.0, true)
+		world_canvas.draw_line(latch - tangent * 4.0, latch + tangent * 4.0, module_color if float(i) / 8.0 < progress else Color("#80939e"), 2.0, true)
+	world_canvas.draw_circle(Vector2.ZERO, 19.0, Color(module_color, 0.12 * pulse))
+	world_canvas.draw_arc(Vector2.ZERO, 17.0, float(Time.get_ticks_msec()) * 0.001, float(Time.get_ticks_msec()) * 0.001 + PI * 1.55, 32, Color(module_color, pulse), 2.5, true)
+	world_canvas.draw_circle(Vector2.ZERO, 10.0 + pulse * 2.0, Color(module_color, 0.8))
+	world_canvas.draw_circle(Vector2.ZERO, 5.0, Color("#fff4d9"))
 	if float(state["capture"]) > 0.0:
-		draw_arc(Vector2.ZERO, RULES.CAPTURE_RADIUS + 7.0, -PI * 0.5, -PI * 0.5 + TAU * float(state["capture"]) / RULES.CAPTURE_SECONDS, 48, module_color, 5.0, true)
+		world_canvas.draw_arc(Vector2.ZERO, RULES.CAPTURE_RADIUS + 7.0, -PI * 0.5, -PI * 0.5 + TAU * float(state["capture"]) / RULES.CAPTURE_SECONDS, 48, module_color, 5.0, true)
 
 # Decorative floor lighting and gate machinery only; no physical geometry.
 func _draw_arena_lighting(state: Dictionary, half: float) -> void:
@@ -626,25 +675,25 @@ func _draw_arena_lighting(state: Dictionary, half: float) -> void:
 		var tangent: Vector2 = normal.rotated(PI * 0.5)
 		var light_color: Color = Color("#5dbed8").lerp(Color("#f57d4d"), pressure)
 		var gate: Vector2 = normal * (half - 8.0)
-		draw_colored_polygon(PackedVector2Array([gate - tangent * 26.0, gate + tangent * 26.0, normal * (half - 85.0) + tangent * 48.0, normal * (half - 85.0) - tangent * 48.0]), Color(light_color, 0.055))
+		world_canvas.draw_colored_polygon(PackedVector2Array([gate - tangent * 26.0, gate + tangent * 26.0, normal * (half - 85.0) + tangent * 48.0, normal * (half - 85.0) - tangent * 48.0]), Color(light_color, 0.055))
 		for side in [-1.0, 1.0]:
 			var panel: Vector2 = gate + tangent * side * (RULES.EXIT_HALF_WIDTH + 9.0)
-			draw_line(panel - normal * 10.0, panel + normal * 9.0, Color("#101922"), 9.0, true)
-			draw_line(panel - normal * 7.0, panel + normal * 7.0, light_color, 2.0, true)
+			world_canvas.draw_line(panel - normal * 10.0, panel + normal * 9.0, Color("#101922"), 9.0, true)
+			world_canvas.draw_line(panel - normal * 7.0, panel + normal * 7.0, light_color, 2.0, true)
 		var beam_pos: Vector2 = normal * (half - 50.0)
-		draw_arc(beam_pos, 18.0, 0.0, TAU, 24, Color(light_color, 0.18), 1.5, true)
+		world_canvas.draw_arc(beam_pos, 18.0, 0.0, TAU, 24, Color(light_color, 0.18), 1.5, true)
 	if state["phase"] == "finished" and int(state["winner"]) >= 0:
 		var winner: Dictionary = state["marines"][state["winner"]]
 		var point: Vector2 = winner["position"]
 		var tint: Color = LOBBY.EMPIRE_COLORS[int(winner["color"])]
-		draw_circle(point, 70.0, Color(tint, 0.13))
-		draw_arc(point, 55.0 + 4.0 * sin(float(Time.get_ticks_msec()) * 0.006), 0.0, TAU, 48, Color(tint, 0.85), 3.0, true)
+		world_canvas.draw_circle(point, 70.0, Color(tint, 0.13))
+		world_canvas.draw_arc(point, 55.0 + 4.0 * sin(float(Time.get_ticks_msec()) * 0.006), 0.0, TAU, 48, Color(tint, 0.85), 3.0, true)
 	elif state["phase"] in ["prepare", "countdown"]:
 		for marine in state["marines"].values():
 			var point: Vector2 = marine["position"]
 			var tint: Color = LOBBY.EMPIRE_COLORS[int(marine["color"])]
-			draw_circle(point, 48.0, Color(tint, 0.10))
-			draw_arc(point, 46.0, 0.0, TAU, 32, Color(tint, 0.55), 2.0, true)
+			world_canvas.draw_circle(point, 48.0, Color(tint, 0.10))
+			world_canvas.draw_arc(point, 46.0, 0.0, TAU, 32, Color(tint, 0.55), 2.0, true)
 
 func _draw_recharge_pads(state: Dictionary) -> void:
 	var enabled: bool = RULES.recharge_pads_active(state)
@@ -654,46 +703,65 @@ func _draw_recharge_pads(state: Dictionary) -> void:
 		var tint: Color = Color("#71e9ca") if enabled else Color("#62727b")
 		if enabled and float(state["half"]) < RULES.RECHARGE_PAD_RETRACT_HALF + 24.0:
 			tint = Color("#e8a45e")
-		draw_circle(point, radius + 3.0, Color("#13252d"))
-		draw_circle(point, radius, Color(tint, 0.12))
-		draw_arc(point, radius, 0.0, TAU, 40, tint, 2.0, true)
-		draw_line(point - Vector2(10, 0), point + Vector2(10, 0), tint, 3.0, true)
-		draw_line(point - Vector2(0, 10), point + Vector2(0, 10), tint, 3.0, true)
+		world_canvas.draw_circle(point, radius + 3.0, Color("#13252d"))
+		world_canvas.draw_circle(point, radius, Color(tint, 0.12))
+		world_canvas.draw_arc(point, radius, 0.0, TAU, 40, tint, 2.0, true)
+		world_canvas.draw_line(point - Vector2(10, 0), point + Vector2(10, 0), tint, 3.0, true)
+		world_canvas.draw_line(point - Vector2(0, 10), point + Vector2(0, 10), tint, 3.0, true)
 		if enabled:
 			var pulse: float = fposmod(float(state["elapsed"]) * 0.7, 1.0)
-			draw_arc(point, radius * (0.5 + 0.5 * pulse), 0.0, TAU, 32, Color(tint, (1.0 - pulse) * 0.5), 2.0, true)
+			world_canvas.draw_arc(point, radius * (0.5 + 0.5 * pulse), 0.0, TAU, 32, Color(tint, (1.0 - pulse) * 0.5), 2.0, true)
+
+# Short, soft contact shadows ground the sprites/posts even in ambient light.
+# The actual long cast shadows come from the world LightOccluder2D geometry.
+func _draw_contact_shadows(state: Dictionary) -> void:
+	if contact_shadow == null:
+		return
+	for i in range(RULES.COVER_COUNT):
+		if not RULES.cover_solid(state, i):
+			continue
+		var radius: float = RULES.cover_radius(i) + 15.0
+		var point: Vector2 = RULES.cover_position(state, i) + Vector2(3.0, 5.0)
+		world_canvas.draw_texture_rect(contact_shadow, Rect2(point - Vector2.ONE * radius, Vector2.ONE * radius * 2.0), false, Color(0.0, 0.0, 0.0, 0.64))
+	for id in state["marines"]:
+		var marine: Dictionary = state["marines"][id]
+		if str(marine["status"]) == "exited":
+			continue
+		var point: Vector2 = display_positions.get(id, marine["position"])
+		var extent := Vector2(24.0, 18.0) if str(marine["status"]) != "dead" else Vector2(27.0, 12.0)
+		world_canvas.draw_texture_rect(contact_shadow, Rect2(point + Vector2(2.0, 5.0) - extent, extent * 2.0), false, Color(0.0, 0.0, 0.0, 0.60))
 
 func _draw_cover(state: Dictionary) -> void:
 	if RULES.cover_active(state):
 		var track_radius: float = RULES.COVER_CENTERS[0].length()
-		draw_arc(Vector2.ZERO, track_radius, 0.0, TAU, 96, Color("#5b6972"), 3.0, true)
-		draw_arc(Vector2.ZERO, track_radius - 5.0, 0.0, TAU, 96, Color("#394c59"), 1.5, true)
+		world_canvas.draw_arc(Vector2.ZERO, track_radius, 0.0, TAU, 96, Color("#5b6972"), 3.0, true)
+		world_canvas.draw_arc(Vector2.ZERO, track_radius - 5.0, 0.0, TAU, 96, Color("#394c59"), 1.5, true)
 	for index in range(RULES.COVER_COUNT):
 		var retract_half: float = RULES.COVER_RETRACT_HALF if index < RULES.WALL_COUNT else RULES.OUTER_COVER_RETRACT_HALF
 		var hp_fraction: float = float(state["cover_hp"][index]) / float(RULES.cover_max_hp(index))
 		_draw_cover_post(RULES.cover_position(state, index), RULES.cover_radius(index), RULES.cover_solid(state, index), float(state["half"]) < retract_half + 24.0 or (index < RULES.WALL_COUNT and bool(state["cover_paused"])), hp_fraction)
 
 func _draw_cover_post(center: Vector2, radius: float, enabled: bool, retracting: bool, hp_fraction: float) -> void:
-	draw_circle(center, radius + 4.0, Color("#14202a"))
-	draw_arc(center, radius + 3.0, 0.0, TAU, 36, Color("#556673"), 2.0, true)
+	world_canvas.draw_circle(center, radius + 4.0, Color("#14202a"))
+	world_canvas.draw_arc(center, radius + 3.0, 0.0, TAU, 36, Color("#556673"), 2.0, true)
 	if hp_fraction <= 0.0:
 		for index in range(5):
 			var offset: Vector2 = Vector2.RIGHT.rotated(TAU * float(index) / 5.0) * radius * 0.68
-			draw_line(center + offset * 0.45, center + offset, Color("#786957"), 5.0, true)
+			world_canvas.draw_line(center + offset * 0.45, center + offset, Color("#786957"), 5.0, true)
 		return
 	if not enabled:
-		draw_circle(center, radius - 2.0, Color("#344450"))
-		draw_line(center - Vector2(11, 0), center + Vector2(11, 0), Color("#788d99"), 2.0)
+		world_canvas.draw_circle(center, radius - 2.0, Color("#344450"))
+		world_canvas.draw_line(center - Vector2(11, 0), center + Vector2(11, 0), Color("#788d99"), 2.0)
 		return
-	draw_circle(center, radius, Color("#63717c"))
-	draw_circle(center, radius - 6.0, Color("#273947"))
-	draw_arc(center, radius - 3.0, PI, TAU, 24, Color("#a4b6bd"), 4.0, true)
+	world_canvas.draw_circle(center, radius, Color("#63717c"))
+	world_canvas.draw_circle(center, radius - 6.0, Color("#273947"))
+	world_canvas.draw_arc(center, radius - 3.0, PI, TAU, 24, Color("#a4b6bd"), 4.0, true)
 	for i in range(4):
 		var bolt: Vector2 = center + Vector2.RIGHT.rotated(PI * 0.5 * float(i) + PI * 0.25) * radius * 0.63
-		draw_circle(bolt, 3.0, Color("#c1cbd0"))
-	draw_arc(center, radius * 0.45, 0.0, TAU, 24, Color("#e9944a") if retracting else Color("#8aabbb"), 2.0, true)
+		world_canvas.draw_circle(bolt, 3.0, Color("#c1cbd0"))
+	world_canvas.draw_arc(center, radius * 0.45, 0.0, TAU, 24, Color("#e9944a") if retracting else Color("#8aabbb"), 2.0, true)
 	if hp_fraction < 1.0:
-		draw_arc(center, radius + 5.0, -PI * 0.5, -PI * 0.5 + TAU * hp_fraction, 32, Color("#e9b566"), 3.0, true)
+		world_canvas.draw_arc(center, radius + 5.0, -PI * 0.5, -PI * 0.5 + TAU * hp_fraction, 32, Color("#e9b566"), 3.0, true)
 
 func _draw_objective_marker(state: Dictionary, id: int) -> void:
 	var own: Dictionary = state["marines"].get(id, {})
@@ -733,23 +801,12 @@ func _draw_walls(state: Dictionary, half: float) -> void:
 	var extent: float = RULES.wall_extent(half)
 	for normal in RULES.WALL_NORMALS:
 		var tangent: Vector2 = normal.rotated(PI * 0.5)
-		var gaps: Array[float] = []
-		for marine in state["marines"].values():
-			if marine["exit_dir"] == normal and str(marine["status"]) not in ["exited", "dead"]:
-				var evac_pos: Vector2 = marine["position"]
-				if evac_pos.dot(normal) >= half - 45.0 and absf(evac_pos.dot(tangent)) < RULES.EXIT_HALF_WIDTH + 12.0:
-					if gaps.is_empty():
-						gaps.append(0.0)
-						draw_line(normal * (half + 5.0) - tangent * RULES.EXIT_HALF_WIDTH, normal * (half + 5.0) + tangent * RULES.EXIT_HALF_WIDTH, Color("#7bdfb2"), 3.0, true)
-		gaps.sort()
-		var cursor: float = -extent
-		for gap in gaps:
-			var left: float = maxf(cursor, gap - RULES.EXIT_HALF_WIDTH)
-			if left > cursor:
-				draw_line(normal * half + tangent * cursor, normal * half + tangent * left, wall_color, 7.0, true)
-			cursor = maxf(cursor, gap + RULES.EXIT_HALF_WIDTH)
-		if cursor < extent:
-			draw_line(normal * half + tangent * cursor, normal * half + tangent * extent, wall_color, 7.0, true)
+		if LIGHTING.door_open(state, normal):
+			world_canvas.draw_line(normal * half - tangent * extent, normal * half - tangent * RULES.EXIT_HALF_WIDTH, wall_color, 7.0, true)
+			world_canvas.draw_line(normal * half + tangent * RULES.EXIT_HALF_WIDTH, normal * half + tangent * extent, wall_color, 7.0, true)
+			world_canvas.draw_line(normal * (half + 5.0) - tangent * RULES.EXIT_HALF_WIDTH, normal * (half + 5.0) + tangent * RULES.EXIT_HALF_WIDTH, Color("#7bdfb2"), 3.0, true)
+		else:
+			world_canvas.draw_line(normal * half - tangent * extent, normal * half + tangent * extent, wall_color, 7.0, true)
 
 # Pose priority follows actual replicated actions; locomotion uses observed
 # displacement, while weapon aim remains the independent simulation vector.
@@ -789,38 +846,36 @@ func _draw_marine(state: Dictionary, id: int, marine: Dictionary, pos: Vector2, 
 		pose = "running" if velocity.length() >= RULES.MOVE_SPEED * 0.75 else "walking"
 		# Full-body directional poses face the aim even when strafing.
 	# Keep the armor white and identify factions with colored ground markers.
-	draw_circle(pos, r + 3.0, Color(tint, 0.22))
-	draw_arc(pos, r + 3.0, 0.0, TAU, 32, tint, 2.5, true)
+	world_canvas.draw_circle(pos, r + 3.0, Color(tint, 0.22))
+	world_canvas.draw_arc(pos, r + 3.0, 0.0, TAU, 32, tint, 2.5, true)
 	if alive:
 		var muzzle: Vector2 = pos + aim * RULES.MUZZLE_OFFSET
 		var sight_end: Vector2 = RULES.aim_end(state, id, pos, aim)
 		if (sight_end - pos).dot(aim) < RULES.MUZZLE_OFFSET:
 			muzzle = sight_end
-		draw_line(muzzle, sight_end, Color(tint, 0.38 if local else 0.20), 1.0, true)
+		world_canvas.draw_line(muzzle, sight_end, Color(tint, 0.38 if local else 0.20), 1.0, true)
 		if float(marine["charge"]) > 0.0:
 			var charge: float = float(marine["charge"]) / RULES.CHARGE_SECONDS
-			draw_circle(muzzle, 4.0 + charge * 9.0, Color(0.25, 0.8, 1.0, 0.3 + charge * 0.35))
-			draw_circle(muzzle, 2.0 + charge * 4.0, Color("#d9fcff"))
+			world_canvas.draw_circle(muzzle, 4.0 + charge * 9.0, Color(0.25, 0.8, 1.0, 0.3 + charge * 0.35))
+			world_canvas.draw_circle(muzzle, 2.0 + charge * 4.0, Color("#d9fcff"))
 		if shooting:
 			var flash_alpha: float = clampf((float(marine["shot_cd"]) - RULES.SHOT_INTERVAL + 0.14) / 0.14, 0.0, 1.0)
-			draw_circle(muzzle, 10.0, Color(0.30, 0.82, 1.0, flash_alpha * 0.35))
-			draw_line(muzzle - aim * 3.0, muzzle + aim * 12.0, Color(0.86, 0.98, 1.0, flash_alpha), 5.0, true)
-		draw_arc(pos, r + 8.0, -PI * 0.5, -PI * 0.5 + TAU * float(marine["shield"]) / RULES.MAX_SHIELD, 36, Color("#69d9ff"), 3.0, true)
+			world_canvas.draw_circle(muzzle, 10.0, Color(0.30, 0.82, 1.0, flash_alpha * 0.35))
+			world_canvas.draw_line(muzzle - aim * 3.0, muzzle + aim * 12.0, Color(0.86, 0.98, 1.0, flash_alpha), 5.0, true)
+		world_canvas.draw_arc(pos, r + 8.0, -PI * 0.5, -PI * 0.5 + TAU * float(marine["shield"]) / RULES.MAX_SHIELD, 36, Color("#69d9ff"), 3.0, true)
 	if dodging:
 		var roll_direction: Vector2 = marine["dodge_dir"]
 		for i in range(3):
 			var trail: Vector2 = pos - roll_direction * (14.0 + float(i) * 11.0)
-			draw_arc(trail, r + 3.0, roll_direction.angle() + PI * 0.55, roll_direction.angle() + PI * 1.45, 16, Color(tint, 0.42 - float(i) * 0.12), 2.0, true)
-		draw_arc(pos, r + 12.0, 0.0, TAU, 24, Color.WHITE, 2.0, true)
+			world_canvas.draw_arc(trail, r + 3.0, roll_direction.angle() + PI * 0.55, roll_direction.angle() + PI * 1.45, 16, Color(tint, 0.42 - float(i) * 0.12), 2.0, true)
+		world_canvas.draw_arc(pos, r + 12.0, 0.0, TAU, 24, Color.WHITE, 2.0, true)
 	if local:
-		draw_arc(pos, r + 15.0, 0.0, TAU, 32, Color.WHITE, 1.5, true)
+		world_canvas.draw_arc(pos, r + 15.0, 0.0, TAU, 32, Color.WHITE, 1.5, true)
 	var art: Texture2D = MARINE_ART.texture_for(MARINE_ART.locomotion_pose(pose, travel), facing)
 	var art_size: Vector2 = Vector2.ONE * MARINE_ART_SIZE
 	var recoil: Vector2 = -aim * (3.0 * clampf((float(marine["shot_cd"]) - RULES.SHOT_INTERVAL + 0.1) / 0.1, 0.0, 1.0)) if shooting else Vector2.ZERO
-	draw_texture_rect(art, Rect2(pos + recoil - art_size * 0.5, art_size), false)
+	world_canvas.draw_texture_rect(art, Rect2(pos + recoil - art_size * 0.5, art_size), false)
 	_draw_shield_flash(pos, r + 8.0, shield_flash)
-	_draw_meter(Rect2(pos + Vector2(-19, 25), Vector2(38, 5)), float(marine["shield"]) / RULES.MAX_SHIELD, Color("#69d9ff"))
-	_draw_meter(Rect2(pos + Vector2(-19, 32), Vector2(38, 5)), float(marine["hp"]) / RULES.MAX_HP, _health_color(float(marine["hp"]) / RULES.MAX_HP))
 
 # Both roster and world meters use actual replicated fractions; no predicted damage.
 func _health_color(fraction: float) -> Color:
