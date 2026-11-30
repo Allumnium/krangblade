@@ -35,13 +35,14 @@ func _initialize() -> void:
 	assert(CODEC.compact_planets(wrong_planets, template).is_empty())
 	assert(CODEC.restore_planets([{"home": true}], template).is_empty())
 
-	var state: Dictionary = {"map": current, "planets": live_planets, "next_ai": 3, "ai_waves": {}, "next_operation_id": 8, "_pirate_epoch": 5, "owner": 1}
+	var state: Dictionary = {"map": current, "planets": live_planets, "next_ai": 3, "ai_waves": {}, "next_operation_id": 8, "_pirate_epoch": 5, "owner": 1, "shared_research": {"active": "b", "cost": 10.0, "progress": 2.0, "completed": ["a"]}, "ships": [{"id": 1, "shared_technologies": ["a"]}, {"id": 2}]}
 	var wire: Dictionary = CODEC.encode_replica(state, map_template, true, template)
 	assert(not wire.has("map") and wire.has("_wire_ore"))
 	assert(wire.has("_wire_planet_template") and wire.has("_wire_map_template"))
 	assert(not wire.has("next_ai") and not wire.has("ai_waves") and not wire.has("next_operation_id") and not wire.has("_pirate_epoch"))
 	assert(CODEC.restore_map_ore(wire["_wire_map_template"], wire["_wire_ore"]) == current)
 	assert(CODEC.restore_planets(wire["planets"], wire["_wire_planet_template"]) == live_planets)
+	assert(wire["shared_research"] == state["shared_research"] and wire["ships"] == state["ships"])
 	assert(state.has("map") and state.has("next_ai"))
 	var full: Dictionary = CODEC.encode_replica(state, {}, false, [])
 	assert(full.has("map") and not full.has("_wire_ore"))

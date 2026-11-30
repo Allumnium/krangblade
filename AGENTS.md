@@ -1,5 +1,7 @@
 # Warbound — standing project instructions
 
+- v0.142.1: Shared technology eligibility is global for owned stations and inherited by new shipyard launches; existing surviving faction hulls adopt completed IDs after movement in full-strength exclusive own-faction influence cells (allied/contested/partial influence does not qualify). Retain prior IDs on departure; no legacy reward effects or new project definitions. Pure snapshot and adoption assertions added; Godot/ENet pending.
+
 - v0.142.0: Authority-owned shared project progress and completed IDs, initially no active project. Stationary opted-in Science Vessels contribute 0.2 carried Crystals/s, capped to remaining work, award 1 favor/10 actually consumed, no GC. Imperial Science Vessels default to research enabled. No live catalog, vote selection, project switching or technology application yet. Regression assertions added; runtime and ENet pending.
 
 - v0.141.3: Both Harvester ore toggles default on; Metal takes priority among permitted reachable rocks with warehouse headroom, then nearest trip within ore type. Explicit rock and ore filters remain respected. Live warehouse room net of existing same-resource cargo caps extraction; blocked partial deliveries search alternative ore. Colony glyph vertically mirrored by authored vertices. Codex and regression assertions updated; runtime/visual/ENet pending.

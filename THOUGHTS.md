@@ -1,5 +1,7 @@
 # Warbound — active thoughts
 
+- v0.142.1: Adopt completed IDs rather than reviving player-specific conquest rewards. Interpret own territory as exclusive full-strength faction influence using existing travel threshold, not allied permission. This conservative rule can delay retrofit when allied hulls enter a home cell; review if too restrictive. New launches inherit and station queries are global; actual catalog/effects still require decisions. Pirate/neutral acquisition is not defined. Influence scan runs only while a faction hull lacks a completed project; benchmark when live projects arrive.
+
 - v0.142.0: Research accounting uses canonical root state and the existing physical science service dispatch. No live project activation until catalog and vote policy are settled. Completion records a shared ID but does not confer a technology; the adoption and station effect lifecycle needs a separate stage. Imperial science hulls opt into research by default; ordinary hulls retain manual opt-in. Runtime/ENet pending.
 
 - v0.141.3: Both ore modes default on, strict metal priority when selecting a new reachable deliverable rock; explicit orders/filters win. Current owned warehouse room less same-resource load caps asteroid extraction, no automatic jettison or global reservation. Existing cargo preserved. Salvage and manual cargo independent. Colony vertices mirrored vertically in shared UV basis.

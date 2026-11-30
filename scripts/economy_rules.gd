@@ -3301,6 +3301,7 @@ static func _launch_finished_hull(state: Dictionary, index: int, p: Dictionary, 
 		state["ships"].back()["mine_crystal_auto"] = true
 	if item["kind"] == "science_ship" and is_imperial_owner(state, int(p["owner"])):
 		state["ships"].back()["research_auto"] = true
+	_inherit_completed_research(state, state["ships"].back())
 	_register_indexed_hull(state, state["ships"].back())
 	_launch_to_rally(state, state["ships"].back(), rally)
 
@@ -8084,6 +8085,55 @@ const RESEARCH_CRYSTALS_PER_FAVOR: float = 10.0
 
 static func shared_research_status(state: Dictionary) -> Dictionary:
 	return (state.get("shared_research", {}) as Dictionary).duplicate(true)
+
+# Stations use the global record directly: no delayed per-station copy.
+# Technology-specific effects are intentionally separate from eligibility.
+static func station_has_shared_technology(state: Dictionary, system: Dictionary, project_id: String) -> bool:
+	var owner: int = int(system.get("owner", 0))
+	return owner > 0 and state.get("teams", {}).has(owner) and has_station(system) and state.get("shared_research", {}).get("completed", []).has(project_id)
+
+static func ship_has_shared_technology(ship: Dictionary, project_id: String) -> bool:
+	return ship.get("shared_technologies", []).has(project_id)
+
+static func _inherit_completed_research(state: Dictionary, ship: Dictionary) -> void:
+	var completed: Array = state.get("shared_research", {}).get("completed", [])
+	if not completed.is_empty():
+		# Never alias the global array: later completions require another visit.
+		ship["shared_technologies"] = completed.duplicate()
+
+# Use the same full-strength influence threshold as friendly travel, but
+# require exclusive influence of the actual hull owner (not its allies).
+static func _shared_research_home_cell(weights: Dictionary, owner: int) -> bool:
+	if float(weights.get(owner, 0.0)) < INFLUENCE_CAP:
+		return false
+	for other in weights:
+		if int(other) != owner and float(weights[other]) > EPS:
+			return false
+	return true
+
+static func _refresh_shared_technology_adoption(state: Dictionary, graph: Dictionary) -> void:
+	var completed: Array = state.get("shared_research", {}).get("completed", [])
+	if completed.is_empty():
+		return
+	var weights: Array[Dictionary] = []
+	var checked_regions: Dictionary = {}
+	for ship in state["ships"]:
+		var owner: int = int(ship.get("owner", 0))
+		if owner <= 0 or not state.get("teams", {}).has(owner) or bool(ship.get("rogue", false)) or is_static_structure(ship) or ship.get("kind", "") == "probe" or float(ship.get("hp", 0.0)) <= 0.0:
+			continue
+		if ship.get("shared_technologies", []).size() >= completed.size():
+			continue
+		# Compute live influence once, only if any surviving hull is behind.
+		if weights.is_empty():
+			weights = territory_influence(state, graph)
+		var region: int = influence_region(graph, combat_position(state, graph, ship))
+		if region < 0 or region >= weights.size():
+			continue
+		var key := Vector2i(region, owner)
+		if not checked_regions.has(key):
+			checked_regions[key] = _shared_research_home_cell(weights[region], owner)
+		if checked_regions[key]:
+			_inherit_completed_research(state, ship)
 
 # Start only an uncompleted project while no other project is active.
 # The caller must supply an approved catalog ID and cost; no live caller yet.
@@ -16309,6 +16359,8 @@ static func step(state: Dictionary, dt: float, profile: Dictionary = {}, motion_
 		started = now
 	_sync_operations(state)
 	update_exploration(state)
+	# Adopt only after combat, movement and ownership changes have settled.
+	_refresh_shared_technology_adoption(state, frame.graph)
 	# Legacy conquest drafts are retired; new missions will use world-state events.
 	_profile_stage(profile, "Conquest / exploration", started)
 	if not is_same(state, _retained_hull_state):

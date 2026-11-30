@@ -4136,6 +4136,7 @@ func _initialize() -> void:
 	_test_indivisible_antimatter()
 	_test_science_crystal_hold()
 	_test_science_research_supply()
+	_test_shared_technology_adoption()
 	_test_salvage()
 	_test_opportunistic_salvage()
 	_test_remote_salvage()
@@ -6931,6 +6932,57 @@ func _test_science_research_supply() -> void:
 	assert(not ECON._begin_shared_research(state, "test", 3.0))
 	assert(ECON._contribute_shared_research(state, vessel, 10.0) == 0.0)
 	print("PASS: physical research supply, bounded shared project consumption and favor")
+
+func _test_shared_technology_adoption() -> void:
+	var state: Dictionary = _funded_fixture(_planetary_fixture(706, 2), {1: {"team": 1}, 2: {"team": 1}}, [1, 2])
+	var graph: Dictionary = ECON.military_graph(state)
+	var craft: Dictionary = state["ships"][0]
+	var other: Dictionary = {}
+	for ship in state["ships"]:
+		if int(ship["owner"]) == 2:
+			other = ship
+			break
+	assert(not other.is_empty())
+	state["ships"] = [craft, other]
+	var home: Dictionary = state["planets"][0]
+	var ally_home: Dictionary = state["planets"][1]
+	var home_point: Vector2 = graph["points"][0]
+	var ally_point: Vector2 = graph["points"][1]
+	# Both faction stations have full-strength base influence.
+	assert(ECON.system_presence_weight(home) >= ECON.INFLUENCE_CAP)
+	assert(ECON.system_presence_weight(ally_home) >= ECON.INFLUENCE_CAP)
+	craft["position"] = ally_point
+	other["position"] = ally_point
+	assert(not ECON.ship_has_shared_technology(craft, "fixture_a"))
+	assert(not ECON.station_has_shared_technology(state, home, "fixture_a"))
+	state["shared_research"]["completed"].append("fixture_a")
+	assert(ECON.station_has_shared_technology(state, home, "fixture_a"))
+	assert(ECON.station_has_shared_technology(state, ally_home, "fixture_a"))
+	ECON._refresh_shared_technology_adoption(state, graph)
+	assert(not ECON.ship_has_shared_technology(craft, "fixture_a"))
+	# The exact own-faction cell is required, even for allied visitors.
+	assert(not ECON._shared_research_home_cell({2: 100.0}, 1))
+	assert(not ECON._shared_research_home_cell({1: 100.0, 2: 1.0}, 1))
+	assert(not ECON._shared_research_home_cell({1: 49.0}, 1))
+	assert(ECON._shared_research_home_cell({1: 50.0}, 1))
+	craft["position"] = home_point
+	ECON._refresh_shared_technology_adoption(state, graph)
+	assert(ECON.ship_has_shared_technology(craft, "fixture_a"))
+	assert(ECON.ship_has_shared_technology(other, "fixture_a"))
+	state["shared_research"]["completed"].append("fixture_b")
+	assert(not ECON.ship_has_shared_technology(craft, "fixture_b"))
+	craft["position"] = ally_point
+	ECON._refresh_shared_technology_adoption(state, graph)
+	assert(ECON.ship_has_shared_technology(craft, "fixture_a"))
+	assert(not ECON.ship_has_shared_technology(craft, "fixture_b"))
+	# New launches inherit completed research without a separate retrofit.
+	var id: int = int(state["next_id"])
+	state["next_id"] = id + 1
+	ECON._launch_finished_hull(state, 0, home, {"id": id, "kind": "fighter"})
+	var launched: Dictionary = state["ships"].back()
+	assert(ECON.ship_has_shared_technology(launched, "fixture_a"))
+	assert(ECON.ship_has_shared_technology(launched, "fixture_b"))
+	print("PASS: shared technologies, immediate station eligibility, own-territory retrofit and new hull inheritance")
 
 func _test_science_crystal_hold() -> void:
 	var state: Dictionary = _funded_fixture(_planetary_fixture(705, 2), {1: {"team": 1}, 2: {"team": 2}}, [1, 2])
