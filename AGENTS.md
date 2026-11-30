@@ -1,5 +1,7 @@
 # Warbound — standing project instructions
 
+- v0.142.3: User-approved normalized nonnegative Council voting and fixed Emperor weight 50. Interpret favor -100/0/+100 as voting weight 0/50/100, linear between; shared weight query for future laws, live research tally includes Emperor in project totals. Automatic tie resolution, progress retention, catalog and UI still pending; no name change without approval. Regression assertions updated; Godot/ENet pending.
+
 - v0.142.2: Add authority-owned research nominations, replaceable per-faction ballots, live favor subtotals (positive, negative, signed), separate Emperor ballot and explicit retain/discard switch primitive. Completed projects reject new votes and retire existing ballots for that project. No live catalog, automatic winner, RPC, UI or AI vote policy until design gates are settled. Regression and snapshot assertions added; runtime/ENet pending.
 
 - v0.142.1: Shared technology eligibility is global for owned stations and inherited by new shipyard launches; existing surviving faction hulls adopt completed IDs after movement in full-strength exclusive own-faction influence cells (allied/contested/partial influence does not qualify). Retain prior IDs on departure; no legacy reward effects or new project definitions. Pure snapshot and adoption assertions added; Godot/ENet pending.
