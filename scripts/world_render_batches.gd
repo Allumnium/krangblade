@@ -32,6 +32,8 @@ var ship_flag_batch: MultiMeshInstance2D
 var ship_flag_entries: Array = []
 var sensor_flag_batch: MultiMeshInstance2D
 var sensor_flag_entries: Array = []
+var station_name_overlay: Control
+var station_name_entries: Array = []
 var health_batch: MultiMeshInstance2D
 var ring_batch: MultiMeshInstance2D
 var health_entries: Array = []
@@ -335,8 +337,32 @@ void fragment() {
 	sensor_flag_batch = _build_effect_batch(false, true)
 	sensor_flag_batch.z_index = 3
 	sensor_flag_batch.material = flag_material
+	# Same z as sensor flags, but later sibling order: names cover all map
+	# icons while remaining below the HUD (z=4).
+	station_name_overlay = Control.new()
+	station_name_overlay.name = "StationNames"
+	map_canvas.add_child(station_name_overlay)
+	station_name_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	station_name_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	station_name_overlay.z_index = 3
+	station_name_overlay.draw.connect(_draw_station_names)
+
+func queue_station_name(point: Vector2, name_text: String, tint: Color) -> void:
+	station_name_entries.append([point, name_text, tint])
+
+func _draw_station_names() -> void:
+	var font: Font = ThemeDB.fallback_font
+	for entry in station_name_entries:
+		var name_text: String = entry[1]
+		var tint: Color = entry[2]
+		var width: float = font.get_string_size(name_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
+		var point: Vector2 = (entry[0] as Vector2) + Vector2(-width * 0.5, -STATION_FLAG_RADIUS - 5.0)
+		station_name_overlay.draw_string_outline(font, point, name_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, 4, Color(0.02, 0.03, 0.05, tint.a))
+		station_name_overlay.draw_string(font, point, name_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, tint)
 
 func begin_frame() -> void:
+	station_name_entries.clear()
+	station_name_overlay.queue_redraw()
 	ship_flag_entries.clear()
 	ship_flag_batch.hide()
 	sensor_flag_entries.clear()

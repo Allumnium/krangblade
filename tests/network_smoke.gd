@@ -212,12 +212,14 @@ func _phase_changed() -> void:
 			var miners: int = 0
 			var fighters: int = 0
 			var freighters: int = 0
+			var science_vessels: int = 0
 			for craft in state["ships"]:
 				if int(craft["owner"]) == int(owner):
 					miners += 1 if craft["kind"] == "miner" else 0
 					fighters += 1 if craft["kind"] == "fighter" else 0
 					freighters += 1 if craft["kind"] == "ship" else 0
-			if miners != 3 or fighters != 2 or freighters != 1:
+					science_vessels += 1 if craft["kind"] == "science_ship" else 0
+			if miners != 3 or fighters != 0 or science_vessels != 0 or freighters != 1:
 				_fail("Starting fleet did not replicate.")
 				return
 		if owners.size() != state["map"]["points"].size() or not state["map"]["cluster_sizes"].is_empty():
@@ -376,6 +378,9 @@ func _phase_changed() -> void:
 							docked.merge({"id": 941000 + index * 2 + dock_slot, "position": dock_point, "holding": false, "cargo": ECON.empty_stock(), "hp": ECON.ship_max_hp("ship"), "salvage_delivery": true, "origin": outpost_node, "at": outpost_node, "salvage_depot": outpost_node, "dest": outpost_node, "salvage_auto": false, "trade_auto": false, "wander_auto": false}, true)
 							docked["cargo"]["Crystals"] = 1.0
 							state["ships"].append(docked)
+						# Explicit test-only movement/hold fighters, not opening fleet grants.
+						for fixture_slot in range(2):
+							ECON._finish(state, index, system, {"id": 915000 + index * 2 + fixture_slot, "kind": "fighter", "population_allocated": 0.0})
 						# Separate focus-fire hull so the existing movement and hold
 						# scenarios remain independent of this command.
 						ECON._finish(state, index, system, {"id": 920000 + index, "kind": "fighter", "population_allocated": 0.0})
@@ -742,7 +747,7 @@ func _send_commands() -> void:
 				own_miners.append(int(craft["id"]))
 			else:
 				enemy_miner = int(craft["id"])
-		if craft["kind"] != "fighter":
+		if craft["kind"] != "fighter" or int(craft["id"]) < 915000 or int(craft["id"]) >= 915000 + expected_players * 2:
 			continue
 		if int(craft["owner"]) == self_id:
 			own_fighters.append(int(craft["id"]))
@@ -961,7 +966,8 @@ func _check_economy_sync() -> void:
 		set_meta("orbital_sent", true)
 		session.call("request_operation", outpost_index, "economy", "orbital_housing")
 		session.call("request_operation", int(state["map"]["planetless"][(home_index + 1) % expected_players]), "economy", "orbital_housing")
-	if not commands_sent and home_index >= 0 and ECON.discovered(state, self_id, "fields", 0):
+	var command_fixtures_ready: bool = state["ships"].any(func(craft: Dictionary) -> bool: return int(craft["id"]) == 915000 + home_index * 2 + 1)
+	if not commands_sent and home_index >= 0 and command_fixtures_ready and ECON.discovered(state, self_id, "fields", 0):
 		_send_commands()
 		state = session.get("economy")
 	if commands_sent:

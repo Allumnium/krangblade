@@ -1,5 +1,7 @@
 # Warbound — development TODO
 
+- [ ] v0.141.2: Verify station name placement, tint/fade, render priority, clipping and fog visibility. Ordinary opening fleet is 3 Harvesters + 1 Freighter, no Fighters/Science Vessels; keep Imperial fleet. Validate new starting balance and actual ENet; legacy scenarios seed explicit test hulls.
+
 - [ ] v0.141.1: Verify unknown foreign stations cannot be selected or settled, shared vision/fog-off discovery, loaded cargo recovery, continuous miner/salvage receipts during autonomous routes, three-second linger and immediate release when full, explicit commands, combat and Armada coordination. Runtime and ENet pending.
 
 - [ ] v0.141.0: Verify independent Freighter trade/logistics toggles, roster-team internal transfers and paid cross-team routes, cargo recovery after toggle, same-team/hostile checks, AI defaults, mixed Armada behavior and no regression to three-second cargo reversal. Codex and semantic assertions added; Godot/parser/UI/ENet pending.

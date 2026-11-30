@@ -18,7 +18,19 @@ func _disarm_structures(state: Dictionary) -> void:
 			system["station"]["weapons"] = []
 
 func _funded_fixture(map_data: Dictionary, players: Dictionary, ordered: Array[int], starting_fleet: bool = true) -> Dictionary:
-	var state: Dictionary = ECON.create(map_data, players, ordered, starting_fleet)
+	var state: Dictionary = ECON.create(map_data, players, ordered, false)
+	# Legacy isolated scenarios require military and science test hulls.
+	# Actual opening-fleet assertions use ECON.create directly below.
+	if starting_fleet:
+		for index in range(ordered.size()):
+			var slot: int = 0
+			for kind in ["miner", "miner", "miner", "fighter", "fighter", "ship", "science_ship"]:
+				var id: int = int(state["next_id"])
+				state["next_id"] = id + 1
+				var offset: Vector2 = Vector2.from_angle(float(index) * 2.399963 + float(slot) * TAU / 7.0) * (ECON.SHIP_CLEARANCE * 1.8)
+				ECON._finish(state, index, state["planets"][index], {"id": id, "kind": kind, "population_allocated": ECON.CREW_COSTS[kind], "spawn_offset": offset, "starting_fleet": true})
+				slot += 1
+		ECON.update_exploration(state)
 	for player in ordered:
 		state["galactic_credits"][player] = 1000000.0
 	return state
@@ -3454,7 +3466,7 @@ func _test_fused_combat_preparation() -> void:
 
 func _test_fleet_upkeep() -> void:
 	var state: Dictionary = ECON.create(_planetary_fixture(827, 2, "Grid"), {1: {"team": 1}, 2: {"team": 2}}, [1, 2])
-	assert(float(ECON.empire_totals(state, 1)["upkeep"]) == 23.0)
+	assert(float(ECON.empire_totals(state, 1)["upkeep"]) == 3.0 * ECON.ship_upkeep("miner") + ECON.ship_upkeep("ship"))
 	assert(ECON.ship_upkeep("scout") == 1.0 and ECON.ship_upkeep("destroyer") == 20.0)
 	assert(ECON._pirate_power({"kind": "ship", "hp": ECON.ship_max_hp("ship")}) == 0.0)
 	for level in range(1, 4):
@@ -5696,8 +5708,8 @@ func _initialize() -> void:
 	assert(is_equal_approx(float(crew_home["population"]), 500.0))
 	assert(is_equal_approx(float(crew_state["ships"][0]["crew"]), float(ECON.CREW_COSTS["fighter"])))
 	print("PASS: reserved crew costs, refunds, population admission and completed crew")
-	var opening: Dictionary = _funded_fixture(graph, players, ids)
-	assert(opening["ships"].size() == ids.size() * 6)
+	var opening: Dictionary = ECON.create(graph, players, ids)
+	assert(opening["ships"].size() == ids.size() * 4)
 	for owner in ids:
 		var opening_home: int = ECON.military_home(opening, owner)
 		var miners: int = 0
@@ -5716,7 +5728,7 @@ func _initialize() -> void:
 					freighters += 1
 					assert(ECON._cargo_total(craft) == 0.0 and ECON.autocast_enabled(craft, "trade"))
 					assert(is_equal_approx(float(craft["crew"]), float(ECON.CREW_COSTS["ship"])))
-		assert(miners == 3 and fighters == 2 and freighters == 1)
+		assert(miners == 3 and fighters == 0 and freighters == 1 and spawned.size() == 4)
 		assert(opening["planets"][opening_home]["stock"] == ECON.STARTING_STOCK)
 		assert(opening["planets"][opening_home]["population"] == ECON.HOME_POPULATION + ECON.ORBITAL_HOUSING_POPULATION)
 		var starting_defenses: Dictionary = opening["planets"][opening_home]["pds"]
@@ -7234,7 +7246,7 @@ func _test_civilian_waiting_movement() -> void:
 	print("PASS: empty stranded miner retries and physically evacuates")
 	# Exercise actual starter hulls and ordinary mining orders in a seeded
 	# four-player radial match, not just manually constructed idle hulls.
-	var live: Dictionary = _funded_fixture(MAP.generate(7021, 4, "Radial"), {1: {"team": 1}, 2: {"team": 2}, 3: {"team": 3}, 4: {"team": 4}}, [1, 2, 3, 4])
+	var live: Dictionary = ECON.create(MAP.generate(7021, 4, "Radial"), {1: {"team": 1}, 2: {"team": 2}, 3: {"team": 3}, 4: {"team": 4}}, [1, 2, 3, 4])
 	var initial: Dictionary = {}
 	for craft in live["ships"]:
 		if craft["kind"] == "miner":

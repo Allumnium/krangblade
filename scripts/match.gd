@@ -5611,9 +5611,10 @@ func _draw_map_content() -> void:
 		if logistics_view.ship_flags_enabled and int(system["owner"]) != 0:
 			var alpha: float = WORLD_RENDER_BATCHES.ship_flag_opacity(_ship_scale())
 			var at: Vector2 = _screen_point(ECONOMY.station_position(station_view, i, structure_time))
-			if alpha > 0.0 and viewport_bounds.grow(20.0).has_point(at):
+			if alpha > 0.0 and viewport_bounds.grow(100.0).has_point(at):
 				var flag_tint: Color = Color("#8b2028") if int(system["owner"]) == ECONOMY.PIRATE_OWNER else tint.lightened(0.18)
 				world_batches.queue_ship_flag(at, WORLD_RENDER_BATCHES.STATION_FLAG_RADIUS, Color(flag_tint, alpha), WORLD_RENDER_BATCHES.FLAG_STATION)
+				world_batches.queue_station_name(at, _system_name(i), Color(flag_tint, alpha))
 		structure_view.draw_shipyards(station_view, i, tint, structure_time, selected, selected_yard, building_selection_kind, selected_buildings)
 	var pose_overrides: Dictionary = {}
 	_draw_salvage(state, poses, viewport_bounds, font)
