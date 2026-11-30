@@ -1,5 +1,7 @@
 # Warbound — active thoughts
 
+- v0.142.0: Research accounting uses canonical root state and the existing physical science service dispatch. No live project activation until catalog and vote policy are settled. Completion records a shared ID but does not confer a technology; the adoption and station effect lifecycle needs a separate stage. Imperial science hulls opt into research by default; ordinary hulls retain manual opt-in. Runtime/ENet pending.
+
 - v0.141.3: Both ore modes default on, strict metal priority when selecting a new reachable deliverable rock; explicit orders/filters win. Current owned warehouse room less same-resource load caps asteroid extraction, no automatic jettison or global reservation. Existing cargo preserved. Salvage and manual cargo independent. Colony vertices mirrored vertically in shared UV basis.
 
 - v0.141.2: Keep station names in a top world-label layer (z=3 after sensor flags, below z=4 HUD), centered above the existing icon, with a dark text outline for readability. Remove combat/science starting grants for all ordinary players and AI, not the Imperial capital guard. Legacy funded test scenarios retain explicit old fixture hulls while actual opening asserts the new roster; ENet normal test seeds separate command fighters after opening check. Runtime pending.

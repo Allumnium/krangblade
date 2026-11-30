@@ -293,7 +293,7 @@ func _resources() -> void:
 	_body("Ships need {credit} to remain loyal. Repeated missed wages in the last minute increase defection risk, even between successful payments. After %.0f s continuously unpaid they defect and seek pirates. Stations and gates have no upkeep. Disband releases selected owned ships immediately: they keep cargo and crew, flee and may join pirates. No refund." % E.ROGUE_GRACE_YEARS)
 	_body("Freighters may keep loading or unloading continuously, but must wait 3 simulation seconds after their last transfer before reversing cargo direction.")
 	_section("Antimatter")
-	_body("Science Vessels carry up to 10 Crystals or one Antimatter item (full hold). Deliver Crystals using another cargo ship’s Unload command. Pulsars are temporarily absent from generated maps. Auto-Research (Z) prepares Crystal supplies from nearby owned cargo ships or a physical station dock. Research projects and consumption are not yet active.")
+	_body("Science Vessels carry up to 10 Crystals or one Antimatter item (full hold). Deliver Crystals using another cargo ship’s Unload command. Pulsars are temporarily absent from generated maps. Auto-Research (Z) prepares Crystal supplies from nearby owned cargo ships or a physical station dock. No live research projects are available yet.")
 
 func _population() -> void:
 	_body("Homes start with %.0f residents. Station economic upgrades cost Galactic Credits only; shipyards and PDS retain material requirements. Residents pay taxes, consume Food and provide ship crews. Population has fixed base growth and no capacity or starvation losses." % (E.HOME_POPULATION + E.ORBITAL_HOUSING_POPULATION))

@@ -347,6 +347,7 @@ static func create(map_data: Dictionary, players: Dictionary, ordered: Array[int
 	for id in ordered:
 		favor[id] = 0.0
 	state["imperial_favor"] = favor
+	state["shared_research"] = {"active": "", "cost": 0.0, "progress": 0.0, "completed": []}
 	state["starting_empires"] = ordered.duplicate()
 	state["starting_survey"] = _starting_survey_regions(map_data, planets, ordered)
 	_seed_starting_exploration(state)
@@ -3298,6 +3299,8 @@ static func _launch_finished_hull(state: Dictionary, index: int, p: Dictionary, 
 	if item["kind"] == "miner":
 		state["ships"].back()["mine_metal_auto"] = true
 		state["ships"].back()["mine_crystal_auto"] = true
+	if item["kind"] == "science_ship" and is_imperial_owner(state, int(p["owner"])):
+		state["ships"].back()["research_auto"] = true
 	_register_indexed_hull(state, state["ships"].back())
 	_launch_to_rally(state, state["ships"].back(), rally)
 
@@ -8074,8 +8077,52 @@ static func _research_supply_handoff(state: Dictionary, supplier: Dictionary, ve
 	supplier["_handoff_sent"] = float(supplier.get("_handoff_sent", 0.0)) + amount
 	return amount
 
-# Until there is an active shared project, prepare physical cargo and wait.
+# Shared project accounting is authority-owned, with no player/RPC activation
+# until the project catalog and binding vote policy are defined.
+const RESEARCH_CRYSTALS_PER_SECOND: float = 0.2
+const RESEARCH_CRYSTALS_PER_FAVOR: float = 10.0
+
+static func shared_research_status(state: Dictionary) -> Dictionary:
+	return (state.get("shared_research", {}) as Dictionary).duplicate(true)
+
+# Start only an uncompleted project while no other project is active.
+# The caller must supply an approved catalog ID and cost; no live caller yet.
+static func _begin_shared_research(state: Dictionary, project_id: String, cost: float) -> bool:
+	var research: Dictionary = state.get("shared_research", {})
+	if research.is_empty() or project_id.strip_edges().is_empty() or not is_finite(cost) or cost <= EPS:
+		return false
+	if not str(research["active"]).is_empty() or research["completed"].has(project_id):
+		return false
+	research["active"] = project_id
+	research["cost"] = cost
+	research["progress"] = 0.0
+	return true
+
+static func _contribute_shared_research(state: Dictionary, ship: Dictionary, dt: float) -> float:
+	var research: Dictionary = state.get("shared_research", {})
+	if str(research.get("active", "")).is_empty() or not is_finite(dt) or dt <= 0.0:
+		return 0.0
+	var owner: int = int(ship.get("owner", 0))
+	if owner <= 0 or not state.get("teams", {}).has(owner) or state.get("eliminated", []).has(owner) or not _research_supply_available(state, ship):
+		return 0.0
+	if (ship.get("motion_velocity", Vector2.ZERO) as Vector2).length_squared() > 1.0:
+		return 0.0
+	var cargo: Dictionary = ship["cargo"]
+	var remaining: float = maxf(0.0, float(research["cost"]) - float(research["progress"]))
+	var amount: float = minf(remaining, minf(float(cargo.get("Crystals", 0.0)), dt * RESEARCH_CRYSTALS_PER_SECOND))
+	if amount <= 0.0:
+		return 0.0
+	cargo["Crystals"] = maxf(0.0, float(cargo["Crystals"]) - amount)
+	research["progress"] = minf(float(research["cost"]), float(research["progress"]) + amount)
+	adjust_imperial_favor(state, owner, amount / RESEARCH_CRYSTALS_PER_FAVOR)
+	if float(research["progress"]) >= float(research["cost"]):
+		research["completed"].append(research["active"])
+		research["active"] = ""
+	ship["research_supply_status"] = "researching"
+	return amount
+
 # Station loading uses only the stock physically present at the reached dock.
+# No project means prepare physical cargo and wait.
 static func _work_science_supply(state: Dictionary, graph: Dictionary, ship: Dictionary, dt: float) -> bool:
 	if not _research_supply_available(state, ship):
 		return false
@@ -8108,6 +8155,7 @@ static func _work_science_supply(state: Dictionary, graph: Dictionary, ship: Dic
 			ship["cargo"]["Crystals"] = crystals + amount
 	ship["navigation_target"] = ship["position"]
 	ship["research_supply_status"] = "ready" if float(ship["cargo"].get("Crystals", 0.0)) > EPS else "waiting"
+	_contribute_shared_research(state, ship, dt)
 	return true
 
 static func _work_science(state: Dictionary, graph: Dictionary, ship: Dictionary, dt: float) -> bool:
