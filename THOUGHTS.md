@@ -1,5 +1,7 @@
 # Solarchy — active thoughts
 
+- v0.171.0: Provisional Council slate follows catalog order, exclusive pairs first, stable until completion; clear votes after completion. Evaluate AI support of current research and possible future randomized order. Actual HUD layout and network validation pending.
+
 - v0.170.0: Fixed facility provisional 800 apothem, 16 automatic offset doors, 64-unit protected own-station radius, 38-unit recharge pad. Active marines only recharge at own station after existing delay, defeated recover on arrival. Killed evacuees enter recovery at spawn to preserve unlimited respawns. Basic facility AI uses visible enemies, waypoint patrol/retreat/capture and existing lapse rate; tune combat behavior and path cache. Client visibility still full snapshot, not approved final fog. Independent numeric graph check found 57/57 nodes connected and 8/8 spawn routes; actual GDScript execution not run. Need playtest door proximity, nav overlap escapes and spawn camping outside safe radius; equipment and full multiplayer filtering next.
 
 - v0.169.2: RTS shield mask uses bounded 96px source plus 12px padding, two chamfer distance passes cached per hull variant, one strength-aware MultiMesh shader. Alpha threshold and thickness are provisional; verify pixel-art gaps, station ordering and actual GL orientation. User also proposes recharge stations only at arena spawn locations; replace scattered pads during facility overhaul.
