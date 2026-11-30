@@ -439,19 +439,53 @@ func hull_texture(kind: String, empire: Color, detailed: bool, owner: int = 0) -
 		hull_textures[key] = ImageTexture.create_from_image(image)
 	return hull_textures[key]
 
-func shield_texture(kind: String) -> Texture2D:
-	if not shield_textures.has(kind):
-		var outline: String = hull_svg_points(HULL_OUTLINES.get(kind, FREIGHTER_OUTLINE))
-		var half: float = texture_half_size(kind) + 8.0
-		# Three soft bands and a bright rim, baked once per hull type.
-		var art: String = '<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="%s %s %s %s"><g fill="none" stroke-linejoin="round">' % [-half, -half, half * 2.0, half * 2.0]
-		for band in [[4.0, 0.10], [2.75, 0.18], [1.75, 0.36], [0.7, 0.75]]:
-			art += '<polygon points="%s" stroke="#77ccff" stroke-width="%s" opacity="%s"/>' % [outline, band[0], band[1]]
-		art += '</g></svg>'
-		var image := Image.new()
-		image.load_svg_from_string(art)
-		shield_textures[kind] = ImageTexture.create_from_image(image)
-	return shield_textures[kind]
+# Fixed 96px source grid plus 12px margin on every side. Cache once per
+# actual art variant; faction recolors preserve alpha. Red stores distance
+# falloff, green stores the original hull alpha (no glow over armor).
+const SHIELD_MASK_SIZE: int = 96
+const SHIELD_MASK_PAD: int = 12
+
+func shield_texture(kind: String, source: Texture2D) -> Texture2D:
+	var key: String = "%s:%d" % [kind, texture_variant(source)]
+	if not shield_textures.has(key):
+		var image: Image = source.get_image()
+		if image.is_compressed():
+			image.decompress()
+		image.convert(Image.FORMAT_RGBA8)
+		image.resize(SHIELD_MASK_SIZE, SHIELD_MASK_SIZE, Image.INTERPOLATE_BILINEAR)
+		var side: int = SHIELD_MASK_SIZE + SHIELD_MASK_PAD * 2
+		var distance := PackedFloat32Array()
+		distance.resize(side * side)
+		distance.fill(float(SHIELD_MASK_PAD))
+		var alpha := PackedFloat32Array()
+		alpha.resize(side * side)
+		for y in range(SHIELD_MASK_SIZE):
+			for x in range(SHIELD_MASK_SIZE):
+				var index: int = (y + SHIELD_MASK_PAD) * side + x + SHIELD_MASK_PAD
+				alpha[index] = image.get_pixel(x, y).a
+				if alpha[index] > 0.25:
+					distance[index] = 0.0
+		# Two chamfer passes approximate Euclidean distance in O(pixel count).
+		for y in range(1, side):
+			for x in range(1, side - 1):
+				var index: int = y * side + x
+				distance[index] = minf(distance[index], minf(distance[index - 1] + 1.0, distance[index - side] + 1.0))
+				distance[index] = minf(distance[index], minf(distance[index - side - 1] + 1.4142, distance[index - side + 1] + 1.4142))
+		for y in range(side - 2, -1, -1):
+			for x in range(side - 2, 0, -1):
+				var index: int = y * side + x
+				distance[index] = minf(distance[index], minf(distance[index + 1] + 1.0, distance[index + side] + 1.0))
+				distance[index] = minf(distance[index], minf(distance[index + side - 1] + 1.4142, distance[index + side + 1] + 1.4142))
+		var mask := Image.create(side, side, false, Image.FORMAT_RGBA8)
+		for y in range(side):
+			for x in range(side):
+				var index: int = y * side + x
+				mask.set_pixel(x, y, Color(1.0 - clampf(distance[index] / float(SHIELD_MASK_PAD), 0.0, 1.0), alpha[index], 0.0, 1.0))
+		shield_textures[key] = ImageTexture.create_from_image(mask)
+	return shield_textures[key]
+
+static func shield_extent_multiplier() -> float:
+	return float(SHIELD_MASK_SIZE + SHIELD_MASK_PAD * 2) / float(SHIELD_MASK_SIZE)
 
 func hull_svg_points(vertices: Array) -> String:
 	var coordinates: PackedStringArray = []

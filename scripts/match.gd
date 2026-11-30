@@ -5871,9 +5871,9 @@ func _draw_map_content() -> void:
 			texture = hull_art.hull_texture(kind, empire, true, owner)
 			owner_textures[owner] = texture
 		var draw_order: float = -1.0 if ECONOMY.is_static_structure(ship) else float(ECONOMY.ship_size(kind)) * 1000.0 + half_size * HULL_ART.visual_scale(kind)
-		if shield > 0.0:
-			world_batches.queue_overview_hull(hull_art.shield_texture(kind), point, direction.angle(), (half_size + 8.0) * scale, cloaked, draw_order - 0.1)
 		var art_angle: float = direction.angle() + HULL_ART.sprite_heading_offset(kind)
+		if shield > 0.0 and half_size * scale >= 3.0 and visible_flag_opacity < 0.98:
+			world_batches.queue_overview_hull(hull_art.shield_texture(kind, texture), point, art_angle, half_size * scale * HULL_ART.shield_extent_multiplier(), cloaked, draw_order - 0.1 if draw_order >= 0.0 else -1.0, shield)
 		world_batches.queue_overview_hull(texture, point, art_angle, half_size * scale, cloaked, draw_order, 0.0 if cloaked else 1.0)
 		var group_key := Vector2i(owner, ECONOMY.armada_id(ship))
 		if visible_flag_opacity > 0.001 and int(armada_markers.get(group_key, {}).get("count", 0)) < 2:

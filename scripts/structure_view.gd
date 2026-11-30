@@ -101,10 +101,10 @@ func draw_station(state: Dictionary, index: int, tint: Color, elapsed: float, sp
 		world_batches.draw_selection_ring(center, radius + 4.0)
 	var hp: float = float(system["station"]["hp"]) / ECONOMY.station_max_hp(system)
 	draw_damage_bar.call(center, radius, hp, shield_fraction.call(system["station"]))
-	if shield_fraction.call(system["station"]) > 0.0:
-		# Stations themselves have a circular hull; use a continuous glow.
-		for band in [[3.0, 0.10], [1.75, 0.23], [0.65, 0.70]]:
-			map_canvas.draw_arc(center, radius, 0.0, TAU, 48, Color(0.47, 0.8, 1.0, float(band[1])), float(band[0]), true)
+	var shield: float = shield_fraction.call(system["station"])
+	if shield > 0.0 and radius * STATION_TEXTURE_EXTENT >= 3.0:
+		var texture: Texture2D = hull_art.hull_texture("station", tint, true)
+		world_batches.queue_overview_hull(hull_art.shield_texture("station", texture), center, station_angle(spin_elapsed), radius * STATION_TEXTURE_EXTENT * HULL_ART.shield_extent_multiplier(), false, -1.0, shield)
 
 # Shared ship/site construction animation: a persistent blueprint, followed by
 # the perimeter being traced and a progressively opaque hull fill.

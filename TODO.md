@@ -1,5 +1,7 @@
 # Solarchy — development TODO
 
+- [ ] v0.169.2: Verify colony flag upright for individual/armada/sensor icons and RTS sprite glow alignment across all variants, rotations, scales, station and shielded structures, low/full/depleted shield, cloak opacity and fog. Profile first-use mask baking and large fleets; Godot shader/import/ENet pending.
+
 - [ ] v0.169.1: Playtest AI hesitation frequency and feel in 2–8 contestants, validate deterministic roll distribution, safe trigger cancellation, interrupted capture/dodge, and offender-only scolding with host, guest and AI fouls (including spectating). Run Godot and real ENet checks.
 
 - [ ] v0.169.0: Validate silhouette shield shader on GL Compatibility across all 64 directional/pose frames, full/low/empty shields, recharge, directional hit and break, recoil and camera alignment, visibility under arena lighting, pool reuse/cleanup and 8-player rendering. Run Godot shader/parser/import, semantic impact assertions and real two-/three-peer ENet; verify event direction and no shield overflow. Facility expansion remains separate.

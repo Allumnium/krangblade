@@ -1,5 +1,7 @@
 # Solarchy — standing project instructions
 
+- v0.169.2: Correct colony flag vertical orientation in shared role shader; replace RTS bespoke shield polygons and station circle with cached per-art-variant alpha distance masks, common emissive strength-dependent shader, existing MultiMesh custom data and exact hull transform. Cull tiny/icon-dominated mobile glows; retain shield bars and combat rules. Godot visual/ENet pending.
+
 - v0.169.1: Arena AI has 5% deterministic hesitation roll per 0.75s decision window with staggered peers, cancels shot charge and skips movement/capture/dodge during lapses; preserves ordinary tactics and foul safety. Foul escalation events identify offender; only that local player hears warning/foul/very-foul announcer voice, never followed spectator or other contestants. Semantic assertions and Codex updated; Godot/ENet pending.
 
 - v0.169.0: Replace arena circular shield progress and circular hit flash with emissive alpha-silhouette shader overlay using exact marine pose/recoil transform, padded quad, strength-dependent thickness, low-shield shimmer, directional impact flash, recharge shimmer and expanding break dissipation. Fixed eight-sprite/material pool; retain faction/selection/dodge markers and unlit overhead/roster meters. Existing impact event now identifies struck marine and contact direction; no combat rule or RPC endpoint changes. Codex and semantic event tests updated; Godot/GL/ENet pending.
