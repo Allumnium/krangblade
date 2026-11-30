@@ -2791,6 +2791,7 @@ func _test_imperial_trade_favor() -> void:
 	var buyer_gc: float = ECON.credit_balance(state, 1)
 	var seller_gc: float = ECON.credit_balance(state, 2)
 	var quote: float = ECON.trade_price(state, 2, 1, "Metals")
+	state["fog_of_war"] = false # This fixture tests market settlement, not discovery.
 	var loaded: float = ECON._load_international_trade(state, freighter, 1, 0)
 	assert(loaded > ECON.EPS)
 	assert(is_equal_approx(ECON.credit_balance(state, 1), buyer_gc - loaded * quote))
@@ -4424,6 +4425,15 @@ func _initialize() -> void:
 	var seller_gc: float = ECON.credit_balance(market, 1)
 	var buyer_gc: float = ECON.credit_balance(market, 2)
 	var market_before_stock: float = float(ECON.empire_station_stock(market, 1)["Metals"])
+	market["fog_of_war"] = true
+	market["explored"] = {1: {"planets": {0: true}, "fields": {}}, 2: {"planets": {1: true}, "fields": {}}}
+	# Remove shared vision so the foreign station is genuinely unknown.
+	assert(ECON.diplomacy_set_permission(market, 1, 2, "vision", false))
+	assert(not ECON._trade_sector_known(market, 1, 1))
+	assert(ECON._load_international_trade(market, trading, 0, 1) == 0.0)
+	assert(ECON.credit_balance(market, 2) == buyer_gc and ECON.cargo_total(trading) <= ECON.EPS)
+	market["explored"][1]["planets"][1] = true
+	assert(ECON._trade_sector_known(market, 1, 1))
 	var load: float = ECON._load_international_trade(market, trading, 0, 1)
 	assert(load > ECON.EPS and ECON.credit_balance(market, 1) == seller_gc)
 	assert(is_equal_approx(float(ECON.empire_station_stock(market, 1)["Metals"]), market_before_stock - load))
@@ -6212,6 +6222,15 @@ func _test_resource_handoff() -> void:
 	miner["cargo"]["Metals"] = ECON.MINER_CAPACITY
 	assert(is_equal_approx(ECON._miner_handoff(state, graph, miner, [freighter], threats, 0.01), ECON.dropoff_rate("miner") * 0.01))
 	assert(freighter["route"] == [1] and miner["route"] == [1])
+	assert(ECON._freighter_pickup_waiting(state, freighter))
+	var linger_start: float = float(state["elapsed"])
+	state["elapsed"] = linger_start + ECON.FREIGHTER_PICKUP_LINGER
+	assert(not ECON._freighter_pickup_waiting(state, freighter))
+	state["elapsed"] = linger_start
+	freighter["freight_mode"] = "trade"
+	assert(ECON._miner_handoff(state, graph, miner, [freighter], threats, 0.01) > 0.0)
+	assert(ECON._freighter_pickup_waiting(state, freighter) and freighter["route"] == [1])
+	freighter.erase("freight_mode")
 	miner["mining_mode"] = "delivery"
 	miner["cargo_order"] = {"kind": "deposit", "target": -2}
 	assert(ECON._miner_handoff(state, graph, miner, [freighter], threats, 2.0) > 0.0)

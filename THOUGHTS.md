@@ -1,5 +1,7 @@
 # Warbound — active thoughts
 
+- v0.141.1: Use existing authoritative discovery rather than omniscient station list for foreign trade; owned sectors are known. Pickup hold is refreshed by actual opportunistic transfers, not mere proximity; three-second inactivity grace and full/unsafe/explicit-order exit. Existing station and construction loading workers retain their own logic. Preserve trade route if valid; cargo recovery/replanning otherwise. Validate actual movement and convoy behavior.
+
 - v0.141.0: Interpret team as roster team rather than all diplomatic allies (Empire is allied to all yet must remain a paid trading partner). Keep both freighter modes default on and preserve manual cargo/Auto-Salvage independence. Foreign Armada route remains coordinated; logistics-only freighters use existing individual routine, not a new shared domestic route controller. Verify balance and multiplayer.
 
 - v0.140.0: Disband uses the same physical rogue conversion as wage defection, without falsely emitting an unpaid wage notice. Shared hull/structure local illumination reduced 10% to retain matching appearance; existing repair cue now uses supplied MP3, retains spatial attenuation and voice cap. Button intentionally has no hotkey to avoid accidental release. Runtime, visual/audio and ENet verification pending.
