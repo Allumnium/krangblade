@@ -176,8 +176,38 @@ func _test_destructible_cover() -> void:
 	assert(reset["cover_hp"][index] == ARENA.OUTER_COVER_HP)
 	print("PASS: destructible cover damage, no spillover, collision and round reset")
 
+func _test_moving_cover_and_recharge() -> void:
+	var state: Dictionary = ARENA.create({1: {}, 2: {}}, 0.0, 0.0)
+	state["phase"] = "playing"
+	state["elapsed"] = ARENA.WALL_WAIT_SECONDS
+	var old: Vector2 = ARENA.cover_position(state, 0)
+	ARENA.step(state, {}, 0.1)
+	assert(ARENA.cover_position(state, 0).distance_to(old) > 0.1)
+	var angle: float = float(state["cover_angle"])
+	var next_pos: Vector2 = ARENA.cover_center(0).rotated(angle + ARENA.COVER_ROTATION_SPEED * 0.05)
+	state["marines"][1]["position"] = next_pos
+	ARENA.step(state, {}, 0.05)
+	assert(state["cover_paused"] and is_equal_approx(float(state["cover_angle"]), angle))
+	state["marines"][1]["position"] = ARENA.recharge_pad_position(0)
+	state["marines"][2]["position"] = Vector2.ZERO
+	var marine: Dictionary = state["marines"][1]
+	marine["shield"] = 40.0
+	marine["damage_age"] = 0.0
+	assert(ARENA.shield_recharge_rate(state, marine) == 0.0)
+	marine["damage_age"] = ARENA.SHIELD_DELAY
+	assert(is_equal_approx(ARENA.shield_recharge_rate(state, marine), ARENA.SHIELD_REGEN * ARENA.RECHARGE_PAD_MULTIPLIER))
+	ARENA.step(state, {}, 0.1)
+	assert(is_equal_approx(float(marine["shield"]), 40.0 + ARENA.SHIELD_REGEN * ARENA.RECHARGE_PAD_MULTIPLIER * 0.1))
+	state["half"] = ARENA.RECHARGE_PAD_RETRACT_HALF
+	assert(ARENA.recharge_pad_at(state, marine["position"]) == -1)
+	assert(ARENA.shield_recharge_rate(state, marine) == ARENA.SHIELD_REGEN)
+	marine["status"] = "downed"
+	assert(ARENA.shield_recharge_rate(state, marine) == 0.0)
+	print("PASS: rotating cover safety, recharge boost, damage delay and shutdown")
+
 func _initialize() -> void:
 	_test_arena()
+	_test_moving_cover_and_recharge()
 	_test_destructible_cover()
 	_test_arena_staged_cover_and_stats()
 	_test_octagon()

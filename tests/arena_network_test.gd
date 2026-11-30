@@ -79,7 +79,7 @@ func _run() -> void:
 			return
 		await process_frame
 	current_scene.set_process(false)
-	if session.arena.get("cover_hp", []).size() != ARENA.COVER_COUNT:
+	if session.arena.get("cover_hp", []).size() != ARENA.COVER_COUNT or session.arena.get("cover_positions", []).size() != ARENA.COVER_COUNT:
 		_fail("Cover state not replicated")
 		return
 	guest_origin = session.arena["marines"][id]["position"]
