@@ -10,6 +10,9 @@ const MARINE_RADIUS: float = 13.0
 const MAX_HP: float = 100.0
 const MAX_SHIELD: float = 100.0
 const MOVE_SPEED: float = 185.0
+const WALK_FRACTION: float = 0.5
+const SHOT_LIFETIME: float = 1.5
+const MUZZLE_OFFSET: float = MARINE_RADIUS + 5.0
 const DODGE_SPEED: float = 440.0
 const DODGE_DURATION: float = 0.22
 const DODGE_COOLDOWN: float = 1.6
@@ -100,9 +103,6 @@ static func _step_marine(state: Dictionary, id: int, control: Dictionary, dt: fl
 	marine["damage_age"] = float(marine["damage_age"]) + dt
 	if float(marine["damage_age"]) >= SHIELD_DELAY:
 		marine["shield"] = minf(MAX_SHIELD, float(marine["shield"]) + SHIELD_REGEN * dt)
-	if bool(marine.get("reloading", false)) and float(marine["reload"]) <= 0.0:
-		marine["ammo"] = MAGAZINE
-		marine["reloading"] = false
 	var move: Vector2 = control.get("movement", Vector2.ZERO)
 	var aim: Vector2 = control.get("aim", Vector2.ZERO)
 	if aim.length_squared() > 0.01:
@@ -113,16 +113,38 @@ static func _step_marine(state: Dictionary, id: int, control: Dictionary, dt: fl
 		marine["dodge_dir"] = move.normalized() if move.length_squared() > 0.01 else marine["aim"]
 	var dodging: bool = float(marine["dodge"]) > 0.0
 	var velocity: Vector2 = marine["dodge_dir"] * DODGE_SPEED if dodging else move.limit_length(1.0) * MOVE_SPEED
-	var bound: float = float(state["half"]) - MARINE_RADIUS
-	var pos: Vector2 = marine["position"] + velocity * dt
-	marine["position"] = pos.clamp(Vector2.ONE * -bound, Vector2.ONE * bound)
-	if not bool(marine.get("reloading", false)) and (bool(control.get("reload", false)) or int(marine["ammo"]) <= 0) and int(marine["ammo"]) < MAGAZINE:
-		marine["reload"] = RELOAD_SECONDS
-		marine["reloading"] = true
-	if not dodging and bool(control.get("fire", false)) and not bool(marine.get("reloading", false)) and float(marine["shot_cd"]) <= 0.0 and int(marine["ammo"]) > 0 and state["shots"].size() < MAX_SHOTS:
-		marine["ammo"] = int(marine["ammo"]) - 1
+	marine["position"] = clamp_marine_position(marine["position"] + velocity * dt, float(state["half"]))
+	# Unlimited plasma ammunition for the current prototype. Reloading can be restored later.
+	if not dodging and bool(control.get("fire", false)) and float(marine["shot_cd"]) <= 0.0 and state["shots"].size() < MAX_SHOTS:
 		marine["shot_cd"] = SHOT_INTERVAL
-		state["shots"].append({"owner": id, "position": marine["position"] + marine["aim"] * (MARINE_RADIUS + 5.0), "velocity": marine["aim"] * SHOT_SPEED, "life": 1.5})
+		state["shots"].append({"owner": id, "position": marine["position"] + marine["aim"] * MUZZLE_OFFSET, "velocity": marine["aim"] * SHOT_SPEED, "life": SHOT_LIFETIME})
+
+static func clamp_marine_position(pos: Vector2, half: float) -> Vector2:
+	var bound: float = maxf(0.0, half - MARINE_RADIUS)
+	return pos.clamp(-Vector2.ONE * bound, Vector2.ONE * bound)
+
+# Read-only ray query for the aim sight. Does not select or redirect shots.
+static func aim_end(state: Dictionary, shooter: int, origin: Vector2, direction: Vector2) -> Vector2:
+	if direction.length_squared() < 0.001:
+		return origin
+	var heading: Vector2 = direction.normalized()
+	var distance: float = SHOT_SPEED * SHOT_LIFETIME
+	var half: float = float(state["half"])
+	for axis in range(2):
+		if absf(heading[axis]) > 0.0001:
+			var edge: float = signf(heading[axis]) * half
+			distance = minf(distance, maxf(0.0, (edge - origin[axis]) / heading[axis]))
+	for id in state["marines"]:
+		var target: Dictionary = state["marines"][id]
+		if id == shooter or str(target["status"]) in ["dead", "exited"] or float(target["dodge"]) > 0.0:
+			continue
+		var offset: Vector2 = target["position"] - origin
+		var along: float = offset.dot(heading)
+		var lateral_sq: float = offset.length_squared() - along * along
+		var radius_sq: float = pow(MARINE_RADIUS + 4.0, 2.0)
+		if along >= 0.0 and lateral_sq <= radius_sq:
+			distance = minf(distance, maxf(0.0, along - sqrt(maxf(0.0, radius_sq - lateral_sq))))
+	return origin + heading * distance
 
 static func _step_exit(marine: Dictionary, half: float, dt: float) -> void:
 	if str(marine["status"]) in ["dead", "exited"]:

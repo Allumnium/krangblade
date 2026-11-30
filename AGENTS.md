@@ -1,5 +1,7 @@
 # Solarchy — standing project instructions
 
+- v0.155.0: User-approved Alien Swarm-inspired core pass. Single marine-follow camera with bounded cursor lead; screen/world aim uses same projection, aim-facing sprites with independent movement, Shift half-speed walk, unlimited plasma ammunition (reload deferred), bounded client-local movement lead and smooth remote pose correction, obstruction/target-clipped sight, readiness/dodge reticle, muzzle/recoil/plasma trails, existing spatial blaster audio, procedural original stadium art. No alternate camera, equipment advantages or new missions. Authority remains canonical; no full input replay/reconciliation yet. Godot/ENet/visual pending; cover/collision, richer audio and AI next.
+
 - v0.154.3: Record Alien Swarm reference review and original placeholder-art permission in THOUGHTS.md. Recommendations only; no gameplay or art changes, no runtime validation required for documentation.
 
 - v0.154.2: Directional walking alternates Idle/walking and running cycles Idle/walking/running/walking by observed travel distance, including evacuation walks; actual movement only, action poses retain priority. Client-local shield loss samples trigger a 220 ms cyan-white flash, expanding 320 ms pulse on break; no simulation/RPC/balance changes. Godot/visual/ENet pending; proposed arena/shooter improvements recorded in THOUGHTS, not implemented.

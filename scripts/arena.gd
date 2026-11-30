@@ -8,6 +8,10 @@ const MARINE_ART = preload("res://scripts/marine_art.gd")
 const MARINE_ART_SIZE: float = 48.0
 const SHIELD_FLASH_MS: int = 220
 const SHIELD_BREAK_FLASH_MS: int = 320
+const CAMERA_VIEW_HEIGHT: float = 560.0
+const CAMERA_VIEW_WIDTH: float = 850.0
+const CAMERA_LOOK_AHEAD: float = 100.0
+const LOCAL_PREDICTION_LIMIT: float = 32.0
 var session
 var mixer
 var status: Label
@@ -17,7 +21,11 @@ var input_elapsed: float = 0.0
 var last_audio_sequence: int = -1
 var leave_button: Button
 var dodge_requested: bool = false
-var reload_requested: bool = false
+var camera_position: Vector2 = Vector2.ZERO
+var camera_initialized: bool = false
+var display_positions: Dictionary = {}
+var local_aim: Vector2 = Vector2.ZERO
+var previous_shot_cooldowns: Dictionary = {}
 # Client-local motion samples, never written into the authority snapshot.
 var marine_sample_positions: Dictionary = {}
 var marine_sample_velocities: Dictionary = {}
@@ -56,7 +64,7 @@ func _ready() -> void:
 	instructions.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	instructions.offset_top = -48.0
 	instructions.offset_bottom = -8.0
-	instructions.text = "WASD  Move     Mouse  Aim     LMB  Fire     R  Reload     Space  Dodge     E  Capture"
+	instructions.text = "WASD  Move     Shift  Walk     Mouse  Aim     LMB  Fire     Space  Dodge     E  Capture"
 	add_child(instructions)
 	session.arena_changed.connect(_sync)
 	_sync()
@@ -75,10 +83,13 @@ func _leave() -> void:
 		get_tree().call_deferred("change_scene_to_file", "res://scenes/main.tscn")
 
 func _scale_factor() -> float:
-	return maxf(0.05, minf((size.x - 190.0) / 1080.0, (size.y - 110.0) / 1080.0))
+	return maxf(0.05, minf(size.x / CAMERA_VIEW_WIDTH, size.y / CAMERA_VIEW_HEIGHT))
 
 func _center() -> Vector2:
 	return size * 0.5
+
+func _screen_to_world(point: Vector2) -> Vector2:
+	return camera_position + (point - _center()) / _scale_factor()
 
 func _local_id() -> int:
 	return 1 if session.is_solo else multiplayer.get_unique_id()
@@ -87,11 +98,16 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.physical_keycode == KEY_SPACE:
 			dodge_requested = true
-		elif event.physical_keycode == KEY_R:
-			reload_requested = true
+
+func _movement_input() -> Vector2:
+	if not get_window().has_focus() and DisplayServer.get_name() != "headless":
+		return Vector2.ZERO
+	var movement := Vector2(float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A)), float(Input.is_physical_key_pressed(KEY_S)) - float(Input.is_physical_key_pressed(KEY_W)))
+	return movement.limit_length(1.0) * (RULES.WALK_FRACTION if Input.is_physical_key_pressed(KEY_SHIFT) else 1.0)
 
 func _process(delta: float) -> void:
 	_update_shield_flashes()
+	_update_view(minf(delta, 0.05))
 	input_elapsed += delta
 	if input_elapsed < 0.033 or session.phase != "match":
 		return
@@ -100,22 +116,64 @@ func _process(delta: float) -> void:
 	var marine: Dictionary = state.get("marines", {}).get(_local_id(), {})
 	if marine.is_empty() or not RULES.active(marine):
 		return
-	if not get_window().has_focus() and not DisplayServer.get_name() == "headless":
+	if not get_window().has_focus() and DisplayServer.get_name() != "headless":
 		session.request_arena_input(Vector2.ZERO, Vector2.ZERO, false, false, false, false)
 		dodge_requested = false
-		reload_requested = false
 		return
-	var movement := Vector2(float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A)), float(Input.is_physical_key_pressed(KEY_S)) - float(Input.is_physical_key_pressed(KEY_W)))
-	var aim: Vector2 = (get_local_mouse_position() - _center()) / _scale_factor() - marine["position"]
 	var fire: bool = Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not leave_button.get_global_rect().has_point(get_global_mouse_position())
-	session.request_arena_input(movement, aim.normalized(), fire, reload_requested or Input.is_physical_key_pressed(KEY_R), dodge_requested or Input.is_physical_key_pressed(KEY_SPACE), Input.is_physical_key_pressed(KEY_E))
+	session.request_arena_input(_movement_input(), local_aim, fire, false, dodge_requested or Input.is_physical_key_pressed(KEY_SPACE), Input.is_physical_key_pressed(KEY_E))
 	dodge_requested = false
-	reload_requested = false
+
+# Render-only prediction and correction. Authority still owns every collision,
+# projectile, damage and capture; no predicted state is sent to the server.
+func _update_view(delta: float) -> void:
+	var state: Dictionary = session.arena
+	if state.is_empty():
+		display_positions.clear()
+		camera_initialized = false
+		return
+	var id: int = _local_id()
+	var playing: bool = state["phase"] == "playing"
+	var remote: bool = not session.is_solo and not multiplayer.is_server()
+	for marine_id in state["marines"]:
+		var marine: Dictionary = state["marines"][marine_id]
+		var actual: Vector2 = marine["position"]
+		var shown: Vector2 = display_positions.get(marine_id, actual)
+		if not playing or not remote or shown.distance_to(actual) > 100.0:
+			shown = actual
+		elif marine_id == id and RULES.active(marine) and float(marine["dodge"]) <= 0.0:
+			var movement: Vector2 = _movement_input()
+			shown += movement * RULES.MOVE_SPEED * delta
+			# Correct continuously toward the last authoritative position. Bound
+			# the visual lead to limit mismatch with the actual collision body.
+			shown = actual + (shown - actual).limit_length(LOCAL_PREDICTION_LIMIT)
+			shown = shown.lerp(actual, 1.0 - exp(-delta * (9.0 if movement != Vector2.ZERO else 20.0)))
+			shown = RULES.clamp_marine_position(shown, float(state["half"]))
+		else:
+			shown = shown.lerp(actual, 1.0 - exp(-delta * 19.0))
+		display_positions[marine_id] = shown
+	var own: Dictionary = state["marines"].get(id, {})
+	if not own.is_empty():
+		var own_pos: Vector2 = display_positions.get(id, own["position"])
+		if not camera_initialized:
+			camera_position = own_pos
+			camera_initialized = true
+		var look: Vector2 = ((get_local_mouse_position() - _center()) / _scale_factor()).limit_length(CAMERA_LOOK_AHEAD)
+		var target: Vector2 = own_pos + (look * 0.65 if RULES.active(own) else Vector2.ZERO)
+		camera_position = camera_position.lerp(target, 1.0 - exp(-delta * 9.0))
+		var aim: Vector2 = _screen_to_world(get_local_mouse_position()) - own_pos
+		if aim.length_squared() > 1.0:
+			local_aim = aim.normalized()
+		else:
+			local_aim = own["aim"]
+	mixer.set_world_view(camera_position, CAMERA_VIEW_WIDTH * 0.55, 8.0, _scale_factor())
+	queue_redraw()
 
 func _sync() -> void:
 	var state: Dictionary = session.arena
 	_sample_marine_motion(state)
 	_sample_shield_hits(state)
+	_sample_weapon_audio(state)
 	if state.is_empty():
 		status.text = "Shield Contest  |  Waiting for players..."
 		queue_redraw()
@@ -143,9 +201,8 @@ func _sync() -> void:
 		if id == int(state["capture_id"]):
 			line += "  %.1f / %.0fs" % [float(state["capture"]), RULES.CAPTURE_SECONDS]
 		if id == _local_id() and RULES.active(marine):
-			line += "\n  Shield %.0f  HP %.0f  Ammo %d/%d" % [marine["shield"], marine["hp"], marine["ammo"], RULES.MAGAZINE]
-			if float(marine["reload"]) > 0.0:
-				line += "  Reloading"
+			line += "\n  Shield %.0f  HP %.0f" % [marine["shield"], marine["hp"]]
+			line += "  Dodge ready" if float(marine["dodge_cd"]) <= 0.0 else "  Dodge %.1fs" % float(marine["dodge_cd"])
 		lines.append(line)
 	roster.text = "\n".join(lines)
 	queue_redraw()
@@ -221,6 +278,22 @@ func _draw_shield_flash(pos: Vector2, radius: float, flash: Dictionary) -> void:
 	draw_arc(pos, pulse_radius, 0.0, TAU, 48, Color(0.36, 0.85, 1.0, intensity * 0.8), 5.0, true)
 	draw_arc(pos, pulse_radius, 0.0, TAU, 48, Color(0.94, 0.99, 1.0, intensity), 2.0, true)
 
+func _sample_weapon_audio(state: Dictionary) -> void:
+	if state.get("phase", "") != "playing":
+		previous_shot_cooldowns.clear()
+		return
+	var cooldowns: Dictionary = {}
+	for id in state["marines"]:
+		var marine: Dictionary = state["marines"][id]
+		var cooldown: float = float(marine["shot_cd"])
+		var previous: float = float(previous_shot_cooldowns.get(id, 0.0))
+		cooldowns[id] = cooldown
+		if RULES.active(marine) and cooldown > previous + 0.01:
+			var point: Vector2 = marine["position"]
+			var gain: float = SFX.weapon_spatial_gain(point.distance_to(camera_position), CAMERA_VIEW_WIDTH * 0.55, 8.0)
+			mixer.play_cue("blaster", gain * 0.65, true, point)
+	previous_shot_cooldowns = cooldowns
+
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), Color("#0a111d"))
 	if not is_instance_valid(session) or session.arena.is_empty():
@@ -228,23 +301,18 @@ func _draw() -> void:
 	var state: Dictionary = session.arena
 	var factor: float = _scale_factor()
 	var center: Vector2 = _center()
-	draw_set_transform(center, 0.0, Vector2.ONE * factor)
+	draw_set_transform(center - camera_position * factor, 0.0, Vector2.ONE * factor)
 	var half: float = float(state["half"])
-	draw_rect(Rect2(-Vector2.ONE * RULES.START_HALF, Vector2.ONE * RULES.START_HALF * 2.0), Color("#162330"))
-	draw_rect(Rect2(-Vector2.ONE * half, Vector2.ONE * half * 2.0), Color("#233444"))
-	for i in range(-8, 9):
-		var axis: float = float(i) * 55.0
-		if absf(axis) < half:
-			draw_line(Vector2(axis, -half), Vector2(axis, half), Color("#314452"), 1.0)
-			draw_line(Vector2(-half, axis), Vector2(half, axis), Color("#314452"), 1.0)
-	_draw_walls(state, half)
-	draw_circle(Vector2.ZERO, RULES.CAPTURE_RADIUS, Color("#675431"))
-	draw_arc(Vector2.ZERO, RULES.CAPTURE_RADIUS, 0.0, TAU, 64, Color("#f3c66d"), 3.0, true)
-	draw_circle(Vector2.ZERO, 15.0, Color("#ffe3a0"))
-	if float(state["capture"]) > 0.0:
-		draw_arc(Vector2.ZERO, RULES.CAPTURE_RADIUS + 7.0, -PI * 0.5, -PI * 0.5 + TAU * float(state["capture"]) / RULES.CAPTURE_SECONDS, 48, Color.WHITE, 5.0, true)
+	_draw_stadium(state, half)
 	for shot in state["shots"]:
-		draw_circle(shot["position"], 4.5, Color("#8ef5ff"))
+		var point: Vector2 = shot["position"]
+		var direction: Vector2 = (shot["velocity"] as Vector2).normalized()
+		var travelled: float = maxf(0.0, (RULES.SHOT_LIFETIME - float(shot["life"])) * RULES.SHOT_SPEED)
+		var tail: Vector2 = point - direction * minf(24.0, travelled)
+		draw_line(tail, point, Color(0.16, 0.73, 1.0, 0.25), 11.0, true)
+		draw_line(tail, point, Color("#69d9ff"), 3.0, true)
+		draw_circle(point, 6.5, Color(0.25, 0.76, 1.0, 0.35))
+		draw_circle(point, 3.5, Color("#d9fcff"))
 	var marines: Dictionary = state["marines"]
 	var ordered: Array = marines.keys()
 	ordered.sort_custom(func(a: int, b: int) -> bool:
@@ -253,8 +321,63 @@ func _draw() -> void:
 		return a < b if ay == by else ay < by)
 	var local_id: int = _local_id()
 	for id in ordered:
-		_draw_marine(marines[id], id == local_id, state["phase"] == "playing", id == int(state["capture_id"]), marine_sample_velocities.get(id, Vector2.ZERO), float(marine_travel.get(id, 0.0)), marine_shield_flashes.get(id, {}))
+		var shown: Vector2 = display_positions.get(id, marines[id]["position"])
+		_draw_marine(state, id, marines[id], shown, id == local_id, state["phase"] == "playing", id == int(state["capture_id"]), marine_sample_velocities.get(id, Vector2.ZERO), float(marine_travel.get(id, 0.0)), marine_shield_flashes.get(id, {}))
 	draw_set_transform(Vector2.ZERO)
+	_draw_reticle(state, local_id)
+
+# Original procedural placeholder art; no external assets or gameplay geometry.
+func _draw_stadium(state: Dictionary, half: float) -> void:
+	var outer: float = RULES.START_HALF
+	draw_rect(Rect2(-Vector2.ONE * (outer + 145.0), Vector2.ONE * (outer + 145.0) * 2.0), Color("#0e1823"))
+	for tier in range(3):
+		var distance: float = outer + 35.0 + float(tier) * 29.0
+		draw_rect(Rect2(-Vector2.ONE * distance, Vector2.ONE * distance * 2.0), Color("#30404d"), false, 17.0)
+		for normal in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
+			var tangent: Vector2 = normal.rotated(PI * 0.5)
+			for seat in range(-18, 19):
+				var seat_pos: Vector2 = normal * distance + tangent * float(seat) * 25.0
+				var tint: Color = Color("#9b967d") if posmod(seat + tier, 5) == 0 else Color("#536a7a")
+				draw_circle(seat_pos, 3.5, tint)
+	draw_rect(Rect2(-Vector2.ONE * outer, Vector2.ONE * outer * 2.0), Color("#172431"))
+	draw_rect(Rect2(-Vector2.ONE * half, Vector2.ONE * half * 2.0), Color("#2b3a45"))
+	for i in range(-8, 9):
+		var axis: float = float(i) * 55.0
+		if absf(axis) < half:
+			draw_line(Vector2(axis, -half), Vector2(axis, half), Color("#364957"), 1.0)
+			draw_line(Vector2(-half, axis), Vector2(half, axis), Color("#364957"), 1.0)
+	for normal in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
+		var tangent: Vector2 = normal.rotated(PI * 0.5)
+		for stripe in range(-12, 13):
+			var offset: float = float(stripe) * 32.0
+			if absf(offset) + 12.0 < half:
+				var point: Vector2 = normal * (half - 12.0) + tangent * offset
+				draw_line(point - tangent * 7.0, point + tangent * 7.0 + normal * 6.0, Color("#c99b52"), 3.0)
+	_draw_walls(state, half)
+	draw_circle(Vector2.ZERO, RULES.CAPTURE_RADIUS, Color("#403e33"))
+	draw_arc(Vector2.ZERO, RULES.CAPTURE_RADIUS, 0.0, TAU, 64, Color("#d6b66f"), 2.5, true)
+	draw_circle(Vector2.ZERO, 25.0, Color("#101d28"))
+	draw_arc(Vector2.ZERO, 23.0, 0.0, TAU, 40, Color("#647c8b"), 5.0, true)
+	for i in range(8):
+		var angle: float = TAU * float(i) / 8.0
+		draw_line(Vector2.RIGHT.rotated(angle) * 15.0, Vector2.RIGHT.rotated(angle) * 27.0, Color("#e0ba70"), 3.0)
+	draw_circle(Vector2.ZERO, 12.0, Color("#ffd995"))
+	draw_circle(Vector2.ZERO, 6.0, Color("#fff4c4"))
+	if float(state["capture"]) > 0.0:
+		draw_arc(Vector2.ZERO, RULES.CAPTURE_RADIUS + 7.0, -PI * 0.5, -PI * 0.5 + TAU * float(state["capture"]) / RULES.CAPTURE_SECONDS, 48, Color.WHITE, 5.0, true)
+
+func _draw_reticle(state: Dictionary, id: int) -> void:
+	var marine: Dictionary = state["marines"].get(id, {})
+	if marine.is_empty() or not RULES.active(marine) or state["phase"] != "playing":
+		return
+	var cursor: Vector2 = get_local_mouse_position()
+	if leave_button.get_global_rect().has_point(get_global_mouse_position()):
+		return
+	var ready: bool = float(marine["shot_cd"]) <= 0.0 and float(marine["dodge"]) <= 0.0
+	var tint: Color = Color("#d7f6ff") if ready else Color("#8499a6")
+	for direction in [Vector2.RIGHT, Vector2.LEFT, Vector2.UP, Vector2.DOWN]:
+		draw_line(cursor + direction * 5.0, cursor + direction * 10.0, tint, 1.5, true)
+	draw_arc(cursor, 13.0, -PI * 0.5, -PI * 0.5 + TAU * clampf(1.0 - float(marine["dodge_cd"]) / RULES.DODGE_COOLDOWN, 0.0, 1.0), 32, Color("#69d9ff"), 1.5, true)
 
 func _draw_walls(state: Dictionary, half: float) -> void:
 	var wall_color := Color("#d19356")
@@ -276,14 +399,13 @@ func _draw_walls(state: Dictionary, half: float) -> void:
 
 # Pose priority follows actual replicated actions; locomotion uses observed
 # displacement, while weapon aim remains the independent simulation vector.
-func _draw_marine(marine: Dictionary, local: bool, playing: bool, capturing: bool, velocity: Vector2, travel: float, shield_flash: Dictionary) -> void:
+func _draw_marine(state: Dictionary, id: int, marine: Dictionary, pos: Vector2, local: bool, playing: bool, capturing: bool, velocity: Vector2, travel: float, shield_flash: Dictionary) -> void:
 	var marine_status: String = str(marine["status"])
 	if marine_status == "exited":
 		return
-	var pos: Vector2 = marine["position"]
 	var tint: Color = LOBBY.EMPIRE_COLORS[int(marine["color"])]
 	var alive: bool = RULES.active(marine)
-	var aim: Vector2 = marine["aim"]
+	var aim: Vector2 = local_aim if local and playing and local_aim != Vector2.ZERO else marine["aim"]
 	var exit_dir: Vector2 = marine["exit_dir"]
 	var r: float = RULES.MARINE_RADIUS
 	var pose: String = "Idle"
@@ -309,12 +431,18 @@ func _draw_marine(marine: Dictionary, local: bool, playing: bool, capturing: boo
 			facing = -pos.normalized()
 	elif playing and velocity.length_squared() > 64.0:
 		pose = "running" if velocity.length() >= RULES.MOVE_SPEED * 0.75 else "walking"
-		facing = velocity.normalized()
+		# Full-body directional poses face the aim even when strafing.
 	# Keep the armor white and identify factions with colored ground markers.
 	draw_circle(pos, r + 3.0, Color(tint, 0.22))
 	draw_arc(pos, r + 3.0, 0.0, TAU, 32, tint, 2.5, true)
 	if alive:
-		draw_line(pos + aim * 18.0, pos + aim * 155.0, Color(tint, 0.35), 1.0, true)
+		var muzzle: Vector2 = pos + aim * RULES.MUZZLE_OFFSET
+		var sight_end: Vector2 = RULES.aim_end(state, id, muzzle, aim)
+		draw_line(muzzle, sight_end, Color(tint, 0.38 if local else 0.20), 1.0, true)
+		if shooting:
+			var flash_alpha: float = clampf((float(marine["shot_cd"]) - RULES.SHOT_INTERVAL + 0.14) / 0.14, 0.0, 1.0)
+			draw_circle(muzzle, 10.0, Color(0.30, 0.82, 1.0, flash_alpha * 0.35))
+			draw_line(muzzle - aim * 3.0, muzzle + aim * 12.0, Color(0.86, 0.98, 1.0, flash_alpha), 5.0, true)
 		draw_arc(pos, r + 8.0, -PI * 0.5, -PI * 0.5 + TAU * float(marine["shield"]) / RULES.MAX_SHIELD, 36, Color("#69d9ff"), 3.0, true)
 	if dodging:
 		draw_arc(pos, r + 12.0, 0.0, TAU, 24, Color.WHITE, 2.0, true)
@@ -322,7 +450,8 @@ func _draw_marine(marine: Dictionary, local: bool, playing: bool, capturing: boo
 		draw_arc(pos, r + 15.0, 0.0, TAU, 32, Color.WHITE, 1.5, true)
 	var art: Texture2D = MARINE_ART.texture_for(MARINE_ART.locomotion_pose(pose, travel), facing)
 	var art_size: Vector2 = Vector2.ONE * MARINE_ART_SIZE
-	draw_texture_rect(art, Rect2(pos - art_size * 0.5, art_size), false)
+	var recoil: Vector2 = -aim * (3.0 * clampf((float(marine["shot_cd"]) - RULES.SHOT_INTERVAL + 0.1) / 0.1, 0.0, 1.0)) if shooting else Vector2.ZERO
+	draw_texture_rect(art, Rect2(pos + recoil - art_size * 0.5, art_size), false)
 	_draw_shield_flash(pos, r + 8.0, shield_flash)
 	draw_rect(Rect2(pos + Vector2(-16, 27), Vector2(32, 4)), Color("#101820"))
 	draw_rect(Rect2(pos + Vector2(-16, 27), Vector2(32 * float(marine["hp"]) / RULES.MAX_HP, 4)), Color("#79d498"))
