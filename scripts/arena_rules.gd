@@ -54,6 +54,12 @@ const RECHARGE_PAD_DISTANCE: float = 275.0
 const RECHARGE_PAD_RADIUS: float = 24.0
 const RECHARGE_PAD_RETRACT_HALF: float = 320.0
 const RECHARGE_PAD_MULTIPLIER: float = 2.5
+const AI_OPENING_SECONDS: float = 10.0
+const AI_CAPTURE_SAFE_DISTANCE: float = 210.0
+const AI_ENGAGE_DISTANCE: float = 175.0
+const AI_COVER_REACH: float = 230.0
+const AI_RETREAT_SHIELD: float = 0.40
+const AI_RECOVER_SHIELD: float = 0.72
 
 static func create(roster: Dictionary, prepare_seconds: float, countdown_seconds: float) -> Dictionary:
 	var state: Dictionary = {"phase": "prepare", "phase_left": prepare_seconds, "countdown_seconds": countdown_seconds, "elapsed": 0.0, "half": START_HALF, "marines": {}, "shots": [], "capture_id": -1, "capture": 0.0, "winner": -1, "result_time": 0.0, "sequence": 0, "events": [], "impact_sequence": 0, "impacts": [], "cover_hp": [], "cover_positions": [], "cover_angle": 0.0, "cover_paused": false}
@@ -64,7 +70,7 @@ static func create(roster: Dictionary, prepare_seconds: float, countdown_seconds
 	for i in range(ids.size()):
 		var id: int = ids[i]
 		var position: Vector2 = Vector2.RIGHT.rotated(TAU * float(i) / float(ids.size())) * START_HALF * 0.73
-		state["marines"][id] = {"position": position, "aim": -position.normalized(), "hp": MAX_HP, "shield": MAX_SHIELD, "status": "active", "ai": bool(roster[id].get("ai", false)), "name": str(roster[id].get("name", "Marine")), "color": int(roster[id].get("color", 1)), "ammo": MAGAZINE, "reload": 0.0, "shot_cd": 0.0, "charge": 0.0, "trigger_held": false, "heat": 0.0, "heat_delay": 0.0, "overheat": 0.0, "last_shot_charge": 0.0, "dodge": 0.0, "dodge_cd": 0.0, "dodge_dir": Vector2.ZERO, "damage_age": SHIELD_DELAY, "exit_dir": Vector2.ZERO, "foul": 0, "input_ack": 0, "shots_fired": 0, "shots_hit": 0, "shield_damage": 0.0, "downs": 0, "dodges": 0, "best_capture": 0.0}
+		state["marines"][id] = {"position": position, "aim": -position.normalized(), "hp": MAX_HP, "shield": MAX_SHIELD, "status": "active", "ai": bool(roster[id].get("ai", false)), "name": str(roster[id].get("name", "Marine")), "color": int(roster[id].get("color", 1)), "ammo": MAGAZINE, "reload": 0.0, "shot_cd": 0.0, "charge": 0.0, "trigger_held": false, "heat": 0.0, "heat_delay": 0.0, "overheat": 0.0, "last_shot_charge": 0.0, "ai_cover": -1, "ai_retreat": false, "ai_heat_wait": false, "ai_mode": "opening", "dodge": 0.0, "dodge_cd": 0.0, "dodge_dir": Vector2.ZERO, "damage_age": SHIELD_DELAY, "exit_dir": Vector2.ZERO, "foul": 0, "input_ack": 0, "shots_fired": 0, "shots_hit": 0, "shield_damage": 0.0, "downs": 0, "dodges": 0, "best_capture": 0.0}
 	_emit(state, "round_prepare")
 	return state
 
@@ -579,10 +585,13 @@ static func _ai_controls(state: Dictionary, id: int) -> Dictionary:
 	var closest: float = INF
 	var best_score: float = INF
 	var fire: bool = false
+	var opponent_count: int = 0
+	var urgent_capture: bool = int(state["capture_id"]) >= 0 and int(state["capture_id"]) != id and float(state["capture"]) >= CAPTURE_SECONDS * 0.35
 	for other_id in state["marines"]:
 		var other: Dictionary = state["marines"][other_id]
 		if other_id == id or not active(other):
 			continue
+		opponent_count += 1
 		var offset: Vector2 = other["position"] - pos
 		var distance: float = offset.length()
 		if distance * distance < closest:
@@ -595,7 +604,7 @@ static func _ai_controls(state: Dictionary, id: int) -> Dictionary:
 		# Prefer an exposed opponent over shooting through cover, especially a capturer.
 		var score: float = distance + (0.0 if clear else 500.0)
 		if other_id == int(state["capture_id"]):
-			score -= 350.0
+			score -= 800.0 if urgent_capture else 350.0
 		score -= (1.0 - float(other["shield"]) / MAX_SHIELD) * 45.0
 		if score < best_score:
 			best_score = score
@@ -613,19 +622,58 @@ static func _ai_controls(state: Dictionary, id: int) -> Dictionary:
 			if offset.dot(aim) > 0.0 and offset.dot(aim) < target_distance and absf(offset.cross(aim)) < MARINE_RADIUS + 8.0:
 				fire = false
 				break
-	var urgent_capture: bool = int(state["capture_id"]) >= 0 and int(state["capture_id"]) != id and float(state["capture"]) >= CAPTURE_SECONDS * 0.5
-	var retreat: bool = not urgent_capture and closest < 300.0 * 300.0 and float(marine["shield"]) < MAX_SHIELD * 0.4 and float(state["half"]) > 150.0
-	var desired: Vector2 = -pos.normalized() if pos.length() > CAPTURE_RADIUS * 0.55 else Vector2.ZERO
-	if retreat:
-		desired = (pos - threat_pos).normalized()
-		var pad: int = _safe_recharge_pad(state, pos, threat_pos)
+	# Retreat hysteresis avoids repeatedly switching direction at the same HP.
+	var shield_fraction: float = float(marine["shield"]) / MAX_SHIELD
+	var heat: float = float(marine["heat"])
+	var recovering: bool = bool(marine["ai_retreat"]) and shield_fraction < AI_RECOVER_SHIELD
+	marine["ai_retreat"] = opponent_count > 0 and (recovering or shield_fraction < AI_RETREAT_SHIELD)
+	var retreat: bool = bool(marine["ai_retreat"]) and not urgent_capture
+	var heat_wait: bool = float(marine["overheat"]) > 0.0 or (bool(marine["ai_heat_wait"]) and heat > 35.0) or heat >= 78.0
+	marine["ai_heat_wait"] = heat_wait
+	var safe_opening: bool = float(state["elapsed"]) >= AI_OPENING_SECONDS and closest > AI_CAPTURE_SAFE_DISTANCE * AI_CAPTURE_SAFE_DISTANCE and shield_fraction >= 0.6
+	var final_chance: bool = float(state["half"]) < 145.0 and closest > 95.0 * 95.0 and shield_fraction >= 0.45
+	var commit_capture: bool = opponent_count == 0 or urgent_capture or (not retreat and (int(state["capture_id"]) == id or safe_opening or final_chance))
+	var desired: Vector2 = Vector2.ZERO
+	var mode: String = "engage"
+	if commit_capture:
+		desired = -pos.normalized() if pos.length() > CAPTURE_RADIUS * 0.55 else Vector2.ZERO
+		mode = "contest" if urgent_capture else "capture"
+	elif retreat or heat_wait:
+		mode = "recover"
+		var pad: int = _safe_recharge_pad(state, pos, threat_pos) if retreat else -1
 		if pad >= 0:
 			var to_pad: Vector2 = recharge_pad_position(pad) - pos
 			desired = to_pad.normalized() if to_pad.length() > RECHARGE_PAD_RADIUS * 0.45 else Vector2.ZERO
-	elif urgent_capture and pos.length() > CAPTURE_RADIUS * 0.7:
-		desired = -pos.normalized()
-	elif closest < 45.0 * 45.0:
-		desired = (threat_pos - pos).normalized().rotated(PI * 0.5)
+		else:
+			var shelter: Vector2 = _ai_cover_goal(state, id, pos, threat_pos, true)
+			if shelter.is_finite():
+				desired = (shelter - pos).normalized() if pos.distance_to(shelter) > 9.0 else Vector2.ZERO
+			elif closest < AI_ENGAGE_DISTANCE * AI_ENGAGE_DISTANCE:
+				desired = (pos - threat_pos).normalized()
+			elif pos.length() > float(state["half"]) - 30.0:
+				desired = -pos.normalized()
+	else:
+		# Stagger peek windows by stable peer ID. Stay near cover and alternate
+		# between exposed firing angles and protected reset positions.
+		var hide: bool = fposmod(float(state["elapsed"]) + float(posmod(id, 7)) * 0.57, 4.2) < 1.1
+		var cover_goal: Vector2 = _ai_cover_goal(state, id, pos, target_pos, hide)
+		if cover_goal.is_finite() and closest > 80.0 * 80.0:
+			mode = "cover" if hide else "peek"
+			desired = (cover_goal - pos).normalized() if pos.distance_to(cover_goal) > 9.0 else Vector2.ZERO
+		else:
+			var away: Vector2 = (pos - threat_pos).normalized()
+			if away == Vector2.ZERO:
+				away = Vector2.RIGHT.rotated(float(posmod(id, 8)) * TAU / 8.0)
+			var tangent: Vector2 = away.rotated(PI * 0.5 if posmod(id, 2) == 0 else -PI * 0.5)
+			var range_error: float = clampf((AI_ENGAGE_DISTANCE - sqrt(closest)) / 85.0, -1.0, 1.0)
+			desired = (tangent * 0.8 + away * range_error).normalized()
+			# Don't press against the shrinking wall or drift into the module
+			# just to exchange fire. The final ring deliberately forces contact.
+			if wall_support(pos) > float(state["half"]) - 42.0:
+				desired = (desired - pos.normalized() * 1.4).normalized()
+			elif pos.length() < CAPTURE_RADIUS + 25.0 and float(state["half"]) > 150.0:
+				desired = (desired + pos.normalized() * 1.1).normalized()
+	marine["ai_mode"] = mode
 	var dodge: bool = false
 	if float(marine["dodge_cd"]) <= 0.0 and int(state["capture_id"]) != id:
 		for shot in state["shots"]:
@@ -645,9 +693,57 @@ static func _ai_controls(state: Dictionary, id: int) -> Dictionary:
 				break
 	var move: Vector2 = desired if dodge else _steer_ai(state, id, pos, desired)
 	# AI uses the same hold/release state machine, cancelling unsafe releases.
-	var charge_goal: float = 0.10 if urgent_capture or closest < 150.0 * 150.0 else CHARGE_SECONDS
-	var hold_fire: bool = fire and (not bool(marine["trigger_held"]) or float(marine["charge"]) < charge_goal)
-	return {"movement": move, "aim": aim, "fire": hold_fire, "cancel_fire": not fire or float(marine["overheat"]) > 0.0, "capture": not retreat, "reload": false, "dodge": dodge}
+	var charge_goal: float = 0.10 if urgent_capture or closest < 150.0 * 150.0 or heat > 45.0 else CHARGE_SECONDS
+	var can_shoot: bool = fire and (not heat_wait or urgent_capture) and not dodge
+	var hold_fire: bool = can_shoot and (not bool(marine["trigger_held"]) or float(marine["charge"]) < charge_goal)
+	return {"movement": move, "aim": aim, "fire": hold_fire, "cancel_fire": not can_shoot, "capture": commit_capture, "reload": false, "dodge": dodge}
+
+# Choose a legal firing/shelter position relative to actual moving cover.
+# Score distance, exposure, crowding and a small preference for the last post.
+# No expensive path search: the existing shared steering handles local routing.
+static func _ai_cover_goal(state: Dictionary, id: int, pos: Vector2, threat: Vector2, hide: bool) -> Vector2:
+	var marine: Dictionary = state["marines"][id]
+	var best_point := Vector2(INF, INF)
+	var best_index: int = -1
+	var best_score: float = INF
+	for index in range(COVER_COUNT):
+		if not cover_solid(state, index):
+			continue
+		var center: Vector2 = cover_position(state, index)
+		var away: Vector2 = (center - threat).normalized()
+		if away == Vector2.ZERO or center.distance_to(threat) < 60.0 or center.distance_to(pos) > AI_COVER_REACH:
+			continue
+		var clearance: float = cover_radius(index) + MARINE_RADIUS + 12.0
+		var tangent: Vector2 = away.rotated(PI * 0.5)
+		# Peek far enough sideways for the target ray to pass the post.
+		for side in ([1.0] if hide else [-1.0, 1.0]):
+			var point: Vector2 = center + away * clearance if hide else center + away * (clearance * 0.25) + tangent * side * (clearance + 14.0)
+			if wall_support(point) > float(state["half"]) - MARINE_RADIUS - 5.0 or point.length() < CAPTURE_RADIUS + 20.0:
+				continue
+			var clear: bool = true
+			for other_index in range(COVER_COUNT):
+				if other_index != index and cover_solid(state, other_index) and point.distance_to(cover_position(state, other_index)) < cover_radius(other_index) + MARINE_RADIUS + 5.0:
+					clear = false
+					break
+			if not clear:
+				continue
+			var score: float = pos.distance_to(point) + absf(point.distance_to(threat) - AI_ENGAGE_DISTANCE) * 0.25
+			if index == int(marine["ai_cover"]):
+				score -= 30.0
+			var preferred_side: float = 1.0 if posmod(id, 2) == 0 else -1.0
+			if side != preferred_side:
+				score += 8.0
+			for other_id in state["marines"]:
+				var other: Dictionary = state["marines"][other_id]
+				if other_id != id and active(other):
+					var separation: float = point.distance_to(other["position"])
+					score += maxf(0.0, 95.0 - separation) * 1.8
+			if score < best_score:
+				best_score = score
+				best_point = point
+				best_index = index
+	marine["ai_cover"] = best_index
+	return best_point
 
 static func _safe_recharge_pad(state: Dictionary, pos: Vector2, threat: Vector2) -> int:
 	if not recharge_pads_active(state):

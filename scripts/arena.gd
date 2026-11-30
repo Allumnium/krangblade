@@ -790,7 +790,9 @@ func _draw_roster(state: Dictionary, own_id: int) -> void:
 		elif id == int(state["capture_id"]) and not finished:
 			tag = "Capturing"
 		elif local and RULES.active(marine):
-			if RULES.recharge_pad_at(state, marine["position"]) >= 0:
+			if float(marine["overheat"]) > 0.0:
+				tag = "Hot %.1fs" % float(marine["overheat"])
+			elif RULES.recharge_pad_at(state, marine["position"]) >= 0:
 				tag = "Recharge" if RULES.shield_recharge_rate(state, marine) > 0.0 else "Pad delay"
 			else:
 				tag = "Roll ready" if float(marine["dodge_cd"]) <= 0.0 else "Roll %.1fs" % float(marine["dodge_cd"])
