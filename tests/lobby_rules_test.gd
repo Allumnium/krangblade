@@ -217,6 +217,7 @@ func _initialize() -> void:
 	_test_shield_impact_direction()
 	_test_approved_arena_rules()
 	_test_facility_equipment()
+	_test_facility_visibility()
 	_test_weapon_charge_heat()
 	_test_immediate_evacuation()
 	_test_crowd_and_near_miss()
@@ -549,3 +550,25 @@ func _test_facility_equipment() -> void:
 	ARENA._step_equipment(state)
 	assert(state["equipment"].size() == 9)
 	print("PASS: facility equipment collection, stacking, defeat drop and replenishment")
+
+func _test_facility_visibility() -> void:
+	var state: Dictionary = ARENA.create({1: {}, 2: {}}, 0.0, 0.0, true)
+	state["phase"] = "playing"
+	state["marines"][1]["position"] = Vector2(450, 0)
+	state["marines"][2]["position"] = Vector2(670, 0)
+	state["facility_doors"] = {}
+	var snapshot: Dictionary = ARENA.snapshot_for(state, 1)
+	assert(snapshot["marines"][2].get("hidden", false))
+	assert(snapshot["marines"][2]["position"] == Vector2.ZERO)
+	assert(state["marines"][2]["position"] == Vector2(670, 0))
+	state["marines"][2]["position"] = Vector2(460, 0)
+	snapshot = ARENA.snapshot_for(state, 1)
+	assert(not snapshot["marines"][2].get("hidden", false))
+	assert(snapshot["marines"][2]["position"] == Vector2(460, 0))
+	var marine: Dictionary = state["marines"][1]
+	marine["upgrades"] = ["shield", "shield", "charge", "projectile", "dodge"]
+	assert(is_equal_approx(ARENA.max_shield(marine), 120.0))
+	assert(is_equal_approx(ARENA.equipment_multiplier(marine, "charge"), 1.1))
+	assert(is_equal_approx(ARENA.equipment_multiplier(marine, "projectile"), 1.1))
+	assert(is_equal_approx(ARENA.equipment_multiplier(marine, "dodge"), 1.1))
+	print("PASS: facility snapshot masking and expanded equipment")
