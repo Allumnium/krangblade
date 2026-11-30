@@ -1,5 +1,9 @@
 # Solarchy — thoughts archive
 
+### Shield Contest design questions — resolved 2026-11-30 (v0.167.1)
+- User approved identical charged/tap projectile speed, charging interruption on shield break rather than ordinary hits, passive cooling only, and multiplayer return to lobby. Existing standalone rules already implement these choices; regression coverage added.
+- User approved Imperial favor deductions of -10 for foul play and -25 for very foul play. Settlement interpretation: one final highest-severity deduction per entrant, warning 0. Pure helper added; actual RTS tournament integration and validation remain pending in TODO.
+
 ### v0.97.76 — ENet smoke fixture reliability (resolved 2026-11-24)
 - **Original observation:** The Colony replication fixture retained Freighter HP. Three-peer handoff checks were also blocked by home-sector danger, overlap with the combat fixture, and declaring wars before the handoff.
 - **Resolution:** Use the Colony's canonical maximum HP; stage each handoff pair at a safe neutral system, keep it stationary, separate combat fixtures, and declare wars after all peers verify transfers. Godot 4.7.2 parser plus normal 2- and 3-peer ENet runs passed; host and guests printed PASS.

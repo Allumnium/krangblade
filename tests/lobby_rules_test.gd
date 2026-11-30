@@ -212,6 +212,7 @@ func _test_moving_cover_and_recharge() -> void:
 
 func _initialize() -> void:
 	_test_arena()
+	_test_approved_arena_rules()
 	_test_weapon_charge_heat()
 	_test_immediate_evacuation()
 	_test_crowd_and_near_miss()
@@ -388,3 +389,30 @@ func _test_ai_lead_and_empty_arena() -> void:
 	assert(state["phase"] == "finished" and state["winner"] == -1)
 	assert(state["result_reason"] == "All contestants eliminated")
 	print("PASS: bounded AI lead and draw after all contestants eliminated")
+
+func _test_approved_arena_rules() -> void:
+	var state: Dictionary = ARENA.create({1: {}, 2: {}}, 0.0, 0.0)
+	state["phase"] = "playing"
+	var target: Dictionary = state["marines"][2]
+	target["charge"] = 0.65
+	target["trigger_held"] = true
+	ARENA.apply_hit(state, 1, 2, 20.0)
+	assert(is_equal_approx(float(target["charge"]), 0.65) and target["trigger_held"])
+	assert(ARENA.active(target))
+	ARENA.apply_hit(state, 1, 2, 80.0)
+	assert(not ARENA.active(target) and target["charge"] == 0.0 and not target["trigger_held"])
+	assert(target["hp"] == ARENA.MAX_HP)
+	assert(ARENA.imperial_foul_favor_delta(0) == 0 and ARENA.imperial_foul_favor_delta(1) == 0)
+	ARENA.apply_hit(state, 1, 2, 20.0)
+	assert(ARENA.imperial_foul_favor_delta(int(state["marines"][1]["foul"])) == 0)
+	ARENA.apply_hit(state, 1, 2, 40.0)
+	assert(ARENA.imperial_foul_favor_delta(int(state["marines"][1]["foul"])) == -10)
+	ARENA.apply_hit(state, 1, 2, 40.0)
+	assert(ARENA.imperial_foul_favor_delta(int(state["marines"][1]["foul"])) == -25)
+	state = ARENA.create({1: {}, 2: {}}, 0.0, 0.0)
+	ARENA._fire_plasma(state, 1, 0.0)
+	ARENA._fire_plasma(state, 1, 1.0)
+	assert(state["shots"].size() == 2)
+	assert((state["shots"][0]["velocity"] as Vector2).is_equal_approx(state["shots"][1]["velocity"]))
+	assert(state["shots"][0]["damage"] == ARENA.SHOT_DAMAGE and state["shots"][1]["damage"] == ARENA.CHARGED_DAMAGE)
+	print("PASS: approved charge interruption, equal projectile speed and foul favor mapping")
