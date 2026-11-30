@@ -999,8 +999,8 @@ static func _facility_ai(state: Dictionary, id: int) -> Dictionary:
 		var desired: Vector2 = (tangent * 0.8 + away * clampf((AI_ENGAGE_DISTANCE - best) / 85.0, -1.0, 1.0)).normalized()
 		goal = pos + desired * 80.0
 		mode = "engage"
-	if mode == "patrol" and target_id < 0:
-		var pickup_distance: float = 300.0
+	if not retreat and not urgent and target_id < 0 and (mode == "patrol" or pos.length() > CAPTURE_RADIUS * 2.0):
+		var pickup_distance: float = 300.0 if mode == "patrol" else 140.0
 		for pickup in state.get("equipment", []):
 			var point: Vector2 = pickup["position"]
 			if pos.distance_to(point) < pickup_distance and FACILITY.path_clear(state, pos, point):
@@ -1012,11 +1012,11 @@ static func _facility_ai(state: Dictionary, id: int) -> Dictionary:
 	if target_id >= 0 and not spawn_protected(state, marine):
 		var target: Dictionary = state["marines"][target_id]
 		var point: Vector2 = target["position"]
-		var predicted: Vector2 = _ai_intercept(pos, point, target["velocity"])
+		var predicted: Vector2 = _ai_intercept(pos, point, target["velocity"], SHOT_SPEED * equipment_multiplier(marine, "projectile"))
 		if FACILITY.path_clear(state, pos, predicted):
 			point = predicted
 		aim = (point - pos).normalized()
-		var hit_distance: float = FACILITY.ray_distance(state, pos, aim, SHOT_SPEED * SHOT_LIFETIME)
+		var hit_distance: float = FACILITY.ray_distance(state, pos, aim, SHOT_SPEED * equipment_multiplier(marine, "projectile") * SHOT_LIFETIME)
 		fire = true
 		for other_id in state["marines"]:
 			var other: Dictionary = state["marines"][other_id]
@@ -1054,11 +1054,11 @@ static func _facility_ai(state: Dictionary, id: int) -> Dictionary:
 	marine["ai_mode"] = mode
 	return {"movement": move, "aim": aim, "fire": hold, "cancel_fire": not can_shoot, "capture": capture, "reload": false, "dodge": dodge}
 
-static func _ai_intercept(origin: Vector2, target: Vector2, velocity: Vector2) -> Vector2:
-	var time: float = minf(0.5, origin.distance_to(target) / SHOT_SPEED)
+static func _ai_intercept(origin: Vector2, target: Vector2, velocity: Vector2, projectile_speed: float = SHOT_SPEED) -> Vector2:
+	var time: float = minf(0.5, origin.distance_to(target) / projectile_speed)
 	for i in range(2):
 		var estimate: Vector2 = target + (velocity * time).limit_length(80.0)
-		time = minf(0.5, origin.distance_to(estimate) / SHOT_SPEED)
+		time = minf(0.5, origin.distance_to(estimate) / projectile_speed)
 	return target + (velocity * time).limit_length(80.0)
 
 # Choose a legal firing/shelter position relative to actual moving cover.
@@ -1150,6 +1150,7 @@ static func _drop_equipment(state: Dictionary, marine: Dictionary) -> void:
 		return
 	var index: int = randi_range(0, upgrades.size() - 1)
 	var kind: String = upgrades.pop_at(index)
+	marine["shield"] = minf(float(marine["shield"]), max_shield(marine))
 	state["equipment"].append({"kind": kind, "position": marine["position"], "slot": -1})
 
 static func _step_equipment(state: Dictionary) -> void:
