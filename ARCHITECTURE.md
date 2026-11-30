@@ -44,6 +44,7 @@ The authoritative `state: Dictionary` is initialized by `EconomyRules.create`. K
 | `operations`, `next_operation_id` | Stable formation/operation assignments; maintain IDs and member order |
 | `salvage`, `next_salvage_id`, `ship_destructions` | Authoritative pickups and destruction events; never create display-only copies as gameplay state |
 | `galactic_credits`, `objectives`, `explored` | Empire economy, conquest and discovery owned by the simulation |
+| `getting_started` | Per-starting-faction permanent completion flags set by authoritative `_finish`; read-only status drives introductory Other objectives. Separate from retired conquest reward state, included in snapshots. |
 | `shared_research` | Authority-owned active project ID, Crystal cost/progress, completed IDs, proposed project costs, replaceable per-faction ballots and paused progress; initialized empty, replicated with canonical state. Tally derives from live normalized favor (0–100) and fixed Emperor weight 50 via imperial_vote_weight; no client activation or binding winner policy yet. |
 | `ships[].shared_technologies` | Optional independent copy of completed IDs at launch or own-territory adoption after movement. Retained on departure; station eligibility reads the global record. No technology-specific effects yet. |
 | `elapsed`, `next_id`, `next_ai`, `ai_waves` | Simulation time, identity allocation and host strategic scheduling |

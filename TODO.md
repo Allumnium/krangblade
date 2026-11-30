@@ -1,5 +1,7 @@
 # Solarchy — development TODO
 
+- [ ] v0.143.0: Validate Getting Started objectives under Other, individual construction ticks, delivery completion, independent Medium yard upgrade, cancellation, duplicate/captured upgrades, per-player isolation, persistent completion, HUD spacing/collapse and snapshot/ENet. No rewards assigned. Godot/ENet pending.
+
 - [ ] v0.142.6: Validate renamed LAN discovery with matching clients, new authority/native flags and project namespace, native builds and parity on Linux/Windows, rendered-lighting CI environment/artifacts, and settings without legacy migration. Runtime/native/ENet pending.
 
 - [ ] v0.142.5: Verify new app/window/menu/Codex branding, splash motion and layout at supported resolutions, repeated menu entry/exit, current profile persistence and LAN discovery. Godot/ENet pending.

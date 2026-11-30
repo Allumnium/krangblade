@@ -185,6 +185,9 @@ func _phase_changed() -> void:
 			_fail("Imperial core identity or ownership did not initialize.")
 			return
 		for player in session.get("players"):
+			if ECON.getting_started_status(state, int(player)).is_empty():
+				_fail("Initial Getting Started objectives did not replicate.")
+				return
 			if not state.get("imperial_favor", {}).has(player) or ECON.imperial_favor(state, int(player)) != 0.0:
 				_fail("Initial Imperial favor did not replicate.")
 				return
@@ -1318,6 +1321,9 @@ func _check_economy_sync() -> void:
 
 func _check_imperial_favor(state: Dictionary) -> bool:
 	var favor: Dictionary = state.get("imperial_favor", {})
+	if state.get("getting_started", {}).size() != expected_players:
+		_fail("Getting Started objective roster did not replicate.")
+		return false
 	if favor.size() != expected_players:
 		_fail("Public Imperial favor roster did not replicate.")
 		return false
