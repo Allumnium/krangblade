@@ -44,6 +44,7 @@ The authoritative `state: Dictionary` is initialized by `EconomyRules.create`. K
 | `operations`, `next_operation_id` | Stable formation/operation assignments; maintain IDs and member order |
 | `salvage`, `next_salvage_id`, `ship_destructions` | Authoritative pickups and destruction events; never create display-only copies as gameplay state |
 | `galactic_credits`, `objectives`, `explored` | Empire economy, conquest and discovery owned by the simulation |
+| `shared_research` | Authority-owned active project ID, Crystal cost/progress and completed project IDs; initialized empty, replicated with canonical state. No client activation until voting is implemented. |
 | `elapsed`, `next_id`, `next_ai`, `ai_waves` | Simulation time, identity allocation and host strategic scheduling |
 
 `EconomyRules` also maintains **ephemeral static caches** for military/civilian routing, asteroid avoidance and indexed hull lookups. Cache validity is coupled to step phases, rock depletion, ownership changes and destruction. Treat cache invalidation as part of any refactor, not an incidental optimization. Do not persist per-step indexes in snapshots.

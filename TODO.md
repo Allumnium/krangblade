@@ -1,5 +1,7 @@
 # Warbound — development TODO
 
+- [ ] v0.142.0: Validate shared project accounting, stationary and opt-in eligibility, exact cargo/favor conservation, final contribution cap, completed IDs, Imperial default and snapshot replication. No live project activation until approved project catalog/costs and voting rules; no technology effects yet. Godot/ENet pending.
+
 - [ ] v0.141.3: Validate metal-first selection, crystal fallback, partial cargo recovery, extraction cap, explicit toggles and colony flag normal/sensor/Armada orientation. No global warehouse reservation; concurrent deliveries or lost capacity can still block cargo. Runtime/ENet pending.
 
 - [ ] v0.141.2: Verify station name placement, tint/fade, render priority, clipping and fog visibility. Ordinary opening fleet is 3 Harvesters + 1 Freighter, no Fighters/Science Vessels; keep Imperial fleet. Validate new starting balance and actual ENet; legacy scenarios seed explicit test hulls.
