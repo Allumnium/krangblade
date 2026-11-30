@@ -4060,6 +4060,7 @@ func _initialize() -> void:
 	_test_sector_entry_orders()
 	_test_gap_position_orders()
 	_test_autocast_modes()
+	_test_freighter_modes()
 	_test_resource_handoff()
 	_test_persistent_logistics_indexes()
 	_test_follow_order()
@@ -6166,6 +6167,21 @@ func _test_persistent_logistics_indexes() -> void:
 		assert(state == reference)
 	print("PASS: retained logistics candidates, ordered handoffs, live cargo and salvage membership")
 
+func _test_freighter_modes() -> void:
+	var state: Dictionary = ECON.create(_planetary_fixture(827, 2, "Grid"), {1: {"team": 1}, 2: {"team": 2}}, [1, 2])
+	ECON.initialize_diplomacy(state)
+	var freight: Dictionary = state["ships"].filter(func(craft: Dictionary) -> bool: return craft["kind"] == "ship" and int(craft["owner"]) == 1)[0]
+	var id: int = int(freight["id"])
+	assert(ECON.autocast_enabled(freight, "trade") and ECON.autocast_enabled(freight, "logistics"))
+	assert(ECON.authority_autocast_for(state, 1, [id], "trade", false))
+	assert(not ECON.autocast_enabled(freight, "trade") and ECON.autocast_enabled(freight, "logistics"))
+	assert(not ECON.authority_autocast_for(state, 2, [id], "logistics", false))
+	assert(ECON.authority_autocast_for(state, 1, [id], "logistics", false))
+	assert(ECON.authority_autocast_for(state, 1, [id], "trade", true))
+	assert(ECON.autocast_enabled(freight, "trade") and not ECON.autocast_enabled(freight, "logistics"))
+	assert(ECON.same_logistics_team(state, 1, 1) and not ECON.same_logistics_team(state, 1, 2))
+	assert(ECON.autocast_duration("logistics") == ECON.autocast_duration("trade"))
+
 func _test_resource_handoff() -> void:
 	var state: Dictionary = _funded_fixture(_planetary_fixture(827, 1, "Grid"), {1: {"team": 1}}, [1], false)
 	var graph: Dictionary = ECON.military_graph(state)
@@ -6180,9 +6196,11 @@ func _test_resource_handoff() -> void:
 	freighter["owner"] = 2
 	assert(ECON._miner_handoff(state, graph, miner, [freighter], threats, 1.0) == 0.0)
 	freighter["owner"] = 1
-	freighter["trade_auto"] = false
-	assert(ECON._miner_handoff(state, graph, miner, [freighter], threats, 1.0) == 0.0)
+	freighter["logistics_auto"] = false
 	freighter["trade_auto"] = true
+	assert(ECON._miner_handoff(state, graph, miner, [freighter], threats, 1.0) == 0.0)
+	freighter["trade_auto"] = false
+	freighter["logistics_auto"] = true
 	assert(is_equal_approx(ECON._miner_handoff(state, graph, miner, [freighter], threats, 0.01), ECON.dropoff_rate("miner") * 0.01))
 	assert(is_equal_approx(ECON._cargo_total(miner) + ECON._cargo_total(freighter), ECON.MINER_CAPACITY))
 	freighter["cargo"]["Metals"] = 0.0

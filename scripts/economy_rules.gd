@@ -199,7 +199,7 @@ const FIGHTER_SPEED: float = FREIGHTER_SPEED * 1.2
 const AUTOCAST_COOLDOWN_YEARS: float = 30.0
 const MINING_SALVAGE_COOLDOWN_YEARS: float = 5.0
 const MOVE_ARRIVAL_WAIT_YEARS: float = AUTOCAST_COOLDOWN_YEARS
-const AUTOCAST_MODES = ["explore", "wander", "mine", "mine_metal", "mine_crystal", "salvage", "repair", "trade", "collect", "research", "retreat", "aggressive"]
+const AUTOCAST_MODES = ["explore", "wander", "mine", "mine_metal", "mine_crystal", "salvage", "repair", "trade", "logistics", "collect", "research", "retreat", "aggressive"]
 const SHIP_SIZE: int = 1 # Legacy small-class reference.
 const SHIP_SIZES = {"fighter": 1, "miner": 1, "ship": 2, "colony_ship": 2, "science_ship": 3, "scout": 1, "cruiser": 2, "destroyer": 3, "railgun_ship": 3, "construction_ship": 1}
 const TRANSFER_EVENT_LIMIT: int = 192
@@ -4845,6 +4845,19 @@ static func _trade_opportunity_masks(planets: Array, teams: Array[int], team: in
 		earlier_destinations |= destination_mask
 	return {"sources": sources, "destinations": destinations, "possible": possible}
 
+# Logistics is within an owner/roster team, never across a hostile relationship.
+# Diplomatic alliances do not merge distinct teams or their market economies.
+static func same_logistics_team(state: Dictionary, a: int, b: int) -> bool:
+	if a <= 0 or b <= 0:
+		return false
+	if a == b:
+		return true
+	var roster: Dictionary = state.get("teams", {})
+	return roster.has(a) and roster.has(b) and int(roster[a]) == int(roster[b]) and not empires_hostile(state, a, b)
+
+static func _logistics_index_key(state: Dictionary, owner: int) -> int:
+	return int(state.get("teams", {}).get(owner, owner))
+
 # International freight always has one domestic and one foreign endpoint.
 # Routes are advisory: stock, policy, credits and permission are rechecked
 # at the actual dock, with no speculative inventory or money reservation.
@@ -4887,7 +4900,7 @@ static func _choose_international_delivery(state: Dictionary, ship: Dictionary, 
 			continue
 		if partner == owner:
 			own.append(i)
-		elif diplomacy_allows(state, owner, partner, "trade"):
+		elif not same_logistics_team(state, owner, partner) and diplomacy_allows(state, owner, partner, "trade"):
 			if not opportunities.has(partner):
 				var exports: bool = false
 				var imports: bool = false
@@ -4928,22 +4941,30 @@ static func _choose_international_delivery(state: Dictionary, ship: Dictionary, 
 					dest = b
 					route = first
 	if source >= 0:
+		ship["freight_mode"] = "trade"
 		ship["source"] = source
 		ship["dest"] = dest
 		_set_route(ship, route)
 
 static func _choose_delivery(state: Dictionary, ship: Dictionary, teams: Array[int], team: int, cache: Dictionary, activity_fast_paths: bool = true) -> void:
-	if state.has("diplomacy"):
+	if state.has("diplomacy") and autocast_ready(state, ship, "trade"):
 		_choose_international_delivery(state, ship, teams, team, cache)
+		if int(ship.get("source", -1)) >= 0:
+			return
+	if not autocast_ready(state, ship, "logistics"):
 		return
 	var planets: Array = state["planets"]
+	var local_teams: Array[int] = teams.duplicate()
+	if state.has("diplomacy"):
+		for node in range(planets.size()):
+			local_teams[node] = team if same_logistics_team(state, int(ship["owner"]), int(planets[node]["owner"])) and has_station(planets[node]) else 0
 	var here: int = int(ship["at"])
 	var source_nodes: Array = range(planets.size())
 	var destination_nodes: Array = source_nodes
 	var source_masks: Dictionary = {}
 	var destination_masks: Dictionary = {}
 	if activity_fast_paths:
-		var opportunities: Dictionary = _trade_opportunity_masks(planets, teams, team)
+		var opportunities: Dictionary = _trade_opportunity_masks(planets, local_teams, team)
 		if not bool(opportunities["possible"]):
 			return
 		source_masks = opportunities["sources"]
@@ -4962,14 +4983,14 @@ static func _choose_delivery(state: Dictionary, ship: Dictionary, teams: Array[i
 		var key := Vector2i(int(craft["source"]), int(craft.get("dest", -1)))
 		assigned_routes[key] = int(assigned_routes.get(key, 0)) + 1
 	for a in source_nodes:
-		if teams[a] != team:
+		if local_teams[a] != team:
 			continue
 		var first: Array[int] = _path(state, teams, team, here, a, cache)
 		if first.is_empty():
 			continue
 		var first_length: float = (ship["position"] as Vector2).distance_to(station_position(state, a, float(state["elapsed"])))
 		for b in destination_nodes:
-			if a == b or teams[b] != team:
+			if a == b or local_teams[b] != team:
 				continue
 			# Masks are computed from the same predicates as _opportunity,
 			# in original station order. The reference path retains the old scan.
@@ -4979,6 +5000,8 @@ static func _choose_delivery(state: Dictionary, ship: Dictionary, teams: Array[i
 			elif not _opportunity(planets[a], planets[b]):
 				continue
 			var second: Array[int] = _path(state, teams, team, a, b, cache)
+			if second.is_empty():
+				continue
 			var distance: float = first_length + station_position(state, a, float(state["elapsed"])).distance_to(station_position(state, b, float(state["elapsed"])))
 			# Prefer unserved routes over another freighter racing for the same stock.
 			var key := Vector2i(a, b)
@@ -4989,6 +5012,7 @@ static func _choose_delivery(state: Dictionary, ship: Dictionary, teams: Array[i
 				best_dest = b
 				best_path = first
 	if best_source >= 0:
+		ship["freight_mode"] = "logistics"
 		ship["source"] = best_source
 		ship["dest"] = best_dest
 		_set_route(ship, best_path)
@@ -4999,7 +5023,7 @@ static func _pick_loaded_destination(state: Dictionary, ship: Dictionary, teams:
 	var best_dest: int = -1
 	var best_path: Array[int] = []
 	for i in range(planets.size()):
-		if teams[i] != team or not has_station(planets[i]):
+		if (not same_logistics_team(state, int(ship["owner"]), int(planets[i]["owner"])) if state.has("diplomacy") else teams[i] != team) or not has_station(planets[i]):
 			continue
 		var useful: bool = false
 		for resource in RESOURCES + [ANTIMATTER]:
@@ -5019,6 +5043,7 @@ static func _pick_loaded_destination(state: Dictionary, ship: Dictionary, teams:
 			best_path = path
 	ship["dest"] = best_dest
 	if best_dest >= 0:
+		ship["freight_mode"] = "logistics"
 		_set_route(ship, best_path)
 
 # Local autonomous resource collection uses the existing safe civilian lanes
@@ -5047,8 +5072,8 @@ static func _resource_haul(ship: Dictionary) -> void:
 
 # Returning workers retain their previous field only while close enough to
 # assist; do not chase them across the map or reserve inactive mining sites.
-static func _stage_worker_field(miner: Dictionary, owner: int) -> int:
-	if int(miner["owner"]) != owner or miner.get("kind", "") != "miner" or bool(miner.get("holding", false)) or bool(miner.get("retreating", false)) or _engaged(miner) or miner.has("repair_order") or miner.has("repair_target"):
+static func _stage_worker_field(state: Dictionary, miner: Dictionary, owner: int) -> int:
+	if not same_logistics_team(state, int(miner["owner"]), owner) or miner.get("kind", "") != "miner" or bool(miner.get("holding", false)) or bool(miner.get("retreating", false)) or _engaged(miner) or miner.has("repair_order") or miner.has("repair_target"):
 		return -1
 	var mode: String = str(miner.get("mining_mode", ""))
 	if mode in ["approach", "outbound", "mining", "return"]:
@@ -5143,7 +5168,7 @@ static func _stage_queue(state: Dictionary, ship: Dictionary, node: int) -> Arra
 	var waiting: Array = []
 	for craft in state["ships"]:
 		var stage: Dictionary = craft.get("resource_stage", {})
-		if int(craft["owner"]) == int(ship["owner"]) and int(stage.get("node", -1)) == node and not bool(stage.get("salvage_site", false)):
+		if same_logistics_team(state, int(craft["owner"]), int(ship["owner"])) and int(stage.get("node", -1)) == node and not bool(stage.get("salvage_site", false)):
 			waiting.append(craft)
 	waiting.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		var first: float = float(a["resource_stage"].get("queued_at", 0.0))
@@ -5197,7 +5222,7 @@ static func _stage_census(state: Dictionary, ship: Dictionary, owner: int) -> Di
 	var workers: Dictionary = {}
 	var occupied: Dictionary = {}
 	for other in state["ships"]:
-		if int(other["owner"]) != owner or int(other["id"]) == int(ship["id"]):
+		if not same_logistics_team(state, owner, int(other["owner"])) or int(other["id"]) == int(ship["id"]):
 			continue
 		if other.has("resource_stage"):
 			var assigned: int = int(other["resource_stage"]["node"])
@@ -5205,7 +5230,7 @@ static func _stage_census(state: Dictionary, ship: Dictionary, owner: int) -> Di
 		elif bool(other.get("resource_haul", false)) and other.has("resource_haul_node"):
 			var hauling_node: int = int(other["resource_haul_node"])
 			occupied[hauling_node] = int(occupied.get(hauling_node, 0)) + 1
-		var field_index: int = _stage_worker_field(other, owner)
+		var field_index: int = _stage_worker_field(state, other, owner)
 		if field_index >= 0:
 			if not workers.has(field_index):
 				workers[field_index] = []
@@ -5319,7 +5344,7 @@ static func _work_resource_stage(state: Dictionary, graph: Dictionary, ship: Dic
 	var node: int = int(stage["node"])
 	var team: int = _combat_group(state, owner)
 	var safe: bool = _resource_stage_safe(state, graph, ship, teams, team, point, node, threats)
-	if not safe or not autocast_ready(state, ship, "trade") or bool(ship.get("holding", false)) or _unit_order_running(ship) or not ship.get("order_queue", []).is_empty():
+	if not safe or not autocast_ready(state, ship, "logistics") or bool(ship.get("holding", false)) or _unit_order_running(ship) or not ship.get("order_queue", []).is_empty():
 		return _abandon_resource_stage(state, ship, teams, team, safe)
 	var now: float = float(state["elapsed"])
 	if _cargo_total(ship) > EPS:
@@ -5403,7 +5428,7 @@ static func _resource_stage_safe(state: Dictionary, graph: Dictionary, ship: Dic
 # Drop an invalid stage; still-eligible loaded ships haul what they hold.
 static func _abandon_resource_stage(state: Dictionary, ship: Dictionary, teams: Array[int], team: int, safe: bool) -> bool:
 	_clear_resource_stage(ship)
-	if safe and autocast_ready(state, ship, "trade") and not bool(ship.get("holding", false)) and not _unit_order_running(ship) and ship.get("order_queue", []).is_empty() and _cargo_total(ship) > EPS:
+	if safe and autocast_ready(state, ship, "logistics") and not bool(ship.get("holding", false)) and not _unit_order_running(ship) and ship.get("order_queue", []).is_empty() and _cargo_total(ship) > EPS:
 		_resource_haul(ship)
 		return true
 	if not safe and (not _civilian_transit_allowed(state, team, teams[int(ship["at"])]) if state.has("diplomacy") else teams[int(ship["at"])] != team):
@@ -5430,7 +5455,7 @@ static func _survey_mining_stage(state: Dictionary, graph: Dictionary, ship: Dic
 	var worker_count: int = 0
 	var depot_distance: float = INF
 	for miner in state["ships"]:
-		if _stage_worker_field(miner, owner) != field_index:
+		if _stage_worker_field(state, miner, owner) != field_index:
 			continue
 		worker_count += 1
 		var wait_point: Vector2 = _stage_wait_point(state, graph, ship, miner, node, int(stage["anchor"]), teams, cache, threats)
@@ -5529,7 +5554,7 @@ static func _miner_handoff(state: Dictionary, graph: Dictionary, miner: Dictiona
 	for freighter in receivers:
 		if not freighter_transfer_ready(state, freighter, true):
 			continue
-		if int(freighter["owner"]) != owner or freighter.get("kind", "") != "ship" or not autocast_enabled(freighter, "trade") or bool(freighter.get("retreating", false)) or _engaged(freighter) or freighter.has("cargo_order"):
+		if not same_logistics_team(state, owner, int(freighter["owner"])) or freighter.get("kind", "") != "ship" or freighter.get("freight_mode", "") == "trade" or not autocast_enabled(freighter, "logistics") or bool(freighter.get("retreating", false)) or _engaged(freighter) or freighter.has("cargo_order"):
 			continue
 		if (freighter["position"] as Vector2).distance_to(point) > RESOURCE_HANDOFF_RANGE or not _salvage_safe(state, graph, owner, freighter["position"], local_sector(graph, freighter), threats):
 			continue
@@ -5597,7 +5622,7 @@ static func _load_international_trade(state: Dictionary, ship: Dictionary, sourc
 	var owner: int = int(ship["owner"])
 	var seller_id: int = int(seller["owner"])
 	var buyer_id: int = int(buyer["owner"])
-	if not has_station(seller) or not has_station(buyer) or (seller_id != owner and buyer_id != owner) or seller_id == buyer_id:
+	if not has_station(seller) or not has_station(buyer) or (seller_id != owner and buyer_id != owner) or same_logistics_team(state, seller_id, buyer_id):
 		return 0.0
 	var exporting: bool = seller_id == owner
 	var loaded: float = 0.0
@@ -5642,7 +5667,7 @@ static func _choose_carried_export(state: Dictionary, ship: Dictionary, teams: A
 	for node in range(state["planets"].size()):
 		var p: Dictionary = state["planets"][node]
 		var buyer: int = int(p["owner"])
-		if buyer <= 0 or buyer == owner or not has_station(p) or not diplomacy_allows(state, owner, buyer, "trade") or state.get("eliminated", []).has(buyer):
+		if buyer <= 0 or same_logistics_team(state, owner, buyer) or not has_station(p) or not diplomacy_allows(state, owner, buyer, "trade") or state.get("eliminated", []).has(buyer):
 			continue
 		var value: float = 0.0
 		for resource in RESOURCES:
@@ -5666,6 +5691,7 @@ static func _choose_carried_export(state: Dictionary, ship: Dictionary, teams: A
 	ship["dest"] = target
 	ship["trade_export_partner"] = int(state["planets"][target]["owner"])
 	ship["carried_export"] = true
+	ship["freight_mode"] = "trade"
 	_set_route(ship, route)
 	return true
 
@@ -5675,7 +5701,7 @@ static func _sell_international_cargo(state: Dictionary, ship: Dictionary, dest:
 	var buyer: Dictionary = state["planets"][dest]
 	var owner: int = int(ship["owner"])
 	var buyer_id: int = int(buyer["owner"])
-	if not has_station(buyer) or buyer_id != int(ship.get("trade_export_partner", -1)) or not diplomacy_allows(state, owner, buyer_id, "trade") or state.get("eliminated", []).has(buyer_id):
+	if not has_station(buyer) or same_logistics_team(state, owner, buyer_id) or buyer_id != int(ship.get("trade_export_partner", -1)) or not diplomacy_allows(state, owner, buyer_id, "trade") or state.get("eliminated", []).has(buyer_id):
 		return 0.0
 	var sold: float = 0.0
 	var budget: float = _dropoff_budget(ship, dt)
@@ -5744,6 +5770,7 @@ static func _work_international_trade(state: Dictionary, ship: Dictionary, teams
 			_resource_haul(ship)
 			return
 	ship.erase("trade_export_partner")
+	ship.erase("freight_mode")
 	ship["source"] = -1
 	ship["dest"] = -1
 	# Arrival immediately considers both directions, including pickup
@@ -5809,7 +5836,15 @@ static func _work_ship(state: Dictionary, ship: Dictionary, teams: Array[int], c
 		ship.erase("trade_export_partner")
 		_evacuate_civilian(state, ship, teams)
 		return
-	if not autocast_ready(state, ship, "trade"):
+	var trade: bool = state.has("diplomacy") and autocast_ready(state, ship, "trade")
+	var logistics: bool = autocast_ready(state, ship, "logistics")
+	var mode: String = str(ship.get("freight_mode", ""))
+	if (mode == "trade" and not trade) or (mode == "logistics" and not logistics):
+		_interrupt_work(ship)
+		ship["route"] = []
+		ship["leg"] = 0.0
+		mode = ""
+	if not trade and not logistics:
 		if team != 0 and (not _civilian_transit_allowed(state, team, teams[int(ship["at"])]) if state.has("diplomacy") else teams[int(ship["at"])] != team):
 			if not state.has("diplomacy") or ship["route"].is_empty():
 				_evacuate_civilian(state, ship, teams)
@@ -5825,12 +5860,16 @@ static func _work_ship(state: Dictionary, ship: Dictionary, teams: Array[int], c
 	if (not _civilian_transit_allowed(state, team, teams[here]) if state.has("diplomacy") else teams[here] != team):
 		_evacuate_civilian(state, ship, teams)
 		return
-	if state.has("diplomacy"):
+	if state.has("diplomacy") and trade and (mode == "trade" or (mode.is_empty() and not logistics)):
 		_work_international_trade(state, ship, teams, team, cache, dt, scheduled)
 		return
+	var local_teams: Array[int] = teams.duplicate()
+	if state.has("diplomacy"):
+		for node in range(planets.size()):
+			local_teams[node] = team if same_logistics_team(state, int(ship["owner"]), int(planets[node]["owner"])) and has_station(planets[node]) else 0
 	var source: int = int(ship["source"])
 	var dest: int = int(ship["dest"])
-	if source == here and dest >= 0 and teams[here] == team and teams[dest] == team:
+	if source == here and dest >= 0 and dest < planets.size() and local_teams[here] == team and local_teams[dest] == team:
 		if not freighter_transfer_ready(state, ship, true):
 			return
 		# No reservations: actual arrival decides which surplus remains.
@@ -5852,7 +5891,7 @@ static func _work_ship(state: Dictionary, ship: Dictionary, teams: Array[int], c
 	elif source >= 0:
 		ship["source"] = -1
 		ship["dest"] = -1
-	if int(ship["dest"]) == here and teams[here] == team and _cargo_total(ship) > EPS:
+	if int(ship["dest"]) == here and local_teams[here] == team and _cargo_total(ship) > EPS:
 		if not freighter_transfer_ready(state, ship, false):
 			return
 		var budget: float = dropoff_rate("ship") * float(ship.get("reward_loading_factor", 1.0)) * maxf(0.0, dt)
@@ -5878,6 +5917,7 @@ static func _work_ship(state: Dictionary, ship: Dictionary, teams: Array[int], c
 	else:
 		ship["source"] = -1
 		ship["dest"] = -1
+		ship.erase("freight_mode")
 		_search_idle_trade(state, ship, teams, team, cache, scheduled)
 
 static func field_limit(field: Dictionary, resource: String) -> float:
@@ -6200,7 +6240,7 @@ static func _next_search_slot(now: float, id: int, interval: float) -> float:
 
 static func _mining_receiver_ready(state: Dictionary, receiver: Dictionary) -> bool:
 	var stage: Dictionary = receiver.get("resource_stage", {})
-	return receiver.get("kind", "") == "ship" and not stage.is_empty() and not bool(stage.get("salvage_site", false)) and int(stage.get("queue_rank", 0)) == 0 and cargo_free(receiver) > EPS and autocast_ready(state, receiver, "trade") and not bool(receiver.get("rogue", false)) and not bool(receiver.get("retreating", false)) and not bool(receiver.get("holding", false)) and not _engaged(receiver) and not _unit_order_running(receiver) and receiver.get("order_queue", []).is_empty() and not receiver.has("cargo_order")
+	return receiver.get("kind", "") == "ship" and not stage.is_empty() and not bool(stage.get("salvage_site", false)) and int(stage.get("queue_rank", 0)) == 0 and cargo_free(receiver) > EPS and autocast_ready(state, receiver, "logistics") and not bool(receiver.get("rogue", false)) and not bool(receiver.get("retreating", false)) and not bool(receiver.get("holding", false)) and not _engaged(receiver) and not _unit_order_running(receiver) and receiver.get("order_queue", []).is_empty() and not receiver.has("cargo_order")
 
 static func _mining_rendezvous_eta(miner_position: Vector2, receiver_position: Vector2, meeting: Vector2) -> float:
 	var miner_eta: float = maxf(0.0, miner_position.distance_to(meeting) - RESOURCE_HANDOFF_RANGE * 0.65) / MINER_SPEED
@@ -6216,7 +6256,7 @@ static func _work_miner_rendezvous(state: Dictionary, graph: Dictionary, miner: 
 	if _unit_order_running(miner) and miner.get("unit_order", {}).get("kind", "") != "mine":
 		return false
 	var owner: int = int(miner["owner"])
-	var cells: Dictionary = receivers.get(owner, {})
+	var cells: Dictionary = receivers.get(_logistics_index_key(state, owner), {})
 	if cells.is_empty():
 		return false
 	var position: Vector2 = miner["position"]
@@ -6230,7 +6270,7 @@ static func _work_miner_rendezvous(state: Dictionary, graph: Dictionary, miner: 
 	for x in range(-reach, reach + 1):
 		for y in range(-reach, reach + 1):
 			for receiver in cells.get(cell + Vector2i(x, y), []):
-				if not _mining_receiver_ready(state, receiver):
+				if not same_logistics_team(state, owner, int(receiver["owner"])) or not _mining_receiver_ready(state, receiver):
 					continue
 				var id: int = int(receiver["id"])
 				if cargo_free(receiver) - float(committed.get(id, 0.0)) <= EPS:
@@ -7475,7 +7515,7 @@ static func supports_autocast(ship: Dictionary, mode: String) -> bool:
 		"mine", "mine_metal", "mine_crystal": return ship.get("kind", "") == "miner"
 		"repair": return ship.get("kind", "") in ["miner", "science_ship"]
 		"salvage": return ship.get("kind", "") in ["ship", "miner", "science_ship"]
-		"trade": return ship.get("kind", "") == "ship"
+		"trade", "logistics": return ship.get("kind", "") == "ship"
 		"collect", "research": return ship.get("kind", "") == "science_ship"
 		"retreat": return not is_static_structure(ship) and armed(ship)
 	return false
@@ -7500,7 +7540,7 @@ static func autocast_enabled(ship: Dictionary, mode: String) -> bool:
 static func autocast_duration(mode: String) -> float:
 	match mode:
 		"repair", "retreat", "explore", "aggressive", "research": return 0.0
-		"mine", "mine_metal", "mine_crystal", "salvage", "trade", "collect": return MINING_SALVAGE_COOLDOWN_YEARS
+		"mine", "mine_metal", "mine_crystal", "salvage", "trade", "logistics", "collect": return MINING_SALVAGE_COOLDOWN_YEARS
 	return AUTOCAST_COOLDOWN_YEARS
 
 static func autocast_remaining(state: Dictionary, ship: Dictionary, mode: String = "") -> float:
@@ -7591,10 +7631,10 @@ static func set_autocast(state: Dictionary, player: int, ids: Array, mode: Strin
 			ship.erase("repair_site")
 			ship.erase("withdrawal_objective")
 			ship["dest"] = -1
-		if mode == "trade":
+		if mode in ["trade", "logistics"]:
 			ship.erase("_next_trade_search")
-			if not enabled:
-				_clear_resource_stage(ship)
+			ship.erase("next_resource_stage_search")
+			ship.erase("next_static_freight_search")
 		if mode == "research" and not enabled:
 			ship.erase("research_supply_status")
 		if mode == "collect" and not enabled and ship.get("unit_order", {}).get("kind", "") == "collect" and bool(ship.get("unit_order", {}).get("automatic", false)):
@@ -7617,7 +7657,7 @@ static func set_autocast(state: Dictionary, player: int, ids: Array, mode: Strin
 			ship["leg"] = 0.0
 			ship["mining_active"] = false
 			ship["navigation_target"] = ship["position"]
-		elif mode == "trade" and not _unit_order_running(ship) and not _salvage_active(ship):
+		elif mode in ["trade", "logistics"] and not _unit_order_running(ship) and not _salvage_active(ship) and (ship.get("freight_mode", "") == mode or (mode == "logistics" and (ship.has("resource_stage") or ship.has("construction_supply_builder") or ship.has("depot_freight"))) or not autocast_enabled(ship, "logistics" if mode == "trade" else "trade")):
 			_interrupt_work(ship)
 			ship["route"] = []
 			ship["leg"] = 0.0
@@ -7783,6 +7823,7 @@ static func _interrupt_work(ship: Dictionary) -> void:
 	for key in ["construction_target", "construction_loading", "construction_supply_builder", "construction_supply_site", "construction_supply_loaded", "depot_freight", "trade_export_partner", "_wall_detour"]:
 		ship.erase(key)
 	ship.erase("_next_trade_search")
+	ship.erase("freight_mode")
 	_clear_resource_stage(ship)
 	if ship["kind"] in MILITARY_KINDS:
 		ship["direct_order"] = true
@@ -7964,7 +8005,7 @@ static func _research_supply_available(state: Dictionary, ship: Dictionary) -> b
 	return ship.get("kind", "") == "science_ship" and autocast_ready(state, ship, "research") and _is_idle_ship(ship) and not _unit_order_running(ship) and ship.get("order_queue", []).is_empty() and not direct_control_active(ship) and armada_id(ship) <= 0 and float(ship.get("cargo", {}).get(ANTIMATTER, 0.0)) <= EPS
 
 static func _research_supply_handoff(state: Dictionary, supplier: Dictionary, vessel: Dictionary, dt: float) -> float:
-	if supplier.get("kind", "") not in ["miner", "ship"] or int(supplier["owner"]) != int(vessel["owner"]) or bool(supplier.get("rogue", false)) or bool(supplier.get("retreating", false)) or _engaged(supplier) or _unit_order_running(supplier) or not supplier.get("order_queue", []).is_empty() or supplier.has("trade_export_partner") or supplier.has("cargo_order") or direct_control_active(supplier) or armada_id(supplier) > 0:
+	if supplier.get("kind", "") not in ["miner", "ship"] or (supplier.get("kind", "") == "ship" and not autocast_enabled(supplier, "logistics")) or int(supplier["owner"]) != int(vessel["owner"]) or bool(supplier.get("rogue", false)) or bool(supplier.get("retreating", false)) or _engaged(supplier) or _unit_order_running(supplier) or not supplier.get("order_queue", []).is_empty() or supplier.has("trade_export_partner") or supplier.has("cargo_order") or direct_control_active(supplier) or armada_id(supplier) > 0:
 		return 0.0
 	if not freighter_transfer_ready(state, supplier, false) or not _research_supply_available(state, vessel) or (vessel.get("motion_velocity", Vector2.ZERO) as Vector2).length_squared() > 1.0 or (supplier["position"] as Vector2).distance_squared_to(vessel["position"]) > RESOURCE_HANDOFF_RANGE * RESOURCE_HANDOFF_RANGE:
 		return 0.0
@@ -9470,7 +9511,7 @@ static func _site_shortfall(state: Dictionary, site: Dictionary) -> Dictionary:
 		if craft.get("kind", "") == "construction_ship" and int(craft.get("construction_target", -1)) == site_id:
 			builders[int(craft["id"])] = true
 			transports.append(craft)
-		elif craft.get("kind", "") == "ship" and int(craft.get("construction_supply_site", -1)) == site_id and autocast_enabled(craft, "trade"):
+		elif craft.get("kind", "") == "ship" and int(craft.get("construction_supply_site", -1)) == site_id and autocast_enabled(craft, "logistics"):
 			transports.append(craft)
 	for craft in transports:
 		if craft["kind"] == "ship" and not builders.has(int(craft.get("construction_supply_builder", -1))):
@@ -9591,7 +9632,7 @@ static func _work_construction(state: Dictionary, graph: Dictionary, ship: Dicti
 # The constructor remains the only entity that advances the build queue.
 static func _construction_freight_waiting(state: Dictionary, builder: Dictionary, site_id: int) -> bool:
 	for freighter in state["ships"]:
-		if int(freighter.get("construction_supply_builder", -1)) == int(builder["id"]) and int(freighter.get("construction_supply_site", -1)) == site_id and int(freighter["owner"]) == int(builder["owner"]) and _construction_available(state, freighter) and autocast_enabled(freighter, "trade"):
+		if int(freighter.get("construction_supply_builder", -1)) == int(builder["id"]) and int(freighter.get("construction_supply_site", -1)) == site_id and int(freighter["owner"]) == int(builder["owner"]) and _construction_available(state, freighter) and autocast_enabled(freighter, "logistics"):
 			return true
 	return false
 
@@ -9743,7 +9784,7 @@ static func _work_depot_freight(state: Dictionary, graph: Dictionary, ship: Dict
 	return true
 
 static func _try_static_freight(state: Dictionary, graph: Dictionary, ship: Dictionary, dt: float) -> bool:
-	if not autocast_ready(state, ship, "trade") or not _construction_available(state, ship):
+	if not autocast_ready(state, ship, "logistics") or not _construction_available(state, ship):
 		return false
 	if _work_construction_freight(state, graph, ship, dt) or _work_depot_freight(state, graph, ship, dt):
 		return true
@@ -13478,13 +13519,13 @@ static func _armada_trade_plan_valid(state: Dictionary, plan: Dictionary, owner:
 	if dest < 0 or dest >= planets.size() or not has_station(planets[dest]):
 		return false
 	var buyer: int = int(planets[dest]["owner"])
-	if buyer != owner and not diplomacy_allows(state, owner, buyer, "trade"):
+	if buyer != owner and (same_logistics_team(state, owner, buyer) or not diplomacy_allows(state, owner, buyer, "trade")):
 		return false
 	if source >= 0:
 		if source >= planets.size() or not has_station(planets[source]):
 			return false
 		var seller: int = int(planets[source]["owner"])
-		return seller != buyer and (seller == owner or buyer == owner) and (seller == owner or diplomacy_allows(state, owner, seller, "trade"))
+		return not same_logistics_team(state, seller, buyer) and (seller == owner or buyer == owner) and (seller == owner or diplomacy_allows(state, owner, seller, "trade"))
 	return true
 
 static func _armada_trade_clear_job(state: Dictionary, craft: Dictionary) -> void:
@@ -13591,7 +13632,7 @@ static func _prepare_armada_trade_group(state: Dictionary, frame: STEP_FRAME, gr
 		for craft in available:
 			var id: int = int(craft["id"])
 			var pos: Vector2 = craft["position"]
-			var local: bool = freighters.has(craft) and friendly_sector_travel(state, frame.graph, owner, pos, pos)
+			var local: bool = freighters.has(craft) and autocast_ready(state, craft, "logistics") and friendly_sector_travel(state, frame.graph, owner, pos, pos)
 			var point: Vector2 = (idle_center + idle_slots[id]).clamp(Vector2.ZERO, idle_bounds - Vector2.ONE)
 			frame.armada_trade[id] = {"action": "local"} if local else {"action": "idle_formation", "point": point, "axis": Vector2.RIGHT}
 		return
@@ -13622,6 +13663,8 @@ static func _prepare_armada_trade_group(state: Dictionary, frame: STEP_FRAME, gr
 			_locomotion_speed_caps[id] = minf(cap, float(_locomotion_speed_caps.get(id, INF)))
 
 static func _work_armada_trade_local(state: Dictionary, frame: STEP_FRAME, ship: Dictionary, dt: float) -> void:
+	if not autocast_ready(state, ship, "logistics"):
+		return
 	# No independent interstation route: local mining support and salvage
 	# are free to leave formation only along entirely friendly segments.
 	var stage: Dictionary = ship.get("resource_stage", {})
@@ -16522,7 +16565,7 @@ static func _index_postcombat_hulls(state: Dictionary, frame: STEP_FRAME) -> voi
 			if bool(craft.get("rogue", false)):
 				continue
 			frame.freighters.append(craft)
-			var owner: int = int(craft["owner"])
+			var owner: int = _logistics_index_key(state, int(craft["owner"]))
 			if frame.persistent_logistics_enabled:
 				var point: Vector2 = craft["position"]
 				var cell := Vector2i(floori(point.x / RESOURCE_HANDOFF_RANGE), floori(point.y / RESOURCE_HANDOFF_RANGE))
@@ -16559,7 +16602,7 @@ static func _step_resource_handoffs(state: Dictionary, frame: STEP_FRAME, dt: fl
 		if not frame.salvage_busy.has(int(miner["id"])):
 			var receivers: Array = []
 			if _cargo_total(miner) > EPS:
-				var owner: int = int(miner["owner"])
+				var owner: int = _logistics_index_key(state, int(miner["owner"]))
 				if not receiver_neighborhoods.has(owner):
 					receiver_neighborhoods[owner] = {}
 				receivers = _handoff_candidates(stage_receivers.get(owner, {}), miner["position"], receiver_neighborhoods[owner])
@@ -16580,7 +16623,7 @@ static func _step_resource_handoffs(state: Dictionary, frame: STEP_FRAME, dt: fl
 	var active: Dictionary = {}
 	for craft in frame.freighters:
 		if _mining_receiver_ready(state, craft):
-			var owner: int = int(craft["owner"])
+			var owner: int = _logistics_index_key(state, int(craft["owner"]))
 			if frame.persistent_logistics_enabled:
 				var point: Vector2 = craft["resource_stage"]["point"]
 				var cell := Vector2i(floori(point.x / MINING_RENDEZVOUS_RANGE), floori(point.y / MINING_RENDEZVOUS_RANGE))
@@ -16907,7 +16950,7 @@ static func _step_hull_routine(state: Dictionary, frame: STEP_FRAME, ship: Dicti
 		# Allocate the needed mining support before offering excess
 		# idle freighters to interstation trade; never interrupt a haul.
 		# Check the existing strict retry deadline before costly eligibility.
-		var stage_due: bool = float(state["elapsed"]) >= float(ship.get("next_resource_stage_search", 0.0)) and _is_idle_ship(ship) and ship.get("order_queue", []).is_empty() and _cargo_total(ship) <= EPS and autocast_ready(state, ship, "trade")
+		var stage_due: bool = float(state["elapsed"]) >= float(ship.get("next_resource_stage_search", 0.0)) and _is_idle_ship(ship) and ship.get("order_queue", []).is_empty() and _cargo_total(ship) <= EPS and autocast_ready(state, ship, "logistics")
 		if stage_due:
 			var search_started: int = Time.get_ticks_usec() if detailed_profile else 0
 			var staged: bool = _choose_resource_stage(state, combat_graph, ship, frame.teams, frame.cache, frame.salvage_threats, {}, true)
@@ -16922,7 +16965,7 @@ static func _step_hull_routine(state: Dictionary, frame: STEP_FRAME, ship: Dicti
 		_work_ship(state, ship, frame.teams, frame.cache, dt, frame.deadline_schedule_enabled)
 		if detailed_profile:
 			profile["Freighter routine"] = int(profile.get("Freighter routine", 0)) + Time.get_ticks_usec() - work_started
-		if float(state["elapsed"]) >= float(ship.get("next_resource_stage_search", 0.0)) and _is_idle_ship(ship) and ship.get("order_queue", []).is_empty() and _cargo_total(ship) <= EPS and autocast_ready(state, ship, "trade"):
+		if float(state["elapsed"]) >= float(ship.get("next_resource_stage_search", 0.0)) and _is_idle_ship(ship) and ship.get("order_queue", []).is_empty() and _cargo_total(ship) <= EPS and autocast_ready(state, ship, "logistics"):
 			ship["next_resource_stage_search"] = _next_search_slot(float(state["elapsed"]), int(ship["id"]), RESOURCE_STAGE_SEARCH_YEARS)
 			var retry_started: int = Time.get_ticks_usec() if detailed_profile else 0
 			_choose_resource_stage(state, combat_graph, ship, frame.teams, frame.cache, frame.salvage_threats, frame.salvage_cells)

@@ -1,5 +1,7 @@
 # Warbound — development TODO
 
+- [ ] v0.141.0: Verify independent Freighter trade/logistics toggles, roster-team internal transfers and paid cross-team routes, cargo recovery after toggle, same-team/hostile checks, AI defaults, mixed Armada behavior and no regression to three-second cargo reversal. Codex and semantic assertions added; Godot/parser/UI/ENet pending.
+
 - [ ] v0.140.0: Voluntary Disband for owned mobile hulls (not static/probes/irreversible morphs), reliable sender ownership checks, existing rogue escape and pirate recruitment, no refund or wage warning. Verify every hull card, mixed/foreign selection, direct-control exit, neutral escape and actual ENet. Shared hull local fill 10% lower; verify visuals and healing-beam spatial audio. Semantic regression added; runtime pending.
 
 - [ ] v0.139.8: Correct reported match.gd Auto-Explore command-card syntax error; verify parser and ENet.
