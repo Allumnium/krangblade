@@ -14,6 +14,27 @@ const EXPLOSION_SOUNDS: Dictionary = {
 	"explosion_medium": preload("res://assets/sfx/explosion-medium.mp3"),
 	"explosion_large": preload("res://assets/sfx/explosion-large.mp3"),
 }
+# Arena PA and crowd use independent non-spatial SFX voices. These assets
+# are only played in response to explicit arena events, never RTS damage.
+const ARENA_SOUNDS: Dictionary = {
+	"prepare": preload("res://assets/sfx/announcer-prepare.mp3"),
+	"countdown": preload("res://assets/sfx/announcer-countdown.mp3"),
+	"shield_shattered": preload("res://assets/sfx/announcer-shield-shattered.mp3"),
+	"champion_falls": preload("res://assets/sfx/announcer-champion-falls.mp3"),
+	"warning": preload("res://assets/sfx/announcer-respect-the-fallen.mp3"),
+	"foul_play": preload("res://assets/sfx/announcer-foul-play.mp3"),
+	"very_foul_play": preload("res://assets/sfx/announcer-disgraceful.mp3"),
+	"victory": preload("res://assets/sfx/announcer-we-have-a-victor.mp3"),
+	"cheer_gentle": preload("res://assets/sfx/cheer-gentle.mp3"),
+	"cheer_loud": preload("res://assets/sfx/cheer-loud.mp3"),
+}
+const ARENA_PRIORITIES: Dictionary = {
+	"prepare": 1, "countdown": 4, "shield_shattered": 1, "champion_falls": 1,
+	"warning": 2, "foul_play": 3, "very_foul_play": 5, "victory": 6,
+	"cheer_gentle": 1, "cheer_loud": 2,
+}
+const ARENA_ANNOUNCER_GAIN: float = 0.75
+const ARENA_CROWD_GAIN: float = 0.35
 const THRUST_LOOP = preload("res://assets/sfx/ElevenLabs_audio_elevenlabs-sound-effects-v3_Continuous spac_2026-11-28T22_19_51.mp3")
 const THRUST_GAIN: float = 0.18
 const THRUST_SIZE_GAINS: Array[float] = [0.70, 1.0, 1.40]
@@ -75,6 +96,12 @@ var mining_target: float = 0.0
 var mining_level: float = 0.0
 var mining_updated_ms: int = 0
 var mining_preview_until_ms: int = 0
+var arena_announcer: AudioStreamPlayer
+var arena_crowd: AudioStreamPlayer
+var arena_announcer_priority: int = 0
+var arena_crowd_priority: int = 0
+var arena_last_sequence: int = -1
+var arena_down_count: int = 0
 
 func _ready() -> void:
 	rng.randomize()
@@ -122,6 +149,73 @@ func _ready() -> void:
 	thrust_stream.loop = true
 	thrust_player.stream = thrust_stream
 	
+# Public arena event contract: the arena presentation calls reset on entry
+# (with the current sequence when joining an already-running round), then
+# supplies new authority events in increasing sequence order. One down event
+# corresponds to the shield breaking AND the marine falling, not two cues.
+static func arena_event_cues(kind: String, down_index: int = 0) -> Array[String]:
+	match kind:
+		"round_prepare":
+			return ["prepare", ""]
+		"countdown":
+			return ["countdown", ""]
+		"marine_downed":
+			return ["shield_shattered" if down_index % 2 == 0 else "champion_falls", "cheer_gentle"]
+		"warning", "foul_play", "very_foul_play":
+			return [kind, ""]
+		"victory":
+			return ["victory", "cheer_loud"]
+	return ["", ""]
+
+static func arena_can_interrupt(incoming: String, current_priority: int) -> bool:
+	return int(ARENA_PRIORITIES.get(incoming, 0)) > current_priority
+
+func reset_arena_audio(last_event_sequence: int = -1) -> void:
+	arena_last_sequence = last_event_sequence
+	arena_down_count = 0
+	arena_announcer_priority = 0
+	arena_crowd_priority = 0
+	if is_instance_valid(arena_announcer):
+		arena_announcer.stop()
+	if is_instance_valid(arena_crowd):
+		arena_crowd.stop()
+
+func play_arena_event(sequence: int, kind: String) -> void:
+	if sequence <= arena_last_sequence:
+		return
+	arena_last_sequence = sequence
+	var cues: Array[String] = arena_event_cues(kind, arena_down_count)
+	if kind == "marine_downed":
+		arena_down_count += 1
+	if cues[0].is_empty():
+		return
+	var bus_index: int = AudioServer.get_bus_index("SFX")
+	if bus_index >= 0 and AudioServer.is_bus_mute(bus_index):
+		return
+	if not is_instance_valid(arena_announcer):
+		arena_announcer = _new_arena_player()
+		arena_crowd = _new_arena_player()
+	arena_announcer_priority = _play_arena_voice(arena_announcer, cues[0], arena_announcer_priority, ARENA_ANNOUNCER_GAIN)
+	arena_crowd_priority = _play_arena_voice(arena_crowd, cues[1], arena_crowd_priority, ARENA_CROWD_GAIN)
+
+func _new_arena_player() -> AudioStreamPlayer:
+	var player := AudioStreamPlayer.new()
+	player.bus = "SFX"
+	add_child(player)
+	return player
+
+func _play_arena_voice(player: AudioStreamPlayer, cue: String, current_priority: int, gain: float) -> int:
+	if cue.is_empty() or (player.playing and not arena_can_interrupt(cue, current_priority)):
+		return current_priority
+	player.stop()
+	var stream: AudioStreamMP3 = ARENA_SOUNDS[cue].duplicate() as AudioStreamMP3
+	stream.loop = false
+	player.stream = stream
+	player.volume_db = linear_to_db(gain)
+	player.pitch_scale = 1.0
+	player.play()
+	return int(ARENA_PRIORITIES[cue])
+
 func _new_spatial_player() -> AudioStreamPlayer2D:
 	var player := AudioStreamPlayer2D.new()
 	player.bus = "SFX"

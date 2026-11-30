@@ -1,5 +1,7 @@
 # Solarchy — development TODO
 
+- [ ] v0.153.0: Shield Contest audio foundation implemented in match_sfx.gd. Connect its reset/play_arena_event interface to future authoritative round lifecycle and ordered events (prepare, countdown, marine_downed, warning, foul_play, very_foul_play, victory); align countdown clip with actual phase transition, avoid old event replay on join, reset/stop on exit. Add boos when supplied; verify imported durations, priority, mix, mute and real ENet playback.
+
 - [ ] v0.152.0: Validate AI science hull investment, physical Crystal supply, Council ballots, research completion/collapse, no human toggle override, normal construction prerequisites and balance. Future multi-project strategic preferences and Imperial replacement investment remain pending.
 
 - [ ] v0.151.0: Validate capital destruction by players/pirates, simultaneous station damage, rogue recruitment, fixed installation cleanup, remaining station teardown, diplomacy revision, no phantom victory participant, stopped research/favor and retained entitlements, collapsed Council HUD and snapshots. Godot/ENet pending.
