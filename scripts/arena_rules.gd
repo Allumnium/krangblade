@@ -73,6 +73,8 @@ static func create(roster: Dictionary, prepare_seconds: float, countdown_seconds
 	var state: Dictionary = {"phase": "prepare", "phase_left": prepare_seconds, "countdown_seconds": countdown_seconds, "elapsed": 0.0, "half": START_HALF, "marines": {}, "shots": [], "capture_id": -1, "capture": 0.0, "winner": -1, "result_reason": "", "result_time": 0.0, "sequence": 0, "events": [], "impact_sequence": 0, "impacts": [], "cover_hp": [], "cover_positions": [], "cover_angle": 0.0, "cover_paused": false, "last_crowd_capture": -10.0, "last_standing_announced": false}
 	state["facility"] = facility
 	state["facility_doors"] = {}
+	state["equipment"] = []
+	state["equipment_wave"] = -1
 	if facility:
 		state["half"] = FACILITY.HALF
 	for index in range(COVER_COUNT):
@@ -84,6 +86,7 @@ static func create(roster: Dictionary, prepare_seconds: float, countdown_seconds
 		var spawn: int = floori(float(i) * float(WALL_COUNT) / float(ids.size()))
 		var position: Vector2 = FACILITY.spawn_position(spawn) if facility else Vector2.RIGHT.rotated(TAU * float(i) / float(ids.size())) * START_HALF * 0.73
 		state["marines"][id] = {"position": position, "velocity": Vector2.ZERO, "exit_stall": 0.0, "aim": -position.normalized(), "hp": MAX_HP, "shield": MAX_SHIELD, "status": "active", "ai": bool(roster[id].get("ai", false)), "name": str(roster[id].get("name", "Marine")), "color": int(roster[id].get("color", 1)), "ammo": MAGAZINE, "reload": 0.0, "shot_cd": 0.0, "charge": 0.0, "trigger_held": false, "heat": 0.0, "heat_delay": 0.0, "overheat": 0.0, "last_shot_charge": 0.0, "ai_cover": -1, "ai_retreat": false, "ai_heat_wait": false, "ai_mode": "opening", "dodge": 0.0, "dodge_cd": 0.0, "dodge_dir": Vector2.ZERO, "damage_age": SHIELD_DELAY, "exit_dir": Vector2.ZERO, "foul": 0, "input_ack": 0, "shots_fired": 0, "shots_hit": 0, "shield_damage": 0.0, "downs": 0, "dodges": 0, "best_capture": 0.0}
+		state["marines"][id]["upgrades"] = []
 		state["marines"][id]["spawn"] = spawn
 		state["marines"][id]["respawn_left"] = 0.0
 		state["marines"][id]["nav_route"] = PackedVector2Array()
@@ -185,6 +188,8 @@ static func step(state: Dictionary, inputs: Dictionary, dt: float) -> void:
 	if facility_enabled(state):
 		FACILITY.update_doors(state)
 	_step_shots(state, dt)
+	if facility_enabled(state):
+		_step_equipment(state)
 	var remaining: int = 0
 	var evacuating: int = 0
 	for marine in marines.values():
@@ -219,7 +224,7 @@ static func _step_marine(state: Dictionary, id: int, control: Dictionary, dt: fl
 		marine["dodge_cd"] = DODGE_COOLDOWN
 		marine["dodge_dir"] = move.normalized() if move.length_squared() > 0.01 else marine["aim"]
 	var dodging: bool = float(marine["dodge"]) > 0.0
-	var velocity: Vector2 = marine["dodge_dir"] * DODGE_SPEED if dodging else move.limit_length(1.0) * MOVE_SPEED
+	var velocity: Vector2 = marine["dodge_dir"] * DODGE_SPEED if dodging else move.limit_length(1.0) * MOVE_SPEED * equipment_multiplier(marine, "speed")
 	var origin: Vector2 = marine["position"]
 	marine["position"] = move_marine(state, id, origin, velocity * dt)
 	marine["velocity"] = ((marine["position"] as Vector2) - origin) / maxf(dt, 0.001)
@@ -235,7 +240,7 @@ static func _step_weapon(state: Dictionary, id: int, control: Dictionary, dt: fl
 	if was_overheated:
 		marine["heat"] = HEAT_MAX * float(marine["overheat"]) / OVERHEAT_SECONDS
 	elif float(marine["heat_delay"]) <= 0.0:
-		marine["heat"] = maxf(0.0, float(marine["heat"]) - HEAT_COOL_RATE * dt)
+		marine["heat"] = maxf(0.0, float(marine["heat"]) - HEAT_COOL_RATE * equipment_multiplier(marine, "cooling") * dt)
 	var held: bool = bool(control.get("fire", false))
 	var was_held: bool = bool(marine["trigger_held"])
 	if dodging or control.is_empty() or bool(control.get("cancel_fire", false)) or was_overheated or spawn_protected(state, marine):
@@ -254,7 +259,7 @@ static func _step_weapon(state: Dictionary, id: int, control: Dictionary, dt: fl
 
 static func _fire_plasma(state: Dictionary, id: int, fraction: float) -> void:
 	var marine: Dictionary = state["marines"][id]
-	var damage: float = roundf(lerpf(SHOT_DAMAGE, CHARGED_DAMAGE, fraction))
+	var damage: float = roundf(lerpf(SHOT_DAMAGE, CHARGED_DAMAGE, fraction) * equipment_multiplier(marine, "damage"))
 	marine["shot_cd"] = SHOT_INTERVAL
 	marine["shots_fired"] = int(marine["shots_fired"]) + 1
 	marine["last_shot_charge"] = fraction
@@ -732,6 +737,8 @@ static func apply_hit(state: Dictionary, attacker: int, victim: int, damage: flo
 		if float(target["shield"]) <= 0.0:
 			scorer["downs"] = int(scorer["downs"]) + 1
 			target["status"] = "downed"
+			if facility_enabled(state):
+				_drop_equipment(state, target)
 			target["exit_dir"] = wall_normal(target["position"])
 			target["charge"] = 0.0
 			target["trigger_held"] = false
@@ -992,6 +999,14 @@ static func _facility_ai(state: Dictionary, id: int) -> Dictionary:
 		var desired: Vector2 = (tangent * 0.8 + away * clampf((AI_ENGAGE_DISTANCE - best) / 85.0, -1.0, 1.0)).normalized()
 		goal = pos + desired * 80.0
 		mode = "engage"
+	if mode == "patrol" and target_id < 0:
+		var pickup_distance: float = 300.0
+		for pickup in state.get("equipment", []):
+			var point: Vector2 = pickup["position"]
+			if pos.distance_to(point) < pickup_distance and FACILITY.path_clear(state, pos, point):
+				pickup_distance = pos.distance_to(point)
+				goal = point
+				mode = "equipment"
 	var move: Vector2 = _facility_direction(state, marine, goal) if pos.distance_to(goal) > 10.0 else Vector2.ZERO
 	var fire: bool = false
 	if target_id >= 0 and not spawn_protected(state, marine):
@@ -1119,3 +1134,52 @@ static func _steer_ai(state: Dictionary, id: int, pos: Vector2, desired: Vector2
 			best_score = score
 			best = candidate
 	return best
+
+# Facility equipment is round-local and collected only by active contestants.
+const EQUIPMENT_TYPES: Array[String] = ["damage", "speed", "cooling"]
+const EQUIPMENT_INTERVAL: float = 20.0
+const EQUIPMENT_RADIUS: float = 24.0
+
+static func equipment_multiplier(marine: Dictionary, kind: String) -> float:
+	var upgrades: Array = marine.get("upgrades", [])
+	return 1.0 + 0.10 * float(upgrades.count(kind))
+
+static func _drop_equipment(state: Dictionary, marine: Dictionary) -> void:
+	var upgrades: Array = marine.get("upgrades", [])
+	if upgrades.is_empty():
+		return
+	var index: int = randi_range(0, upgrades.size() - 1)
+	var kind: String = upgrades.pop_at(index)
+	state["equipment"].append({"kind": kind, "position": marine["position"], "slot": -1})
+
+static func _step_equipment(state: Dictionary) -> void:
+	var pickups: Array = state["equipment"]
+	var wave: int = floori(float(state["elapsed"]) / EQUIPMENT_INTERVAL)
+	if wave > int(state["equipment_wave"]):
+		state["equipment_wave"] = wave
+		for slot in range(WALL_COUNT):
+			var occupied: bool = false
+			for pickup in pickups:
+				if int(pickup["slot"]) == slot:
+					occupied = true
+					break
+			if not occupied:
+				pickups.append({"kind": EQUIPMENT_TYPES[randi_range(0, EQUIPMENT_TYPES.size() - 1)], "position": FACILITY.axis(slot) * 450.0, "slot": slot})
+	for index in range(pickups.size() - 1, -1, -1):
+		var pickup: Dictionary = pickups[index]
+		var winner: int = -1
+		var nearest: float = EQUIPMENT_RADIUS
+		for id in state["marines"]:
+			var marine: Dictionary = state["marines"][id]
+			if not active(marine) or spawn_protected(state, marine):
+				continue
+			var pos: Vector2 = marine["position"]
+			var point: Vector2 = pickup["position"]
+			var distance: float = pos.distance_to(point)
+			if distance <= nearest and FACILITY.path_clear(state, pos, point):
+				if distance < nearest or winner < 0 or int(id) < winner:
+					winner = int(id)
+					nearest = distance
+		if winner >= 0:
+			state["marines"][winner]["upgrades"].append(pickup["kind"])
+			pickups.remove_at(index)
