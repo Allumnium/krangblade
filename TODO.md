@@ -1,5 +1,7 @@
 # Solarchy — development TODO
 
+- [ ] v0.154.1: Validate 64 marine textures, direction orientation, sprite scale, firing/capture/dodge/kneel/death and evacuation pose transitions in solo and ENet play. Asset export contains one frame per pose/direction, not animated cycles; extend art registry if animated exports arrive.
+
 - [ ] v0.154.0: Playtest standalone Shield Contest via solo setup/host lobby. Verify parser/import, two-/three-peer mode selection, readiness, load/return/disconnect, input and snapshots, combat/capture/audio, wall doors, AI and provisional 90-second duration/weapon/movement tuning. Dedicated two-/three-peer ENet fixture added to manual CI; execute it. RTS 240 RP offer/reward remains pending.
 
 - [ ] v0.153.0: Shield Contest audio foundation implemented in match_sfx.gd. Standalone arena now calls its reset/play_arena_event interface with ordered events; confirm phase timing against imported clip durations, duplicate suppression and exit cleanup in actual play. Add boos when supplied; verify imported durations, priority, mix, mute and real ENet playback.

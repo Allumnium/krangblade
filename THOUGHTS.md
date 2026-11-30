@@ -1,5 +1,7 @@
 # Solarchy — active thoughts
 
+- v0.154.1: All uploaded marine art is directional static poses, no animation frames. 48-world-unit canvas and faction-colored ground rings preserve white armor; evaluate sprite scale, pose alignment, movement/aim divergence and readability in actual play. No new sprint mechanic or gameplay changes.
+
 - v0.154.0: Standalone test mode implemented with square shrinking walls, vector marines, provisional combat constants and simple objective-seeking AI. No client prediction/interpolation yet; evaluate remote movement feel, wall/door readability, downed warning cadence, capture contention and announcer priority. No RTS event or favor consequences enabled.
 
 - v0.153.0: Arena audio clips are present, but arena simulation and event publishing are not implemented yet. Keep countdown timing authoritative (measure the combined recording before setting phase duration); shield break and down are the same transition, so alternate the two announcements instead of speaking over one another. Initial voice/crowd gains are provisional; only cheer assets supplied in latest upload, no boo cue bound.
