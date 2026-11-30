@@ -23,6 +23,7 @@ var input_elapsed: float = 0.0
 var last_audio_sequence: int = -1
 var leave_button: Button
 var dodge_requested: bool = false
+var trigger_pressed: bool = false
 var camera_position: Vector2 = Vector2.ZERO
 var camera_initialized: bool = false
 var display_positions: Dictionary = {}
@@ -82,7 +83,7 @@ func _ready() -> void:
 	instructions.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	instructions.offset_top = -48.0
 	instructions.offset_bottom = -8.0
-	instructions.text = "WASD  Move     Shift  Walk     Mouse  Aim     LMB  Fire     Space  Dodge     E  Capture"
+	instructions.text = "WASD  Move     Shift  Walk     Mouse  Aim     LMB  Tap / hold & release     Space  Dodge     E  Capture"
 	add_child(instructions)
 	session.arena_changed.connect(_sync)
 	_sync()
@@ -114,6 +115,21 @@ func _screen_to_world(point: Vector2) -> Vector2:
 
 func _local_id() -> int:
 	return 1 if session.is_solo else multiplayer.get_unique_id()
+
+func _input(event: InputEvent) -> void:
+	if not is_instance_valid(session) or not event is InputEventMouseButton or event.button_index != MOUSE_BUTTON_LEFT:
+		return
+	var state: Dictionary = session.arena
+	var own: Dictionary = state.get("marines", {}).get(_local_id(), {})
+	if state.get("phase", "") != "playing" or not RULES.active(own):
+		trigger_pressed = false
+		return
+	if event.pressed and not leave_button.get_global_rect().has_point(get_global_mouse_position()):
+		trigger_pressed = true
+		session.request_arena_trigger(true)
+	elif not event.pressed and trigger_pressed:
+		trigger_pressed = false
+		session.request_arena_trigger(false)
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
@@ -167,11 +183,14 @@ func _process(delta: float) -> void:
 	if marine.is_empty() or not RULES.active(marine):
 		return
 	if not get_window().has_focus() and DisplayServer.get_name() != "headless":
+		if trigger_pressed:
+			trigger_pressed = false
+			session.request_arena_trigger(false, true)
 		var neutral_sequence: int = session.request_arena_input(Vector2.ZERO, Vector2.ZERO, false, false, false, false)
 		motion_view.sent(neutral_sequence, Vector2.ZERO, Time.get_ticks_msec() * 0.001)
 		dodge_requested = false
 		return
-	var fire: bool = Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not leave_button.get_global_rect().has_point(get_global_mouse_position())
+	var fire: bool = false # Reliable trigger edges are sent from _input.
 	var movement: Vector2 = _movement_input()
 	var sequence: int = session.request_arena_input(movement, local_aim, fire, false, dodge_requested or Input.is_physical_key_pressed(KEY_SPACE), Input.is_physical_key_pressed(KEY_E))
 	motion_view.sent(sequence, movement, Time.get_ticks_msec() * 0.001)
@@ -386,7 +405,7 @@ func _sample_weapon_audio(state: Dictionary) -> void:
 			# cue per received update even if multiple shots arrived together.
 			var point: Vector2 = marine["position"]
 			var gain: float = SFX.weapon_spatial_gain(point.distance_to(camera_position), CAMERA_VIEW_WIDTH * 0.55, 8.0)
-			mixer.play_cue("blaster", gain, true, point)
+			mixer.play_cue("blaster", gain * (1.0 + 0.5 * float(marine.get("last_shot_charge", 0.0))), true, point)
 	previous_shot_counts = counts
 
 func _play_arena_spatial(cue: String, point: Vector2, gain_scale: float = 1.0) -> void:
@@ -454,8 +473,9 @@ func _draw() -> void:
 		var tail: Vector2 = point - direction * minf(24.0, travelled)
 		draw_line(tail, point, Color(0.16, 0.73, 1.0, 0.25), 11.0, true)
 		draw_line(tail, point, Color("#69d9ff"), 3.0, true)
-		draw_circle(point, 6.5, Color(0.25, 0.76, 1.0, 0.35))
-		draw_circle(point, 3.5, Color("#d9fcff"))
+		var charge: float = float(shot.get("charge", 0.0))
+		draw_circle(point, 6.5 + charge * 5.0, Color(0.25, 0.76, 1.0, 0.35))
+		draw_circle(point, 3.5 + charge * 3.0, Color("#d9fcff"))
 	var marines: Dictionary = state["marines"]
 	var ordered: Array = marines.keys()
 	ordered.sort_custom(func(a: int, b: int) -> bool:
@@ -611,11 +631,16 @@ func _draw_reticle(state: Dictionary, id: int) -> void:
 	var cursor: Vector2 = get_local_mouse_position()
 	if leave_button.get_global_rect().has_point(get_global_mouse_position()):
 		return
-	var ready: bool = float(marine["shot_cd"]) <= 0.0 and float(marine["dodge"]) <= 0.0
+	var ready: bool = float(marine["shot_cd"]) <= 0.0 and float(marine["dodge"]) <= 0.0 and float(marine["overheat"]) <= 0.0
 	var tint: Color = Color("#d7f6ff") if ready else Color("#8499a6")
 	for direction in [Vector2.RIGHT, Vector2.LEFT, Vector2.UP, Vector2.DOWN]:
 		draw_line(cursor + direction * 5.0, cursor + direction * 10.0, tint, 1.5, true)
 	draw_arc(cursor, 13.0, -PI * 0.5, -PI * 0.5 + TAU * clampf(1.0 - float(marine["dodge_cd"]) / RULES.DODGE_COOLDOWN, 0.0, 1.0), 32, Color("#69d9ff"), 1.5, true)
+
+	_draw_meter(Rect2(cursor + Vector2(-24, 20), Vector2(48, 5)), float(marine["charge"]) / RULES.CHARGE_SECONDS, Color("#69d9ff"))
+	_draw_meter(Rect2(cursor + Vector2(-24, 27), Vector2(48, 5)), float(marine["heat"]) / RULES.HEAT_MAX, Color("#ff7556") if float(marine["overheat"]) > 0.0 else Color("#e4ba69"))
+	if float(marine["overheat"]) > 0.0:
+		draw_string(get_theme_default_font(), cursor + Vector2(-42, 46), "HOT %.1fs" % float(marine["overheat"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("#ff7556"))
 
 func _draw_walls(state: Dictionary, half: float) -> void:
 	var closing: bool = state["phase"] == "playing" and float(state["elapsed"]) >= RULES.WALL_WAIT_SECONDS and half > RULES.END_HALF
@@ -682,6 +707,10 @@ func _draw_marine(state: Dictionary, id: int, marine: Dictionary, pos: Vector2, 
 		if (sight_end - pos).dot(aim) < RULES.MUZZLE_OFFSET:
 			muzzle = sight_end
 		draw_line(muzzle, sight_end, Color(tint, 0.38 if local else 0.20), 1.0, true)
+		if float(marine["charge"]) > 0.0:
+			var charge: float = float(marine["charge"]) / RULES.CHARGE_SECONDS
+			draw_circle(muzzle, 4.0 + charge * 9.0, Color(0.25, 0.8, 1.0, 0.3 + charge * 0.35))
+			draw_circle(muzzle, 2.0 + charge * 4.0, Color("#d9fcff"))
 		if shooting:
 			var flash_alpha: float = clampf((float(marine["shot_cd"]) - RULES.SHOT_INTERVAL + 0.14) / 0.14, 0.0, 1.0)
 			draw_circle(muzzle, 10.0, Color(0.30, 0.82, 1.0, flash_alpha * 0.35))

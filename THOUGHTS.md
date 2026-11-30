@@ -1,5 +1,7 @@
 # Solarchy — active thoughts
 
+- v0.163.0: Identical unlimited-ammo plasma rifle, release-to-fire, tap 20 / full 50, heat 22–52 and 3s forced cooldown, no auto-fire at full charge. Reliable trigger edge queue bounded to eight per peer; movement remains unreliable ordered. Audio uses louder existing blaster for charged shots; bespoke charge/overheat cues requested. Evaluate network timing and whether charge vs taps feels balanced.
+
 - v0.162.0: Provisional roster at upper left, cyan shield and green/amber/red HP, local row first; compact rows shrink at small windows (result details may be omitted when space is limited). Existing authority state drives all meters. AI ranks visible targets by distance, capture and vulnerability; imminent capture overrides low-shield retreat at half progress. No velocity prediction, new damage mechanics or soundtrack changes; evaluate target switching and readability in actual play.
 
 - v0.161.0: Provisional inner rotation 0.10 rad/s starts after 8s; entire surviving ring pauses if a post would contact a marine, avoiding crush hazards. Outer cover remains fixed. Eight radius-24 pads at distance 275 provide 30 shield/sec instead of 12 after 4s damage delay, shut down at half-width 320. No pickups, health restoration or extra loadout. AI considers pads only in existing low-shield retreat. Check whether stalling cover is exploitable or pads encourage excessive retreat.

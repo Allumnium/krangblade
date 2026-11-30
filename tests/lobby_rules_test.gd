@@ -67,6 +67,7 @@ func _test_arena_movement_and_fire() -> void:
 	# Empty legacy magazine cannot prevent shots in the unlimited-ammo prototype.
 	state["marines"][1]["ammo"] = 0
 	ARENA.step(state, {1: {"aim": Vector2.UP, "fire": true, "reload": true}}, 0.1)
+	ARENA.step(state, {1: {"aim": Vector2.UP, "fire": false}}, 0.01)
 	assert(state["shots"].size() == 1)
 	assert(state["marines"][1]["reload"] == 0.0)
 	print("PASS: independent aim, walking, clipped sight and unlimited fire")
@@ -81,8 +82,10 @@ func _test_cover_and_collision() -> void:
 	var stopped: Vector2 = ARENA.move_marine(state, 1, start, Vector2(140, 0))
 	assert(stopped.x < cover.x and stopped.distance_to(cover) >= ARENA.COVER_RADIUS + ARENA.MARINE_RADIUS - 0.01)
 	assert(ARENA.aim_end(state, 1, start, Vector2.RIGHT).is_equal_approx(cover - Vector2(ARENA.COVER_RADIUS, 0)))
-	for i in range(5):
-		ARENA.step(state, {1: {"aim": Vector2.RIGHT, "fire": true}}, 0.1)
+	ARENA.step(state, {1: {"aim": Vector2.RIGHT, "fire": true}}, 0.1)
+	ARENA.step(state, {1: {"aim": Vector2.RIGHT, "fire": false}}, 0.1)
+	for i in range(4):
+		ARENA.step(state, {}, 0.1)
 	assert(state["marines"][2]["shield"] == ARENA.MAX_SHIELD)
 	assert(not state["impacts"].is_empty() and state["impacts"][0]["kind"] == "cover")
 	state["marines"][1]["position"] = Vector2(-70, 0)
@@ -161,6 +164,7 @@ func _test_destructible_cover() -> void:
 	for shot_index in range(3):
 		state["marines"][1]["shot_cd"] = 0.0
 		ARENA.step(state, {1: {"aim": heading, "fire": true}}, 0.1)
+		ARENA.step(state, {1: {"aim": heading, "fire": false}}, 0.1)
 		assert(state["cover_hp"][index] == ARENA.OUTER_COVER_HP - (shot_index + 1) * int(ARENA.SHOT_DAMAGE))
 		assert(state["marines"][2]["shield"] == ARENA.MAX_SHIELD)
 	assert(not ARENA.cover_solid(state, index))
@@ -169,6 +173,7 @@ func _test_destructible_cover() -> void:
 	assert(ARENA.aim_end(state, 1, origin, heading).distance_to(center + heading * (45.0 - ARENA.MARINE_RADIUS - 4.0)) < 0.02)
 	state["marines"][1]["shot_cd"] = 0.0
 	ARENA.step(state, {1: {"aim": heading, "fire": true}}, 0.1)
+	ARENA.step(state, {1: {"aim": heading, "fire": false}}, 0.1)
 	ARENA.step(state, {}, 0.1)
 	assert(state["marines"][2]["shield"] == ARENA.MAX_SHIELD - ARENA.SHOT_DAMAGE)
 	assert(state["marines"][1]["shots_hit"] == 1)
@@ -207,6 +212,7 @@ func _test_moving_cover_and_recharge() -> void:
 
 func _initialize() -> void:
 	_test_arena()
+	_test_weapon_charge_heat()
 	_test_ai_capture_priority()
 	_test_moving_cover_and_recharge()
 	_test_destructible_cover()
@@ -274,3 +280,31 @@ func _test_ai_capture_priority() -> void:
 	control = ARENA._ai_controls(state, 1)
 	assert(not control["fire"] or control["aim"].dot(Vector2.RIGHT) < 0.9)
 	print("PASS: AI capture priority, urgent contesting and foul safety")
+
+func _test_weapon_charge_heat() -> void:
+	var state: Dictionary = ARENA.create({1: {}, 2: {}}, 0.0, 0.0)
+	state["phase"] = "playing"
+	state["marines"][1]["position"] = Vector2.ZERO
+	state["marines"][2]["position"] = Vector2(180, 0)
+	var marine: Dictionary = state["marines"][1]
+	for i in range(20):
+		ARENA._step_marine(state, 1, {"aim": Vector2.RIGHT, "fire": true}, 0.05)
+	assert(state["shots"].is_empty() and is_equal_approx(float(marine["charge"]), ARENA.CHARGE_SECONDS))
+	ARENA._step_marine(state, 1, {"fire": false}, 0.01)
+	assert(state["shots"].size() == 1 and state["shots"][0]["damage"] == ARENA.CHARGED_DAMAGE)
+	assert(is_equal_approx(float(marine["heat"]), ARENA.CHARGED_HEAT))
+	marine["shot_cd"] = 0.0
+	marine["heat"] = 90.0
+	ARENA._step_marine(state, 1, {"fire": true}, 0.05)
+	ARENA._step_marine(state, 1, {"fire": false}, 0.05)
+	assert(state["shots"][-1]["damage"] == ARENA.SHOT_DAMAGE and marine["overheat"] > 0.0)
+	var count: int = int(marine["shots_fired"])
+	ARENA._step_marine(state, 1, {"fire": true}, 0.1)
+	ARENA._step_marine(state, 1, {"fire": false}, 0.1)
+	assert(marine["shots_fired"] == count)
+	ARENA._step_marine(state, 1, {}, ARENA.OVERHEAT_SECONDS)
+	assert(marine["overheat"] == 0.0 and marine["heat"] == 0.0)
+	ARENA._step_marine(state, 1, {"fire": true}, 0.05)
+	ARENA._step_marine(state, 1, {}, 0.05)
+	assert(marine["shots_fired"] == count and marine["charge"] == 0.0)
+	print("PASS: charge/release, heat, overheat lockout and stale input cancellation")

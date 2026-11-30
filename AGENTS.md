@@ -1,5 +1,7 @@
 # Solarchy — standing project instructions
 
+- v0.163.0: Plasma fires on release, 20 tap to 50 at 1s charge; 0.25s minimum cadence, 22–52 heat per shot, cooling 24/s after 0.35s, 3s lockout at 100. Reliable round-validated queued trigger edges separate from latest-state movement, stale/cancel/dodge suppress release. Same damage for cover and marine, no shield overflow. AI uses charge/release, visuals and Codex updated; semantic and ENet schema fixtures, runtime pending.
+
 - v0.162.0: Replace arena text roster with faction-colored compact dual shield/HP bars for all contestants, local row first; retain status/foul/capture/roll/pad cues and result statistics where space permits. Add matching marine bars, animated module pedestal and dodge trails. AI prioritizes exposed targets and urgent captures, keeps nearest-threat retreat and foul safety. No rule, loadout, soundtrack or RPC changes. Focused AI assertions added; Godot parser/visual/ENet pending.
 
 - v0.161.0: Inner destructible cover rotates synchronously after the wall grace period, stalls before contacting any non-evacuating marine, and freezes destroyed rubble; authoritative positions drive collision, shots, prediction and rendering. Eight passive symmetric recharge pads boost existing shield regen 2.5x after the normal delay, shut down at wall apothem 320, never heal HP or revive downed marines. Retreating AI considers nearby safer pads. Rail/pad art and HUD feedback, semantic checks and ENet snapshot shape check; Godot/ENet pending.

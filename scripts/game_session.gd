@@ -59,6 +59,7 @@ var is_solo: bool = false
 var game_mode: String = RULES.MODE_RTS
 var arena: Dictionary = {}
 var arena_inputs: Dictionary = {}
+var arena_triggers: Dictionary = {}
 var arena_publish_elapsed: float = 0.0
 var arena_input_sequence: int = 0
 var map_layout: String = MAP.DEFAULT_LAYOUT
@@ -306,6 +307,7 @@ func _peer_disconnected(peer_id: int) -> void:
 		if game_mode == RULES.MODE_ARENA:
 			ARENA.disconnect_marine(arena, peer_id)
 			arena_inputs.erase(peer_id)
+			arena_triggers.erase(peer_id)
 			_status("%s disconnected; disqualified." % name)
 		else:
 			_status("%s disconnected; their territory remains on the map." % name)
@@ -1258,6 +1260,7 @@ func _match_peer(id: int) -> bool:
 func _clear_arena() -> void:
 	arena.clear()
 	arena_inputs.clear()
+	arena_triggers.clear()
 	arena_publish_elapsed = 0.0
 	arena_input_sequence = 0
 
@@ -1285,6 +1288,35 @@ func _accept_arena_input(id: int, input_round: int, sequence: int, movement: Vec
 		return
 	arena_inputs[id] = {"sequence": sequence, "movement": movement.limit_length(1.0), "aim": aim.limit_length(1.0), "fire": fire, "reload": reload, "dodge": dodge, "capture": capture, "received": Time.get_ticks_msec()}
 
+# Reliable edge messages preserve fast clicks without making the 30 Hz motion
+# stream reliable. The host consumes at most one queued edge per physics tick.
+func request_arena_trigger(held: bool, cancel: bool = false) -> void:
+	if phase != "match" or game_mode != RULES.MODE_ARENA:
+		return
+	if is_solo or multiplayer.is_server():
+		_accept_arena_trigger(1, round_id, held, cancel)
+	else:
+		_rpc_arena_trigger.rpc_id(1, round_id, held, cancel)
+
+@rpc("any_peer", "call_remote", "reliable", 0)
+func _rpc_arena_trigger(input_round: int, held: bool, cancel: bool) -> void:
+	if multiplayer.is_server():
+		_accept_arena_trigger(multiplayer.get_remote_sender_id(), input_round, held, cancel)
+
+func _accept_arena_trigger(id: int, input_round: int, held: bool, cancel: bool) -> void:
+	if game_mode != RULES.MODE_ARENA or input_round != round_id or not _connected_match_player(id) or arena.get("phase", "") != "playing" or not ARENA.active(arena.get("marines", {}).get(id, {})):
+		return
+	var trigger: Dictionary = arena_triggers.get(id, {"held": false, "pending": [], "cancel": false})
+	if cancel:
+		trigger["pending"].clear()
+		trigger["held"] = false
+		trigger["cancel"] = true
+	elif trigger["pending"].size() < 8:
+		var previous: bool = bool(trigger["held"]) if trigger["pending"].is_empty() else bool(trigger["pending"][-1])
+		if held != previous:
+			trigger["pending"].append(held)
+	arena_triggers[id] = trigger
+
 func _physics_process(delta: float) -> void:
 	if phase != "match" or game_mode != RULES.MODE_ARENA or not (is_solo or multiplayer.is_server()) or arena.is_empty():
 		return
@@ -1292,7 +1324,20 @@ func _physics_process(delta: float) -> void:
 	for id in arena_inputs.keys():
 		if now - int(arena_inputs[id]["received"]) > 350:
 			arena_inputs.erase(id)
-	ARENA.step(arena, arena_inputs, minf(delta, 0.05))
+			arena_triggers.erase(id)
+	var controls: Dictionary = {}
+	for id in arena_inputs:
+		var control: Dictionary = arena_inputs[id].duplicate()
+		var trigger: Dictionary = arena_triggers.get(id, {})
+		control["fire"] = false
+		if not trigger.is_empty():
+			control["cancel_fire"] = bool(trigger["cancel"])
+			trigger["cancel"] = false
+			if not bool(control["cancel_fire"]) and not trigger["pending"].is_empty():
+				trigger["held"] = trigger["pending"].pop_front()
+			control["fire"] = bool(trigger["held"])
+		controls[id] = control
+	ARENA.step(arena, controls, minf(delta, 0.05))
 	arena_changed.emit()
 	arena_publish_elapsed += delta
 	if arena_publish_elapsed >= 0.075:
