@@ -1,5 +1,7 @@
 # Solarchy — active thoughts
 
+- v0.164.0: Face-centered fixed doors replace moving gaps. Evacuation starts on shield break or disqualification, follows current wall position and existing obstacle steering, remains vulnerable until exit. Camera follows evacuation then surviving player automatically; Tab only after exit/death. Evaluate congestion and path stalls.
+
 - v0.163.0: Identical unlimited-ammo plasma rifle, release-to-fire, tap 20 / full 50, heat 22–52 and 3s forced cooldown, no auto-fire at full charge. Reliable trigger edge queue bounded to eight per peer; movement remains unreliable ordered. Audio uses louder existing blaster for charged shots; bespoke charge/overheat cues requested. Evaluate network timing and whether charge vs taps feels balanced.
 
 - v0.162.0: Provisional roster at upper left, cyan shield and green/amber/red HP, local row first; compact rows shrink at small windows (result details may be omitted when space is limited). Existing authority state drives all meters. AI ranks visible targets by distance, capture and vulnerability; imminent capture overrides low-shield retreat at half progress. No velocity prediction, new damage mechanics or soundtrack changes; evaluate target switching and readability in actual play.

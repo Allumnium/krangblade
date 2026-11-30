@@ -141,7 +141,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 func _cycle_spectator() -> void:
 	var state: Dictionary = session.arena
 	var own: Dictionary = state.get("marines", {}).get(_local_id(), {})
-	if own.is_empty() or RULES.active(own) or state.get("phase", "") != "playing":
+	if own.is_empty() or str(own["status"]) not in ["exited", "dead"] or state.get("phase", "") != "playing":
 		return
 	var candidates: Array[int] = []
 	for id in state["marines"]:
@@ -305,7 +305,7 @@ func _update_objective_status(state: Dictionary) -> void:
 		if spectator_id >= 0 and state["marines"].has(spectator_id):
 			objective_status.text = "Spectating %s  |  Tab: next marine" % str(state["marines"][spectator_id]["name"])
 		else:
-			objective_status.text = "Eliminated  |  Tab: spectate"
+			objective_status.text = "Eliminated — evacuating automatically" if str(own["status"]) not in ["dead", "exited"] else "Eliminated — no active contestants"
 	elif float(state["elapsed"]) < RULES.WALL_WAIT_SECONDS:
 		objective_status.text += "  |  Walls move in %.0fs" % ceilf(RULES.WALL_WAIT_SECONDS - float(state["elapsed"]))
 	elif float(state["half"]) > RULES.END_HALF:
@@ -652,7 +652,11 @@ func _draw_walls(state: Dictionary, half: float) -> void:
 		var gaps: Array[float] = []
 		for marine in state["marines"].values():
 			if marine["exit_dir"] == normal and str(marine["status"]) not in ["exited", "dead"]:
-				gaps.append(clampf((marine["position"] as Vector2).dot(tangent), -extent + RULES.EXIT_HALF_WIDTH, extent - RULES.EXIT_HALF_WIDTH))
+				var evac_pos: Vector2 = marine["position"]
+				if evac_pos.dot(normal) >= half - 45.0 and absf(evac_pos.dot(tangent)) < RULES.EXIT_HALF_WIDTH + 12.0:
+					if gaps.is_empty():
+						gaps.append(0.0)
+						draw_line(normal * (half + 5.0) - tangent * RULES.EXIT_HALF_WIDTH, normal * (half + 5.0) + tangent * RULES.EXIT_HALF_WIDTH, Color("#7bdfb2"), 3.0, true)
 		gaps.sort()
 		var cursor: float = -extent
 		for gap in gaps:
@@ -684,7 +688,9 @@ func _draw_marine(state: Dictionary, id: int, marine: Dictionary, pos: Vector2, 
 			facing = exit_dir
 	elif not alive:
 		pose = "kneeling" if exit_dir == Vector2.ZERO else ("walking" if playing else "Idle")
-		if exit_dir != Vector2.ZERO:
+		if velocity.length_squared() > 16.0:
+			facing = velocity.normalized()
+		elif exit_dir != Vector2.ZERO:
 			facing = exit_dir
 	elif dodging:
 		pose = "rolling"

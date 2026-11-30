@@ -126,7 +126,7 @@ static func step(state: Dictionary, inputs: Dictionary, dt: float) -> void:
 			if not bool(marine["ai"]):
 				marine["input_ack"] = maxi(int(marine["input_ack"]), int(controls[id].get("sequence", 0)))
 		else:
-			_step_exit(marine, float(state["half"]), dt)
+			_step_exit(state, id, dt)
 	_step_shots(state, dt)
 	_step_capture(state, controls, dt)
 	if state["phase"] == "playing" and float(state["elapsed"]) >= ROUND_SECONDS:
@@ -408,24 +408,32 @@ static func aim_end(state: Dictionary, shooter: int, origin: Vector2, direction:
 		distance = minf(distance, _circle_distance(origin, heading, target["position"], MARINE_RADIUS + 4.0, distance))
 	return origin + heading * distance
 
-static func _step_exit(marine: Dictionary, half: float, dt: float) -> void:
+# Defeated contestants immediately leave through the nearest face-centered
+# door. Approach inside the shared collision geometry before crossing the wall.
+static func _step_exit(state: Dictionary, id: int, dt: float) -> void:
+	var marine: Dictionary = state["marines"][id]
 	if str(marine["status"]) in ["dead", "exited"]:
 		return
+	var half: float = float(state["half"])
 	var pos: Vector2 = marine["position"]
 	var direction: Vector2 = marine["exit_dir"]
-	if direction == Vector2.ZERO and wall_support(pos) >= half - MARINE_RADIUS - 0.001:
+	if direction == Vector2.ZERO:
 		direction = wall_normal(pos)
 		marine["exit_dir"] = direction
-	if direction != Vector2.ZERO:
-		var tangent: Vector2 = direction.rotated(PI * 0.5)
-		var door_limit: float = maxf(0.0, wall_extent(half) - EXIT_HALF_WIDTH)
-		var across: float = clampf(pos.dot(tangent), -door_limit, door_limit)
-		# Align with a door wholly on this face, even near a shrinking corner.
-		var aligned: Vector2 = direction * pos.dot(direction) + tangent * across
-		marine["position"] = aligned + direction * MOVE_SPEED * dt
+	var tangent: Vector2 = direction.rotated(PI * 0.5)
+	var across: float = absf(pos.dot(tangent))
+	var outward: float = pos.dot(direction)
+	if across <= EXIT_HALF_WIDTH - MARINE_RADIUS and outward >= half - MARINE_RADIUS - 1.0:
+		marine["position"] = pos + direction * MOVE_SPEED * dt
 		var next_pos: Vector2 = marine["position"]
 		if next_pos.dot(direction) >= half + 55.0:
 			marine["status"] = "exited"
+		return
+	var goal: Vector2 = direction * (half - MARINE_RADIUS)
+	var offset: Vector2 = goal - pos
+	var desired: Vector2 = offset.normalized()
+	var movement: Vector2 = _steer_ai(state, id, pos, desired)
+	marine["position"] = move_marine(state, id, pos, movement * minf(MOVE_SPEED * dt, offset.length()))
 
 static func _emit_impact(state: Dictionary, point: Vector2, kind: String) -> void:
 	state["impact_sequence"] = int(state["impact_sequence"]) + 1
@@ -487,8 +495,9 @@ static func _shot_in_arena(state: Dictionary, pos: Vector2) -> bool:
 		if direction == Vector2.ZERO or str(marine["status"]) in ["exited", "dead"]:
 			continue
 		var outward: float = pos.dot(direction)
-		var across: float = absf((pos - (marine["position"] as Vector2)).cross(direction))
-		if outward >= half and outward <= half + 60.0 and across < EXIT_HALF_WIDTH:
+		var across: float = absf(pos.cross(direction))
+		var evac_pos: Vector2 = marine["position"]
+		if evac_pos.dot(direction) >= half - 45.0 and absf(evac_pos.cross(direction)) < EXIT_HALF_WIDTH + 12.0 and outward >= half and outward <= half + 60.0 and across < EXIT_HALF_WIDTH:
 			# Extend the exit corridor outward; its projection on the face must be inside the arena.
 			var threshold_point: Vector2 = pos - direction * (outward - half)
 			if wall_support(threshold_point) <= half + 0.01:
@@ -513,6 +522,7 @@ static func apply_hit(state: Dictionary, attacker: int, victim: int, damage: flo
 		if float(target["shield"]) <= 0.0:
 			scorer["downs"] = int(scorer["downs"]) + 1
 			target["status"] = "downed"
+			target["exit_dir"] = wall_normal(target["position"])
 			target["charge"] = 0.0
 			target["trigger_held"] = false
 			_emit(state, "marine_downed")
@@ -525,6 +535,7 @@ static func apply_hit(state: Dictionary, attacker: int, victim: int, damage: flo
 		_emit(state, ["", "warning", "foul_play", "very_foul_play"][severity])
 	if severity >= 2 and active(offender):
 		offender["status"] = "disqualified"
+		offender["exit_dir"] = wall_normal(offender["position"])
 		offender["charge"] = 0.0
 		offender["trigger_held"] = false
 		if int(state["capture_id"]) == attacker:
