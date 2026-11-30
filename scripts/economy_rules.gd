@@ -351,7 +351,7 @@ static func create(map_data: Dictionary, players: Dictionary, ordered: Array[int
 	state["getting_started"] = {}
 	for id in ordered:
 		state["getting_started"][id] = {}
-	state["shared_research"] = {"active": "", "cost": 0.0, "progress": 0.0, "completed": [], "proposals": {}, "ballots": {}, "paused_progress": {}}
+	state["shared_research"] = {"active": "", "cost": 0.0, "progress": 0.0, "completed": [], "proposals": {}, "ballots": {}, "paused_progress": {}, "contributions": {}, "early_access": {}, "leadership_awarded": {}}
 	state["starting_empires"] = ordered.duplicate()
 	state["starting_survey"] = _starting_survey_regions(map_data, planets, ordered)
 	_seed_starting_exploration(state)
@@ -8158,20 +8158,50 @@ const RESEARCH_CRYSTALS_PER_FAVOR: float = 10.0
 static func shared_research_status(state: Dictionary) -> Dictionary:
 	return (state.get("shared_research", {}) as Dictionary).duplicate(true)
 
-# Stations use the global record directly: no delayed per-station copy.
+# Global completion and permanent faction-specific early grants share one query.
+static func faction_has_shared_technology(state: Dictionary, owner: int, project_id: String) -> bool:
+	var research: Dictionary = state.get("shared_research", {})
+	return research.get("completed", []).has(project_id) or research.get("early_access", {}).get(owner, []).has(project_id)
+
+# Authority-only grant primitive for research leadership and future tournament rewards.
+static func _grant_early_shared_technology(state: Dictionary, owner: int, project_id: String) -> bool:
+	var research: Dictionary = state.get("shared_research", {})
+	if research.is_empty() or owner <= 0 or not state.get("teams", {}).has(owner) or state.get("eliminated", []).has(owner) or project_id.strip_edges().is_empty():
+		return false
+	if faction_has_shared_technology(state, owner, project_id):
+		return false
+	var access: Dictionary = research.get("early_access", {})
+	var projects: Array = access.get(owner, [])
+	projects.append(project_id)
+	access[owner] = projects
+	research["early_access"] = access
+	return true
+
+static func _available_shared_technologies(state: Dictionary, owner: int) -> Array:
+	var research: Dictionary = state.get("shared_research", {})
+	var result: Array = research.get("completed", []).duplicate()
+	for project_id in research.get("early_access", {}).get(owner, []):
+		if not result.has(project_id):
+			result.append(project_id)
+	return result
+
+# Stations use faction eligibility directly: no delayed per-station copy.
 # Technology-specific effects are intentionally separate from eligibility.
 static func station_has_shared_technology(state: Dictionary, system: Dictionary, project_id: String) -> bool:
 	var owner: int = int(system.get("owner", 0))
-	return owner > 0 and state.get("teams", {}).has(owner) and has_station(system) and state.get("shared_research", {}).get("completed", []).has(project_id)
+	return owner > 0 and state.get("teams", {}).has(owner) and has_station(system) and faction_has_shared_technology(state, owner, project_id)
 
 static func ship_has_shared_technology(ship: Dictionary, project_id: String) -> bool:
 	return ship.get("shared_technologies", []).has(project_id)
 
 static func _inherit_completed_research(state: Dictionary, ship: Dictionary) -> void:
-	var completed: Array = state.get("shared_research", {}).get("completed", [])
-	if not completed.is_empty():
-		# Never alias the global array: later completions require another visit.
-		ship["shared_technologies"] = completed.duplicate()
+	var available: Array = _available_shared_technologies(state, int(ship.get("owner", 0)))
+	var installed: Array = ship.get("shared_technologies", []).duplicate()
+	for project_id in available:
+		if not installed.has(project_id):
+			installed.append(project_id)
+	if not installed.is_empty():
+		ship["shared_technologies"] = installed
 
 # Use the same full-strength influence threshold as friendly travel, but
 # require exclusive influence of the actual hull owner (not its allies).
@@ -8184,16 +8214,25 @@ static func _shared_research_home_cell(weights: Dictionary, owner: int) -> bool:
 	return true
 
 static func _refresh_shared_technology_adoption(state: Dictionary, graph: Dictionary) -> void:
-	var completed: Array = state.get("shared_research", {}).get("completed", [])
-	if completed.is_empty():
+	var research: Dictionary = state.get("shared_research", {})
+	if research.get("completed", []).is_empty() and research.get("early_access", {}).is_empty():
 		return
+	var available_by_owner: Dictionary = {}
 	var weights: Array[Dictionary] = []
 	var checked_regions: Dictionary = {}
 	for ship in state["ships"]:
 		var owner: int = int(ship.get("owner", 0))
 		if owner <= 0 or not state.get("teams", {}).has(owner) or bool(ship.get("rogue", false)) or is_static_structure(ship) or ship.get("kind", "") == "probe" or float(ship.get("hp", 0.0)) <= 0.0:
 			continue
-		if ship.get("shared_technologies", []).size() >= completed.size():
+		if not available_by_owner.has(owner):
+			available_by_owner[owner] = _available_shared_technologies(state, owner)
+		var installed: Array = ship.get("shared_technologies", [])
+		var missing: bool = false
+		for project_id in available_by_owner[owner]:
+			if not installed.has(project_id):
+				missing = true
+				break
+		if not missing:
 			continue
 		# Compute live influence once, only if any surviving hull is behind.
 		if weights.is_empty():
@@ -8295,6 +8334,33 @@ static func _begin_shared_research(state: Dictionary, project_id: String, cost: 
 	research["progress"] = 0.0
 	return true
 
+static func _record_shared_research_contribution(state: Dictionary, owner: int, amount: float) -> void:
+	var research: Dictionary = state["shared_research"]
+	var project_id: String = str(research["active"])
+	var all_contributions: Dictionary = research.get("contributions", {})
+	var contributions: Dictionary = all_contributions.get(project_id, {})
+	contributions[owner] = float(contributions.get(owner, 0.0)) + amount
+	all_contributions[project_id] = contributions
+	research["contributions"] = all_contributions
+	var awarded: Dictionary = research.get("leadership_awarded", {})
+	if awarded.has(project_id) or float(research["progress"]) < float(research["cost"]) * 0.8:
+		return
+	var best: float = 0.0
+	var winners: Array = []
+	for player in contributions:
+		if state.get("eliminated", []).has(player):
+			continue
+		var total: float = float(contributions[player])
+		if total > best + EPS:
+			best = total
+			winners = [player]
+		elif absf(total - best) <= EPS and total > EPS:
+			winners.append(player)
+	for player in winners:
+		_grant_early_shared_technology(state, int(player), project_id)
+	awarded[project_id] = winners
+	research["leadership_awarded"] = awarded
+
 static func _contribute_shared_research(state: Dictionary, ship: Dictionary, dt: float) -> float:
 	var research: Dictionary = state.get("shared_research", {})
 	if str(research.get("active", "")).is_empty() or not is_finite(dt) or dt <= 0.0:
@@ -8310,7 +8376,16 @@ static func _contribute_shared_research(state: Dictionary, ship: Dictionary, dt:
 	if amount <= 0.0:
 		return 0.0
 	cargo["Crystals"] = maxf(0.0, float(cargo["Crystals"]) - amount)
-	research["progress"] = minf(float(research["cost"]), float(research["progress"]) + amount)
+	# Account only the portion reaching the milestone before choosing its leaders.
+	var milestone: float = float(research["cost"]) * 0.8
+	var before: float = float(research["progress"])
+	var first: float = minf(amount, maxf(0.0, milestone - before))
+	if first > 0.0:
+		research["progress"] = minf(milestone, before + first)
+		_record_shared_research_contribution(state, owner, first)
+	research["progress"] = minf(float(research["cost"]), before + amount)
+	if amount > first:
+		_record_shared_research_contribution(state, owner, amount - first)
 	adjust_imperial_favor(state, owner, amount / RESEARCH_CRYSTALS_PER_FAVOR)
 	if float(research["progress"]) >= float(research["cost"]):
 		var completed_id: String = str(research["active"])
