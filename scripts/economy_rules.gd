@@ -18699,7 +18699,7 @@ static func authority_settle_shield_contest(state: Dictionary, winner: int, foul
 		var severity: int = clampi(int(fouls.get(id, 0)), 0, 3)
 		var penalty: float = [0.0, 0.0, -10.0, -25.0][severity]
 		adjust_imperial_favor(state, int(id), penalty)
-	if entrants.has(winner) and not state.get("eliminated", []).has(winner):
+	if entrants.has(winner) and not state.get("eliminated", []).has(winner) and int(fouls.get(winner, 0)) < 2:
 		_grant_early_shared_technology(state, winner, SHIELD_PROJECT_ID)
 		adjust_imperial_favor(state, winner, 15.0)
 	contest["phase"] = "settled"
@@ -18709,7 +18709,7 @@ static func authority_settle_shield_contest(state: Dictionary, winner: int, foul
 
 static func authority_shield_contest_vote(state: Dictionary, id: int, approve: bool) -> bool:
 	var contest: Dictionary = state.get("shield_contest", {})
-	if contest.get("phase", "") != "voting" or not contest.get("entrants", []).has(id):
+	if contest.get("phase", "") != "voting" or not contest.get("entrants", []).has(id) or state.get("eliminated", []).has(id) or is_imperial_owner(state, id):
 		return false
 	contest["votes"][id] = approve
 	return true
@@ -18802,6 +18802,7 @@ static func _step_autonomous_peacekeepers(state: Dictionary) -> void:
 	var escorts: Array = []
 	var freighters: Array = []
 	var assigned: Dictionary = {}
+	var busy_escorts: Dictionary = {}
 	for craft in state["ships"]:
 		if bool(craft.get("peacekeeper", false)):
 			escorts.append(craft)
@@ -18810,8 +18811,9 @@ static func _step_autonomous_peacekeepers(state: Dictionary) -> void:
 	for escort in escorts:
 		var target: int = int(escort.get("unit_order", {}).get("target", -1))
 		for freight in freighters:
-			if int(freight["id"]) == target:
+			if int(freight["id"]) == target and not assigned.has(target):
 				assigned[target] = true
+				busy_escorts[int(escort["id"])] = true
 				break
 	for freight in freighters:
 		var target: int = int(freight["id"])
@@ -18819,7 +18821,7 @@ static func _step_autonomous_peacekeepers(state: Dictionary) -> void:
 			continue
 		var escort: Dictionary = {}
 		for candidate in escorts:
-			if not assigned.has(int(candidate.get("unit_order", {}).get("target", -1))):
+			if not busy_escorts.has(int(candidate["id"])):
 				escort = candidate
 				break
 		if escort.is_empty():
