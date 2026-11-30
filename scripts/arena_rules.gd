@@ -35,7 +35,7 @@ static func create(roster: Dictionary, prepare_seconds: float, countdown_seconds
 	for i in range(ids.size()):
 		var id: int = ids[i]
 		var position: Vector2 = Vector2.RIGHT.rotated(TAU * float(i) / float(ids.size())) * START_HALF * 0.73
-		state["marines"][id] = {"position": position, "aim": -position.normalized(), "hp": MAX_HP, "shield": MAX_SHIELD, "status": "active", "ai": bool(roster[id].get("ai", false)), "name": str(roster[id].get("name", "Marine")), "color": int(roster[id].get("color", 1)), "ammo": MAGAZINE, "reload": 0.0, "shot_cd": 0.0, "dodge": 0.0, "dodge_cd": 0.0, "dodge_dir": Vector2.ZERO, "damage_age": SHIELD_DELAY, "exit_dir": Vector2.ZERO, "foul": 0}
+		state["marines"][id] = {"position": position, "aim": -position.normalized(), "hp": MAX_HP, "shield": MAX_SHIELD, "status": "active", "ai": bool(roster[id].get("ai", false)), "name": str(roster[id].get("name", "Marine")), "color": int(roster[id].get("color", 1)), "ammo": MAGAZINE, "reload": 0.0, "shot_cd": 0.0, "dodge": 0.0, "dodge_cd": 0.0, "dodge_dir": Vector2.ZERO, "damage_age": SHIELD_DELAY, "exit_dir": Vector2.ZERO, "foul": 0, "input_ack": 0}
 	_emit(state, "round_prepare")
 	return state
 
@@ -93,6 +93,8 @@ static func step(state: Dictionary, inputs: Dictionary, dt: float) -> void:
 		if active(marine):
 			controls[id] = _ai_controls(state, id) if bool(marine["ai"]) else inputs.get(id, {})
 			_step_marine(state, id, controls[id], dt)
+			if not bool(marine["ai"]):
+				marine["input_ack"] = maxi(int(marine["input_ack"]), int(controls[id].get("sequence", 0)))
 		else:
 			_step_exit(marine, float(state["half"]), dt)
 	_step_shots(state, dt)
