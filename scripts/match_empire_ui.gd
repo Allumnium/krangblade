@@ -497,7 +497,8 @@ func _refresh_council(state: Dictionary) -> void:
 	var active: String = str(research.get("active", ""))
 	var ballot: String = str(research.get("ballots", {}).get(_me(), ""))
 	var eligible: bool = ECONOMY._research_voter_eligible(state, _me()) and state.get("match_result", {}).is_empty()
-	var signature: String = str([active, ballot, eligible, research.get("completed", []), research.get("proposals", {}), roundi(float(research.get("progress", 0.0))), tally])
+	var contest: Dictionary = state.get("shield_contest", {})
+	var signature: String = str([contest, active, ballot, eligible, research.get("completed", []), research.get("proposals", {}), roundi(float(research.get("progress", 0.0))), tally])
 	if signature == council_signature:
 		return
 	council_signature = signature
@@ -521,6 +522,19 @@ func _refresh_council(state: Dictionary) -> void:
 		HUD.action(button)
 		council_rows.add_child(button)
 		button.pressed.connect(_vote_council.bind(str(project)))
+	if contest.get("phase", "") == "voting":
+		council_rows.add_child(_label("Shield Contest vote", 16))
+		var yes: int = 0
+		for id in contest.get("entrants", []):
+			if bool(contest.get("votes", {}).get(id, false)):
+				yes += 1
+		council_rows.add_child(_label("%d / %d approvals required" % [yes, ceili(float(contest.get("entrants", []).size()) / 2.0)], 12))
+		var vote := CheckBox.new()
+		vote.text = "Approve Shield Contest"
+		vote.button_pressed = bool(contest.get("votes", {}).get(_me(), false))
+		vote.disabled = not contest.get("entrants", []).has(_me())
+		council_rows.add_child(vote)
+		vote.toggled.connect(func(approve: bool) -> void: session.call("request_shield_contest_vote", approve))
 	var abstain := Button.new()
 	abstain.text = "Abstain"
 	abstain.disabled = not eligible or ballot.is_empty()
