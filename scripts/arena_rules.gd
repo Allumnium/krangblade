@@ -22,6 +22,14 @@ const DODGE_COOLDOWN: float = 1.6
 const SHOT_SPEED: float = 640.0
 const SHOT_DAMAGE: float = 20.0
 const SHOT_INTERVAL: float = 0.25
+const CHARGE_SECONDS: float = 1.0
+const CHARGED_DAMAGE: float = 50.0
+const HEAT_MAX: float = 100.0
+const TAP_HEAT: float = 22.0
+const CHARGED_HEAT: float = 52.0
+const HEAT_COOL_RATE: float = 24.0
+const HEAT_COOL_DELAY: float = 0.35
+const OVERHEAT_SECONDS: float = 3.0
 const MAGAZINE: int = 8
 const RELOAD_SECONDS: float = 1.2
 const SHIELD_DELAY: float = 4.0
@@ -56,7 +64,7 @@ static func create(roster: Dictionary, prepare_seconds: float, countdown_seconds
 	for i in range(ids.size()):
 		var id: int = ids[i]
 		var position: Vector2 = Vector2.RIGHT.rotated(TAU * float(i) / float(ids.size())) * START_HALF * 0.73
-		state["marines"][id] = {"position": position, "aim": -position.normalized(), "hp": MAX_HP, "shield": MAX_SHIELD, "status": "active", "ai": bool(roster[id].get("ai", false)), "name": str(roster[id].get("name", "Marine")), "color": int(roster[id].get("color", 1)), "ammo": MAGAZINE, "reload": 0.0, "shot_cd": 0.0, "dodge": 0.0, "dodge_cd": 0.0, "dodge_dir": Vector2.ZERO, "damage_age": SHIELD_DELAY, "exit_dir": Vector2.ZERO, "foul": 0, "input_ack": 0, "shots_fired": 0, "shots_hit": 0, "shield_damage": 0.0, "downs": 0, "dodges": 0, "best_capture": 0.0}
+		state["marines"][id] = {"position": position, "aim": -position.normalized(), "hp": MAX_HP, "shield": MAX_SHIELD, "status": "active", "ai": bool(roster[id].get("ai", false)), "name": str(roster[id].get("name", "Marine")), "color": int(roster[id].get("color", 1)), "ammo": MAGAZINE, "reload": 0.0, "shot_cd": 0.0, "charge": 0.0, "trigger_held": false, "heat": 0.0, "heat_delay": 0.0, "overheat": 0.0, "last_shot_charge": 0.0, "dodge": 0.0, "dodge_cd": 0.0, "dodge_dir": Vector2.ZERO, "damage_age": SHIELD_DELAY, "exit_dir": Vector2.ZERO, "foul": 0, "input_ack": 0, "shots_fired": 0, "shots_hit": 0, "shield_damage": 0.0, "downs": 0, "dodges": 0, "best_capture": 0.0}
 	_emit(state, "round_prepare")
 	return state
 
@@ -143,20 +151,55 @@ static func _step_marine(state: Dictionary, id: int, control: Dictionary, dt: fl
 	var dodging: bool = float(marine["dodge"]) > 0.0
 	var velocity: Vector2 = marine["dodge_dir"] * DODGE_SPEED if dodging else move.limit_length(1.0) * MOVE_SPEED
 	marine["position"] = move_marine(state, id, marine["position"], velocity * dt)
-	# Unlimited plasma ammunition for the current prototype. Reloading can be restored later.
-	if not dodging and bool(control.get("fire", false)) and float(marine["shot_cd"]) <= 0.0 and state["shots"].size() < MAX_SHOTS:
-		marine["shot_cd"] = SHOT_INTERVAL
-		marine["shots_fired"] = int(marine["shots_fired"]) + 1
-		var origin: Vector2 = marine["position"]
-		var heading: Vector2 = marine["aim"]
-		var wall_hit: float = _wall_distance(origin, heading, float(state["half"]), MUZZLE_OFFSET)
-		var cover_hit: Vector2 = _cover_contact(state, origin, heading, wall_hit)
-		if cover_hit.y >= 0.0:
-			_hit_cover(state, int(cover_hit.y), origin + heading * cover_hit.x)
-		elif wall_hit < MUZZLE_OFFSET and not _shot_in_arena(state, origin + heading * MUZZLE_OFFSET):
-			_emit_impact(state, origin + heading * wall_hit, "wall")
-		else:
-			state["shots"].append({"owner": id, "position": origin + heading * MUZZLE_OFFSET, "velocity": heading * SHOT_SPEED, "life": SHOT_LIFETIME})
+	_step_weapon(state, id, control, dt, dodging)
+
+# Charge and heat advance only on the authority clock. A trigger release fires
+# once; stale input/focus loss and a dodge cancel rather than discharging.
+static func _step_weapon(state: Dictionary, id: int, control: Dictionary, dt: float, dodging: bool) -> void:
+	var marine: Dictionary = state["marines"][id]
+	var was_overheated: bool = float(marine["overheat"]) > 0.0
+	marine["overheat"] = maxf(0.0, float(marine["overheat"]) - dt)
+	marine["heat_delay"] = maxf(0.0, float(marine["heat_delay"]) - dt)
+	if was_overheated:
+		marine["heat"] = HEAT_MAX * float(marine["overheat"]) / OVERHEAT_SECONDS
+	elif float(marine["heat_delay"]) <= 0.0:
+		marine["heat"] = maxf(0.0, float(marine["heat"]) - HEAT_COOL_RATE * dt)
+	var held: bool = bool(control.get("fire", false))
+	var was_held: bool = bool(marine["trigger_held"])
+	if dodging or control.is_empty() or bool(control.get("cancel_fire", false)) or was_overheated:
+		marine["charge"] = 0.0
+		marine["trigger_held"] = false
+		return
+	if held:
+		marine["trigger_held"] = true
+		marine["charge"] = minf(CHARGE_SECONDS, float(marine["charge"]) + dt)
+	elif was_held:
+		var fraction: float = clampf((float(marine["charge"]) - 0.12) / (CHARGE_SECONDS - 0.12), 0.0, 1.0)
+		marine["trigger_held"] = false
+		marine["charge"] = 0.0
+		if float(marine["shot_cd"]) <= 0.0 and state["shots"].size() < MAX_SHOTS:
+			_fire_plasma(state, id, fraction)
+
+static func _fire_plasma(state: Dictionary, id: int, fraction: float) -> void:
+	var marine: Dictionary = state["marines"][id]
+	var damage: float = roundf(lerpf(SHOT_DAMAGE, CHARGED_DAMAGE, fraction))
+	marine["shot_cd"] = SHOT_INTERVAL
+	marine["shots_fired"] = int(marine["shots_fired"]) + 1
+	marine["last_shot_charge"] = fraction
+	marine["heat"] = minf(HEAT_MAX, float(marine["heat"]) + lerpf(TAP_HEAT, CHARGED_HEAT, fraction))
+	marine["heat_delay"] = HEAT_COOL_DELAY
+	if float(marine["heat"]) >= HEAT_MAX:
+		marine["overheat"] = OVERHEAT_SECONDS
+	var origin: Vector2 = marine["position"]
+	var heading: Vector2 = marine["aim"]
+	var wall_hit: float = _wall_distance(origin, heading, float(state["half"]), MUZZLE_OFFSET)
+	var cover_hit: Vector2 = _cover_contact(state, origin, heading, wall_hit)
+	if cover_hit.y >= 0.0:
+		_hit_cover(state, int(cover_hit.y), origin + heading * cover_hit.x, damage)
+	elif wall_hit < MUZZLE_OFFSET and not _shot_in_arena(state, origin + heading * MUZZLE_OFFSET):
+		_emit_impact(state, origin + heading * wall_hit, "wall")
+	else:
+		state["shots"].append({"owner": id, "position": origin + heading * MUZZLE_OFFSET, "velocity": heading * SHOT_SPEED, "life": SHOT_LIFETIME, "damage": damage, "charge": fraction})
 
 # Regular octagon expressed as eight shared half-planes, n.dot(p) <= half.
 static func wall_extent(half: float) -> float:
@@ -334,10 +377,10 @@ static func _cover_contact(state: Dictionary, origin: Vector2, heading: Vector2,
 static func _cover_distance(state: Dictionary, origin: Vector2, heading: Vector2, limit: float) -> float:
 	return _cover_contact(state, origin, heading, limit).x
 
-static func _hit_cover(state: Dictionary, index: int, point: Vector2) -> void:
+static func _hit_cover(state: Dictionary, index: int, point: Vector2, damage: float = SHOT_DAMAGE) -> void:
 	if not cover_solid(state, index):
 		return
-	state["cover_hp"][index] = maxi(0, int(state["cover_hp"][index]) - roundi(SHOT_DAMAGE))
+	state["cover_hp"][index] = maxi(0, int(state["cover_hp"][index]) - roundi(damage))
 	if int(state["cover_hp"][index]) == 0:
 		_emit_impact(state, cover_position(state, index), "cover_break")
 	else:
@@ -414,15 +457,16 @@ static func _step_shots(state: Dictionary, dt: float) -> void:
 				victim = id
 		if victim >= 0:
 			var target: Dictionary = marines[victim]
-			var impact_kind: String = "armor" if not active(target) else ("shield_break" if float(target["shield"]) <= SHOT_DAMAGE else "shield")
+			var damage: float = float(shot.get("damage", SHOT_DAMAGE))
+			var impact_kind: String = "armor" if not active(target) else ("shield_break" if float(target["shield"]) <= damage else "shield")
 			_emit_impact(state, start + heading * closest, impact_kind)
 			var shooter: Dictionary = marines[int(shot["owner"])]
 			shooter["shots_hit"] = int(shooter["shots_hit"]) + 1
-			apply_hit(state, int(shot["owner"]), victim, SHOT_DAMAGE)
+			apply_hit(state, int(shot["owner"]), victim, damage)
 			shots.remove_at(i)
 			continue
 		if cover_contact.y >= 0.0:
-			_hit_cover(state, int(cover_contact.y), start + heading * cover_contact.x)
+			_hit_cover(state, int(cover_contact.y), start + heading * cover_contact.x, float(shot.get("damage", SHOT_DAMAGE)))
 			shots.remove_at(i)
 			continue
 		shot["position"] = end
@@ -469,6 +513,8 @@ static func apply_hit(state: Dictionary, attacker: int, victim: int, damage: flo
 		if float(target["shield"]) <= 0.0:
 			scorer["downs"] = int(scorer["downs"]) + 1
 			target["status"] = "downed"
+			target["charge"] = 0.0
+			target["trigger_held"] = false
 			_emit(state, "marine_downed")
 		return # Never overflow a shield-breaking hit into health.
 	target["hp"] = maxf(0.0, float(target["hp"]) - damage)
@@ -479,6 +525,8 @@ static func apply_hit(state: Dictionary, attacker: int, victim: int, damage: flo
 		_emit(state, ["", "warning", "foul_play", "very_foul_play"][severity])
 	if severity >= 2 and active(offender):
 		offender["status"] = "disqualified"
+		offender["charge"] = 0.0
+		offender["trigger_held"] = false
 		if int(state["capture_id"]) == attacker:
 			_reset_capture(state)
 	if severity == 3:
@@ -585,7 +633,10 @@ static func _ai_controls(state: Dictionary, id: int) -> Dictionary:
 					dodge = true
 				break
 	var move: Vector2 = desired if dodge else _steer_ai(state, id, pos, desired)
-	return {"movement": move, "aim": aim, "fire": fire, "capture": not retreat, "reload": false, "dodge": dodge}
+	# AI uses the same hold/release state machine, cancelling unsafe releases.
+	var charge_goal: float = 0.10 if urgent_capture or closest < 150.0 * 150.0 else CHARGE_SECONDS
+	var hold_fire: bool = fire and (not bool(marine["trigger_held"]) or float(marine["charge"]) < charge_goal)
+	return {"movement": move, "aim": aim, "fire": hold_fire, "cancel_fire": not fire or float(marine["overheat"]) > 0.0, "capture": not retreat, "reload": false, "dodge": dodge}
 
 static func _safe_recharge_pad(state: Dictionary, pos: Vector2, threat: Vector2) -> int:
 	if not recharge_pads_active(state):

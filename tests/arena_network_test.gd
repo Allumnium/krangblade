@@ -82,6 +82,9 @@ func _run() -> void:
 	if session.arena.get("cover_hp", []).size() != ARENA.COVER_COUNT or session.arena.get("cover_positions", []).size() != ARENA.COVER_COUNT:
 		_fail("Cover state not replicated")
 		return
+	if not session.arena["marines"][id].has("charge") or not session.arena["marines"][id].has("heat") or not session.arena["marines"][id].has("overheat"):
+		_fail("Weapon state not replicated")
+		return
 	guest_origin = session.arena["marines"][id]["position"]
 	while Time.get_ticks_msec() < deadline and session.phase == "match":
 		await process_frame

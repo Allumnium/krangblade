@@ -1,5 +1,7 @@
 # Solarchy — development TODO
 
+- [ ] v0.163.0: Test rapid tap and charged release (including brief mouse events, cooldown rejection, dodge/focus/timeout cancellation, late network input), charged cover damage and fouls, heat and overheat, local/remote reticle and charge effect. Execute two-/three-peer ENet and Godot parse/import; tune provisional weapon values. Next immediate evacuation, tactical cover AI and rules/atmosphere passes.
+
 - [ ] v0.162.0: Playtest roster/overhead bars with 2–8 players at varied resolutions, result statistics, capture module animation and dodge trails; verify AI visible-target selection, urgent capture interruption and foul safety. Run Godot parser/import and two-/three-peer ENet. Next approved passes: stadium lighting/atmosphere, richer crowd and results presentation, combat/AI tuning, then complete RTS 240 RP tournament transition; exact foul favor deductions remain open. New hazards, stamina, melee, pickups and reload are deferred pending specific design approval.
 
 - [ ] v0.161.0: Playtest rotating inner cover safety/stalls, actual-position collision/rays, frozen rubble, pad access and 30 shield/sec after damage delay, pad shutdown and AI retreat. Check two-/three-peer snapshot position consistency and visual/audio. Remaining lighting/crowd/results ceremony and arena variants pending.
