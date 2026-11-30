@@ -216,6 +216,7 @@ func _initialize() -> void:
 	_test_ai_mistakes_and_local_reprimands()
 	_test_shield_impact_direction()
 	_test_approved_arena_rules()
+	_test_facility_equipment()
 	_test_weapon_charge_heat()
 	_test_immediate_evacuation()
 	_test_crowd_and_near_miss()
@@ -526,3 +527,25 @@ func _test_fixed_facility() -> void:
 	ARENA._step_facility_return(state, 1, 0.01)
 	assert(own["status"] == "exited")
 	print("PASS: facility routes, doors, swept wall hits, capture lock, spawn protection, recovery and permanent DQ")
+
+func _test_facility_equipment() -> void:
+	var state: Dictionary = ARENA.create({1: {}, 2: {}}, 0.0, 0.0, true)
+	state["phase"] = "playing"
+	ARENA._step_equipment(state)
+	assert(state["equipment"].size() == 8)
+	var pickup: Dictionary = state["equipment"][0]
+	var marine: Dictionary = state["marines"][1]
+	marine["position"] = pickup["position"]
+	ARENA._step_equipment(state)
+	assert(marine["upgrades"].size() == 1 and state["equipment"].size() == 7)
+	marine["upgrades"] = ["damage", "damage", "speed"]
+	assert(is_equal_approx(ARENA.equipment_multiplier(marine, "damage"), 1.2))
+	ARENA.apply_hit(state, 2, 1, ARENA.MAX_SHIELD)
+	assert(marine["status"] == "downed" and marine["upgrades"].size() == 2)
+	assert(state["equipment"].size() == 8)
+	ARENA._step_equipment(state)
+	assert(marine["upgrades"].size() == 2)
+	state["elapsed"] = ARENA.EQUIPMENT_INTERVAL
+	ARENA._step_equipment(state)
+	assert(state["equipment"].size() == 9)
+	print("PASS: facility equipment collection, stacking, defeat drop and replenishment")
