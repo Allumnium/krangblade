@@ -16926,6 +16926,7 @@ static func _step_economy(state: Dictionary, frame: STEP_FRAME, dt: float, econo
 	_accrue_base_galactic_income(state, dt)
 	_recover_market_prices(state, dt)
 	_decay_imperial_favor(state, dt)
+	step_shield_contest(state, dt)
 	_select_council_research(state)
 	_accrue_resident_taxes(state, dt, bases)
 	_pay_fleet_upkeep(state, dt, wage_tables)
@@ -18652,3 +18653,54 @@ static func ship_engaged(ship: Dictionary) -> bool:
 
 static func salvage_active(ship: Dictionary) -> bool:
 	return _salvage_active(ship)
+
+# Tournament settlement is authority-owned and idempotent.
+static func authority_settle_shield_contest(state: Dictionary, winner: int, fouls: Dictionary) -> bool:
+	var contest: Dictionary = state.get("shield_contest", {})
+	if contest.get("phase", "") != "running":
+		return false
+	var entrants: Array = contest.get("entrants", [])
+	for id in entrants:
+		var severity: int = clampi(int(fouls.get(id, 0)), 0, 3)
+		var penalty: float = [0.0, 0.0, -10.0, -25.0][severity]
+		adjust_imperial_favor(state, int(id), penalty)
+	if entrants.has(winner) and not state.get("eliminated", []).has(winner):
+		_grant_early_shared_technology(state, winner, SHIELD_PROJECT_ID)
+		adjust_imperial_favor(state, winner, 15.0)
+	contest["phase"] = "settled"
+	contest["winner"] = winner
+	state["shield_contest"] = contest
+	return true
+
+static func authority_shield_contest_vote(state: Dictionary, id: int, approve: bool) -> bool:
+	var contest: Dictionary = state.get("shield_contest", {})
+	if contest.get("phase", "") != "voting" or not contest.get("entrants", []).has(id):
+		return false
+	contest["votes"][id] = approve
+	return true
+
+static func step_shield_contest(state: Dictionary, dt: float) -> void:
+	var contest: Dictionary = state.get("shield_contest", {})
+	if contest.is_empty():
+		var research: Dictionary = state.get("shared_research", {})
+		if research.get("active", "") != SHIELD_PROJECT_ID or float(research.get("progress", 0.0)) < 240.0:
+			return
+		var entrants: Array = []
+		for id in state.get("teams", {}):
+			if int(id) > 0 and not is_imperial_owner(state, int(id)) and not state.get("eliminated", []).has(id):
+				entrants.append(id)
+		entrants.sort()
+		if entrants.is_empty():
+			return
+		state["shield_contest"] = {"phase": "voting", "entrants": entrants, "votes": {}, "remaining": 30.0}
+		return
+	if contest.get("phase", "") != "voting":
+		return
+	contest["remaining"] = maxf(0.0, float(contest["remaining"]) - dt)
+	if float(contest["remaining"]) > 0.0:
+		return
+	var yes: int = 0
+	for id in contest["entrants"]:
+		if bool(contest["votes"].get(id, false)):
+			yes += 1
+	contest["phase"] = "approved" if yes * 2 >= contest["entrants"].size() else "declined"
