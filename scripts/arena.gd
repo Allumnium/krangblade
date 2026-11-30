@@ -51,9 +51,8 @@ func _ready() -> void:
 	music_player.bus = "Music"
 	add_child(music_player)
 	music.configure(self, music_player, true)
-	# Begin the preparation soundtrack during the scene loading barrier;
-	# never wait on a replicated arena snapshot to start audio.
-	music.advance_arena(0.0, "prepare", 0.0, 8, false)
+	# Pick one intensity-5 track on scene entry; it loops until exit.
+	music.start()
 	var header := HBoxContainer.new()
 	header.position = Vector2(16.0, 12.0)
 	header.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -85,16 +84,6 @@ func _ready() -> void:
 
 func _exit_tree() -> void:
 	music.stop()
-
-func _advance_music(delta: float) -> void:
-	var state: Dictionary = session.arena
-	if state.is_empty():
-		return
-	var active_count: int = 0
-	for marine in state["marines"].values():
-		if RULES.active(marine):
-			active_count += 1
-	music.advance_arena(delta, str(state["phase"]), float(state["elapsed"]), active_count, float(state["capture"]) >= 3.0)
 
 func _leave() -> void:
 	if session.is_solo:
@@ -132,7 +121,6 @@ func _movement_input() -> Vector2:
 	return movement.limit_length(1.0) * (RULES.WALK_FRACTION if Input.is_physical_key_pressed(KEY_SHIFT) else 1.0)
 
 func _process(delta: float) -> void:
-	_advance_music(delta)
 	_update_shield_flashes()
 	_update_view(minf(delta, 0.05))
 	_update_impacts()
