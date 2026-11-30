@@ -604,6 +604,12 @@ func _draw_world() -> void:
 	_draw_recharge_pads(state)
 	_draw_contact_shadows(state)
 	_draw_cover(state)
+	for pickup in state.get("equipment", []):
+		var point: Vector2 = pickup["position"]
+		var tint: Color = Color("#ff9470") if pickup["kind"] == "damage" else (Color("#83e9a1") if pickup["kind"] == "speed" else Color("#79cfff"))
+		world_canvas.draw_circle(point, 15.0, Color(0.05, 0.09, 0.14, 0.95))
+		world_canvas.draw_arc(point, 15.0, 0.0, TAU, 24, tint, 2.0, true)
+		world_canvas.draw_string(get_theme_default_font(), point + Vector2(-5, 5), str(pickup["kind"]).left(1).to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, tint)
 	for shot in state["shots"]:
 		var point: Vector2 = shot["position"]
 		var direction: Vector2 = (shot["velocity"] as Vector2).normalized()
@@ -1047,6 +1053,8 @@ func _draw_weapon_hud(state: Dictionary, id: int) -> void:
 		return
 	var width: float = minf(310.0, size.x - 32.0)
 	var origin := Vector2((size.x - width) * 0.5, size.y - 107.0)
+	var upgrades: Array = marine.get("upgrades", [])
+	draw_string(get_theme_default_font(), origin + Vector2(0, -8), "Damage +%d%%   Speed +%d%%   Cooling +%d%%" % [upgrades.count("damage") * 10, upgrades.count("speed") * 10, upgrades.count("cooling") * 10], HORIZONTAL_ALIGNMENT_CENTER, width, 12, Color("#c9e5f0"))
 	var hot: bool = float(marine["overheat"]) > 0.0
 	draw_rect(Rect2(origin, Vector2(width, 52.0)), Color("#101a26e8"))
 	var font: Font = get_theme_default_font()
