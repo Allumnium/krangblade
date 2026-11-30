@@ -9,7 +9,7 @@ const COUNCIL_HEADING: String = "IMPERIAL COUNCIL"
 const HEADER_TINT = Color("#b8d9ef")
 const OUTLINE = Color("#101824")
 const CATEGORY_HEIGHT: float = 31.0
-const INTRO_CATEGORY_HEIGHT: float = 78.0
+const COMPLETION_DISPLAY_MS: int = 5000
 const DONE_TINT = Color("#8ee2a9")
 
 var session: Node
@@ -23,6 +23,9 @@ var objectives_toggle: Button
 var favor_toggle: Button
 var objectives_expanded: bool = true
 var favor_expanded: bool = false
+var completion_seen: Dictionary = {}
+var completion_clock: int = 0
+var completion_player: int = -1
 
 func build(_owner: Control, session_node: Node, canvas: Control, overlay: Control, header: float, player_query: Callable, color_index_query: Callable, color_query: Callable, _icon_query: Callable, _population_query: Callable) -> void:
 	session = session_node
@@ -51,7 +54,48 @@ func _make_toggle(label: String, hint: String, action: Callable) -> Button:
 	return button
 
 func pulse(_delta: float) -> void:
-	pass
+	var state: Dictionary = session.get("economy")
+	_update_completion(state)
+
+func _update_completion(state: Dictionary) -> void:
+	var now: int = Time.get_ticks_msec()
+	var player: int = int(local_player.call())
+	if player != completion_player or state.is_empty():
+		completion_seen.clear()
+		completion_player = player
+	var intro: Dictionary = ECONOMY.getting_started_status(state, player)
+	if intro.is_empty():
+		completion_seen.clear()
+	else:
+		for key in ["buildings", "shipyard"]:
+			var done: bool = int(intro["building_count"]) == ECONOMY.GETTING_STARTED_BUILDINGS.size() if key == "buildings" else bool(intro["shipyard"])
+			if done and not completion_seen.has(key):
+				completion_seen[key] = now
+			elif not done:
+				completion_seen.erase(key)
+	var old_height: float = _intro_height(intro)
+	completion_clock = now
+	if old_height != _intro_height(intro):
+		layout()
+		objectives_overlay.queue_redraw()
+
+func _show_intro(key: String) -> bool:
+	return not completion_seen.has(key) or completion_clock - int(completion_seen[key]) < COMPLETION_DISPLAY_MS
+
+func _intro_height(status: Dictionary) -> float:
+	if status.is_empty():
+		return CATEGORY_HEIGHT
+	var height: float = 0.0
+	if _show_intro("buildings"):
+		height += 46.0
+	if _show_intro("shipyard"):
+		height += 18.0
+	return maxf(CATEGORY_HEIGHT, height + 14.0)
+
+func _strike(font: Font, point: Vector2, value: String, font_size: int, max_width: float) -> void:
+	var length: float = minf(max_width, font.get_string_size(value, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x)
+	objectives_overlay.draw_line(point + Vector2(0, -4), point + Vector2(length, -4), DONE_TINT, 1.0)
+
 
 func dialog_visible() -> bool:
 	return false
@@ -63,8 +107,7 @@ func _favor_heading_y(state: Dictionary) -> float:
 	var height: float = header_height + 54.0
 	if objectives_expanded:
 		height += CATEGORY_HEIGHT * ECONOMY.MISSION_CATEGORIES.size()
-		if not ECONOMY.getting_started_status(state, int(local_player.call())).is_empty():
-			height += INTRO_CATEGORY_HEIGHT - CATEGORY_HEIGHT
+		height += _intro_height(ECONOMY.getting_started_status(state, int(local_player.call()))) - CATEGORY_HEIGHT
 	return height
 
 func _draw_heading(font: Font, label: String, y: float) -> void:
@@ -102,9 +145,9 @@ func draw(state: Dictionary) -> void:
 		var intro: Dictionary = ECONOMY.getting_started_status(state, int(local_player.call()))
 		for category in ECONOMY.MISSION_CATEGORIES:
 			objectives_overlay.draw_string(font, Vector2(x, y), category, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, HEADER_TINT)
-			if category == "Other" and not intro.is_empty():
+			if category == "Other" and not intro.is_empty() and (_show_intro("buildings") or _show_intro("shipyard")):
 				_draw_getting_started(font, x + 8.0, edge, y, intro)
-				y += INTRO_CATEGORY_HEIGHT
+				y += _intro_height(intro)
 			else:
 				objectives_overlay.draw_string(font, Vector2(x + 8.0, y + 14.0), "No active objectives", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("#8296a8"))
 				y += CATEGORY_HEIGHT
@@ -123,21 +166,28 @@ func _draw_getting_started(font: Font, x: float, edge: float, y: float, status: 
 	var count: int = int(status["building_count"])
 	var width: float = maxf(1.0, edge - x)
 	var counter_width: float = 48.0
-	var title_color: Color = DONE_TINT if count == total else HEADER_TINT
-	objectives_overlay.draw_string(font, Vector2(x, y + 15.0), "Getting Started", HORIZONTAL_ALIGNMENT_LEFT, maxf(1.0, width - counter_width), 12, title_color)
-	objectives_overlay.draw_string(font, Vector2(edge - counter_width, y + 15.0), "%d/%d" % [count, total], HORIZONTAL_ALIGNMENT_RIGHT, counter_width, 12, title_color)
-	var i: int = 0
-	for key in ECONOMY.GETTING_STARTED_BUILDINGS:
-		var done: bool = bool(status["buildings"][key])
-		var point := Vector2(x + float(i % 2) * width * 0.5, y + 29.0 + float(i / 2) * 14.0)
-		# A filled square plus green text communicates completion without relying on color alone.
-		objectives_overlay.draw_rect(Rect2(point + Vector2(0, -8), Vector2(7, 7)), DONE_TINT if done else Color("#8296a8"), done)
-		objectives_overlay.draw_string(font, point + Vector2(12, 0), str(ECONOMY.GETTING_STARTED_BUILDINGS[key]), HORIZONTAL_ALIGNMENT_LEFT, maxf(1.0, width * 0.5 - 12.0), 11, DONE_TINT if done else Color("#b8c5d2"))
-		i += 1
-	var yard_done: bool = bool(status["shipyard"])
-	var yard_color: Color = DONE_TINT if yard_done else HEADER_TINT
-	objectives_overlay.draw_string(font, Vector2(x, y + 61.0), "Upgrade a shipyard to Medium", HORIZONTAL_ALIGNMENT_LEFT, maxf(1.0, width - counter_width), 12, yard_color)
-	objectives_overlay.draw_string(font, Vector2(edge - counter_width, y + 61.0), "1/1" if yard_done else "0/1", HORIZONTAL_ALIGNMENT_RIGHT, counter_width, 12, yard_color)
+	if _show_intro("buildings"):
+		var title_color: Color = DONE_TINT if count == total else HEADER_TINT
+		objectives_overlay.draw_string(font, Vector2(x, y + 15.0), "Getting Started", HORIZONTAL_ALIGNMENT_LEFT, maxf(1.0, width - counter_width), 12, title_color)
+		objectives_overlay.draw_string(font, Vector2(edge - counter_width, y + 15.0), "%d/%d" % [count, total], HORIZONTAL_ALIGNMENT_RIGHT, counter_width, 12, title_color)
+		var i: int = 0
+		for key in ECONOMY.GETTING_STARTED_BUILDINGS:
+			var done: bool = bool(status["buildings"][key])
+			var point := Vector2(x + float(i % 2) * width * 0.5, y + 29.0 + float(i / 2) * 14.0)
+			# A filled square plus green text communicates completion without relying on color alone.
+			objectives_overlay.draw_rect(Rect2(point + Vector2(0, -8), Vector2(7, 7)), DONE_TINT if done else Color("#8296a8"), done)
+			objectives_overlay.draw_string(font, point + Vector2(12, 0), str(ECONOMY.GETTING_STARTED_BUILDINGS[key]), HORIZONTAL_ALIGNMENT_LEFT, maxf(1.0, width * 0.5 - 12.0), 11, DONE_TINT if done else Color("#b8c5d2"))
+			i += 1
+		if count == total:
+			_strike(font, Vector2(x, y + 15.0), "Getting Started", 12, width - counter_width)
+	if _show_intro("shipyard"):
+		var yard_y: float = y + (61.0 if _show_intro("buildings") else 15.0)
+		var yard_done: bool = bool(status["shipyard"])
+		var yard_color: Color = DONE_TINT if yard_done else HEADER_TINT
+		objectives_overlay.draw_string(font, Vector2(x, yard_y), "Upgrade a shipyard to Medium", HORIZONTAL_ALIGNMENT_LEFT, maxf(1.0, width - counter_width), 12, yard_color)
+		objectives_overlay.draw_string(font, Vector2(edge - counter_width, yard_y), "1/1" if yard_done else "0/1", HORIZONTAL_ALIGNMENT_RIGHT, counter_width, 12, yard_color)
+		if yard_done:
+			_strike(font, Vector2(x, yard_y), "Upgrade a shipyard to Medium", 12, width - counter_width)
 
 func _draw_standings(state: Dictionary, font: Font, x: float, edge: float, y: float) -> void:
 	var roster: Dictionary = session.get("players")
@@ -187,5 +237,6 @@ func layout() -> void:
 	favor_toggle.position = Vector2(_heading_left(font, COUNCIL_HEADING) - height - 4.0, roundf(_favor_heading_y(state) - font.get_ascent(13)))
 	favor_toggle.size = Vector2(height, height)
 
-func refresh(_state: Dictionary) -> void:
+func refresh(state: Dictionary) -> void:
+	_update_completion(state)
 	layout()
