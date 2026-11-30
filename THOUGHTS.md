@@ -1,5 +1,7 @@
 # Solarchy — active thoughts
 
+- v0.169.2: RTS shield mask uses bounded 96px source plus 12px padding, two chamfer distance passes cached per hull variant, one strength-aware MultiMesh shader. Alpha threshold and thickness are provisional; verify pixel-art gaps, station ordering and actual GL orientation. User also proposes recharge stations only at arena spawn locations; replace scattered pads during facility overhaul.
+
 - v0.169.1: 5% chance per staggered 0.75s AI decision interval is a provisional interpretation of occasional mistakes; avoids frame-rate dependence and deliberate foul shots. Hesitation is a missed action rather than aim spread; tune interval or add distinct error types only if needed after playtest. Reprimands are offender-local; public foul status and sanctions remain unchanged.
 
 - v0.169.0: Shield shell samples actual sprite alpha with padded quad to avoid clipped contours; emissive overlay independent of stadium shadows. Provisional 1.35–5.4 source-pixel thickness, soft outer halo and 320ms break expansion/fade. Twelve-spoke dilation can reveal pixel-art discontinuities; evaluate GL shader compatibility, overlapping marines and frame cost. Exact hit direction comes from projectile contact; fallback damage uses whole-shell flash. No new art required.

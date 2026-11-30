@@ -53,6 +53,8 @@ var resource_glow_texture: Texture2D
 var lamp_glow_batch: MultiMeshInstance2D
 var lamp_glow_entries: Array = []
 const HULL_LIGHTING = preload("res://assets/shaders/world_hull_lighting.gdshader")
+const SHIELD_GLOW = preload("res://assets/shaders/ship_shield_glow.gdshader")
+var shield_glow_material: ShaderMaterial
 var vector_lighting: ShaderMaterial
 var authored_lighting: Dictionary = {}
 var world_lights: Array = []
@@ -221,6 +223,8 @@ class HullInstanceStream:
 func build(canvas: Control) -> void:
 	map_canvas = canvas
 	vector_lighting = _lighting_material("")
+	shield_glow_material = ShaderMaterial.new()
+	shield_glow_material.shader = SHIELD_GLOW
 	authored_lighting.clear()
 	for kind in HULL_ART.AUTHORED_SPRITE_KINDS:
 		authored_lighting[kind] = _lighting_material(kind)
@@ -330,7 +334,7 @@ void fragment() {
 	} else if (role < 0.9) {
 		d = wrench(p);
 	} else {
-		d = colony_flag(p);
+		d = colony_flag(vec2(p.x, -p.y));
 	}
 	float aa = max(0.055, fwidth(d));
 	float ink = 1.0 - smoothstep(0.095, 0.095 + aa, d);
@@ -733,6 +737,8 @@ func _flush_hull_batches(hull_art: HULL_ART, instances: Dictionary, batches: Dic
 			instance.texture = texture
 			instance.self_modulate = Color(1.0, 1.0, 1.0, opacity)
 			if hull_art.is_shield_texture(texture):
+				instance.material = shield_glow_material
+				instance.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 				instance.z_index = 0 if stream.draw_order >= 0.0 else 1
 			elif not hull_art.sprite_kind(texture).is_empty():
 				var kind: String = hull_art.sprite_kind(texture)
