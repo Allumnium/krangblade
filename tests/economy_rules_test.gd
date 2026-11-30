@@ -4229,6 +4229,7 @@ func _initialize() -> void:
 	_test_shared_technology_adoption()
 	_test_shared_research_ballots()
 	_test_limited_council_ballot()
+	_test_research_locked_yard_hulls()
 	_test_shared_research_leadership()
 	_test_imperial_collapse()
 	_test_ai_research_policy()
@@ -7116,6 +7117,33 @@ func _test_limited_council_ballot() -> void:
 	assert(not ECON.set_shared_research_vote(state, 1, "harvester_standardization"))
 	assert(ECON.set_shared_research_vote(state, 1, "railgun_technology"))
 	print("PASS: stable two-project ballots and exclusive retirement")
+
+
+func _test_research_locked_yard_hulls() -> void:
+	var state: Dictionary = _funded_fixture(_planetary_fixture(713, 2), {1: {"team": 1}, 2: {"team": 2}}, [1, 2], false)
+	state["imperial_owner"] = 99
+	state["teams"][99] = 99
+	var system: Dictionary = state["planets"][0]
+	system["population"] = 100000.0
+	system["yards"][0]["level"] = 3
+	for material in ECON.RESOURCES:
+		system["stock"][material] = 100000.0
+	assert(ECON.council_ship_available(state, 1, "science_ship"))
+	assert(not ECON.council_ship_available(state, 1, "railgun_ship"))
+	assert(not ECON.council_ship_available(state, 1, "destroyer"))
+	assert(not ECON.enqueue(state, 1, 0, "railgun_ship", "", 0))
+	assert(not ECON.set_yard_autobuild(state, 1, 0, 0, "railgun_ship", true))
+	assert(not ECON.set_yard_autobuild(state, 1, 0, 0, "destroyer", true))
+	state["shared_research"]["completed"].append("railgun_technology")
+	assert(ECON.council_ship_available(state, 1, "railgun_ship"))
+	assert(ECON.council_ship_available(state, 2, "railgun_ship"))
+	assert(not ECON.council_ship_available(state, 1, "destroyer"))
+	assert(ECON.set_yard_autobuild(state, 1, 0, 0, "railgun_ship", true))
+	assert(not ECON.set_yard_autobuild(state, 1, 0, 0, "destroyer", true))
+	ECON._refill_yard_autobuild(state, 0, system)
+	assert(system["queue"].size() == 1 and system["queue"][0]["kind"] == "railgun_ship")
+	assert(ECON.set_yard_autobuild(state, 1, 0, 0, "railgun_ship", false))
+	print("PASS: research-gated shipyard construction and autobuild")
 
 func _test_shared_research_leadership() -> void:
 	var state: Dictionary = _funded_fixture(_planetary_fixture(708, 2), {1: {"team": 1}, 2: {"team": 2}}, [1, 2], false)

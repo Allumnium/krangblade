@@ -1,5 +1,7 @@
 # Solarchy — development TODO
 
+- [ ] v0.171.1: Validate Large shipyard with neither, either and (fixture-only) both research unlocks, live completion while selected, grouped/foreign selection, stable size rows, hotkeys and affordability-disabled visible hulls; run semantic construction/autobuild fixture, Godot parser and ENet.
+
 - [ ] v0.171.0: Validate research header/modal at narrow and wide resolutions, progress, unknown slots, exclusions, completed/collapsed state, Shield Contest vote, science automation and toggle. Validate real two-/three-peer ballots and rejected unoffered IDs, reveal history, parser/import and semantic fixtures.
 
 - [ ] v0.170.0: Validate actual facility layout, all eight spawn-to-module paths, ring routes, door clearance/open-close and projectile/shadow agreement, own-station recharge, protected radius, automatic return and recovery, DQ/disconnect/timeout and 60s unlock. Check AI navigation, all peer camera/HUD states and 2–8-player performance. Legacy tests retain separate baseline; new facility fixtures and 120s ENet smoke deadlines are in place; execute them. Equipment and authority-filtered visibility remain pending.
