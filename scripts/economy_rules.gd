@@ -8158,8 +8158,8 @@ static func _research_supply_handoff(state: Dictionary, supplier: Dictionary, ve
 const RESEARCH_CRYSTALS_PER_SECOND: float = 0.2
 const RESEARCH_POINTS_PER_SECOND: float = 1.0
 const SHIELD_RESEARCH_POINTS: float = 600.0
-const COUNCIL_TECHNOLOGIES = ["fleet_standardization", "railgun_technology", "destroyer_doctrine", "planetary_engineering", "planetary_enrichment", "reinforced_hulls", SHIELD_PROJECT_ID, "pirate_early_warning", "autonomous_peacekeepers"]
-const COUNCIL_EXCLUSIONS = {"railgun_technology": "destroyer_doctrine", "destroyer_doctrine": "railgun_technology", "planetary_engineering": "planetary_enrichment", "planetary_enrichment": "planetary_engineering", "reinforced_hulls": SHIELD_PROJECT_ID, SHIELD_PROJECT_ID: "reinforced_hulls"}
+const COUNCIL_TECHNOLOGIES = ["fleet_standardization", "harvester_standardization", "railgun_technology", "destroyer_doctrine", "planetary_engineering", "planetary_enrichment", "reinforced_hulls", SHIELD_PROJECT_ID, "pirate_early_warning", "autonomous_peacekeepers"]
+const COUNCIL_EXCLUSIONS = {"fleet_standardization": "harvester_standardization", "harvester_standardization": "fleet_standardization", "railgun_technology": "destroyer_doctrine", "destroyer_doctrine": "railgun_technology", "planetary_engineering": "planetary_enrichment", "planetary_enrichment": "planetary_engineering", "reinforced_hulls": SHIELD_PROJECT_ID, SHIELD_PROJECT_ID: "reinforced_hulls"}
 const SHIELD_PROJECT_ID: String = "shield"
 const RESEARCH_CRYSTALS_PER_FAVOR: float = 10.0
 
@@ -18722,7 +18722,11 @@ static func step_shield_contest(state: Dictionary, _dt: float) -> void:
 		contest["phase"] = "approved"
 
 static func _council_upkeep_multiplier(state: Dictionary, owner: int, kind: String) -> float:
-	return 0.5 if kind == "fighter" and faction_has_shared_technology(state, owner, "fleet_standardization") else 1.0
+	if kind == "fighter" and faction_has_shared_technology(state, owner, "fleet_standardization"):
+		return 0.5
+	if kind == "miner" and faction_has_shared_technology(state, owner, "harvester_standardization"):
+		return 0.5
+	return 1.0
 
 static func _lock_excluded_council_technology(state: Dictionary, completed_id: String) -> void:
 	var excluded: String = str(COUNCIL_EXCLUSIONS.get(completed_id, ""))
