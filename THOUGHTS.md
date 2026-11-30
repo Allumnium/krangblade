@@ -1,5 +1,7 @@
 # Warbound — active thoughts
 
+- v0.141.3: Both ore modes default on, strict metal priority when selecting a new reachable deliverable rock; explicit orders/filters win. Current owned warehouse room less same-resource load caps asteroid extraction, no automatic jettison or global reservation. Existing cargo preserved. Salvage and manual cargo independent. Colony vertices mirrored vertically in shared UV basis.
+
 - v0.141.2: Keep station names in a top world-label layer (z=3 after sensor flags, below z=4 HUD), centered above the existing icon, with a dark text outline for readability. Remove combat/science starting grants for all ordinary players and AI, not the Imperial capital guard. Legacy funded test scenarios retain explicit old fixture hulls while actual opening asserts the new roster; ENet normal test seeds separate command fighters after opening check. Runtime pending.
 
 - v0.141.1: Use existing authoritative discovery rather than omniscient station list for foreign trade; owned sectors are known. Pickup hold is refreshed by actual opportunistic transfers, not mere proximity; three-second inactivity grace and full/unsafe/explicit-order exit. Existing station and construction loading workers retain their own logic. Preserve trade route if valid; cargo recovery/replanning otherwise. Validate actual movement and convoy behavior.

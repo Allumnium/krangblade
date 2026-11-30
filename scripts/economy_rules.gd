@@ -3297,7 +3297,7 @@ static func _launch_finished_hull(state: Dictionary, index: int, p: Dictionary, 
 		"route": [], "leg": 0.0, "source": -1, "dest": -1, "hp": ship_max_hp(str(item["kind"])), "crew": float(item.get("population_allocated", 0.0)), "cargo": empty_stock(), "field": -1, "mining_mode": "idle", "field_leg": 0.0})
 	if item["kind"] == "miner":
 		state["ships"].back()["mine_metal_auto"] = true
-		state["ships"].back()["mine_crystal_auto"] = false
+		state["ships"].back()["mine_crystal_auto"] = true
 	_register_indexed_hull(state, state["ships"].back())
 	_launch_to_rally(state, state["ships"].back(), rally)
 
@@ -6153,6 +6153,14 @@ static func mining_claim_counts(state: Dictionary, excluded_id: int = -1) -> Dic
 			counts[key] = int(counts.get(key, 0)) + 1
 	return counts
 
+# Warehouse headroom less the miner's existing load of this ore.
+static func _mining_storage_room(state: Dictionary, ship: Dictionary, resource: String) -> float:
+	var room: float = 0.0
+	for system in state["planets"]:
+		if int(system["owner"]) == int(ship["owner"]) and has_station(system):
+			room += storage_capacity(system, resource) - float(system["stock"].get(resource, 0.0))
+	return maxf(0.0, room - float(ship.get("cargo", {}).get(resource, 0.0)))
+
 static func _best_mining_chunk(state: Dictionary, ship: Dictionary, teams: Array[int], cache: Dictionary, assigned: int, preferred: int, profile: Dictionary = {}) -> Dictionary:
 	var fields: Array = state["map"].get("fields", [])
 	var owner: int = int(ship["owner"])
@@ -6164,6 +6172,10 @@ static func _best_mining_chunk(state: Dictionary, ship: Dictionary, teams: Array
 	var path_usec: int = 0
 	var depot_usec: int = 0
 	var scoring_usec: int = 0
+	var storage_room: Dictionary = {}
+	for resource in MINED_RESOURCES:
+		storage_room[resource] = _mining_storage_room(state, ship, resource)
+	var best_priority: int = 2
 	for i in range(fields.size()):
 		if assigned >= 0 and i != assigned:
 			continue
@@ -6184,7 +6196,7 @@ static func _best_mining_chunk(state: Dictionary, ship: Dictionary, teams: Array
 		# each search because earlier hulls may consume the same rock.
 		var eligible_chunks: Array = []
 		for chunk in field_candidates["chunks"]:
-			if not mining_resource_allowed(ship, str(chunk["resource"])):
+			if not mining_resource_allowed(ship, str(chunk["resource"])) or float(storage_room.get(chunk["resource"], 0.0)) <= EPS:
 				continue
 			if preferred >= 0 and int(chunk["id"]) != preferred:
 				continue
@@ -6221,7 +6233,7 @@ static func _best_mining_chunk(state: Dictionary, ship: Dictionary, teams: Array
 		var depot_positions: Dictionary = {}
 		for resource in resources:
 			var depot_started: int = Time.get_ticks_usec() if detailed_profile else 0
-			var depot_index: int = _mining_depot(state, ship, teams, team, reachable_anchor, resource, cache, field["position"], ship.get("kind", "") == "miner" and cargo_free(ship) > 0.1)
+			var depot_index: int = _mining_depot(state, ship, teams, team, reachable_anchor, resource, cache, field["position"])
 			depots[resource] = depot_index
 			if depot_index >= 0:
 				depot_positions[resource] = station_position(state, depot_index, float(state["elapsed"]))
@@ -6234,7 +6246,9 @@ static func _best_mining_chunk(state: Dictionary, ship: Dictionary, teams: Array
 				continue
 			var rock: Vector2 = chunk["position"]
 			var distance: float = (ship["position"] as Vector2).distance_to(rock) + rock.distance_to(depot_positions[chunk["resource"]])
-			if distance < best_distance:
+			var priority: int = 0 if chunk["resource"] == "Metals" else 1
+			if priority < best_priority or (priority == best_priority and distance < best_distance):
+				best_priority = priority
 				best_distance = distance
 				best = {"field": i, "chunk": chunk, "anchor": reachable_anchor}
 		if detailed_profile:
@@ -6396,8 +6410,12 @@ static func _miner_idle(state: Dictionary, ship: Dictionary, teams: Array[int], 
 		_choose_field(state, ship, teams, cache, profile)
 		if detailed_profile:
 			profile["Miner field selection"] = int(profile.get("Miner field selection", 0)) + Time.get_ticks_usec() - search_started
-		if ship.get("mining_mode", "idle") == "idle" and int(ship.get("assigned_field", -1)) < 0:
-			ship.erase("manual_mine")
+		if ship.get("mining_mode", "idle") == "idle":
+			if int(ship.get("assigned_field", -1)) < 0:
+				ship.erase("manual_mine")
+			if _cargo_total(ship) > EPS:
+				ship["mining_mode"] = "delivery"
+				ship["next_unload_search"] = 0.0
 		# Idle fleets retry twice per game year instead of every tick.
 		ship["next_mining_search"] = _next_search_slot(float(state["elapsed"]), int(ship["id"]), 0.5)
 
@@ -6433,7 +6451,10 @@ static func _miner_delivery(state: Dictionary, ship: Dictionary, teams: Array[in
 				if depot >= 0:
 					ship["dest"] = depot
 					_set_route(ship, _mining_path(state, teams, team, here, depot, cache))
-					break
+					return
+			# A blocked partial load is not a reason to refuse other ore.
+			if cargo_free(ship) > 0.1 and (bool(ship.get("manual_mine", false)) or autocast_ready(state, ship, "mine")):
+				_choose_field(state, ship, teams, cache)
 		return
 	# The arrival above already spent this tick's movement budget.
 	if arrived or _move(state, ship, dt, Vector2.INF, -1, STATION_DOCK_RANGE):
@@ -6495,7 +6516,7 @@ static func mining_in_range(position: Vector2, rock: Vector2, radius: float, app
 
 static func _miner_outbound(state: Dictionary, ship: Dictionary, field: Dictionary, field_index: int, origin: Vector2, dt: float) -> void:
 	var chunk: Dictionary = _find_chunk(field, int(ship["chunk"]))
-	if chunk.is_empty() or not _mining_resources(state, int(ship["owner"]), field_index).has(str(chunk["resource"])) or not mining_resource_allowed(ship, str(chunk["resource"])):
+	if chunk.is_empty() or not _mining_resources(state, int(ship["owner"]), field_index).has(str(chunk["resource"])) or not mining_resource_allowed(ship, str(chunk["resource"])) or _mining_storage_room(state, ship, str(chunk["resource"])) <= EPS:
 		ship["mining_mode"] = "return"
 		return
 	var elapsed: float = float(state["elapsed"])
@@ -6520,7 +6541,7 @@ static func _miner_extract(state: Dictionary, ship: Dictionary, field: Dictionar
 	var resources: Array[String] = _mining_resources(state, int(ship["owner"]), field_index)
 	var chunk: Dictionary = _find_chunk(field, int(ship["chunk"]))
 	var available: bool = not chunk.is_empty() and resources.has(str(chunk["resource"]))
-	if available and not mining_resource_allowed(ship, str(chunk["resource"])):
+	if available and (not mining_resource_allowed(ship, str(chunk["resource"])) or _mining_storage_room(state, ship, str(chunk["resource"])) <= EPS):
 		ship["mining_mode"] = "return"
 		ship.erase("mining_repositioning")
 		return
@@ -6555,7 +6576,7 @@ static func _miner_extract(state: Dictionary, ship: Dictionary, field: Dictionar
 		if not mining_in_range(ship["position"], rock, radius) or (_locomotion_dt > EPS and absf(prior_heading.angle_to(aim)) > PI * 0.25 + EPS):
 			return
 		var resource: String = str(chunk["resource"])
-		var free: float = maxf(0.0, MINER_CAPACITY - _cargo_total(ship))
+		var free: float = minf(maxf(0.0, MINER_CAPACITY - _cargo_total(ship)), _mining_storage_room(state, ship, resource))
 		var amount: float = minf(free, minf(float(chunk["remaining"]), minf(MINER_RATE * _player_factor(state, int(ship["owner"]), "rank_extraction", 0.10) * float(field[resource]) * dt, float(budgets[field_index][resource]))))
 		ship["mining_active"] = amount > EPS
 		_cargo_stat(ship, "tons_picked", resource, amount)
@@ -6565,6 +6586,9 @@ static func _miner_extract(state: Dictionary, ship: Dictionary, field: Dictionar
 		if float(chunk["remaining"]) <= EPS:
 			field["chunks"].erase(chunk)
 			available = false
+		if _mining_storage_room(state, ship, resource) <= EPS:
+			ship["mining_mode"] = "return"
+			return
 	var reassigned: bool = int(ship.get("assigned_field", -1)) >= 0 and (int(ship["assigned_field"]) != field_index or (int(ship.get("assigned_chunk", -1)) >= 0 and int(ship["assigned_chunk"]) != int(ship["chunk"])))
 	if float(ship["mining_years"]) >= MINING_STAY - EPS and (reassigned or not available or _cargo_total(ship) >= MINER_CAPACITY - 0.1):
 		ship["mining_mode"] = "return"
@@ -7554,7 +7578,7 @@ static func supports_autocast(ship: Dictionary, mode: String) -> bool:
 
 static func mining_resource_enabled(ship: Dictionary, resource: String) -> bool:
 	var mode: String = "mine_metal" if resource == "Metals" else "mine_crystal"
-	return resource in MINED_RESOURCES and bool(ship.get(mode + "_auto", ship.get("mine_auto", resource == "Metals")))
+	return resource in MINED_RESOURCES and bool(ship.get(mode + "_auto", ship.get("mine_auto", true)))
 
 static func mining_resource_allowed(ship: Dictionary, resource: String) -> bool:
 	# Explicit rock orders override automation; field orders still filter ore.

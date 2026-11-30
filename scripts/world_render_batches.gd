@@ -292,12 +292,12 @@ float wrench(vec2 p) {
 	return min(handle, jaw);
 }
 float colony_flag(vec2 p) {
-	vec2 top = vec2(0.55, 0.70);
-	vec2 tip = vec2(-0.70, 0.70);
-	vec2 notch = vec2(-0.42, 0.35);
+	vec2 top = vec2(0.55, -0.70);
+	vec2 tip = vec2(-0.70, -0.70);
+	vec2 notch = vec2(-0.42, -0.35);
 	vec2 lower_tip = vec2(-0.70, 0.0);
 	vec2 base = vec2(0.55, 0.0);
-	float d = segment_distance(p, vec2(0.55, -0.80), top);
+	float d = segment_distance(p, vec2(0.55, 0.80), top);
 	d = min(d, segment_distance(p, top, tip));
 	d = min(d, segment_distance(p, tip, notch));
 	d = min(d, segment_distance(p, notch, lower_tip));

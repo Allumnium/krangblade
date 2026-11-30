@@ -3823,6 +3823,42 @@ func _test_mining_selection() -> void:
 	assert(ECON._best_mining_chunk(state, ship, teams, cache, -1, -1).is_empty())
 	print("PASS: mining selection preserves access and rock ties, preferred rock, live depletion and storage wakeups")
 
+func _test_mining_storage_and_mixed_cargo() -> void:
+	var rock := Vector2(800, 0)
+	var map: Dictionary = {"seed": 42, "points": [Vector2.ZERO, Vector2(5000, 0)], "edges": [[0, 1]], "fields": [{"anchor": 0, "position": rock, "radius": 40.0, "Metals": 1.0, "Crystals": 1.0, "chunks": [{"id": 7, "position": rock + Vector2(0, 100), "resource": "Metals", "remaining": 30.0}, {"id": 8, "position": rock, "resource": "Crystals", "remaining": 30.0}]}]}
+	var state: Dictionary = _funded_fixture(map, {1: {"team": 1}}, [1], false)
+	state["fog_of_war"] = false
+	var miner: Dictionary = {"id": 100, "kind": "miner", "owner": 1, "at": 0, "origin": 0, "route": [], "leg": 0.0, "source": -1, "dest": -1, "position": rock, "heading": Vector2.LEFT, "cargo": ECON.empty_stock(), "mining_mode": "delivery", "field": -1}
+	state["ships"] = [miner]
+	var home: Dictionary = state["planets"][0]
+	home["stock"]["Metals"] = 0.0
+	home["stock"]["Crystals"] = 0.0
+	var teams: Array[int] = ECON.planet_teams(state)
+	assert(ECON.mining_resource_enabled(miner, "Metals") and ECON.mining_resource_enabled(miner, "Crystals"))
+	assert(ECON._best_mining_chunk(state, miner, teams, {}, -1, -1)["chunk"]["id"] == 7)
+	assert(ECON._best_mining_chunk(state, miner, teams, {}, 0, 8)["chunk"]["id"] == 8)
+	home["stock"]["Metals"] = ECON.storage_capacity(home, "Metals")
+	home["stock"]["Crystals"] = ECON.storage_capacity(home, "Crystals") - 2.0
+	miner["cargo"]["Metals"] = 4.0
+	assert(ECON._mining_storage_room(state, miner, "Metals") == 0.0)
+	assert(is_equal_approx(ECON._mining_storage_room(state, miner, "Crystals"), 2.0))
+	ECON._miner_delivery(state, miner, teams, {}, 0.1)
+	assert(miner["mining_mode"] == "outbound" and int(miner["chunk"]) == 8)
+	miner["position"] = rock + Vector2.RIGHT * ECON.MINING_APPROACH_RANGE
+	miner["heading"] = Vector2.LEFT
+	miner["mining_mode"] = "mining"
+	ECON._miner_extract(state, miner, state["map"]["fields"][0], 0, [{"Metals": 100.0, "Crystals": 100.0}], 10.0)
+	assert(is_equal_approx(float(miner["cargo"]["Crystals"]), 2.0))
+	assert(float(miner["cargo"]["Metals"]) == 4.0 and miner["mining_mode"] == "return")
+	home["stock"]["Crystals"] = ECON.storage_capacity(home, "Crystals")
+	assert(ECON._best_mining_chunk(state, miner, teams, {}, -1, -1).is_empty())
+	home["stock"]["Crystals"] = 0.0
+	miner["mine_crystal_auto"] = false
+	assert(ECON._best_mining_chunk(state, miner, teams, {}, -1, -1).is_empty())
+	miner["mine_crystal_auto"] = true
+	assert(not ECON._best_mining_chunk(state, miner, teams, {}, -1, -1).is_empty())
+	print("PASS: metal preference, mixed cargo fallback, warehouse capacity and ore toggles")
+
 func _test_manual_mining_retarget() -> void:
 	var rock := Vector2(800, 0)
 	var map: Dictionary = {"seed": 42, "points": [Vector2.ZERO, Vector2(5000, 0)], "edges": [[0, 1]], "fields": [{"anchor": 0, "position": rock, "radius": 40.0, "Metals": 1.0, "Crystals": 1.0, "chunks": [{"id": 7, "position": rock, "resource": "Metals", "remaining": 30.0}, {"id": 8, "position": rock + Vector2(0, 30), "resource": "Crystals", "remaining": 30.0}]}]}
@@ -3973,6 +4009,7 @@ func _initialize() -> void:
 	_test_radial_territory_and_reveal()
 	_test_vision_span_stamping()
 	_test_mining_selection()
+	_test_mining_storage_and_mixed_cargo()
 	_test_manual_mining_retarget()
 	if OS.get_cmdline_user_args().has("--mining-selection-only"):
 		quit()
