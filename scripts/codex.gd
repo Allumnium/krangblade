@@ -280,7 +280,7 @@ func _overview() -> void:
 	_section("Imperial Council")
 	_body("Objectives have Discovery, Empire and Other categories. Under Other, build a Refinery, Farm, Incubator and Habitation upgrade, and upgrade a shipyard to Medium. Completed construction stays checked. The Imperial Council displays public favor standings. Favor starts at zero and drifts toward zero at 1 point per simulation minute. Completed Imperial trade earns 1 favor per 100 GC settled. Imperial buy/sell quotes vary up to 25% with favor. Destroying pirates earns favor; destroying rival ships and structures costs favor, especially civilian ships. Defenders pay 20% of the normal penalty; Imperial assets triple it. Click the top-bar research tile to vote on the two current proposals, inspect progress and completed technologies, or see undiscovered slots. Completing a technology can exclude its counterpart. The Empire reveals replacements after completion, resets votes and retains unfinished work unless excluded. Progress and leading contributors are public. AI factions also fund research with physical supplies. Destroying the Imperial capital dissolves the Council and ends research; earned technologies remain. Further missions are pending.")
 	_section("Exploration")
-	_body("Toggle Explore on a Scout to immediately replace its orders with scouting. Scouts seek nearby unexplored space first, then refresh dark areas, and avoid sensor-detected hostiles. Sensors reach twice as far as vision and show flags through fog. Science Vessels have 3400 sight and 6800 sensor range.")
+	_body("Toggle Explore on a Scout to immediately replace its orders with scouting. Scouts seek nearby unexplored space first, then refresh dark areas, and avoid sensor-detected hostiles. Ship sensors reach twice as far as vision and show flags through fog. Science Vessels have %.0f sight and %.0f sensor range." % [E.sight_radius("science_ship"), E.sensor_radius("science_ship")])
 	_section("Victory")
 	_body("An empire is defeated when it loses its stations and cannot establish a new colony. Defeated players can observe the full map.")
 
@@ -388,7 +388,7 @@ func _ships() -> void:
 	for i in range(1, E.MAX_SHIPYARD_LEVEL + 1):
 		rows.append([E.size_name(i), "%.0f×" % (E.yard_speed(i) / E.yard_speed(1))])
 	_table(["Yard", "Build speed"], rows)
-	_body("Set a Rally point for new ships. Right-click eligible build commands to repeat them, or use Empire → Fleet targets to maintain desired ship counts.")
+	_body("Set a Rally point for new ships. Right-click eligible build commands to repeat them, or use Empire → Fleet targets to maintain desired counts of unlocked ships.")
 	_section("Fleet upkeep")
 	rows = []
 	for kind in E.SHIP_KINDS:

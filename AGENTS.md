@@ -1,5 +1,7 @@
 # Solarchy — standing project instructions
 
+- v0.171.2: Double mobile RTS hull sight and derived sensor ranges; preserve station, yard, PDS, fixed structure and scan probe ranges, weapon ranges and sensor-to-sight ratio. Existing science cloak detection, exploration and aggressive acquisition follow shared queries. Empire fleet target rows and authority reject research-locked hulls even with stale counts/targets; refill skips locked targets. Codex and semantic/solo assertions updated; Godot/visual/ENet and performance pending.
+
 - v0.171.1: Research-locked shipyard hulls remain hidden, including grouped selection. Unlocked hulls pack left to right within their existing size-class row; upgrade/rally rows preserved. Layout cache tracks canonical research eligibility so completion refreshes an already-selected yard. Manual and autobuild previews use the same authority eligibility; authority rejects enabling locked autobuild and skips stale modes. Codex and semantic fixture updated; Godot/visual/ENet pending.
 
 - v0.171.0: Dedicated research HUD and modal, at most two unfinished Council proposals in catalog order, replenish on completion, clear ballots and retain nonexcluded work; revealed history travels in shared_research. Existing favor weights and Shield Contest approval remain. Science Vessel Auto-Research defaults on. Godot/visual/ENet pending.
