@@ -844,12 +844,6 @@ static func team_vision(state: Dictionary, team: int, ship_cache: Variant = null
 		# Orbiting sources still use the live exact positions each call.
 		for i in range(moving_sources.size()):
 			_stamp_vision(cells, moving_sources[i], moving_radii[i])
-	for player in state.get("teams", {}):
-		if _shares_group_vision(state, team, _combat_group(state, int(player))) and faction_has_shared_technology(state, int(player), "pirate_early_warning"):
-			for craft in state["ships"]:
-				if int(craft["owner"]) == PIRATE_OWNER:
-					cells[vision_cell(craft["position"])] = true
-			break
 	return cells
 
 static func discovered(state: Dictionary, player: int, kind: String, index: int) -> bool:
