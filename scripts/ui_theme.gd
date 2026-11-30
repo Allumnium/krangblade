@@ -6,13 +6,13 @@ const ACCENT := Color("#62cbe8")
 const CREDIT_COLOR := Color("#e7c76b")
 const CONSOLE_BACKGROUND := Color("#080c12")
 const COLORS = {
-	"Metals": Color("#c1cedc"), "Organics": Color("#8ed779"),
+	"Metals": Color("#c1cedc"), "Food": Color("#8ed779"),
 	"Crystals": Color("#c8a2ff"), "Raw antimatter": Color("#f279d7"),
 	"GC": CREDIT_COLOR
 }
 const ICONS = {
 	"Metals": preload("res://assets/ui/metals.svg"),
-	"Organics": preload("res://assets/ui/organics.svg"),
+	"Food": preload("res://assets/ui/food.svg"),
 	"Crystals": preload("res://assets/ui/crystals.svg"),
 	"GC": preload("res://assets/ui/credits.svg")
 }
@@ -23,7 +23,7 @@ static var pixel_icons: Dictionary = {}
 
 # Keep stable simulation, network, hotkey and art IDs separate from captions.
 static func resource_name(resource: String) -> String:
-	return "Food" if resource == "Organics" else resource
+	return resource
 
 static func resource_icon(resource: String, pixels: int) -> Texture2D:
 	var source: Texture2D = ICONS.get(resource)

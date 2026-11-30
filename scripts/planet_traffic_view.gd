@@ -33,8 +33,8 @@ func production_rate(system: Dictionary, resource: String) -> float:
 	if not ECONOMY.has_station(system) or bool(system.get("planet_blockaded", false)):
 		return 0.0
 	var output: float = ECONOMY.local_flow(system, "Production", resource)
-	if resource == "Organics":
-		output = maxf(0.0, output - ECONOMY.eco_organics(system))
+	if resource == "Food":
+		output = maxf(0.0, output - ECONOMY.eco_food(system))
 	return output
 
 func _draw_planet_cargo_pod(point: Vector2, axis: Vector2, size_factor: float, color: Color, alpha: float) -> void:

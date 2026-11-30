@@ -1,5 +1,7 @@
 # Solarchy — standing project instructions
 
+- v0.143.1: Food is the canonical resource name throughout active code, UI, resource dictionaries, hotkeys, objectives and tests; rename icon and material helpers. Historical notes retain the old wording. No economy or balance changes. Use matching multiplayer clients; existing Farm hotkey overrides under the previous ID may reset. Runtime/ENet pending.
+
 - v0.143.0: Other objectives include Getting Started (one completed Refinery, Farm, Incubator and Habitation upgrade, any owned station) plus upgrade any shipyard to Medium. Personal permanent completion recorded by authority at actual upgrade application/landing, not queue or capture. Opening Small yard not credited. Retain completed rows; no CP/GC/favor reward specified. Council heading/toggle offset accounts for extra rows. Codex, focused and snapshot/ENet assertions updated; runtime pending.
 
 - v0.142.6: User-approved complete internal rebrand with no backward compatibility requirement. LAN discovery token, native class/ABI/source/descriptor/library names, command-line flags, project settings namespace, CI environment/artifacts and documentation use Solarchy. Remove legacy profile migration; current Solarchy settings remain. No gameplay changes; rebuild optional native extension and use matching clients. Godot/native/ENet validation pending.

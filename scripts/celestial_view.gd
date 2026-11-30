@@ -312,7 +312,7 @@ func draw_elliptical_orbit(center: Vector2, radius: float, tint: Color, map_canv
 
 # Resource palettes use strong surface hues, not UI icon tints.
 func body_base_color(body: Dictionary) -> Color:
-	var palette: Dictionary = {"Organics": Color("#52a452"), "Metals": Color("#a3a7ad"), "Crystals": Color("#a16bda")}
+	var palette: Dictionary = {"Food": Color("#52a452"), "Metals": Color("#a3a7ad"), "Crystals": Color("#a16bda")}
 	var material: String = str(body["resource"])
 	var base: Color = palette.get(material, HUD.COLORS.get(material, Color("#7d8b9b")))
 	return base.lerp(Color("#7b8790"), float(body["muted"]) * (0.22 if not material.is_empty() else 0.65))
@@ -483,8 +483,8 @@ func planet_color(planet: Dictionary) -> Color:
 		var tint: Color = HUD.COLORS[resource]
 		sum += Vector3(tint.r, tint.g, tint.b) * amount
 		weight += amount
-	var organic: float = maxf(0.0, float(planet["bonuses"].get("Organics", 1.0)) - 1.0)
-	var green: Color = HUD.COLORS["Organics"]
+	var organic: float = maxf(0.0, float(planet["bonuses"].get("Food", 1.0)) - 1.0)
+	var green: Color = HUD.COLORS["Food"]
 	sum += Vector3(green.r, green.g, green.b) * organic
 	weight += organic
 	if weight <= ECONOMY.EPS:

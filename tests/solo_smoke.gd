@@ -76,16 +76,16 @@ func _initialize() -> void:
 	assert(is_equal_approx(ECON.food_growth_modifier(200.0, 200.0), 0.2))
 	assert(is_equal_approx(ECON.CRYSTALS_PER_LEVEL, 0.2))
 	assert(ECON.next_warehouse_level({"warehouse_level": 0, "queue": [{"kind": "warehouse"}]}) == 2)
-	var demographic_site: Dictionary = {"owner": 1, "station": {"hp": 100.0}, "population": 100.0, "habitation_level": 2, "habitable_growth": true, "stock": {"Organics": 0.0}}
+	var demographic_site: Dictionary = {"owner": 1, "station": {"hp": 100.0}, "population": 100.0, "habitation_level": 2, "habitable_growth": true, "stock": {"Food": 0.0}}
 	assert(is_equal_approx(ECON.station_population_growth(demographic_site), 3.75))
 	assert(is_equal_approx(ECON.station_population_growth(demographic_site, 0.2), 4.5))
 	demographic_site["population"] = 5000.0
 	assert(is_equal_approx(ECON.station_population_growth(demographic_site), 3.75))
-	assert(is_equal_approx(ECON.organics_demand(demographic_site), 2.0))
+	assert(is_equal_approx(ECON.food_demand(demographic_site), 2.0))
 	var food_hud = preload("res://scripts/ui_theme.gd")
-	assert(food_hud.resource_name("Organics") == "Food")
+	assert(food_hud.resource_name("Food") == "Food")
 	assert(food_hud.resource_name("Metals") == "Metals")
-	assert(ECON.RESOURCES.has("Organics") and not ECON.RESOURCES.has("Food"))
+	assert(ECON.RESOURCES == ["Metals", "Food", "Crystals"])
 	assert(not ECON.STATION_UPGRADES.has("reinforced_plating") and not ECON.STATION_UPGRADES.has("laser_matrix"))
 	assert(not ECON.supports_autocast({"kind": "colony_ship"}, "farm"))
 	for resource in ECON.RESOURCES:
@@ -96,13 +96,13 @@ func _initialize() -> void:
 	assert(ECON.base_recipe_cost("pds", 1) == ECON.base_recipe_cost("pds", 3))
 	assert(is_equal_approx(float(ECON.base_recipe_cost("orbital_housing", 3)["Metals"]), 75.0))
 	var geometry = preload("res://scripts/system_geometry.gd")
-	var rich_system: Dictionary = {"abundance": {"Metals": 2.0}, "bonuses": {"Organics": 1.5}}
+	var rich_system: Dictionary = {"abundance": {"Metals": 2.0}, "bonuses": {"Food": 1.5}}
 	assert(geometry.planet_type(rich_system, "", 3) == "Desolate")
 	assert(geometry.planet_type(rich_system, "Crystals", 3) == "Crystal")
 	assert(geometry.planet_type(rich_system, "Metals", 1) == "Metal-rich")
-	assert(geometry.planet_type(rich_system, "Organics", 1) == "Habitable")
+	assert(geometry.planet_type(rich_system, "Food", 1) == "Habitable")
 	assert(geometry.planet_type(rich_system, "Metals", 3) == "Rich")
-	assert(ECON.body_supports_resource({"resource": "Metals", "type": "Rich"}, "Organics"))
+	assert(ECON.body_supports_resource({"resource": "Metals", "type": "Rich"}, "Food"))
 	assert(not ECON.body_supports_resource({"resource": "Metals", "type": "Rich"}, "Crystals"))
 	assert(LIGHT_BATCHES.ship_flag_role("fighter") == LIGHT_BATCHES.FLAG_COMBAT)
 	assert(LIGHT_BATCHES.ship_flag_role("science_ship") == LIGHT_BATCHES.FLAG_SPECIALIST)
@@ -382,7 +382,7 @@ func _run() -> void:
 		if not bool(home_system.get("home", false)):
 			continue
 		assert(is_equal_approx(ECON.production_modifier(home_system, "Metals"), 1.0))
-		assert(is_equal_approx(ECON.production_modifier(home_system, "Organics"), 1.0))
+		assert(is_equal_approx(ECON.production_modifier(home_system, "Food"), 1.0))
 		assert(is_equal_approx(ECON.production_modifier(home_system, "Crystals"), 0.5))
 		for resource in ECON.ACTIVE_PRODUCTION:
 			var production_test: Dictionary = home_system.duplicate(true)
@@ -554,7 +554,7 @@ func _run() -> void:
 	planets[0]["population"] = 1500.0
 	planets[0]["stock"]["Metals"] = 400.0
 	state["galactic_credits"][1] = 3000.0
-	planets[0]["levels"]["Organics"] = 3
+	planets[0]["levels"]["Food"] = 3
 	# Colony and Freighter hulls require a Medium shipyard (v0.55.0).
 	if planets[0]["yards"].size() != 1 or planets[0]["yards"][0]["level"] != 1:
 		push_error("Starting Small shipyard missing.")
@@ -665,7 +665,7 @@ func _run() -> void:
 		setup["planets"][index]["stock"]["Metals"] = 400.0
 		setup["planets"][index]["stock"]["Crystals"] = 75.0
 		setup["galactic_credits"][index + 1] = 2000.0
-		setup["planets"][index]["levels"]["Organics"] = 3
+		setup["planets"][index]["levels"]["Food"] = 3
 	session.call("_economy_tick")
 	if not (not setup["planets"][1]["queue"].is_empty()):
 		push_error("Solo smoke assertion failed at original line " + str(get_stack()[0]["line"]))

@@ -308,7 +308,7 @@ func _phase_changed() -> void:
 					if bool(system["home"]):
 						system["population"] = 150000.0
 						system["yards"][0]["level"] = 2
-						system["levels"]["Organics"] = 3
+						system["levels"]["Food"] = 3
 						for resource in ECON.RESOURCES:
 							system["stock"][resource] = maxf(float(system["stock"][resource]), 25000.0)
 						# Dedicated held hull and salvage pile for the real RPC test.
@@ -867,8 +867,8 @@ func _send_commands() -> void:
 	session.call("request_autocast", [939000 + home_index], "salvage", true)
 	session.call("request_continuous", home_index, "colony_ship", true)
 	session.call("request_continuous", home_index, "miner", true)
-	session.call("request_continuous", home_index, "production:Organics", true)
-	session.call("request_operation", home_index, "production", "Organics")
+	session.call("request_continuous", home_index, "production:Food", true)
+	session.call("request_operation", home_index, "production", "Food")
 	session.call("request_continuous", home_index, "yard_upgrade:0", true)
 	session.call("request_mining_policy", 0, true, false, true)
 	for index in range(session.get("economy")["map"]["fields"].size()):
@@ -878,7 +878,7 @@ func _send_commands() -> void:
 # Station infrastructure is capped at STATION_QUEUE_LIMIT entries (v0.96.3) and
 # shares one sequential lane. Checks record queued states once observed, so after
 # plating and PDS have replicated to every peer they are cancelled (refunded) to
-# make room for the shipyard pair; the Organics repeat is armed afterwards.
+# make room for the shipyard pair; the Food repeat is armed afterwards.
 func _send_station_commands(own: Dictionary) -> void:
 	var now: int = Time.get_ticks_msec()
 	if now < station_retry_msec:
@@ -901,8 +901,8 @@ func _send_station_commands(own: Dictionary) -> void:
 		elif now - station_blockers_seen_msec >= 1500:
 			for job in blockers:
 				session.call("request_cancel", home_index, int(job["id"]))
-	elif yard_rebuilt and not bool(own["continuous"].get("economy_building:Organics", false)):
-		session.call("request_continuous", home_index, "economy_building:Organics", true)
+	elif yard_rebuilt and not bool(own["continuous"].get("economy_building:Food", false)):
+		session.call("request_continuous", home_index, "economy_building:Food", true)
 
 func _check_economy_sync() -> void:
 	if economy_verified or str(session.get("phase")) != "match":
@@ -1042,7 +1042,7 @@ func _check_economy_sync() -> void:
 					ship_progress = is_equal_approx(float(job.get("population_allocated", 0.0)), float(ECON.CREW_COSTS["ship"]) * float(job["progress"]) / float(job["work"]))
 				elif job["kind"] == "fighter":
 					fighter_pending = true
-				elif job["kind"] == "economy_building" and job["target"] == "Organics":
+				elif job["kind"] == "economy_building" and job["target"] == "Food":
 					upgrade_pending = true
 				elif job["kind"] == "yard_upgrade":
 					yard_pending = true
@@ -1144,7 +1144,7 @@ func _check_economy_sync() -> void:
 					var pending: Array = craft.get("order_queue", [])
 					colony_order_verified = active.get("kind", "") == "colonize" and bool(active.get("automatic", false)) or pending.any(func(order: Dictionary) -> bool: return order.get("kind", "") == "colonize")
 				if int(craft["id"]) == 939000 + owner_home:
-					removed_farm_rejected = not ECON.supports_autocast(craft, "farm") and not bool(craft.get("farm_auto", false)) and not ECON.supports_autocast(craft, "salvage") and float(craft["cargo"]["Organics"]) <= ECON.EPS
+					removed_farm_rejected = not ECON.supports_autocast(craft, "farm") and not bool(craft.get("farm_auto", false)) and not ECON.supports_autocast(craft, "salvage") and float(craft["cargo"]["Food"]) <= ECON.EPS
 				if int(craft["id"]) == 930000 + owner_home:
 					auto_salvage = bool(craft.get("holding", false)) and is_equal_approx(float(craft["cargo"]["Crystals"]), 2.0)
 				if int(craft["id"]) == 989000 + owner_home:
@@ -1180,7 +1180,7 @@ func _check_economy_sync() -> void:
 				"local_move_order": local_moving,
 				"local_position": local_arrived,
 				"miner_assignment": assigned_miners == 1,
-				"no_policies": not state.has("policies") && not flags.has("production:Organics"),
+				"no_policies": not state.has("policies") && not flags.has("production:Food"),
 				"0": defense_ok,
 				"1": correct_upgrade_costs,
 				"2": priced_slots.get(2, {}) == ECON._cost("yard", 2),
@@ -1192,7 +1192,7 @@ func _check_economy_sync() -> void:
 				"8": idle >= 1,
 				"9": is_equal_approx(float(thresholds["min"]), 15.0),
 				"10": is_equal_approx(float(thresholds["max"]), 65.0),
-				"11": flags.get("economy_building:Organics", false),
+				"11": flags.get("economy_building:Food", false),
 				"12": flags.get("yard_upgrade:0", false),
 				"13": flags.get("colony_ship", false),
 				"14": flags.get("miner", false),

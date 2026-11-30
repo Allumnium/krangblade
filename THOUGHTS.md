@@ -1,5 +1,7 @@
 # Solarchy — active thoughts
 
+- v0.143.1: Canonical Food key replaces legacy resource naming consistently, rather than translating at the HUD. Rename Farm command IDs and icon path, retain default bindings and historical notes. No compatibility migration or balance change; verify runtime and peer parity.
+
 - v0.143.0: Intro objectives use a separate canonical per-player completion ledger, not the retired CP objective state. Count upgrades when applied (planetary pod lands), across owned stations; no credit from starting assets or capturing an upgraded system. Keep completion visible, no rewards until specified. If a pod lands after station loss and owner is neutral it cannot grant credit; consider launch attribution if desired. Validate HUD space with full standings and small screens.
 
 - v0.142.6: Full internal rebrand approved. Remove fallback to the old profile; avoid mixing old and new LAN clients, and rebuild native libraries with the renamed descriptor and ABI. Untracked generated native descriptors from earlier local builds may need removal. No gameplay changes. Runtime validation pending.

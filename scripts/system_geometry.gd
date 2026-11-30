@@ -14,8 +14,8 @@ static func system_bodies(system: Dictionary, seed_value: int, index: int, extra
 		var amount: float = float(system["abundance"].get(resource, 0.0))
 		weights[resource] = amount
 		richness += amount
-	var organic: float = maxf(0.0, float(system["bonuses"].get("Organics", 1.0)) - 1.0)
-	weights["Organics"] = organic * 2.0
+	var organic: float = maxf(0.0, float(system["bonuses"].get("Food", 1.0)) - 1.0)
+	weights["Food"] = organic * 2.0
 	richness += organic
 	var count: int = clampi(roundi(2.0 + richness * 0.64 + rng.randf_range(-0.65, 0.65)), 2, 6)
 	var bodies: Array = []
@@ -49,16 +49,16 @@ static func system_bodies(system: Dictionary, seed_value: int, index: int, extra
 # Rich worlds occur in systems with both strong metal deposits and organic
 # productivity. Keep the original primary material for surface art and RNG.
 static func planet_type(system: Dictionary, material: String, surface_seed: int) -> String:
-	if material in ["Metals", "Organics"] and float(system.get("abundance", {}).get("Metals", 0.0)) >= 1.5 and float(system.get("bonuses", {}).get("Organics", 1.0)) >= 1.3 and posmod(surface_seed, 3) == 0:
+	if material in ["Metals", "Food"] and float(system.get("abundance", {}).get("Metals", 0.0)) >= 1.5 and float(system.get("bonuses", {}).get("Food", 1.0)) >= 1.3 and posmod(surface_seed, 3) == 0:
 		return "Rich"
 	match material:
 		"Metals": return "Metal-rich"
-		"Organics": return "Habitable"
+		"Food": return "Habitable"
 		"Crystals": return "Crystal"
 	return "Desolate"
 
 static func body_supports_resource(body: Dictionary, resource: String) -> bool:
-	return str(body.get("resource", "")) == resource or (body.get("type", "") == "Rich" and resource in ["Metals", "Organics"])
+	return str(body.get("resource", "")) == resource or (body.get("type", "") == "Rich" and resource in ["Metals", "Food"])
 
 # Match the rendered orbit geometry using the authoritative simulation clock.
 static func body_position(body: Dictionary, radius: float, elapsed: float) -> Vector2:

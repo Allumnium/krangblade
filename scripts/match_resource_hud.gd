@@ -156,7 +156,7 @@ func _global_stat(parent: Container, value: String, tint: Color, population: boo
 		food_bonus_label.add_theme_color_override("font_color", Color("#8ee2a9"))
 		food_bonus_row.add_child(food_bonus_label)
 		food_bonus_icon = TextureRect.new()
-		HUD.fixed_icon(food_bonus_icon, HUD.resource_icon("Organics", 12), 12)
+		HUD.fixed_icon(food_bonus_icon, HUD.resource_icon("Food", 12), 12)
 		food_bonus_row.add_child(food_bonus_icon)
 		food_bonus_close = make_label.call(")", 11)
 		food_bonus_close.autowrap_mode = TextServer.AUTOWRAP_OFF
@@ -189,8 +189,8 @@ func _empire_resource_delta(state: Dictionary, resource: String) -> float:
 	for system in state.get("planets", []):
 		if int(system["owner"]) == player:
 			total += ECONOMY.rate(system, resource)
-	if resource == "Organics":
-		total -= ECONOMY.empire_residents(state, player) / ECONOMY.POPULATION_PER_ORGANICS_RATE
+	if resource == "Food":
+		total -= ECONOMY.empire_residents(state, player) / ECONOMY.POPULATION_PER_FOOD_RATE
 	return total
 
 
@@ -298,7 +298,7 @@ func refresh(state: Dictionary) -> void:
 	global_population_label.text = UI_TEXT.compact_amount(population_total)
 	population_rate_label.text = "%+.2f/s" % population_net
 	population_rate_label.add_theme_color_override("font_color", Color("#8ee2a9") if population_net >= 0.0 else Color("#f49a9a"))
-	var modifier: float = ECONOMY.food_growth_modifier(float(spendable["Organics"]), float(totals["storage_reference"]["Organics"]))
+	var modifier: float = ECONOMY.food_growth_modifier(float(spendable["Food"]), float(totals["storage_reference"]["Food"]))
 	var percent: int = roundi(modifier * 100.0)
 	var tint: Color = Color("#8ee2a9") if percent > 0 else (Color("#f49a9a") if percent < 0 else HUD.MUTED)
 	food_bonus_label.text = "(%+d%%" % percent
