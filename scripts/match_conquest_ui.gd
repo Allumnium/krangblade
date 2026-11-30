@@ -21,6 +21,7 @@ var color_index: Callable
 var empire_color: Callable
 var objectives_toggle: Button
 var favor_toggle: Button
+var research_vote: Button
 var objectives_expanded: bool = true
 var favor_expanded: bool = false
 var completion_seen: Dictionary = {}
@@ -37,6 +38,7 @@ func build(_owner: Control, session_node: Node, canvas: Control, overlay: Contro
 	empire_color = color_query
 	objectives_toggle = _make_toggle("−", "Collapse objectives", _toggle_objectives)
 	favor_toggle = _make_toggle("+", "Expand Imperial favor standings", _toggle_favor)
+	research_vote = _make_toggle("Vote", "Vote for Shield research or abstain", _toggle_research_vote)
 	layout()
 
 func _make_toggle(label: String, hint: String, action: Callable) -> Button:
@@ -158,8 +160,42 @@ func draw(state: Dictionary) -> void:
 	objectives_overlay.draw_string(font, Vector2(x, y + 21.0), "Your favor", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, HEADER_TINT)
 	objectives_overlay.draw_string(font, Vector2(edge - 52.0, y + 21.0), value_text, HORIZONTAL_ALIGNMENT_RIGHT, 52.0, 13, _favor_color(value))
 	_draw_favor_bar(x, y + 28.0, maxf(1.0, edge - x), value)
+	_draw_research(state, font, x, edge, y + 49.0)
 	if favor_expanded:
-		_draw_standings(state, font, x, edge, y + 49.0)
+		_draw_standings(state, font, x, edge, y + 112.0)
+
+func _draw_research(state: Dictionary, font: Font, x: float, edge: float, y: float) -> void:
+	var research: Dictionary = state.get("shared_research", {})
+	var project: String = ECONOMY.SHIELD_PROJECT_ID
+	var done: bool = research.get("completed", []).has(project)
+	var active: bool = research.get("active", "") == project
+	var progress: float = ECONOMY.SHIELD_RESEARCH_POINTS if done else (float(research.get("progress", 0.0)) if active else float(research.get("paused_progress", {}).get(project, 0.0)))
+	var width: float = maxf(1.0, edge - x)
+	var player: int = int(local_player.call())
+	var contributions: Dictionary = research.get("contributions", {}).get(project, {})
+	var best: float = 0.0
+	for amount in contributions.values():
+		best = maxf(best, float(amount))
+	var leader: String = "—"
+	var leaders: Array = []
+	var roster: Dictionary = session.get("players")
+	for id in contributions:
+		if best > 0.0 and is_equal_approx(float(contributions[id]), best):
+			leaders.append(str(roster.get(id, {}).get("name", "Empire" if ECONOMY.is_imperial_owner(state, int(id)) else "Player %d" % int(id))))
+	if not leaders.is_empty():
+		leader = ", ".join(leaders)
+	var eligible: bool = ECONOMY.faction_has_shared_technology(state, player, project)
+	objectives_overlay.draw_string(font, Vector2(x, y), "Shields · %s" % ("Unlocked" if done else ("Early access" if eligible else ("Researching" if active else "Available"))), HORIZONTAL_ALIGNMENT_LEFT, width - 72.0, 12, DONE_TINT if eligible else HEADER_TINT)
+	objectives_overlay.draw_rect(Rect2(x, y + 7.0, width, 5.0), Color("#29404e"))
+	objectives_overlay.draw_rect(Rect2(x, y + 7.0, width * clampf(progress / ECONOMY.SHIELD_RESEARCH_POINTS, 0.0, 1.0), 5.0), DONE_TINT)
+	objectives_overlay.draw_string(font, Vector2(x, y + 27.0), "%.1f / %.0f RP · You: %.1f RP" % [progress, ECONOMY.SHIELD_RESEARCH_POINTS, float(contributions.get(player, 0.0))], HORIZONTAL_ALIGNMENT_LEFT, width, 11, HEADER_TINT)
+	objectives_overlay.draw_string(font, Vector2(x, y + 43.0), "Lead: %s (%.1f RP)" % [leader, best], HORIZONTAL_ALIGNMENT_LEFT, width, 11, HEADER_TINT)
+
+func _toggle_research_vote() -> void:
+	var state: Dictionary = session.get("economy")
+	var research: Dictionary = state.get("shared_research", {})
+	var current: String = str(research.get("ballots", {}).get(int(local_player.call()), ""))
+	session.request_research_vote("" if current == ECONOMY.SHIELD_PROJECT_ID else ECONOMY.SHIELD_PROJECT_ID)
 
 func _draw_getting_started(font: Font, x: float, edge: float, y: float, status: Dictionary) -> void:
 	var total: int = ECONOMY.GETTING_STARTED_BUILDINGS.size()
@@ -236,6 +272,11 @@ func layout() -> void:
 	favor_toggle.visible = active
 	favor_toggle.position = Vector2(_heading_left(font, COUNCIL_HEADING) - height - 4.0, roundf(_favor_heading_y(state) - font.get_ascent(13)))
 	favor_toggle.size = Vector2(height, height)
+	var research: Dictionary = state.get("shared_research", {})
+	research_vote.visible = active and int(state.get("imperial_owner", 0)) > 0 and research.get("proposals", {}).has(ECONOMY.SHIELD_PROJECT_ID) and not research.get("completed", []).has(ECONOMY.SHIELD_PROJECT_ID)
+	research_vote.text = "Abstain" if research.get("ballots", {}).get(int(local_player.call()), "") == ECONOMY.SHIELD_PROJECT_ID else "Vote"
+	research_vote.position = Vector2(map_canvas.size.x - CONTENT_RIGHT_MARGIN - 68.0, _favor_heading_y(state) + 35.0)
+	research_vote.size = Vector2(68.0, 17.0)
 
 func refresh(state: Dictionary) -> void:
 	_update_completion(state)
