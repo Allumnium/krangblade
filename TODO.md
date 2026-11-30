@@ -1,5 +1,7 @@
 # Solarchy — development TODO
 
+- [ ] v0.155.0: Playtest marine camera projection and look-ahead, cursor aim/strafe, Shift walk, continuous unlimited fire, shot cadence/sight, remote display correction and sound/placeholder art. Execute Godot parser/import and two-/three-peer ENet. Next approved core passes: full input-sequenced reconciliation and buffered interpolation; marine collision and symmetric physical cover (shrinking-wall safety and AI navigation); impact/footstep/recharge audio, AI, capture/evacuation feedback and spectator/victory. Timed reload deferred; current arena ignores reload and has unlimited ammo. Do not expand equipment/progression or missions before core playtest.
+
 - [ ] v0.154.2: Verify walking/running cycles in all eight directions, idle/block/dodge/capture/fire transitions, evacuation and solo/remote shield-hit/zero-shield break flashes. Check visual cadence, fade and readability; no simulation or RPC changes.
 
 - [ ] v0.154.1: Validate 64 marine textures, direction orientation, sprite scale, firing/capture/dodge/kneel/death and evacuation pose transitions in solo and ENet play. Asset export contains one frame per pose/direction; v0.154.2 reuses these in walk/run cycles. Extend art registry if full animated exports arrive.

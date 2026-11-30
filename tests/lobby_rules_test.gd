@@ -53,8 +53,27 @@ func _test_marine_resources() -> void:
 	assert(unique_paths.size() == 64)
 	print("PASS: 64 distinct marine textures")
 
+func _test_arena_movement_and_fire() -> void:
+	var state: Dictionary = ARENA.create({1: {}, 2: {}}, 0.0, 0.0)
+	state["phase"] = "playing"
+	state["marines"][1]["position"] = Vector2.ZERO
+	state["marines"][2]["position"] = Vector2(200, 0)
+	var endpoint: Vector2 = ARENA.aim_end(state, 1, Vector2.ZERO, Vector2.RIGHT)
+	assert(is_equal_approx(endpoint.x, 200.0 - ARENA.MARINE_RADIUS - 4.0))
+	assert(ARENA.aim_end(state, 1, Vector2.ZERO, Vector2.UP).is_equal_approx(Vector2(0, -ARENA.START_HALF)))
+	ARENA.step(state, {1: {"movement": Vector2.DOWN * ARENA.WALK_FRACTION, "aim": Vector2.RIGHT}}, 0.1)
+	assert(is_equal_approx(float(state["marines"][1]["position"].y), ARENA.MOVE_SPEED * ARENA.WALK_FRACTION * 0.1))
+	assert(state["marines"][1]["aim"] == Vector2.RIGHT)
+	# Empty legacy magazine cannot prevent shots in the unlimited-ammo prototype.
+	state["marines"][1]["ammo"] = 0
+	ARENA.step(state, {1: {"aim": Vector2.UP, "fire": true, "reload": true}}, 0.1)
+	assert(state["shots"].size() == 1)
+	assert(state["marines"][1]["reload"] == 0.0)
+	print("PASS: independent aim, walking, clipped sight and unlimited fire")
+
 func _initialize() -> void:
 	_test_arena()
+	_test_arena_movement_and_fire()
 	_test_marine_resources()
 	assert(not RULES.can_start({1: {"ready": true, "team": 1}}))
 	assert(not RULES.valid_team(0) and not RULES.valid_team(9))
