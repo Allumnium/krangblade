@@ -304,15 +304,15 @@ func _population() -> void:
 func _mining() -> void:
 	_body("Select a Harvester and right-click an asteroid to mine it. Auto-Mine Metal starts enabled; Auto-Mine Crystal starts disabled. Direct asteroid orders override the filters. Up to two Harvesters can claim an asteroid; extra direct orders wait for a slot. Manual mining orders redirect partial loads; full holds unload first. Cargo prioritizes nearby owned stations; distant miners may use Freighters. Harvesters lead moving rocks, then mine in place until out of range.")
 	_table(["Mining", "Value"], [["Tractor range", "%.0f" % E.TRACTOR_RANGE], ["Station transfer range", "%.0f" % E.STATION_DOCK_RANGE], ["Harvester hold", "%.0f" % E.MINER_CAPACITY], ["Extraction", "%.1f/s" % E.MINER_RATE], ["Mining range (rock surface)", "%.0f" % E.MINING_RANGE], ["Freighter hold", "%.0f" % E.CARGO_CAPACITY]])
-	_body("Freighters with Auto-Trade support miners and transport resources. Full mining holds wait for storage or pickup; resources are not discarded. Asteroids do not block movement.")
+	_body("Freighters with Auto-Logistics support team miners and transport internal resources. Full mining holds wait for storage or pickup; resources are not discarded. Asteroids do not block movement.")
 	_section("Salvage & repair")
-	_body("Auto-Salvage collects nearby wreck debris. Harvesters prioritize salvage over mining. Mining, Salvage, Auto-Trade and Collect resume after %.0f s; Wander waits %.0f s. Stop remains a separate pause." % [E.autocast_duration("salvage"), E.autocast_duration("wander")])
+	_body("Auto-Salvage collects nearby wreck debris. Harvesters prioritize salvage over mining. Mining, Salvage, Auto-Trade, Auto-Logistics and Collect resume after %.0f s; Wander waits %.0f s. Stop remains a separate pause." % [E.autocast_duration("salvage"), E.autocast_duration("wander")])
 	_table(["Repair ship", "HP/s"], [["Harvester", "%.0f" % E.MINER_REPAIR_RATE], ["Science Vessel", "%.0f" % E.SCIENCE_REPAIR_RATE]])
 
 func _trade() -> void:
 	_body("Construction draws from all owned station stock. The top bar shows spendable resources only, excluding ship cargo and resource depots. Production and owned-station deposits use combined warehouse capacity. Destroyed warehouses drop resources that no longer fit. Blockades do not stop planetary output. Trade permission defaults to open with non-hostile empires.")
-	_body("Auto-Trade Freighters support mining and carry imports and exports between non-hostile empires. Imports pay at pickup; exports pay at delivery and earn a 10% {credit} bonus. Shared prices rise on purchases and fall on sales.")
-	_body("Trading Armadas choose one pickup and delivery route for their combined cargo. Freighters dock individually and may support mining, salvage, depot and construction work locally in friendly territory. The fleet reforms before shared travel.")
+	_body("Auto-Trade (T) buys and sells across teams. Auto-Logistics (G) supports team miners, internal station freight, depots and construction. Both start enabled. Diplomatic allies on other teams remain trading partners. Imports pay at pickup; exports pay at delivery and earn a 10% {credit} bonus. Shared prices rise on purchases and fall on sales.")
+	_body("Trading Armadas choose one pickup and delivery route for their combined cargo. Freighters dock individually; Auto-Logistics permits local mining, depot and construction support in friendly territory. The fleet reforms before shared travel.")
 	_section("Empire Trade settings")
 	_table(["Setting", "Effect"], [["Import", "Request stock below the minimum (default %.0f%%)." % E.DEFAULT_IMPORT_PERCENT], ["Export", "Offer surplus above the maximum (default %.0f%%)." % E.DEFAULT_EXPORT_PERCENT]])
 	_body("Enable Import and Export separately for each resource. Full stations cannot accept more cargo.")

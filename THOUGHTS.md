@@ -1,5 +1,7 @@
 # Warbound — active thoughts
 
+- v0.141.0: Interpret team as roster team rather than all diplomatic allies (Empire is allied to all yet must remain a paid trading partner). Keep both freighter modes default on and preserve manual cargo/Auto-Salvage independence. Foreign Armada route remains coordinated; logistics-only freighters use existing individual routine, not a new shared domestic route controller. Verify balance and multiplayer.
+
 - v0.140.0: Disband uses the same physical rogue conversion as wage defection, without falsely emitting an unpaid wage notice. Shared hull/structure local illumination reduced 10% to retain matching appearance; existing repair cue now uses supplied MP3, retains spatial attenuation and voice cap. Button intentionally has no hotkey to avoid accidental release. Runtime, visual/audio and ENet verification pending.
 
 - v0.139.8: Correct reported duplicate quote in Auto-Explore list, no gameplay change. Codex unchanged; runtime validation pending.

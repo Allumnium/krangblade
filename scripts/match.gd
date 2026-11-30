@@ -33,7 +33,8 @@ const UI_COMMAND_DETAILS = {
 	"auto_mine_crystal": "Automatically mine Crystals and deliver cargo.",
 	"auto_salvage": "Collect nearby floating resources when safe and cargo space is available.",
 	"auto_repair": "Automatically repair nearby eligible damaged friendly units and structures.",
-	"auto_trade": "Move surplus cargo between stations and collect from mining or salvage sites.",
+	"auto_trade": "Buy and sell cargo across teams at foreign stations.",
+	"auto_logistics": "Support team miners, supply construction and depots, and redistribute cargo within your team.",
 	"auto_retreat": "Withdraw damaged armed ships to safety and resume orders after repair.",
 	"collect": "Select a Pulsar to collect antimatter; right-click toggles automatic collection.",
 	"auto_research": "Prepare research supplies. Receive nearby Crystals or return to an owned station when empty. Research projects are not yet active."
@@ -67,7 +68,7 @@ const OVERVIEW_WIDTH: float = 286.0
 const YARD_WIDTH: float = 252.0
 const HEADER_HEIGHT: float = 42.0
 const LENS_STRIP_WIDTH: float = 32.0
-const AUTOCAST_SLOTS = {"auto_explore": "explore", "auto_wander": "wander", "auto_mine": "mine_metal", "auto_mine_crystal": "mine_crystal", "auto_salvage": "salvage", "auto_repair": "repair", "auto_trade": "trade", "collect": "collect", "auto_retreat": "retreat", "auto_research": "research"}
+const AUTOCAST_SLOTS = {"auto_explore": "explore", "auto_wander": "wander", "auto_mine": "mine_metal", "auto_mine_crystal": "mine_crystal", "auto_salvage": "salvage", "auto_repair": "repair", "auto_trade": "trade", "auto_logistics": "logistics", "collect": "collect", "auto_retreat": "retreat", "auto_research": "research"}
 const TRADE_MAX_EXTRA_HEIGHT: float = 48.0
 # Projected system radius in logical screen pixels, independent of selection.
 
@@ -2068,7 +2069,7 @@ func _build_command_card(parent: VBoxContainer) -> void:
 	var stance: Button = _command_slot("stance", "Defensive stance", _toggle_autocast.bind("aggressive"), command_card.get_child(8))
 	stance.set_meta("stance_art", command_card_ui.set_face(stance, "Defensive", command_card_ui.icon("hold")))
 	stance.hide()
-	for id in ["collect", "auto_farm", "auto_trade", "auto_repair", "auto_mine", "auto_salvage", "auto_wander", "auto_retreat", "auto_explore", "auto_mine_crystal", "auto_research"]:
+	for id in ["collect", "auto_farm", "auto_trade", "auto_repair", "auto_mine", "auto_salvage", "auto_wander", "auto_retreat", "auto_explore", "auto_mine_crystal", "auto_research", "auto_logistics"]:
 		if id == "auto_farm":
 			command_card_ui.add_spacer(command_card)
 			continue
@@ -2233,7 +2234,7 @@ func _refresh_autocast_cards() -> void:
 		command_card_ui.set_hint(button, "%s · %s\nToggle [%s]" % [title_text, status, shortcut])
 		if duration > 0.0:
 			command_card_ui.set_hint(button, command_card_ui.hint(button) + "\nCooldown: %.1f s" % duration)
-		if mode in ["mine_metal", "mine_crystal", "salvage", "repair", "trade", "wander", "explore", "research"]:
+		if mode in ["mine_metal", "mine_crystal", "salvage", "repair", "trade", "logistics", "wander", "explore", "research"]:
 			command_card_ui.set_hint(button, command_card_ui.hint(button) + "\n" + UI_COMMAND_DETAILS.get(id, ""))
 		if mode == "collect":
 			command_card_ui.set_hint(button, "%s · Auto: %s\n[%s] Select Pulsar · Right-click: Auto\n1 antimatter / %.0f s · Cooldown %.0f s" % [title_text, status, shortcut, ECONOMY.SCIENCE_COLLECTION_YEARS, duration])
@@ -2278,6 +2279,7 @@ func _layout_fleet_card(state: Dictionary) -> void:
 				slots["auto_mine"] = 13
 			"ship":
 				slots["auto_trade"] = 12
+				slots["auto_logistics"] = 13
 			"colony_ship":
 				slots["transform"] = 7
 				slots["deliver_farm"] = 8
