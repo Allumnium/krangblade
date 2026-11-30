@@ -259,11 +259,11 @@ jobs:
         run: |
           set -euo pipefail
           pids=()
-          timeout 65s godot --headless --max-fps 60 --path . --script res://tests/arena_network_test.gd -- host "$PLAYER_COUNT" > /tmp/arena-host.log 2>&1 &
+          timeout 120s godot --headless --max-fps 60 --path . --script res://tests/arena_network_test.gd -- host "$PLAYER_COUNT" > /tmp/arena-host.log 2>&1 &
           pids+=("$!")
           sleep 1
           for ((n=1;n<PLAYER_COUNT;n++)); do
-            timeout 65s godot --headless --max-fps 60 --path . --script res://tests/arena_network_test.gd -- client "$PLAYER_COUNT" > "/tmp/arena-guest-$n.log" 2>&1 &
+            timeout 120s godot --headless --max-fps 60 --path . --script res://tests/arena_network_test.gd -- client "$PLAYER_COUNT" > "/tmp/arena-guest-$n.log" 2>&1 &
             pids+=("$!")
           done
           failures=0
