@@ -2867,6 +2867,49 @@ func _test_retired_conquest_and_favor() -> void:
 	assert(state.get("objective_events", []).is_empty())
 	print("PASS: neutral Imperial favor, retired conquest authority and no old construction goals")
 
+func _test_getting_started() -> void:
+	var state: Dictionary = _funded_fixture(_planetary_fixture(708, 2), {1: {"team": 1}, 2: {"team": 1}}, [1, 2], false)
+	var p: Dictionary = state["planets"][0]
+	for resource in ECON.RESOURCES:
+		p["stock"][resource] = 10000.0
+	p["population"] = 100000.0
+	var before: Dictionary = ECON.getting_started_status(state, 1)
+	assert(before["building_count"] == 0 and not before["shipyard"])
+	assert(ECON.getting_started_status(state, 99).is_empty())
+	assert(ECON.enqueue(state, 1, 0, "economy", "Metals"))
+	var cancelled: Dictionary = p["queue"].back()
+	assert(ECON.cancel(state, 1, 0, int(cancelled["id"])))
+	assert(ECON.getting_started_status(state, 1) == before)
+	var count: int = 0
+	for key in ECON.GETTING_STARTED_BUILDINGS:
+		assert(ECON.enqueue(state, 1, 0, "economy", key))
+		var item: Dictionary = p["queue"].back()
+		assert(ECON.getting_started_status(state, 1)["building_count"] == count)
+		ECON._work_station_queue(state, 0, p, float(item["work"]) + 0.1)
+		assert(item.has("delivery_slot"))
+		assert(ECON.getting_started_status(state, 1)["building_count"] == count)
+		ECON._work_upgrade_deliveries(state, 0, p, ECON.PLANET_UPGRADE_DELIVERY_TIME + 0.1)
+		count += 1
+		var status: Dictionary = ECON.getting_started_status(state, 1)
+		assert(status["building_count"] == count and status["buildings"][key])
+	assert(ECON.enqueue(state, 1, 0, "yard_upgrade", "0"))
+	assert(not ECON.getting_started_status(state, 1)["shipyard"])
+	ECON._finish(state, 0, p, p["queue"].back())
+	assert(ECON.getting_started_status(state, 1)["shipyard"])
+	assert(ECON.getting_started_status(state, 2) == before)
+	assert(state.get("objectives", {}).is_empty() and state.get("objective_events", []).is_empty())
+	# Later loss or capture does not undo the construction achievements or
+	# give them to another faction. Returned views cannot mutate progress.
+	p["owner"] = 2
+	p["station"] = {}
+	var finished: Dictionary = ECON.getting_started_status(state, 1)
+	finished["buildings"]["Metals"] = false
+	assert(ECON.getting_started_status(state, 1)["building_count"] == 4)
+	assert(ECON.getting_started_status(state, 1)["shipyard"])
+	assert(ECON.getting_started_status(state, 2) == before)
+	assert(ECON.getting_started_status(bytes_to_var(var_to_bytes(state)), 1)["building_count"] == 4)
+	print("PASS: Getting Started construction, delivery, shipyard, isolation and permanent completion")
+
 func _test_objective_holdings() -> void:
 	var state: Dictionary = _funded_fixture(_planetary_fixture(426), {1: {"team": 1}, 2: {"team": 2}}, [1, 2], false)
 	state["ships"] = [{"owner": 1, "crew": 10.0, "cargo": {"Metals": 10.0}}, {"owner": 2, "crew": 999999.0, "cargo": {"Metals": 100000.0}}]
@@ -4027,6 +4070,7 @@ func _initialize() -> void:
 	_test_construction_credits()
 	_test_galactic_credits()
 	_test_retired_conquest_and_favor()
+	_test_getting_started()
 	_test_imperial_favor_decay()
 	_test_imperial_trade_favor()
 	_test_freighter_reverse_cooldown()

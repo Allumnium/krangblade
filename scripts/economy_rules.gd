@@ -347,6 +347,9 @@ static func create(map_data: Dictionary, players: Dictionary, ordered: Array[int
 	for id in ordered:
 		favor[id] = 0.0
 	state["imperial_favor"] = favor
+	state["getting_started"] = {}
+	for id in ordered:
+		state["getting_started"][id] = {}
 	state["shared_research"] = {"active": "", "cost": 0.0, "progress": 0.0, "completed": [], "proposals": {}, "ballots": {}, "paused_progress": {}}
 	state["starting_empires"] = ordered.duplicate()
 	state["starting_survey"] = _starting_survey_regions(map_data, planets, ordered)
@@ -3277,6 +3280,7 @@ static func _finish(state: Dictionary, index: int, p: Dictionary, item: Dictiona
 			_launch_finished_hull(state, index, p, item)
 			if not bool(item.get("starting_fleet", false)):
 				_record_hull_built(state, int(p["owner"]), str(item["kind"]))
+	_record_getting_started_upgrade(state, int(p["owner"]), item)
 	if not SHIP_KINDS.has(item["kind"]) and state.get("objectives", {}).has(int(p["owner"])):
 		var progress: Dictionary = state["objectives"][int(p["owner"])]
 		progress["infrastructure_built"] = int(progress.get("infrastructure_built", 0)) + 1
@@ -17400,6 +17404,36 @@ const IMPERIAL_COMBAT_FAVOR = {
 	"defense_cannon": [1.0, 1.0], "pirate_base": [10.0, 0.0]
 }
 const MISSION_CATEGORIES = ["Discovery", "Empire", "Other"]
+const GETTING_STARTED_BUILDINGS = {"Metals": "Refinery", "Organics": "Farm", "Crystals": "Incubator", "habitation": "Habitation"}
+
+# Introductory missions are personal, permanent completion records, not
+# legacy Conquest Point objectives. Only actual construction grants credit.
+static func _record_getting_started_upgrade(state: Dictionary, player: int, item: Dictionary) -> void:
+	var all_progress: Dictionary = state.get("getting_started", {})
+	if not all_progress.has(player) or state.get("eliminated", []).has(player) or is_imperial_owner(state, player):
+		return
+	var progress: Dictionary = all_progress[player]
+	var kind: String = str(item.get("kind", ""))
+	if kind == "economy_building" and GETTING_STARTED_BUILDINGS.has(str(item.get("target", ""))):
+		progress[str(item["target"])] = true
+	elif kind == "habitation":
+		progress["habitation"] = true
+	elif kind == "yard_upgrade" and int(item.get("level", 0)) >= 2:
+		progress["shipyard"] = true
+
+# Read-only display view; no scan of ownership, queues or construction jobs.
+static func getting_started_status(state: Dictionary, player: int) -> Dictionary:
+	var all_progress: Dictionary = state.get("getting_started", {})
+	if not all_progress.has(player) or state.get("eliminated", []).has(player) or is_imperial_owner(state, player):
+		return {}
+	var progress: Dictionary = all_progress[player]
+	var buildings: Dictionary = {}
+	var count: int = 0
+	for key in GETTING_STARTED_BUILDINGS:
+		var done: bool = bool(progress.get(key, false))
+		buildings[key] = done
+		count += int(done)
+	return {"buildings": buildings, "building_count": count, "shipyard": bool(progress.get("shipyard", false))}
 
 static func imperial_favor(state: Dictionary, player: int) -> float:
 	return clampf(float(state.get("imperial_favor", {}).get(player, 0.0)), IMPERIAL_FAVOR_MIN, IMPERIAL_FAVOR_MAX)

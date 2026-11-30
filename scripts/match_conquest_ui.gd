@@ -9,6 +9,8 @@ const COUNCIL_HEADING: String = "IMPERIAL COUNCIL"
 const HEADER_TINT = Color("#b8d9ef")
 const OUTLINE = Color("#101824")
 const CATEGORY_HEIGHT: float = 31.0
+const INTRO_CATEGORY_HEIGHT: float = 78.0
+const DONE_TINT = Color("#8ee2a9")
 
 var session: Node
 var map_canvas: Control
@@ -57,8 +59,13 @@ func dialog_visible() -> bool:
 func _heading_left(font: Font, heading: String) -> float:
 	return map_canvas.size.x - CONTENT_RIGHT_MARGIN - font.get_string_size(heading, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
 
-func _favor_heading_y() -> float:
-	return header_height + 54.0 + (CATEGORY_HEIGHT * ECONOMY.MISSION_CATEGORIES.size() if objectives_expanded else 0.0)
+func _favor_heading_y(state: Dictionary) -> float:
+	var height: float = header_height + 54.0
+	if objectives_expanded:
+		height += CATEGORY_HEIGHT * ECONOMY.MISSION_CATEGORIES.size()
+		if not ECONOMY.getting_started_status(state, int(local_player.call())).is_empty():
+			height += INTRO_CATEGORY_HEIGHT - CATEGORY_HEIGHT
+	return height
 
 func _draw_heading(font: Font, label: String, y: float) -> void:
 	var x: float = _heading_left(font, label)
@@ -92,11 +99,16 @@ func draw(state: Dictionary) -> void:
 	_draw_heading(font, "OBJECTIVES", y)
 	if objectives_expanded:
 		y += 24.0
+		var intro: Dictionary = ECONOMY.getting_started_status(state, int(local_player.call()))
 		for category in ECONOMY.MISSION_CATEGORIES:
 			objectives_overlay.draw_string(font, Vector2(x, y), category, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, HEADER_TINT)
-			objectives_overlay.draw_string(font, Vector2(x + 8.0, y + 14.0), "No active objectives", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("#8296a8"))
-			y += CATEGORY_HEIGHT
-	y = _favor_heading_y()
+			if category == "Other" and not intro.is_empty():
+				_draw_getting_started(font, x + 8.0, edge, y, intro)
+				y += INTRO_CATEGORY_HEIGHT
+			else:
+				objectives_overlay.draw_string(font, Vector2(x + 8.0, y + 14.0), "No active objectives", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("#8296a8"))
+				y += CATEGORY_HEIGHT
+	y = _favor_heading_y(state)
 	_draw_heading(font, COUNCIL_HEADING, y)
 	var value: float = ECONOMY.imperial_favor(state, int(local_player.call()))
 	var value_text: String = "%+.0f" % value if not is_zero_approx(value) else "0"
@@ -105,6 +117,27 @@ func draw(state: Dictionary) -> void:
 	_draw_favor_bar(x, y + 28.0, maxf(1.0, edge - x), value)
 	if favor_expanded:
 		_draw_standings(state, font, x, edge, y + 49.0)
+
+func _draw_getting_started(font: Font, x: float, edge: float, y: float, status: Dictionary) -> void:
+	var total: int = ECONOMY.GETTING_STARTED_BUILDINGS.size()
+	var count: int = int(status["building_count"])
+	var width: float = maxf(1.0, edge - x)
+	var counter_width: float = 48.0
+	var title_color: Color = DONE_TINT if count == total else HEADER_TINT
+	objectives_overlay.draw_string(font, Vector2(x, y + 15.0), "Getting Started", HORIZONTAL_ALIGNMENT_LEFT, maxf(1.0, width - counter_width), 12, title_color)
+	objectives_overlay.draw_string(font, Vector2(edge - counter_width, y + 15.0), "%d/%d" % [count, total], HORIZONTAL_ALIGNMENT_RIGHT, counter_width, 12, title_color)
+	var i: int = 0
+	for key in ECONOMY.GETTING_STARTED_BUILDINGS:
+		var done: bool = bool(status["buildings"][key])
+		var point := Vector2(x + float(i % 2) * width * 0.5, y + 29.0 + float(i / 2) * 14.0)
+		# A filled square plus green text communicates completion without relying on color alone.
+		objectives_overlay.draw_rect(Rect2(point + Vector2(0, -8), Vector2(7, 7)), DONE_TINT if done else Color("#8296a8"), done)
+		objectives_overlay.draw_string(font, point + Vector2(12, 0), str(ECONOMY.GETTING_STARTED_BUILDINGS[key]), HORIZONTAL_ALIGNMENT_LEFT, maxf(1.0, width * 0.5 - 12.0), 11, DONE_TINT if done else Color("#b8c5d2"))
+		i += 1
+	var yard_done: bool = bool(status["shipyard"])
+	var yard_color: Color = DONE_TINT if yard_done else HEADER_TINT
+	objectives_overlay.draw_string(font, Vector2(x, y + 61.0), "Upgrade a shipyard to Medium", HORIZONTAL_ALIGNMENT_LEFT, maxf(1.0, width - counter_width), 12, yard_color)
+	objectives_overlay.draw_string(font, Vector2(edge - counter_width, y + 61.0), "1/1" if yard_done else "0/1", HORIZONTAL_ALIGNMENT_RIGHT, counter_width, 12, yard_color)
 
 func _draw_standings(state: Dictionary, font: Font, x: float, edge: float, y: float) -> void:
 	var roster: Dictionary = session.get("players")
@@ -151,7 +184,7 @@ func layout() -> void:
 	objectives_toggle.position = Vector2(_heading_left(font, "OBJECTIVES") - height - 4.0, roundf(header_height + 24.0 - font.get_ascent(13)))
 	objectives_toggle.size = Vector2(height, height)
 	favor_toggle.visible = active
-	favor_toggle.position = Vector2(_heading_left(font, COUNCIL_HEADING) - height - 4.0, roundf(_favor_heading_y() - font.get_ascent(13)))
+	favor_toggle.position = Vector2(_heading_left(font, COUNCIL_HEADING) - height - 4.0, roundf(_favor_heading_y(state) - font.get_ascent(13)))
 	favor_toggle.size = Vector2(height, height)
 
 func refresh(_state: Dictionary) -> void:

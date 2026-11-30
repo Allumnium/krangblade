@@ -1,5 +1,7 @@
 # Solarchy — standing project instructions
 
+- v0.143.0: Other objectives include Getting Started (one completed Refinery, Farm, Incubator and Habitation upgrade, any owned station) plus upgrade any shipyard to Medium. Personal permanent completion recorded by authority at actual upgrade application/landing, not queue or capture. Opening Small yard not credited. Retain completed rows; no CP/GC/favor reward specified. Council heading/toggle offset accounts for extra rows. Codex, focused and snapshot/ENet assertions updated; runtime pending.
+
 - v0.142.6: User-approved complete internal rebrand with no backward compatibility requirement. LAN discovery token, native class/ABI/source/descriptor/library names, command-line flags, project settings namespace, CI environment/artifacts and documentation use Solarchy. Remove legacy profile migration; current Solarchy settings remain. No gameplay changes; rebuild optional native extension and use matching clients. Godot/native/ENet validation pending.
 
 - v0.142.5: Official title Solarchy - Crown of Suns . Main menu uses project name split into title/subtitle and a gold tilted Praise the Sun! label with a gentle looping pulse, bound to menu lifetime. Codex, active docs and app description renamed. Initial compatibility preservation superseded by v0.142.6. No faction/title/mechanics changes. Godot, visual and ENet pending.
