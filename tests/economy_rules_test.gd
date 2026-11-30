@@ -4183,6 +4183,7 @@ func _initialize() -> void:
 	_test_shared_technology_adoption()
 	_test_shared_research_ballots()
 	_test_shared_research_leadership()
+	_test_shared_shield_effects()
 	_test_salvage()
 	_test_opportunistic_salvage()
 	_test_remote_salvage()
@@ -7064,6 +7065,24 @@ func _test_shared_research_leadership() -> void:
 	research["completed"].append("other")
 	assert(ECON.faction_has_shared_technology(state, 2, "other"))
 	print("PASS: permanent early technology access, ties, switching and global completion")
+
+func _test_shared_shield_effects() -> void:
+	var state: Dictionary = _funded_fixture(_planetary_fixture(709, 2), {1: {"team": 1}, 2: {"team": 2}}, [1, 2], false)
+	assert(ECON._propose_shared_research(state, ECON.SHIELD_PROJECT_ID, ECON.SHIELD_RESEARCH_POINTS))
+	assert(ECON._grant_early_shared_technology(state, 1, ECON.SHIELD_PROJECT_ID))
+	var civilian: Dictionary = {"owner": 1, "kind": "miner", "hp": ECON.ship_max_hp("miner")}
+	var rival: Dictionary = {"owner": 2, "kind": "fighter", "hp": ECON.ship_max_hp("fighter")}
+	ECON._inherit_completed_research(state, civilian)
+	state["ships"] = [civilian, rival]
+	ECON._refresh_reward_defenses(state, 0.0)
+	assert(is_equal_approx(float(civilian["shield_max"]), ECON.ship_max_hp("miner") * 0.3))
+	assert(not rival.has("shield_max"))
+	assert(is_equal_approx(float(state["planets"][0]["station"]["shield_max"]), ECON.station_max_hp(state["planets"][0]) * 0.5))
+	state["shared_research"]["completed"].append(ECON.SHIELD_PROJECT_ID)
+	ECON._inherit_completed_research(state, rival)
+	ECON._refresh_reward_defenses(state, 0.0)
+	assert(is_equal_approx(float(rival["shield_max"]), ECON.ship_max_hp("fighter") * 0.3))
+	print("PASS: shared shield entitlement and civilian/military/station effects")
 
 func _test_shared_technology_adoption() -> void:
 	var state: Dictionary = _funded_fixture(_planetary_fixture(706, 2), {1: {"team": 1}, 2: {"team": 1}}, [1, 2])
