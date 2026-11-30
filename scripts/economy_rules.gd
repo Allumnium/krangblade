@@ -2656,9 +2656,11 @@ static func _continuous_target(p: Dictionary, key: String) -> Array:
 
 # Repeat is a preference, not an admission to the construction queue.
 # Missing requirements are checked by enqueue; only completed caps stop repeat.
-static func station_repeat_available(p: Dictionary, key: String) -> bool:
+static func station_repeat_available(p: Dictionary, key: String, state: Dictionary = {}) -> bool:
 	match key:
-		"warehouse", "habitation":
+		"habitation":
+			return int(p.get("habitation_level", 0)) < habitation_level_cap(p, state)
+		"warehouse":
 			return int(p.get(key + "_level", 0)) < 3
 		"orbital_housing":
 			return not has_planets(p)
@@ -2674,7 +2676,7 @@ static func set_continuous(state: Dictionary, player: int, index: int, kind: Str
 		return false
 	if enabled and kind.begins_with("yard_upgrade:") and int(p["yards"][int(kind.trim_prefix("yard_upgrade:"))]["level"]) >= MAX_SHIPYARD_LEVEL:
 		return false
-	if enabled and (kind in ["warehouse", "habitation", "orbital_housing", "pds", "yard"] or kind.begins_with("economy_building:")) and not station_repeat_available(p, kind):
+	if enabled and (kind in ["warehouse", "habitation", "orbital_housing", "pds", "yard"] or kind.begins_with("economy_building:")) and not station_repeat_available(p, kind, state):
 		return false
 	p["continuous"][kind] = enabled
 	return true
@@ -2814,7 +2816,7 @@ static func _refresh_repeat_cycle(state: Dictionary, index: int, p: Dictionary, 
 			cycle.erase(key)
 
 static func _refill_station_repeat(state: Dictionary, index: int, p: Dictionary, key: String, order: Array) -> void:
-	if not station_repeat_available(p, key):
+	if not station_repeat_available(p, key, state):
 		p["continuous"][key] = false
 		return
 	var job_kind: String = "economy_building" if order[0] == "economy" else str(order[0])
@@ -16885,7 +16887,7 @@ static func _prepare_wage_tables(state: Dictionary, enabled: bool) -> Dictionary
 	for owner in state.get("galactic_credits", {}):
 		if int(owner) <= 0:
 			continue
-		var inputs: Array = [state.get("objectives", {}).get(owner, {}).get("rewards", [])]
+		var inputs: Array = [state.get("objectives", {}).get(owner, {}).get("rewards", []), _available_shared_technologies(state, int(owner))]
 		var entry: Dictionary = _economy_wage_entries.get(owner, {})
 		if _rate_entry_due(entry, now, inputs):
 			var factor: float = _player_factor(state, int(owner), "rank_upkeep", 0.05 / 0.95)
@@ -16901,6 +16903,8 @@ static func _prepare_wage_tables(state: Dictionary, enabled: bool) -> Dictionary
 	return tables
 
 static func _scheduled_wage_rate(state: Dictionary, ship: Dictionary, tables: Dictionary) -> float:
+	if bool(ship.get("peacekeeper", false)):
+		return 0.0
 	var owner: int = int(ship["owner"])
 	if not tables.has(owner):
 		return hull_upkeep(state, ship)
@@ -17950,6 +17954,8 @@ static func _player_factor(state: Dictionary, owner: int, key: String, amount: f
 	return 1.0 + amount * _player_rank(state, owner, key)
 
 static func hull_upkeep(state: Dictionary, ship: Dictionary) -> float:
+	if bool(ship.get("peacekeeper", false)):
+		return 0.0
 	return ship_upkeep(str(ship.get("kind", ""))) / _player_factor(state, int(ship["owner"]), "rank_upkeep", 0.05 / 0.95) * _council_upkeep_multiplier(state, int(ship["owner"]), str(ship.get("kind", "")))
 
 static func yard_staff_required(p: Dictionary, slot: int) -> float:
@@ -18259,7 +18265,7 @@ static func _refresh_reward_defenses(state: Dictionary, dt: float) -> void:
 		damage_factors[player] = 1.0 + 0.03 * reward_rank(rewards, "rank_damage")
 		cloaks[player] = rewards.has("cloak")
 	var research: Dictionary = state.get("shared_research", {})
-	var shared_shields: bool = research.get("completed", []).has(SHIELD_PROJECT_ID) or not research.get("early_access", {}).is_empty()
+	var shared_shields: bool = research.get("completed", []).has(SHIELD_PROJECT_ID) or not research.get("early_access", {}).is_empty() or research.get("completed", []).has("reinforced_hulls")
 	if not research.get("completed", []).has("reinforced_hulls") and not shared_shields and not levels.values().any(func(level: int) -> bool: return level > 0) and not armors.values().any(func(value: float) -> bool: return value > 0.0) and not damage_factors.values().any(func(value: float) -> bool: return value > 1.0) and not cloaks.values().has(true):
 		return
 	for ship in state["ships"]:
@@ -18268,8 +18274,8 @@ static func _refresh_reward_defenses(state: Dictionary, dt: float) -> void:
 			ship["flat_armor"] = 1.0
 		var has_shared_shield: bool = ship_has_shared_technology(ship, SHIELD_PROJECT_ID) and SHIP_KINDS.has(kind) and kind != "probe" and not is_static_structure(ship)
 		if not military_hull(kind):
-			if has_shared_shield:
-				_update_shield(ship, ship_max_hp(kind) * 0.3, now, dt)
+			if has_shared_shield or ship.has("shield_max"):
+				_update_shield(ship, ship_max_hp(kind) * 0.3 if has_shared_shield else 0.0, now, dt)
 			continue
 		var owner: int = int(ship["owner"])
 		var damage_factor: float = float(damage_factors.get(owner, 1.0))
