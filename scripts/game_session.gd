@@ -57,6 +57,7 @@ var diagnostic_worker_apply_ms: float = 0.0
 var diagnostic_worker_publish_ms: float = 0.0
 var is_solo: bool = false
 var game_mode: String = RULES.MODE_RTS
+var council_tournament: bool = false
 var arena: Dictionary = {}
 var arena_inputs: Dictionary = {}
 var arena_triggers: Dictionary = {}
@@ -841,6 +842,7 @@ func _rpc_return(match_round: int, snapshot: Dictionary) -> void:
 		_back_to_lobby(snapshot, "Host returned everyone to the lobby.")
 
 func _back_to_lobby(snapshot: Dictionary, reason: String) -> void:
+	council_tournament = false
 	_stop_authority_worker()
 	players = snapshot.duplicate(true)
 	loaded.clear()
@@ -1364,7 +1366,10 @@ func _physics_process(delta: float) -> void:
 			for id in _connected_guests():
 				_rpc_arena_state.rpc_id(id, round_id, ARENA.snapshot_for(arena, id))
 	if str(arena.get("phase", "")) == "finished" and float(arena.get("result_time", 0.0)) >= ARENA.RESULT_SECONDS:
-		return_to_lobby()
+		if council_tournament:
+			_finish_council_tournament()
+		else:
+			return_to_lobby()
 
 @rpc("authority", "call_remote", "reliable", 2)
 func _rpc_arena_state(update_round: int, snapshot: Dictionary) -> void:
@@ -1655,6 +1660,9 @@ func _economy_tick() -> void:
 
 # Publication and all ENet work stay on the main thread in both modes.
 func _finish_economy_tick(speed: int) -> void:
+	if economy.get("shield_contest", {}).get("phase", "") == "approved":
+		_start_council_tournament()
+		return
 	snapshot_elapsed += SIM_STEP
 	if snapshot_elapsed >= SNAPSHOT_INTERVAL - 0.00001:
 		snapshot_elapsed = 0.0
@@ -2037,3 +2045,89 @@ func _empire_target_for(id: int, kind: String, amount: int) -> void:
 		_dispatch_authority_command("authority_empire_target_for", [id, kind, amount])
 	elif ECONOMY.authority_empire_target_for(economy, id, kind, amount):
 		_publish_economy()
+
+func request_shield_contest_vote(approve: bool) -> void:
+	if is_solo or multiplayer.is_server():
+		_shield_contest_vote_for(1, approve)
+	else:
+		_rpc_shield_contest_vote.rpc_id(1, round_id, approve)
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_shield_contest_vote(request_round: int, approve: bool) -> void:
+	if multiplayer.is_server() and request_round == round_id:
+		_shield_contest_vote_for(multiplayer.get_remote_sender_id(), approve)
+
+func _shield_contest_vote_for(id: int, approve: bool) -> void:
+	if not _match_peer(id):
+		return
+	if threaded_authority_active:
+		_dispatch_authority_command("authority_shield_contest_vote", [id, approve])
+	elif ECONOMY.authority_shield_contest_vote(economy, id, approve):
+		_publish_economy()
+
+func _start_council_tournament() -> void:
+	var roster: Dictionary = {}
+	for id in economy["shield_contest"]["entrants"]:
+		if players.has(id):
+			roster[id] = players[id]
+	if roster.size() < 2:
+		economy["shield_contest"]["phase"] = "expired"
+		_stop_authority_worker()
+		if threaded_authority_requested:
+			threaded_authority_active = _authority_worker.start(economy)
+		return
+	economy_timer.stop()
+	_stop_authority_worker()
+	economy["shield_contest"]["phase"] = "running"
+	_clear_arena()
+	arena = ARENA.create(roster, maxf(2.0, ARENA_SFX.ARENA_SOUNDS["prepare"].get_length()), maxf(1.0, ARENA_SFX.ARENA_SOUNDS["countdown"].get_length()), true)
+	round_id += 1
+	if not is_solo:
+		for id in _connected_guests():
+			_rpc_council_arena.rpc_id(id, round_id, ARENA.snapshot_for(arena, id))
+	_enter_council_arena()
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_council_arena(new_round: int, snapshot: Dictionary) -> void:
+	if phase != "match" or game_mode != RULES.MODE_RTS or new_round != round_id + 1:
+		return
+	round_id = new_round
+	_clear_arena()
+	arena = snapshot
+	_enter_council_arena()
+
+func _enter_council_arena() -> void:
+	council_tournament = true
+	game_mode = RULES.MODE_ARENA
+	get_tree().call_deferred("change_scene_to_file", "res://scenes/arena.tscn")
+
+func _finish_council_tournament() -> void:
+	var fouls: Dictionary = {}
+	for id in arena["marines"]:
+		fouls[id] = int(arena["marines"][id].get("foul", 0))
+	ECONOMY.authority_settle_shield_contest(economy, int(arena.get("winner", -1)), fouls)
+	round_id += 1
+	if not is_solo:
+		_rpc_council_resume.rpc(round_id)
+	_resume_council_rts()
+	snapshot_sent.clear()
+	snapshot_pending.clear()
+	_publish_economy()
+	if threaded_authority_requested:
+		threaded_authority_active = _authority_worker.start(economy)
+	economy_timer.start()
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_council_resume(new_round: int) -> void:
+	if not council_tournament or new_round != round_id + 1:
+		return
+	round_id = new_round
+	_resume_council_rts()
+
+func _resume_council_rts() -> void:
+	council_tournament = false
+	game_mode = RULES.MODE_RTS
+	_clear_arena()
+	motion_samples.clear()
+	motion_ship_ids.clear()
+	get_tree().call_deferred("change_scene_to_file", "res://scenes/match.tscn")
