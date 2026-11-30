@@ -11,8 +11,8 @@ const EXHAUST_SIZE_MULTIPLIER: float = 2.0
 var map_canvas: Control
 const SHIP_FLAG_RADIUS: float = 4.0
 const STATION_FLAG_RADIUS: float = SHIP_FLAG_RADIUS * 2.0
-const FLAG_FADE_START_SCALE: float = 0.30
-const FLAG_FADE_END_SCALE: float = 0.75
+const FLAG_FADE_START_SCALE: float = 0.28
+const FLAG_FADE_END_SCALE: float = 0.72
 
 static func ship_flag_opacity(art_scale: float) -> float:
 	return 1.0 - smoothstep(FLAG_FADE_START_SCALE, FLAG_FADE_END_SCALE, art_scale)

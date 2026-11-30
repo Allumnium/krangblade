@@ -1,5 +1,7 @@
 # Solarchy — development TODO
 
+- [ ] v0.147.1: Verify pirate sensor-to-visible transitions for individual and Armada markers, pirate station colors, unchanged grey hull art and slightly farther flag fade/picking threshold; Godot visual/ENet pending.
+
 - [ ] Approved research incentive: track actual Crystal contributions per project and faction across switches. On first reaching 80%, grant permanent early eligibility to the leading contributor (ties share access; Imperial faction eligible); at 100% unlock globally. Show contributions/leader in Council. Preserve early unlock on switching, including if progress is discarded. Retention is the proposed default for continuous votes; confirm tie/no-vote rules before automatic selection.
 - [ ] Approved shield demonstration tournament: majority-opt-in RTS pause and separate top-down directly controlled marine arena with equal experimental shields. Deplete opponents' shields to eliminate them from competition; killing an opponent is foul play, disqualification and significant favor penalty. Winner receives permanent early shield technology access through the same faction entitlement mechanism as science leadership. Provisional shield regeneration after a damage-free interval; exact shield stats, penalty, arena rules, scheduling, AI, disconnects and multiplayer return still need design/validation. No live arena or shield effect until implemented. Other candidate demonstrations: racing, precision shooting, harvesting, sensors and fleet combat.
 

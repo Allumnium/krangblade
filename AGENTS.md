@@ -1,5 +1,7 @@
 # Solarchy — standing project instructions
 
+- v0.147.1: Route live individual, sensor, Armada and station overview flag tint through one query; pirate Armadas retain dark red rather than hull-art grey when visible. Move flag fade range from 0.30–0.75 to 0.28–0.72 art scale (slightly farther zoom). Update fade assertions. Godot visual and ENet validation pending.
+
 - v0.147.0: Record actual Crystal contribution per faction/project; permanent early access to leading eligible contributors at first 80% progress (ties share access, Imperial faction eligible). Preserve contributions and grants across switches; global completion remains at 100%. Shared entitlement query and authority-only grant primitive support future tournaments; stations, launches and own-territory retrofits use faction eligibility. Shield demonstration design recorded; no live catalog, effects, tournament, binding vote or RPC changes. Focused assertions added; runtime and ENet pending.
 
 - v0.146.0: Pheromones deposit one quarter of the previous sample weight, decay with a 60 simulation-second half-life and prune weights below 0.02, clearing expired texture pixels. Retain visibility, territory masking and upload throttle. Completed Getting Started and Medium yard objectives are struck through for five real seconds after local observation, then hidden independently; authoritative completion remains permanent. Runtime, visual, performance and ENet validation pending.

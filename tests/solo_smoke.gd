@@ -44,8 +44,8 @@ func _initialize() -> void:
 	ECON._regenerate_at(regen_state, claims, destroyed, 201.0, 1.0, 1, Vector2.ZERO)
 	assert(destroyed["hp"] == 0.0)
 	assert(is_equal_approx(LIGHT_BATCHES.ship_flag_opacity(0.1), 1.0))
-	assert(is_equal_approx(LIGHT_BATCHES.ship_flag_opacity(0.525), 0.5))
-	assert(is_zero_approx(LIGHT_BATCHES.ship_flag_opacity(0.75)))
+	assert(is_equal_approx(LIGHT_BATCHES.ship_flag_opacity(0.50), 0.5))
+	assert(is_zero_approx(LIGHT_BATCHES.ship_flag_opacity(0.72)))
 	assert(is_zero_approx(LIGHT_BATCHES.ship_flag_opacity(1.0)))
 	var defensive_fixture: Dictionary = {"id": 1, "kind": "fighter", "owner": 1, "route": []}
 	assert(ECON.supports_autocast(defensive_fixture, "aggressive"))
