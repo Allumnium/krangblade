@@ -1,5 +1,7 @@
 # Solarchy — active thoughts
 
+- v0.153.0: Arena audio clips are present, but arena simulation and event publishing are not implemented yet. Keep countdown timing authoritative (measure the combined recording before setting phase duration); shield break and down are the same transition, so alternate the two announcements instead of speaking over one another. Initial voice/crowd gains are provisional; only cheer assets supplied in latest upload, no boo cue bound.
+
 - v0.152.1: Shield Contest is objective capture, not deathmatch. Reuse marine simulation for future missions and standalone host-selected game mode. At 240 RP delay the shield award, freeze shield research during 30-second invitation, then pause RTS for all competitors if approved. No Emperor marine, AI research leaders decline; recorded tied research leaders are fallback. Warning for minor damage to kneeling/evacuating marine, foul below half HP, very foul on death. Exact escalating penalties unresolved; no gameplay changes yet.
 
 - v0.152.0: Provisional conservative AI research target of one vessel after basic defense; no bonus research or free supplies. AI supports the current unfinished project because shield is the only approved catalog entry; revisit voting preferences when multiple technologies exist.

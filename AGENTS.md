@@ -1,5 +1,7 @@
 # Solarchy — standing project instructions
 
+- v0.153.0: Register eight uploaded announcer and two cheer MP3s in the client SFX mixer. Reusable ordered arena event/reset interface, independent non-spatial voice/crowd channels on SFX bus, priority interruption, duplicate suppression, alternating downed lines and gentle/loud cheers for downs/victory. No arena event producer yet; no RTS playback or gameplay change. Countdown alignment, boos, Godot/ENet and audio playtest pending.
+
 - v0.152.1: Record approved standalone Shield Contest lobby mode and reusable marine gameplay; RTS offer at 240 RP, 30-second vote, all competing factions enter if at least half approve, no Imperial marine; winner gets early shields and +15 favor, fallback recorded research leaders. Five-second uncontested hold-E module capture resets on damage/exit; moving walls evacuate kneeling marines, no shield overflow, dodge invulnerability; graded warning/foul/very foul. Exact escalating favor deductions open. Design only, live award unchanged.
 
 - v0.152.0: AI factions support the active shield project, enable Science Vessel Auto-Research, and prioritize one science hull at home after basic defense and economy goals while research is active. Imperial AI votes and uses its existing science vessel. Normal construction, upkeep, cargo and research rates apply; no free work. Focused assertions added; runtime/ENet/balance pending.
