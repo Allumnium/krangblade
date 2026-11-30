@@ -26,6 +26,7 @@ func _initialize() -> void:
 	edge_camera.zoom_at(cursor, 1.0, 1000.0, projection, map_extent)
 	assert(edge_camera.world_point(cursor, projection, map_extent).is_equal_approx(anchor_world))
 	assert(is_equal_approx(LIGHT_BATCHES.SHIP_FLAG_RADIUS, 4.0))
+	assert(ECON.STATION_QUEUE_LIMIT == 5 and ECON.SHIPYARD_QUEUE_LIMIT == 5 and ECON.MAX_UNIT_ORDERS == 5)
 	assert(is_equal_approx(LIGHT_BATCHES.ship_flag_opacity(0.1), 1.0))
 	assert(is_equal_approx(LIGHT_BATCHES.ship_flag_opacity(0.525), 0.5))
 	assert(is_zero_approx(LIGHT_BATCHES.ship_flag_opacity(0.75)))
