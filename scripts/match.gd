@@ -33,8 +33,8 @@ const UI_COMMAND_DETAILS = {
 	"auto_mine_crystal": "Automatically mine Crystals and deliver cargo.",
 	"auto_salvage": "Collect nearby floating resources when safe and cargo space is available.",
 	"auto_repair": "Automatically repair nearby eligible damaged friendly units and structures.",
-	"auto_trade": "Buy and sell cargo across teams at foreign stations.",
-	"auto_logistics": "Support team miners, supply construction and depots, and redistribute cargo within your team.",
+	"auto_trade": "Buy and sell cargo across teams at discovered foreign stations.",
+	"auto_logistics": "Support team miners, supply construction and depots, and redistribute cargo within your team. Briefly pause autonomous travel when receiving cargo.",
 	"auto_retreat": "Withdraw damaged armed ships to safety and resume orders after repair.",
 	"collect": "Select a Pulsar to collect antimatter; right-click toggles automatic collection.",
 	"auto_research": "Prepare research supplies. Receive nearby Crystals or return to an owned station when empty. Research projects are not yet active."
