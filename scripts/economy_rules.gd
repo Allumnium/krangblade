@@ -8006,7 +8006,7 @@ static func _manual_nav(state: Dictionary, graph: Dictionary, ship: Dictionary, 
 # self-follow, hostile targets and cycles (including queued-order activation).
 static func _valid_follow_target(state: Dictionary, ship: Dictionary, target: int, refs: Dictionary) -> bool:
 	var ref: Dictionary = refs.get(target, {})
-	if ref.get("kind", "") != "ship" or not _friendly_target(state, int(ship["owner"]), ref):
+	if ref.get("kind", "") != "ship" or (not _friendly_target(state, int(ship["owner"]), ref) and not (bool(ship.get("peacekeeper", false)) and ref.get("entity", {}).get("kind", "") == "ship" and not empires_hostile(state, int(ship["owner"]), int(ref.get("entity", {}).get("owner", 0))))):
 		return false
 	var seen: Dictionary = {int(ship["id"]): true}
 	var current: int = target
@@ -17000,13 +17000,14 @@ static func _step_ai(state: Dictionary, frame: STEP_FRAME, dt: float) -> void:
 	var empire: int = int(state.get("imperial_owner", 0))
 	if empire > 0 and not state.get("ai_players", []).has(empire) and ai_now + EPS >= float(ai_schedule.get(empire, 0.0)):
 		_ai_research_policy(state, empire)
-		var imperial_fleet: Array = state["ships"].filter(func(craft: Dictionary) -> bool: return int(craft["owner"]) == empire and craft["kind"] in MILITARY_KINDS)
+		var imperial_fleet: Array = state["ships"].filter(func(craft: Dictionary) -> bool: return int(craft["owner"]) == empire and craft["kind"] in MILITARY_KINDS and not bool(craft.get("peacekeeper", false)))
 		var imperial_ready: Array = _ai_trade_escorts(state, empire, imperial_fleet)
 		if not _ai_hunt_pirates(state, empire, imperial_ready):
 			var home: int = military_home(state, empire)
 			_ai_task_forces(state, frame.graph, empire, home, -1, -1, imperial_ready, home, imperial_ready.size())
 		ai_schedule[empire] = _next_ai_slot(ai_now, empire)
 	state["_ai_schedule"] = ai_schedule
+	_step_autonomous_peacekeepers(state)
 
 # Position initialization, passive HP and loading reward touch independent
 # fields. Share their hull traversal; keep structure/shield work before
@@ -18772,3 +18773,52 @@ static func council_ship_available(state: Dictionary, owner: int, kind: String) 
 
 static func habitation_level_cap(p: Dictionary, state: Dictionary = {}) -> int:
 	return 8 if faction_has_shared_technology(state, int(p.get("owner", 0)), "planetary_engineering") else 3
+
+# Bounded Imperial-owned autonomous escort fleet; ordinary follow and combat
+# workers retain authority over navigation, collisions and weapon fire.
+static func _step_autonomous_peacekeepers(state: Dictionary) -> void:
+	if not state.get("shared_research", {}).get("completed", []).has("autonomous_peacekeepers"):
+		return
+	var now: float = float(state["elapsed"])
+	if now < float(state.get("peacekeeper_next", 0.0)):
+		return
+	state["peacekeeper_next"] = now + 10.0
+	var empire: int = int(state.get("imperial_owner", 0))
+	var home: int = military_home(state, empire)
+	if empire <= 0 or home < 0:
+		return
+	var escorts: Array = []
+	var freighters: Array = []
+	var assigned: Dictionary = {}
+	for craft in state["ships"]:
+		if bool(craft.get("peacekeeper", false)):
+			escorts.append(craft)
+		elif craft.get("kind", "") == "ship" and int(craft["owner"]) > 0 and int(craft.get("dest", -1)) >= 0 and not empires_hostile(state, empire, int(craft["owner"])):
+			freighters.append(craft)
+	for escort in escorts:
+		var target: int = int(escort.get("unit_order", {}).get("target", -1))
+		for freight in freighters:
+			if int(freight["id"]) == target:
+				assigned[target] = true
+				break
+	for freight in freighters:
+		var target: int = int(freight["id"])
+		if assigned.has(target):
+			continue
+		var escort: Dictionary = {}
+		for candidate in escorts:
+			if not assigned.has(int(candidate.get("unit_order", {}).get("target", -1))):
+				escort = candidate
+				break
+		if escort.is_empty():
+			if escorts.size() >= 16:
+				break
+			var id: int = int(state["next_id"])
+			state["next_id"] = id + 1
+			_launch_finished_hull(state, home, state["planets"][home], {"id": id, "kind": "fighter", "population_allocated": 0.0})
+			escort = state["ships"].back()
+			escort["peacekeeper"] = true
+			escorts.append(escort)
+		if _order_follow(state, empire, [int(escort["id"])], {"kind": "follow", "target": target, "guard": true}, target):
+			assigned[target] = true
+		break
