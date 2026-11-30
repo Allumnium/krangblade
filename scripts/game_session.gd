@@ -747,7 +747,7 @@ func _activate_match(snapshot: Dictionary, map_seed: int) -> void:
 		owners.clear()
 		if is_solo or multiplayer.is_server():
 			var prepare_seconds: float = maxf(2.0, ARENA_SFX.ARENA_SOUNDS["prepare"].get_length())
-			var countdown_seconds: float = maxf(1.0, ARENA_SFX.ARENA_SOUNDS["countdown"].get_length())
+			var countdown_seconds: float = _arena_countdown_duration()
 			arena = ARENA.create(players, prepare_seconds, countdown_seconds, true)
 		_set_phase("match")
 		_status("Shield Contest")
@@ -1375,7 +1375,8 @@ func _physics_process(delta: float) -> void:
 				trigger["held"] = trigger["pending"].pop_front()
 			control["fire"] = bool(trigger["held"])
 		controls[id] = control
-	ARENA.step(arena, controls, minf(delta, 0.05))
+	var step_seconds: float = delta if arena.get("phase", "") in ["prepare", "countdown"] else minf(delta, 0.05)
+	ARENA.step(arena, controls, step_seconds)
 	arena_changed.emit()
 	arena_publish_elapsed += delta
 	if arena_publish_elapsed >= 0.075:
@@ -2099,7 +2100,7 @@ func _start_council_tournament() -> void:
 	_stop_authority_worker()
 	economy["shield_contest"]["phase"] = "running"
 	_clear_arena()
-	arena = ARENA.create(roster, maxf(2.0, ARENA_SFX.ARENA_SOUNDS["prepare"].get_length()), maxf(1.0, ARENA_SFX.ARENA_SOUNDS["countdown"].get_length()), true)
+	arena = ARENA.create(roster, maxf(2.0, ARENA_SFX.ARENA_SOUNDS["prepare"].get_length()), _arena_countdown_duration(), true)
 	round_id += 1
 	if not is_solo:
 		for id in _connected_guests():
@@ -2161,3 +2162,8 @@ func _rpc_council_loaded(loaded_round: int) -> void:
 		var id: int = multiplayer.get_remote_sender_id()
 		if _connected_match_player(id):
 			council_loaded[id] = true
+
+# The spoken countdown ends approximately four seconds before the MP3 tail.
+# Keep this shared by standalone and Council contests.
+func _arena_countdown_duration() -> float:
+	return maxf(1.0, ARENA_SFX.ARENA_SOUNDS["countdown"].get_length() - 4.0)
