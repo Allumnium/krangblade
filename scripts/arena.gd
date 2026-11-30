@@ -29,6 +29,8 @@ var camera_initialized: bool = false
 var display_positions: Dictionary = {}
 var motion_view = MOTION_VIEW.new()
 var local_aim: Vector2 = Vector2.ZERO
+var spectator_id: int = -1
+var objective_status: Label
 var previous_shot_counts: Dictionary = {}
 var last_impact_sequence: int = 0
 var impact_flashes: Array[Dictionary] = []
@@ -70,6 +72,14 @@ func _ready() -> void:
 	roster.position = Vector2(16.0, 95.0)
 	roster.add_theme_font_size_override("font_size", 15)
 	add_child(roster)
+	objective_status = Label.new()
+	objective_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	objective_status.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	objective_status.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	objective_status.offset_top = 50.0
+	objective_status.offset_bottom = 80.0
+	objective_status.add_theme_font_size_override("font_size", 18)
+	add_child(objective_status)
 	instructions = Label.new()
 	instructions.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	instructions.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -113,6 +123,34 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.physical_keycode == KEY_SPACE:
 			dodge_requested = true
+		elif event.physical_keycode == KEY_TAB:
+			_cycle_spectator()
+
+func _cycle_spectator() -> void:
+	var state: Dictionary = session.arena
+	var own: Dictionary = state.get("marines", {}).get(_local_id(), {})
+	if own.is_empty() or RULES.active(own) or state.get("phase", "") != "playing":
+		return
+	var candidates: Array[int] = []
+	for id in state["marines"]:
+		if RULES.active(state["marines"][id]):
+			candidates.append(id)
+	candidates.sort()
+	if not candidates.is_empty():
+		spectator_id = candidates[posmod(candidates.find(spectator_id) + 1, candidates.size())]
+
+func _camera_marine(state: Dictionary, own_id: int) -> int:
+	var own: Dictionary = state["marines"].get(own_id, {})
+	if state["phase"] == "finished" and int(state["winner"]) >= 0:
+		return int(state["winner"])
+	if own.is_empty() or RULES.active(own):
+		spectator_id = -1
+		return own_id
+	if spectator_id >= 0 and not RULES.active(state["marines"].get(spectator_id, {})):
+		spectator_id = -1
+	if spectator_id < 0 and str(own["status"]) in ["exited", "dead"]:
+		_cycle_spectator()
+	return spectator_id if spectator_id >= 0 else own_id
 
 func _movement_input() -> Vector2:
 	if not get_window().has_focus() and DisplayServer.get_name() != "headless":
@@ -150,6 +188,7 @@ func _update_view(delta: float) -> void:
 	if state.is_empty():
 		display_positions.clear()
 		camera_initialized = false
+		spectator_id = -1
 		return
 	var id: int = _local_id()
 	var playing: bool = state["phase"] == "playing"
@@ -179,7 +218,10 @@ func _update_view(delta: float) -> void:
 			camera_position = own_pos
 			camera_initialized = true
 		var look: Vector2 = ((get_local_mouse_position() - _center()) / _scale_factor()).limit_length(CAMERA_LOOK_AHEAD)
-		var target: Vector2 = own_pos + (look * 0.65 if RULES.active(own) else Vector2.ZERO)
+		var follow_id: int = _camera_marine(state, id)
+		var follow: Dictionary = state["marines"].get(follow_id, own)
+		var follow_pos: Vector2 = display_positions.get(follow_id, follow["position"])
+		var target: Vector2 = follow_pos + (look * 0.65 if follow_id == id and RULES.active(own) and playing else Vector2.ZERO)
 		camera_position = camera_position.lerp(target, 1.0 - exp(-delta * 9.0))
 		var aim: Vector2 = _screen_to_world(get_local_mouse_position()) - own_pos
 		if aim.length_squared() > 1.0:
@@ -201,6 +243,7 @@ func _sync() -> void:
 	_sample_impacts(state)
 	if state.is_empty():
 		status.text = "Shield Contest  |  Waiting for players..."
+		objective_status.text = ""
 		queue_redraw()
 		return
 	for event in state["events"]:
@@ -219,18 +262,54 @@ func _sync() -> void:
 			status.text += "  |  Returning in %.0fs" % maxf(0.0, 6.0 - float(state["result_time"]))
 		_:
 			status.text = "Shield Contest  |  %.0fs" % maxf(0.0, RULES.ROUND_SECONDS - float(state["elapsed"]))
+	_update_objective_status(state)
 	var lines: PackedStringArray = []
 	for id in state["marines"]:
 		var marine: Dictionary = state["marines"][id]
 		var line: String = "%s%s — %s" % [str(marine["name"]), " (you)" if id == _local_id() else "", str(marine["status"]).capitalize()]
 		if id == int(state["capture_id"]):
 			line += "  %.1f / %.0fs" % [float(state["capture"]), RULES.CAPTURE_SECONDS]
-		if id == _local_id() and RULES.active(marine):
+		if state["phase"] == "finished":
+			line += "\n  %.0f shield dmg  %d downs  %.0f%% accuracy" % [float(marine["shield_damage"]), int(marine["downs"]), 100.0 * float(marine["shots_hit"]) / maxf(1.0, float(marine["shots_fired"]))]
+			line += "\n  Best capture %.1fs  Rolls %d" % [float(marine["best_capture"]), int(marine["dodges"])]
+		if id == _local_id() and RULES.active(marine) and state["phase"] != "finished":
 			line += "\n  Shield %.0f  HP %.0f" % [marine["shield"], marine["hp"]]
 			line += "  Dodge ready" if float(marine["dodge_cd"]) <= 0.0 else "  Dodge %.1fs" % float(marine["dodge_cd"])
+		if int(marine["foul"]) > 0:
+			line += "  " + ["", "Warning", "Foul", "Very foul"][int(marine["foul"])]
 		lines.append(line)
 	roster.text = "\n".join(lines)
 	queue_redraw()
+
+func _update_objective_status(state: Dictionary) -> void:
+	var phase: String = state["phase"]
+	var own: Dictionary = state["marines"].get(_local_id(), {})
+	objective_status.modulate = Color("#f5d597")
+	if phase == "finished":
+		objective_status.text = "ROUND COMPLETE"
+		return
+	if phase != "playing":
+		objective_status.text = "Capture the central module  |  Hold E for 5 seconds"
+		return
+	var candidates: Array[int] = RULES.capture_candidates(state)
+	if candidates.size() > 1:
+		objective_status.text = "MODULE CONTESTED"
+		objective_status.modulate = Color("#ffad82")
+	elif int(state["capture_id"]) >= 0:
+		objective_status.text = "%s capturing  %.1f / %.0fs" % [str(state["marines"][state["capture_id"]]["name"]), float(state["capture"]), RULES.CAPTURE_SECONDS]
+	elif candidates.has(_local_id()):
+		objective_status.text = "Hold E to capture"
+	else:
+		objective_status.text = "Capture the central module"
+	if not own.is_empty() and not RULES.active(own):
+		if spectator_id >= 0 and state["marines"].has(spectator_id):
+			objective_status.text = "Spectating %s  |  Tab: next marine" % str(state["marines"][spectator_id]["name"])
+		else:
+			objective_status.text = "Eliminated  |  Tab: spectate"
+	elif float(state["elapsed"]) < RULES.WALL_WAIT_SECONDS:
+		objective_status.text += "  |  Walls move in %.0fs" % ceilf(RULES.WALL_WAIT_SECONDS - float(state["elapsed"]))
+	elif float(state["half"]) > RULES.END_HALF:
+		objective_status.text += "  |  Walls closing"
 
 func _sample_marine_motion(state: Dictionary) -> void:
 	if state.get("phase", "") != "playing":
@@ -387,6 +466,7 @@ func _draw() -> void:
 	_draw_impacts()
 	draw_set_transform(Vector2.ZERO)
 	_draw_reticle(state, local_id)
+	_draw_objective_marker(state, local_id)
 
 # Original procedural placeholder art; no external assets or gameplay geometry.
 func _draw_stadium(state: Dictionary, half: float) -> void:
@@ -420,9 +500,25 @@ func _draw_stadium(state: Dictionary, half: float) -> void:
 			var offset: float = float(stripe) * 32.0
 			var point: Vector2 = normal * (half - 12.0) + tangent * offset
 			draw_line(point - tangent * 7.0, point + tangent * 7.0 + normal * 6.0, Color("#c99b52"), 3.0)
+	# Embedded lane strips and numbered gates give the stadium spatial identity.
+	for index in range(RULES.WALL_COUNT):
+		var normal: Vector2 = RULES.WALL_NORMALS[index]
+		var tangent: Vector2 = normal.rotated(PI * 0.5)
+		for side in [-1.0, 1.0]:
+			var lane_offset: Vector2 = tangent * side * 19.0
+			draw_line(normal * (RULES.CAPTURE_RADIUS + 22.0) + lane_offset, normal * (half - 18.0) + lane_offset, Color("#657179"), 1.5, true)
+		if half > 360.0:
+			var gate: Vector2 = normal * (half - 30.0)
+			draw_line(gate - tangent * 29.0, gate + tangent * 29.0, Color("#96b3c3"), 3.0, true)
+			draw_string(get_theme_default_font(), gate + Vector2(-5.0, 6.0), str(index + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("#b7ced9"))
 	_draw_walls(state, half)
+	var candidates: Array[int] = RULES.capture_candidates(state)
+	var contested: bool = candidates.size() > 1
+	var module_color: Color = Color("#ef805e") if contested else Color("#d6b66f")
+	if int(state["capture_id"]) >= 0:
+		module_color = LOBBY.EMPIRE_COLORS[int(state["marines"][state["capture_id"]]["color"])]
 	draw_circle(Vector2.ZERO, RULES.CAPTURE_RADIUS, Color("#403e33"))
-	draw_arc(Vector2.ZERO, RULES.CAPTURE_RADIUS, 0.0, TAU, 64, Color("#d6b66f"), 2.5, true)
+	draw_arc(Vector2.ZERO, RULES.CAPTURE_RADIUS, 0.0, TAU, 64, module_color, 3.5, true)
 	draw_circle(Vector2.ZERO, 25.0, Color("#101d28"))
 	draw_arc(Vector2.ZERO, 23.0, 0.0, TAU, 40, Color("#647c8b"), 5.0, true)
 	for i in range(8):
@@ -431,25 +527,41 @@ func _draw_stadium(state: Dictionary, half: float) -> void:
 	draw_circle(Vector2.ZERO, 12.0, Color("#ffd995"))
 	draw_circle(Vector2.ZERO, 6.0, Color("#fff4c4"))
 	if float(state["capture"]) > 0.0:
-		draw_arc(Vector2.ZERO, RULES.CAPTURE_RADIUS + 7.0, -PI * 0.5, -PI * 0.5 + TAU * float(state["capture"]) / RULES.CAPTURE_SECONDS, 48, Color.WHITE, 5.0, true)
+		draw_arc(Vector2.ZERO, RULES.CAPTURE_RADIUS + 7.0, -PI * 0.5, -PI * 0.5 + TAU * float(state["capture"]) / RULES.CAPTURE_SECONDS, 48, module_color, 5.0, true)
 
 func _draw_cover(state: Dictionary) -> void:
-	var enabled: bool = RULES.cover_active(state)
-	var retracting: bool = float(state["half"]) < RULES.COVER_RETRACT_HALF + 24.0
+	for center in RULES.OUTER_COVER_CENTERS:
+		_draw_cover_post(center, RULES.OUTER_COVER_RADIUS, RULES.outer_cover_active(state), float(state["half"]) < RULES.OUTER_COVER_RETRACT_HALF + 24.0)
 	for center in RULES.COVER_CENTERS:
-		draw_circle(center, RULES.COVER_RADIUS + 4.0, Color("#14202a"))
-		draw_arc(center, RULES.COVER_RADIUS + 3.0, 0.0, TAU, 36, Color("#556673"), 2.0, true)
-		if not enabled:
-			draw_circle(center, RULES.COVER_RADIUS - 2.0, Color("#344450"))
-			draw_line(center - Vector2(11, 0), center + Vector2(11, 0), Color("#788d99"), 2.0)
-			continue
-		draw_circle(center, RULES.COVER_RADIUS, Color("#63717c"))
-		draw_circle(center, RULES.COVER_RADIUS - 6.0, Color("#273947"))
-		draw_arc(center, RULES.COVER_RADIUS - 3.0, PI, TAU, 24, Color("#a4b6bd"), 4.0, true)
-		for i in range(4):
-			var bolt: Vector2 = center + Vector2.RIGHT.rotated(PI * 0.5 * float(i) + PI * 0.25) * 17.0
-			draw_circle(bolt, 3.0, Color("#c1cbd0"))
-		draw_arc(center, 12.0, 0.0, TAU, 24, Color("#e9944a") if retracting else Color("#8aabbb"), 2.0, true)
+		_draw_cover_post(center, RULES.COVER_RADIUS, RULES.cover_active(state), float(state["half"]) < RULES.COVER_RETRACT_HALF + 24.0)
+
+func _draw_cover_post(center: Vector2, radius: float, enabled: bool, retracting: bool) -> void:
+	draw_circle(center, radius + 4.0, Color("#14202a"))
+	draw_arc(center, radius + 3.0, 0.0, TAU, 36, Color("#556673"), 2.0, true)
+	if not enabled:
+		draw_circle(center, radius - 2.0, Color("#344450"))
+		draw_line(center - Vector2(11, 0), center + Vector2(11, 0), Color("#788d99"), 2.0)
+		return
+	draw_circle(center, radius, Color("#63717c"))
+	draw_circle(center, radius - 6.0, Color("#273947"))
+	draw_arc(center, radius - 3.0, PI, TAU, 24, Color("#a4b6bd"), 4.0, true)
+	for i in range(4):
+		var bolt: Vector2 = center + Vector2.RIGHT.rotated(PI * 0.5 * float(i) + PI * 0.25) * radius * 0.63
+		draw_circle(bolt, 3.0, Color("#c1cbd0"))
+	draw_arc(center, radius * 0.45, 0.0, TAU, 24, Color("#e9944a") if retracting else Color("#8aabbb"), 2.0, true)
+
+func _draw_objective_marker(state: Dictionary, id: int) -> void:
+	var own: Dictionary = state["marines"].get(id, {})
+	if own.is_empty() or not RULES.active(own) or state["phase"] != "playing":
+		return
+	var target: Vector2 = _center() - camera_position * _scale_factor()
+	var inset := Rect2(Vector2(48.0, 100.0), (size - Vector2(96.0, 168.0)).max(Vector2.ONE))
+	if inset.has_point(target):
+		return
+	var point: Vector2 = target.clamp(inset.position, inset.end)
+	var heading: Vector2 = (target - _center()).normalized()
+	var tangent: Vector2 = heading.rotated(PI * 0.5)
+	draw_colored_polygon(PackedVector2Array([point + heading * 10.0, point - heading * 6.0 + tangent * 7.0, point - heading * 6.0 - tangent * 7.0]), Color("#ffd995"))
 
 func _draw_reticle(state: Dictionary, id: int) -> void:
 	var marine: Dictionary = state["marines"].get(id, {})
@@ -465,7 +577,9 @@ func _draw_reticle(state: Dictionary, id: int) -> void:
 	draw_arc(cursor, 13.0, -PI * 0.5, -PI * 0.5 + TAU * clampf(1.0 - float(marine["dodge_cd"]) / RULES.DODGE_COOLDOWN, 0.0, 1.0), 32, Color("#69d9ff"), 1.5, true)
 
 func _draw_walls(state: Dictionary, half: float) -> void:
-	var wall_color := Color("#d19356")
+	var closing: bool = state["phase"] == "playing" and float(state["elapsed"]) >= RULES.WALL_WAIT_SECONDS and half > RULES.END_HALF
+	var pulse: float = 0.5 + 0.5 * sin(float(state["elapsed"]) * 8.0)
+	var wall_color: Color = Color("#d19356").lerp(Color("#ff8355"), pulse) if closing else Color("#d19356")
 	var extent: float = RULES.wall_extent(half)
 	for normal in RULES.WALL_NORMALS:
 		var tangent: Vector2 = normal.rotated(PI * 0.5)

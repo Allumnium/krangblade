@@ -1,5 +1,7 @@
 # Solarchy — standing project instructions
 
+- v0.159.0: Extend Shield Contest with eight smaller outer cover posts and staged retraction (outer apothem 330, inner 245), numbered lane art, moving-wall warning, contested/capturing module feedback and offscreen objective arrow. Add round-owned shield damage, hit, down, dodge and best-capture stats, eliminated-only Tab spectate and result roster. Keep capture/foul/loadout/music rules unchanged. Focused semantic tests; Godot/ENet/visual pending.
+
 - v0.158.2: Shield Contest uses a single randomly selected intensity-5 song per arena scene, looping from the beginning until exit; no phase/pressure sampling, transitions, crossfade, or lower-intensity/menu fallback. Shares soundtrack discovery and Music bus only. RTS adaptive music unchanged. Playback diagnostics retained; Godot/audio validation pending.
 
 - v0.158.1: Investigate reported silent Shield Contest music. Verified v0.158.0 merged; explicit shipped soundtrack paths supplement discovery, invalid streams retry immediately, arena menu-track fallback loops if no rated track is playable, preparation music begins during scene loading, and arena playback logs filename/duration/bus gain/mute. Preserve Music settings and RTS policy. Actual cause and audible playback unverified; Godot runtime pending.

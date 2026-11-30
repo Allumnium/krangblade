@@ -1,5 +1,7 @@
 # Solarchy — development TODO
 
+- [ ] v0.159.0: Playtest two-ring cover geometry and staged retraction with 2–8 players, AI routing, capture/contested indicators, wall warnings, spectator cycling and result statistics. Verify Godot parser/import and ENet. Additional synthesized footstep/impact/recharge audio and RTS tournament still pending.
+
 - [ ] v0.158.2: Verify one intensity-5 song starts on arena entry, loops without changes through countdown/combat/results, stops on exit, and respects Music settings. Check Godot Output if no valid level-5 track is available; no fallback to menu or lower levels by user request.
 
 - [ ] v0.158.1: Verify arena soundtrack audible on entry and during combat. Inspect Godot Output `Arena music:` filename, duration, Music bus gain/mute. Existing 30% global Music mix retained; user settings respected. Track manifest paths checked in GitHub, import/resource assertions added; playback and actual original silence cause unverified.

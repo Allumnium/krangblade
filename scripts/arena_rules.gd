@@ -32,6 +32,12 @@ const COVER_RETRACT_HALF: float = 245.0
 # Eight equal posts, between the eight face-centered spawn lanes.
 const COVER_CENTERS: Array[Vector2] = [Vector2(189.4, 78.45), Vector2(78.45, 189.4), Vector2(-78.45, 189.4), Vector2(-189.4, 78.45), Vector2(-189.4, -78.45), Vector2(-78.45, -189.4), Vector2(78.45, -189.4), Vector2(189.4, -78.45)]
 const MAX_IMPACTS: int = 48
+const OUTER_COVER_RADIUS: float = 19.0
+const OUTER_COVER_RETRACT_HALF: float = 330.0
+# Secondary barriers create protected approaches and flanking lanes.
+const OUTER_COVER_CENTERS: Array[Vector2] = [Vector2(286.4, 118.63), Vector2(118.63, 286.4), Vector2(-118.63, 286.4), Vector2(-286.4, 118.63), Vector2(-286.4, -118.63), Vector2(-118.63, -286.4), Vector2(118.63, -286.4), Vector2(286.4, -118.63)]
+const WALL_WAIT_SECONDS: float = 8.0
+const WALL_SHRINK_SECONDS: float = ROUND_SECONDS - 18.0
 
 static func create(roster: Dictionary, prepare_seconds: float, countdown_seconds: float) -> Dictionary:
 	var state: Dictionary = {"phase": "prepare", "phase_left": prepare_seconds, "countdown_seconds": countdown_seconds, "elapsed": 0.0, "half": START_HALF, "marines": {}, "shots": [], "capture_id": -1, "capture": 0.0, "winner": -1, "result_time": 0.0, "sequence": 0, "events": [], "impact_sequence": 0, "impacts": []}
@@ -39,7 +45,7 @@ static func create(roster: Dictionary, prepare_seconds: float, countdown_seconds
 	for i in range(ids.size()):
 		var id: int = ids[i]
 		var position: Vector2 = Vector2.RIGHT.rotated(TAU * float(i) / float(ids.size())) * START_HALF * 0.73
-		state["marines"][id] = {"position": position, "aim": -position.normalized(), "hp": MAX_HP, "shield": MAX_SHIELD, "status": "active", "ai": bool(roster[id].get("ai", false)), "name": str(roster[id].get("name", "Marine")), "color": int(roster[id].get("color", 1)), "ammo": MAGAZINE, "reload": 0.0, "shot_cd": 0.0, "dodge": 0.0, "dodge_cd": 0.0, "dodge_dir": Vector2.ZERO, "damage_age": SHIELD_DELAY, "exit_dir": Vector2.ZERO, "foul": 0, "input_ack": 0, "shots_fired": 0}
+		state["marines"][id] = {"position": position, "aim": -position.normalized(), "hp": MAX_HP, "shield": MAX_SHIELD, "status": "active", "ai": bool(roster[id].get("ai", false)), "name": str(roster[id].get("name", "Marine")), "color": int(roster[id].get("color", 1)), "ammo": MAGAZINE, "reload": 0.0, "shot_cd": 0.0, "dodge": 0.0, "dodge_cd": 0.0, "dodge_dir": Vector2.ZERO, "damage_age": SHIELD_DELAY, "exit_dir": Vector2.ZERO, "foul": 0, "input_ack": 0, "shots_fired": 0, "shots_hit": 0, "shield_damage": 0.0, "downs": 0, "dodges": 0, "best_capture": 0.0}
 	_emit(state, "round_prepare")
 	return state
 
@@ -89,7 +95,7 @@ static func step(state: Dictionary, inputs: Dictionary, dt: float) -> void:
 				state["phase"] = "playing"
 		return
 	state["elapsed"] = float(state["elapsed"]) + dt
-	state["half"] = lerpf(START_HALF, END_HALF, clampf((float(state["elapsed"]) - 8.0) / (ROUND_SECONDS - 18.0), 0.0, 1.0))
+	state["half"] = lerpf(START_HALF, END_HALF, clampf((float(state["elapsed"]) - WALL_WAIT_SECONDS) / WALL_SHRINK_SECONDS, 0.0, 1.0))
 	var marines: Dictionary = state["marines"]
 	var controls: Dictionary = {}
 	for id in marines:
@@ -119,6 +125,7 @@ static func _step_marine(state: Dictionary, id: int, control: Dictionary, dt: fl
 		marine["aim"] = aim.normalized()
 	if bool(control.get("dodge", false)) and float(marine["dodge_cd"]) <= 0.0:
 		marine["dodge"] = DODGE_DURATION
+		marine["dodges"] = int(marine["dodges"]) + 1
 		marine["dodge_cd"] = DODGE_COOLDOWN
 		marine["dodge_dir"] = move.normalized() if move.length_squared() > 0.01 else marine["aim"]
 	var dodging: bool = float(marine["dodge"]) > 0.0
@@ -182,6 +189,9 @@ static func clamp_marine_position(pos: Vector2, half: float) -> Vector2:
 static func cover_active(state: Dictionary) -> bool:
 	return float(state["half"]) > COVER_RETRACT_HALF
 
+static func outer_cover_active(state: Dictionary) -> bool:
+	return float(state["half"]) > OUTER_COVER_RETRACT_HALF
+
 # Allow an already overlapping body to move outward, including if the
 # contracting wall pushed it into contact. Never block scripted evacuation.
 static func _separating(from: Vector2, to: Vector2, center: Vector2, radius: float) -> bool:
@@ -189,6 +199,10 @@ static func _separating(from: Vector2, to: Vector2, center: Vector2, radius: flo
 	return after >= radius * radius or after > from.distance_squared_to(center) + 0.0001
 
 static func _position_clear(state: Dictionary, id: int, from: Vector2, to: Vector2) -> bool:
+	if outer_cover_active(state):
+		for center in OUTER_COVER_CENTERS:
+			if not _separating(from, to, center, OUTER_COVER_RADIUS + MARINE_RADIUS):
+				return false
 	if cover_active(state):
 		for center in COVER_CENTERS:
 			if not _separating(from, to, center, COVER_RADIUS + MARINE_RADIUS):
@@ -241,6 +255,9 @@ static func _circle_distance(origin: Vector2, heading: Vector2, center: Vector2,
 
 static func _cover_distance(state: Dictionary, origin: Vector2, heading: Vector2, limit: float) -> float:
 	var closest: float = INF
+	if outer_cover_active(state):
+		for center in OUTER_COVER_CENTERS:
+			closest = minf(closest, _circle_distance(origin, heading, center, OUTER_COVER_RADIUS, limit))
 	if cover_active(state):
 		for center in COVER_CENTERS:
 			closest = minf(closest, _circle_distance(origin, heading, center, COVER_RADIUS, limit))
@@ -317,6 +334,8 @@ static func _step_shots(state: Dictionary, dt: float) -> void:
 				victim = id
 		if victim >= 0:
 			_emit_impact(state, start + heading * closest, "shield" if active(marines[victim]) else "armor")
+			var shooter: Dictionary = marines[int(shot["owner"])]
+			shooter["shots_hit"] = int(shooter["shots_hit"]) + 1
 			apply_hit(state, int(shot["owner"]), victim, SHOT_DAMAGE)
 			shots.remove_at(i)
 			continue
@@ -361,8 +380,12 @@ static func apply_hit(state: Dictionary, attacker: int, victim: int, damage: flo
 	if int(state["capture_id"]) == victim:
 		_reset_capture(state)
 	if active(target):
-		target["shield"] = maxf(0.0, float(target["shield"]) - damage)
+		var shield_before: float = float(target["shield"])
+		target["shield"] = maxf(0.0, shield_before - damage)
+		var scorer: Dictionary = marines[attacker]
+		scorer["shield_damage"] = float(scorer["shield_damage"]) + shield_before - float(target["shield"])
 		if float(target["shield"]) <= 0.0:
+			scorer["downs"] = int(scorer["downs"]) + 1
 			target["status"] = "downed"
 			_emit(state, "marine_downed")
 		return # Never overflow a shield-breaking hit into health.
@@ -379,13 +402,17 @@ static func apply_hit(state: Dictionary, attacker: int, victim: int, damage: flo
 	if severity == 3:
 		target["status"] = "dead"
 
-static func _step_capture(state: Dictionary, controls: Dictionary, dt: float) -> void:
+static func capture_candidates(state: Dictionary) -> Array[int]:
 	var candidates: Array[int] = []
 	for id in state["marines"]:
 		var marine: Dictionary = state["marines"][id]
 		var pos: Vector2 = marine["position"]
 		if active(marine) and pos.length() <= CAPTURE_RADIUS:
 			candidates.append(id)
+	return candidates
+
+static func _step_capture(state: Dictionary, controls: Dictionary, dt: float) -> void:
+	var candidates: Array[int] = capture_candidates(state)
 	if candidates.size() != 1 or not bool(controls.get(candidates[0], {}).get("capture", false)):
 		_reset_capture(state)
 		return
@@ -396,7 +423,9 @@ static func _step_capture(state: Dictionary, controls: Dictionary, dt: float) ->
 	if int(state["capture_id"]) != id:
 		_reset_capture(state)
 		state["capture_id"] = id
-	state["capture"] = float(state["capture"]) + dt
+	state["capture"] = minf(CAPTURE_SECONDS, float(state["capture"]) + dt)
+	var capturer: Dictionary = state["marines"][id]
+	capturer["best_capture"] = maxf(float(capturer["best_capture"]), float(state["capture"]))
 	if float(state["capture"]) >= CAPTURE_SECONDS:
 		_finish(state, id)
 

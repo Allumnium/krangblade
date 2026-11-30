@@ -1,5 +1,7 @@
 # Solarchy — active thoughts
 
+- v0.159.0: Provisional smaller outer posts (radius 19 at radial distance ~310) create additional protected approaches without altering identical rifles or capture victory. Outer ring retracts at 330, inner at 245. Results show legitimate shield damage, downs, hit ratio, rolls and best uninterrupted capture; foul damage not counted as shield damage. Spectate only after elimination, still uses the single follow camera. No new hazards, pickups or unequal abilities.
+
 - v0.158.2: User explicitly rejected adaptive arena soundtrack: choose one intensity-5 song locally per scene entry and loop it throughout the round. No non-5 fallback, no dynamic updates; RTS retains adaptive playback. Existing global music gain unchanged.
 
 - v0.158.1: Music silence report after merged v0.158.0. No confirmed root cause without runtime logs. Harden directory discovery with shipped filenames, immediate load retry and arena-only menu music fallback; begin before arena snapshot and log selection/bus state. Preserve user volume and 30% global mix.
