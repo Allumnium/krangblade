@@ -2382,7 +2382,7 @@ static func production_population(_resource: String, level: int) -> int:
 static func production_available(p: Dictionary, resource: String) -> bool:
 	if not has_planets(p) and resource in ["Metals", "Crystals", "Food"]:
 		return false
-	return RESOURCES.has(resource) and (not MINED_RESOURCES.has(resource) or float(p["abundance"].get(resource, 0.0)) > 0.0)
+	return RESOURCES.has(resource) and (not MINED_RESOURCES.has(resource) or float(p["abundance"].get(resource, 0.0)) > 0.0 or (resource == "Metals" and bool(p.get("council_enriched", false))))
 
 static func production_unlocked(p: Dictionary, resource: String) -> bool:
 	return production_available(p, resource)
@@ -2629,8 +2629,10 @@ static func _enqueue_yard_port(p: Dictionary, target: String, level: int) -> int
 
 static func production_modifier(system: Dictionary, resource: String) -> float:
 	var modifier: float = float(system["bonuses"].get(resource, 1.0))
+	if bool(system.get("council_enriched", false)) and resource in ["Food", "Metals"]:
+		modifier = maxf(modifier, 1.3 if resource == "Food" else 1.0)
 	if MINED_RESOURCES.has(resource):
-		modifier *= float(system["abundance"].get(resource, 0.0))
+		modifier *= maxf(float(system["abundance"].get(resource, 0.0)), 1.5 if resource == "Metals" and bool(system.get("council_enriched", false)) else 0.0)
 	return clampf(modifier, 0.1, 4.0)
 
 static func _continuous_target(p: Dictionary, key: String) -> Array:
@@ -8218,10 +8220,13 @@ static func ship_has_shared_technology(ship: Dictionary, project_id: String) -> 
 static func _inherit_completed_research(state: Dictionary, ship: Dictionary) -> void:
 	var available: Array = _available_shared_technologies(state, int(ship.get("owner", 0)))
 	var installed: Array = ship.get("shared_technologies", []).duplicate()
+	for project_id in installed.duplicate():
+		if state.get("shared_research", {}).get("completed", []).has(COUNCIL_EXCLUSIONS.get(project_id, "")):
+			installed.erase(project_id)
 	for project_id in available:
 		if not installed.has(project_id):
 			installed.append(project_id)
-	if not installed.is_empty():
+	if not installed.is_empty() or ship.has("shared_technologies"):
 		ship["shared_technologies"] = installed
 
 # Use the same full-strength influence threshold as friendly travel, but
@@ -8459,7 +8464,11 @@ static func _contribute_shared_research(state: Dictionary, ship: Dictionary, dt:
 		_lock_excluded_council_technology(state, completed_id)
 		if completed_id == "planetary_enrichment":
 			for system in state["planets"]:
-				system["council_enriched"] = true
+				var index: int = state["planets"].find(system)
+				var bodies: Array = system_bodies(system, int(state["map"]["seed"]), index)
+				if bodies.any(func(body: Dictionary) -> bool: return body.get("type", "") == "Habitable"):
+					system["council_enriched"] = true
+					system["habitable_growth"] = true
 		research["paused_progress"].erase(completed_id)
 		var ballots: Dictionary = research["ballots"]
 		for player in ballots.keys():
@@ -14592,9 +14601,9 @@ static func _ai_late_station_goal(p: Dictionary, home: int, index: int, census: 
 	var population: float = available_crew_population(p, -1, "", state)
 	if index == home and has_yard and counts["fighter"] >= AI_WAVE_MIN and counts["cruiser"] < maxi(1, mini(4, owned.size())) and population >= CREW_COSTS["cruiser"]:
 		action = "cruiser"
-	elif index == home and has_yard and counts["cruiser"] > 0 and counts["destroyer"] < maxi(1, mini(3, ceili(float(owned.size()) / 2.0))) and population >= CREW_COSTS["destroyer"]:
+	elif index == home and has_yard and council_ship_available(state, int(p["owner"]), "destroyer") and counts["cruiser"] > 0 and counts["destroyer"] < maxi(1, mini(3, ceili(float(owned.size()) / 2.0))) and population >= CREW_COSTS["destroyer"]:
 		action = "destroyer"
-	elif index == home and has_yard and counts["destroyer"] > 0 and counts["railgun_ship"] < maxi(1, mini(3, owned.size())) and population >= CREW_COSTS["railgun_ship"]:
+	elif index == home and has_yard and council_ship_available(state, int(p["owner"]), "railgun_ship") and counts["cruiser"] > 0 and counts["railgun_ship"] < maxi(1, mini(3, owned.size())) and population >= CREW_COSTS["railgun_ship"]:
 		action = "railgun_ship"
 	elif index != home and production_available(p, "Crystals") and production_level(p, "Crystals") == 0 and counts["fighter"] >= AI_WAVE_MIN:
 		action = "economy"
@@ -18759,6 +18768,9 @@ static func _lock_excluded_council_technology(state: Dictionary, completed_id: S
 			research["ballots"].erase(id)
 	for id in research["early_access"]:
 		research["early_access"][id].erase(excluded)
+	for ship in state["ships"]:
+		if ship.has("shared_technologies"):
+			ship["shared_technologies"].erase(excluded)
 	if excluded == SHIELD_PROJECT_ID and state.has("shield_contest"):
 		state["shield_contest"]["phase"] = "expired"
 
