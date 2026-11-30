@@ -1,5 +1,7 @@
 # Solarchy — development TODO
 
+- [ ] v0.144.0: Validate friendly regeneration at own/allied borders, hostile/neutral/contested claims, walls, station/yard/PDS orbital positions, pause/speed, cap/death and healing label snapshot parity. Check safe allied rest, civilian routing, explicit orders, Auto-Retreat and formation priority. Verify default Pheromones lens, traffic persistence, visibility/cloak, pause/speed, map reset, territory masking independent of territory lens, and texture/update cost with large fleets; run Godot, actual ENet and benchmarks.
+
 - [ ] v0.143.2: Validate five-entry station, yard and active-plus-pending order caps; repeat, cancellation and queue-full boundaries. Verify Control labels, no Wander card/hotkey, idle behavior retained, ship and Armada icon picking at all zooms for click, attack, follow, load and repair, station overlap priority, fog, and ENet. Runtime and visual checks pending.
 
 - [ ] v0.143.1: Validate canonical Food resource across stock, production, consumption, trade, cargo, recipes, planet visuals, hotkeys, Codex, objectives and ENet snapshots. Verify icon import and matching clients; no balance changes. Godot/ENet pending.

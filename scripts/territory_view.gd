@@ -339,3 +339,14 @@ func draw_claims(canvas: CanvasItem, origin: Vector2, display_size: Vector2) -> 
 func set_geometry(origin: Vector2, display_size: Vector2) -> void:
 	_mesh_root.position = origin
 	_mesh_root.scale = display_size / _extent
+
+# Traffic rendering uses the same claim textures even when the territory
+# display lens is switched off.
+func bind_traffic_mask(material: ShaderMaterial) -> void:
+	if material == null:
+		return
+	material.set_shader_parameter("has_claims", _field_low != null)
+	if _field_low != null:
+		material.set_shader_parameter("claim_low", _field_low)
+		material.set_shader_parameter("claim_high", _field_high)
+		material.set_shader_parameter("claim_extra", _field_extra)

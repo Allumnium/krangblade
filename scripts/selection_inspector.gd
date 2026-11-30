@@ -75,26 +75,31 @@ func refresh_portrait(ship: Dictionary, system: Dictionary, body_selected: bool,
 	var kind: String = ""
 	var hp: float = 0.0
 	var maximum: float = 0.0
+	var effect: float = 0.0
 	if not ship.is_empty() and selection_count <= 1:
 		kind = str(ship["kind"])
 		maximum = ECONOMY.hull_max_hp(ship)
 		hp = float(ship.get("hp", maximum))
+		effect = float(ship.get("territory_regen", 0.0))
 	elif not grouped and not system.is_empty():
 		if yard_selected:
 			var yard: Dictionary = system["yards"][selected_yard]
 			kind = "shipyard"
 			maximum = ECONOMY.YARD_HP * int(yard["level"])
 			hp = float(yard.get("hp", maximum))
+			effect = float(yard.get("territory_regen", 0.0))
 		elif body_selected:
 			var battery: Dictionary = system.get("pds", {}).get(selected_body, {})
 			kind = "planet" if battery.is_empty() else "pds"
 			if not battery.is_empty():
 				maximum = ECONOMY.PDS_HP
 				hp = float(battery.get("hp", maximum))
+				effect = float(battery.get("territory_regen", 0.0))
 		elif building_selection_kind == "station" and ECONOMY.has_station(system):
 			kind = "station"
 			maximum = ECONOMY.station_max_hp(system)
 			hp = float(system["station"].get("hp", maximum))
+			effect = float(system["station"].get("territory_regen", 0.0))
 	selection_portrait.visible = not kind.is_empty()
 	if kind.is_empty():
 		return
@@ -103,6 +108,8 @@ func refresh_portrait(ship: Dictionary, system: Dictionary, body_selected: bool,
 	selection_portrait_art.modulate = tint
 	selection_portrait_health.visible = maximum > 0.0
 	selection_portrait_health.text = "%.0f / %.0f" % [hp, maximum] if maximum > 0.0 else ""
+	if effect > 0.0 and hp < maximum:
+		selection_portrait_health.text += "\nTerritory +%.0f HP/s" % effect
 	selection_portrait_health.add_theme_color_override("font_color", tint)
 	var entity: Dictionary = ship if not ship.is_empty() else (system.get("station", {}) if kind == "station" else {})
 	var shield_max: float = float(entity.get("shield_max", 0.0))

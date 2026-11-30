@@ -306,6 +306,7 @@ func _mining() -> void:
 	_table(["Mining", "Value"], [["Tractor range", "%.0f" % E.TRACTOR_RANGE], ["Station transfer range", "%.0f" % E.STATION_DOCK_RANGE], ["Harvester hold", "%.0f" % E.MINER_CAPACITY], ["Extraction", "%.1f/s" % E.MINER_RATE], ["Mining range (rock surface)", "%.0f" % E.MINING_RANGE], ["Freighter hold", "%.0f" % E.CARGO_CAPACITY]])
 	_body("Freighters with Auto-Logistics support team miners and transport internal resources. Freighters pause autonomous travel while receiving nearby cargo and for 3 s after the last pickup, or until full. Existing blocked cargo waits for storage or pickup; resources are not discarded. Asteroids do not block movement.")
 	_section("Salvage & repair")
+	_body("Damaged ships rest at safe own or allied stations when idle. Friendly station territory regenerates %.1f%% of maximum HP per second, rounded up, including walls and structures. The effect appears in selected unit details." % (E.FRIENDLY_REGEN_FRACTION * 100.0))
 	_body("Auto-Salvage collects nearby wreck debris. Harvesters prioritize salvage over mining. Mining, Salvage, Auto-Trade, Auto-Logistics and Collect resume after %.0f s. Stop remains a separate pause." % E.autocast_duration("salvage"))
 	_table(["Repair ship", "HP/s"], [["Harvester", "%.0f" % E.MINER_REPAIR_RATE], ["Science Vessel", "%.0f" % E.SCIENCE_REPAIR_RATE]])
 
@@ -330,7 +331,7 @@ func _expansion() -> void:
 	_table(["Colony requirement", "Amount"], [["Settlers", "%.0f Pop" % E.COLONY_POPULATION], ["Cost", _recipe(E._cost("colony_ship", 1), "colony_ship")]])
 	_section("New systems")
 	_body("Colonies include a Small shipyard, but no free production. Supply food and materials. Planetless systems use orbital housing instead of planetary production.")
-	_body("Territory comes from completed stations, not ships. Pirate-controlled stations mark dark-red territory. Territory alone does not block movement. Territory lens defaults to None; click to cycle Full, Outline and None on the map and minimap.")
+	_body("Territory comes from completed stations, not ships. Pirate-controlled stations mark dark-red territory. Territory alone does not block movement. Territory lens defaults to None; click to cycle Full, Outline and None on the map and minimap. Pheromones show observed moving ship traffic in faction colors outside territory, enabled by default.")
 	_section("The Empire & pirates")
 	_body("The central Empire starts allied with every player. Pirates fly dark red flags, pursue safe prey until destroyed or defended, establish frontier bases and claim neutral stars. Destroy their bases or stations to stop reinforcements. AI factions hunt detected pirates and group compatible freighters and escorts into convoy Armadas.")
 

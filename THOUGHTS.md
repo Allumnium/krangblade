@@ -1,5 +1,7 @@
 # Solarchy — active thoughts
 
+- v0.144.0: Interpret friendly territory using the visible building-claim kernel (rather than ship-based travel influence). Replace ordinary passive regeneration only inside friendly claims and avoid adding docking repair there. Idle damaged hulls may rest at friendly stations; deliberate tasks/Armadas stay higher priority unless existing emergency retreat applies. Pheromones are local observed moving-hull history, not omniscient telemetry; no decay, capped counts and faint mixed faction colors are provisional. Sample cadence/resolution and performance require playtesting; no benchmark result yet.
+
 - v0.143.2: Remove the Wander control, not underlying autonomous idle movement. Overview icons use shared picking before tiny hulls; an Armada targets its existing stable visible representative, not a new group-target RPC. Owned Armada selection still expands via existing rules. No sensor-only contact targeting. All three four-entry queue limits become five. Runtime/ENet pending.
 
 - v0.143.1: Canonical Food key replaces legacy resource naming consistently, rather than translating at the HUD. Rename Farm command IDs and icon path, retain default bindings and historical notes. No compatibility migration or balance change; verify runtime and peer parity.
