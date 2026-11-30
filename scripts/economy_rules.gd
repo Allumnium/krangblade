@@ -844,6 +844,12 @@ static func team_vision(state: Dictionary, team: int, ship_cache: Variant = null
 		# Orbiting sources still use the live exact positions each call.
 		for i in range(moving_sources.size()):
 			_stamp_vision(cells, moving_sources[i], moving_radii[i])
+	for player in state.get("teams", {}):
+		if _shares_group_vision(state, team, _combat_group(state, int(player))) and faction_has_shared_technology(state, int(player), "pirate_early_warning"):
+			for craft in state["ships"]:
+				if int(craft["owner"]) == PIRATE_OWNER:
+					cells[vision_cell(craft["position"])] = true
+			break
 	return cells
 
 static func discovered(state: Dictionary, player: int, kind: String, index: int) -> bool:
@@ -2445,7 +2451,7 @@ static func habitation_cost(p: Dictionary) -> Dictionary:
 	return _cost("habitation", int(p.get("habitation_level", 0)) + 1)
 
 static func habitation_available(p: Dictionary, state: Dictionary = {}) -> bool:
-	return has_planets(p) and int(p.get("habitation_level", 0)) < 3 + (5 if faction_has_shared_technology(state, int(p.get("owner", 0)), "planetary_engineering") else 0) and not _has_job(p, "habitation", "") and affordable(p, habitation_cost(p), state)
+	return has_planets(p) and int(p.get("habitation_level", 0)) < habitation_level_cap(p, state) and not _has_job(p, "habitation", "") and affordable(p, habitation_cost(p), state)
 
 static func building_tier_cost(resource: String, level: int) -> Dictionary:
 	return _cost("economy_building", level) if ECONOMY_BUILDINGS.has(resource) else {}
@@ -14543,7 +14549,7 @@ static func _ai_station_goal(state: Dictionary, player: int, home: int, index: i
 	elif index == home and expansion and counts["colony_ship"] == 0:
 		if ship_origin_population_met(p, "colony_ship", state):
 			action = "colony_ship"
-		elif has_planets(p) and int(p.get("habitation_level", 0)) < 3:
+		elif has_planets(p) and int(p.get("habitation_level", 0)) < habitation_level_cap(p, state):
 			action = "economy"
 			target = "habitation"
 		elif not has_planets(p):
@@ -14640,7 +14646,7 @@ static func _ai_pursue_station_goal(state: Dictionary, player: int, index: int, 
 	if action == "economy":
 		match target:
 			"habitation":
-				if not has_planets(p) or int(p.get("habitation_level", 0)) >= 3 or _has_job(p, "habitation", ""):
+				if not has_planets(p) or int(p.get("habitation_level", 0)) >= habitation_level_cap(p, state) or _has_job(p, "habitation", ""):
 					return
 				recipe_kind = target
 				price = construction_cost(p, recipe_kind, int(p.get("habitation_level", 0)) + 1)
@@ -18763,3 +18769,6 @@ static func council_ship_available(state: Dictionary, owner: int, kind: String) 
 	if kind == "destroyer":
 		return faction_has_shared_technology(state, owner, "destroyer_doctrine")
 	return true
+
+static func habitation_level_cap(p: Dictionary, state: Dictionary = {}) -> int:
+	return 8 if faction_has_shared_technology(state, int(p.get("owner", 0)), "planetary_engineering") else 3
