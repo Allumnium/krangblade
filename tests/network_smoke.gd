@@ -184,6 +184,10 @@ func _phase_changed() -> void:
 		if imperial <= 0 or int(state["planets"][state["map"]["imperial_system"]]["owner"]) != imperial or session.get("players").has(imperial):
 			_fail("Imperial core identity or ownership did not initialize.")
 			return
+		var research: Dictionary = state.get("shared_research", {})
+		if research.get("proposals", {}).size() != 2 or research.get("revealed", []).size() != 2 or not research.get("proposals", {}).has("fleet_standardization") or research.get("proposals", {}).has("railgun_technology"):
+			_fail("Initial two-project Council ballot did not replicate.")
+			return
 		for player in session.get("players"):
 			if ECON.getting_started_status(state, int(player)).is_empty():
 				_fail("Initial Getting Started objectives did not replicate.")
@@ -744,6 +748,9 @@ func _send_commands() -> void:
 	var enemy_miner: int = -1
 	var enemy_fighter: int = -1
 	var self_id: int = session.multiplayer.get_unique_id()
+	# Reliable requests must reject an unoffered project without replacing the valid ballot.
+	session.call("request_research_vote", "fleet_standardization")
+	session.call("request_research_vote", "railgun_technology")
 	for craft in initial["ships"]:
 		if craft["kind"] == "miner":
 			if int(craft["owner"]) == self_id:
@@ -908,6 +915,9 @@ func _check_economy_sync() -> void:
 	if economy_verified or str(session.get("phase")) != "match":
 		return
 	var state: Dictionary = session.get("economy")
+	var council_ballots: Dictionary = state.get("shared_research", {}).get("ballots", {})
+	if session.get("players").keys().all(func(peer) -> bool: return council_ballots.get(peer, "") == "fleet_standardization"):
+		set_meta("council_votes_verified", true)
 	var test_miner: Dictionary = {}
 	var test_victim: Dictionary = {}
 	var handoff_collectors: Dictionary = {}
@@ -1290,6 +1300,9 @@ func _check_economy_sync() -> void:
 			var rogue_verified: bool = bool(get_meta("rogue_seen", false))
 			if not rogue_verified or int(state.get("rogue_events", {}).get(1, {}).get("total", 0)) < 1:
 				_fail("Rogue ownership or defection notice did not replicate.")
+				return
+			if not bool(get_meta("council_votes_verified", false)):
+				create_timer(0.25).timeout.connect(_check_economy_sync)
 				return
 			if not _check_imperial_favor(state):
 				create_timer(0.25).timeout.connect(_check_economy_sync)

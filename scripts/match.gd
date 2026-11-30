@@ -36,7 +36,7 @@ const UI_COMMAND_DETAILS = {
 	"auto_logistics": "Support team miners, supply construction and depots, and redistribute cargo within your team. Briefly pause autonomous travel when receiving cargo.",
 	"auto_retreat": "Withdraw damaged armed ships to safety and resume orders after repair.",
 	"collect": "Select a Pulsar to collect antimatter; right-click toggles automatic collection.",
-	"auto_research": "Prepare research supplies. Receive nearby Crystals or return to an owned station when empty. Research projects are not yet active."
+	"auto_research": "Prepare research supplies. Receive nearby Crystals or return to an owned station when empty. Enabled by default; contributes to active Imperial research when idle."
 }
 const CODEX = preload("res://scripts/codex.gd")
 const BACKDROP = preload("res://scripts/space_background.gd")
@@ -425,6 +425,8 @@ func _build_match_header() -> void:
 	row.move_child(leave, 0)
 	row.move_child(help, 1)
 	resource_hud.build(row, _label, _population_row, _state, _me, _system_name)
+	conquest_ui.build_research_header(row)
+	row.move_child(row.get_child(row.get_child_count() - 1), 2)
 	header_panel.minimum_size_changed.connect(_layout_match_header)
 	_layout_match_header()
 

@@ -4228,6 +4228,7 @@ func _initialize() -> void:
 	_test_science_research_supply()
 	_test_shared_technology_adoption()
 	_test_shared_research_ballots()
+	_test_limited_council_ballot()
 	_test_shared_research_leadership()
 	_test_imperial_collapse()
 	_test_ai_research_policy()
@@ -6983,6 +6984,7 @@ func _test_science_research_supply() -> void:
 	vessel.erase("launch_rally")
 	supplier.erase("unit_order")
 	supplier.erase("launch_rally")
+	assert(ECON.autocast_enabled(vessel, "research"))
 	assert(not ECON.set_autocast(state, 2, [vessel["id"]], "research", true))
 	assert(ECON.set_autocast(state, 1, [vessel["id"]], "research", true))
 	vessel["position"] = ECON.station_position(state, 0, float(state["elapsed"]))
@@ -7086,6 +7088,34 @@ func _test_shared_research_ballots() -> void:
 	assert(not ECON._switch_shared_research(state, "b", true))
 	assert(not ECON.shared_research_tally(state)["projects"].has("b"))
 	print("PASS: replaceable research ballots, live favor tally and explicit switch progress policies")
+
+
+func _test_limited_council_ballot() -> void:
+	var state: Dictionary = _funded_fixture(_planetary_fixture(712, 2), {1: {"team": 1}, 2: {"team": 2}}, [1, 2])
+	state["imperial_owner"] = 99
+	state["teams"][99] = 99
+	var research: Dictionary = state["shared_research"]
+	research["revealed"] = []
+	ECON._refill_council_proposals(state)
+	assert(research["proposals"].size() == 2 and research["revealed"].size() == 2)
+	assert(research["proposals"].has("fleet_standardization") and research["proposals"].has("harvester_standardization"))
+	assert(not ECON.authority_research_vote_for(state, 1, "railgun_technology"))
+	assert(ECON.set_shared_research_vote(state, 1, "harvester_standardization"))
+	assert(ECON._switch_shared_research(state, "fleet_standardization", true))
+	research["progress"] = 12.0
+	assert(ECON._switch_shared_research(state, "harvester_standardization", true))
+	assert(ECON._switch_shared_research(state, "fleet_standardization", true))
+	assert(research["progress"] == 12.0)
+	research["completed"].append("fleet_standardization")
+	ECON._lock_excluded_council_technology(state, "fleet_standardization")
+	research["active"] = ""
+	ECON._refill_council_proposals(state)
+	assert(research["proposals"].size() == 2 and research["revealed"].size() == 4)
+	assert(research["ballots"].is_empty())
+	assert(not research["proposals"].has("fleet_standardization") and not research["proposals"].has("harvester_standardization"))
+	assert(not ECON.set_shared_research_vote(state, 1, "harvester_standardization"))
+	assert(ECON.set_shared_research_vote(state, 1, "railgun_technology"))
+	print("PASS: stable two-project ballots and exclusive retirement")
 
 func _test_shared_research_leadership() -> void:
 	var state: Dictionary = _funded_fixture(_planetary_fixture(708, 2), {1: {"team": 1}, 2: {"team": 2}}, [1, 2], false)

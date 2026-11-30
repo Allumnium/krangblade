@@ -1,5 +1,7 @@
 # Solarchy — standing project instructions
 
+- v0.171.0: Dedicated research HUD and modal, at most two unfinished Council proposals in catalog order, replenish on completion, clear ballots and retain nonexcluded work; revealed history travels in shared_research. Existing favor weights and Shield Contest approval remain. Science Vessel Auto-Research defaults on. Godot/visual/ENet pending.
+
 - v0.170.0: Live Shield Contest uses fixed 800-apothem facility with eight symmetric spawn bays, two corridor rings, staggered automatic doors, shared geometry for movement, shots, sights, light blockers and deterministic waypoint navigation. Five-minute round, 60s module lock, unlimited ordinary respawns, 5+2s/completed-minute recovery at own station; no field recharge, no weapon use or damage inside protected own spawn radius, no hostile entry. Foul DQ remains permanent. Killed ordinary evacuees return to spawn recovery (provisional). Legacy octagon retained for regression fixtures. Equipment drops/pickups and enemy snapshot visibility filtering pending. Godot/ENet not run.
 
 - v0.169.2: Correct colony flag vertical orientation in shared role shader; replace RTS bespoke shield polygons and station circle with cached per-art-variant alpha distance masks, common emissive strength-dependent shader, existing MultiMesh custom data and exact hull transform. Cull tiny/icon-dominated mobile glows; retain shield bars and combat rules. Godot visual/ENet pending.

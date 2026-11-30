@@ -404,8 +404,8 @@ static func initialize_imperial_core(state: Dictionary) -> bool:
 		system["pds"][slot] = _new_pds()
 	_spawn_imperial_fleet(state, index, system)
 	_spawn_imperial_perimeter(state, index, owner)
-	for project_id in COUNCIL_TECHNOLOGIES:
-		_propose_shared_research(state, project_id, 600.0)
+	state["shared_research"]["revealed"] = []
+	_refill_council_proposals(state)
 	_switch_shared_research(state, "fleet_standardization", true)
 	return true
 
@@ -7681,7 +7681,7 @@ static func autocast_enabled(ship: Dictionary, mode: String) -> bool:
 		"mine": return mining_resource_enabled(ship, "Metals") or mining_resource_enabled(ship, "Crystals")
 		"mine_metal": return mining_resource_enabled(ship, "Metals")
 		"mine_crystal": return mining_resource_enabled(ship, "Crystals")
-	return bool(ship.get(mode + "_auto", mode not in ["collect", "research", "retreat", "explore", "aggressive"]))
+	return bool(ship.get(mode + "_auto", mode not in ["collect", "retreat", "explore", "aggressive"]))
 
 static func autocast_duration(mode: String) -> float:
 	match mode:
@@ -8268,8 +8268,27 @@ static func _refresh_shared_technology_adoption(state: Dictionary, graph: Dictio
 		if checked_regions[key]:
 			_inherit_completed_research(state, ship)
 
+# Live Imperial ballots retain at most two eligible proposals. Revealed
+# history belongs to authority and travels in the existing research snapshot.
+static func _refill_council_proposals(state: Dictionary) -> void:
+	var research: Dictionary = state["shared_research"]
+	var proposals: Dictionary = research["proposals"]
+	var completed: Array = research["completed"]
+	var revealed: Array = research["revealed"]
+	for project_id in proposals.keys():
+		if completed.has(project_id) or completed.has(COUNCIL_EXCLUSIONS.get(project_id, "")):
+			proposals.erase(project_id)
+	for project_id in COUNCIL_TECHNOLOGIES:
+		if proposals.size() >= 2:
+			break
+		if completed.has(project_id) or completed.has(COUNCIL_EXCLUSIONS.get(project_id, "")):
+			continue
+		if _propose_shared_research(state, str(project_id), SHIELD_RESEARCH_POINTS) and not revealed.has(project_id):
+			revealed.append(project_id)
+	research["ballots"].clear()
+
 # Authority-only proposals; callers must use an approved project catalog.
-# Project costs are immutable after nomination. No live catalog exists yet.
+# Project costs are immutable after nomination.
 static func _propose_shared_research(state: Dictionary, project_id: String, cost: float) -> bool:
 	var research: Dictionary = state.get("shared_research", {})
 	if research.is_empty() or project_id.strip_edges().is_empty() or not is_finite(cost) or cost <= EPS:
@@ -8279,6 +8298,9 @@ static func _propose_shared_research(state: Dictionary, project_id: String, cost
 		return false
 	proposals[project_id] = cost
 	return true
+
+static func research_voter_eligible(state: Dictionary, player: int) -> bool:
+	return _research_voter_eligible(state, player)
 
 static func _research_voter_eligible(state: Dictionary, player: int) -> bool:
 	return not bool(state.get("imperial_collapsed", false)) and player > 0 and state.get("teams", {}).has(player) and not state.get("eliminated", []).has(player) and (is_imperial_owner(state, player) or state.get("imperial_favor", {}).has(player))
@@ -8471,6 +8493,11 @@ static func _contribute_shared_research(state: Dictionary, ship: Dictionary, dt:
 			if ballots[player] == completed_id:
 				ballots.erase(player)
 		research["active"] = ""
+		if research.has("revealed"):
+			research["cost"] = 0.0
+			research["progress"] = 0.0
+			_refill_council_proposals(state)
+			_select_council_research(state)
 	ship["research_supply_status"] = "researching"
 	return amount
 

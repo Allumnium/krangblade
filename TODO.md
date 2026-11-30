@@ -1,5 +1,7 @@
 # Solarchy — development TODO
 
+- [ ] v0.171.0: Validate research header/modal at narrow and wide resolutions, progress, unknown slots, exclusions, completed/collapsed state, Shield Contest vote, science automation and toggle. Validate real two-/three-peer ballots and rejected unoffered IDs, reveal history, parser/import and semantic fixtures.
+
 - [ ] v0.170.0: Validate actual facility layout, all eight spawn-to-module paths, ring routes, door clearance/open-close and projectile/shadow agreement, own-station recharge, protected radius, automatic return and recovery, DQ/disconnect/timeout and 60s unlock. Check AI navigation, all peer camera/HUD states and 2–8-player performance. Legacy tests retain separate baseline; new facility fixtures and 120s ENet smoke deadlines are in place; execute them. Equipment and authority-filtered visibility remain pending.
 
 - [ ] v0.169.2: Verify colony flag upright for individual/armada/sensor icons and RTS sprite glow alignment across all variants, rotations, scales, station and shielded structures, low/full/depleted shield, cloak opacity and fog. Profile first-use mask baking and large fleets; Godot shader/import/ENet pending.
