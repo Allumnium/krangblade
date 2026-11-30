@@ -8153,6 +8153,9 @@ static func _research_supply_handoff(state: Dictionary, supplier: Dictionary, ve
 # Shared project accounting is authority-owned, with no player/RPC activation
 # until the project catalog and binding vote policy are defined.
 const RESEARCH_CRYSTALS_PER_SECOND: float = 0.2
+const RESEARCH_POINTS_PER_SECOND: float = 1.0
+const SHIELD_RESEARCH_POINTS: float = 300.0
+const SHIELD_PROJECT_ID: String = "shield"
 const RESEARCH_CRYSTALS_PER_FAVOR: float = 10.0
 
 static func shared_research_status(state: Dictionary) -> Dictionary:
@@ -8372,10 +8375,13 @@ static func _contribute_shared_research(state: Dictionary, ship: Dictionary, dt:
 		return 0.0
 	var cargo: Dictionary = ship["cargo"]
 	var remaining: float = maxf(0.0, float(research["cost"]) - float(research["progress"]))
-	var amount: float = minf(remaining, minf(float(cargo.get("Crystals", 0.0)), dt * RESEARCH_CRYSTALS_PER_SECOND))
+	# Work is measured in RP; only the operating supply is measured in Crystals.
+	var crystal_per_point: float = RESEARCH_CRYSTALS_PER_SECOND / RESEARCH_POINTS_PER_SECOND
+	var amount: float = minf(remaining, minf(float(cargo.get("Crystals", 0.0)) / crystal_per_point, dt * RESEARCH_POINTS_PER_SECOND))
 	if amount <= 0.0:
 		return 0.0
-	cargo["Crystals"] = maxf(0.0, float(cargo["Crystals"]) - amount)
+	var consumed: float = amount * crystal_per_point
+	cargo["Crystals"] = maxf(0.0, float(cargo["Crystals"]) - consumed)
 	# Account only the portion reaching the milestone before choosing its leaders.
 	var milestone: float = float(research["cost"]) * 0.8
 	var before: float = float(research["progress"])
@@ -8386,7 +8392,7 @@ static func _contribute_shared_research(state: Dictionary, ship: Dictionary, dt:
 	research["progress"] = minf(float(research["cost"]), before + amount)
 	if amount > first:
 		_record_shared_research_contribution(state, owner, amount - first)
-	adjust_imperial_favor(state, owner, amount / RESEARCH_CRYSTALS_PER_FAVOR)
+	adjust_imperial_favor(state, owner, consumed / RESEARCH_CRYSTALS_PER_FAVOR)
 	if float(research["progress"]) >= float(research["cost"]):
 		var completed_id: String = str(research["active"])
 		research["completed"].append(completed_id)
