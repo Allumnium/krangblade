@@ -1,4 +1,4 @@
-# Warbound — thoughts archive
+# Solarchy — thoughts archive
 
 ### v0.97.76 — ENet smoke fixture reliability (resolved 2026-11-24)
 - **Original observation:** The Colony replication fixture retained Freighter HP. Three-peer handoff checks were also blocked by home-sector danger, overlap with the combat fixture, and declaring wars before the handoff.
@@ -33,7 +33,7 @@ Completed or otherwise resolved entries moved from THOUGHTS.md. Preserve the ori
 
 - 2026-11-22 — v0.90.2 visual presence glow superseded by v0.91.4 building-only territorial claims; remaining legacy navigation migration tracked in TODO. Original observation: v0.90.2: Hide sector and highway borders, minimap grid/lanes and setup preview links; show localized soft player-color presence around visible infrastructure and fleets, shared with minimap. Asteroid boundaries only when selected; sector order outlines become target reticles. Keep existing hidden navigation, influence and tactical warning rules until free-space movement is migrated explicitly. Validate fog/cloak, scale, overlap, large-fleet performance, solo and ENet; visual/runtime validation pending.
 
-## Warbound development history from AGENTS.md
+## Solarchy development history from AGENTS.md
 
 The following versioned change notes were moved from the opening of AGENTS.md at v0.97.42 to keep the standing instructions concise. Their wording is preserved for reference; current code and later decisions supersede outdated details.
 

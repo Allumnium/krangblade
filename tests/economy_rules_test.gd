@@ -3695,10 +3695,10 @@ func _test_rogue_defection() -> void:
 
 func _test_optional_native_kernels() -> void:
 	var kernels = preload("res://scripts/combat_kernels.gd")
-	if not ClassDB.class_exists("WarboundNativeKernels"):
-		assert(not OS.get_cmdline_user_args().has("--warbound-native-kernels"), "Native parity requested without extension")
+	if not ClassDB.class_exists("SolarchyNativeKernels"):
+		assert(not OS.get_cmdline_user_args().has("--solarchy-native-kernels"), "Native parity requested without extension")
 		return
-	var native: RefCounted = ClassDB.instantiate("WarboundNativeKernels") as RefCounted
+	var native: RefCounted = ClassDB.instantiate("SolarchyNativeKernels") as RefCounted
 	assert(native != null)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 827

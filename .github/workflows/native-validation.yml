@@ -13,10 +13,10 @@ jobs:
         include:
           - os: ubuntu-latest
             platform: linux
-            library: native/bin/libwarbound_kernels.so
+            library: native/bin/libsolarchy_kernels.so
           - os: windows-latest
             platform: windows
-            library: native/bin/warbound_kernels.dll
+            library: native/bin/solarchy_kernels.dll
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
@@ -40,13 +40,13 @@ jobs:
           git -C native/godot-cpp checkout --detach FETCH_HEAD
           (cd native && scons platform=${{ matrix.platform }} target=template_release arch=x86_64 build_profile=build_profile.json -j4)
           test -f "${{ matrix.library }}"
-          cp native/warbound_kernels.gdextension.example native/warbound_kernels.gdextension
+          cp native/solarchy_kernels.gdextension.example native/solarchy_kernels.gdextension
       - name: Import and validate native/reference parity
         shell: bash
         run: |
           python - <<'PY'
           import json, subprocess
-          flag = "--warbound-native-kernels"
+          flag = "--solarchy-native-kernels"
           def run(args, required=()):
               result = subprocess.run(["godot", "--headless", "--path", ".", *args], text=True, capture_output=True, timeout=180)
               output = result.stdout + "\n" + result.stderr
@@ -83,7 +83,7 @@ jobs:
                       path = pathlib.Path(folder) / (role + ".log")
                       stream = path.open("w", encoding="utf-8")
                       streams.append(stream)
-                      process = subprocess.Popen(base + args + ["--warbound-native-kernels"], stdout=stream, stderr=subprocess.STDOUT)
+                      process = subprocess.Popen(base + args + ["--solarchy-native-kernels"], stdout=stream, stderr=subprocess.STDOUT)
                       processes.append((process, path))
                       if role == "host":
                           time.sleep(2)
@@ -104,8 +104,8 @@ jobs:
       - name: Upload validated optional native library
         uses: actions/upload-artifact@v4
         with:
-          name: warbound-native-${{ matrix.platform }}-x86_64
+          name: solarchy-native-${{ matrix.platform }}-x86_64
           path: |
             ${{ matrix.library }}
-            native/warbound_kernels.gdextension
+            native/solarchy_kernels.gdextension
           if-no-files-found: error

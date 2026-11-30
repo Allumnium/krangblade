@@ -1,6 +1,8 @@
 # Solarchy — active thoughts
 
-- v0.142.5: Solarchy - Crown of Suns is the approved official name; Praise the Sun! is the menu splash. Preserve Empire/Emperor/Imperial Council terminology and stable internal identifiers. Renaming Godot application changes user data directory; import old settings once without deleting the original. Review branding availability before commercial release; no trademark clearance performed.
+- v0.142.6: Full internal rebrand approved. Remove fallback to the old profile; avoid mixing old and new LAN clients, and rebuild native libraries with the renamed descriptor and ABI. Untracked generated native descriptors from earlier local builds may need removal. No gameplay changes. Runtime validation pending.
+
+- v0.142.5: Solarchy - Crown of Suns is the approved official name; Praise the Sun! is the menu splash. Preserve Empire/Emperor/Imperial Council terminology; initial internal compatibility preservation superseded by v0.142.6. Review branding availability before commercial release; no trademark clearance performed.
 
 - v0.142.4: Imperial Council naming approved. The Council is the binding political institution, distinct from the central Empire faction and Emperor. Reuse its existing favor standings HUD for naming; future voting interface remains pending. No faction or internal schema rename.
 
@@ -1275,7 +1277,7 @@ Status: user approved implementation in four independently versioned stages; v0.
 
 - v0.49.0: Screenshot confirms Codex version label wrapping one character per line and stretching Close vertically. Use nonwrapping header labels and a centered compact button. Check actual header and scroll bounds; confirm hotkey editor stays bounded, and local preferences persist without sending network commands.
 
-- v0.48.0: Standard SC2 action keys map to existing Warbound button callbacks, with mnemonic bindings for unmatched production/structure actions. Check badge/icon overlap at minimum slot size, Escape priority and input isolation. F1 idle-worker selection, camera location shortcuts and further control-group variants are not implemented in this pass.
+- v0.48.0: Standard SC2 action keys map to existing Solarchy button callbacks, with mnemonic bindings for unmatched production/structure actions. Check badge/icon overlap at minimum slot size, Escape priority and input isolation. F1 idle-worker selection, camera location shortcuts and further control-group variants are not implemented in this pass.
 
 - v0.47.1: Compact command icons previously mixed thin line strokes, raw resource glyphs and ship portraits. Use solid silhouettes, deliberate negative space and secondary semantic accents; distinguish construction facility art from stock icons. Verify readability at minimum slot heights and against disabled/selected states before further stylization.
 
