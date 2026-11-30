@@ -50,6 +50,11 @@ const WEAPON_CUE_THRESHOLD: float = 0.012
 const CUES: Dictionary = {
 	"laser": [0.22, 0.32, 4, 2],
 	"blaster": [0.12, 0.75, 4, 1],
+	"arena_step": [0.13, 0.22, 4, 0],
+	"arena_metal_hit": [0.19, 0.48, 4, 2],
+	"arena_shield_hit": [0.22, 0.50, 4, 2],
+	"arena_shield_break": [0.40, 0.70, 3, 4],
+	"arena_recharge": [0.46, 0.30, 2, 1],
 	"missile": [0.62, 0.23, 3, 3],
 	"explosion_tiny": [0.20, 1.62, 2, 4],
 	"explosion_small": [0.55, 2.43, 4, 5],
@@ -509,6 +514,20 @@ func _synthesize(kind: String, variant: int) -> AudioStreamWAV:
 			"laser":
 				frequency = lerpf(1900.0, 190.0, pow(u, 0.55))
 				sample = (sin(phase + 1.4 * sin(phase * 1.47) * exp(-3.0 * u)) * 0.53 + sin(phase * 0.5) * 0.19 + grit * 0.55 * exp(-12.0 * u)) * exp(-4.0 * u)
+			"arena_step":
+				frequency = lerpf(150.0, 75.0, u)
+				sample = (low * 1.3 + sin(phase) * 0.28 + grit * 0.4) * exp(-7.0 * u)
+			"arena_metal_hit":
+				frequency = lerpf(1200.0, 580.0, u)
+				sample = (sin(phase) * 0.27 + sin(phase * 1.83) * 0.26 + grit * 1.2) * exp(-5.0 * u)
+			"arena_shield_hit", "arena_shield_break":
+				frequency = lerpf(1750.0, 240.0, u)
+				sample = (sin(phase + 1.6 * sin(phase * 1.4)) * 0.5 + grit * 0.9 + low * 0.35) * exp(-4.5 * u)
+				if kind == "arena_shield_break":
+					sample += noise * 0.3 * exp(-2.5 * u) + sin(phase * 0.5) * 0.25 * exp(-3.0 * u)
+			"arena_recharge":
+				frequency = lerpf(320.0, 920.0, u)
+				sample = (sin(phase) * 0.45 + sin(phase * 1.5) * 0.19) * sin(PI * u)
 			"blaster":
 				frequency = lerpf(690.0, 110.0, u)
 				sample = (sin(phase) * 0.38 + sin(phase * 0.52) * 0.23 + grit * 0.85 + noise * 0.23 * exp(-20.0 * u)) * exp(-7.0 * u)

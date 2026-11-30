@@ -79,6 +79,9 @@ func _run() -> void:
 			return
 		await process_frame
 	current_scene.set_process(false)
+	if session.arena.get("cover_hp", []).size() != ARENA.COVER_COUNT:
+		_fail("Cover state not replicated")
+		return
 	guest_origin = session.arena["marines"][id]["position"]
 	while Time.get_ticks_msec() < deadline and session.phase == "match":
 		await process_frame

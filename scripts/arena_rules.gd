@@ -33,6 +33,9 @@ const COVER_RETRACT_HALF: float = 245.0
 const COVER_CENTERS: Array[Vector2] = [Vector2(189.4, 78.45), Vector2(78.45, 189.4), Vector2(-78.45, 189.4), Vector2(-189.4, 78.45), Vector2(-189.4, -78.45), Vector2(-78.45, -189.4), Vector2(78.45, -189.4), Vector2(189.4, -78.45)]
 const MAX_IMPACTS: int = 48
 const OUTER_COVER_RADIUS: float = 19.0
+const INNER_COVER_HP: int = 120
+const OUTER_COVER_HP: int = 60
+const COVER_COUNT: int = 16
 const OUTER_COVER_RETRACT_HALF: float = 330.0
 # Secondary barriers create protected approaches and flanking lanes.
 const OUTER_COVER_CENTERS: Array[Vector2] = [Vector2(286.4, 118.63), Vector2(118.63, 286.4), Vector2(-118.63, 286.4), Vector2(-286.4, 118.63), Vector2(-286.4, -118.63), Vector2(-118.63, -286.4), Vector2(118.63, -286.4), Vector2(286.4, -118.63)]
@@ -40,7 +43,9 @@ const WALL_WAIT_SECONDS: float = 8.0
 const WALL_SHRINK_SECONDS: float = ROUND_SECONDS - 18.0
 
 static func create(roster: Dictionary, prepare_seconds: float, countdown_seconds: float) -> Dictionary:
-	var state: Dictionary = {"phase": "prepare", "phase_left": prepare_seconds, "countdown_seconds": countdown_seconds, "elapsed": 0.0, "half": START_HALF, "marines": {}, "shots": [], "capture_id": -1, "capture": 0.0, "winner": -1, "result_time": 0.0, "sequence": 0, "events": [], "impact_sequence": 0, "impacts": []}
+	var state: Dictionary = {"phase": "prepare", "phase_left": prepare_seconds, "countdown_seconds": countdown_seconds, "elapsed": 0.0, "half": START_HALF, "marines": {}, "shots": [], "capture_id": -1, "capture": 0.0, "winner": -1, "result_time": 0.0, "sequence": 0, "events": [], "impact_sequence": 0, "impacts": [], "cover_hp": []}
+	for index in range(COVER_COUNT):
+		state["cover_hp"].append(cover_max_hp(index))
 	var ids: Array[int] = LOBBY.ordered_peers(roster)
 	for i in range(ids.size()):
 		var id: int = ids[i]
@@ -138,9 +143,9 @@ static func _step_marine(state: Dictionary, id: int, control: Dictionary, dt: fl
 		var origin: Vector2 = marine["position"]
 		var heading: Vector2 = marine["aim"]
 		var wall_hit: float = _wall_distance(origin, heading, float(state["half"]), MUZZLE_OFFSET)
-		var cover_hit: float = _cover_distance(state, origin, heading, wall_hit)
-		if cover_hit < INF:
-			_emit_impact(state, origin + heading * cover_hit, "cover")
+		var cover_hit: Vector2 = _cover_contact(state, origin, heading, wall_hit)
+		if cover_hit.y >= 0.0:
+			_hit_cover(state, int(cover_hit.y), origin + heading * cover_hit.x)
 		elif wall_hit < MUZZLE_OFFSET and not _shot_in_arena(state, origin + heading * MUZZLE_OFFSET):
 			_emit_impact(state, origin + heading * wall_hit, "wall")
 		else:
@@ -198,15 +203,23 @@ static func _separating(from: Vector2, to: Vector2, center: Vector2, radius: flo
 	var after: float = to.distance_squared_to(center)
 	return after >= radius * radius or after > from.distance_squared_to(center) + 0.0001
 
+# Stable IDs: inner 0–7, outer 8–15. Damage is round-local authority state.
+static func cover_center(index: int) -> Vector2:
+	return COVER_CENTERS[index] if index < WALL_COUNT else OUTER_COVER_CENTERS[index - WALL_COUNT]
+
+static func cover_radius(index: int) -> float:
+	return COVER_RADIUS if index < WALL_COUNT else OUTER_COVER_RADIUS
+
+static func cover_max_hp(index: int) -> int:
+	return INNER_COVER_HP if index < WALL_COUNT else OUTER_COVER_HP
+
+static func cover_solid(state: Dictionary, index: int) -> bool:
+	return int(state["cover_hp"][index]) > 0 and (cover_active(state) if index < WALL_COUNT else outer_cover_active(state))
+
 static func _position_clear(state: Dictionary, id: int, from: Vector2, to: Vector2) -> bool:
-	if outer_cover_active(state):
-		for center in OUTER_COVER_CENTERS:
-			if not _separating(from, to, center, OUTER_COVER_RADIUS + MARINE_RADIUS):
-				return false
-	if cover_active(state):
-		for center in COVER_CENTERS:
-			if not _separating(from, to, center, COVER_RADIUS + MARINE_RADIUS):
-				return false
+	for index in range(COVER_COUNT):
+		if cover_solid(state, index) and not _separating(from, to, cover_center(index), cover_radius(index) + MARINE_RADIUS):
+			return false
 	for other_id in state["marines"]:
 		if other_id == id:
 			continue
@@ -253,15 +266,28 @@ static func _circle_distance(origin: Vector2, heading: Vector2, center: Vector2,
 	var contact: float = maxf(0.0, along - sqrt(radius * radius - lateral_sq))
 	return contact if contact <= limit else INF
 
+# Return distance and stable cover index; no allocations in the ray loop.
+static func _cover_contact(state: Dictionary, origin: Vector2, heading: Vector2, limit: float) -> Vector2:
+	var result := Vector2(INF, -1.0)
+	for index in range(COVER_COUNT):
+		if not cover_solid(state, index):
+			continue
+		var distance: float = _circle_distance(origin, heading, cover_center(index), cover_radius(index), limit)
+		if distance < result.x:
+			result = Vector2(distance, float(index))
+	return result
+
 static func _cover_distance(state: Dictionary, origin: Vector2, heading: Vector2, limit: float) -> float:
-	var closest: float = INF
-	if outer_cover_active(state):
-		for center in OUTER_COVER_CENTERS:
-			closest = minf(closest, _circle_distance(origin, heading, center, OUTER_COVER_RADIUS, limit))
-	if cover_active(state):
-		for center in COVER_CENTERS:
-			closest = minf(closest, _circle_distance(origin, heading, center, COVER_RADIUS, limit))
-	return closest
+	return _cover_contact(state, origin, heading, limit).x
+
+static func _hit_cover(state: Dictionary, index: int, point: Vector2) -> void:
+	if not cover_solid(state, index):
+		return
+	state["cover_hp"][index] = maxi(0, int(state["cover_hp"][index]) - roundi(SHOT_DAMAGE))
+	if int(state["cover_hp"][index]) == 0:
+		_emit_impact(state, cover_center(index), "cover_break")
+	else:
+		_emit_impact(state, point, "cover")
 
 static func _wall_distance(origin: Vector2, heading: Vector2, half: float, limit: float) -> float:
 	var distance: float = limit
@@ -321,8 +347,8 @@ static func _step_shots(state: Dictionary, dt: float) -> void:
 		var step_distance: float = velocity.length() * minf(dt, float(shot["life"]))
 		var heading: Vector2 = velocity.normalized()
 		var end: Vector2 = start + heading * step_distance
-		var cover_contact: float = _cover_distance(state, start, heading, step_distance)
-		var closest: float = cover_contact
+		var cover_contact: Vector2 = _cover_contact(state, start, heading, step_distance)
+		var closest: float = cover_contact.x
 		var victim: int = -1
 		for id in marines:
 			var marine: Dictionary = marines[id]
@@ -333,14 +359,16 @@ static func _step_shots(state: Dictionary, dt: float) -> void:
 				closest = distance
 				victim = id
 		if victim >= 0:
-			_emit_impact(state, start + heading * closest, "shield" if active(marines[victim]) else "armor")
+			var target: Dictionary = marines[victim]
+			var impact_kind: String = "armor" if not active(target) else ("shield_break" if float(target["shield"]) <= SHOT_DAMAGE else "shield")
+			_emit_impact(state, start + heading * closest, impact_kind)
 			var shooter: Dictionary = marines[int(shot["owner"])]
 			shooter["shots_hit"] = int(shooter["shots_hit"]) + 1
 			apply_hit(state, int(shot["owner"]), victim, SHOT_DAMAGE)
 			shots.remove_at(i)
 			continue
-		if cover_contact < INF:
-			_emit_impact(state, start + heading * cover_contact, "cover")
+		if cover_contact.y >= 0.0:
+			_hit_cover(state, int(cover_contact.y), start + heading * cover_contact.x)
 			shots.remove_at(i)
 			continue
 		shot["position"] = end

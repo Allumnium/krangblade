@@ -1,5 +1,7 @@
 # Solarchy — standing project instructions
 
+- v0.160.0: Destructible arena cover with round-local stable indexed HP (outer 60, inner 120), authoritative swept/muzzle impacts, immediate removal from movement and ray collision on destruction; cover retraction unchanged. Client damage rings, passable debris, break sparks; spatial synthesized footsteps, armor/metal and shield impacts, recharge cue, tiny explosion reuse. Existing blaster and fixed music preserved. Focused rules/audio assertions and ENet snapshot fixture; Godot/ENet/visual/audio pending.
+
 - v0.159.0: Extend Shield Contest with eight smaller outer cover posts and staged retraction (outer apothem 330, inner 245), numbered lane art, moving-wall warning, contested/capturing module feedback and offscreen objective arrow. Add round-owned shield damage, hit, down, dodge and best-capture stats, eliminated-only Tab spectate and result roster. Keep capture/foul/loadout/music rules unchanged. Focused semantic tests; Godot/ENet/visual pending.
 
 - v0.158.2: Shield Contest uses a single randomly selected intensity-5 song per arena scene, looping from the beginning until exit; no phase/pressure sampling, transitions, crossfade, or lower-intensity/menu fallback. Shares soundtrack discovery and Music bus only. RTS adaptive music unchanged. Playback diagnostics retained; Godot/audio validation pending.
