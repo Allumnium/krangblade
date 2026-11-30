@@ -215,6 +215,7 @@ func _initialize() -> void:
 	_test_weapon_charge_heat()
 	_test_immediate_evacuation()
 	_test_ai_capture_priority()
+	_test_ai_cover_strategy()
 	_test_moving_cover_and_recharge()
 	_test_destructible_cover()
 	_test_arena_staged_cover_and_stats()
@@ -328,3 +329,27 @@ func _test_immediate_evacuation() -> void:
 			break
 	assert(marine["status"] == "exited" and marine["hp"] == ARENA.MAX_HP)
 	print("PASS: immediate automatic evacuation through face-centered door")
+
+func _test_ai_cover_strategy() -> void:
+	var state: Dictionary = ARENA.create({1: {"ai": true}, 2: {}, 3: {}}, 0.0, 0.0)
+	state["phase"] = "playing"
+	state["marines"][1]["position"] = Vector2(330, 75)
+	state["marines"][2]["position"] = Vector2(100, 75)
+	state["marines"][3]["position"] = Vector2(-200, 0)
+	var marine: Dictionary = state["marines"][1]
+	var control: Dictionary = ARENA._ai_controls(state, 1)
+	assert(not control["capture"] and int(marine["ai_cover"]) >= 0)
+	assert(str(marine["ai_mode"]) in ["cover", "peek"])
+	var shelter: Vector2 = ARENA._ai_cover_goal(state, 1, marine["position"], state["marines"][2]["position"], true)
+	assert(shelter.is_finite() and shelter.length() > ARENA.CAPTURE_RADIUS)
+	marine["shield"] = 20.0
+	control = ARENA._ai_controls(state, 1)
+	assert(marine["ai_retreat"] and marine["ai_mode"] == "recover" and not control["capture"])
+	marine["shield"] = 55.0
+	control = ARENA._ai_controls(state, 1)
+	assert(marine["ai_retreat"])
+	state["marines"][2]["status"] = "exited"
+	state["marines"][3]["status"] = "exited"
+	control = ARENA._ai_controls(state, 1)
+	assert(control["capture"] and marine["ai_mode"] == "capture")
+	print("PASS: AI opening cover, retreat hysteresis and last survivor capture")

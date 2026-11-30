@@ -1,5 +1,7 @@
 # Solarchy — active thoughts
 
+- v0.165.0: AI has no omniscient damage bonuses, uses stable cover preference and staggered peek timing, seeks 175 distance and avoids center until an opportunity. Retreat hysteresis and heat pause reduce reckless exchanges. Provisional heuristics; no global pathfinder, no velocity lead yet, risk of camping or cover-goal oscillation to evaluate with actual matches.
+
 - v0.164.0: Face-centered fixed doors replace moving gaps. Evacuation starts on shield break or disqualification, follows current wall position and existing obstacle steering, remains vulnerable until exit. Camera follows evacuation then surviving player automatically; Tab only after exit/death. Evaluate congestion and path stalls.
 
 - v0.163.0: Identical unlimited-ammo plasma rifle, release-to-fire, tap 20 / full 50, heat 22–52 and 3s forced cooldown, no auto-fire at full charge. Reliable trigger edge queue bounded to eight per peer; movement remains unreliable ordered. Audio uses louder existing blaster for charged shots; bespoke charge/overheat cues requested. Evaluate network timing and whether charge vs taps feels balanced.

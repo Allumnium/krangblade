@@ -1,5 +1,7 @@
 # Solarchy — development TODO
 
+- [ ] v0.165.0: Playtest cover/peek and spacing with 2–8 AI, blocked paths, safe capture and urgent interrupts, shield/heat recovery, final-wall behavior, fair target selection and foul rates. Profile AI per-step cost; verify no indefinite stalemates or center rush. Godot and ENet pending.
+
 - [ ] v0.164.0: Test evacuation from center, corners, moving cover and shrinking walls, doorway alignment, foul shots while walking, remote animation and automatic spectator handoff. Confirm no stuck evacuees with 8 players; runtime/ENet pending.
 
 - [ ] v0.163.0: Test rapid tap and charged release (including brief mouse events, cooldown rejection, dodge/focus/timeout cancellation, late network input), charged cover damage and fouls, heat and overheat, local/remote reticle and charge effect. Execute two-/three-peer ENet and Godot parse/import; tune provisional weapon values. Next immediate evacuation, tactical cover AI and rules/atmosphere passes.

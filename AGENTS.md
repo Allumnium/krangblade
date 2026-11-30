@@ -1,5 +1,7 @@
 # Solarchy — standing project instructions
 
+- v0.165.0: Replace default AI center rush with 10s opening cover tactics, stable per-peer peek cadence, physical cover-relative shelter/firing points scored by range and crowding, fallback strafe/spacing and wall avoidance. Commit when alone, safely opportunistic, already capturing, late opportunity or urgent contest (35% capture). Shield retreat hysteresis 40–72%, heat management and existing dodge/foul logic; same weapons and authority. Semantic AI fixture added; runtime/ENet pending.
+
 - v0.164.0: Downed/disqualified marines immediately auto-walk toward nearest face-centered exit, steering around solid cover and active marines; door opens near approach. Remain vulnerable until exited, preserve graded fouls and no shield overflow. Auto-spectate after exit/death, Tab cycles active contestants. Focused evacuation fixture; runtime/ENet pending.
 
 - v0.163.0: Plasma fires on release, 20 tap to 50 at 1s charge; 0.25s minimum cadence, 22–52 heat per shot, cooling 24/s after 0.35s, 3s lockout at 100. Reliable round-validated queued trigger edges separate from latest-state movement, stale/cancel/dodge suppress release. Same damage for cover and marine, no shield overflow. AI uses charge/release, visuals and Codex updated; semantic and ENet schema fixtures, runtime pending.
