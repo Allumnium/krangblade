@@ -241,7 +241,7 @@ var yard_commands: Dictionary = {}
 var yard_top_slots: Array[Control] = []
 var yard_bottom_slots: Array[Control] = []
 var yard_row_spacers: Array[Control] = []
-var yard_layout_key := Vector3i(-1, -1, -1)
+var yard_layout_key: Array = []
 var yard_queue: HFlowContainer
 var yard_queue_rows: Dictionary = {}
 var command_card: GridContainer
@@ -1157,11 +1157,24 @@ func _build_yard_command_card(parent: VBoxContainer) -> void:
 	yard_commands["rally"] = rally_button
 	hotkeys.register(rally_button, "yard_rally")
 	yard_bottom_slots.assign([station_button, station_spacer, clear, rally_button])
-	_layout_yard_classes(1, true, false)
+	_layout_yard_classes(1, true, false, [])
 	yard_command_scroll.hide()
 
-func _layout_yard_classes(level: int, show_medium_upgrade: bool, show_large_upgrade: bool) -> void:
-	var key := Vector3i(level, int(show_medium_upgrade), int(show_large_upgrade))
+# Use canonical construction eligibility, not affordability, to decide which
+# hulls exist in the card. A group displays the union of fitting unlocked hulls.
+func _yard_researched_kinds(state: Dictionary, refs: Array) -> Array[String]:
+	var kinds: Array[String] = []
+	for kind in ECONOMY.SHIP_KINDS:
+		for ref in refs:
+			var system: Dictionary = state["planets"][ref.x]
+			if ECONOMY.yard_fits(system, ref.y, kind) and ECONOMY.council_ship_available(state, int(system["owner"]), kind):
+				kinds.append(str(kind))
+				break
+	return kinds
+
+func _layout_yard_classes(level: int, show_medium_upgrade: bool, show_large_upgrade: bool, researched_kinds: Array[String]) -> void:
+	# A technology can finish while the selection and yard level stay the same.
+	var key: Array = [level, show_medium_upgrade, show_large_upgrade, researched_kinds]
 	if key == yard_layout_key:
 		return
 	yard_layout_key = key
@@ -1173,7 +1186,7 @@ func _layout_yard_classes(level: int, show_medium_upgrade: bool, show_large_upgr
 		var row: Array[Control] = []
 		for kind in kinds:
 			var button: Button = yard_commands[kind]
-			button.visible = level >= target_level
+			button.visible = level >= target_level and researched_kinds.has(kind)
 			if button.visible:
 				row.append(button)
 		var upgrade: Button = yard_upgrades[target_level]
@@ -1586,7 +1599,7 @@ func _yard_build_input(event: InputEvent, kind: String, button: Button) -> void:
 	var enable: bool = false
 	for ref in refs:
 		var system: Dictionary = state["planets"][ref.x]
-		if not ECONOMY.yard_fits(system, ref.y, kind):
+		if not ECONOMY.yard_fits(system, ref.y, kind) or not ECONOMY.council_ship_available(state, int(system["owner"]), kind):
 			continue
 		eligible.append(ref)
 		enable = enable or not system["yards"][ref.y].get("autobuild", []).has(kind)
@@ -1595,7 +1608,8 @@ func _yard_build_input(event: InputEvent, kind: String, button: Button) -> void:
 	button.accept_event()
 
 func _yard_build_available(system: Dictionary, slot: int, kind: String) -> bool:
-	return ECONOMY.yard_fits(system, slot, kind) and ECONOMY.shipyard_operational(system, slot) and ECONOMY.shipyard_queue_count(system, slot) < ECONOMY.SHIPYARD_QUEUE_LIMIT and ECONOMY.construction_affordable(_state(), system, ECONOMY.construction_cost(system, kind, 1), kind, slot)
+	var state: Dictionary = _state()
+	return ECONOMY.council_ship_available(state, int(system["owner"]), kind) and ECONOMY.yard_fits(system, slot, kind) and ECONOMY.shipyard_operational(system, slot) and ECONOMY.shipyard_queue_count(system, slot) < ECONOMY.SHIPYARD_QUEUE_LIMIT and ECONOMY.construction_affordable(state, system, ECONOMY.construction_cost(system, kind, 1), kind, slot)
 
 func _build_at_yard(kind: String) -> void:
 	var state: Dictionary = _state()
@@ -1643,7 +1657,7 @@ func _refresh_yard_overview(system: Dictionary, owned: bool) -> void:
 	for kind in ECONOMY.SHIP_KINDS:
 		var button: Button = yard_commands[kind]
 		var recipe: Dictionary = ECONOMY.construction_cost(system, kind, 1)
-		button.disabled = not owned or not ECONOMY.yard_fits(system, selected_yard, kind)
+		button.disabled = not owned or not ECONOMY.yard_fits(system, selected_yard, kind) or not ECONOMY.council_ship_available(_state(), int(system["owner"]), kind)
 		var available: bool = owned and _yard_build_available(system, selected_yard, kind)
 		command_card_ui.set_build_available(button, available)
 		var auto: bool = yard.get("autobuild", []).has(kind)
@@ -3246,7 +3260,7 @@ func _refresh() -> void:
 			_refresh_group_yard_commands(state)
 		else:
 			var yard_level: int = int(p["yards"][selected_yard]["level"])
-			_layout_yard_classes(yard_level, yard_level == 1, yard_level == 2)
+			_layout_yard_classes(yard_level, yard_level == 1, yard_level == 2, _yard_researched_kinds(state, [Vector2i(selected, selected_yard)]))
 		return
 	if body_selected:
 		if not grouped_buildings:
@@ -3906,7 +3920,7 @@ func _refresh_group_yard_commands(state: Dictionary) -> void:
 		max_level = maxi(max_level, level)
 		show_medium = show_medium or level == 1
 		show_large = show_large or level == 2
-	_layout_yard_classes(max_level, show_medium, show_large)
+	_layout_yard_classes(max_level, show_medium, show_large, _yard_researched_kinds(state, display_refs))
 	var available: Dictionary = {}
 	for ref in refs:
 		var local: Dictionary = _available_cost_resources(state["planets"][ref.x], ref.y)
@@ -3922,6 +3936,8 @@ func _refresh_group_yard_commands(state: Dictionary) -> void:
 		var queue_space: bool = false
 		for ref in refs:
 			var system: Dictionary = state["planets"][ref.x]
+			if not ECONOMY.council_ship_available(state, int(system["owner"]), kind):
+				continue
 			eligible = eligible or _yard_build_available(system, ref.y, kind)
 			population_met = population_met or (ECONOMY.yard_fits(system, ref.y, kind) and ECONOMY.ship_origin_population_met(system, kind, _state()))
 			if ECONOMY.yard_fits(system, ref.y, kind):

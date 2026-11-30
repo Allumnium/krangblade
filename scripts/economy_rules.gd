@@ -2834,7 +2834,7 @@ static func set_yard_autobuild(state: Dictionary, player: int, index: int, slot:
 	if p.is_empty() or slot < 0 or slot >= p["yards"].size() or not SHIP_KINDS.has(kind):
 		return false
 	var modes: Array = p["yards"][slot].get("autobuild", [])
-	if enabled and not yard_fits(p, slot, kind):
+	if enabled and (not yard_fits(p, slot, kind) or not council_ship_available(state, player, kind)):
 		return false
 	if enabled and not modes.has(kind):
 		modes.append(kind)
@@ -2850,7 +2850,7 @@ static func _refill_yard_autobuild(state: Dictionary, index: int, p: Dictionary)
 		if automatic.is_empty() or not shipyard_operational(p, slot):
 			continue
 		for kind in automatic:
-			if not yard_fits(p, slot, kind) or not ship_crew_available(p, kind, slot, state):
+			if not council_ship_available(state, int(p["owner"]), kind) or not yard_fits(p, slot, kind) or not ship_crew_available(p, kind, slot, state):
 				continue
 			var exists: bool = false
 			for item in p["queue"]:
