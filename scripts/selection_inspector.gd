@@ -195,17 +195,23 @@ func refresh_tiles(state: Dictionary, selected_units: Array[int], selected_ship_
 			tile.set_meta("command_focused", focused)
 			tile.add_theme_stylebox_override("normal", HUD.surface(HUD.CONSOLE_BACKGROUND, Color.WHITE if focused else Color("#284661"), 2, 2))
 			tile.add_theme_stylebox_override("hover", HUD.surface(HUD.CONSOLE_BACKGROUND.lightened(0.06), Color.WHITE if focused else HUD.ACCENT, 2, 2))
-		var hp: float = clampf(float(craft.get("hp", ECONOMY.ship_max_hp(str(craft["kind"])))) / ECONOMY.ship_max_hp(str(craft["kind"])), 0.0, 1.0)
+		var maximum: float = ECONOMY.hull_max_hp(craft)
+		var hp: float = clampf(float(craft.get("hp", maximum)) / maxf(1.0, maximum), 0.0, 1.0)
 		var tint: Color = health_color.call(hp)
-		if tile.get_meta("health_color", Color.TRANSPARENT) != tint or tile.get_meta("hull_kind", "") != craft["kind"]:
-			tile.set_meta("health_color", tint)
+		var variant: int = hull_art.variant_for(str(craft["kind"]), int(craft["owner"]))
+		if tile.get_meta("hull_kind", "") != craft["kind"] or int(tile.get_meta("hull_variant", -1)) != variant:
 			tile.set_meta("hull_kind", craft["kind"])
-			tile.icon = _selection_icon(str(craft["kind"]), tint, int(craft["owner"]))
+			tile.set_meta("hull_variant", variant)
+			tile.icon = _selection_icon(str(craft["kind"]), Color.WHITE, int(craft["owner"]))
+		if tile.get_meta("health_color", Color.TRANSPARENT) != tint:
+			tile.set_meta("health_color", tint)
+			for color_name in ["icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_hover_pressed_color", "icon_focus_color", "icon_disabled_color"]:
+				tile.add_theme_color_override(color_name, tint)
 		var shield_bar: ProgressBar = tile.get_meta("shield_bar")
 		var shield: float = shield_fraction.call(craft)
 		shield_bar.visible = shield >= 0.0 and shield < 1.0
 		shield_bar.value = maxf(0.0, shield)
-		tile.tooltip_text = "%s · HP %.0f / %.0f\nCrew: %s" % [UI_TEXT.ship_kind_name(str(craft["kind"])), float(craft.get("hp", ECONOMY.ship_max_hp(str(craft["kind"])))), ECONOMY.ship_max_hp(str(craft["kind"])), UI_TEXT.crew_text(float(craft.get("crew", 0.0)))]
+		tile.tooltip_text = "%s · HP %.0f / %.0f\nCrew: %s" % [UI_TEXT.ship_kind_name(str(craft["kind"])), float(craft.get("hp", maximum)), maximum, UI_TEXT.crew_text(float(craft.get("crew", 0.0)))]
 	for id in selection_tiles.keys():
 		if not living.has(id):
 			var tile: Button = selection_tiles[id]

@@ -24,6 +24,7 @@ var ship_flags_lens: Button
 # Local observed traffic only; fixed spatial budget, no network traffic.
 const TRAFFIC_AXIS: int = 128
 const TRAFFIC_INTERVAL: float = 0.5
+const TRAFFIC_UPLOAD_INTERVAL_MS: int = 200
 var traffic_enabled: bool = true
 var traffic_lens: Button
 var traffic_sprite: Sprite2D
@@ -33,6 +34,7 @@ var traffic_counts: Dictionary = {}
 var traffic_extent: Vector2 = Vector2.ZERO
 var traffic_dimensions: Vector2i = Vector2i.ONE
 var traffic_last_sample: float = -1.0
+var traffic_last_upload: int = -1
 var traffic_seed: int = -1
 var traffic_dirty: Dictionary = {}
 var traffic_image: Image
@@ -75,6 +77,8 @@ func position_traffic(origin: Vector2, display_size: Vector2) -> void:
 
 func _toggle_traffic() -> void:
 	traffic_enabled = not traffic_enabled
+	if traffic_enabled:
+		traffic_last_upload = -1 # Refresh accumulated changes even if paused.
 	traffic_lens.set_pressed_no_signal(traffic_enabled)
 	traffic_sprite.visible = traffic_enabled and traffic_texture != null
 	map_canvas.queue_redraw()
@@ -91,10 +95,12 @@ func sample_traffic(state: Dictionary, poses: Dictionary, map_extent: Vector2, e
 		traffic_dirty.clear()
 		traffic_image = Image.create(traffic_dimensions.x, traffic_dimensions.y, false, Image.FORMAT_RGBA8)
 		traffic_last_sample = -1.0
+		traffic_last_upload = -1
 		traffic_texture = null
 		traffic_sprite.texture = null
 		traffic_sprite.hide()
 	if now - traffic_last_sample < TRAFFIC_INTERVAL or int(state.get("time_speed", 1)) <= 0:
+		_upload_traffic(empire_color)
 		return
 	traffic_last_sample = now
 	# Poses are already visibility-filtered, including cloak and shared vision.
@@ -115,8 +121,15 @@ func sample_traffic(state: Dictionary, poses: Dictionary, map_extent: Vector2, e
 		counts[owner] = old + 1
 		traffic_counts[index] = counts
 		traffic_dirty[index] = true
+	_upload_traffic(empire_color)
+
+func _upload_traffic(empire_color: Callable) -> void:
 	if traffic_dirty.is_empty() or not traffic_enabled:
 		return
+	var ticks: int = Time.get_ticks_msec()
+	if traffic_last_upload >= 0 and ticks - traffic_last_upload < TRAFFIC_UPLOAD_INTERVAL_MS:
+		return
+	traffic_last_upload = ticks
 	var palette: Dictionary = {}
 	for index in traffic_dirty:
 		var counts: Dictionary = traffic_counts[index]

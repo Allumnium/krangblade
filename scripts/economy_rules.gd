@@ -7307,16 +7307,24 @@ static func _friendly_regen_at(state: Dictionary, claims: Array, owner: int, poi
 
 static func _regenerate_hull(entity: Dictionary, maximum: float, dt: float, friendly: bool = false) -> void:
 	var hp: float = float(entity.get("hp", maximum))
-	entity.erase("territory_regen")
 	if hp > 0.0 and hp < maximum:
 		var rate: float = friendly_regen_rate(maximum) if friendly else PASSIVE_REGEN
 		if friendly:
-			entity["territory_regen"] = rate
+			if float(entity.get("territory_regen", 0.0)) != rate:
+				entity["territory_regen"] = rate
+		elif entity.has("territory_regen"):
+			entity.erase("territory_regen")
 		entity["hp"] = minf(maximum, hp + rate * maxf(0.0, dt))
+	elif entity.has("territory_regen"):
+		entity.erase("territory_regen")
 
 static func _regenerate_at(state: Dictionary, claims: Array, entity: Dictionary, maximum: float, dt: float, owner: int, point: Vector2) -> void:
 	var hp: float = float(entity.get("hp", maximum))
-	_regenerate_hull(entity, maximum, dt, hp > 0.0 and hp < maximum and _friendly_regen_at(state, claims, owner, point))
+	if hp <= 0.0 or hp >= maximum:
+		if entity.has("territory_regen"):
+			entity.erase("territory_regen")
+		return
+	_regenerate_hull(entity, maximum, dt, _friendly_regen_at(state, claims, owner, point))
 
 static func _passive_regeneration(state: Dictionary, dt: float) -> void:
 	var claims: Array = _regen_claims(state)
@@ -15031,7 +15039,9 @@ static func _prepare_withdrawals(state: Dictionary, graph: Dictionary) -> void:
 		var withdrawing: bool = bool(ship.get("retreating", false))
 		var maximum: float = hull_max_hp(ship)
 		var hp: float = float(ship.get("hp", maximum))
-		var emergency: bool = armed(ship) and autocast_enabled(ship, "retreat") and hp <= maximum * WITHDRAW_HP / SHIP_HP
+		if not withdrawing and (hp <= 0.0 or hp >= maximum - EPS):
+			continue
+		var emergency: bool = hp <= maximum * WITHDRAW_HP / SHIP_HP and armed(ship) and autocast_enabled(ship, "retreat")
 		var rest: bool = hp > 0.0 and hp < maximum - EPS and _is_idle_ship(ship) and not ship.has("unit_order") and ship.get("order_queue", []).is_empty() and armada_id(ship) <= 0
 		if not withdrawing and not emergency and not rest:
 			continue
