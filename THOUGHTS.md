@@ -1,6 +1,8 @@
 # Warbound — active thoughts
 
-- v0.142.3: User approved no negative voting and fixed Emperor weight 50; interpret normalization as linear 0–100 (neutral 50). Constitutional empire with a weighted Imperial Council is a naming proposal, not a rename. Tie/no-vote behavior and switching retention still need approval.
+- v0.142.4: Imperial Council naming approved. The Council is the binding political institution, distinct from the central Empire faction and Emperor. Reuse its existing favor standings HUD for naming; future voting interface remains pending. No faction or internal schema rename.
+
+- v0.142.3: User approved no negative voting and fixed Emperor weight 50; interpret normalization as linear 0–100 (neutral 50). Constitutional empire with a weighted Imperial Council naming subsequently approved in v0.142.4. Tie/no-vote behavior and switching retention still need approval.
 
 - v0.142.2: Store ballots independently of favor to allow continuous weight changes without recasting. Raw positive/negative/signed totals plus separate Emperor ballot avoid inventing a binding weight or tie rule; progress switching exposes explicit retention/discard rather than selecting either. No live proposal or vote caller yet. Remaining design gates: zero/negative vote policy, Emperor weight, ties, progress retention and catalog/costs.
 

@@ -270,8 +270,8 @@ func _resource_card(resource: String, description: String, display_name: String 
 func _overview() -> void:
 	_body("Start with a station, Small shipyard, 3 Harvesters and a Freighter. Build your own resource production. Every home system starts with normal Metal and Food production and −50% Crystal production.")
 	_table(["Priority", "Action"], [["1. Supplies", "Mine Metals. Build a Farm and keep food in stock."], ["2. Fleet", "Upgrade your shipyard and build a defensive fleet."], ["3. Expand", "Build a Colony and send it to a neutral system."], ["4. Defend", "Protect mining ships, supply routes and stations."]])
-	_section("Objectives & research")
-	_body("The objectives panel has Discovery, Empire and Other categories. Imperial favor starts at zero, is public, and drifts toward zero at 1 point per simulation minute. Completed Imperial trade earns 1 favor per 100 GC settled. Imperial buy/sell quotes vary up to 25% with favor. Destroying pirates earns favor; destroying rival ships and structures costs favor, especially civilian ships. Defenders pay 20% of the normal penalty; Imperial assets triple it. Missions and research are pending.")
+	_section("Imperial Council")
+	_body("Objectives have Discovery, Empire and Other categories. The Imperial Council displays public favor standings. Favor starts at zero and drifts toward zero at 1 point per simulation minute. Completed Imperial trade earns 1 favor per 100 GC settled. Imperial buy/sell quotes vary up to 25% with favor. Destroying pirates earns favor; destroying rival ships and structures costs favor, especially civilian ships. Defenders pay 20% of the normal penalty; Imperial assets triple it. Missions and research are pending.")
 	_section("Exploration")
 	_body("Toggle Explore on a Scout to immediately replace its orders with scouting. Scouts seek nearby unexplored space first, then refresh dark areas, and avoid sensor-detected hostiles. Sensors reach twice as far as vision and show flags through fog. Science Vessels have 3400 sight and 6800 sensor range.")
 	_section("Victory")
