@@ -5904,6 +5904,16 @@ func _draw_map_content() -> void:
 			var owner: int = int(ship["owner"])
 			var tint: Color = _overview_flag_color(owner)
 			world_batches.queue_ship_flag(point, WORLD_RENDER_BATCHES.SHIP_FLAG_RADIUS, tint, WORLD_RENDER_BATCHES.ship_flag_role(str(ship["kind"])), true)
+	# Council intelligence is an icon-only contact, never a fog reveal.
+	if not fog_state.observing and ECONOMY.faction_has_shared_technology(state, _me(), "pirate_early_warning"):
+		for ship in state["ships"]:
+			if int(ship["owner"]) != ECONOMY.PIRATE_OWNER or poses.has(int(ship["id"])):
+				continue
+			if logistics_view.ship_flags_enabled and fog_state.is_sensor_contact(int(ship["id"])) and _ship_has_flag(ship):
+				continue
+			var point: Vector2 = _screen_point(ship_motion.world_position(ship, points, session))
+			if viewport_bounds.grow(32.0).has_point(point):
+				world_batches.queue_ship_flag(point, WORLD_RENDER_BATCHES.SHIP_FLAG_RADIUS, _overview_flag_color(ECONOMY.PIRATE_OWNER), WORLD_RENDER_BATCHES.ship_flag_role(str(ship["kind"])), true)
 	world_effects.draw_destructions(viewport_bounds, visual_clock, _ship_scale, _screen_point, world_batches)
 	world_batches.flush_world(visual_clock, hull_art)
 	var transfer_poses: Dictionary = poses
