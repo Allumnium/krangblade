@@ -1345,7 +1345,7 @@ func _physics_process(delta: float) -> void:
 		if not is_solo:
 			for id in _connected_guests():
 				_rpc_arena_state.rpc_id(id, round_id, arena)
-	if str(arena.get("phase", "")) == "finished" and float(arena.get("result_time", 0.0)) >= 6.0:
+	if str(arena.get("phase", "")) == "finished" and float(arena.get("result_time", 0.0)) >= ARENA.RESULT_SECONDS:
 		return_to_lobby()
 
 @rpc("authority", "call_remote", "reliable", 2)

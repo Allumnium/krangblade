@@ -55,6 +55,13 @@ const CUES: Dictionary = {
 	"arena_shield_hit": [0.22, 0.50, 4, 2],
 	"arena_shield_break": [0.40, 0.70, 3, 4],
 	"arena_recharge": [0.46, 0.30, 2, 1],
+	"arena_charge": [0.50, 0.25, 3, 1],
+	"arena_charge_ready": [0.16, 0.30, 3, 2],
+	"arena_overheat": [0.72, 0.36, 3, 3],
+	"arena_weapon_ready": [0.23, 0.27, 3, 1],
+	"arena_door": [0.50, 0.32, 2, 1],
+	"arena_near_miss": [0.18, 0.35, 2, 1],
+	"arena_charged_shot": [0.30, 0.55, 4, 2],
 	"missile": [0.62, 0.23, 3, 3],
 	"explosion_tiny": [0.20, 1.62, 2, 4],
 	"explosion_small": [0.55, 2.43, 4, 5],
@@ -168,6 +175,10 @@ static func arena_event_cues(kind: String, down_index: int = 0) -> Array[String]
 			return ["shield_shattered" if down_index % 2 == 0 else "champion_falls", "cheer_gentle"]
 		"warning", "foul_play", "very_foul_play":
 			return [kind, ""]
+		"capture_near", "last_standing", "final_ring":
+			return ["", "cheer_loud"]
+		"capture_denied", "walls_closing":
+			return ["", "cheer_gentle"]
 		"victory":
 			return ["victory", "cheer_loud"]
 	return ["", ""]
@@ -528,6 +539,24 @@ func _synthesize(kind: String, variant: int) -> AudioStreamWAV:
 			"arena_recharge":
 				frequency = lerpf(320.0, 920.0, u)
 				sample = (sin(phase) * 0.45 + sin(phase * 1.5) * 0.19) * sin(PI * u)
+			"arena_charge":
+				frequency = lerpf(180.0, 1150.0, u)
+				sample = (sin(phase + 0.8 * sin(phase * 0.5)) * 0.48 + low * 0.2) * sin(PI * u)
+			"arena_charge_ready", "arena_weapon_ready":
+				frequency = lerpf(960.0, 1550.0, u)
+				sample = (sin(phase) * 0.5 + sin(phase * 1.5) * 0.2) * exp(-3.0 * u)
+			"arena_overheat":
+				frequency = lerpf(370.0, 110.0, u)
+				sample = (grit * 0.9 + sin(phase) * 0.25) * exp(-3.0 * u)
+			"arena_door":
+				frequency = lerpf(95.0, 180.0, u)
+				sample = (low * 1.4 + sin(phase) * 0.25 + grit * 0.4) * sin(PI * u)
+			"arena_near_miss":
+				frequency = lerpf(1700.0, 390.0, u)
+				sample = (grit * 0.55 + sin(phase) * 0.3) * sin(PI * u)
+			"arena_charged_shot":
+				frequency = lerpf(700.0, 85.0, u)
+				sample = (sin(phase + 1.2 * sin(phase * 0.5)) * 0.55 + low * 0.8 + grit * 0.5) * exp(-4.5 * u)
 			"blaster":
 				frequency = lerpf(690.0, 110.0, u)
 				sample = (sin(phase) * 0.38 + sin(phase * 0.52) * 0.23 + grit * 0.85 + noise * 0.23 * exp(-20.0 * u)) * exp(-7.0 * u)

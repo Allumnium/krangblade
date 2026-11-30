@@ -1,5 +1,7 @@
 # Solarchy — development TODO
 
+- [ ] v0.166.0: Playtest rules card during prepare/countdown and F1, compact weapon HUD, near-miss filtering and SFX, crowd events, gate lights, winner banner and 8s result return. Execute ENet guest reliable tap check, Godot runtime/render/audio. Remaining RTS tournament integration and exact foul favor penalties, instant rematch design, improved arena art/voice assets and deeper AI aim/path tuning.
+
 - [ ] v0.165.0: Playtest cover/peek and spacing with 2–8 AI, blocked paths, safe capture and urgent interrupts, shield/heat recovery, final-wall behavior, fair target selection and foul rates. Profile AI per-step cost; verify no indefinite stalemates or center rush. Godot and ENet pending.
 
 - [ ] v0.164.0: Test evacuation from center, corners, moving cover and shrinking walls, doorway alignment, foul shots while walking, remote animation and automatic spectator handoff. Confirm no stuck evacuees with 8 players; runtime/ENet pending.

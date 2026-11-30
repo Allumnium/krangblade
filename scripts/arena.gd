@@ -32,6 +32,10 @@ var local_aim: Vector2 = Vector2.ZERO
 var spectator_id: int = -1
 var objective_status: Label
 var previous_shot_counts: Dictionary = {}
+var previous_weapon_states: Dictionary = {}
+var show_rules: bool = false
+var crowd_pulse_until: int = 0
+var near_miss_until: int = 0
 var last_impact_sequence: int = 0
 var impact_flashes: Array[Dictionary] = []
 # Client-local motion samples, never written into the authority snapshot.
@@ -83,7 +87,7 @@ func _ready() -> void:
 	instructions.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	instructions.offset_top = -48.0
 	instructions.offset_bottom = -8.0
-	instructions.text = "WASD  Move     Shift  Walk     Mouse  Aim     LMB  Tap / hold & release     Space  Dodge     E  Capture"
+	instructions.text = "WASD  Move   ·   Shift  Walk   ·   LMB  Tap / hold & release   ·   Space  Dodge   ·   E  Capture\nF1  Rules   ·   Tab  Next spectator"
 	add_child(instructions)
 	session.arena_changed.connect(_sync)
 	_sync()
@@ -137,6 +141,9 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			dodge_requested = true
 		elif event.physical_keycode == KEY_TAB:
 			_cycle_spectator()
+		elif event.physical_keycode == KEY_F1:
+			show_rules = not show_rules
+			queue_redraw()
 
 func _cycle_spectator() -> void:
 	var state: Dictionary = session.arena
@@ -265,6 +272,8 @@ func _sync() -> void:
 		var sequence: int = int(event["sequence"])
 		if sequence > last_audio_sequence:
 			mixer.play_arena_event(sequence, str(event["kind"]))
+			if str(event["kind"]) in ["marine_downed", "capture_near", "capture_denied", "last_standing", "final_ring", "victory"]:
+				crowd_pulse_until = Time.get_ticks_msec() + 1600
 			last_audio_sequence = sequence
 	match str(state["phase"]):
 		"prepare":
@@ -274,7 +283,7 @@ func _sync() -> void:
 		"finished":
 			var winner: int = int(state["winner"])
 			status.text = "Draw" if winner < 0 else "%s wins!" % str(state["marines"][winner]["name"])
-			status.text += "  |  Returning in %.0fs" % maxf(0.0, 6.0 - float(state["result_time"]))
+			status.text += "  |  Returning in %.0fs" % maxf(0.0, RULES.RESULT_SECONDS - float(state["result_time"]))
 		_:
 			status.text = "Shield Contest  |  %.0fs" % maxf(0.0, RULES.ROUND_SECONDS - float(state["elapsed"]))
 	_update_objective_status(state)
@@ -393,19 +402,38 @@ func _draw_shield_flash(pos: Vector2, radius: float, flash: Dictionary) -> void:
 func _sample_weapon_audio(state: Dictionary) -> void:
 	if state.is_empty():
 		previous_shot_counts.clear()
+		previous_weapon_states.clear()
 		return
 	var counts: Dictionary = {}
 	for id in state["marines"]:
 		var marine: Dictionary = state["marines"][id]
+		var point: Vector2 = marine["position"]
+		var old: Dictionary = previous_weapon_states.get(id, {})
+		var charge: float = float(marine["charge"])
+		var overheat: float = float(marine["overheat"])
+		var old_charge: float = float(old.get("charge", 0.0))
+		var old_overheat: float = float(old.get("overheat", 0.0))
+		if charge >= 0.2 and old_charge < 0.2:
+			_play_arena_spatial("arena_charge", point)
+		if charge >= RULES.CHARGE_SECONDS - 0.01 and old_charge < RULES.CHARGE_SECONDS - 0.01:
+			_play_arena_spatial("arena_charge_ready", point)
+		if overheat > 0.0 and old_overheat <= 0.0:
+			_play_arena_spatial("arena_overheat", point)
+		elif overheat <= 0.0 and old_overheat > 0.0 and RULES.active(marine):
+			_play_arena_spatial("arena_weapon_ready", point)
+		var direction: Vector2 = marine["exit_dir"]
+		var door_open: bool = direction != Vector2.ZERO and str(marine["status"]) not in ["exited", "dead"] and point.dot(direction) >= float(state["half"]) - 45.0 and absf(point.cross(direction)) < RULES.EXIT_HALF_WIDTH + 12.0
+		if door_open and not bool(old.get("door", false)):
+			_play_arena_spatial("arena_door", point)
+		previous_weapon_states[id] = {"charge": charge, "overheat": overheat, "door": door_open}
 		var count: int = int(marine.get("shots_fired", 0))
 		var previous: int = int(previous_shot_counts.get(id, 0))
 		counts[id] = count
 		if count > previous:
 			# Existing blaster MP3, through the shared spatial SFX pool. One
 			# cue per received update even if multiple shots arrived together.
-			var point: Vector2 = marine["position"]
 			var gain: float = SFX.weapon_spatial_gain(point.distance_to(camera_position), CAMERA_VIEW_WIDTH * 0.55, 8.0)
-			mixer.play_cue("blaster", gain * (1.0 + 0.5 * float(marine.get("last_shot_charge", 0.0))), true, point)
+			mixer.play_cue("arena_charged_shot" if float(marine.get("last_shot_charge", 0.0)) >= 0.55 else "blaster", gain, true, point)
 	previous_shot_counts = counts
 
 func _play_arena_spatial(cue: String, point: Vector2, gain_scale: float = 1.0) -> void:
@@ -424,6 +452,12 @@ func _sample_impacts(state: Dictionary) -> void:
 			continue
 		last_impact_sequence = sequence
 		var kind: String = impact["kind"]
+		if kind == "near_miss":
+			var followed_id: int = spectator_id if spectator_id >= 0 else _local_id()
+			if int(impact.get("recipient", -1)) == followed_id:
+				_play_arena_spatial("arena_near_miss", impact["point"])
+				near_miss_until = now + 220
+			continue
 		var cue: String = "arena_metal_hit"
 		match kind:
 			"shield": cue = "arena_shield_hit"
@@ -491,6 +525,8 @@ func _draw() -> void:
 	_draw_reticle(state, local_id)
 	_draw_objective_marker(state, local_id)
 	_draw_roster(state, local_id)
+	_draw_weapon_hud(state, local_id)
+	_draw_rules_and_ceremony(state)
 
 # Original procedural placeholder art; no external assets or gameplay geometry.
 func _draw_stadium(state: Dictionary, half: float) -> void:
@@ -507,9 +543,12 @@ func _draw_stadium(state: Dictionary, half: float) -> void:
 			for seat in range(-seats, seats + 1):
 				var seat_pos: Vector2 = normal * distance + tangent * float(seat) * 25.0
 				var tint: Color = Color("#9b967d") if posmod(seat + tier, 5) == 0 else Color("#536a7a")
+				if Time.get_ticks_msec() < crowd_pulse_until and posmod(seat + tier + int(Time.get_ticks_msec() / 100), 4) == 0:
+					tint = Color("#f5d597")
 				draw_circle(seat_pos, 3.5, tint)
 	draw_colored_polygon(RULES.polygon(outer), Color("#172431"))
 	draw_colored_polygon(RULES.polygon(half), Color("#2b3a45"))
+	_draw_arena_lighting(state, half)
 	for i in range(-8, 9):
 		var axis: float = float(i) * 55.0
 		if absf(axis) < half:
@@ -561,6 +600,34 @@ func _draw_stadium(state: Dictionary, half: float) -> void:
 	draw_circle(Vector2.ZERO, 5.0, Color("#fff4d9"))
 	if float(state["capture"]) > 0.0:
 		draw_arc(Vector2.ZERO, RULES.CAPTURE_RADIUS + 7.0, -PI * 0.5, -PI * 0.5 + TAU * float(state["capture"]) / RULES.CAPTURE_SECONDS, 48, module_color, 5.0, true)
+
+# Decorative floor lighting and gate machinery only; no physical geometry.
+func _draw_arena_lighting(state: Dictionary, half: float) -> void:
+	var pressure: float = clampf((RULES.START_HALF - half) / (RULES.START_HALF - RULES.END_HALF), 0.0, 1.0)
+	for i in range(RULES.WALL_COUNT):
+		var normal: Vector2 = RULES.WALL_NORMALS[i]
+		var tangent: Vector2 = normal.rotated(PI * 0.5)
+		var light_color: Color = Color("#5dbed8").lerp(Color("#f57d4d"), pressure)
+		var gate: Vector2 = normal * (half - 8.0)
+		draw_colored_polygon(PackedVector2Array([gate - tangent * 26.0, gate + tangent * 26.0, normal * (half - 85.0) + tangent * 48.0, normal * (half - 85.0) - tangent * 48.0]), Color(light_color, 0.055))
+		for side in [-1.0, 1.0]:
+			var panel: Vector2 = gate + tangent * side * (RULES.EXIT_HALF_WIDTH + 9.0)
+			draw_line(panel - normal * 10.0, panel + normal * 9.0, Color("#101922"), 9.0, true)
+			draw_line(panel - normal * 7.0, panel + normal * 7.0, light_color, 2.0, true)
+		var beam_pos: Vector2 = normal * (half - 50.0)
+		draw_arc(beam_pos, 18.0, 0.0, TAU, 24, Color(light_color, 0.18), 1.5, true)
+	if state["phase"] == "finished" and int(state["winner"]) >= 0:
+		var winner: Dictionary = state["marines"][state["winner"]]
+		var point: Vector2 = winner["position"]
+		var tint: Color = LOBBY.EMPIRE_COLORS[int(winner["color"])]
+		draw_circle(point, 70.0, Color(tint, 0.13))
+		draw_arc(point, 55.0 + 4.0 * sin(float(Time.get_ticks_msec()) * 0.006), 0.0, TAU, 48, Color(tint, 0.85), 3.0, true)
+	elif state["phase"] in ["prepare", "countdown"]:
+		for marine in state["marines"].values():
+			var point: Vector2 = marine["position"]
+			var tint: Color = LOBBY.EMPIRE_COLORS[int(marine["color"])]
+			draw_circle(point, 48.0, Color(tint, 0.10))
+			draw_arc(point, 46.0, 0.0, TAU, 32, Color(tint, 0.55), 2.0, true)
 
 func _draw_recharge_pads(state: Dictionary) -> void:
 	var enabled: bool = RULES.recharge_pads_active(state)
@@ -809,3 +876,60 @@ func _draw_roster(state: Dictionary, own_id: int) -> void:
 			draw_string(font, Vector2(x + 9.0, y + 44.0), "%.0f dmg  •  %d downs  •  %.0f%% hits" % [float(marine["shield_damage"]), int(marine["downs"]), accuracy], HORIZONTAL_ALIGNMENT_LEFT, width - 18.0, 11, Color("#c3d1da"))
 			if row_height >= 55.0:
 				draw_string(font, Vector2(x + 9.0, y + 53.0), "Best %.1fs  •  %d rolls" % [float(marine["best_capture"]), int(marine["dodges"])], HORIZONTAL_ALIGNMENT_LEFT, width - 18.0, 11, Color("#a8c2d0"))
+
+func _draw_weapon_hud(state: Dictionary, id: int) -> void:
+	var marine: Dictionary = state["marines"].get(id, {})
+	if state["phase"] != "playing" or not RULES.active(marine):
+		return
+	var width: float = minf(310.0, size.x - 32.0)
+	var origin := Vector2((size.x - width) * 0.5, size.y - 107.0)
+	var hot: bool = float(marine["overheat"]) > 0.0
+	draw_rect(Rect2(origin, Vector2(width, 52.0)), Color("#101a26e8"))
+	var font: Font = get_theme_default_font()
+	draw_string(font, origin + Vector2(8, 15), "CHARGE", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("#a6d9ef"))
+	draw_string(font, origin + Vector2(8, 35), "HEAT", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("#f0ba83"))
+	_draw_meter(Rect2(origin + Vector2(77, 6), Vector2(width - 85.0, 11.0)), float(marine["charge"]) / RULES.CHARGE_SECONDS, Color("#69d9ff"))
+	_draw_meter(Rect2(origin + Vector2(77, 26), Vector2(width - 85.0, 11.0)), float(marine["heat"]) / RULES.HEAT_MAX, Color("#f07869") if hot else Color("#e4ba69"))
+	if hot:
+		draw_string(font, origin + Vector2(77, 48), "OVERHEATED  %.1fs" % float(marine["overheat"]), HORIZONTAL_ALIGNMENT_LEFT, width - 85.0, 10, Color("#ff8f79"))
+	elif float(marine["charge"]) >= RULES.CHARGE_SECONDS - 0.01:
+		draw_string(font, origin + Vector2(77, 48), "FULL CHARGE — RELEASE", HORIZONTAL_ALIGNMENT_LEFT, width - 85.0, 10, Color("#b1ecff"))
+	if Time.get_ticks_msec() < near_miss_until:
+		draw_arc(_center(), minf(size.x, size.y) * 0.33, -PI * 0.9, -PI * 0.1, 32, Color(1.0, 0.74, 0.40, 0.48 * float(near_miss_until - Time.get_ticks_msec()) / 220.0), 2.0, true)
+
+func _draw_rules_and_ceremony(state: Dictionary) -> void:
+	var phase: String = state["phase"]
+	var font: Font = get_theme_default_font()
+	if phase == "finished":
+		var winner: int = int(state["winner"])
+		var title: String = "NO VICTOR — DRAW" if winner < 0 else str(state["marines"][winner]["name"]).to_upper() + " WINS"
+		var tint: Color = Color("#f5d597") if winner < 0 else LOBBY.EMPIRE_COLORS[int(state["marines"][winner]["color"])]
+		var width: float = minf(410.0, size.x - 32.0)
+		var origin := Vector2((size.x - width) * 0.5, size.y * 0.73)
+		draw_rect(Rect2(origin, Vector2(width, 64.0)), Color("#101a26e8"))
+		draw_rect(Rect2(origin, Vector2(width, 3.0)), tint)
+		draw_string(font, origin + Vector2(8, 30), title, HORIZONTAL_ALIGNMENT_CENTER, width - 16.0, 20, tint.lightened(0.25))
+		draw_string(font, origin + Vector2(8, 49), "Shield Contest • " + ("Time expired" if winner < 0 else "Module secured"), HORIZONTAL_ALIGNMENT_CENTER, width - 16.0, 13, Color("#d3dce4"))
+		return
+	if phase not in ["prepare", "countdown"] and not show_rules:
+		return
+	var width: float = minf(470.0, size.x - 32.0)
+	var x: float = size.x - width - 16.0 if phase == "playing" else (size.x - width) * 0.5
+	var origin := Vector2(x, 95.0)
+	var lines: PackedStringArray = [
+		"01  HOLD E in the center for 5 seconds to win.",
+		"      Damage, leaving or another active marine resets capture.",
+		"02  Tap LMB for 20 damage; hold 1s and release for 50.",
+		"      Watch heat — a full meter locks the rifle for 3s.",
+		"03  Shields recover after 4s; use cover and recharge pads.",
+		"04  Shield broken? Your marine exits. No more fighting.",
+		"      Do NOT shoot defeated contestants: fouls disqualify.",
+		"05  Walls close in. Timeout is a draw, even if you survive.",
+		"      Space dodges; Tab cycles spectators after elimination."
+	]
+	draw_rect(Rect2(origin, Vector2(width, 233.0)), Color("#0e1824f2"))
+	draw_rect(Rect2(origin, Vector2(width, 3.0)), Color("#d6b66f"))
+	draw_string(font, origin + Vector2(12, 25), "SHIELD CONTEST  /  RULES", HORIZONTAL_ALIGNMENT_LEFT, width - 24.0, 17, Color("#f5d597"))
+	for i in range(lines.size()):
+		draw_string(font, origin + Vector2(12, 48 + i * 19), lines[i], HORIZONTAL_ALIGNMENT_LEFT, width - 24.0, 13, Color("#d1dfe8"))
+	draw_string(font, origin + Vector2(12, 225), "F1  Toggle rules during the round", HORIZONTAL_ALIGNMENT_LEFT, width - 24.0, 11, Color("#8fa9ba"))
