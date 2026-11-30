@@ -294,6 +294,7 @@ func _resources() -> void:
 	_body("Freighters may keep loading or unloading continuously, but must wait 3 simulation seconds after their last transfer before reversing cargo direction.")
 	_section("Antimatter")
 	_body("Science Vessels carry up to 10 Crystals or one Antimatter item (full hold). Deliver Crystals using another cargo ship’s Unload command. Pulsars are temporarily absent from generated maps. Auto-Research (Z) prepares Crystal supplies from nearby owned cargo ships or a physical station dock. No live research projects are available yet.")
+	_body("The shared research rules grant permanent early access to the leading Crystal contributor at 80% progress; tied leaders share access. Global access follows at completion. The Council project catalog is not yet active.")
 
 func _population() -> void:
 	_body("Homes start with %.0f residents. Station economic upgrades cost Galactic Credits only; shipyards and PDS retain material requirements. Residents pay taxes, consume Food and provide ship crews. Population has fixed base growth and no capacity or starvation losses." % (E.HOME_POPULATION + E.ORBITAL_HOUSING_POPULATION))
