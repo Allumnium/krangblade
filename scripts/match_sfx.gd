@@ -165,6 +165,13 @@ func _ready() -> void:
 # (with the current sequence when joining an already-running round), then
 # supplies new authority events in increasing sequence order. One down event
 # corresponds to the shield breaking AND the marine falling, not two cues.
+# Reprimands address the actual offender, never the spectator's followed
+# contestant. Unattributed legacy reprimands are intentionally silent.
+static func arena_event_audible(event: Dictionary, local_id: int) -> bool:
+	if str(event.get("kind", "")) in ["warning", "foul_play", "very_foul_play"]:
+		return int(event.get("offender", -1)) == local_id and local_id > 0
+	return true
+
 static func arena_event_cues(kind: String, down_index: int = 0) -> Array[String]:
 	match kind:
 		"round_prepare":
