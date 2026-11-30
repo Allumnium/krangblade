@@ -4182,6 +4182,7 @@ func _initialize() -> void:
 	_test_science_research_supply()
 	_test_shared_technology_adoption()
 	_test_shared_research_ballots()
+	_test_shared_research_leadership()
 	_test_salvage()
 	_test_opportunistic_salvage()
 	_test_remote_salvage()
@@ -7034,6 +7035,35 @@ func _test_shared_research_ballots() -> void:
 	assert(not ECON._switch_shared_research(state, "b", true))
 	assert(not ECON.shared_research_tally(state)["projects"].has("b"))
 	print("PASS: replaceable research ballots, live favor tally and explicit switch progress policies")
+
+func _test_shared_research_leadership() -> void:
+	var state: Dictionary = _funded_fixture(_planetary_fixture(708, 2), {1: {"team": 1}, 2: {"team": 2}}, [1, 2], false)
+	assert(ECON._propose_shared_research(state, "shield", 10.0))
+	assert(ECON._propose_shared_research(state, "other", 20.0))
+	assert(ECON._switch_shared_research(state, "shield", true))
+	var research: Dictionary = state["shared_research"]
+	research["progress"] = 4.0
+	ECON._record_shared_research_contribution(state, 1, 4.0)
+	assert(not ECON.faction_has_shared_technology(state, 1, "shield"))
+	assert(ECON._switch_shared_research(state, "other", true))
+	assert(ECON._switch_shared_research(state, "shield", true))
+	research["progress"] = 8.0
+	ECON._record_shared_research_contribution(state, 2, 4.0)
+	assert(ECON.faction_has_shared_technology(state, 1, "shield"))
+	assert(ECON.faction_has_shared_technology(state, 2, "shield"))
+	assert(research["leadership_awarded"]["shield"].size() == 2)
+	assert(ECON._switch_shared_research(state, "other", false))
+	assert(ECON.faction_has_shared_technology(state, 1, "shield"))
+	assert(ECON._grant_early_shared_technology(state, 1, "other"))
+	assert(not ECON.faction_has_shared_technology(state, 2, "other"))
+	assert(not ECON._grant_early_shared_technology(state, 1, "other"))
+	var craft: Dictionary = {"owner": 1}
+	ECON._inherit_completed_research(state, craft)
+	assert(ECON.ship_has_shared_technology(craft, "shield"))
+	assert(ECON.ship_has_shared_technology(craft, "other"))
+	research["completed"].append("other")
+	assert(ECON.faction_has_shared_technology(state, 2, "other"))
+	print("PASS: permanent early technology access, ties, switching and global completion")
 
 func _test_shared_technology_adoption() -> void:
 	var state: Dictionary = _funded_fixture(_planetary_fixture(706, 2), {1: {"team": 1}, 2: {"team": 1}}, [1, 2])
