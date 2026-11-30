@@ -1,5 +1,7 @@
 # Solarchy — active thoughts
 
+- v0.152.1: Shield Contest is objective capture, not deathmatch. Reuse marine simulation for future missions and standalone host-selected game mode. At 240 RP delay the shield award, freeze shield research during 30-second invitation, then pause RTS for all competitors if approved. No Emperor marine, AI research leaders decline; recorded tied research leaders are fallback. Warning for minor damage to kneeling/evacuating marine, foul below half HP, very foul on death. Exact escalating penalties unresolved; no gameplay changes yet.
+
 - v0.152.0: Provisional conservative AI research target of one vessel after basic defense; no bonus research or free supplies. AI supports the current unfinished project because shield is the only approved catalog entry; revisit voting preferences when multiple technologies exist.
 
 - v0.151.0: Existing colonization rejects owner-zero systems with a surviving station. Collapse therefore decommissions remaining orbital stations through the existing teardown, preserving planet-side upgrades; no new neutral station capture mechanic. Fixed installations are removed rather than creating neutral firing structures. Research history and player grants retained, favor frozen. Resolve collapse after station damage batch.
