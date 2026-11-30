@@ -1,5 +1,7 @@
 # Solarchy — active thoughts
 
+- v0.168.4: Escalating respawn delay should make late objective fights more decisive without a shrinking map. Provisional timing convention locks delay at bay arrival using completed active-play minutes (not defeat count or wall-clock time); evaluate total walk-back plus recovery downtime in the larger facility. No live rule changes.
+
 - v0.168.3: Approved unlimited stacking and one random upgrade dropped per ordinary defeat. Test snowballing, repeated stacks (especially cooldown and charge modifiers), pickup stock/respawn cadence and camping; use mathematically valid stat formulas and finite map pickup supply rather than an unapproved upgrade cap. Provisional implementation choices: deterministic authority RNG, drop physical pickup at defeat location, choose uniformly across equipped instances, recover in protected faction bay. Exact pickup values/cadence, bay protection and death during evacuation remain to resolve. Design-only.
 
 - v0.168.0: World-only CanvasModulate and pooled 2D lights/occluders keep HUD and capture logic independent. Four shadowed floodlights and eight transient non-shadowing combat lights cap cost; contact shadows are stylized, marine blocker uses a simple circular footprint rather than alpha silhouette. Check self-shadowing, dark armor, Compatibility renderer limits and maximum-player performance; lighting is cosmetic and must not obscure targets.

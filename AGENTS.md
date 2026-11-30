@@ -1,5 +1,7 @@
 # Solarchy — standing project instructions
 
+- v0.168.4: Approved respawn recovery starts at 5s and increases by 2s per completed minute of active arena play. Implementation convention: sample elapsed time at arrival in the respawn bay and lock that countdown (5/7/9/11/13s during minutes 1–5); no extension mid-countdown, walking time separate, unlimited ordinary respawns and permanent foul disqualification unchanged. Design-only; pending facility implementation.
+
 - v0.168.3: User approved fixed facility with no contraction or mandatory lockdown, unlimited respawns via automatic walk-back and 5s recovery at respawn room, lose/drop one random equipped upgrade on ordinary defeat, unlimited upgrades with normal duplicate stacking, periodically replenishing random pickups, permanent disqualification for serious fouls. Equal starting rifles, 300s active round, 60s objective lock, five-second capture, wall-blocked enemy visibility and existing tournament favor rules remain. Supersedes v0.168.1–2 lockdown/respawn proposals. Design-only; live arena unchanged until implementation.
 
 - v0.168.2: User proposes replacing room lockdown and permanent elimination with a fixed facility and automatic walk-back to respawn/re-entry. Record as revised design direction, pending confirmation of respawn protection, timing, pickup retention/cap and foul treatment; defer implementing earlier lockdown plan until settled. Five-minute match, one-minute objective unlock, random pickups, equal starting rifles and wall-blocked visibility remain approved. Design-only.
