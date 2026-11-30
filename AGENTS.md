@@ -1,5 +1,7 @@
 # Solarchy — standing project instructions
 
+- v0.168.2: User proposes replacing room lockdown and permanent elimination with a fixed facility and automatic walk-back to respawn/re-entry. Record as revised design direction, pending confirmation of respawn protection, timing, pickup retention/cap and foul treatment; defer implementing earlier lockdown plan until settled. Five-minute match, one-minute objective unlock, random pickups, equal starting rifles and wall-blocked visibility remain approved. Design-only.
+
 - v0.168.1: Record approved Shield Contest facility expansion: larger interconnected room/corridor/door layout, random equipment pickups, progressive room lockdown instead of moving walls, wall-blocked enemy visibility, 300s round, center capture locked for first 60s, equal starting rifles and in-round specialization. Upgrade cap unanswered; proposed balance/layout details remain open. Design-only; current live arena rules unchanged pending coherent implementation.
 
 - v0.168.0: Arena world drawn on an independent lit CanvasLayer (HUD and floating meters unlit). Four soft-shadow PointLight2D floodlights, ambient fill, central capture-color light, bounded non-shadowing muzzle/shot light pools; moving solid cover, live interpolated marine positions, module and wall segments use reusable LightOccluder2D geometry, centered door gaps shared with wall art. Soft contact shadows and closing-ring warmth. Client-only, no authority/physics/input/RPC changes. Godot parser/render/ENet pending.
