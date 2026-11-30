@@ -2,6 +2,15 @@ extends RefCounted
 ## Local presentation only. No authoritative state or network messages.
 const ECON = preload("res://scripts/economy_rules.gd")
 const MUSIC_DIR: String = "res://assets/music/"
+# Known shipped tracks also cover editor/import/export directory enumeration
+# differences. New suffixed tracks are still picked up automatically.
+const SHIPPED_TRACKS: Array[String] = [
+	"Dust and Drift-1.mp3", "The Last Outpost-1.mp3", "peaceful-1.mp3",
+	"Dust and Stars-2.mp3", "Proxima Frontier-2.mp3",
+	"Dust and Stardust-3.mp3", "Outpost Alpha-4.mp3",
+	"Frontier Echoes-5.mp3", "frontier standoff-5.mp3", "frontier standoff-round-two-5.mp3",
+]
+const ARENA_FALLBACK = preload("res://assets/music/Orbital Cadence-menu.mp3")
 const SAMPLE_SECONDS: float = 1.0
 const RISE_SECONDS: float = 1.0
 const FALL_SECONDS: float = 60.0
@@ -22,6 +31,8 @@ var _players: Array[AudioStreamPlayer] = []
 var _current: int = 0
 var _fade: float = -1.0
 var _tracks: Dictionary = {}
+var _arena_mode: bool = false
+var _reported_empty: bool = false
 var _last_track: String = ""
 var _rng := RandomNumberGenerator.new()
 var _health: Dictionary = {}
@@ -41,21 +52,31 @@ static func track_level(filename: String) -> int:
 static func should_switch(from_level: int, to_level: int) -> bool:
 	return from_level != to_level
 
-func configure(parent: Node, first: AudioStreamPlayer) -> void:
+func configure(parent: Node, first: AudioStreamPlayer, arena_mode: bool = false) -> void:
 	var second := AudioStreamPlayer.new()
 	parent.add_child(second)
 	_players = [first, second]
 	_rng.randomize()
-	# ResourceLoader lists imported resources in exported builds too.
+	_arena_mode = arena_mode
+	_reported_empty = false
+	_tracks.clear()
+	# Merge auto-discovery with the verified shipped filenames.
 	for filename in ResourceLoader.list_directory(MUSIC_DIR):
-		var level: int = track_level(filename)
-		if level == 0:
-			continue
-		if not _tracks.has(level):
-			_tracks[level] = []
-		_tracks[level].append(MUSIC_DIR + filename)
+		_register_track(filename)
+	for filename in SHIPPED_TRACKS:
+		_register_track(filename)
 	for level in _tracks:
 		_tracks[level].sort()
+
+func _register_track(filename: String) -> void:
+	var level: int = track_level(filename)
+	var path: String = MUSIC_DIR + filename
+	if level == 0 or not ResourceLoader.exists(path, "AudioStream"):
+		return
+	if not _tracks.has(level):
+		_tracks[level] = []
+	if not _tracks[level].has(path):
+		_tracks[level].append(path)
 
 func start() -> void:
 	if _active or _players.is_empty():
@@ -109,18 +130,33 @@ func _available_level(wanted: int) -> int:
 
 func _play_level(wanted: int, crossfade: bool) -> void:
 	var level: int = _available_level(wanted)
-	if level == 0:
-		return
-	var choices: Array = _tracks[level].duplicate()
-	if choices.size() > 1:
-		choices.erase(_last_track)
-	var path: String = choices[_rng.randi_range(0, choices.size() - 1)]
-	var stream := load(path) as AudioStreamMP3
-	if stream == null:
+	var path: String = ""
+	var stream: AudioStreamMP3
+	# Retry invalid imports immediately instead of leaving a silent round.
+	while level != 0:
+		var choices: Array = _tracks[level].duplicate()
+		if choices.size() > 1:
+			choices.erase(_last_track)
+		path = choices[_rng.randi_range(0, choices.size() - 1)]
+		stream = load(path) as AudioStreamMP3
+		if stream != null and stream.get_length() > 0.0:
+			break
+		push_warning("Music track unavailable: " + path)
 		_tracks[level].erase(path)
-		return
+		stream = null
+		level = _available_level(wanted)
+	if stream == null:
+		if _arena_mode and ARENA_FALLBACK.get_length() > 0.0:
+			stream = ARENA_FALLBACK
+			path = ARENA_FALLBACK.resource_path
+			level = wanted
+		else:
+			if not _reported_empty:
+				push_warning("No playable soundtrack found in " + MUSIC_DIR)
+				_reported_empty = true
+			return
 	var track := stream.duplicate() as AudioStreamMP3
-	track.loop = false
+	track.loop = stream == ARENA_FALLBACK
 	var next: int = 1 - _current if crossfade else _current
 	var player: AudioStreamPlayer = _players[next]
 	player.stop()
@@ -132,6 +168,10 @@ func _play_level(wanted: int, crossfade: bool) -> void:
 	playing_level = level
 	_last_track = path
 	_fade = 0.0 if crossfade else -1.0
+	if _arena_mode:
+		var bus: int = AudioServer.get_bus_index("Music")
+		var bus_status: String = "missing Music bus" if bus < 0 else "bus %.1f dB, muted=%s" % [AudioServer.get_bus_volume_db(bus), str(AudioServer.is_bus_mute(bus))]
+		print("Arena music: %s | level %d | %.1fs | %s" % [path.get_file(), level, track.get_length(), bus_status])
 
 func _set_gain(player: AudioStreamPlayer, gain: float) -> void:
 	player.volume_db = linear_to_db(maxf(0.0001, gain))
@@ -179,7 +219,7 @@ func _advance_playback(delta: float) -> void:
 		return
 	if not _players[_current].playing:
 		_play_level(intensity, false)
-	elif should_switch(playing_level, intensity) and _available_level(intensity) != playing_level:
+	elif should_switch(playing_level, intensity) and _available_level(intensity) not in [0, playing_level]:
 		_play_level(intensity, true)
 
 # Pirates are always hostile, but do not constitute a declared war.

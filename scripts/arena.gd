@@ -50,7 +50,10 @@ func _ready() -> void:
 	var music_player := AudioStreamPlayer.new()
 	music_player.bus = "Music"
 	add_child(music_player)
-	music.configure(self, music_player)
+	music.configure(self, music_player, true)
+	# Begin the preparation soundtrack during the scene loading barrier;
+	# never wait on a replicated arena snapshot to start audio.
+	music.advance_arena(0.0, "prepare", 0.0, 8, false)
 	var header := HBoxContainer.new()
 	header.position = Vector2(16.0, 12.0)
 	header.size_flags_horizontal = Control.SIZE_EXPAND_FILL

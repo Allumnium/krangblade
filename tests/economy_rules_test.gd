@@ -1514,6 +1514,12 @@ func _test_music_policy() -> void:
 	assert(director.track_level("frontier standoff-round-two-5.mp3") == 5)
 	assert(director.track_level("Orbital Cadence-menu.mp3") == 0)
 	assert(director.track_level("other-6.mp3") == 0)
+	assert(director.arena_level("prepare", 0.0, 8, false) == 3)
+	assert(director.arena_level("playing", 0.0, 8, false) == 4)
+	assert(director.arena_level("playing", 0.0, 2, false) == 5)
+	for filename in director.SHIPPED_TRACKS:
+		assert(ResourceLoader.exists(director.MUSIC_DIR + filename, "AudioStream"))
+	assert(director.ARENA_FALLBACK.get_length() > 0.0)
 	assert(director.should_switch(1, 2) and director.should_switch(4, 3))
 	assert(not director.should_switch(3, 3))
 	director.observe_level(3, 0.5)
