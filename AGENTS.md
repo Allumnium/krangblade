@@ -1,5 +1,7 @@
 # Solarchy — standing project instructions
 
+- v0.168.1: Record approved Shield Contest facility expansion: larger interconnected room/corridor/door layout, random equipment pickups, progressive room lockdown instead of moving walls, wall-blocked enemy visibility, 300s round, center capture locked for first 60s, equal starting rifles and in-round specialization. Upgrade cap unanswered; proposed balance/layout details remain open. Design-only; current live arena rules unchanged pending coherent implementation.
+
 - v0.168.0: Arena world drawn on an independent lit CanvasLayer (HUD and floating meters unlit). Four soft-shadow PointLight2D floodlights, ambient fill, central capture-color light, bounded non-shadowing muzzle/shot light pools; moving solid cover, live interpolated marine positions, module and wall segments use reusable LightOccluder2D geometry, centered door gaps shared with wall art. Soft contact shadows and closing-ring warmth. Client-only, no authority/physics/input/RPC changes. Godot parser/render/ENet pending.
 
 - v0.167.1: User-approved equal projectile speeds, ordinary shield hits preserve weapon charge (shield break cancels), passive cooling only, multiplayer returns to lobby. Approved future RTS tournament favor deltas: warning 0, foul -10, very foul -25; pure settlement helper maps highest final severity once, no live RTS award or standalone favor mutation. Add semantic fixtures and Codex clarification; Godot/ENet pending.
