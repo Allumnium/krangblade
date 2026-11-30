@@ -516,40 +516,57 @@ static func _ai_controls(state: Dictionary, id: int) -> Dictionary:
 	var pos: Vector2 = marine["position"]
 	var aim: Vector2 = marine["aim"]
 	var target_pos: Vector2 = pos
+	var threat_pos: Vector2 = pos
 	var closest: float = INF
+	var best_score: float = INF
+	var fire: bool = false
 	for other_id in state["marines"]:
 		var other: Dictionary = state["marines"][other_id]
 		if other_id == id or not active(other):
 			continue
 		var offset: Vector2 = other["position"] - pos
-		if offset.length_squared() < closest:
-			closest = offset.length_squared()
+		var distance: float = offset.length()
+		if distance * distance < closest:
+			closest = distance * distance
+			threat_pos = other["position"]
+		if distance < 0.001:
+			continue
+		var heading: Vector2 = offset / distance
+		var clear: bool = distance < 420.0 and float(other["dodge"]) <= 0.0 and aim_end(state, id, pos, heading).distance_to(other["position"]) <= MARINE_RADIUS + 5.0
+		# Prefer an exposed opponent over shooting through cover, especially a capturer.
+		var score: float = distance + (0.0 if clear else 500.0)
+		if other_id == int(state["capture_id"]):
+			score -= 350.0
+		score -= (1.0 - float(other["shield"]) / MAX_SHIELD) * 45.0
+		if score < best_score:
+			best_score = score
 			target_pos = other["position"]
-			aim = offset.normalized() if offset.length_squared() > 0.001 else aim
-	var fire: bool = closest < 420.0 * 420.0
+			aim = heading
+			fire = clear
+	# Explicit foul safety, including non-active contestants still in the arena.
 	if fire:
-		var muzzle: Vector2 = pos + aim * MUZZLE_OFFSET
-		var sight: Vector2 = aim_end(state, id, muzzle, aim)
-		fire = sight.distance_to(target_pos) <= MARINE_RADIUS + 5.0
-		# Never intentionally fire through an eliminated contestant.
+		var target_distance: float = pos.distance_to(target_pos)
 		for other_id in state["marines"]:
 			var other: Dictionary = state["marines"][other_id]
 			if other_id == id or str(other["status"]) not in ["downed", "disqualified"]:
 				continue
 			var offset: Vector2 = other["position"] - pos
-			if offset.dot(aim) > 0.0 and offset.length_squared() < closest and absf(offset.cross(aim)) < MARINE_RADIUS + 8.0:
+			if offset.dot(aim) > 0.0 and offset.dot(aim) < target_distance and absf(offset.cross(aim)) < MARINE_RADIUS + 8.0:
 				fire = false
 				break
-	var retreat: bool = closest < 300.0 * 300.0 and float(marine["shield"]) < MAX_SHIELD * 0.4 and float(state["half"]) > 150.0
+	var urgent_capture: bool = int(state["capture_id"]) >= 0 and int(state["capture_id"]) != id and float(state["capture"]) >= CAPTURE_SECONDS * 0.5
+	var retreat: bool = not urgent_capture and closest < 300.0 * 300.0 and float(marine["shield"]) < MAX_SHIELD * 0.4 and float(state["half"]) > 150.0
 	var desired: Vector2 = -pos.normalized() if pos.length() > CAPTURE_RADIUS * 0.55 else Vector2.ZERO
 	if retreat:
-		desired = -aim
-		var pad: int = _safe_recharge_pad(state, pos, target_pos)
+		desired = (pos - threat_pos).normalized()
+		var pad: int = _safe_recharge_pad(state, pos, threat_pos)
 		if pad >= 0:
 			var to_pad: Vector2 = recharge_pad_position(pad) - pos
 			desired = to_pad.normalized() if to_pad.length() > RECHARGE_PAD_RADIUS * 0.45 else Vector2.ZERO
+	elif urgent_capture and pos.length() > CAPTURE_RADIUS * 0.7:
+		desired = -pos.normalized()
 	elif closest < 45.0 * 45.0:
-		desired = aim.rotated(PI * 0.5)
+		desired = (threat_pos - pos).normalized().rotated(PI * 0.5)
 	var dodge: bool = false
 	if float(marine["dodge_cd"]) <= 0.0 and int(state["capture_id"]) != id:
 		for shot in state["shots"]:

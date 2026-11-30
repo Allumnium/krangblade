@@ -1,5 +1,7 @@
 # Solarchy — active thoughts
 
+- v0.162.0: Provisional roster at upper left, cyan shield and green/amber/red HP, local row first; compact rows shrink at small windows (result details may be omitted when space is limited). Existing authority state drives all meters. AI ranks visible targets by distance, capture and vulnerability; imminent capture overrides low-shield retreat at half progress. No velocity prediction, new damage mechanics or soundtrack changes; evaluate target switching and readability in actual play.
+
 - v0.161.0: Provisional inner rotation 0.10 rad/s starts after 8s; entire surviving ring pauses if a post would contact a marine, avoiding crush hazards. Outer cover remains fixed. Eight radius-24 pads at distance 275 provide 30 shield/sec instead of 12 after 4s damage delay, shut down at half-width 320. No pickups, health restoration or extra loadout. AI considers pads only in existing low-shield retreat. Check whether stalling cover is exploitable or pads encourage excessive retreat.
 
 - v0.160.0: Cover destructibility adds player-driven battlefield change; weaker outer ring (60 HP), stronger inner ring (120 HP). Same plasma damage, no splash damage or equipment advantage. Broken posts become nonblocking debris; existing wall retraction still removes intact cover. Client synth SFX placeholder, step cadence 48 world units, recharge cue once per uninterrupted increase. Preserve fixed level-5 soundtrack. AI sees destroyed cover through shared collision; no dedicated cover destruction strategy yet.
