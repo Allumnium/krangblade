@@ -75,14 +75,15 @@ func remote_position(id: int, actual: Vector2, status: String, now: float) -> Ve
 func predicted_position(state: Dictionary, id: int, actual: Vector2, movement: Vector2, now: float, since_send: float) -> Vector2:
 	var result: Vector2 = actual
 	var remaining: float = MAX_REPLAY_SECONDS
+	var speed: float = RULES.MOVE_SPEED * RULES.equipment_multiplier(state["marines"].get(id, {}), "speed")
 	for i in range(pending.size()):
 		var sample: Dictionary = pending[i]
 		var start: float = maxf(float(sample["time"]), now - MAX_REPLAY_SECONDS)
 		var finish: float = float(pending[i + 1]["time"]) if i + 1 < pending.size() else now
 		var duration: float = clampf(finish - start, 0.0, remaining)
 		if duration > 0.0:
-			result = RULES.move_marine(state, id, result, (sample["movement"] as Vector2) * RULES.MOVE_SPEED * duration)
+			result = RULES.move_marine(state, id, result, (sample["movement"] as Vector2) * speed * duration)
 			remaining -= duration
 	if pending.is_empty():
-		result = RULES.move_marine(state, id, result, movement * RULES.MOVE_SPEED * minf(since_send, MAX_REPLAY_SECONDS))
+		result = RULES.move_marine(state, id, result, movement * speed * minf(since_send, MAX_REPLAY_SECONDS))
 	return RULES.move_marine(state, id, actual, (result - actual).limit_length(MAX_LEAD))
