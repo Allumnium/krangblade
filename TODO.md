@@ -1,5 +1,7 @@
 # Solarchy — development TODO
 
+- [ ] v0.160.0: Playtest cover break (3 outer/6 inner hits), no spillover, blocked muzzle and projectile paths, remote snapshot HP, passable debris and spatial footstep/impact/recharge cues. Validate runtime/import and two-/three-peer ENet. Provisional audio mix and cover HP; moving barriers and recharge stations remain proposals, RTS transition pending.
+
 - [ ] v0.159.0: Playtest two-ring cover geometry and staged retraction with 2–8 players, AI routing, capture/contested indicators, wall warnings, spectator cycling and result statistics. Verify Godot parser/import and ENet. Additional synthesized footstep/impact/recharge audio and RTS tournament still pending.
 
 - [ ] v0.158.2: Verify one intensity-5 song starts on arena entry, loops without changes through countdown/combat/results, stops on exit, and respects Music settings. Check Godot Output if no valid level-5 track is available; no fallback to menu or lower levels by user request.

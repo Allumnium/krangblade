@@ -1,5 +1,7 @@
 # Solarchy — active thoughts
 
+- v0.160.0: Cover destructibility adds player-driven battlefield change; weaker outer ring (60 HP), stronger inner ring (120 HP). Same plasma damage, no splash damage or equipment advantage. Broken posts become nonblocking debris; existing wall retraction still removes intact cover. Client synth SFX placeholder, step cadence 48 world units, recharge cue once per uninterrupted increase. Preserve fixed level-5 soundtrack. AI sees destroyed cover through shared collision; no dedicated cover destruction strategy yet.
+
 - v0.159.0: Provisional smaller outer posts (radius 19 at radial distance ~310) create additional protected approaches without altering identical rifles or capture victory. Outer ring retracts at 330, inner at 245. Results show legitimate shield damage, downs, hit ratio, rolls and best uninterrupted capture; foul damage not counted as shield damage. Spectate only after elimination, still uses the single follow camera. No new hazards, pickups or unequal abilities.
 
 - v0.158.2: User explicitly rejected adaptive arena soundtrack: choose one intensity-5 song locally per scene entry and loop it throughout the round. No non-5 fallback, no dynamic updates; RTS retains adaptive playback. Existing global music gain unchanged.

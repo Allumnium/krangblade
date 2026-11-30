@@ -40,6 +40,7 @@ var marine_sample_velocities: Dictionary = {}
 var marine_sample_time: float = -1.0
 var marine_travel: Dictionary = {}
 var marine_previous_shields: Dictionary = {}
+var marine_recharging: Dictionary = {}
 var marine_shield_flashes: Dictionary = {}
 
 func _ready() -> void:
@@ -335,7 +336,10 @@ func _sample_marine_motion(state: Dictionary) -> void:
 		var marine: Dictionary = state["marines"][id]
 		var exiting: bool = not RULES.active(marine) and str(marine["status"]) in ["downed", "disqualified"] and marine["exit_dir"] != Vector2.ZERO
 		var moving: bool = velocity.length_squared() > 64.0 and (exiting or (RULES.active(marine) and float(marine["dodge"]) <= 0.0))
-		travel[id] = float(marine_travel.get(id, 0.0)) + displacement.length() if moving else 0.0
+		var old_travel: float = float(marine_travel.get(id, 0.0))
+		travel[id] = old_travel + displacement.length() if moving else 0.0
+		if moving and floori(float(travel[id]) / 48.0) > floori(old_travel / 48.0):
+			_play_arena_spatial("arena_step", pos, 0.7 if velocity.length() >= RULES.MOVE_SPEED * 0.75 else 0.4)
 	marine_travel = travel
 	marine_sample_positions = positions
 	marine_sample_velocities = velocities
@@ -346,6 +350,7 @@ func _sample_marine_motion(state: Dictionary) -> void:
 func _sample_shield_hits(state: Dictionary) -> void:
 	if state.is_empty():
 		marine_previous_shields.clear()
+		marine_recharging.clear()
 		marine_shield_flashes.clear()
 		return
 	var now: int = Time.get_ticks_msec()
@@ -355,6 +360,10 @@ func _sample_shield_hits(state: Dictionary) -> void:
 		var shield: float = float(marine["shield"])
 		var previous: float = float(marine_previous_shields.get(id, shield))
 		shields[id] = shield
+		var charging: bool = RULES.active(marine) and shield > previous + 0.001
+		if charging and not bool(marine_recharging.get(id, false)):
+			_play_arena_spatial("arena_recharge", marine["position"])
+		marine_recharging[id] = charging
 		if shield < previous - 0.001:
 			var broken: bool = shield <= 0.0
 			marine_shield_flashes[id] = {"start": now, "duration": SHIELD_BREAK_FLASH_MS if broken else SHIELD_FLASH_MS, "broken": broken}
@@ -400,6 +409,10 @@ func _sample_weapon_audio(state: Dictionary) -> void:
 			mixer.play_cue("blaster", gain, true, point)
 	previous_shot_counts = counts
 
+func _play_arena_spatial(cue: String, point: Vector2, gain_scale: float = 1.0) -> void:
+	var gain: float = SFX.weapon_spatial_gain(point.distance_to(camera_position), CAMERA_VIEW_WIDTH * 0.55, 8.0)
+	mixer.play_cue(cue, gain * gain_scale, true, point)
+
 func _sample_impacts(state: Dictionary) -> void:
 	if state.is_empty():
 		last_impact_sequence = 0
@@ -411,25 +424,34 @@ func _sample_impacts(state: Dictionary) -> void:
 		if sequence <= last_impact_sequence:
 			continue
 		last_impact_sequence = sequence
-		impact_flashes.append({"point": impact["point"], "kind": impact["kind"], "start": now})
+		var kind: String = impact["kind"]
+		var cue: String = "arena_metal_hit"
+		match kind:
+			"shield": cue = "arena_shield_hit"
+			"shield_break": cue = "arena_shield_break"
+			"cover_break": cue = "explosion_tiny"
+		_play_arena_spatial(cue, impact["point"], 0.65 if kind == "cover_break" else 1.0)
+		impact_flashes.append({"point": impact["point"], "kind": kind, "start": now, "duration": 550 if kind == "cover_break" else 260})
 		if impact_flashes.size() > 48:
 			impact_flashes.pop_front()
 
 func _update_impacts() -> void:
 	var now: int = Time.get_ticks_msec()
 	for index in range(impact_flashes.size() - 1, -1, -1):
-		if now - int(impact_flashes[index]["start"]) >= 260:
+		if now - int(impact_flashes[index]["start"]) >= int(impact_flashes[index]["duration"]):
 			impact_flashes.remove_at(index)
 
 func _draw_impacts() -> void:
 	var now: int = Time.get_ticks_msec()
 	for impact in impact_flashes:
-		var age: float = clampf(float(now - int(impact["start"])) / 260.0, 0.0, 1.0)
+		var age: float = clampf(float(now - int(impact["start"])) / float(impact["duration"]), 0.0, 1.0)
 		var point: Vector2 = impact["point"]
-		var tint: Color = Color("#83eaff") if impact["kind"] == "shield" else Color("#ffd49a")
-		for i in range(6):
-			var direction: Vector2 = Vector2.RIGHT.rotated(TAU * float(i) / 6.0 + age * 0.3)
-			var spark: Vector2 = point + direction * (4.0 + age * 19.0)
+		var tint: Color = Color("#83eaff") if impact["kind"] in ["shield", "shield_break"] else Color("#ffd49a")
+		var breaking: bool = impact["kind"] == "cover_break"
+		var count: int = 12 if breaking else 6
+		for i in range(count):
+			var direction: Vector2 = Vector2.RIGHT.rotated(TAU * float(i) / float(count) + age * 0.3)
+			var spark: Vector2 = point + direction * (4.0 + age * (45.0 if breaking else 19.0))
 			draw_line(spark, spark + direction * (5.0 * (1.0 - age)), Color(tint, 1.0 - age), 2.0, true)
 		draw_circle(point, 3.0 + age * 8.0, Color(tint, (1.0 - age) * 0.3))
 
@@ -530,14 +552,19 @@ func _draw_stadium(state: Dictionary, half: float) -> void:
 		draw_arc(Vector2.ZERO, RULES.CAPTURE_RADIUS + 7.0, -PI * 0.5, -PI * 0.5 + TAU * float(state["capture"]) / RULES.CAPTURE_SECONDS, 48, module_color, 5.0, true)
 
 func _draw_cover(state: Dictionary) -> void:
-	for center in RULES.OUTER_COVER_CENTERS:
-		_draw_cover_post(center, RULES.OUTER_COVER_RADIUS, RULES.outer_cover_active(state), float(state["half"]) < RULES.OUTER_COVER_RETRACT_HALF + 24.0)
-	for center in RULES.COVER_CENTERS:
-		_draw_cover_post(center, RULES.COVER_RADIUS, RULES.cover_active(state), float(state["half"]) < RULES.COVER_RETRACT_HALF + 24.0)
+	for index in range(RULES.COVER_COUNT):
+		var retract_half: float = RULES.COVER_RETRACT_HALF if index < RULES.WALL_COUNT else RULES.OUTER_COVER_RETRACT_HALF
+		var hp_fraction: float = float(state["cover_hp"][index]) / float(RULES.cover_max_hp(index))
+		_draw_cover_post(RULES.cover_center(index), RULES.cover_radius(index), RULES.cover_solid(state, index), float(state["half"]) < retract_half + 24.0, hp_fraction)
 
-func _draw_cover_post(center: Vector2, radius: float, enabled: bool, retracting: bool) -> void:
+func _draw_cover_post(center: Vector2, radius: float, enabled: bool, retracting: bool, hp_fraction: float) -> void:
 	draw_circle(center, radius + 4.0, Color("#14202a"))
 	draw_arc(center, radius + 3.0, 0.0, TAU, 36, Color("#556673"), 2.0, true)
+	if hp_fraction <= 0.0:
+		for index in range(5):
+			var offset: Vector2 = Vector2.RIGHT.rotated(TAU * float(index) / 5.0) * radius * 0.68
+			draw_line(center + offset * 0.45, center + offset, Color("#786957"), 5.0, true)
+		return
 	if not enabled:
 		draw_circle(center, radius - 2.0, Color("#344450"))
 		draw_line(center - Vector2(11, 0), center + Vector2(11, 0), Color("#788d99"), 2.0)
@@ -549,6 +576,8 @@ func _draw_cover_post(center: Vector2, radius: float, enabled: bool, retracting:
 		var bolt: Vector2 = center + Vector2.RIGHT.rotated(PI * 0.5 * float(i) + PI * 0.25) * radius * 0.63
 		draw_circle(bolt, 3.0, Color("#c1cbd0"))
 	draw_arc(center, radius * 0.45, 0.0, TAU, 24, Color("#e9944a") if retracting else Color("#8aabbb"), 2.0, true)
+	if hp_fraction < 1.0:
+		draw_arc(center, radius + 5.0, -PI * 0.5, -PI * 0.5 + TAU * hp_fraction, 32, Color("#e9b566"), 3.0, true)
 
 func _draw_objective_marker(state: Dictionary, id: int) -> void:
 	var own: Dictionary = state["marines"].get(id, {})

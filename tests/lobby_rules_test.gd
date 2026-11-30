@@ -148,8 +148,37 @@ func _test_arena_staged_cover_and_stats() -> void:
 	assert(float(state["marines"][1]["best_capture"]) > 0.0)
 	print("PASS: staged cover, objective eligibility and round statistics")
 
+func _test_destructible_cover() -> void:
+	var state: Dictionary = ARENA.create({1: {}, 2: {}}, 0.0, 0.0)
+	state["phase"] = "playing"
+	var index: int = ARENA.WALL_COUNT
+	var center: Vector2 = ARENA.cover_center(index)
+	var heading: Vector2 = -center.normalized()
+	var origin: Vector2 = center - heading * 64.0
+	state["marines"][1]["position"] = origin
+	state["marines"][2]["position"] = center + heading * 45.0
+	# Three real plasma projectiles break the outer post, no spillover.
+	for shot_index in range(3):
+		state["marines"][1]["shot_cd"] = 0.0
+		ARENA.step(state, {1: {"aim": heading, "fire": true}}, 0.1)
+		assert(state["cover_hp"][index] == ARENA.OUTER_COVER_HP - (shot_index + 1) * int(ARENA.SHOT_DAMAGE))
+		assert(state["marines"][2]["shield"] == ARENA.MAX_SHIELD)
+	assert(not ARENA.cover_solid(state, index))
+	assert(state["impacts"][-1]["kind"] == "cover_break")
+	assert(ARENA.move_marine(state, 1, origin, heading * 64.0).is_equal_approx(center))
+	assert(ARENA.aim_end(state, 1, origin, heading).distance_to(center + heading * (45.0 - ARENA.MARINE_RADIUS - 4.0)) < 0.02)
+	state["marines"][1]["shot_cd"] = 0.0
+	ARENA.step(state, {1: {"aim": heading, "fire": true}}, 0.1)
+	ARENA.step(state, {}, 0.1)
+	assert(state["marines"][2]["shield"] == ARENA.MAX_SHIELD - ARENA.SHOT_DAMAGE)
+	assert(state["marines"][1]["shots_hit"] == 1)
+	var reset: Dictionary = ARENA.create({1: {}, 2: {}}, 0.0, 0.0)
+	assert(reset["cover_hp"][index] == ARENA.OUTER_COVER_HP)
+	print("PASS: destructible cover damage, no spillover, collision and round reset")
+
 func _initialize() -> void:
 	_test_arena()
+	_test_destructible_cover()
 	_test_arena_staged_cover_and_stats()
 	_test_octagon()
 	_test_cover_and_collision()

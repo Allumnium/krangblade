@@ -3235,6 +3235,9 @@ func _test_sfx_rules() -> void:
 	assert(mixer.spatial_gain(0.0, 1000.0, 8.0) > mixer.spatial_gain(0.0, 1000.0, 1.0))
 	assert(mixer.spatial_gain(1800.0, 1000.0, 8.0) == 0.0)
 	var instance = mixer.new()
+	for cue in ["arena_step", "arena_metal_hit", "arena_shield_hit", "arena_shield_break", "arena_recharge"]:
+		var effect: AudioStreamWAV = instance._synthesize(cue, 0)
+		assert(effect.get_length() > 0.0 and not effect.data.is_empty())
 	for i in range(100):
 		instance.offer("laser", float(i) / 100.0)
 	assert(instance.candidates["laser"].size() == 4)
