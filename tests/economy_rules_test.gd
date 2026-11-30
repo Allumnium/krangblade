@@ -3563,7 +3563,7 @@ func _test_fleet_upkeep() -> void:
 	assert(ECON.CANNON_EMITTERS == 2)
 	assert(ECON.HOME_POPULATION + ECON.ORBITAL_HOUSING_POPULATION == 450.0)
 	assert(ECON.BASE_GALACTIC_INCOME == 24.0)
-	assert(ECON.sight_radius("science_ship") == 3400.0 and ECON.sensor_radius("science_ship") == 6800.0)
+	assert(ECON.sight_radius("science_ship") == 6800.0 and ECON.sensor_radius("science_ship") == 13600.0)
 	var loyalty_probe: Dictionary = {"owner": 1}
 	var loyalty_credits: Dictionary = {1: 0.0}
 	for second in range(60):
@@ -7134,6 +7134,12 @@ func _test_research_locked_yard_hulls() -> void:
 	assert(not ECON.enqueue(state, 1, 0, "railgun_ship", "", 0))
 	assert(not ECON.set_yard_autobuild(state, 1, 0, 0, "railgun_ship", true))
 	assert(not ECON.set_yard_autobuild(state, 1, 0, 0, "destroyer", true))
+	var counts: Dictionary = ECON.empire_fleet_counts(state, 1)
+	assert(ECON.empire_ship_available(state, 1, "science_ship", counts))
+	assert(not ECON.empire_ship_available(state, 1, "railgun_ship", counts))
+	assert(not ECON.empire_ship_available(state, 1, "destroyer", {"live": {"destroyer": 1}, "queued": {}}))
+	assert(not ECON.set_empire_target(state, 1, "railgun_ship", 2))
+	assert(not ECON.set_empire_target(state, 1, "destroyer", 2))
 	state["shared_research"]["completed"].append("railgun_technology")
 	assert(ECON.council_ship_available(state, 1, "railgun_ship"))
 	assert(ECON.council_ship_available(state, 2, "railgun_ship"))
@@ -7143,7 +7149,11 @@ func _test_research_locked_yard_hulls() -> void:
 	ECON._refill_yard_autobuild(state, 0, system)
 	assert(system["queue"].size() == 1 and system["queue"][0]["kind"] == "railgun_ship")
 	assert(ECON.set_yard_autobuild(state, 1, 0, 0, "railgun_ship", false))
-	print("PASS: research-gated shipyard construction and autobuild")
+	assert(ECON.empire_ship_available(state, 1, "railgun_ship", ECON.empire_fleet_counts(state, 1)))
+	assert(ECON.set_empire_target(state, 1, "railgun_ship", 2))
+	assert(not ECON.set_empire_target(state, 1, "destroyer", 2))
+	assert(ECON.set_empire_target(state, 1, "railgun_ship", 0))
+	print("PASS: research-gated shipyard construction, autobuild and fleet targets")
 
 func _test_shared_research_leadership() -> void:
 	var state: Dictionary = _funded_fixture(_planetary_fixture(708, 2), {1: {"team": 1}, 2: {"team": 2}}, [1, 2], false)

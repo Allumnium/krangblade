@@ -1,5 +1,7 @@
 # Solarchy — development TODO
 
+- [ ] v0.171.2: Validate doubled ship fog and sensor boundaries, allied sharing, exploration and stance acquisition, science cloak detection, unchanged structure/probe vision, and large fleet fog/combat performance; confirm Empire targets appear on research completion, reject locked positive requests, and hide stale locked targets. Run parser, solo, economy and ENet fixtures.
+
 - [ ] v0.171.1: Validate Large shipyard with neither, either and (fixture-only) both research unlocks, live completion while selected, grouped/foreign selection, stable size rows, hotkeys and affordability-disabled visible hulls; run semantic construction/autobuild fixture, Godot parser and ENet.
 
 - [ ] v0.171.0: Validate research header/modal at narrow and wide resolutions, progress, unknown slots, exclusions, completed/collapsed state, Shield Contest vote, science automation and toggle. Validate real two-/three-peer ballots and rejected unoffered IDs, reveal history, parser/import and semantic fixtures.

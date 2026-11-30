@@ -351,7 +351,7 @@ func refresh(state: Dictionary) -> void:
 	var targets: Dictionary = state.get("empire_targets", {}).get(_me(), {})
 	var visible_kinds: Array = []
 	for kind in ["scout", "fighter", "miner", "construction_ship", "ship", "colony_ship", "science_ship", "cruiser", "destroyer", "railgun_ship"]:
-		if ECONOMY.empire_ship_available(state, _me(), kind, counts) or targets.has(kind):
+		if ECONOMY.council_ship_available(state, _me(), kind) and (ECONOMY.empire_ship_available(state, _me(), kind, counts) or targets.has(kind)):
 			visible_kinds.append(kind)
 	var signature: String = str(visible_kinds)
 	if signature != empire_signature:

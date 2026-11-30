@@ -569,12 +569,13 @@ const PDS_SIGHT: float = 1000.0
 
 static func sight_radius(kind: String) -> float:
 	match kind:
-		"scout": return 5400.0
-		"science_ship": return 3400.0
-		"cruiser", "destroyer", "railgun_ship": return 3000.0
-		"fighter": return 2000.0
+		"scout": return 10800.0
+		"science_ship": return 6800.0
+		"cruiser", "destroyer", "railgun_ship": return 6000.0
+		"fighter": return 4000.0
 		"warp_gate": return 1200.0
-		_: return 1700.0 if SHIP_KINDS.has(kind) or kind == "probe" else 850.0
+		"probe": return 1700.0
+		_: return 3400.0 if SHIP_KINDS.has(kind) else 850.0
 
 static func sensor_radius(kind: String) -> float:
 	return sight_radius(kind) * 2.0 if SHIP_KINDS.has(kind) or kind == "probe" else 0.0
@@ -18586,6 +18587,8 @@ static func empire_fleet_counts(state: Dictionary, player: int) -> Dictionary:
 	return {"live": live, "queued": queued}
 
 static func empire_ship_available(state: Dictionary, player: int, kind: String, counts: Dictionary) -> bool:
+	if not council_ship_available(state, player, kind):
+		return false
 	if int(counts["live"].get(kind, 0)) + int(counts["queued"].get(kind, 0)) > 0:
 		return true
 	for p in state["planets"]:
@@ -18647,6 +18650,8 @@ static func _refill_empire_fleets(state: Dictionary) -> void:
 			continue
 		var counts: Dictionary = all_counts[int(player)]
 		for kind in fleet:
+			if not council_ship_available(state, int(player), kind):
+				continue
 			var needed: int = int(fleet[kind]) - int(counts["live"].get(kind, 0)) - int(counts["queued"].get(kind, 0))
 			if needed <= 0:
 				continue
