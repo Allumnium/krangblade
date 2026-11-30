@@ -33,6 +33,8 @@ const CHARGED_HEAT: float = 52.0
 const HEAT_COOL_RATE: float = 24.0
 const HEAT_COOL_DELAY: float = 0.35
 const OVERHEAT_SECONDS: float = 3.0
+const FOUL_FAVOR_DELTA: int = -10
+const VERY_FOUL_FAVOR_DELTA: int = -25
 const MAGAZINE: int = 8
 const RELOAD_SECONDS: float = 1.2
 const SHIELD_DELAY: float = 4.0
@@ -578,6 +580,16 @@ static func _shot_in_arena(state: Dictionary, pos: Vector2) -> bool:
 				return true
 	return false
 
+# Settlement policy for the future RTS tournament. Standalone rounds never
+# apply Imperial favor. Use the final highest severity once per contestant.
+static func imperial_foul_favor_delta(severity: int) -> int:
+	match severity:
+		2:
+			return FOUL_FAVOR_DELTA
+		3:
+			return VERY_FOUL_FAVOR_DELTA
+	return 0
+
 static func apply_hit(state: Dictionary, attacker: int, victim: int, damage: float) -> void:
 	var marines: Dictionary = state["marines"]
 	if attacker == victim or not marines.has(attacker) or not marines.has(victim) or damage <= 0.0:
@@ -589,6 +601,7 @@ static func apply_hit(state: Dictionary, attacker: int, victim: int, damage: flo
 	if int(state["capture_id"]) == victim:
 		_reset_capture(state)
 	if active(target):
+		# Normal shield damage interrupts capture, not weapon charging.
 		var shield_before: float = float(target["shield"])
 		target["shield"] = maxf(0.0, shield_before - damage)
 		var scorer: Dictionary = marines[attacker]
