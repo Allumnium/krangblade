@@ -3306,7 +3306,7 @@ static func _launch_finished_hull(state: Dictionary, index: int, p: Dictionary, 
 	if item["kind"] == "miner":
 		state["ships"].back()["mine_metal_auto"] = true
 		state["ships"].back()["mine_crystal_auto"] = true
-	if item["kind"] == "science_ship" and is_imperial_owner(state, int(p["owner"])):
+	if item["kind"] == "science_ship" and (is_imperial_owner(state, int(p["owner"])) or state.get("ai_players", []).has(int(p["owner"]))):
 		state["ships"].back()["research_auto"] = true
 	_inherit_completed_research(state, state["ships"].back())
 	_register_indexed_hull(state, state["ships"].back())
@@ -14235,7 +14235,25 @@ static func _work_armada_trade(state: Dictionary, frame: STEP_FRAME, ship: Dicti
 	if _cargo_total(ship) <= EPS or before - _cargo_total(ship) <= EPS:
 		done[id] = true
 
+# Science uses ordinary cargo, construction and upkeep, even for the Empire.
+static func _ai_research_active(state: Dictionary) -> bool:
+	return int(state.get("imperial_owner", 0)) > 0 and not str(state.get("shared_research", {}).get("active", "")).is_empty()
+
+static func _ai_research_policy(state: Dictionary, player: int) -> void:
+	if not _ai_research_active(state) or not _research_voter_eligible(state, player):
+		return
+	var research: Dictionary = state["shared_research"]
+	var active: String = str(research["active"])
+	# With one approved project, support the unfinished project. Future
+	# catalog expansion can supply a strategic preference policy.
+	if research["ballots"].get(player, "") != active:
+		set_shared_research_vote(state, player, active)
+	for ship in state["ships"]:
+		if int(ship["owner"]) == player and ship.get("kind", "") == "science_ship" and not autocast_enabled(ship, "research"):
+			set_autocast(state, player, [ship["id"]], "research", true)
+
 static func _ai_turn(state: Dictionary, graph: Dictionary, player: int) -> void:
+	_ai_research_policy(state, player)
 	var home: int = military_home(state, player)
 	if home < 0:
 		_ai_resettle(state, player)
@@ -14523,6 +14541,8 @@ static func _ai_station_goal(state: Dictionary, player: int, home: int, index: i
 		target = "Metals"
 	elif has_yard and counts["fighter"] < AI_WAVE_MIN:
 		action = "fighter"
+	elif index == home and has_yard and _ai_research_active(state) and counts["science_ship"] < 1:
+		action = "science_ship"
 	elif (index == home or has_fitting_yard(p, "ship")) and counts["ship"] < mini(12, owned.size() * 2) and owned.size() > 1:
 		action = "ship"
 	elif has_yard and expansion and counts["colony_ship"] < 1 and ship_origin_population_met(p, "colony_ship", state):
@@ -16955,6 +16975,7 @@ static func _step_ai(state: Dictionary, frame: STEP_FRAME, dt: float) -> void:
 			ai_schedule[player] = _next_ai_slot(ai_now, int(player))
 	var empire: int = int(state.get("imperial_owner", 0))
 	if empire > 0 and not state.get("ai_players", []).has(empire) and ai_now + EPS >= float(ai_schedule.get(empire, 0.0)):
+		_ai_research_policy(state, empire)
 		var imperial_fleet: Array = state["ships"].filter(func(craft: Dictionary) -> bool: return int(craft["owner"]) == empire and craft["kind"] in MILITARY_KINDS)
 		var imperial_ready: Array = _ai_trade_escorts(state, empire, imperial_fleet)
 		if not _ai_hunt_pirates(state, empire, imperial_ready):

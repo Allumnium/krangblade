@@ -1,5 +1,7 @@
 # Solarchy — standing project instructions
 
+- v0.152.0: AI factions support the active shield project, enable Science Vessel Auto-Research, and prioritize one science hull at home after basic defense and economy goals while research is active. Imperial AI votes and uses its existing science vessel. Normal construction, upkeep, cargo and research rates apply; no free work. Focused assertions added; runtime/ENet/balance pending.
+
 - v0.151.0: Capital loss collapses Empire after simultaneous station damage resolves. Surviving mobile hulls use independent rogue transition; fixed installations/probes and colony conversions removed, remaining stations use existing teardown so planet infrastructure survives and systems become colonizable. Remove Imperial roster/GC/diplomacy, stop research/supply/voting/favor and show Council dissolved; preserve completed and early grants for surviving factions. No succession. Runtime/ENet pending.
 
 - v0.150.0: Add round-checked reliable Council vote RPC, peer validation and worker/synchronous authority dispatch; bind voting immediately. Council HUD shows shield RP, own contribution, leading faction(s), early/global access, and Vote/Abstain button. Single approved project only; visual, parser and ENet pending.
