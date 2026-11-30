@@ -1,5 +1,7 @@
 # Solarchy — standing project instructions
 
+- v0.156.0: Add four symmetric physical cover posts (radius 27), retract together before shrinking walls reach them, shared substepped movement collision/axis sliding for marines and local visual prediction, cover/marine ray contacts and authoritative bounded impact history. Client renders cover and spark effects; AI checks line of sight, steers around obstacles, retreats on low shield and dodges incoming plasma. No reload/loadout/progression changes. Semantic fixtures and ENet walking input adjusted; runtime/visual/ENet pending.
+
 - v0.155.0: User-approved Alien Swarm-inspired core pass. Single marine-follow camera with bounded cursor lead; screen/world aim uses same projection, aim-facing sprites with independent movement, Shift half-speed walk, unlimited plasma ammunition (reload deferred), bounded client-local movement lead and smooth remote pose correction, obstruction/target-clipped sight, readiness/dodge reticle, muzzle/recoil/plasma trails, existing spatial blaster audio, procedural original stadium art. No alternate camera, equipment advantages or new missions. Authority remains canonical; no full input replay/reconciliation yet. Godot/ENet/visual pending; cover/collision, richer audio and AI next.
 
 - v0.154.3: Record Alien Swarm reference review and original placeholder-art permission in THOUGHTS.md. Recommendations only; no gameplay or art changes, no runtime validation required for documentation.

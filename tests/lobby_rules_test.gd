@@ -71,8 +71,32 @@ func _test_arena_movement_and_fire() -> void:
 	assert(state["marines"][1]["reload"] == 0.0)
 	print("PASS: independent aim, walking, clipped sight and unlimited fire")
 
+func _test_cover_and_collision() -> void:
+	var state: Dictionary = ARENA.create({1: {}, 2: {}}, 0.0, 0.0)
+	state["phase"] = "playing"
+	var cover: Vector2 = ARENA.COVER_CENTERS[0]
+	state["marines"][1]["position"] = cover - Vector2(100, 0)
+	state["marines"][2]["position"] = cover + Vector2(70, 0)
+	var start: Vector2 = state["marines"][1]["position"]
+	var stopped: Vector2 = ARENA.move_marine(state, 1, start, Vector2(140, 0))
+	assert(stopped.x < cover.x and stopped.distance_to(cover) >= ARENA.COVER_RADIUS + ARENA.MARINE_RADIUS - 0.01)
+	assert(ARENA.aim_end(state, 1, start, Vector2.RIGHT).is_equal_approx(cover - Vector2(ARENA.COVER_RADIUS, 0)))
+	for i in range(5):
+		ARENA.step(state, {1: {"aim": Vector2.RIGHT, "fire": true}}, 0.1)
+	assert(state["marines"][2]["shield"] == ARENA.MAX_SHIELD)
+	assert(not state["impacts"].is_empty() and state["impacts"][0]["kind"] == "cover")
+	state["marines"][1]["position"] = Vector2(-70, 0)
+	state["marines"][2]["position"] = Vector2.ZERO
+	stopped = ARENA.move_marine(state, 1, Vector2(-70, 0), Vector2(140, 0))
+	assert(stopped.x < 0.0 and stopped.length() >= ARENA.MARINE_RADIUS * 2.0 - 0.01)
+	state["half"] = ARENA.COVER_RETRACT_HALF
+	assert(not ARENA.cover_active(state))
+	assert(ARENA.move_marine(state, 1, cover - Vector2(60, 0), Vector2(60, 0)).is_equal_approx(cover))
+	print("PASS: cover movement and projectile blocking, marine collision and retraction")
+
 func _initialize() -> void:
 	_test_arena()
+	_test_cover_and_collision()
 	_test_arena_movement_and_fire()
 	_test_marine_resources()
 	assert(not RULES.can_start({1: {"ready": true, "team": 1}}))

@@ -24,9 +24,13 @@ const RELOAD_SECONDS: float = 1.2
 const SHIELD_DELAY: float = 4.0
 const SHIELD_REGEN: float = 12.0
 const MAX_SHOTS: int = 96
+const COVER_RADIUS: float = 27.0
+const COVER_RETRACT_HALF: float = 205.0
+const COVER_CENTERS: Array[Vector2] = [Vector2(145, 145), Vector2(-145, 145), Vector2(-145, -145), Vector2(145, -145)]
+const MAX_IMPACTS: int = 48
 
 static func create(roster: Dictionary, prepare_seconds: float, countdown_seconds: float) -> Dictionary:
-	var state: Dictionary = {"phase": "prepare", "phase_left": prepare_seconds, "countdown_seconds": countdown_seconds, "elapsed": 0.0, "half": START_HALF, "marines": {}, "shots": [], "capture_id": -1, "capture": 0.0, "winner": -1, "result_time": 0.0, "sequence": 0, "events": []}
+	var state: Dictionary = {"phase": "prepare", "phase_left": prepare_seconds, "countdown_seconds": countdown_seconds, "elapsed": 0.0, "half": START_HALF, "marines": {}, "shots": [], "capture_id": -1, "capture": 0.0, "winner": -1, "result_time": 0.0, "sequence": 0, "events": [], "impact_sequence": 0, "impacts": []}
 	var ids: Array[int] = LOBBY.ordered_peers(roster)
 	for i in range(ids.size()):
 		var id: int = ids[i]
@@ -113,37 +117,109 @@ static func _step_marine(state: Dictionary, id: int, control: Dictionary, dt: fl
 		marine["dodge_dir"] = move.normalized() if move.length_squared() > 0.01 else marine["aim"]
 	var dodging: bool = float(marine["dodge"]) > 0.0
 	var velocity: Vector2 = marine["dodge_dir"] * DODGE_SPEED if dodging else move.limit_length(1.0) * MOVE_SPEED
-	marine["position"] = clamp_marine_position(marine["position"] + velocity * dt, float(state["half"]))
+	marine["position"] = move_marine(state, id, marine["position"], velocity * dt)
 	# Unlimited plasma ammunition for the current prototype. Reloading can be restored later.
 	if not dodging and bool(control.get("fire", false)) and float(marine["shot_cd"]) <= 0.0 and state["shots"].size() < MAX_SHOTS:
 		marine["shot_cd"] = SHOT_INTERVAL
-		state["shots"].append({"owner": id, "position": marine["position"] + marine["aim"] * MUZZLE_OFFSET, "velocity": marine["aim"] * SHOT_SPEED, "life": SHOT_LIFETIME})
+		var origin: Vector2 = marine["position"]
+		var heading: Vector2 = marine["aim"]
+		var cover_hit: float = _cover_distance(state, origin, heading, MUZZLE_OFFSET)
+		if cover_hit < INF:
+			_emit_impact(state, origin + heading * cover_hit, "cover")
+		else:
+			state["shots"].append({"owner": id, "position": origin + heading * MUZZLE_OFFSET, "velocity": heading * SHOT_SPEED, "life": SHOT_LIFETIME})
 
 static func clamp_marine_position(pos: Vector2, half: float) -> Vector2:
 	var bound: float = maxf(0.0, half - MARINE_RADIUS)
 	return pos.clamp(-Vector2.ONE * bound, Vector2.ONE * bound)
 
-# Read-only ray query for the aim sight. Does not select or redirect shots.
-static func aim_end(state: Dictionary, shooter: int, origin: Vector2, direction: Vector2) -> Vector2:
-	if direction.length_squared() < 0.001:
-		return origin
-	var heading: Vector2 = direction.normalized()
-	var distance: float = SHOT_SPEED * SHOT_LIFETIME
+static func cover_active(state: Dictionary) -> bool:
+	return float(state["half"]) > COVER_RETRACT_HALF
+
+# Allow an already overlapping body to move outward, including if the
+# contracting wall pushed it into contact. Never block scripted evacuation.
+static func _separating(from: Vector2, to: Vector2, center: Vector2, radius: float) -> bool:
+	var after: float = to.distance_squared_to(center)
+	return after >= radius * radius or after > from.distance_squared_to(center) + 0.0001
+
+static func _position_clear(state: Dictionary, id: int, from: Vector2, to: Vector2) -> bool:
+	if cover_active(state):
+		for center in COVER_CENTERS:
+			if not _separating(from, to, center, COVER_RADIUS + MARINE_RADIUS):
+				return false
+	for other_id in state["marines"]:
+		if other_id == id:
+			continue
+		var other: Dictionary = state["marines"][other_id]
+		if str(other["status"]) in ["dead", "exited"] or other["exit_dir"] != Vector2.ZERO:
+			continue
+		if not _separating(from, to, other["position"], MARINE_RADIUS * 2.0):
+			return false
+	return true
+
+# Shared bounded movement query for authority and render-only prediction.
+# Substeps and axis sliding avoid tunneling during rolls and large test steps.
+static func move_marine(state: Dictionary, id: int, origin: Vector2, displacement: Vector2) -> Vector2:
 	var half: float = float(state["half"])
+	var pos: Vector2 = clamp_marine_position(origin, half)
+	var steps: int = maxi(1, ceili(displacement.length() / 6.0))
+	var stride: Vector2 = displacement / float(steps)
+	for _index in range(steps):
+		var proposed: Vector2 = clamp_marine_position(pos + stride, half)
+		if _position_clear(state, id, pos, proposed):
+			pos = proposed
+		else:
+			var horizontal: Vector2 = clamp_marine_position(pos + Vector2(stride.x, 0.0), half)
+			if _position_clear(state, id, pos, horizontal):
+				pos = horizontal
+			var vertical: Vector2 = clamp_marine_position(pos + Vector2(0.0, stride.y), half)
+			if _position_clear(state, id, pos, vertical):
+				pos = vertical
+	return pos
+
+# Unit ray against a circle. Returns first surface contact, not center
+# projection. Used by sights and projectile collision, including cover.
+static func _circle_distance(origin: Vector2, heading: Vector2, center: Vector2, radius: float, limit: float) -> float:
+	var offset: Vector2 = center - origin
+	var distance_sq: float = offset.length_squared()
+	if distance_sq <= radius * radius:
+		return 0.0
+	var along: float = offset.dot(heading)
+	if along < 0.0:
+		return INF
+	var lateral_sq: float = maxf(0.0, distance_sq - along * along)
+	if lateral_sq > radius * radius:
+		return INF
+	var contact: float = maxf(0.0, along - sqrt(radius * radius - lateral_sq))
+	return contact if contact <= limit else INF
+
+static func _cover_distance(state: Dictionary, origin: Vector2, heading: Vector2, limit: float) -> float:
+	var closest: float = INF
+	if cover_active(state):
+		for center in COVER_CENTERS:
+			closest = minf(closest, _circle_distance(origin, heading, center, COVER_RADIUS, limit))
+	return closest
+
+static func _wall_distance(origin: Vector2, heading: Vector2, half: float, limit: float) -> float:
+	var distance: float = limit
 	for axis in range(2):
 		if absf(heading[axis]) > 0.0001:
 			var edge: float = signf(heading[axis]) * half
 			distance = minf(distance, maxf(0.0, (edge - origin[axis]) / heading[axis]))
+	return distance
+
+# Read-only ray query for the aim sight. No target assistance.
+static func aim_end(state: Dictionary, shooter: int, origin: Vector2, direction: Vector2) -> Vector2:
+	if direction.length_squared() < 0.001:
+		return origin
+	var heading: Vector2 = direction.normalized()
+	var distance: float = _wall_distance(origin, heading, float(state["half"]), SHOT_SPEED * SHOT_LIFETIME)
+	distance = minf(distance, _cover_distance(state, origin, heading, distance))
 	for id in state["marines"]:
 		var target: Dictionary = state["marines"][id]
 		if id == shooter or str(target["status"]) in ["dead", "exited"] or float(target["dodge"]) > 0.0:
 			continue
-		var offset: Vector2 = target["position"] - origin
-		var along: float = offset.dot(heading)
-		var lateral_sq: float = offset.length_squared() - along * along
-		var radius_sq: float = pow(MARINE_RADIUS + 4.0, 2.0)
-		if along >= 0.0 and lateral_sq <= radius_sq:
-			distance = minf(distance, maxf(0.0, along - sqrt(maxf(0.0, radius_sq - lateral_sq))))
+		distance = minf(distance, _circle_distance(origin, heading, target["position"], MARINE_RADIUS + 4.0, distance))
 	return origin + heading * distance
 
 static func _step_exit(marine: Dictionary, half: float, dt: float) -> void:
@@ -160,32 +236,50 @@ static func _step_exit(marine: Dictionary, half: float, dt: float) -> void:
 		if maxf(absf(next_pos.x), absf(next_pos.y)) >= half + 55.0:
 			marine["status"] = "exited"
 
+static func _emit_impact(state: Dictionary, point: Vector2, kind: String) -> void:
+	state["impact_sequence"] = int(state["impact_sequence"]) + 1
+	var impacts: Array = state["impacts"]
+	impacts.append({"sequence": state["impact_sequence"], "point": point, "kind": kind})
+	if impacts.size() > MAX_IMPACTS:
+		impacts.pop_front()
+
 static func _step_shots(state: Dictionary, dt: float) -> void:
 	var shots: Array = state["shots"]
 	var marines: Dictionary = state["marines"]
 	for i in range(shots.size() - 1, -1, -1):
 		var shot: Dictionary = shots[i]
 		var start: Vector2 = shot["position"]
-		var end: Vector2 = start + shot["velocity"] * dt
-		var closest: float = INF
+		var velocity: Vector2 = shot["velocity"]
+		var step_distance: float = velocity.length() * minf(dt, float(shot["life"]))
+		var heading: Vector2 = velocity.normalized()
+		var end: Vector2 = start + heading * step_distance
+		var cover_contact: float = _cover_distance(state, start, heading, step_distance)
+		var closest: float = cover_contact
 		var victim: int = -1
 		for id in marines:
 			var marine: Dictionary = marines[id]
 			if id == shot["owner"] or str(marine["status"]) in ["dead", "exited"] or float(marine["dodge"]) > 0.0:
 				continue
-			var center: Vector2 = marine["position"]
-			var point: Vector2 = Geometry2D.get_closest_point_to_segment(center, start, end)
-			var distance: float = start.distance_squared_to(point)
-			if center.distance_squared_to(point) <= pow(MARINE_RADIUS + 4.0, 2.0) and distance < closest and _shot_in_arena(state, point):
+			var distance: float = _circle_distance(start, heading, marine["position"], MARINE_RADIUS + 4.0, step_distance)
+			if distance < closest and _shot_in_arena(state, start + heading * distance):
 				closest = distance
 				victim = id
 		if victim >= 0:
+			_emit_impact(state, start + heading * closest, "shield" if active(marines[victim]) else "armor")
 			apply_hit(state, int(shot["owner"]), victim, SHOT_DAMAGE)
+			shots.remove_at(i)
+			continue
+		if cover_contact < INF:
+			_emit_impact(state, start + heading * cover_contact, "cover")
 			shots.remove_at(i)
 			continue
 		shot["position"] = end
 		shot["life"] = float(shot["life"]) - dt
-		if float(shot["life"]) <= 0.0 or not _shot_in_arena(state, end):
+		if not _shot_in_arena(state, end):
+			var wall_contact: float = _wall_distance(start, heading, float(state["half"]), step_distance)
+			_emit_impact(state, start + heading * wall_contact, "wall")
+			shots.remove_at(i)
+		elif float(shot["life"]) <= 0.0:
 			shots.remove_at(i)
 
 static func _shot_in_arena(state: Dictionary, pos: Vector2) -> bool:
@@ -256,6 +350,7 @@ static func _ai_controls(state: Dictionary, id: int) -> Dictionary:
 	var marine: Dictionary = state["marines"][id]
 	var pos: Vector2 = marine["position"]
 	var aim: Vector2 = marine["aim"]
+	var target_pos: Vector2 = pos
 	var closest: float = INF
 	for other_id in state["marines"]:
 		var other: Dictionary = state["marines"][other_id]
@@ -264,10 +359,14 @@ static func _ai_controls(state: Dictionary, id: int) -> Dictionary:
 		var offset: Vector2 = other["position"] - pos
 		if offset.length_squared() < closest:
 			closest = offset.length_squared()
-			aim = offset.normalized()
+			target_pos = other["position"]
+			aim = offset.normalized() if offset.length_squared() > 0.001 else aim
 	var fire: bool = closest < 420.0 * 420.0
-	# Avoid firing through a kneeling marine in the direction of the target.
 	if fire:
+		var muzzle: Vector2 = pos + aim * MUZZLE_OFFSET
+		var sight: Vector2 = aim_end(state, id, muzzle, aim)
+		fire = sight.distance_to(target_pos) <= MARINE_RADIUS + 5.0
+		# Never intentionally fire through an eliminated contestant.
 		for other_id in state["marines"]:
 			var other: Dictionary = state["marines"][other_id]
 			if other_id == id or str(other["status"]) not in ["downed", "disqualified"]:
@@ -276,7 +375,42 @@ static func _ai_controls(state: Dictionary, id: int) -> Dictionary:
 			if offset.dot(aim) > 0.0 and offset.length_squared() < closest and absf(offset.cross(aim)) < MARINE_RADIUS + 8.0:
 				fire = false
 				break
-	var move: Vector2 = -pos.normalized() if pos.length() > CAPTURE_RADIUS * 0.55 else Vector2.ZERO
-	if closest < 45.0 * 45.0:
-		move = aim.rotated(PI * 0.5)
-	return {"movement": move, "aim": aim, "fire": fire, "capture": true, "reload": false, "dodge": false}
+	var retreat: bool = closest < 300.0 * 300.0 and float(marine["shield"]) < MAX_SHIELD * 0.4 and float(state["half"]) > 150.0
+	var desired: Vector2 = -pos.normalized() if pos.length() > CAPTURE_RADIUS * 0.55 else Vector2.ZERO
+	if retreat:
+		desired = -aim
+	elif closest < 45.0 * 45.0:
+		desired = aim.rotated(PI * 0.5)
+	var dodge: bool = false
+	if float(marine["dodge_cd"]) <= 0.0 and int(state["capture_id"]) != id:
+		for shot in state["shots"]:
+			if int(shot["owner"]) == id:
+				continue
+			var shot_pos: Vector2 = shot["position"]
+			var shot_dir: Vector2 = (shot["velocity"] as Vector2).normalized()
+			var offset: Vector2 = pos - shot_pos
+			if offset.dot(shot_dir) > 0.0 and offset.dot(shot_dir) < 100.0 and absf(offset.cross(shot_dir)) < MARINE_RADIUS + 8.0:
+				var left: Vector2 = shot_dir.rotated(PI * 0.5)
+				var right: Vector2 = -left
+				var left_room: float = move_marine(state, id, pos, left * 70.0).distance_to(pos)
+				var right_room: float = move_marine(state, id, pos, right * 70.0).distance_to(pos)
+				if maxf(left_room, right_room) >= 30.0:
+					desired = left if left_room >= right_room else right
+					dodge = true
+				break
+	var move: Vector2 = desired if dodge else _steer_ai(state, id, pos, desired)
+	return {"movement": move, "aim": aim, "fire": fire, "capture": not retreat, "reload": false, "dodge": dodge}
+
+static func _steer_ai(state: Dictionary, id: int, pos: Vector2, desired: Vector2) -> Vector2:
+	if desired.length_squared() < 0.001:
+		return Vector2.ZERO
+	var best: Vector2 = Vector2.ZERO
+	var best_score: float = -INF
+	for angle in [0.0, PI / 4.0, -PI / 4.0, PI / 2.0, -PI / 2.0, PI * 0.75, -PI * 0.75]:
+		var candidate: Vector2 = desired.rotated(angle)
+		var displacement: Vector2 = move_marine(state, id, pos, candidate * 35.0) - pos
+		var score: float = displacement.dot(desired) + displacement.length() * 0.45 - absf(angle) * 2.0
+		if score > best_score:
+			best_score = score
+			best = candidate
+	return best
