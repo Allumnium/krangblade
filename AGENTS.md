@@ -1,5 +1,7 @@
 # Warbound — standing project instructions
 
+- v0.141.3: Both Harvester ore toggles default on; Metal takes priority among permitted reachable rocks with warehouse headroom, then nearest trip within ore type. Explicit rock and ore filters remain respected. Live warehouse room net of existing same-resource cargo caps extraction; blocked partial deliveries search alternative ore. Colony glyph vertically mirrored by authored vertices. Codex and regression assertions updated; runtime/visual/ENet pending.
+
 - v0.141.2: Station overview labels use the same remembered/live station pass, screen position, owner tint and fade as flags; dedicated noninteractive overlay above sensor and ordinary icons and below HUD. Ordinary players/AI start with three Harvesters and one Freighter, distributed evenly around station; Imperial fleet unchanged. Codex and opening roster/ENet fixture assertions updated; runtime, UI and ENet pending.
 
 - v0.141.1: Require owner discovery (including existing permitted shared vision and fog-off) for foreign trade planning, carried exports, dock settlement and Armada route validation. Successful nearby miner and opportunistic salvage receipts hold autonomous freighter travel for three simulation seconds after the latest receipt, until full, unsafe or explicitly ordered; retain routes and allow pickup during trade. Coordinated trade Armadas wait together. Codex and focused assertions updated; runtime/ENet pending.
