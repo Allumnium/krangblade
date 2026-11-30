@@ -5730,8 +5730,9 @@ func _initialize() -> void:
 	var wound_position: Vector2 = wounded["position"]
 	ECON.step(recovery, 0.1)
 	assert((wounded["position"] as Vector2).x < wound_position.x)
-	# Only passive regeneration applies away from a repair site.
-	assert(is_equal_approx(float(wounded["hp"]), ECON.WITHDRAW_HP + ECON.PASSIVE_REGEN * 0.1))
+	# Territory can regenerate hulls even while traveling to a repair site.
+	var regen_rate: float = float(wounded.get("territory_regen", ECON.PASSIVE_REGEN))
+	assert(is_equal_approx(float(wounded["hp"]), ECON.WITHDRAW_HP + regen_rate * 0.1))
 	assert(not ECON._engaged(wounded))
 	for tick in range(200):
 		var before: Vector2 = wounded["position"]

@@ -2975,6 +2975,7 @@ func _refresh_ship_panels(state: Dictionary, ship: Dictionary) -> void:
 
 func _build_territory_layer() -> void:
 	territory_view.build(self)
+	logistics_view.build_traffic_layer(self)
 
 func _refresh_territory(state: Dictionary) -> void:
 	if state.is_empty():
@@ -2987,10 +2988,12 @@ func _refresh_territory(state: Dictionary) -> void:
 		for key in fog_state.profile:
 			publication_profile["fog_" + key] = fog_state.profile[key]
 	if territory_view.refresh(state, _me(), _map_size(), _empire_color, _fog_visible):
+		territory_view.bind_traffic_mask(logistics_view.traffic_material)
 		_position_territory()
 
 func _position_territory() -> void:
 	territory_view.set_geometry(_screen_point(Vector2.ZERO), _map_size() * _fit() * camera.zoom)
+	logistics_view.position_traffic(_screen_point(Vector2.ZERO), _map_size() * _fit() * camera.zoom)
 
 func _show_system_rings(index: int) -> bool:
 	if index != selected or selected_body >= 0 or selected_yard >= 0 or not building_selection_kind.is_empty():
@@ -5545,6 +5548,8 @@ func _draw_map_content() -> void:
 	var render_scale: float = _fit() * camera.zoom
 	var points: Array = state["map"]["points"]
 	var poses: Dictionary = _ship_poses(state)
+	logistics_view.sample_traffic(state, poses, _map_size(), _empire_color)
+	logistics_view.position_traffic(_screen_point(Vector2.ZERO), _map_size() * render_scale)
 	var remembered_state: Dictionary = fog_state.observed_state(state, _map_size())
 	var station_view: Dictionary = fog_state.station_observed_state(state, _map_size())
 	_prepare_world_lighting(state, points, poses, viewport_bounds, render_scale, station_view)

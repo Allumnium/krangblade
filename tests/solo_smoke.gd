@@ -27,6 +27,22 @@ func _initialize() -> void:
 	assert(edge_camera.world_point(cursor, projection, map_extent).is_equal_approx(anchor_world))
 	assert(is_equal_approx(LIGHT_BATCHES.SHIP_FLAG_RADIUS, 4.0))
 	assert(ECON.STATION_QUEUE_LIMIT == 5 and ECON.SHIPYARD_QUEUE_LIMIT == 5 and ECON.MAX_UNIT_ORDERS == 5)
+	assert(ECON.friendly_regen_rate(10.0) == 1.0 and ECON.friendly_regen_rate(200.0) == 3.0 and ECON.friendly_regen_rate(201.0) == 4.0)
+	var regen_state: Dictionary = {"map": {}, "teams": {1: 1, 2: 1, 3: 3}}
+	var claims: Array = [[Vector2.ZERO, 2]]
+	assert(ECON._friendly_regen_at(regen_state, claims, 1, Vector2.ZERO))
+	assert(not ECON._friendly_regen_at(regen_state, claims, 3, Vector2.ZERO))
+	assert(not ECON._friendly_regen_at(regen_state, claims, 1, Vector2(5000.0, 0.0)))
+	var contested: Array = [[Vector2.ZERO, 2], [Vector2.ZERO, 3]]
+	assert(not ECON._friendly_regen_at(regen_state, contested, 1, Vector2.ZERO))
+	var wall: Dictionary = {"kind": "wall_node", "hp": 100.0}
+	ECON._regenerate_at(regen_state, claims, wall, 201.0, 0.5, 1, Vector2.ZERO)
+	assert(is_equal_approx(float(wall["hp"]), 102.0) and wall["territory_regen"] == 4.0)
+	ECON._regenerate_at(regen_state, claims, wall, 201.0, 0.5, 1, Vector2(5000.0, 0.0))
+	assert(not wall.has("territory_regen") and is_equal_approx(float(wall["hp"]), 102.0 + ECON.PASSIVE_REGEN * 0.5))
+	var destroyed: Dictionary = {"hp": 0.0}
+	ECON._regenerate_at(regen_state, claims, destroyed, 201.0, 1.0, 1, Vector2.ZERO)
+	assert(destroyed["hp"] == 0.0)
 	assert(is_equal_approx(LIGHT_BATCHES.ship_flag_opacity(0.1), 1.0))
 	assert(is_equal_approx(LIGHT_BATCHES.ship_flag_opacity(0.525), 0.5))
 	assert(is_zero_approx(LIGHT_BATCHES.ship_flag_opacity(0.75)))

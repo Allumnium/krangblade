@@ -263,6 +263,7 @@ const SHIP_HP: float = 10.0
 const YARD_HP: float = 75.0
 const FREIGHTER_HP: float = SHIP_HP * 2.0
 const PASSIVE_REGEN: float = 1.0 / 30.0
+const FRIENDLY_REGEN_FRACTION: float = 0.015
 const STATION_HP: float = 250.0
 const REINFORCED_STATION_HP: float = STATION_HP + 75.0
 const STATION_LASER_COUNT: int = 2
@@ -7272,24 +7273,83 @@ const ARMED_KINDS = ["fighter", "miner", "cruiser", "destroyer", "scout", "railg
 static func ship_max_hp(kind: String) -> float:
 	return float(SHIP_MAX_HP.get(kind, SHIP_HP))
 
-static func _regenerate_hull(entity: Dictionary, maximum: float, dt: float) -> void:
+static func friendly_regen_rate(maximum: float) -> float:
+	return ceilf(maximum * FRIENDLY_REGEN_FRACTION)
+
+# Same radial station kernel and threshold as the territory lens. A tie
+# with a non-allied claimant is not friendly territory.
+static func _regen_claims(state: Dictionary) -> Array:
+	var claims: Array = []
+	for index in range(state["planets"].size()):
+		var system: Dictionary = state["planets"][index]
+		if has_station(system) and int(system["owner"]) != 0:
+			claims.append([state["map"]["points"][index], int(system["owner"])])
+	return claims
+
+static func _friendly_regen_at(state: Dictionary, claims: Array, owner: int, point: Vector2) -> bool:
+	if owner == 0:
+		return false
+	var reach: float = territory_base_radius(state["map"])
+	var scores: Dictionary = {}
+	for claim in claims:
+		var remaining: float = 1.0 - point.distance_squared_to(claim[0]) / (reach * reach)
+		if remaining > 0.0:
+			var claimant: int = int(claim[1])
+			scores[claimant] = mini(255, int(scores.get(claimant, 0)) + roundi(TERRITORY_SCORE_SCALE * remaining * remaining))
+	var friendly: int = 0
+	var other: int = 0
+	for claimant in scores:
+		if int(claimant) == owner or empires_allied(state, owner, int(claimant)):
+			friendly = maxi(friendly, int(scores[claimant]))
+		else:
+			other = maxi(other, int(scores[claimant]))
+	return friendly >= TERRITORY_CLAIM_THRESHOLD and friendly > other
+
+static func _regenerate_hull(entity: Dictionary, maximum: float, dt: float, friendly: bool = false) -> void:
 	var hp: float = float(entity.get("hp", maximum))
+	entity.erase("territory_regen")
 	if hp > 0.0 and hp < maximum:
-		entity["hp"] = minf(maximum, hp + PASSIVE_REGEN * maxf(0.0, dt))
+		var rate: float = friendly_regen_rate(maximum) if friendly else PASSIVE_REGEN
+		if friendly:
+			entity["territory_regen"] = rate
+		entity["hp"] = minf(maximum, hp + rate * maxf(0.0, dt))
+
+static func _regenerate_at(state: Dictionary, claims: Array, entity: Dictionary, maximum: float, dt: float, owner: int, point: Vector2) -> void:
+	var hp: float = float(entity.get("hp", maximum))
+	_regenerate_hull(entity, maximum, dt, hp > 0.0 and hp < maximum and _friendly_regen_at(state, claims, owner, point))
 
 static func _passive_regeneration(state: Dictionary, dt: float) -> void:
+	var claims: Array = _regen_claims(state)
+	var graph: Dictionary = military_graph(state)
 	for ship in state["ships"]:
-		_regenerate_hull(ship, hull_max_hp(ship), dt)
-	_regenerate_structures(state, dt)
+		_regenerate_at(state, claims, ship, hull_max_hp(ship), dt, int(ship["owner"]), combat_position(state, graph, ship))
+	_regenerate_structures(state, dt, claims)
 
-static func _regenerate_structures(state: Dictionary, dt: float) -> void:
-	for system in state["planets"]:
+static func _regenerate_structures(state: Dictionary, dt: float, claims: Variant = null) -> void:
+	if claims == null:
+		claims = _regen_claims(state)
+	for index in range(state["planets"].size()):
+		var system: Dictionary = state["planets"][index]
+		var owner: int = int(system["owner"])
+		var elapsed: float = float(state["elapsed"])
 		if has_station(system):
-			_regenerate_hull(system["station"], station_max_hp(system), dt)
-		for yard in system["yards"]:
-			_regenerate_hull(yard, YARD_HP * int(yard["level"]), dt)
-		for battery in system.get("pds", {}).values():
-			_regenerate_hull(battery, PDS_HP, dt)
+			var station: Dictionary = system["station"]
+			var maximum: float = station_max_hp(system)
+			var position: Vector2 = station_position(state, index, elapsed) if float(station.get("hp", maximum)) < maximum else Vector2.ZERO
+			_regenerate_at(state, claims, station, maximum, dt, owner, position)
+		for slot in range(system["yards"].size()):
+			var yard: Dictionary = system["yards"][slot]
+			var maximum: float = YARD_HP * int(yard["level"])
+			var position: Vector2 = shipyard_position(state, index, slot, elapsed) if float(yard.get("hp", maximum)) < maximum else Vector2.ZERO
+			_regenerate_at(state, claims, yard, maximum, dt, owner, position)
+		for slot in system.get("pds", {}):
+			var battery: Dictionary = system["pds"][slot]
+			var position: Vector2 = state["map"]["points"][index]
+			if float(battery.get("hp", PDS_HP)) < PDS_HP:
+				var bodies: Array = system_bodies(system, int(state["map"].get("seed", 0)), index)
+				if int(slot) >= 0 and int(slot) < bodies.size():
+					position += body_position(bodies[int(slot)], system_world_radius(state, index), elapsed)
+			_regenerate_at(state, claims, battery, PDS_HP, dt, owner, position)
 
 static func armed(ship: Dictionary) -> bool:
 	return (not bool(ship.get("rogue", false)) or int(ship.get("owner", 0)) == PIRATE_OWNER) and (ship.get("kind", "") in ARMED_KINDS or (ship.get("kind", "") == "defense_cannon" and cannon_level(ship) > 0))
@@ -14916,7 +14976,7 @@ static func _repair_site_safe(state: Dictionary, graph: Dictionary, owner: int, 
 	if site < 0 or site >= (state["planets"] as Array).size():
 		return false
 	var planet: Dictionary = state["planets"][site]
-	if not has_station(planet) or (not diplomacy_allows(state, owner, int(planet["owner"]), "repair") if state.has("diplomacy") else int(planet["owner"]) != owner):
+	if not has_station(planet) or (not diplomacy_allows(state, owner, int(planet["owner"]), "repair")):
 		return false
 	var center: Vector2 = station_position(state, site, float(state["elapsed"]))
 	if threat_cells != null and center.is_finite():
@@ -14964,12 +15024,16 @@ static func _prepare_withdrawals(state: Dictionary, graph: Dictionary) -> void:
 	var threat_cells: Variant = null
 	var threat_index_ready: bool = false
 	for ship in state["ships"]:
-		if not armed(ship) or direct_control_active(ship):
+		if ship.get("kind", "") not in SHIP_KINDS or bool(ship.get("rogue", false)) or colony_morphing(ship) or direct_control_active(ship):
 			continue
 		if _priority_travel(ship) or bool(ship.get("holding", false)) or _stop_waiting(state, ship):
 			continue
 		var withdrawing: bool = bool(ship.get("retreating", false))
-		if not withdrawing and (not autocast_enabled(ship, "retreat") or float(ship.get("hp", ship_max_hp(str(ship["kind"])))) > ship_max_hp(str(ship["kind"])) * WITHDRAW_HP / SHIP_HP):
+		var maximum: float = hull_max_hp(ship)
+		var hp: float = float(ship.get("hp", maximum))
+		var emergency: bool = armed(ship) and autocast_enabled(ship, "retreat") and hp <= maximum * WITHDRAW_HP / SHIP_HP
+		var rest: bool = hp > 0.0 and hp < maximum - EPS and _is_idle_ship(ship) and not ship.has("unit_order") and ship.get("order_queue", []).is_empty() and armada_id(ship) <= 0
+		if not withdrawing and not emergency and not rest:
 			continue
 		if not threat_index_ready:
 			threat_cells = _withdrawal_threat_cells(state)
@@ -15021,8 +15085,10 @@ static func _work_withdrawal(state: Dictionary, graph: Dictionary, ship: Diction
 	if (ship["position"] as Vector2).distance_to(dock) > STATION_REPAIR_RANGE + EPS or not _repair_site_safe(state, graph, int(ship["owner"]), site):
 		return
 	var repair_time: float = maxf(0.0, dt - distance / base_ship_speed(str(ship.get("kind", "ship"))))
-	var maximum: float = ship_max_hp(str(ship["kind"]))
-	ship["hp"] = minf(maximum, float(ship.get("hp", maximum)) + REPAIR_PER_YEAR * repair_time * _player_factor(state, int(ship["owner"]), "rank_repair", 0.15))
+	var maximum: float = hull_max_hp(ship)
+	# Territorial regeneration already ran in the combat preparation pass.
+	if not ship.has("territory_regen"):
+		ship["hp"] = minf(maximum, float(ship.get("hp", maximum)) + REPAIR_PER_YEAR * repair_time * _player_factor(state, int(ship["owner"]), "rank_repair", 0.15))
 	if float(ship["hp"]) >= maximum - EPS:
 		ship["hp"] = maximum
 		ship["retreating"] = false
@@ -16706,7 +16772,9 @@ static func _step_ai(state: Dictionary, frame: STEP_FRAME, dt: float) -> void:
 # Position initialization, passive HP and loading reward touch independent
 # fields. Share their hull traversal; keep structure/shield work before
 # withdrawal and combat. Reward inputs cannot change during this pass.
-static func _prepare_combat_hulls(state: Dictionary, combat_graph: Dictionary, dt: float) -> bool:
+static func _prepare_combat_hulls(state: Dictionary, combat_graph: Dictionary, dt: float, claims: Variant = null) -> bool:
+	if claims == null:
+		claims = _regen_claims(state)
 	var loading_by_owner: Dictionary = {}
 	var needs_threats: bool = false
 	var expired_probes: Array = []
@@ -16728,7 +16796,7 @@ static func _prepare_combat_hulls(state: Dictionary, combat_graph: Dictionary, d
 			if events.is_empty():
 				craft.erase("mounted_shots")
 		_ensure_position(combat_graph["points"] if craft.get("kind", "") in MILITARY_KINDS else state["map"]["points"], craft)
-		_regenerate_hull(craft, hull_max_hp(craft), dt)
+		_regenerate_at(state, claims, craft, hull_max_hp(craft), dt, int(craft["owner"]), craft["position"])
 		var owner: int = int(craft["owner"])
 		if not loading_by_owner.has(owner):
 			loading_by_owner[owner] = _player_factor(state, owner, "rank_loading", 0.15)
@@ -16743,8 +16811,9 @@ static func _prepare_combat_hulls(state: Dictionary, combat_graph: Dictionary, d
 
 static func _step_combat(state: Dictionary, frame: STEP_FRAME, dt: float) -> void:
 	var combat_graph: Dictionary = frame.graph
-	var needs_threats: bool = _prepare_combat_hulls(state, combat_graph, dt)
-	_regenerate_structures(state, dt)
+	var claims: Array = _regen_claims(state)
+	var needs_threats: bool = _prepare_combat_hulls(state, combat_graph, dt, claims)
+	_regenerate_structures(state, dt, claims)
 	_refresh_reward_defenses(state, dt)
 	_prepare_withdrawals(state, combat_graph)
 	_advance_unit_orders(state, combat_graph)
@@ -17103,11 +17172,11 @@ static func _step_hull_overrides(state: Dictionary, frame: STEP_FRAME, ship: Dic
 	if ship.get("_handoff_delivery", false):
 		ship.erase("_handoff_delivery")
 		return true
-	if bool(ship.get("retreating", false)) and armed(ship):
+	if bool(ship.get("retreating", false)):
 		ship.erase("repair_target")
 		var before_hp: float = float(ship["hp"])
 		_work_withdrawal(state, combat_graph, ship, dt)
-		if float(ship["hp"]) > before_hp and ship["position"] == initial_position:
+		if ship["position"] == initial_position and (float(ship["hp"]) > before_hp or (ship.has("territory_regen") and ship["route"].is_empty())):
 			frame.repair_parked[int(ship["id"])] = true
 		return true
 	if _stop_waiting(state, ship):
