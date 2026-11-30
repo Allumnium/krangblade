@@ -215,6 +215,7 @@ func _initialize() -> void:
 	_test_weapon_charge_heat()
 	_test_immediate_evacuation()
 	_test_crowd_and_near_miss()
+	_test_ai_lead_and_empty_arena()
 	_test_ai_capture_priority()
 	_test_ai_cover_strategy()
 	_test_moving_cover_and_recharge()
@@ -371,3 +372,19 @@ func _test_crowd_and_near_miss() -> void:
 	ARENA._step_capture(state, {}, 0.05)
 	assert(state["events"][-1]["kind"] == "capture_denied")
 	print("PASS: damage-free near miss, capture crowd cues and interruption")
+
+func _test_ai_lead_and_empty_arena() -> void:
+	var origin := Vector2.ZERO
+	var target := Vector2(200.0, 0.0)
+	var moving := Vector2(0.0, ARENA.MOVE_SPEED)
+	var lead: Vector2 = ARENA._ai_intercept(origin, target, moving)
+	assert(lead.y > 45.0 and lead.y <= 80.0 and lead.x == target.x)
+	assert(ARENA._ai_intercept(origin, target, Vector2.ZERO) == target)
+	var state: Dictionary = ARENA.create({1: {}, 2: {}}, 0.0, 0.0)
+	state["phase"] = "playing"
+	state["marines"][1]["status"] = "dead"
+	state["marines"][2]["status"] = "exited"
+	ARENA.step(state, {}, 0.05)
+	assert(state["phase"] == "finished" and state["winner"] == -1)
+	assert(state["result_reason"] == "All contestants eliminated")
+	print("PASS: bounded AI lead and draw after all contestants eliminated")

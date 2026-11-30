@@ -816,6 +816,15 @@ func _rpc_abort(abort_round: int, snapshot: Dictionary, reason: String) -> void:
 	if phase == "loading" and abort_round == round_id:
 		_back_to_lobby(snapshot, reason)
 
+# Solo rematches preserve the roster/colors and restart a fresh round/scene.
+# Multiplayer still returns to the lobby so guests explicitly ready up.
+func rematch_arena_solo() -> void:
+	if not is_solo or phase != "match" or game_mode != RULES.MODE_ARENA or arena.get("phase", "") != "finished":
+		return
+	round_id += 1
+	_activate_match(players.duplicate(true), lobby_map_seed)
+	get_tree().call_deferred("change_scene_to_file", _match_scene_path())
+
 func return_to_lobby() -> void:
 	if is_solo and phase == "match":
 		leave_solo()
@@ -1311,10 +1320,16 @@ func _accept_arena_trigger(id: int, input_round: int, held: bool, cancel: bool) 
 		trigger["pending"].clear()
 		trigger["held"] = false
 		trigger["cancel"] = true
-	elif trigger["pending"].size() < 8:
+	elif trigger["pending"].size() >= 8:
+		# Overflow cancels rather than losing a release and sticking in charge.
+		trigger["pending"].clear()
+		trigger["held"] = false
+		trigger["cancel"] = true
+	else:
 		var previous: bool = bool(trigger["held"]) if trigger["pending"].is_empty() else bool(trigger["pending"][-1])
 		if held != previous:
 			trigger["pending"].append(held)
+	trigger["received"] = Time.get_ticks_msec()
 	arena_triggers[id] = trigger
 
 func _physics_process(delta: float) -> void:
@@ -1324,6 +1339,9 @@ func _physics_process(delta: float) -> void:
 	for id in arena_inputs.keys():
 		if now - int(arena_inputs[id]["received"]) > 350:
 			arena_inputs.erase(id)
+			arena_triggers.erase(id)
+	for id in arena_triggers.keys():
+		if not arena_inputs.has(id) and now - int(arena_triggers[id].get("received", now)) > 350:
 			arena_triggers.erase(id)
 	var controls: Dictionary = {}
 	for id in arena_inputs:

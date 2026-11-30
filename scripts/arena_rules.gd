@@ -65,7 +65,7 @@ const AI_RETREAT_SHIELD: float = 0.40
 const AI_RECOVER_SHIELD: float = 0.72
 
 static func create(roster: Dictionary, prepare_seconds: float, countdown_seconds: float) -> Dictionary:
-	var state: Dictionary = {"phase": "prepare", "phase_left": prepare_seconds, "countdown_seconds": countdown_seconds, "elapsed": 0.0, "half": START_HALF, "marines": {}, "shots": [], "capture_id": -1, "capture": 0.0, "winner": -1, "result_time": 0.0, "sequence": 0, "events": [], "impact_sequence": 0, "impacts": [], "cover_hp": [], "cover_positions": [], "cover_angle": 0.0, "cover_paused": false, "last_crowd_capture": -10.0, "last_standing_announced": false}
+	var state: Dictionary = {"phase": "prepare", "phase_left": prepare_seconds, "countdown_seconds": countdown_seconds, "elapsed": 0.0, "half": START_HALF, "marines": {}, "shots": [], "capture_id": -1, "capture": 0.0, "winner": -1, "result_reason": "", "result_time": 0.0, "sequence": 0, "events": [], "impact_sequence": 0, "impacts": [], "cover_hp": [], "cover_positions": [], "cover_angle": 0.0, "cover_paused": false, "last_crowd_capture": -10.0, "last_standing_announced": false}
 	for index in range(COVER_COUNT):
 		state["cover_hp"].append(cover_max_hp(index))
 		state["cover_positions"].append(cover_center(index))
@@ -73,7 +73,7 @@ static func create(roster: Dictionary, prepare_seconds: float, countdown_seconds
 	for i in range(ids.size()):
 		var id: int = ids[i]
 		var position: Vector2 = Vector2.RIGHT.rotated(TAU * float(i) / float(ids.size())) * START_HALF * 0.73
-		state["marines"][id] = {"position": position, "aim": -position.normalized(), "hp": MAX_HP, "shield": MAX_SHIELD, "status": "active", "ai": bool(roster[id].get("ai", false)), "name": str(roster[id].get("name", "Marine")), "color": int(roster[id].get("color", 1)), "ammo": MAGAZINE, "reload": 0.0, "shot_cd": 0.0, "charge": 0.0, "trigger_held": false, "heat": 0.0, "heat_delay": 0.0, "overheat": 0.0, "last_shot_charge": 0.0, "ai_cover": -1, "ai_retreat": false, "ai_heat_wait": false, "ai_mode": "opening", "dodge": 0.0, "dodge_cd": 0.0, "dodge_dir": Vector2.ZERO, "damage_age": SHIELD_DELAY, "exit_dir": Vector2.ZERO, "foul": 0, "input_ack": 0, "shots_fired": 0, "shots_hit": 0, "shield_damage": 0.0, "downs": 0, "dodges": 0, "best_capture": 0.0}
+		state["marines"][id] = {"position": position, "velocity": Vector2.ZERO, "exit_stall": 0.0, "aim": -position.normalized(), "hp": MAX_HP, "shield": MAX_SHIELD, "status": "active", "ai": bool(roster[id].get("ai", false)), "name": str(roster[id].get("name", "Marine")), "color": int(roster[id].get("color", 1)), "ammo": MAGAZINE, "reload": 0.0, "shot_cd": 0.0, "charge": 0.0, "trigger_held": false, "heat": 0.0, "heat_delay": 0.0, "overheat": 0.0, "last_shot_charge": 0.0, "ai_cover": -1, "ai_retreat": false, "ai_heat_wait": false, "ai_mode": "opening", "dodge": 0.0, "dodge_cd": 0.0, "dodge_dir": Vector2.ZERO, "damage_age": SHIELD_DELAY, "exit_dir": Vector2.ZERO, "foul": 0, "input_ack": 0, "shots_fired": 0, "shots_hit": 0, "shield_damage": 0.0, "downs": 0, "dodges": 0, "best_capture": 0.0}
 	_emit(state, "round_prepare")
 	return state
 
@@ -99,9 +99,10 @@ static func _reset_capture(state: Dictionary) -> void:
 	state["capture_id"] = -1
 	state["capture"] = 0.0
 
-static func _finish(state: Dictionary, winner: int) -> void:
+static func _finish(state: Dictionary, winner: int, reason: String = "") -> void:
 	state["phase"] = "finished"
 	state["winner"] = winner
+	state["result_reason"] = "Module secured" if winner >= 0 else ("Time expired" if reason.is_empty() else reason)
 	state["result_time"] = 0.0
 	state["shots"].clear()
 	if winner >= 0:
@@ -146,15 +147,21 @@ static func step(state: Dictionary, inputs: Dictionary, dt: float) -> void:
 			_step_exit(state, id, dt)
 	_step_shots(state, dt)
 	var remaining: int = 0
+	var evacuating: int = 0
 	for marine in marines.values():
 		if active(marine):
 			remaining += 1
+		elif str(marine["status"]) not in ["dead", "exited"]:
+			evacuating += 1
 	if remaining == 1 and marines.size() > 1 and not bool(state["last_standing_announced"]):
 		state["last_standing_announced"] = true
 		_emit(state, "last_standing")
 	_step_capture(state, controls, dt)
-	if state["phase"] == "playing" and float(state["elapsed"]) >= ROUND_SECONDS:
-		_finish(state, -1)
+	if state["phase"] == "playing":
+		if remaining == 0 and evacuating == 0:
+			_finish(state, -1, "All contestants eliminated")
+		elif float(state["elapsed"]) >= ROUND_SECONDS:
+			_finish(state, -1)
 
 static func _step_marine(state: Dictionary, id: int, control: Dictionary, dt: float) -> void:
 	var marine: Dictionary = state["marines"][id]
@@ -174,7 +181,9 @@ static func _step_marine(state: Dictionary, id: int, control: Dictionary, dt: fl
 		marine["dodge_dir"] = move.normalized() if move.length_squared() > 0.01 else marine["aim"]
 	var dodging: bool = float(marine["dodge"]) > 0.0
 	var velocity: Vector2 = marine["dodge_dir"] * DODGE_SPEED if dodging else move.limit_length(1.0) * MOVE_SPEED
-	marine["position"] = move_marine(state, id, marine["position"], velocity * dt)
+	var origin: Vector2 = marine["position"]
+	marine["position"] = move_marine(state, id, origin, velocity * dt)
+	marine["velocity"] = ((marine["position"] as Vector2) - origin) / maxf(dt, 0.001)
 	_step_weapon(state, id, control, dt, dodging)
 
 # Charge and heat advance only on the authority clock. A trigger release fires
@@ -299,7 +308,7 @@ static func _step_moving_cover(state: Dictionary, dt: float) -> void:
 				continue
 			var next_pos: Vector2 = cover_center(index).rotated(next_angle)
 			for marine in state["marines"].values():
-				if str(marine["status"]) in ["dead", "exited"] or marine["exit_dir"] != Vector2.ZERO:
+				if str(marine["status"]) in ["dead", "exited"]:
 					continue
 				if next_pos.distance_squared_to(marine["position"]) < pow(COVER_RADIUS + MARINE_RADIUS + 1.0, 2.0):
 					state["cover_paused"] = true
@@ -341,6 +350,10 @@ static func _position_clear(state: Dictionary, id: int, from: Vector2, to: Vecto
 	for index in range(COVER_COUNT):
 		if cover_solid(state, index) and not _separating(from, to, cover_position(state, index), cover_radius(index) + MARINE_RADIUS):
 			return false
+	# Evacuees cannot be body-blocked by armed contestants. They still
+	# respect solid cover while approaching their exit.
+	if not active(state["marines"].get(id, {})):
+		return true
 	for other_id in state["marines"]:
 		if other_id == id:
 			continue
@@ -449,6 +462,7 @@ static func _step_exit(state: Dictionary, id: int, dt: float) -> void:
 	var outward: float = pos.dot(direction)
 	if across <= EXIT_HALF_WIDTH - MARINE_RADIUS and outward >= half - MARINE_RADIUS - 1.0:
 		marine["position"] = pos + direction * MOVE_SPEED * dt
+		marine["velocity"] = direction * MOVE_SPEED
 		var next_pos: Vector2 = marine["position"]
 		if next_pos.dot(direction) >= half + 55.0:
 			marine["status"] = "exited"
@@ -457,7 +471,30 @@ static func _step_exit(state: Dictionary, id: int, dt: float) -> void:
 	var offset: Vector2 = goal - pos
 	var desired: Vector2 = offset.normalized()
 	var movement: Vector2 = _steer_ai(state, id, pos, desired)
-	marine["position"] = move_marine(state, id, pos, movement * minf(MOVE_SPEED * dt, offset.length()))
+	var next_pos: Vector2 = move_marine(state, id, pos, movement * minf(MOVE_SPEED * dt, offset.length()))
+	marine["position"] = next_pos
+	marine["velocity"] = (next_pos - pos) / maxf(dt, 0.001)
+	if next_pos.distance_to(pos) < MOVE_SPEED * dt * 0.15 and offset.length() > 15.0:
+		marine["exit_stall"] = float(marine["exit_stall"]) + dt
+	else:
+		marine["exit_stall"] = maxf(0.0, float(marine["exit_stall"]) - dt * 0.5)
+	if float(marine["exit_stall"]) >= 1.2:
+		# Choose a neighboring door if a post traps the direct route.
+		var best_direction: Vector2 = direction
+		var best_score: float = INF
+		for candidate in WALL_NORMALS:
+			if candidate.dot(direction) < 0.65 or candidate == direction:
+				continue
+			var candidate_goal: Vector2 = candidate * (half - MARINE_RADIUS)
+			var candidate_offset: Vector2 = candidate_goal - next_pos
+			var distance: float = candidate_offset.length()
+			var blocked: bool = _cover_distance(state, next_pos, candidate_offset.normalized(), distance) < distance - 1.0
+			var score: float = distance + (150.0 if blocked else 0.0)
+			if score < best_score:
+				best_score = score
+				best_direction = candidate
+		marine["exit_dir"] = best_direction
+		marine["exit_stall"] = 0.0
 
 static func _emit_impact(state: Dictionary, point: Vector2, kind: String, recipient: int = -1) -> void:
 	state["impact_sequence"] = int(state["impact_sequence"]) + 1
@@ -616,6 +653,7 @@ static func _ai_controls(state: Dictionary, id: int) -> Dictionary:
 	var pos: Vector2 = marine["position"]
 	var aim: Vector2 = marine["aim"]
 	var target_pos: Vector2 = pos
+	var target_id: int = -1
 	var threat_pos: Vector2 = pos
 	var closest: float = INF
 	var best_score: float = INF
@@ -644,11 +682,23 @@ static func _ai_controls(state: Dictionary, id: int) -> Dictionary:
 		if score < best_score:
 			best_score = score
 			target_pos = other["position"]
+			target_id = other_id
 			aim = heading
 			fire = clear
-	# Explicit foul safety, including non-active contestants still in the arena.
+	# Lead moving opponents using observed authority velocity, only if the
+	# projected path stays inside the walls and clear of solid cover.
+	if fire and target_id >= 0:
+		var target: Dictionary = state["marines"][target_id]
+		var predicted: Vector2 = _ai_intercept(pos, target_pos, target["velocity"])
+		var predicted_offset: Vector2 = predicted - pos
+		var predicted_distance: float = predicted_offset.length()
+		if predicted_distance > 0.01 and wall_support(predicted) <= float(state["half"]) and _cover_distance(state, pos, predicted_offset.normalized(), predicted_distance) >= predicted_distance - 0.01:
+			aim = predicted_offset.normalized()
+	# Explicit foul safety covers the entire unobstructed projectile path,
+	# not only contestants standing between us and the intended target.
 	if fire:
-		var target_distance: float = pos.distance_to(target_pos)
+		var target_distance: float = _wall_distance(pos, aim, float(state["half"]), SHOT_SPEED * SHOT_LIFETIME)
+		target_distance = _cover_distance(state, pos, aim, target_distance)
 		for other_id in state["marines"]:
 			var other: Dictionary = state["marines"][other_id]
 			if other_id == id or str(other["status"]) not in ["downed", "disqualified"]:
@@ -730,8 +780,17 @@ static func _ai_controls(state: Dictionary, id: int) -> Dictionary:
 	# AI uses the same hold/release state machine, cancelling unsafe releases.
 	var charge_goal: float = 0.10 if urgent_capture or closest < 150.0 * 150.0 or heat > 45.0 else CHARGE_SECONDS
 	var can_shoot: bool = fire and (not heat_wait or urgent_capture) and not dodge
-	var hold_fire: bool = can_shoot and (not bool(marine["trigger_held"]) or float(marine["charge"]) < charge_goal)
+	var hold_fire: bool = can_shoot and (float(marine["charge"]) < charge_goal if bool(marine["trigger_held"]) else float(marine["shot_cd"]) <= charge_goal)
 	return {"movement": move, "aim": aim, "fire": hold_fire, "cancel_fire": not can_shoot, "capture": commit_capture, "reload": false, "dodge": dodge}
+
+# Two bounded time-of-flight refinements. AI does not use client-supplied
+# velocities, predicted hits or assisted damage; shots still collide normally.
+static func _ai_intercept(origin: Vector2, target: Vector2, velocity: Vector2) -> Vector2:
+	var time: float = minf(0.5, origin.distance_to(target) / SHOT_SPEED)
+	for i in range(2):
+		var estimate: Vector2 = target + (velocity * time).limit_length(80.0)
+		time = minf(0.5, origin.distance_to(estimate) / SHOT_SPEED)
+	return target + (velocity * time).limit_length(80.0)
 
 # Choose a legal firing/shelter position relative to actual moving cover.
 # Score distance, exposure, crowding and a small preference for the last post.
