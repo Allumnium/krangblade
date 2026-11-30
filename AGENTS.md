@@ -1,5 +1,7 @@
 # Solarchy — standing project instructions
 
+- v0.150.0: Add round-checked reliable Council vote RPC, peer validation and worker/synchronous authority dispatch; bind voting immediately. Council HUD shows shield RP, own contribution, leading faction(s), early/global access, and Vote/Abstain button. Single approved project only; visual, parser and ENet pending.
+
 - v0.149.0: Imperial bootstrap activates single 300 RP shield project. Authority selects positive-weight Council winner each economy step, retains active ties then Emperor preference then sorted ID; seed-stable random choice when no votes and no active project. Preserve progress and avoid random oscillation. Shared shield entitlement adds 30% hull HP to mobile civilian/military ships and 50% station HP, using existing damage/recharge/render system; legacy reward fixtures preserved. No client vote dispatch/UI yet. Assertions and Codex updated; Godot/ENet pending.
 
 - v0.148.0: Research work is measured in RP, not Crystals. Stationary opted-in Science Vessels generate 1 RP/s while consuming 0.2 carried Crystals/s, both capped proportionally at remaining work and supply; retain 1 favor per 10 Crystals. Leadership uses RP at 80%. Approved shield requirement 300 RP; catalog activation/effects separate. Empire collapse approved: surviving mobile ships become independent and may join pirates, stations become unclaimed, Council/voting/research cease. Regression fixture updated; runtime/ENet pending.

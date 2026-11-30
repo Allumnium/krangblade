@@ -1115,6 +1115,27 @@ func _diplomacy_for(id: int, action: String, other: int, enabled: bool) -> void:
 	elif ECONOMY.authority_diplomacy_for(economy, id, action, other, enabled):
 		_publish_economy()
 
+func request_research_vote(project_id: String) -> void:
+	if phase != "match":
+		return
+	if is_solo or multiplayer.is_server():
+		_research_vote_for(1, project_id)
+	else:
+		_rpc_research_vote.rpc_id(1, round_id, project_id)
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_research_vote(request_round: int, project_id: String) -> void:
+	if multiplayer.is_server() and request_round == round_id:
+		_research_vote_for(multiplayer.get_remote_sender_id(), project_id)
+
+func _research_vote_for(id: int, project_id: String) -> void:
+	if not _match_peer(id):
+		return
+	if threaded_authority_active:
+		_dispatch_authority_command("authority_research_vote_for", [id, project_id])
+	elif ECONOMY.authority_research_vote_for(economy, id, project_id):
+		_publish_economy()
+
 func request_confirmed_attack(other: int, ids: Array, target: int) -> void:
 	if phase != "match":
 		return

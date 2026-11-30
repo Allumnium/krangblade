@@ -8268,6 +8268,14 @@ static func _research_voter_eligible(state: Dictionary, player: int) -> bool:
 
 # Replace one existing ballot rather than accumulating votes. Empty is abstain.
 # The eventual session dispatcher must supply the authenticated sender ID.
+static func authority_research_vote_for(state: Dictionary, id: int, project_id: String) -> bool:
+	if not _authority_active_player(state, id) or int(state.get("imperial_owner", 0)) <= 0:
+		return false
+	if not set_shared_research_vote(state, id, project_id):
+		return false
+	_select_council_research(state)
+	return true
+
 static func set_shared_research_vote(state: Dictionary, player: int, project_id: String) -> bool:
 	var research: Dictionary = state.get("shared_research", {})
 	if research.is_empty() or not _research_voter_eligible(state, player):

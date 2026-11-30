@@ -7008,6 +7008,8 @@ func _test_shared_research_ballots() -> void:
 	state["imperial_owner"] = 4
 	state["teams"][4] = 4
 	assert(ECON.set_shared_research_vote(state, 4, "a"))
+	assert(not ECON.authority_research_vote_for(state, 99, "a"))
+	assert(not ECON.authority_research_vote_for(state, 4, "a"))
 	assert(ECON.shared_research_tally(state)["emperor_vote"] == "a")
 	assert(ECON.shared_research_tally(state)["projects"]["a"]["weight"] == 50.0)
 	assert(ECON.imperial_vote_weight(state, 4) == 50.0)
