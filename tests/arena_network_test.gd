@@ -2,6 +2,7 @@ extends SceneTree
 ## Separate real ENet processes: host/client role, expected peer count.
 const LOBBY = preload("res://scripts/lobby_rules.gd")
 const ARENA = preload("res://scripts/arena_rules.gd")
+const FACILITY = preload("res://scripts/arena_facility.gd")
 var session
 var host: bool = false
 var expected: int = 2
@@ -15,6 +16,8 @@ var first_input_sequence: int = 0
 var saw_ack: bool = false
 var sent_tap: bool = false
 var saw_tap: bool = false
+var host_route := PackedVector2Array()
+var saw_lock: bool = false
 
 func _initialize() -> void:
 	call_deferred("_run")
@@ -31,7 +34,7 @@ func _run() -> void:
 	host = args[0] == "host"
 	expected = args[1].to_int()
 	session = root.get_node("GameSession")
-	deadline = Time.get_ticks_msec() + 55000
+	deadline = Time.get_ticks_msec() + 110000
 	if host:
 		if not session.host_game("ArenaHost"):
 			_fail("Host failed")
@@ -81,8 +84,8 @@ func _run() -> void:
 			return
 		await process_frame
 	current_scene.set_process(false)
-	if session.arena.get("cover_hp", []).size() != ARENA.COVER_COUNT or session.arena.get("cover_positions", []).size() != ARENA.COVER_COUNT:
-		_fail("Cover state not replicated")
+	if not ARENA.facility_enabled(session.arena) or not session.arena.has("facility_doors") or float(session.arena["half"]) != FACILITY.HALF:
+		_fail("Fixed facility state not replicated")
 		return
 	if not session.arena["marines"][id].has("charge") or not session.arena["marines"][id].has("heat") or not session.arena["marines"][id].has("overheat"):
 		_fail("Weapon state not replicated")
@@ -96,6 +99,11 @@ func _run() -> void:
 		var marine: Dictionary = state["marines"][id]
 		var pos: Vector2 = marine["position"]
 		if state["phase"] == "playing":
+			if float(state["elapsed"]) < FACILITY.UNLOCK_SECONDS:
+				saw_lock = true
+				if float(state["capture"]) > 0.0 or ARENA.objective_unlocked(state):
+					_fail("Objective activated before unlock")
+					return
 			if first_input_sequence > 0 and int(marine.get("input_ack", 0)) >= first_input_sequence:
 				saw_ack = true
 			if host:
@@ -103,14 +111,18 @@ func _run() -> void:
 				for other_id in state["marines"]:
 					if other_id != id:
 						var other_pos: Vector2 = state["marines"][other_id]["position"]
-						all_moved = all_moved and other_pos.length() < ARENA.START_HALF * 0.73 - 35.0
+						all_moved = all_moved and other_pos.length() < FACILITY.SPAWN_RADIUS - 80.0
 				did_move = did_move or all_moved
-				var movement: Vector2 = -pos.normalized() if pos.length() > 20.0 and did_move else Vector2.ZERO
+				if did_move and host_route.is_empty() and pos.length() > 20.0:
+					host_route = FACILITY.route(pos, Vector2.ZERO)
+				while host_route.size() > 0 and pos.distance_to(host_route[0]) < 12.0:
+					host_route.remove_at(0)
+				var movement: Vector2 = (host_route[0] - pos).normalized() if not host_route.is_empty() and did_move else Vector2.ZERO
 				var sent_sequence: int = session.request_arena_input(movement, Vector2.RIGHT, false, false, false, did_move)
 				if first_input_sequence == 0:
 					first_input_sequence = sent_sequence
 			else:
-				did_move = did_move or pos.distance_to(guest_origin) >= 55.0
+				did_move = did_move or pos.distance_to(guest_origin) >= 90.0
 				if did_move and not sent_tap:
 					session.request_arena_trigger(true)
 					session.request_arena_trigger(false)
@@ -120,7 +132,7 @@ func _run() -> void:
 				if first_input_sequence == 0:
 					first_input_sequence = sent_sequence
 		elif state["phase"] == "finished":
-			if int(state["winner"]) != 1 or not did_move or not saw_ack or (not host and not saw_tap):
+			if int(state["winner"]) != 1 or not did_move or not saw_ack or not saw_lock or (not host and not saw_tap):
 				_fail("Unexpected result or input not observed")
 				return
 			saw_finish = true

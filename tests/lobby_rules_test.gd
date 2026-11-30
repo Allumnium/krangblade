@@ -212,6 +212,7 @@ func _test_moving_cover_and_recharge() -> void:
 
 func _initialize() -> void:
 	_test_arena()
+	_test_fixed_facility()
 	_test_ai_mistakes_and_local_reprimands()
 	_test_shield_impact_direction()
 	_test_approved_arena_rules()
@@ -465,3 +466,63 @@ func _test_ai_mistakes_and_local_reprimands() -> void:
 		assert(audio.arena_event_audible(event, 1) and not audio.arena_event_audible(event, 2))
 	assert(not audio.arena_event_audible({"kind": "warning"}, 1))
 	print("PASS: deterministic AI hesitation and offender-only reprimands")
+
+func _test_fixed_facility() -> void:
+	var facility = preload("res://scripts/arena_facility.gd")
+	var roster: Dictionary = {}
+	for id in range(1, 9):
+		roster[id] = {}
+	var state: Dictionary = ARENA.create(roster, 0.0, 0.0, true)
+	state["phase"] = "playing"
+	assert(state["half"] == facility.HALF and ARENA.round_seconds(state) == 300.0)
+	for id in state["marines"]:
+		var marine: Dictionary = state["marines"][id]
+		var point: Vector2 = facility.spawn_position(int(marine["spawn"]))
+		assert(marine["position"].is_equal_approx(point))
+		var path: PackedVector2Array = facility.route(point, Vector2.ZERO)
+		assert(not path.is_empty() and path[-1].is_equal_approx(Vector2.ZERO))
+		var from: Vector2 = point
+		for next in path:
+			assert(facility.path_clear({}, from, next, facility.NAV_CLEARANCE, true))
+			from = next
+	var tangent: Vector2 = facility.axis(0).orthogonal()
+	var door_a: Vector2 = Vector2(250, 0) + tangent * 38.0
+	var door_b: Vector2 = Vector2(350, 0) + tangent * 38.0
+	assert(not facility.path_clear({}, door_a, door_b))
+	assert(facility.path_clear({}, door_a, door_b, facility.NAV_CLEARANCE, true))
+	state["marines"][1]["position"] = door_a
+	facility.update_doors(state)
+	assert(facility.path_clear(state, door_a, door_b, facility.NAV_CLEARANCE))
+	var own: Dictionary = state["marines"][1]
+	own["position"] = Vector2.ZERO
+	assert(ARENA.capture_candidates(state).is_empty())
+	assert(ARENA.shield_recharge_rate(state, own) == 0.0)
+	state["elapsed"] = 60.0
+	assert(ARENA.capture_candidates(state).has(1))
+	ARENA.apply_hit(state, 2, 1, ARENA.MAX_SHIELD)
+	assert(own["status"] == "downed")
+	var spawn: Vector2 = facility.spawn_position(int(own["spawn"]))
+	own["position"] = spawn
+	ARENA._step_facility_return(state, 1, 0.01)
+	assert(own["status"] == "recovering" and own["respawn_left"] == 7.0)
+	state["elapsed"] = 121.0
+	ARENA._step_facility_return(state, 1, 7.0)
+	assert(ARENA.active(own) and own["shield"] == ARENA.MAX_SHIELD)
+	assert(ARENA.shield_recharge_rate(state, own) > 0.0)
+	ARENA.apply_hit(state, 2, 1, 20.0)
+	assert(own["shield"] == ARENA.MAX_SHIELD)
+	assert(facility.recovery_seconds(240.0) == 13.0)
+	var enemy: Dictionary = state["marines"][2]
+	own["position"] = door_a
+	enemy["position"] = door_b
+	state["facility_doors"] = {}
+	state["shots"].append({"owner": 1, "position": door_a, "velocity": Vector2.RIGHT * ARENA.SHOT_SPEED, "life": 1.0, "damage": ARENA.SHOT_DAMAGE})
+	ARENA._step_shots(state, 0.2)
+	assert(state["shots"].is_empty() and enemy["shield"] == ARENA.MAX_SHIELD and state["impacts"][-1]["kind"] == "wall")
+	ARENA.apply_hit(state, 1, 2, ARENA.MAX_SHIELD)
+	ARENA.apply_hit(state, 1, 2, 60.0)
+	assert(own["status"] == "disqualified" and enemy["status"] == "downed")
+	own["position"] = spawn
+	ARENA._step_facility_return(state, 1, 0.01)
+	assert(own["status"] == "exited")
+	print("PASS: facility routes, doors, swept wall hits, capture lock, spawn protection, recovery and permanent DQ")

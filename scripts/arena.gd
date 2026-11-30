@@ -8,6 +8,7 @@ const MARINE_ART = preload("res://scripts/marine_art.gd")
 const MOTION_VIEW = preload("res://scripts/arena_motion_view.gd")
 const MUSIC = preload("res://scripts/music_director.gd")
 const LIGHTING = preload("res://scripts/arena_lighting.gd")
+const FACILITY = preload("res://scripts/arena_facility.gd")
 const SHIELD_SHADER = preload("res://shaders/marine_shield.gdshader")
 const MARINE_ART_SIZE: float = 48.0
 const SHIELD_FLASH_MS: int = 220
@@ -349,7 +350,7 @@ func _sync() -> void:
 			status.text = "Draw" if winner < 0 else "%s wins!" % str(state["marines"][winner]["name"])
 			status.text += "  |  Returning in %.0fs" % maxf(0.0, RULES.RESULT_SECONDS - float(state["result_time"]))
 		_:
-			status.text = "Shield Contest  |  %.0fs" % maxf(0.0, RULES.ROUND_SECONDS - float(state["elapsed"]))
+			status.text = "Shield Contest  |  %.0fs" % maxf(0.0, RULES.round_seconds(state) - float(state["elapsed"]))
 	_update_objective_status(state)
 	queue_redraw()
 
@@ -362,7 +363,7 @@ func _update_objective_status(state: Dictionary) -> void:
 		objective_status.text = "ROUND COMPLETE"
 		return
 	if phase != "playing":
-		objective_status.text = "Capture the central module  |  Hold E for 5 seconds"
+		objective_status.text = "Module unlocks after 60 seconds" if RULES.facility_enabled(state) else "Capture the central module  |  Hold E for 5 seconds"
 		return
 	var candidates: Array[int] = RULES.capture_candidates(state)
 	if candidates.size() > 1:
@@ -374,14 +375,24 @@ func _update_objective_status(state: Dictionary) -> void:
 		objective_status.text = "Hold E to capture"
 	else:
 		objective_status.text = "Capture the central module"
+	if RULES.facility_enabled(state):
+		if str(own.get("status", "")) == "recovering":
+			objective_status.text = "RESPAWNING  |  %.1fs" % float(own["respawn_left"])
+			return
+		if str(own.get("status", "")) == "downed":
+			objective_status.text = "Returning to spawn station"
+			return
+		if RULES.active(own) and not RULES.objective_unlocked(state):
+			objective_status.text = "MODULE LOCKED  |  %.0fs" % ceilf(FACILITY.UNLOCK_SECONDS - float(state["elapsed"]))
+			return
 	if not own.is_empty() and not RULES.active(own):
 		if spectator_id >= 0 and state["marines"].has(spectator_id):
 			objective_status.text = "Spectating %s  |  Tab: next marine" % str(state["marines"][spectator_id]["name"])
 		else:
 			objective_status.text = "Eliminated — evacuating automatically" if str(own["status"]) not in ["dead", "exited"] else "Eliminated — no active contestants"
-	elif float(state["elapsed"]) < RULES.WALL_WAIT_SECONDS:
+	elif not RULES.facility_enabled(state) and float(state["elapsed"]) < RULES.WALL_WAIT_SECONDS:
 		objective_status.text += "  |  Walls move in %.0fs" % ceilf(RULES.WALL_WAIT_SECONDS - float(state["elapsed"]))
-	elif float(state["half"]) > RULES.END_HALF:
+	elif not RULES.facility_enabled(state) and float(state["half"]) > RULES.END_HALF:
 		objective_status.text += "  |  Walls closing"
 
 func _sample_marine_motion(state: Dictionary) -> void:
@@ -642,6 +653,10 @@ func _draw() -> void:
 
 # Original procedural placeholder art; no external assets or gameplay geometry.
 func _draw_stadium(state: Dictionary, half: float) -> void:
+	if RULES.facility_enabled(state):
+		_draw_facility(state)
+		_draw_module(state)
+		return
 	var outer: float = RULES.START_HALF
 	world_canvas.draw_colored_polygon(RULES.polygon(outer + 145.0), Color("#0e1823"))
 	for tier in range(3):
@@ -687,9 +702,12 @@ func _draw_stadium(state: Dictionary, half: float) -> void:
 			world_canvas.draw_line(gate - tangent * 29.0, gate + tangent * 29.0, Color("#96b3c3"), 3.0, true)
 			world_canvas.draw_string(get_theme_default_font(), gate + Vector2(-5.0, 6.0), str(index + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("#b7ced9"))
 	_draw_walls(state, half)
+	_draw_module(state)
+
+func _draw_module(state: Dictionary) -> void:
 	var candidates: Array[int] = RULES.capture_candidates(state)
 	var contested: bool = candidates.size() > 1
-	var module_color: Color = Color("#ef805e") if contested else Color("#d6b66f")
+	var module_color: Color = Color("#ef805e") if contested else (Color("#d6b66f") if RULES.objective_unlocked(state) else Color("#637481"))
 	if int(state["capture_id"]) >= 0:
 		module_color = LOBBY.EMPIRE_COLORS[int(state["marines"][state["capture_id"]]["color"])]
 	world_canvas.draw_circle(Vector2.ZERO, RULES.CAPTURE_RADIUS, Color("#403e33"))
@@ -741,11 +759,37 @@ func _draw_arena_lighting(state: Dictionary, half: float) -> void:
 			world_canvas.draw_circle(point, 48.0, Color(tint, 0.10))
 			world_canvas.draw_arc(point, 46.0, 0.0, TAU, 32, Color(tint, 0.55), 2.0, true)
 
+func _draw_facility(state: Dictionary) -> void:
+	world_canvas.draw_colored_polygon(RULES.polygon(FACILITY.HALF), Color("#253744"))
+	for i in range(FACILITY.SECTORS):
+		var n: Vector2 = FACILITY.axis(i)
+		var tangent: Vector2 = n.orthogonal()
+		var bay: Vector2 = FACILITY.spawn_position(i)
+		world_canvas.draw_colored_polygon(PackedVector2Array([n * 548.0 - tangent * 180.0, n * 548.0 + tangent * 180.0, n * 760.0 + tangent * 295.0, n * 760.0 - tangent * 295.0]), Color("#304653"))
+		world_canvas.draw_circle(bay, FACILITY.SAFE_RADIUS, Color("#214b4f"))
+		world_canvas.draw_arc(bay, FACILITY.SAFE_RADIUS, 0.0, TAU, 48, Color("#6aaea9"), 2.0, true)
+		world_canvas.draw_string(get_theme_default_font(), bay + Vector2(-25.0, -48.0), "BAY %02d" % (i + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("#a8d8d6"))
+		for radius in [170.0, 450.0]:
+			world_canvas.draw_line(n * radius, FACILITY.axis(i + 1) * radius, Color("#4e6873"), 3.0, true)
+	var walls: Array[Dictionary] = FACILITY.segments()
+	for i in range(walls.size()):
+		var wall: Dictionary = walls[i]
+		var a: Vector2 = wall["a"]
+		var b: Vector2 = wall["b"]
+		if bool(wall["door"]) and FACILITY.door_open(state, i):
+			world_canvas.draw_line(a, b, Color("#72d6b4"), 2.0, true)
+			continue
+		world_canvas.draw_line(a, b, Color("#101b25"), FACILITY.WALL_WIDTH, true)
+		world_canvas.draw_line(a, b, Color("#be9863") if bool(wall["door"]) else Color("#728c9b"), 4.0, true)
+	var outer: PackedVector2Array = RULES.polygon(FACILITY.HALF)
+	outer.append(outer[0])
+	world_canvas.draw_polyline(outer, Color("#718b98"), FACILITY.WALL_WIDTH, true)
+
 func _draw_recharge_pads(state: Dictionary) -> void:
 	var enabled: bool = RULES.recharge_pads_active(state)
-	var radius: float = RULES.RECHARGE_PAD_RADIUS
+	var radius: float = FACILITY.STATION_RADIUS if RULES.facility_enabled(state) else RULES.RECHARGE_PAD_RADIUS
 	for index in range(RULES.WALL_COUNT):
-		var point: Vector2 = RULES.recharge_pad_position(index)
+		var point: Vector2 = RULES.recharge_pad_position(index, state)
 		var tint: Color = Color("#71e9ca") if enabled else Color("#62727b")
 		if enabled and float(state["half"]) < RULES.RECHARGE_PAD_RETRACT_HALF + 24.0:
 			tint = Color("#e8a45e")
@@ -778,6 +822,8 @@ func _draw_contact_shadows(state: Dictionary) -> void:
 		world_canvas.draw_texture_rect(contact_shadow, Rect2(point + Vector2(2.0, 5.0) - extent, extent * 2.0), false, Color(0.0, 0.0, 0.0, 0.60))
 
 func _draw_cover(state: Dictionary) -> void:
+	if RULES.facility_enabled(state):
+		return
 	if RULES.cover_active(state):
 		var track_radius: float = RULES.COVER_CENTERS[0].length()
 		world_canvas.draw_arc(Vector2.ZERO, track_radius, 0.0, TAU, 96, Color("#5b6972"), 3.0, true)
@@ -874,7 +920,7 @@ func _draw_marine(state: Dictionary, id: int, marine: Dictionary, pos: Vector2, 
 		if exit_dir != Vector2.ZERO:
 			facing = exit_dir
 	elif not alive:
-		pose = "kneeling" if exit_dir == Vector2.ZERO else ("walking" if playing else "Idle")
+		pose = "kneeling" if exit_dir == Vector2.ZERO or marine_status == "recovering" else ("walking" if playing else "Idle")
 		if velocity.length_squared() > 16.0:
 			facing = velocity.normalized()
 		elif exit_dir != Vector2.ZERO:
@@ -1056,6 +1102,8 @@ func _draw_rules_and_ceremony(state: Dictionary) -> void:
 		"05  Walls close in. No capture before timeout = draw.",
 		"      Space dodges; Tab cycles spectators after elimination."
 	]
+	if RULES.facility_enabled(state):
+		lines = PackedStringArray(["01  Module unlocks at 60s. Hold E for 5s to win.", "      Damage, leaving or contesting resets capture.", "02  Tap LMB for 20 damage; hold 1s for 50.", "      Full heat locks the rifle for 3s. Space dodges.", "03  Recharge only at your own spawn station.", "      Weapons disabled in protected spawn zones.", "04  Shield broken? Return automatically to spawn.", "      Recover for 5s, +2s per completed minute.", "      Foul play permanently disqualifies offenders.", "05  Fixed facility. Doors open on approach.", "      Five-minute timeout = draw."])
 	draw_rect(Rect2(origin, Vector2(width, 271.0)), Color("#0e1824f2"))
 	draw_rect(Rect2(origin, Vector2(width, 3.0)), Color("#d6b66f"))
 	draw_string(font, origin + Vector2(12, 25), "SHIELD CONTEST  /  RULES", HORIZONTAL_ALIGNMENT_LEFT, width - 24.0, 17, Color("#f5d597"))

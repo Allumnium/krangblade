@@ -739,7 +739,7 @@ func _activate_match(snapshot: Dictionary, map_seed: int) -> void:
 		if is_solo or multiplayer.is_server():
 			var prepare_seconds: float = maxf(2.0, ARENA_SFX.ARENA_SOUNDS["prepare"].get_length())
 			var countdown_seconds: float = maxf(1.0, ARENA_SFX.ARENA_SOUNDS["countdown"].get_length())
-			arena = ARENA.create(players, prepare_seconds, countdown_seconds)
+			arena = ARENA.create(players, prepare_seconds, countdown_seconds, true)
 		_set_phase("match")
 		_status("Shield Contest")
 		arena_changed.emit()

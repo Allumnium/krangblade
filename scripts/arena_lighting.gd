@@ -3,6 +3,7 @@ extends Node2D
 ## Fixed pools avoid node churn when a marine, cover post or projectile changes.
 const RULES = preload("res://scripts/arena_rules.gd")
 const LOBBY = preload("res://scripts/lobby_rules.gd")
+const FACILITY = preload("res://scripts/arena_facility.gd")
 const LIGHT_TEXTURE_SIZE: int = 256
 const GATE_LIGHT_COUNT: int = 4
 const MUZZLE_LIGHT_COUNT: int = 4
@@ -18,6 +19,7 @@ var cover_occluders: Array[LightOccluder2D] = []
 var marine_occluders: Array[LightOccluder2D] = []
 var wall_occluders: Array[LightOccluder2D] = []
 var module_occluder: LightOccluder2D
+var facility_occluders: Array[LightOccluder2D] = []
 
 func _ready() -> void:
 	ambient = CanvasModulate.new()
@@ -42,6 +44,11 @@ func _ready() -> void:
 	wall.polygon = PackedVector2Array([Vector2(-0.5, -3.5), Vector2(0.5, -3.5), Vector2(0.5, 3.5), Vector2(-0.5, 3.5)])
 	for i in range(RULES.WALL_COUNT * 2):
 		wall_occluders.append(_new_occluder(wall))
+	var facility_wall := OccluderPolygon2D.new()
+	var half_width: float = FACILITY.WALL_WIDTH * 0.5
+	facility_wall.polygon = PackedVector2Array([Vector2(-0.5, -half_width), Vector2(0.5, -half_width), Vector2(0.5, half_width), Vector2(-0.5, half_width)])
+	for segment in FACILITY.segments():
+		facility_occluders.append(_new_occluder(facility_wall))
 	module_occluder = _new_occluder(_circle_polygon(24.0))
 
 static func make_radial_texture() -> GradientTexture2D:
@@ -94,6 +101,8 @@ func _place_light(light: PointLight2D, point: Vector2, radius: float, tint: Colo
 
 # Shared with wall art so the visible exit gap and the light blocker agree.
 static func door_open(state: Dictionary, normal: Vector2) -> bool:
+	if RULES.facility_enabled(state):
+		return false
 	var half: float = float(state["half"])
 	for marine in state["marines"].values():
 		if marine["exit_dir"] != normal or str(marine["status"]) in ["dead", "exited"]:
@@ -125,12 +134,12 @@ func update_lighting(state: Dictionary, shown_positions: Dictionary, camera: Vec
 		for light in gate_lights:
 			light.enabled = false
 		module_light.enabled = false
-		for occluder in cover_occluders + marine_occluders + wall_occluders:
+		for occluder in cover_occluders + marine_occluders + wall_occluders + facility_occluders:
 			occluder.hide()
 		module_occluder.hide()
 		return
 	var half: float = float(state["half"])
-	var pressure: float = clampf((RULES.START_HALF - half) / (RULES.START_HALF - RULES.END_HALF), 0.0, 1.0)
+	var pressure: float = 0.0 if RULES.facility_enabled(state) else clampf((RULES.START_HALF - half) / (RULES.START_HALF - RULES.END_HALF), 0.0, 1.0)
 	# Cool stadium floodlights gradually warm as the arena contracts.
 	ambient.color = Color(0.55, 0.60, 0.68).lerp(Color(0.66, 0.55, 0.49), pressure * 0.65)
 	for i in range(GATE_LIGHT_COUNT):
@@ -160,6 +169,17 @@ func update_lighting(state: Dictionary, shown_positions: Dictionary, camera: Vec
 		else:
 			_place_wall(wall_occluders[i * 2], normal, half, -extent, extent)
 			wall_occluders[i * 2 + 1].hide()
+	var walls: Array[Dictionary] = FACILITY.segments()
+	for i in range(facility_occluders.size()):
+		var occluder: LightOccluder2D = facility_occluders[i]
+		var wall: Dictionary = walls[i]
+		occluder.visible = RULES.facility_enabled(state) and not (bool(wall["door"]) and FACILITY.door_open(state, i))
+		if occluder.visible:
+			var a: Vector2 = wall["a"]
+			var b: Vector2 = wall["b"]
+			occluder.position = (a + b) * 0.5
+			occluder.rotation = (b - a).angle()
+			occluder.scale = Vector2(a.distance_to(b), 1.0)
 	var marines: Dictionary = state["marines"]
 	var ids: Array = marines.keys()
 	ids.sort()
