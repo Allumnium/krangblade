@@ -6,6 +6,8 @@ const SFX = preload("res://scripts/match_sfx.gd")
 const HUD = preload("res://scripts/ui_theme.gd")
 const MARINE_ART = preload("res://scripts/marine_art.gd")
 const MARINE_ART_SIZE: float = 48.0
+const SHIELD_FLASH_MS: int = 220
+const SHIELD_BREAK_FLASH_MS: int = 320
 var session
 var mixer
 var status: Label
@@ -20,6 +22,9 @@ var reload_requested: bool = false
 var marine_sample_positions: Dictionary = {}
 var marine_sample_velocities: Dictionary = {}
 var marine_sample_time: float = -1.0
+var marine_travel: Dictionary = {}
+var marine_previous_shields: Dictionary = {}
+var marine_shield_flashes: Dictionary = {}
 
 func _ready() -> void:
 	theme = HUD.create()
@@ -86,6 +91,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			reload_requested = true
 
 func _process(delta: float) -> void:
+	_update_shield_flashes()
 	input_elapsed += delta
 	if input_elapsed < 0.033 or session.phase != "match":
 		return
@@ -109,6 +115,7 @@ func _process(delta: float) -> void:
 func _sync() -> void:
 	var state: Dictionary = session.arena
 	_sample_marine_motion(state)
+	_sample_shield_hits(state)
 	if state.is_empty():
 		status.text = "Shield Contest  |  Waiting for players..."
 		queue_redraw()
@@ -147,6 +154,7 @@ func _sample_marine_motion(state: Dictionary) -> void:
 	if state.get("phase", "") != "playing":
 		marine_sample_positions.clear()
 		marine_sample_velocities.clear()
+		marine_travel.clear()
 		marine_sample_time = -1.0
 		return
 	var elapsed: float = float(state["elapsed"])
@@ -155,14 +163,63 @@ func _sample_marine_motion(state: Dictionary) -> void:
 	var dt: float = elapsed - marine_sample_time
 	var positions: Dictionary = {}
 	var velocities: Dictionary = {}
+	var travel: Dictionary = {}
 	for id in state["marines"]:
 		var pos: Vector2 = state["marines"][id]["position"]
 		var previous: Vector2 = marine_sample_positions.get(id, pos)
 		positions[id] = pos
-		velocities[id] = (pos - previous) / dt if marine_sample_time >= 0.0 else Vector2.ZERO
+		var displacement: Vector2 = pos - previous
+		var velocity: Vector2 = displacement / dt if marine_sample_time >= 0.0 else Vector2.ZERO
+		velocities[id] = velocity
+		var marine: Dictionary = state["marines"][id]
+		var exiting: bool = not RULES.active(marine) and str(marine["status"]) in ["downed", "disqualified"] and marine["exit_dir"] != Vector2.ZERO
+		var moving: bool = velocity.length_squared() > 64.0 and (exiting or (RULES.active(marine) and float(marine["dodge"]) <= 0.0))
+		travel[id] = float(marine_travel.get(id, 0.0)) + displacement.length() if moving else 0.0
+	marine_travel = travel
 	marine_sample_positions = positions
 	marine_sample_velocities = velocities
 	marine_sample_time = elapsed
+
+# Shield loss is already replicated. Compare detached scalar samples, not
+# dictionary references (the host mutates its own state in place).
+func _sample_shield_hits(state: Dictionary) -> void:
+	if state.is_empty():
+		marine_previous_shields.clear()
+		marine_shield_flashes.clear()
+		return
+	var now: int = Time.get_ticks_msec()
+	var shields: Dictionary = {}
+	for id in state["marines"]:
+		var marine: Dictionary = state["marines"][id]
+		var shield: float = float(marine["shield"])
+		var previous: float = float(marine_previous_shields.get(id, shield))
+		shields[id] = shield
+		if shield < previous - 0.001:
+			var broken: bool = shield <= 0.0
+			marine_shield_flashes[id] = {"start": now, "duration": SHIELD_BREAK_FLASH_MS if broken else SHIELD_FLASH_MS, "broken": broken}
+	marine_previous_shields = shields
+
+func _update_shield_flashes() -> void:
+	if marine_shield_flashes.is_empty():
+		return
+	var now: int = Time.get_ticks_msec()
+	for id in marine_shield_flashes.keys():
+		var flash: Dictionary = marine_shield_flashes[id]
+		if now - int(flash["start"]) >= int(flash["duration"]):
+			marine_shield_flashes.erase(id)
+	# Redraw even on expiry; fade continuously between network snapshots.
+	queue_redraw()
+
+func _draw_shield_flash(pos: Vector2, radius: float, flash: Dictionary) -> void:
+	if flash.is_empty():
+		return
+	var progress: float = clampf(float(Time.get_ticks_msec() - int(flash["start"])) / float(flash["duration"]), 0.0, 1.0)
+	var intensity: float = 1.0 - progress
+	var broken: bool = bool(flash["broken"])
+	var pulse_radius: float = radius + lerpf(0.0, 13.0 if broken else 6.0, progress)
+	draw_circle(pos, radius, Color(0.30, 0.82, 1.0, intensity * 0.18))
+	draw_arc(pos, pulse_radius, 0.0, TAU, 48, Color(0.36, 0.85, 1.0, intensity * 0.8), 5.0, true)
+	draw_arc(pos, pulse_radius, 0.0, TAU, 48, Color(0.94, 0.99, 1.0, intensity), 2.0, true)
 
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), Color("#0a111d"))
@@ -196,7 +253,7 @@ func _draw() -> void:
 		return a < b if ay == by else ay < by)
 	var local_id: int = _local_id()
 	for id in ordered:
-		_draw_marine(marines[id], id == local_id, state["phase"] == "playing", id == int(state["capture_id"]), marine_sample_velocities.get(id, Vector2.ZERO))
+		_draw_marine(marines[id], id == local_id, state["phase"] == "playing", id == int(state["capture_id"]), marine_sample_velocities.get(id, Vector2.ZERO), float(marine_travel.get(id, 0.0)), marine_shield_flashes.get(id, {}))
 	draw_set_transform(Vector2.ZERO)
 
 func _draw_walls(state: Dictionary, half: float) -> void:
@@ -219,7 +276,7 @@ func _draw_walls(state: Dictionary, half: float) -> void:
 
 # Pose priority follows actual replicated actions; locomotion uses observed
 # displacement, while weapon aim remains the independent simulation vector.
-func _draw_marine(marine: Dictionary, local: bool, playing: bool, capturing: bool, velocity: Vector2) -> void:
+func _draw_marine(marine: Dictionary, local: bool, playing: bool, capturing: bool, velocity: Vector2, travel: float, shield_flash: Dictionary) -> void:
 	var marine_status: String = str(marine["status"])
 	if marine_status == "exited":
 		return
@@ -238,7 +295,7 @@ func _draw_marine(marine: Dictionary, local: bool, playing: bool, capturing: boo
 		if exit_dir != Vector2.ZERO:
 			facing = exit_dir
 	elif not alive:
-		pose = "kneeling" if exit_dir == Vector2.ZERO else "walking"
+		pose = "kneeling" if exit_dir == Vector2.ZERO else ("walking" if playing else "Idle")
 		if exit_dir != Vector2.ZERO:
 			facing = exit_dir
 	elif dodging:
@@ -263,8 +320,9 @@ func _draw_marine(marine: Dictionary, local: bool, playing: bool, capturing: boo
 		draw_arc(pos, r + 12.0, 0.0, TAU, 24, Color.WHITE, 2.0, true)
 	if local:
 		draw_arc(pos, r + 15.0, 0.0, TAU, 32, Color.WHITE, 1.5, true)
-	var art: Texture2D = MARINE_ART.texture_for(pose, facing)
+	var art: Texture2D = MARINE_ART.texture_for(MARINE_ART.locomotion_pose(pose, travel), facing)
 	var art_size: Vector2 = Vector2.ONE * MARINE_ART_SIZE
 	draw_texture_rect(art, Rect2(pos - art_size * 0.5, art_size), false)
+	_draw_shield_flash(pos, r + 8.0, shield_flash)
 	draw_rect(Rect2(pos + Vector2(-16, 27), Vector2(32, 4)), Color("#101820"))
 	draw_rect(Rect2(pos + Vector2(-16, 27), Vector2(32 * float(marine["hp"]) / RULES.MAX_HP, 4)), Color("#79d498"))
