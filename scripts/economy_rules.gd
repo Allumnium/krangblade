@@ -8166,15 +8166,14 @@ static func set_shared_research_vote(state: Dictionary, player: int, project_id:
 	return true
 
 # Recompute from live favor: changes to favor immediately change totals.
-# Keep negative and positive subtotals and the Emperor ballot explicit,
-# leaving the final binding weight/tie policy to a later decision.
+# The shared political weight query also serves future law votes.
 static func shared_research_tally(state: Dictionary) -> Dictionary:
 	var research: Dictionary = state.get("shared_research", {})
 	var totals: Dictionary = {}
 	var emperor_vote: String = ""
 	for project_id in research.get("proposals", {}):
 		if not research.get("completed", []).has(project_id):
-			totals[project_id] = {"positive": 0.0, "negative": 0.0, "signed": 0.0, "voters": 0}
+			totals[project_id] = {"weight": 0.0, "voters": 0}
 	var ballots: Dictionary = research.get("ballots", {})
 	for player in ballots:
 		if not _research_voter_eligible(state, int(player)):
@@ -8184,12 +8183,8 @@ static func shared_research_tally(state: Dictionary) -> Dictionary:
 			continue
 		if is_imperial_owner(state, int(player)):
 			emperor_vote = project_id
-			continue
-		var favor: float = imperial_favor(state, int(player))
 		var total: Dictionary = totals[project_id]
-		total["positive"] += maxf(0.0, favor)
-		total["negative"] += minf(0.0, favor)
-		total["signed"] += favor
+		total["weight"] += imperial_vote_weight(state, int(player))
 		total["voters"] += 1
 	return {"projects": totals, "emperor_vote": emperor_vote}
 
@@ -17390,6 +17385,8 @@ static func _step_settle_movement(state: Dictionary, frame: STEP_FRAME, dt: floa
 
 const IMPERIAL_FAVOR_MIN: float = -100.0
 const IMPERIAL_FAVOR_MAX: float = 100.0
+const IMPERIAL_MAX_VOTE_WEIGHT: float = 100.0
+const IMPERIAL_RULER_VOTE_WEIGHT: float = 50.0
 const IMPERIAL_FAVOR_DECAY_PER_SECOND: float = 1.0 / 60.0
 const IMPERIAL_DEFENDER_PENALTY_FACTOR: float = 0.20
 const IMPERIAL_ASSET_PENALTY_FACTOR: float = 3.0
@@ -17406,6 +17403,15 @@ const MISSION_CATEGORIES = ["Discovery", "Empire", "Other"]
 
 static func imperial_favor(state: Dictionary, player: int) -> float:
 	return clampf(float(state.get("imperial_favor", {}).get(player, 0.0)), IMPERIAL_FAVOR_MIN, IMPERIAL_FAVOR_MAX)
+
+# Shared Council voting weight: -100 favor -> 0, neutral -> 50,
+# +100 -> 100; the current Emperor instead has a fixed weight of 50.
+static func imperial_vote_weight(state: Dictionary, player: int) -> float:
+	if not _research_voter_eligible(state, player):
+		return 0.0
+	if is_imperial_owner(state, player):
+		return IMPERIAL_RULER_VOTE_WEIGHT
+	return IMPERIAL_MAX_VOTE_WEIGHT * inverse_lerp(IMPERIAL_FAVOR_MIN, IMPERIAL_FAVOR_MAX, imperial_favor(state, player))
 
 # Authority-only adjustment for future trade, combat and research events.
 # No client request can directly set favor.

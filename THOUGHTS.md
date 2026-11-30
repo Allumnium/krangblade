@@ -1,5 +1,7 @@
 # Warbound — active thoughts
 
+- v0.142.3: User approved no negative voting and fixed Emperor weight 50; interpret normalization as linear 0–100 (neutral 50). Constitutional empire with a weighted Imperial Council is a naming proposal, not a rename. Tie/no-vote behavior and switching retention still need approval.
+
 - v0.142.2: Store ballots independently of favor to allow continuous weight changes without recasting. Raw positive/negative/signed totals plus separate Emperor ballot avoid inventing a binding weight or tie rule; progress switching exposes explicit retention/discard rather than selecting either. No live proposal or vote caller yet. Remaining design gates: zero/negative vote policy, Emperor weight, ties, progress retention and catalog/costs.
 
 - v0.142.1: Adopt completed IDs rather than reviving player-specific conquest rewards. Interpret own territory as exclusive full-strength faction influence using existing travel threshold, not allied permission. This conservative rule can delay retrofit when allied hulls enter a home cell; review if too restrictive. New launches inherit and station queries are global; actual catalog/effects still require decisions. Pirate/neutral acquisition is not defined. Influence scan runs only while a faction hull lacks a completed project; benchmark when live projects arrive.
