@@ -347,7 +347,7 @@ static func create(map_data: Dictionary, players: Dictionary, ordered: Array[int
 	for id in ordered:
 		favor[id] = 0.0
 	state["imperial_favor"] = favor
-	state["shared_research"] = {"active": "", "cost": 0.0, "progress": 0.0, "completed": []}
+	state["shared_research"] = {"active": "", "cost": 0.0, "progress": 0.0, "completed": [], "proposals": {}, "ballots": {}, "paused_progress": {}}
 	state["starting_empires"] = ordered.duplicate()
 	state["starting_survey"] = _starting_survey_regions(map_data, planets, ordered)
 	_seed_starting_exploration(state)
@@ -8135,6 +8135,86 @@ static func _refresh_shared_technology_adoption(state: Dictionary, graph: Dictio
 		if checked_regions[key]:
 			_inherit_completed_research(state, ship)
 
+# Authority-only proposals; callers must use an approved project catalog.
+# Project costs are immutable after nomination. No live catalog exists yet.
+static func _propose_shared_research(state: Dictionary, project_id: String, cost: float) -> bool:
+	var research: Dictionary = state.get("shared_research", {})
+	if research.is_empty() or project_id.strip_edges().is_empty() or not is_finite(cost) or cost <= EPS:
+		return false
+	var proposals: Dictionary = research["proposals"]
+	if proposals.has(project_id) or research["completed"].has(project_id):
+		return false
+	proposals[project_id] = cost
+	return true
+
+static func _research_voter_eligible(state: Dictionary, player: int) -> bool:
+	return player > 0 and state.get("teams", {}).has(player) and not state.get("eliminated", []).has(player) and (is_imperial_owner(state, player) or state.get("imperial_favor", {}).has(player))
+
+# Replace one existing ballot rather than accumulating votes. Empty is abstain.
+# The eventual session dispatcher must supply the authenticated sender ID.
+static func set_shared_research_vote(state: Dictionary, player: int, project_id: String) -> bool:
+	var research: Dictionary = state.get("shared_research", {})
+	if research.is_empty() or not _research_voter_eligible(state, player):
+		return false
+	var ballots: Dictionary = research["ballots"]
+	if project_id.is_empty():
+		ballots.erase(player)
+		return true
+	if not research["proposals"].has(project_id) or research["completed"].has(project_id):
+		return false
+	ballots[player] = project_id
+	return true
+
+# Recompute from live favor: changes to favor immediately change totals.
+# Keep negative and positive subtotals and the Emperor ballot explicit,
+# leaving the final binding weight/tie policy to a later decision.
+static func shared_research_tally(state: Dictionary) -> Dictionary:
+	var research: Dictionary = state.get("shared_research", {})
+	var totals: Dictionary = {}
+	var emperor_vote: String = ""
+	for project_id in research.get("proposals", {}):
+		if not research.get("completed", []).has(project_id):
+			totals[project_id] = {"positive": 0.0, "negative": 0.0, "signed": 0.0, "voters": 0}
+	var ballots: Dictionary = research.get("ballots", {})
+	for player in ballots:
+		if not _research_voter_eligible(state, int(player)):
+			continue
+		var project_id: String = str(ballots[player])
+		if not totals.has(project_id):
+			continue
+		if is_imperial_owner(state, int(player)):
+			emperor_vote = project_id
+			continue
+		var favor: float = imperial_favor(state, int(player))
+		var total: Dictionary = totals[project_id]
+		total["positive"] += maxf(0.0, favor)
+		total["negative"] += minf(0.0, favor)
+		total["signed"] += favor
+		total["voters"] += 1
+	return {"projects": totals, "emperor_vote": emperor_vote}
+
+# Execute an authority-selected switch with an explicit progress policy.
+# Neither option is selected automatically until the binding rules are agreed.
+static func _switch_shared_research(state: Dictionary, project_id: String, retain_progress: bool) -> bool:
+	var research: Dictionary = state.get("shared_research", {})
+	if research.is_empty() or not research["proposals"].has(project_id) or research["completed"].has(project_id):
+		return false
+	var previous: String = str(research["active"])
+	if previous == project_id:
+		return true
+	var paused: Dictionary = research["paused_progress"]
+	if not previous.is_empty():
+		if retain_progress:
+			paused[previous] = float(research["progress"])
+		else:
+			paused.erase(previous)
+	var cost: float = float(research["proposals"][project_id])
+	research["active"] = project_id
+	research["cost"] = cost
+	research["progress"] = clampf(float(paused.get(project_id, 0.0)), 0.0, cost) if retain_progress else 0.0
+	paused.erase(project_id)
+	return true
+
 # Start only an uncompleted project while no other project is active.
 # The caller must supply an approved catalog ID and cost; no live caller yet.
 static func _begin_shared_research(state: Dictionary, project_id: String, cost: float) -> bool:
@@ -8166,7 +8246,13 @@ static func _contribute_shared_research(state: Dictionary, ship: Dictionary, dt:
 	research["progress"] = minf(float(research["cost"]), float(research["progress"]) + amount)
 	adjust_imperial_favor(state, owner, amount / RESEARCH_CRYSTALS_PER_FAVOR)
 	if float(research["progress"]) >= float(research["cost"]):
-		research["completed"].append(research["active"])
+		var completed_id: String = str(research["active"])
+		research["completed"].append(completed_id)
+		research["paused_progress"].erase(completed_id)
+		var ballots: Dictionary = research["ballots"]
+		for player in ballots.keys():
+			if ballots[player] == completed_id:
+				ballots.erase(player)
 		research["active"] = ""
 	ship["research_supply_status"] = "researching"
 	return amount

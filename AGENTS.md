@@ -1,5 +1,7 @@
 # Warbound — standing project instructions
 
+- v0.142.2: Add authority-owned research nominations, replaceable per-faction ballots, live favor subtotals (positive, negative, signed), separate Emperor ballot and explicit retain/discard switch primitive. Completed projects reject new votes and retire existing ballots for that project. No live catalog, automatic winner, RPC, UI or AI vote policy until design gates are settled. Regression and snapshot assertions added; runtime/ENet pending.
+
 - v0.142.1: Shared technology eligibility is global for owned stations and inherited by new shipyard launches; existing surviving faction hulls adopt completed IDs after movement in full-strength exclusive own-faction influence cells (allied/contested/partial influence does not qualify). Retain prior IDs on departure; no legacy reward effects or new project definitions. Pure snapshot and adoption assertions added; Godot/ENet pending.
 
 - v0.142.0: Authority-owned shared project progress and completed IDs, initially no active project. Stationary opted-in Science Vessels contribute 0.2 carried Crystals/s, capped to remaining work, award 1 favor/10 actually consumed, no GC. Imperial Science Vessels default to research enabled. No live catalog, vote selection, project switching or technology application yet. Regression assertions added; runtime and ENet pending.
