@@ -1,5 +1,7 @@
 # Solarchy — standing project instructions
 
+- v0.161.0: Inner destructible cover rotates synchronously after the wall grace period, stalls before contacting any non-evacuating marine, and freezes destroyed rubble; authoritative positions drive collision, shots, prediction and rendering. Eight passive symmetric recharge pads boost existing shield regen 2.5x after the normal delay, shut down at wall apothem 320, never heal HP or revive downed marines. Retreating AI considers nearby safer pads. Rail/pad art and HUD feedback, semantic checks and ENet snapshot shape check; Godot/ENet pending.
+
 - v0.160.0: Destructible arena cover with round-local stable indexed HP (outer 60, inner 120), authoritative swept/muzzle impacts, immediate removal from movement and ray collision on destruction; cover retraction unchanged. Client damage rings, passable debris, break sparks; spatial synthesized footsteps, armor/metal and shield impacts, recharge cue, tiny explosion reuse. Existing blaster and fixed music preserved. Focused rules/audio assertions and ENet snapshot fixture; Godot/ENet/visual/audio pending.
 
 - v0.159.0: Extend Shield Contest with eight smaller outer cover posts and staged retraction (outer apothem 330, inner 245), numbered lane art, moving-wall warning, contested/capturing module feedback and offscreen objective arrow. Add round-owned shield damage, hit, down, dodge and best-capture stats, eliminated-only Tab spectate and result roster. Keep capture/foul/loadout/music rules unchanged. Focused semantic tests; Godot/ENet/visual pending.

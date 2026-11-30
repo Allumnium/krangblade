@@ -41,11 +41,17 @@ const OUTER_COVER_RETRACT_HALF: float = 330.0
 const OUTER_COVER_CENTERS: Array[Vector2] = [Vector2(286.4, 118.63), Vector2(118.63, 286.4), Vector2(-118.63, 286.4), Vector2(-286.4, 118.63), Vector2(-286.4, -118.63), Vector2(-118.63, -286.4), Vector2(118.63, -286.4), Vector2(286.4, -118.63)]
 const WALL_WAIT_SECONDS: float = 8.0
 const WALL_SHRINK_SECONDS: float = ROUND_SECONDS - 18.0
+const COVER_ROTATION_SPEED: float = 0.10
+const RECHARGE_PAD_DISTANCE: float = 275.0
+const RECHARGE_PAD_RADIUS: float = 24.0
+const RECHARGE_PAD_RETRACT_HALF: float = 320.0
+const RECHARGE_PAD_MULTIPLIER: float = 2.5
 
 static func create(roster: Dictionary, prepare_seconds: float, countdown_seconds: float) -> Dictionary:
-	var state: Dictionary = {"phase": "prepare", "phase_left": prepare_seconds, "countdown_seconds": countdown_seconds, "elapsed": 0.0, "half": START_HALF, "marines": {}, "shots": [], "capture_id": -1, "capture": 0.0, "winner": -1, "result_time": 0.0, "sequence": 0, "events": [], "impact_sequence": 0, "impacts": [], "cover_hp": []}
+	var state: Dictionary = {"phase": "prepare", "phase_left": prepare_seconds, "countdown_seconds": countdown_seconds, "elapsed": 0.0, "half": START_HALF, "marines": {}, "shots": [], "capture_id": -1, "capture": 0.0, "winner": -1, "result_time": 0.0, "sequence": 0, "events": [], "impact_sequence": 0, "impacts": [], "cover_hp": [], "cover_positions": [], "cover_angle": 0.0, "cover_paused": false}
 	for index in range(COVER_COUNT):
 		state["cover_hp"].append(cover_max_hp(index))
+		state["cover_positions"].append(cover_center(index))
 	var ids: Array[int] = LOBBY.ordered_peers(roster)
 	for i in range(ids.size()):
 		var id: int = ids[i]
@@ -101,6 +107,7 @@ static func step(state: Dictionary, inputs: Dictionary, dt: float) -> void:
 		return
 	state["elapsed"] = float(state["elapsed"]) + dt
 	state["half"] = lerpf(START_HALF, END_HALF, clampf((float(state["elapsed"]) - WALL_WAIT_SECONDS) / WALL_SHRINK_SECONDS, 0.0, 1.0))
+	_step_moving_cover(state, dt)
 	var marines: Dictionary = state["marines"]
 	var controls: Dictionary = {}
 	for id in marines:
@@ -123,7 +130,7 @@ static func _step_marine(state: Dictionary, id: int, control: Dictionary, dt: fl
 		marine[timer] = maxf(0.0, float(marine[timer]) - dt)
 	marine["damage_age"] = float(marine["damage_age"]) + dt
 	if float(marine["damage_age"]) >= SHIELD_DELAY:
-		marine["shield"] = minf(MAX_SHIELD, float(marine["shield"]) + SHIELD_REGEN * dt)
+		marine["shield"] = minf(MAX_SHIELD, float(marine["shield"]) + shield_recharge_rate(state, marine) * dt)
 	var move: Vector2 = control.get("movement", Vector2.ZERO)
 	var aim: Vector2 = control.get("aim", Vector2.ZERO)
 	if aim.length_squared() > 0.01:
@@ -207,6 +214,53 @@ static func _separating(from: Vector2, to: Vector2, center: Vector2, radius: flo
 static func cover_center(index: int) -> Vector2:
 	return COVER_CENTERS[index] if index < WALL_COUNT else OUTER_COVER_CENTERS[index - WALL_COUNT]
 
+static func cover_position(state: Dictionary, index: int) -> Vector2:
+	return state["cover_positions"][index]
+
+# All surviving inner pillars rotate in sync, but stop before touching a
+# marine. No crushing, damage, teleportation or moving rubble.
+static func _step_moving_cover(state: Dictionary, dt: float) -> void:
+	state["cover_paused"] = false
+	if not cover_active(state) or float(state["elapsed"]) <= WALL_WAIT_SECONDS:
+		return
+	# Bound angular substeps even for direct rule tests with large dt.
+	var steps: int = maxi(1, ceili(dt / 0.05))
+	for step_index in range(steps):
+		var next_angle: float = fposmod(float(state["cover_angle"]) + COVER_ROTATION_SPEED * dt / float(steps), TAU)
+		for index in range(WALL_COUNT):
+			if not cover_solid(state, index):
+				continue
+			var next_pos: Vector2 = cover_center(index).rotated(next_angle)
+			for marine in state["marines"].values():
+				if str(marine["status"]) in ["dead", "exited"] or marine["exit_dir"] != Vector2.ZERO:
+					continue
+				if next_pos.distance_squared_to(marine["position"]) < pow(COVER_RADIUS + MARINE_RADIUS + 1.0, 2.0):
+					state["cover_paused"] = true
+					return
+		state["cover_angle"] = next_angle
+		for index in range(WALL_COUNT):
+			if cover_solid(state, index):
+				state["cover_positions"][index] = cover_center(index).rotated(next_angle)
+
+static func recharge_pads_active(state: Dictionary) -> bool:
+	return float(state["half"]) > RECHARGE_PAD_RETRACT_HALF
+
+static func recharge_pad_position(index: int) -> Vector2:
+	return WALL_NORMALS[index] * RECHARGE_PAD_DISTANCE
+
+static func recharge_pad_at(state: Dictionary, pos: Vector2) -> int:
+	if not recharge_pads_active(state):
+		return -1
+	for index in range(WALL_COUNT):
+		if pos.distance_squared_to(recharge_pad_position(index)) <= RECHARGE_PAD_RADIUS * RECHARGE_PAD_RADIUS:
+			return index
+	return -1
+
+static func shield_recharge_rate(state: Dictionary, marine: Dictionary) -> float:
+	if not active(marine) or float(marine["damage_age"]) < SHIELD_DELAY:
+		return 0.0
+	return SHIELD_REGEN * (RECHARGE_PAD_MULTIPLIER if recharge_pad_at(state, marine["position"]) >= 0 else 1.0)
+
 static func cover_radius(index: int) -> float:
 	return COVER_RADIUS if index < WALL_COUNT else OUTER_COVER_RADIUS
 
@@ -218,7 +272,7 @@ static func cover_solid(state: Dictionary, index: int) -> bool:
 
 static func _position_clear(state: Dictionary, id: int, from: Vector2, to: Vector2) -> bool:
 	for index in range(COVER_COUNT):
-		if cover_solid(state, index) and not _separating(from, to, cover_center(index), cover_radius(index) + MARINE_RADIUS):
+		if cover_solid(state, index) and not _separating(from, to, cover_position(state, index), cover_radius(index) + MARINE_RADIUS):
 			return false
 	for other_id in state["marines"]:
 		if other_id == id:
@@ -272,7 +326,7 @@ static func _cover_contact(state: Dictionary, origin: Vector2, heading: Vector2,
 	for index in range(COVER_COUNT):
 		if not cover_solid(state, index):
 			continue
-		var distance: float = _circle_distance(origin, heading, cover_center(index), cover_radius(index), limit)
+		var distance: float = _circle_distance(origin, heading, cover_position(state, index), cover_radius(index), limit)
 		if distance < result.x:
 			result = Vector2(distance, float(index))
 	return result
@@ -285,7 +339,7 @@ static func _hit_cover(state: Dictionary, index: int, point: Vector2) -> void:
 		return
 	state["cover_hp"][index] = maxi(0, int(state["cover_hp"][index]) - roundi(SHOT_DAMAGE))
 	if int(state["cover_hp"][index]) == 0:
-		_emit_impact(state, cover_center(index), "cover_break")
+		_emit_impact(state, cover_position(state, index), "cover_break")
 	else:
 		_emit_impact(state, point, "cover")
 
@@ -490,6 +544,10 @@ static func _ai_controls(state: Dictionary, id: int) -> Dictionary:
 	var desired: Vector2 = -pos.normalized() if pos.length() > CAPTURE_RADIUS * 0.55 else Vector2.ZERO
 	if retreat:
 		desired = -aim
+		var pad: int = _safe_recharge_pad(state, pos, target_pos)
+		if pad >= 0:
+			var to_pad: Vector2 = recharge_pad_position(pad) - pos
+			desired = to_pad.normalized() if to_pad.length() > RECHARGE_PAD_RADIUS * 0.45 else Vector2.ZERO
 	elif closest < 45.0 * 45.0:
 		desired = aim.rotated(PI * 0.5)
 	var dodge: bool = false
@@ -511,6 +569,19 @@ static func _ai_controls(state: Dictionary, id: int) -> Dictionary:
 				break
 	var move: Vector2 = desired if dodge else _steer_ai(state, id, pos, desired)
 	return {"movement": move, "aim": aim, "fire": fire, "capture": not retreat, "reload": false, "dodge": dodge}
+
+static func _safe_recharge_pad(state: Dictionary, pos: Vector2, threat: Vector2) -> int:
+	if not recharge_pads_active(state):
+		return -1
+	var best: int = -1
+	var closest: float = 155.0 * 155.0
+	for index in range(WALL_COUNT):
+		var point: Vector2 = recharge_pad_position(index)
+		var distance: float = pos.distance_squared_to(point)
+		if distance < closest and point.distance_to(threat) >= maxf(110.0, pos.distance_to(threat) - 15.0):
+			closest = distance
+			best = index
+	return best
 
 static func _steer_ai(state: Dictionary, id: int, pos: Vector2, desired: Vector2) -> Vector2:
 	if desired.length_squared() < 0.001:

@@ -276,6 +276,8 @@ func _sync() -> void:
 		if id == _local_id() and RULES.active(marine) and state["phase"] != "finished":
 			line += "\n  Shield %.0f  HP %.0f" % [marine["shield"], marine["hp"]]
 			line += "  Dodge ready" if float(marine["dodge_cd"]) <= 0.0 else "  Dodge %.1fs" % float(marine["dodge_cd"])
+			if RULES.recharge_pad_at(state, marine["position"]) >= 0:
+				line += "\n  Recharge pad — " + ("shield boosted" if RULES.shield_recharge_rate(state, marine) > 0.0 else "waiting for shield delay")
 		if int(marine["foul"]) > 0:
 			line += "  " + ["", "Warning", "Foul", "Very foul"][int(marine["foul"])]
 		lines.append(line)
@@ -465,6 +467,7 @@ func _draw() -> void:
 	draw_set_transform(center - camera_position * factor, 0.0, Vector2.ONE * factor)
 	var half: float = float(state["half"])
 	_draw_stadium(state, half)
+	_draw_recharge_pads(state)
 	_draw_cover(state)
 	for shot in state["shots"]:
 		var point: Vector2 = shot["position"]
@@ -551,11 +554,32 @@ func _draw_stadium(state: Dictionary, half: float) -> void:
 	if float(state["capture"]) > 0.0:
 		draw_arc(Vector2.ZERO, RULES.CAPTURE_RADIUS + 7.0, -PI * 0.5, -PI * 0.5 + TAU * float(state["capture"]) / RULES.CAPTURE_SECONDS, 48, module_color, 5.0, true)
 
+func _draw_recharge_pads(state: Dictionary) -> void:
+	var enabled: bool = RULES.recharge_pads_active(state)
+	var radius: float = RULES.RECHARGE_PAD_RADIUS
+	for index in range(RULES.WALL_COUNT):
+		var point: Vector2 = RULES.recharge_pad_position(index)
+		var tint: Color = Color("#71e9ca") if enabled else Color("#62727b")
+		if enabled and float(state["half"]) < RULES.RECHARGE_PAD_RETRACT_HALF + 24.0:
+			tint = Color("#e8a45e")
+		draw_circle(point, radius + 3.0, Color("#13252d"))
+		draw_circle(point, radius, Color(tint, 0.12))
+		draw_arc(point, radius, 0.0, TAU, 40, tint, 2.0, true)
+		draw_line(point - Vector2(10, 0), point + Vector2(10, 0), tint, 3.0, true)
+		draw_line(point - Vector2(0, 10), point + Vector2(0, 10), tint, 3.0, true)
+		if enabled:
+			var pulse: float = fposmod(float(state["elapsed"]) * 0.7, 1.0)
+			draw_arc(point, radius * (0.5 + 0.5 * pulse), 0.0, TAU, 32, Color(tint, (1.0 - pulse) * 0.5), 2.0, true)
+
 func _draw_cover(state: Dictionary) -> void:
+	if RULES.cover_active(state):
+		var track_radius: float = RULES.COVER_CENTERS[0].length()
+		draw_arc(Vector2.ZERO, track_radius, 0.0, TAU, 96, Color("#5b6972"), 3.0, true)
+		draw_arc(Vector2.ZERO, track_radius - 5.0, 0.0, TAU, 96, Color("#394c59"), 1.5, true)
 	for index in range(RULES.COVER_COUNT):
 		var retract_half: float = RULES.COVER_RETRACT_HALF if index < RULES.WALL_COUNT else RULES.OUTER_COVER_RETRACT_HALF
 		var hp_fraction: float = float(state["cover_hp"][index]) / float(RULES.cover_max_hp(index))
-		_draw_cover_post(RULES.cover_center(index), RULES.cover_radius(index), RULES.cover_solid(state, index), float(state["half"]) < retract_half + 24.0, hp_fraction)
+		_draw_cover_post(RULES.cover_position(state, index), RULES.cover_radius(index), RULES.cover_solid(state, index), float(state["half"]) < retract_half + 24.0 or (index < RULES.WALL_COUNT and bool(state["cover_paused"])), hp_fraction)
 
 func _draw_cover_post(center: Vector2, radius: float, enabled: bool, retracting: bool, hp_fraction: float) -> void:
 	draw_circle(center, radius + 4.0, Color("#14202a"))
