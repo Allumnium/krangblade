@@ -1,10 +1,11 @@
 extends RefCounted
-## Objectives and public Imperial favor; no client-side gameplay mutations.
+## Objectives and Imperial Council standings; no client-side gameplay mutations.
 const ECONOMY = preload("res://scripts/economy_rules.gd")
 const HUD = preload("res://scripts/ui_theme.gd")
 const OBJECTIVES_WIDTH: float = 328.0
 const HUD_INSET: float = 8.0
 const CONTENT_RIGHT_MARGIN: float = HUD_INSET + 12.0
+const COUNCIL_HEADING: String = "IMPERIAL COUNCIL"
 const HEADER_TINT = Color("#b8d9ef")
 const OUTLINE = Color("#101824")
 const CATEGORY_HEIGHT: float = 31.0
@@ -96,7 +97,7 @@ func draw(state: Dictionary) -> void:
 			objectives_overlay.draw_string(font, Vector2(x + 8.0, y + 14.0), "No active objectives", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("#8296a8"))
 			y += CATEGORY_HEIGHT
 	y = _favor_heading_y()
-	_draw_heading(font, "IMPERIAL FAVOR", y)
+	_draw_heading(font, COUNCIL_HEADING, y)
 	var value: float = ECONOMY.imperial_favor(state, int(local_player.call()))
 	var value_text: String = "%+.0f" % value if not is_zero_approx(value) else "0"
 	objectives_overlay.draw_string(font, Vector2(x, y + 21.0), "Your favor", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, HEADER_TINT)
@@ -150,7 +151,7 @@ func layout() -> void:
 	objectives_toggle.position = Vector2(_heading_left(font, "OBJECTIVES") - height - 4.0, roundf(header_height + 24.0 - font.get_ascent(13)))
 	objectives_toggle.size = Vector2(height, height)
 	favor_toggle.visible = active
-	favor_toggle.position = Vector2(_heading_left(font, "IMPERIAL FAVOR") - height - 4.0, roundf(_favor_heading_y() - font.get_ascent(13)))
+	favor_toggle.position = Vector2(_heading_left(font, COUNCIL_HEADING) - height - 4.0, roundf(_favor_heading_y() - font.get_ascent(13)))
 	favor_toggle.size = Vector2(height, height)
 
 func refresh(_state: Dictionary) -> void:
