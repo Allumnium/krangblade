@@ -268,7 +268,7 @@ func _resource_card(resource: String, description: String, display_name: String 
 	_article_text(text, description)
 
 func _overview() -> void:
-	_body("Start with a station, Small shipyard, 3 Harvesters, 2 Fighters, a Freighter and a Science Vessel. Build your own resource production. Every home system starts with normal Metal and Food production and −50% Crystal production.")
+	_body("Start with a station, Small shipyard, 3 Harvesters and a Freighter. Build your own resource production. Every home system starts with normal Metal and Food production and −50% Crystal production.")
 	_table(["Priority", "Action"], [["1. Supplies", "Mine Metals. Build a Farm and keep food in stock."], ["2. Fleet", "Upgrade your shipyard and build a defensive fleet."], ["3. Expand", "Build a Colony and send it to a neutral system."], ["4. Defend", "Protect mining ships, supply routes and stations."]])
 	_section("Objectives & research")
 	_body("The objectives panel has Discovery, Empire and Other categories. Imperial favor starts at zero, is public, and drifts toward zero at 1 point per simulation minute. Completed Imperial trade earns 1 favor per 100 GC settled. Imperial buy/sell quotes vary up to 25% with favor. Destroying pirates earns favor; destroying rival ships and structures costs favor, especially civilian ships. Defenders pay 20% of the normal penalty; Imperial assets triple it. Missions and research are pending.")
@@ -311,7 +311,7 @@ func _mining() -> void:
 
 func _trade() -> void:
 	_body("Construction draws from all owned station stock. The top bar shows spendable resources only, excluding ship cargo and resource depots. Production and owned-station deposits use combined warehouse capacity. Destroyed warehouses drop resources that no longer fit. Blockades do not stop planetary output. Trade permission defaults to open with non-hostile empires.")
-	_body("Auto-Trade (T) buys and sells across teams at discovered stations. Auto-Logistics (G) supports team miners, internal station freight, depots and construction. Both start enabled. Diplomatic allies on other teams remain trading partners. Imports pay at pickup; exports pay at delivery and earn a 10% {credit} bonus. Shared prices rise on purchases and fall on sales.")
+	_body("Auto-Trade (T) buys and sells across teams at discovered stations. Auto-Logistics (G) supports team miners, internal station freight, depots and construction. Both start enabled. Station names appear above their colored overview icons. Diplomatic allies on other teams remain trading partners. Imports pay at pickup; exports pay at delivery and earn a 10% {credit} bonus. Shared prices rise on purchases and fall on sales.")
 	_body("Trading Armadas choose one pickup and delivery route for their combined cargo. Freighters dock individually; Auto-Logistics permits local mining, depot and construction support in friendly territory. The fleet reforms before shared travel.")
 	_section("Empire Trade settings")
 	_table(["Setting", "Effect"], [["Import", "Request stock below the minimum (default %.0f%%)." % E.DEFAULT_IMPORT_PERCENT], ["Export", "Offer surplus above the maximum (default %.0f%%)." % E.DEFAULT_EXPORT_PERCENT]])
