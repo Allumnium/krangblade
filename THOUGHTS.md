@@ -1,5 +1,7 @@
 # Solarchy — active thoughts
 
+- v0.168.1: Approved larger facility with pickups, wall-blocked visibility, progressive lockdown, five-minute round and one-minute objective lock. Recommend 2–3 upgrade slots (not approved), mirrored eligible spawn sites with authority-seeded randomized items, multiple paths per room and no permanent progression. Candidate pickup categories: weapon, shield, mobility, utility. Need decide cap, replacement/stacking, spawn cadence and closing-room evacuation behavior; avoid information leaks through client snapshots, aim, HUD and effects. No new mechanics implemented in this design-only change.
+
 - v0.168.0: World-only CanvasModulate and pooled 2D lights/occluders keep HUD and capture logic independent. Four shadowed floodlights and eight transient non-shadowing combat lights cap cost; contact shadows are stylized, marine blocker uses a simple circular footprint rather than alpha silhouette. Check self-shadowing, dark armor, Compatibility renderer limits and maximum-player performance; lighting is cosmetic and must not obscure targets.
 
 - v0.167.0: Bounded AI time-of-flight lead (80 units/0.5s) uses actual authority displacement; no aim assist or hitscan. Evacuees pass through active contestants to prevent griefing, cover remains physical; alternate door after 1.2s stalled. Empty arena ends in draw instead of waiting 90s. Solo-only quick rematch; multiplayer still asks ready-up in lobby. Design choices resolved in v0.167.1; provisional weapon tuning remains subject to playtest. Asset requests in v0.166.0 notes.
