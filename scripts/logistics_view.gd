@@ -24,6 +24,9 @@ var ship_flags_lens: Button
 # Local observed traffic only; fixed spatial budget, no network traffic.
 const TRAFFIC_AXIS: int = 128
 const TRAFFIC_INTERVAL: float = 0.5
+const TRAFFIC_DEPOSIT: float = 0.25
+const TRAFFIC_HALF_LIFE: float = 60.0
+const TRAFFIC_MIN_WEIGHT: float = 0.02
 const TRAFFIC_UPLOAD_INTERVAL_MS: int = 200
 var traffic_enabled: bool = true
 var traffic_lens: Button
@@ -102,6 +105,19 @@ func sample_traffic(state: Dictionary, poses: Dictionary, map_extent: Vector2, e
 	if now - traffic_last_sample < TRAFFIC_INTERVAL or int(state.get("time_speed", 1)) <= 0:
 		_upload_traffic(empire_color)
 		return
+	var decay: float = pow(0.5, maxf(0.0, now - traffic_last_sample) / TRAFFIC_HALF_LIFE)
+	if traffic_last_sample >= 0.0:
+		for index in traffic_counts.keys():
+			var counts: Dictionary = traffic_counts[index]
+			for owner in counts.keys():
+				var remaining: float = float(counts[owner]) * decay
+				if remaining < TRAFFIC_MIN_WEIGHT:
+					counts.erase(owner)
+				else:
+					counts[owner] = remaining
+			if counts.is_empty():
+				traffic_counts.erase(index)
+			traffic_dirty[index] = true
 	traffic_last_sample = now
 	# Poses are already visibility-filtered, including cloak and shared vision.
 	# Accumulate moving hull samples, not idle fleets, probes or structures.
@@ -115,10 +131,10 @@ func sample_traffic(state: Dictionary, poses: Dictionary, map_extent: Vector2, e
 		var cell := Vector2i((uv * Vector2(traffic_dimensions)).floor())
 		var index: int = cell.y * traffic_dimensions.x + cell.x
 		var counts: Dictionary = traffic_counts.get(index, {})
-		var old: int = int(counts.get(owner, 0))
+		var old: float = float(counts.get(owner, 0.0))
 		if old >= 65535:
 			continue
-		counts[owner] = old + 1
+		counts[owner] = minf(65535.0, old + TRAFFIC_DEPOSIT)
 		traffic_counts[index] = counts
 		traffic_dirty[index] = true
 	_upload_traffic(empire_color)
@@ -132,7 +148,7 @@ func _upload_traffic(empire_color: Callable) -> void:
 	traffic_last_upload = ticks
 	var palette: Dictionary = {}
 	for index in traffic_dirty:
-		var counts: Dictionary = traffic_counts[index]
+		var counts: Dictionary = traffic_counts.get(index, {})
 		var total: float = 0.0
 		var rgb: Vector3 = Vector3.ZERO
 		for owner in counts:
@@ -143,6 +159,7 @@ func _upload_traffic(empire_color: Callable) -> void:
 			total += weight
 			rgb += Vector3(tint.r, tint.g, tint.b) * weight
 		if total <= 0.0:
+			traffic_image.set_pixel(int(index) % traffic_dimensions.x, floori(float(index) / traffic_dimensions.x), Color(0, 0, 0, 0))
 			continue
 		rgb /= total
 		traffic_image.set_pixel(int(index) % traffic_dimensions.x, floori(float(index) / traffic_dimensions.x), Color(rgb.x, rgb.y, rgb.z, minf(0.15, total * 0.025)))
@@ -197,7 +214,7 @@ func build(parent: Container, strip_width: float, make_button: Callable, make_ic
 	traffic_lens.custom_minimum_size = Vector2.ONE * strip_width
 	traffic_lens.toggle_mode = true
 	traffic_lens.focus_mode = Control.FOCUS_NONE
-	traffic_lens.tooltip_text = "Pheromones · Observed ship traffic outside territory"
+	traffic_lens.tooltip_text = "Pheromones · Recent observed ship traffic outside territory"
 	traffic_lens.set_pressed_no_signal(traffic_enabled)
 
 func _toggle_ship_flags() -> void:
