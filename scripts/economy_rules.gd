@@ -399,6 +399,8 @@ static func initialize_imperial_core(state: Dictionary) -> bool:
 		system["pds"][slot] = _new_pds()
 	_spawn_imperial_fleet(state, index, system)
 	_spawn_imperial_perimeter(state, index, owner)
+	_propose_shared_research(state, SHIELD_PROJECT_ID, SHIELD_RESEARCH_POINTS)
+	_select_council_research(state)
 	return true
 
 static func is_imperial_owner(state: Dictionary, owner: int) -> bool:
@@ -8302,8 +8304,39 @@ static func shared_research_tally(state: Dictionary) -> Dictionary:
 		total["voters"] += 1
 	return {"projects": totals, "emperor_vote": emperor_vote}
 
+# Binding Council selection; retain work across switches. With no support,
+# keep the previously randomly selected project until positive votes change it.
+static func _select_council_research(state: Dictionary) -> void:
+	if int(state.get("imperial_owner", 0)) <= 0:
+		return
+	var research: Dictionary = state.get("shared_research", {})
+	var tally: Dictionary = shared_research_tally(state)
+	var projects: Dictionary = tally["projects"]
+	if projects.is_empty():
+		return
+	var active: String = str(research.get("active", ""))
+	var best: float = 0.0
+	var tied: Array = []
+	var options: Array = projects.keys()
+	options.sort()
+	for project_id in options:
+		var weight: float = float(projects[project_id]["weight"])
+		if weight > best + EPS:
+			best = weight
+			tied = [project_id]
+		elif weight > 0.0 and absf(weight - best) <= EPS:
+			tied.append(project_id)
+	if tied.is_empty():
+		if projects.has(active):
+			return
+		var index: int = posmod(hash([int(state["map"].get("seed", 0)), research.get("completed", []).size(), options]), options.size())
+		_switch_shared_research(state, str(options[index]), true)
+		return
+	var emperor: String = str(tally["emperor_vote"])
+	var chosen: String = active if tied.has(active) else (emperor if tied.has(emperor) else str(tied[0]))
+	_switch_shared_research(state, chosen, true)
+
 # Execute an authority-selected switch with an explicit progress policy.
-# Neither option is selected automatically until the binding rules are agreed.
 static func _switch_shared_research(state: Dictionary, project_id: String, retain_progress: bool) -> bool:
 	var research: Dictionary = state.get("shared_research", {})
 	if research.is_empty() or not research["proposals"].has(project_id) or research["completed"].has(project_id):
@@ -16804,6 +16837,7 @@ static func _step_economy(state: Dictionary, frame: STEP_FRAME, dt: float, econo
 	_accrue_base_galactic_income(state, dt)
 	_recover_market_prices(state, dt)
 	_decay_imperial_favor(state, dt)
+	_select_council_research(state)
 	_accrue_resident_taxes(state, dt, bases)
 	_pay_fleet_upkeep(state, dt, wage_tables)
 	var previous_elapsed: float = float(state["elapsed"])
@@ -18100,10 +18134,16 @@ static func _refresh_reward_defenses(state: Dictionary, dt: float) -> void:
 		armors[player] = 1.0 - (0.85 if rewards.has("armor") else 1.0) / (1.0 + 0.02 * reward_rank(rewards, "rank_armor"))
 		damage_factors[player] = 1.0 + 0.03 * reward_rank(rewards, "rank_damage")
 		cloaks[player] = rewards.has("cloak")
-	if not levels.values().any(func(level: int) -> bool: return level > 0) and not armors.values().any(func(value: float) -> bool: return value > 0.0) and not damage_factors.values().any(func(value: float) -> bool: return value > 1.0) and not cloaks.values().has(true):
+	var research: Dictionary = state.get("shared_research", {})
+	var shared_shields: bool = research.get("completed", []).has(SHIELD_PROJECT_ID) or not research.get("early_access", {}).is_empty()
+	if not shared_shields and not levels.values().any(func(level: int) -> bool: return level > 0) and not armors.values().any(func(value: float) -> bool: return value > 0.0) and not damage_factors.values().any(func(value: float) -> bool: return value > 1.0) and not cloaks.values().has(true):
 		return
 	for ship in state["ships"]:
-		if not military_hull(str(ship["kind"])):
+		var kind: String = str(ship["kind"])
+		var has_shared_shield: bool = ship_has_shared_technology(ship, SHIELD_PROJECT_ID) and SHIP_KINDS.has(kind) and kind != "probe" and not is_static_structure(ship)
+		if not military_hull(kind):
+			if has_shared_shield:
+				_update_shield(ship, ship_max_hp(kind) * 0.3, now, dt)
 			continue
 		var owner: int = int(ship["owner"])
 		var damage_factor: float = float(damage_factors.get(owner, 1.0))
@@ -18118,7 +18158,7 @@ static func _refresh_reward_defenses(state: Dictionary, dt: float) -> void:
 				_update_shield(ship, 0.0, now, dt)
 			ship.erase("armor")
 			continue
-		var tier: int = int(levels.get(owner, 0))
+		var tier: int = maxi(int(levels.get(owner, 0)), 1 if has_shared_shield else 0)
 		if tier > 0 or ship.has("shield_max"):
 			_update_shield(ship, ship_max_hp(str(ship["kind"])) * 0.3 * tier, now, dt)
 		if float(armors.get(owner, 0.0)) > 0.0:
@@ -18127,7 +18167,7 @@ static func _refresh_reward_defenses(state: Dictionary, dt: float) -> void:
 			ship.erase("armor")
 	for system in state["planets"]:
 		if has_station(system):
-			var tier: int = int(levels.get(int(system["owner"]), 0))
+			var tier: int = maxi(int(levels.get(int(system["owner"]), 0)), 1 if station_has_shared_technology(state, system, SHIELD_PROJECT_ID) else 0)
 			if tier > 0 or system["station"].has("shield_max"):
 				_update_shield(system["station"], station_max_hp(system) * 0.5 * tier, now, dt)
 

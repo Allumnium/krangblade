@@ -1,5 +1,7 @@
 # Solarchy — development TODO
 
+- [ ] v0.149.0: Validate Imperial bootstrap shield nomination, active selection, vote ties/no votes, switch retention, 240/300 RP milestones, civilian/military/station shield capacity and recharge, retrofit and replica display. Council vote RPC/UI and collapse pending; Godot/ENet pending.
+
 - [ ] v0.148.0: Verify RP generation, partial Crystal supply and final work cap, contribution/early award units and unchanged favor; Godot/ENet pending. Activate approved 300 RP shield project separately.
 
 - [ ] Single shield research: civilian and military mobile hulls receive 30% max HP, stations 50%; regenerate 5% shield capacity/s after five damage-free seconds. No additional shield tiers. 300 RP requirement; 1 RP/s per stationary opted-in vessel, consuming 0.2 Crystals/s as operating supply, no separate purchase price. Shield tournament suggested by relevant game state/research/anomalies, includes AI, defeated marines stay physically present but cannot fire. Winner gets the single shield technology early. Exact arena penalties and lifecycle pending.

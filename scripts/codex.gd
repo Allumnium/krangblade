@@ -271,7 +271,7 @@ func _overview() -> void:
 	_body("Start with a station, Small shipyard, 3 Harvesters and a Freighter. Build your own resource production. Every home system starts with normal Metal and Food production and −50% Crystal production.")
 	_table(["Priority", "Action"], [["1. Supplies", "Mine Metals. Build a Farm and keep food in stock."], ["2. Fleet", "Upgrade your shipyard and build a defensive fleet."], ["3. Expand", "Build a Colony and send it to a neutral system."], ["4. Defend", "Protect mining ships, supply routes and stations."]])
 	_section("Imperial Council")
-	_body("Objectives have Discovery, Empire and Other categories. Under Other, build a Refinery, Farm, Incubator and Habitation upgrade, and upgrade a shipyard to Medium. Completed construction stays checked. The Imperial Council displays public favor standings. Favor starts at zero and drifts toward zero at 1 point per simulation minute. Completed Imperial trade earns 1 favor per 100 GC settled. Imperial buy/sell quotes vary up to 25% with favor. Destroying pirates earns favor; destroying rival ships and structures costs favor, especially civilian ships. Defenders pay 20% of the normal penalty; Imperial assets triple it. Further missions and shared research are pending.")
+	_body("Objectives have Discovery, Empire and Other categories. Under Other, build a Refinery, Farm, Incubator and Habitation upgrade, and upgrade a shipyard to Medium. Completed construction stays checked. The Imperial Council displays public favor standings. Favor starts at zero and drifts toward zero at 1 point per simulation minute. Completed Imperial trade earns 1 favor per 100 GC settled. Imperial buy/sell quotes vary up to 25% with favor. Destroying pirates earns favor; destroying rival ships and structures costs favor, especially civilian ships. Defenders pay 20% of the normal penalty; Imperial assets triple it. Further missions and Council voting controls are pending.")
 	_section("Exploration")
 	_body("Toggle Explore on a Scout to immediately replace its orders with scouting. Scouts seek nearby unexplored space first, then refresh dark areas, and avoid sensor-detected hostiles. Sensors reach twice as far as vision and show flags through fog. Science Vessels have 3400 sight and 6800 sensor range.")
 	_section("Victory")
@@ -293,8 +293,8 @@ func _resources() -> void:
 	_body("Ships need {credit} to remain loyal. Repeated missed wages in the last minute increase defection risk, even between successful payments. After %.0f s continuously unpaid they defect and seek pirates. Stations and gates have no upkeep. Disband releases selected owned ships immediately: they keep cargo and crew, flee and may join pirates. No refund." % E.ROGUE_GRACE_YEARS)
 	_body("Freighters may keep loading or unloading continuously, but must wait 3 simulation seconds after their last transfer before reversing cargo direction.")
 	_section("Antimatter")
-	_body("Science Vessels carry up to 10 Crystals or one Antimatter item (full hold). Deliver Crystals using another cargo ship’s Unload command. Pulsars are temporarily absent from generated maps. Auto-Research (Z) prepares Crystal supplies from nearby owned cargo ships or a physical station dock. No live research projects are available yet.")
-	_body("The shared research rules grant permanent early access to the leading Research Point contributor at 80% progress; tied leaders share access. Global access follows at completion. The Council project catalog is not yet active.")
+	_body("Science Vessels carry up to 10 Crystals or one Antimatter item (full hold). Deliver Crystals using another cargo ship’s Unload command. Pulsars are temporarily absent from generated maps. Auto-Research (Z) prepares Crystal supplies from nearby owned cargo ships or a physical station dock. Stationary vessels generate 1 Research Point/s while consuming 0.2 Crystals/s.")
+	_body("The shared research rules grant permanent early access to the leading Research Point contributor at 80% progress; tied leaders share access. Global access follows at completion. Shield research requires 300 RP.")
 
 func _population() -> void:
 	_body("Homes start with %.0f residents. Station economic upgrades cost Galactic Credits only; shipyards and PDS retain material requirements. Residents pay taxes, consume Food and provide ship crews. Population has fixed base growth and no capacity or starvation losses." % (E.HOME_POPULATION + E.ORBITAL_HOUSING_POPULATION))
@@ -396,7 +396,7 @@ func _combat() -> void:
 	_table(["Weapon", "Damage", "Range", "Arc"], [["Blaster", "%.1f" % E.BLASTER_DAMAGE, "%.0f" % E.LASER_RANGE, "90°"], ["Capital laser", "%.0f" % E.LASER_DAMAGE, "%.0f" % E.LASER_RANGE, "180°"], ["Mining laser", "%.1f" % E.MINER_LASER_DAMAGE, "%.0f" % E.LASER_RANGE, "90°"], ["Missile", "%.0f" % E.MISSILE_DAMAGE, "%.0f" % E.MISSILE_RANGE, "360°"], ["Railgun", "%.0f" % E.RAILGUN_DAMAGE, "%.0f" % E.RAILGUN_RANGE, "30°"], ["PDS", "%.0f" % E.PDS_DAMAGE, "%.0f" % E.PDS_RANGE, "360°"]])
 	_section("Defenses")
 	_body("Stations have built-in defensive weapons. Arm planets with a Planetary Defense System (PDS) laser to attack nearby hostiles.")
-	_body("Ships start without shields. Science Vessel Scan reveals an area temporarily.")
+	_body("Ships start without shields. Shield research unlocks 30% max HP shields on mobile ships and 50% on stations; recharge 5%/s after five seconds without damage. Science Vessel Scan reveals an area temporarily.")
 	_note("Protect civilian ships and retreat before losing hulls and crew.")
 
 func _controls() -> void:

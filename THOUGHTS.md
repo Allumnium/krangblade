@@ -1,5 +1,7 @@
 # Solarchy — active thoughts
 
+- v0.149.0: Reuse legacy shield damage/recharge and presentation, but shared tech eligibility comes from installed ship IDs and station faction entitlement. Single live shield project only. No-vote selection is seed-stable and retained until positive support changes it; remaining tied IDs sorted for deterministic fallback. No extra gameplay currency.
+
 - v0.148.0: User distinguishes scientific work (1 RP/s) from operating supply (0.2 Crystals/s). Shield project requires 300 RP, no Crystal-denominated project cost. Empire collapse leaves independent mobile hulls eligible for pirate recruitment and unclaimed stations; collective research/voting cease. Preserve earned technology entitlements.
 
 - v0.147.2: User approved one shield technology, all civilian and military mobile hulls plus stations, existing capacity and recharge rates. No separate purchase cost; distinguish research duration from previously agreed science vessel Crystal consumption, which needs clarification. Continuous Council votes retain progress, active project wins ties then Emperor preference, random available project when no votes. Early winners remain eligible. Empire collapse replaces succession; remaining asset/Council behavior unresolved. Shield tournament triggered by game state, includes AI and disarmed defeated marines; no general periodic schedule.
