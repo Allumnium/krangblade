@@ -97,7 +97,7 @@ func _run() -> void:
 				session.request_arena_input(movement, Vector2.RIGHT, false, false, false, did_move)
 			else:
 				did_move = did_move or pos.distance_to(guest_origin) >= 55.0
-				session.request_arena_input(-pos.normalized() if not did_move else Vector2.ZERO, Vector2.RIGHT, false, false, false, false)
+				session.request_arena_input(-pos.normalized() * ARENA.WALK_FRACTION if not did_move else Vector2.ZERO, Vector2.RIGHT, false, false, false, false)
 		elif state["phase"] == "finished":
 			if int(state["winner"]) != 1 or not did_move:
 				_fail("Unexpected result or input not observed")

@@ -26,6 +26,8 @@ var camera_initialized: bool = false
 var display_positions: Dictionary = {}
 var local_aim: Vector2 = Vector2.ZERO
 var previous_shot_cooldowns: Dictionary = {}
+var last_impact_sequence: int = 0
+var impact_flashes: Array[Dictionary] = []
 # Client-local motion samples, never written into the authority snapshot.
 var marine_sample_positions: Dictionary = {}
 var marine_sample_velocities: Dictionary = {}
@@ -108,6 +110,7 @@ func _movement_input() -> Vector2:
 func _process(delta: float) -> void:
 	_update_shield_flashes()
 	_update_view(minf(delta, 0.05))
+	_update_impacts()
 	input_elapsed += delta
 	if input_elapsed < 0.033 or session.phase != "match":
 		return
@@ -143,12 +146,12 @@ func _update_view(delta: float) -> void:
 			shown = actual
 		elif marine_id == id and RULES.active(marine) and float(marine["dodge"]) <= 0.0:
 			var movement: Vector2 = _movement_input()
-			shown += movement * RULES.MOVE_SPEED * delta
+			shown = RULES.move_marine(state, marine_id, shown, movement * RULES.MOVE_SPEED * delta)
 			# Correct continuously toward the last authoritative position. Bound
 			# the visual lead to limit mismatch with the actual collision body.
 			shown = actual + (shown - actual).limit_length(LOCAL_PREDICTION_LIMIT)
-			shown = shown.lerp(actual, 1.0 - exp(-delta * (9.0 if movement != Vector2.ZERO else 20.0)))
-			shown = RULES.clamp_marine_position(shown, float(state["half"]))
+			var corrected: Vector2 = shown.lerp(actual, 1.0 - exp(-delta * (9.0 if movement != Vector2.ZERO else 20.0)))
+			shown = RULES.move_marine(state, marine_id, shown, corrected - shown)
 		else:
 			shown = shown.lerp(actual, 1.0 - exp(-delta * 19.0))
 		display_positions[marine_id] = shown
@@ -174,6 +177,7 @@ func _sync() -> void:
 	_sample_marine_motion(state)
 	_sample_shield_hits(state)
 	_sample_weapon_audio(state)
+	_sample_impacts(state)
 	if state.is_empty():
 		status.text = "Shield Contest  |  Waiting for players..."
 		queue_redraw()
@@ -294,6 +298,39 @@ func _sample_weapon_audio(state: Dictionary) -> void:
 			mixer.play_cue("blaster", gain * 0.65, true, point)
 	previous_shot_cooldowns = cooldowns
 
+func _sample_impacts(state: Dictionary) -> void:
+	if state.is_empty():
+		last_impact_sequence = 0
+		impact_flashes.clear()
+		return
+	var now: int = Time.get_ticks_msec()
+	for impact in state.get("impacts", []):
+		var sequence: int = int(impact["sequence"])
+		if sequence <= last_impact_sequence:
+			continue
+		last_impact_sequence = sequence
+		impact_flashes.append({"point": impact["point"], "kind": impact["kind"], "start": now})
+		if impact_flashes.size() > 48:
+			impact_flashes.pop_front()
+
+func _update_impacts() -> void:
+	var now: int = Time.get_ticks_msec()
+	for index in range(impact_flashes.size() - 1, -1, -1):
+		if now - int(impact_flashes[index]["start"]) >= 260:
+			impact_flashes.remove_at(index)
+
+func _draw_impacts() -> void:
+	var now: int = Time.get_ticks_msec()
+	for impact in impact_flashes:
+		var age: float = clampf(float(now - int(impact["start"])) / 260.0, 0.0, 1.0)
+		var point: Vector2 = impact["point"]
+		var tint: Color = Color("#83eaff") if impact["kind"] == "shield" else Color("#ffd49a")
+		for i in range(6):
+			var direction: Vector2 = Vector2.RIGHT.rotated(TAU * float(i) / 6.0 + age * 0.3)
+			var spark: Vector2 = point + direction * (4.0 + age * 19.0)
+			draw_line(spark, spark + direction * (5.0 * (1.0 - age)), Color(tint, 1.0 - age), 2.0, true)
+		draw_circle(point, 3.0 + age * 8.0, Color(tint, (1.0 - age) * 0.3))
+
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), Color("#0a111d"))
 	if not is_instance_valid(session) or session.arena.is_empty():
@@ -304,6 +341,7 @@ func _draw() -> void:
 	draw_set_transform(center - camera_position * factor, 0.0, Vector2.ONE * factor)
 	var half: float = float(state["half"])
 	_draw_stadium(state, half)
+	_draw_cover(state)
 	for shot in state["shots"]:
 		var point: Vector2 = shot["position"]
 		var direction: Vector2 = (shot["velocity"] as Vector2).normalized()
@@ -323,6 +361,7 @@ func _draw() -> void:
 	for id in ordered:
 		var shown: Vector2 = display_positions.get(id, marines[id]["position"])
 		_draw_marine(state, id, marines[id], shown, id == local_id, state["phase"] == "playing", id == int(state["capture_id"]), marine_sample_velocities.get(id, Vector2.ZERO), float(marine_travel.get(id, 0.0)), marine_shield_flashes.get(id, {}))
+	_draw_impacts()
 	draw_set_transform(Vector2.ZERO)
 	_draw_reticle(state, local_id)
 
@@ -365,6 +404,24 @@ func _draw_stadium(state: Dictionary, half: float) -> void:
 	draw_circle(Vector2.ZERO, 6.0, Color("#fff4c4"))
 	if float(state["capture"]) > 0.0:
 		draw_arc(Vector2.ZERO, RULES.CAPTURE_RADIUS + 7.0, -PI * 0.5, -PI * 0.5 + TAU * float(state["capture"]) / RULES.CAPTURE_SECONDS, 48, Color.WHITE, 5.0, true)
+
+func _draw_cover(state: Dictionary) -> void:
+	var enabled: bool = RULES.cover_active(state)
+	var retracting: bool = float(state["half"]) < RULES.COVER_RETRACT_HALF + 24.0
+	for center in RULES.COVER_CENTERS:
+		draw_circle(center, RULES.COVER_RADIUS + 4.0, Color("#14202a"))
+		draw_arc(center, RULES.COVER_RADIUS + 3.0, 0.0, TAU, 36, Color("#556673"), 2.0, true)
+		if not enabled:
+			draw_circle(center, RULES.COVER_RADIUS - 2.0, Color("#344450"))
+			draw_line(center - Vector2(11, 0), center + Vector2(11, 0), Color("#788d99"), 2.0)
+			continue
+		draw_circle(center, RULES.COVER_RADIUS, Color("#63717c"))
+		draw_circle(center, RULES.COVER_RADIUS - 6.0, Color("#273947"))
+		draw_arc(center, RULES.COVER_RADIUS - 3.0, PI, TAU, 24, Color("#a4b6bd"), 4.0, true)
+		for i in range(4):
+			var bolt: Vector2 = center + Vector2.RIGHT.rotated(PI * 0.5 * float(i) + PI * 0.25) * 17.0
+			draw_circle(bolt, 3.0, Color("#c1cbd0"))
+		draw_arc(center, 12.0, 0.0, TAU, 24, Color("#e9944a") if retracting else Color("#8aabbb"), 2.0, true)
 
 func _draw_reticle(state: Dictionary, id: int) -> void:
 	var marine: Dictionary = state["marines"].get(id, {})
@@ -437,7 +494,9 @@ func _draw_marine(state: Dictionary, id: int, marine: Dictionary, pos: Vector2, 
 	draw_arc(pos, r + 3.0, 0.0, TAU, 32, tint, 2.5, true)
 	if alive:
 		var muzzle: Vector2 = pos + aim * RULES.MUZZLE_OFFSET
-		var sight_end: Vector2 = RULES.aim_end(state, id, muzzle, aim)
+		var sight_end: Vector2 = RULES.aim_end(state, id, pos, aim)
+		if (sight_end - pos).dot(aim) < RULES.MUZZLE_OFFSET:
+			muzzle = sight_end
 		draw_line(muzzle, sight_end, Color(tint, 0.38 if local else 0.20), 1.0, true)
 		if shooting:
 			var flash_alpha: float = clampf((float(marine["shot_cd"]) - RULES.SHOT_INTERVAL + 0.14) / 0.14, 0.0, 1.0)

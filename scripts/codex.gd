@@ -272,7 +272,7 @@ func _resource_card(resource: String, description: String, display_name: String 
 func _shield_contest() -> void:
 	_body("Select Shield Contest in solo setup or the multiplayer lobby. Fight as a marine and hold E at the central module for five uninterrupted seconds. Damage, leaving the zone or another active marine contesting it resets progress.")
 	_table(["Control", "Action"], [["WASD", "Run"], ["Shift", "Walk"], ["Mouse / LMB", "Aim / fire (unlimited ammunition)"], ["Space", "Dodge"], ["E", "Capture"]])
-	_body("Broken shields permanently disarm marines; walls push active marines inward and evacuate the defeated. Attacking downed marines warns, disqualifies below half HP, and is very foul play on death. Timeout is a draw. The match returns to the lobby after one round (solo returns to menu).")
+	_body("Broken shields permanently disarm marines; walls push active marines inward and evacuate the defeated. Attacking downed marines warns, disqualifies below half HP, and is very foul play on death. Cover blocks movement and plasma, then retracts before the walls reach it. Timeout is a draw. The match returns to the lobby after one round (solo returns to menu).")
 
 func _overview() -> void:
 	_body("Start with a station, Small shipyard, 3 Harvesters and a Freighter. Build your own resource production. Every home system starts with normal Metal and Food production and −50% Crystal production.")
