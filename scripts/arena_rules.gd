@@ -65,6 +65,8 @@ const AI_ENGAGE_DISTANCE: float = 175.0
 const AI_COVER_REACH: float = 230.0
 const AI_RETREAT_SHIELD: float = 0.40
 const AI_RECOVER_SHIELD: float = 0.72
+const AI_MISTAKE_CHANCE: float = 0.05
+const AI_DECISION_SECONDS: float = 0.75
 
 static func create(roster: Dictionary, prepare_seconds: float, countdown_seconds: float) -> Dictionary:
 	var state: Dictionary = {"phase": "prepare", "phase_left": prepare_seconds, "countdown_seconds": countdown_seconds, "elapsed": 0.0, "half": START_HALF, "marines": {}, "shots": [], "capture_id": -1, "capture": 0.0, "winner": -1, "result_reason": "", "result_time": 0.0, "sequence": 0, "events": [], "impact_sequence": 0, "impacts": [], "cover_hp": [], "cover_positions": [], "cover_angle": 0.0, "cover_paused": false, "last_crowd_capture": -10.0, "last_standing_announced": false}
@@ -79,10 +81,10 @@ static func create(roster: Dictionary, prepare_seconds: float, countdown_seconds
 	_emit(state, "round_prepare")
 	return state
 
-static func _emit(state: Dictionary, kind: String) -> void:
+static func _emit(state: Dictionary, kind: String, offender: int = -1) -> void:
 	state["sequence"] = int(state["sequence"]) + 1
 	var events: Array = state["events"]
-	events.append({"sequence": state["sequence"], "kind": kind})
+	events.append({"sequence": state["sequence"], "kind": kind, "offender": offender})
 	if events.size() > 48:
 		events.pop_front()
 
@@ -141,7 +143,7 @@ static func step(state: Dictionary, inputs: Dictionary, dt: float) -> void:
 	for id in marines:
 		var marine: Dictionary = marines[id]
 		if active(marine):
-			controls[id] = _ai_controls(state, id) if bool(marine["ai"]) else inputs.get(id, {})
+			controls[id] = _ai_with_mistakes(state, id) if bool(marine["ai"]) else inputs.get(id, {})
 			_step_marine(state, id, controls[id], dt)
 			if not bool(marine["ai"]):
 				marine["input_ack"] = maxi(int(marine["input_ack"]), int(controls[id].get("sequence", 0)))
@@ -623,7 +625,7 @@ static func apply_hit(state: Dictionary, attacker: int, victim: int, damage: flo
 	var offender: Dictionary = marines[attacker]
 	if severity > int(offender["foul"]):
 		offender["foul"] = severity
-		_emit(state, ["", "warning", "foul_play", "very_foul_play"][severity])
+		_emit(state, ["", "warning", "foul_play", "very_foul_play"][severity], attacker)
 	if severity >= 2 and active(offender):
 		offender["status"] = "disqualified"
 		offender["exit_dir"] = wall_normal(offender["position"])
@@ -664,6 +666,28 @@ static func _step_capture(state: Dictionary, controls: Dictionary, dt: float) ->
 	capturer["best_capture"] = maxf(float(capturer["best_capture"]), float(state["capture"]))
 	if float(state["capture"]) >= CAPTURE_SECONDS:
 		_finish(state, id)
+
+# One deterministic roll per meaningful decision interval, not per physics
+# tick. Distinct peer offsets avoid synchronized lapses across the roster.
+static func _ai_mistake_roll(id: int, decision: int) -> float:
+	var mixed: int = hash(Vector2i(id, decision))
+	return float(posmod(mixed, 10000)) / 10000.0
+
+static func _ai_with_mistakes(state: Dictionary, id: int) -> Dictionary:
+	var control: Dictionary = _ai_controls(state, id)
+	var decision: int = floori(float(state["elapsed"]) / AI_DECISION_SECONDS + float(posmod(id, 8)) / 8.0)
+	if _ai_mistake_roll(id, decision) < AI_MISTAKE_CHANCE:
+		_ai_apply_mistake(control)
+	return control
+
+# A lapse means hesitation, not intentionally firing at a defeated marine.
+# Cancel a held trigger so the mistake cannot accidentally release a shot.
+static func _ai_apply_mistake(control: Dictionary) -> void:
+	control["movement"] = Vector2.ZERO
+	control["fire"] = false
+	control["cancel_fire"] = true
+	control["capture"] = false
+	control["dodge"] = false
 
 static func _ai_controls(state: Dictionary, id: int) -> Dictionary:
 	var marine: Dictionary = state["marines"][id]

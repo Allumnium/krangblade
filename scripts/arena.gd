@@ -334,7 +334,8 @@ func _sync() -> void:
 	for event in state["events"]:
 		var sequence: int = int(event["sequence"])
 		if sequence > last_audio_sequence:
-			mixer.play_arena_event(sequence, str(event["kind"]))
+			if SFX.arena_event_audible(event, _local_id()):
+				mixer.play_arena_event(sequence, str(event["kind"]))
 			if str(event["kind"]) in ["marine_downed", "capture_near", "capture_denied", "last_standing", "final_ring", "victory"]:
 				crowd_pulse_until = Time.get_ticks_msec() + 1600
 			last_audio_sequence = sequence

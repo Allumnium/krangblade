@@ -1,5 +1,7 @@
 # Solarchy — standing project instructions
 
+- v0.169.1: Arena AI has 5% deterministic hesitation roll per 0.75s decision window with staggered peers, cancels shot charge and skips movement/capture/dodge during lapses; preserves ordinary tactics and foul safety. Foul escalation events identify offender; only that local player hears warning/foul/very-foul announcer voice, never followed spectator or other contestants. Semantic assertions and Codex updated; Godot/ENet pending.
+
 - v0.169.0: Replace arena circular shield progress and circular hit flash with emissive alpha-silhouette shader overlay using exact marine pose/recoil transform, padded quad, strength-dependent thickness, low-shield shimmer, directional impact flash, recharge shimmer and expanding break dissipation. Fixed eight-sprite/material pool; retain faction/selection/dodge markers and unlit overhead/roster meters. Existing impact event now identifies struck marine and contact direction; no combat rule or RPC endpoint changes. Codex and semantic event tests updated; Godot/GL/ENet pending.
 
 - v0.168.4: Approved respawn recovery starts at 5s and increases by 2s per completed minute of active arena play. Implementation convention: sample elapsed time at arrival in the respawn bay and lock that countdown (5/7/9/11/13s during minutes 1–5); no extension mid-countdown, walking time separate, unlimited ordinary respawns and permanent foul disqualification unchanged. Design-only; pending facility implementation.

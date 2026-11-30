@@ -1,5 +1,7 @@
 # Solarchy — active thoughts
 
+- v0.169.1: 5% chance per staggered 0.75s AI decision interval is a provisional interpretation of occasional mistakes; avoids frame-rate dependence and deliberate foul shots. Hesitation is a missed action rather than aim spread; tune interval or add distinct error types only if needed after playtest. Reprimands are offender-local; public foul status and sanctions remain unchanged.
+
 - v0.169.0: Shield shell samples actual sprite alpha with padded quad to avoid clipped contours; emissive overlay independent of stadium shadows. Provisional 1.35–5.4 source-pixel thickness, soft outer halo and 320ms break expansion/fade. Twelve-spoke dilation can reveal pixel-art discontinuities; evaluate GL shader compatibility, overlapping marines and frame cost. Exact hit direction comes from projectile contact; fallback damage uses whole-shell flash. No new art required.
 
 - v0.168.4: Escalating respawn delay should make late objective fights more decisive without a shrinking map. Provisional timing convention locks delay at bay arrival using completed active-play minutes (not defeat count or wall-clock time); evaluate total walk-back plus recovery downtime in the larger facility. No live rule changes.

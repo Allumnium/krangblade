@@ -212,6 +212,7 @@ func _test_moving_cover_and_recharge() -> void:
 
 func _initialize() -> void:
 	_test_arena()
+	_test_ai_mistakes_and_local_reprimands()
 	_test_shield_impact_direction()
 	_test_approved_arena_rules()
 	_test_weapon_charge_heat()
@@ -438,3 +439,29 @@ func _test_shield_impact_direction() -> void:
 	assert((event["direction"] as Vector2).is_equal_approx(Vector2.RIGHT))
 	assert(state["marines"][2]["shield"] == 0.0 and state["marines"][2]["hp"] == ARENA.MAX_HP)
 	print("PASS: shield impact recipient/direction and shield-break overflow")
+
+func _test_ai_mistakes_and_local_reprimands() -> void:
+	var count: int = 0
+	for id in range(1, 9):
+		for decision in range(1000):
+			var roll: float = ARENA._ai_mistake_roll(id, decision)
+			assert(roll >= 0.0 and roll < 1.0)
+			assert(roll == ARENA._ai_mistake_roll(id, decision))
+			if roll < ARENA.AI_MISTAKE_CHANCE:
+				count += 1
+	assert(count > 280 and count < 520)
+	var control: Dictionary = {"movement": Vector2.RIGHT, "aim": Vector2.UP, "fire": true, "cancel_fire": false, "capture": true, "dodge": true}
+	ARENA._ai_apply_mistake(control)
+	assert(control["movement"] == Vector2.ZERO and control["aim"] == Vector2.UP)
+	assert(not control["fire"] and control["cancel_fire"] and not control["capture"] and not control["dodge"])
+	var audio = preload("res://scripts/match_sfx.gd")
+	var state: Dictionary = ARENA.create({1: {}, 2: {}}, 0.0, 0.0)
+	ARENA.apply_hit(state, 1, 2, ARENA.MAX_SHIELD)
+	assert(audio.arena_event_audible(state["events"][-1], 1) and audio.arena_event_audible(state["events"][-1], 2))
+	for damage in [20.0, 40.0, 40.0]:
+		ARENA.apply_hit(state, 1, 2, damage)
+		var event: Dictionary = state["events"][-1]
+		assert(event["offender"] == 1)
+		assert(audio.arena_event_audible(event, 1) and not audio.arena_event_audible(event, 2))
+	assert(not audio.arena_event_audible({"kind": "warning"}, 1))
+	print("PASS: deterministic AI hesitation and offender-only reprimands")
