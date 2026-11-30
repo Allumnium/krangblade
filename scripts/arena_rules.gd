@@ -1183,3 +1183,37 @@ static func _step_equipment(state: Dictionary) -> void:
 		if winner >= 0:
 			state["marines"][winner]["upgrades"].append(pickup["kind"])
 			pickups.remove_at(index)
+
+# Public roster identity is retained, but hidden combatants have no live pose.
+static func visible_to(state: Dictionary, viewer: int, point: Vector2) -> bool:
+	if not facility_enabled(state) or state.get("phase") != "playing":
+		return true
+	var own: Dictionary = state["marines"].get(viewer, {})
+	if own.is_empty() or str(own["status"]) in ["dead", "exited"]:
+		return true
+	return FACILITY.path_clear(state, own["position"], point)
+
+static func snapshot_for(state: Dictionary, viewer: int) -> Dictionary:
+	if not facility_enabled(state) or state.get("phase") != "playing":
+		return state
+	var result: Dictionary = state.duplicate(true)
+	for id in state["marines"]:
+		var marine: Dictionary = state["marines"][id]
+		if id == viewer or visible_to(state, viewer, marine["position"]):
+			continue
+		var hidden: Dictionary = result["marines"][id]
+		hidden["hidden"] = true
+		for key in ["position", "velocity", "aim", "exit_dir", "dodge_dir"]:
+			hidden[key] = Vector2.ZERO
+		hidden["nav_route"] = PackedVector2Array()
+		hidden["nav_goal"] = Vector2.ZERO
+		hidden["upgrades"] = []
+		for key in ["charge", "heat", "overheat", "shots_fired", "last_shot_charge"]:
+			hidden[key] = 0
+	for key in ["shots", "equipment", "impacts"]:
+		var entries: Array = result.get(key, [])
+		for i in range(entries.size() - 1, -1, -1):
+			var point: Vector2 = entries[i]["point"] if key == "impacts" else entries[i]["position"]
+			if not visible_to(state, viewer, point):
+				entries.remove_at(i)
+	return result
