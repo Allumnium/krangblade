@@ -1,0 +1,239 @@
+{
+  "group_id": "1d0b2859-fff2-47b9-82e2-67244e13ca4a",
+  "states": [
+    {
+      "character": {
+        "id": "a03a05ea-7dcf-485c-a25e-4eb52b420c29",
+        "name": "Idle",
+        "prompt": "space marine in white armor with plasma blaster and yellow visor.",
+        "size": {
+          "width": 64,
+          "height": 64
+        },
+        "template_id": "mannequin",
+        "directions": 8,
+        "view": "high top-down",
+        "created_at": "2026-11-30T06:37:07.557350+00:00"
+      },
+      "folder": "Idle",
+      "frames": {
+        "rotations": {
+          "south": "Idle/rotations/south.png",
+          "south-east": "Idle/rotations/south-east.png",
+          "east": "Idle/rotations/east.png",
+          "north-east": "Idle/rotations/north-east.png",
+          "north": "Idle/rotations/north.png",
+          "north-west": "Idle/rotations/north-west.png",
+          "west": "Idle/rotations/west.png",
+          "south-west": "Idle/rotations/south-west.png"
+        },
+        "animations": {}
+      }
+    },
+    {
+      "character": {
+        "id": "d4aa61a7-46cf-4301-a86a-08fdc430cf99",
+        "name": "walking",
+        "prompt": "space marine in white armor with plasma blaster and yellow visor.",
+        "size": {
+          "width": 64,
+          "height": 64
+        },
+        "template_id": "mannequin",
+        "directions": 8,
+        "view": "high top-down",
+        "created_at": "2026-11-30T06:45:00.019990+00:00"
+      },
+      "folder": "walking",
+      "frames": {
+        "rotations": {
+          "south": "walking/rotations/south.png",
+          "south-east": "walking/rotations/south-east.png",
+          "east": "walking/rotations/east.png",
+          "north-east": "walking/rotations/north-east.png",
+          "north": "walking/rotations/north.png",
+          "north-west": "walking/rotations/north-west.png",
+          "west": "walking/rotations/west.png",
+          "south-west": "walking/rotations/south-west.png"
+        },
+        "animations": {}
+      }
+    },
+    {
+      "character": {
+        "id": "a855bc1e-5b57-411e-afb3-04a20d3b83a9",
+        "name": "running",
+        "prompt": "space marine in white armor with plasma blaster and yellow visor.",
+        "size": {
+          "width": 64,
+          "height": 64
+        },
+        "template_id": "mannequin",
+        "directions": 8,
+        "view": "high top-down",
+        "created_at": "2026-11-30T06:45:05.620861+00:00"
+      },
+      "folder": "running",
+      "frames": {
+        "rotations": {
+          "south": "running/rotations/south.png",
+          "south-east": "running/rotations/south-east.png",
+          "east": "running/rotations/east.png",
+          "north-east": "running/rotations/north-east.png",
+          "north": "running/rotations/north.png",
+          "north-west": "running/rotations/north-west.png",
+          "west": "running/rotations/west.png",
+          "south-west": "running/rotations/south-west.png"
+        },
+        "animations": {}
+      }
+    },
+    {
+      "character": {
+        "id": "6df22aa7-01d4-425a-ad28-7d8d0e885f4a",
+        "name": "rolling",
+        "prompt": "space marine in white armor with plasma blaster and yellow visor.",
+        "size": {
+          "width": 64,
+          "height": 64
+        },
+        "template_id": "mannequin",
+        "directions": 8,
+        "view": "high top-down",
+        "created_at": "2026-11-30T06:45:11.666724+00:00"
+      },
+      "folder": "rolling",
+      "frames": {
+        "rotations": {
+          "south": "rolling/rotations/south.png",
+          "south-east": "rolling/rotations/south-east.png",
+          "east": "rolling/rotations/east.png",
+          "north-east": "rolling/rotations/north-east.png",
+          "north": "rolling/rotations/north.png",
+          "north-west": "rolling/rotations/north-west.png",
+          "west": "rolling/rotations/west.png",
+          "south-west": "rolling/rotations/south-west.png"
+        },
+        "animations": {}
+      }
+    },
+    {
+      "character": {
+        "id": "24e8a2f9-0b10-4c42-bec5-257305b12f02",
+        "name": "kneeling",
+        "prompt": "space marine in white armor with plasma blaster and yellow visor.",
+        "size": {
+          "width": 64,
+          "height": 64
+        },
+        "template_id": "mannequin",
+        "directions": 8,
+        "view": "high top-down",
+        "created_at": "2026-11-30T06:45:16.844184+00:00"
+      },
+      "folder": "kneeling",
+      "frames": {
+        "rotations": {
+          "south": "kneeling/rotations/south.png",
+          "south-east": "kneeling/rotations/south-east.png",
+          "east": "kneeling/rotations/east.png",
+          "north-east": "kneeling/rotations/north-east.png",
+          "north": "kneeling/rotations/north.png",
+          "north-west": "kneeling/rotations/north-west.png",
+          "west": "kneeling/rotations/west.png",
+          "south-west": "kneeling/rotations/south-west.png"
+        },
+        "animations": {}
+      }
+    },
+    {
+      "character": {
+        "id": "f2b5343d-ce02-4b79-8b90-53cafd61a23b",
+        "name": "shooting",
+        "prompt": "space marine in white armor with plasma blaster and yellow visor.",
+        "size": {
+          "width": 64,
+          "height": 64
+        },
+        "template_id": "mannequin",
+        "directions": 8,
+        "view": "high top-down",
+        "created_at": "2026-11-30T06:45:22.454686+00:00"
+      },
+      "folder": "shooting",
+      "frames": {
+        "rotations": {
+          "south": "shooting/rotations/south.png",
+          "south-east": "shooting/rotations/south-east.png",
+          "east": "shooting/rotations/east.png",
+          "north-east": "shooting/rotations/north-east.png",
+          "north": "shooting/rotations/north.png",
+          "north-west": "shooting/rotations/north-west.png",
+          "west": "shooting/rotations/west.png",
+          "south-west": "shooting/rotations/south-west.png"
+        },
+        "animations": {}
+      }
+    },
+    {
+      "character": {
+        "id": "52d1bdc6-ef60-4368-9f64-b9ffab5c8570",
+        "name": "dying",
+        "prompt": "space marine in scorched, cracked white armor with dark burn marks and blood stains, plasma blaster and dim yellow visor.",
+        "size": {
+          "width": 64,
+          "height": 64
+        },
+        "template_id": "mannequin",
+        "directions": 8,
+        "view": "high top-down",
+        "created_at": "2026-11-30T06:45:29.295224+00:00"
+      },
+      "folder": "dying",
+      "frames": {
+        "rotations": {
+          "south": "dying/rotations/south.png",
+          "south-east": "dying/rotations/south-east.png",
+          "east": "dying/rotations/east.png",
+          "north-east": "dying/rotations/north-east.png",
+          "north": "dying/rotations/north.png",
+          "north-west": "dying/rotations/north-west.png",
+          "west": "dying/rotations/west.png",
+          "south-west": "dying/rotations/south-west.png"
+        },
+        "animations": {}
+      }
+    },
+    {
+      "character": {
+        "id": "999880ca-ad6e-4d4c-8819-2c3eae6ff814",
+        "name": "reaching out with ha",
+        "prompt": "space marine in white armor with plasma blaster and yellow visor.",
+        "size": {
+          "width": 64,
+          "height": 64
+        },
+        "template_id": "mannequin",
+        "directions": 8,
+        "view": "high top-down",
+        "created_at": "2026-11-30T06:45:40.187578+00:00"
+      },
+      "folder": "reaching_out_with_ha",
+      "frames": {
+        "rotations": {
+          "south": "reaching_out_with_ha/rotations/south.png",
+          "south-east": "reaching_out_with_ha/rotations/south-east.png",
+          "east": "reaching_out_with_ha/rotations/east.png",
+          "north-east": "reaching_out_with_ha/rotations/north-east.png",
+          "north": "reaching_out_with_ha/rotations/north.png",
+          "north-west": "reaching_out_with_ha/rotations/north-west.png",
+          "west": "reaching_out_with_ha/rotations/west.png",
+          "south-west": "reaching_out_with_ha/rotations/south-west.png"
+        },
+        "animations": {}
+      }
+    }
+  ],
+  "export_version": "3.1",
+  "export_date": "2026-11-30T06:49:48.252285"
+}
