@@ -213,7 +213,7 @@ static func _step_marine(state: Dictionary, id: int, control: Dictionary, dt: fl
 		marine[timer] = maxf(0.0, float(marine[timer]) - dt)
 	marine["damage_age"] = float(marine["damage_age"]) + dt
 	if float(marine["damage_age"]) >= SHIELD_DELAY:
-		marine["shield"] = minf(MAX_SHIELD, float(marine["shield"]) + shield_recharge_rate(state, marine) * dt)
+		marine["shield"] = minf(max_shield(marine), float(marine["shield"]) + shield_recharge_rate(state, marine) * dt)
 	var move: Vector2 = control.get("movement", Vector2.ZERO)
 	var aim: Vector2 = control.get("aim", Vector2.ZERO)
 	if aim.length_squared() > 0.01:
@@ -221,7 +221,7 @@ static func _step_marine(state: Dictionary, id: int, control: Dictionary, dt: fl
 	if bool(control.get("dodge", false)) and float(marine["dodge_cd"]) <= 0.0:
 		marine["dodge"] = DODGE_DURATION
 		marine["dodges"] = int(marine["dodges"]) + 1
-		marine["dodge_cd"] = DODGE_COOLDOWN
+		marine["dodge_cd"] = DODGE_COOLDOWN / equipment_multiplier(marine, "dodge")
 		marine["dodge_dir"] = move.normalized() if move.length_squared() > 0.01 else marine["aim"]
 	var dodging: bool = float(marine["dodge"]) > 0.0
 	var velocity: Vector2 = marine["dodge_dir"] * DODGE_SPEED if dodging else move.limit_length(1.0) * MOVE_SPEED * equipment_multiplier(marine, "speed")
@@ -249,7 +249,7 @@ static func _step_weapon(state: Dictionary, id: int, control: Dictionary, dt: fl
 		return
 	if held:
 		marine["trigger_held"] = true
-		marine["charge"] = minf(CHARGE_SECONDS, float(marine["charge"]) + dt)
+		marine["charge"] = minf(CHARGE_SECONDS, float(marine["charge"]) + dt * equipment_multiplier(marine, "charge"))
 	elif was_held:
 		var fraction: float = clampf((float(marine["charge"]) - 0.12) / (CHARGE_SECONDS - 0.12), 0.0, 1.0)
 		marine["trigger_held"] = false
@@ -278,7 +278,7 @@ static func _fire_plasma(state: Dictionary, id: int, fraction: float) -> void:
 	elif wall_hit < MUZZLE_OFFSET and (facility_enabled(state) or not _shot_in_arena(state, origin + heading * MUZZLE_OFFSET)):
 		_emit_impact(state, origin + heading * wall_hit, "wall")
 	else:
-		state["shots"].append({"owner": id, "position": origin + heading * MUZZLE_OFFSET, "velocity": heading * SHOT_SPEED, "life": SHOT_LIFETIME, "damage": damage, "charge": fraction})
+		state["shots"].append({"owner": id, "position": origin + heading * MUZZLE_OFFSET, "velocity": heading * SHOT_SPEED * equipment_multiplier(marine, "projectile"), "life": SHOT_LIFETIME, "damage": damage, "charge": fraction})
 
 # Regular octagon expressed as eight shared half-planes, n.dot(p) <= half.
 static func wall_extent(half: float) -> float:
@@ -413,7 +413,7 @@ static func _position_clear(state: Dictionary, id: int, from: Vector2, to: Vecto
 		if other_id == id:
 			continue
 		var other: Dictionary = state["marines"][other_id]
-		if str(other["status"]) in ["dead", "exited"] or other["exit_dir"] != Vector2.ZERO:
+		if bool(other.get("hidden", false)) or str(other["status"]) in ["dead", "exited"] or other["exit_dir"] != Vector2.ZERO:
 			continue
 		if not _separating(from, to, other["position"], MARINE_RADIUS * 2.0):
 			return false
@@ -535,7 +535,7 @@ static func _step_facility_return(state: Dictionary, id: int, dt: float) -> void
 		marine["velocity"] = Vector2.ZERO
 		if float(marine["respawn_left"]) <= 0.0:
 			marine["status"] = "active"
-			marine["shield"] = MAX_SHIELD
+			marine["shield"] = max_shield(marine)
 			marine["hp"] = MAX_HP
 			marine["exit_dir"] = Vector2.ZERO
 			marine["dodge_dir"] = Vector2.ZERO
@@ -854,7 +854,7 @@ static func _ai_controls(state: Dictionary, id: int) -> Dictionary:
 		var score: float = distance + (0.0 if clear else 500.0)
 		if other_id == int(state["capture_id"]):
 			score -= 800.0 if urgent_capture else 350.0
-		score -= (1.0 - float(other["shield"]) / MAX_SHIELD) * 45.0
+		score -= (1.0 - float(other["shield"]) / max_shield(other)) * 45.0
 		if score < best_score:
 			best_score = score
 			target_pos = other["position"]
@@ -884,7 +884,7 @@ static func _ai_controls(state: Dictionary, id: int) -> Dictionary:
 				fire = false
 				break
 	# Retreat hysteresis avoids repeatedly switching direction at the same HP.
-	var shield_fraction: float = float(marine["shield"]) / MAX_SHIELD
+	var shield_fraction: float = float(marine["shield"]) / max_shield(marine)
 	var heat: float = float(marine["heat"])
 	var recovering: bool = bool(marine["ai_retreat"]) and shield_fraction < AI_RECOVER_SHIELD
 	marine["ai_retreat"] = opponent_count > 0 and (recovering or shield_fraction < AI_RETREAT_SHIELD)
@@ -979,7 +979,7 @@ static func _facility_ai(state: Dictionary, id: int) -> Dictionary:
 		if distance <= 420.0 and distance < best and FACILITY.path_clear(state, pos, target_pos):
 			best = distance
 			target_id = other_id
-	var shield: float = float(marine["shield"]) / MAX_SHIELD
+	var shield: float = float(marine["shield"]) / max_shield(marine)
 	var retreat: bool = shield < AI_RETREAT_SHIELD or (bool(marine["ai_retreat"]) and shield < AI_RECOVER_SHIELD)
 	marine["ai_retreat"] = retreat
 	var urgent: bool = objective_unlocked(state) and int(state["capture_id"]) >= 0 and int(state["capture_id"]) != id and float(state["capture"]) >= CAPTURE_SECONDS * 0.35
@@ -1136,7 +1136,7 @@ static func _steer_ai(state: Dictionary, id: int, pos: Vector2, desired: Vector2
 	return best
 
 # Facility equipment is round-local and collected only by active contestants.
-const EQUIPMENT_TYPES: Array[String] = ["damage", "speed", "cooling"]
+const EQUIPMENT_TYPES: Array[String] = ["damage", "speed", "cooling", "shield", "dodge", "projectile", "charge"]
 const EQUIPMENT_INTERVAL: float = 20.0
 const EQUIPMENT_RADIUS: float = 24.0
 
@@ -1182,6 +1182,8 @@ static func _step_equipment(state: Dictionary) -> void:
 					nearest = distance
 		if winner >= 0:
 			state["marines"][winner]["upgrades"].append(pickup["kind"])
+			if pickup["kind"] == "shield":
+				state["marines"][winner]["shield"] = minf(max_shield(state["marines"][winner]), float(state["marines"][winner]["shield"]) + MAX_SHIELD * 0.10)
 			pickups.remove_at(index)
 
 # Public roster identity is retained, but hidden combatants have no live pose.
@@ -1217,3 +1219,6 @@ static func snapshot_for(state: Dictionary, viewer: int) -> Dictionary:
 			if not visible_to(state, viewer, point):
 				entries.remove_at(i)
 	return result
+
+static func max_shield(marine: Dictionary) -> float:
+	return MAX_SHIELD * equipment_multiplier(marine, "shield")
