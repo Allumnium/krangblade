@@ -147,6 +147,9 @@ func _initialize() -> void:
 		call_deferred("_run")
 
 func _run() -> void:
+	assert(ProjectSettings.get_setting("application/config/name") == "Solarchy - Crown of Suns")
+	var menu_script = preload("res://scripts/main.gd")
+	assert(menu_script.MENU_SPLASH == "Praise the Sun!")
 	# Hotkey metadata must be editable before creating any match controls.
 	var menu_keys = preload("res://scripts/command_hotkeys.gd").new()
 	var card_ui = preload("res://scripts/command_card_ui.gd").new()

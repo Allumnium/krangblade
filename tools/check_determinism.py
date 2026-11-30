@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check deterministic Warbound simulation replay across separate Godot processes.
+"""Check deterministic Solarchy simulation replay across separate Godot processes.
 
 Run after importing and parsing the project:
     python3 tools/check_determinism.py [--godot path/to/godot]

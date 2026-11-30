@@ -1,4 +1,6 @@
-# Warbound — star-system strategy RTS
+# Solarchy - Crown of Suns
+
+A real-time space strategy game of civilization, trade, diplomacy and conquest. Previously developed under the working title Warbound.
 
 Current map generation (v0.121.0): radial, square, staggered hex and jittered Scramble patterns have 24 candidate sites per player, guaranteed homes, a 30% neutral star roll and a 35% asteroid-field candidate roll; remaining sites are empty, with a minimum viable neutral star count and capped field access. Longest star link remains 125 travel years. Orbital ore belts are closer to stars and denser. Right-click Colonize on a neutral star to automatically dispatch an available Colony Ship.
 
@@ -83,7 +85,7 @@ Search the existing owner and callers first. For a new gameplay command, extend 
 
 ## In-game reference
 
-Open the question-mark button beside Menu to browse the searchable Warbound Codex, including population and food graphs, resource logistics, construction, combat, expansion and controls. All figures are illustrative or derived from current game constants; the guide does not pause the simulation.
+Open the question-mark button beside Menu to browse the searchable Solarchy Codex, including population and food graphs, resource logistics, construction, combat, expansion and controls. All figures are illustrative or derived from current game constants; the guide does not pause the simulation.
 
 ## Current economy — v0.45.3
 

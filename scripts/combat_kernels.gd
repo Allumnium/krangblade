@@ -12,7 +12,7 @@ static func native_backend() -> RefCounted:
 			if ClassDB.class_exists("WarboundNativeKernels"):
 				_native = ClassDB.instantiate("WarboundNativeKernels") as RefCounted
 			if _native == null:
-				push_warning("Warbound native kernels unavailable; using GDScript.")
+				push_warning("Solarchy native kernels unavailable; using GDScript.")
 	return _native
 
 static func ship_hit(damage: Dictionary, killed_by: Dictionary, health: Dictionary, target: int, attacker: Dictionary, amount: float, hull_slots: Dictionary, hull_health: PackedFloat64Array, epsilon: float) -> void:

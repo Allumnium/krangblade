@@ -1,4 +1,6 @@
-# Warbound — active thoughts
+# Solarchy — active thoughts
+
+- v0.142.5: Solarchy - Crown of Suns is the approved official name; Praise the Sun! is the menu splash. Preserve Empire/Emperor/Imperial Council terminology and stable internal identifiers. Renaming Godot application changes user data directory; import old settings once without deleting the original. Review branding availability before commercial release; no trademark clearance performed.
 
 - v0.142.4: Imperial Council naming approved. The Council is the binding political institution, distinct from the central Empire faction and Emperor. Reuse its existing favor standings HUD for naming; future voting interface remains pending. No faction or internal schema rename.
 

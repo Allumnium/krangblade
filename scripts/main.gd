@@ -1,5 +1,5 @@
 extends Control
-## Warbound menu and lobby view; networking is owned by /root/GameSession.
+## Solarchy menu and lobby view; networking is owned by /root/GameSession.
 
 const RULES = preload("res://scripts/lobby_rules.gd")
 const MAP = preload("res://scripts/planet_map.gd")
@@ -13,6 +13,7 @@ const CARD_UI = preload("res://scripts/command_card_ui.gd")
 const CODEX = preload("res://scripts/codex.gd")
 const TEXT := HUD.TEXT
 const MUTED := HUD.MUTED
+const MENU_SPLASH: String = "Praise the Sun!"
 
 class MapPreview:
 	extends Control
@@ -180,10 +181,7 @@ func _show_menu() -> void:
 	screen = "menu"
 	var col := _root()
 	col.add_spacer(false)
-	var title := _text("WARBOUND", 58)
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_color_override("font_color", HUD.ACCENT)
-	col.add_child(title)
+	_build_menu_brand(col)
 	col.add_spacer(false)
 	var center := CenterContainer.new()
 	col.add_child(center)
@@ -200,6 +198,45 @@ func _show_menu() -> void:
 	version_label.name = "GameVersion"
 	version_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	col.add_child(version_label)
+
+func _build_menu_brand(parent: VBoxContainer) -> void:
+	var brand := VBoxContainer.new()
+	brand.add_theme_constant_override("separation", 3)
+	parent.add_child(brand)
+	var name_parts: PackedStringArray = str(ProjectSettings.get_setting("application/config/name")).split(" - ", false, 1)
+	var title := _text(name_parts[0].to_upper(), 58, HUD.ACCENT)
+	title.name = "GameTitle"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	brand.add_child(title)
+	if name_parts.size() > 1:
+		var subtitle := _text(name_parts[1].to_upper(), 25, HUD.ACCENT)
+		subtitle.name = "GameSubtitle"
+		subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		subtitle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		brand.add_child(subtitle)
+	# Reserve fixed layout space; animate only the label's visual transform.
+	var splash := _text(MENU_SPLASH, 19, Color("#ffdc62"))
+	splash.name = "MenuSplash"
+	splash.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	splash.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	splash.custom_minimum_size.y = 36.0
+	splash.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	splash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	splash.add_theme_color_override("font_outline_color", Color("#37250d"))
+	splash.add_theme_constant_override("outline_size", 4)
+	brand.add_child(splash)
+	splash.resized.connect(func() -> void: splash.pivot_offset = splash.size * 0.5)
+	splash.pivot_offset = splash.size * 0.5
+	splash.rotation = deg_to_rad(-7.0)
+	splash.scale = Vector2(0.94, 0.94)
+	splash.modulate.a = 0.72
+	# Label-bound tween stops with this menu, including when navigating away.
+	var pulse := splash.create_tween().set_loops().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	pulse.tween_property(splash, "scale", Vector2(1.08, 1.08), 0.8)
+	pulse.parallel().tween_property(splash, "modulate:a", 1.0, 0.8)
+	pulse.tween_property(splash, "scale", Vector2(0.94, 0.94), 0.8)
+	pulse.parallel().tween_property(splash, "modulate:a", 0.72, 0.8)
 
 func _settings_label(value: String, font_size: int = 14) -> Label:
 	var label: Label = _text(value, font_size)

@@ -1,4 +1,4 @@
-# Optional Warbound native kernels
+# Optional Solarchy native kernels
 
 Experimental, not required to play, not enabled by default. The extension moves ordered laser and missile block target searches, whole frozen ship-contact and soft-separation passes, and live ordered hull-obstacle queries to C++. It preserves packed inputs, bounding-box pruning, ties, roster and correction order; GDScript still applies movement and owns gameplay state. Host-only computation; no RPC or snapshot change.
 

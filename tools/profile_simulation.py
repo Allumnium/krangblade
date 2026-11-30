@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run comparable, non-gating headless Warbound simulation profiles.
+"""Run comparable, non-gating headless Solarchy simulation profiles.
 
 Uses the existing tests/fleet_benchmark.gd metrics. It reports real execution
 statistics without asserting an FPS/tick-time budget (hardware differs).

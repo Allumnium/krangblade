@@ -1,4 +1,4 @@
-# Warbound architecture and development guide
+# Solarchy architecture and development guide
 
 **Purpose:** Fast, reliable orientation for an AI agent or developer making a focused change. Read [AGENTS.md](AGENTS.md) for standing gameplay/CI rules and [TODO.md](TODO.md) for approved priorities. Historical version notes are not a license for new game mechanics.
 
