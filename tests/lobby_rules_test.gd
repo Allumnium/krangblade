@@ -213,6 +213,7 @@ func _test_moving_cover_and_recharge() -> void:
 func _initialize() -> void:
 	_test_arena()
 	_test_weapon_charge_heat()
+	_test_immediate_evacuation()
 	_test_ai_capture_priority()
 	_test_moving_cover_and_recharge()
 	_test_destructible_cover()
@@ -308,3 +309,22 @@ func _test_weapon_charge_heat() -> void:
 	ARENA._step_marine(state, 1, {}, 0.05)
 	assert(marine["shots_fired"] == count and marine["charge"] == 0.0)
 	print("PASS: charge/release, heat, overheat lockout and stale input cancellation")
+
+func _test_immediate_evacuation() -> void:
+	var state: Dictionary = ARENA.create({1: {}, 2: {}}, 0.0, 0.0)
+	state["phase"] = "playing"
+	state["marines"][1]["position"] = Vector2(-100, 0)
+	state["marines"][2]["position"] = Vector2(100, 30)
+	ARENA.apply_hit(state, 1, 2, 200.0)
+	var marine: Dictionary = state["marines"][2]
+	var start: Vector2 = marine["position"]
+	assert(marine["exit_dir"] == Vector2.RIGHT and not ARENA.active(marine))
+	for i in range(10):
+		ARENA.step(state, {}, 0.05)
+	assert((marine["position"] as Vector2).distance_to(start) > 20.0)
+	for i in range(100):
+		ARENA.step(state, {}, 0.05)
+		if marine["status"] == "exited":
+			break
+	assert(marine["status"] == "exited" and marine["hp"] == ARENA.MAX_HP)
+	print("PASS: immediate automatic evacuation through face-centered door")

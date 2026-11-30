@@ -1,5 +1,7 @@
 # Solarchy — development TODO
 
+- [ ] v0.164.0: Test evacuation from center, corners, moving cover and shrinking walls, doorway alignment, foul shots while walking, remote animation and automatic spectator handoff. Confirm no stuck evacuees with 8 players; runtime/ENet pending.
+
 - [ ] v0.163.0: Test rapid tap and charged release (including brief mouse events, cooldown rejection, dodge/focus/timeout cancellation, late network input), charged cover damage and fouls, heat and overheat, local/remote reticle and charge effect. Execute two-/three-peer ENet and Godot parse/import; tune provisional weapon values. Next immediate evacuation, tactical cover AI and rules/atmosphere passes.
 
 - [ ] v0.162.0: Playtest roster/overhead bars with 2–8 players at varied resolutions, result statistics, capture module animation and dodge trails; verify AI visible-target selection, urgent capture interruption and foul safety. Run Godot parser/import and two-/three-peer ENet. Next approved passes: stadium lighting/atmosphere, richer crowd and results presentation, combat/AI tuning, then complete RTS 240 RP tournament transition; exact foul favor deductions remain open. New hazards, stamina, melee, pickups and reload are deferred pending specific design approval.
