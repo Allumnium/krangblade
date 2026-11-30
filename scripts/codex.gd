@@ -24,7 +24,7 @@ var active_topic: int = 0
 var in_match: bool = true
 
 func _ready() -> void:
-	title = "Warbound Codex"
+	title = "Solarchy Codex"
 	theme = HUD.create()
 	# Keep document minimum sizes from growing the modal beyond its viewport.
 	wrap_controls = false
@@ -43,7 +43,7 @@ func _ready() -> void:
 	var heading := HBoxContainer.new()
 	heading.add_theme_constant_override("separation", 10)
 	root.add_child(heading)
-	var emblem := _label(heading, "WARBOUND  /  CODEX", 20, HUD.ACCENT)
+	var emblem := _label(heading, "SOLARCHY  /  CODEX", 20, HUD.ACCENT)
 	emblem.autowrap_mode = TextServer.AUTOWRAP_OFF
 	emblem.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	emblem.size_flags_horizontal = Control.SIZE_EXPAND_FILL

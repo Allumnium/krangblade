@@ -417,7 +417,7 @@ func _build_match_header() -> void:
 	help.expand_icon = true
 	help.add_theme_constant_override("icon_max_width", 24)
 	help.custom_minimum_size.x = 36
-	help.tooltip_text = "Warbound Codex"
+	help.tooltip_text = "Solarchy Codex"
 	help.focus_mode = Control.FOCUS_NONE
 	leave = _button("MENU", _open_menu, row)
 	leave.custom_minimum_size.y = 28

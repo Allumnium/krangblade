@@ -1,4 +1,6 @@
-# Warbound — standing project instructions
+# Solarchy — standing project instructions
+
+- v0.142.5: Official title Solarchy - Crown of Suns (Warbound retired as display name). Main menu uses project name split into title/subtitle and a gold tilted Praise the Sun! label with a gentle looping pulse, bound to menu lifetime. Codex, active docs and app description renamed. Preserve repository, LAN discovery, native ABI/flags, internal settings namespace and historical notes; migrate legacy settings from the former Godot user-data directory if new profile absent. No faction/title/mechanics changes. Godot, visual and ENet pending.
 
 - v0.142.4: User-approved Imperial Council name for the political voting institution. Use Imperial Council heading for the public favor/standings HUD and Codex; preserve Empire faction, Emperor title, Imperial favor metric, mission categories and internal identifiers. No change to mechanics. Visual/runtime validation pending.
 
