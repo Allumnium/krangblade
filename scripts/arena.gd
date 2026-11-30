@@ -4,6 +4,8 @@ const RULES = preload("res://scripts/arena_rules.gd")
 const LOBBY = preload("res://scripts/lobby_rules.gd")
 const SFX = preload("res://scripts/match_sfx.gd")
 const HUD = preload("res://scripts/ui_theme.gd")
+const MARINE_ART = preload("res://scripts/marine_art.gd")
+const MARINE_ART_SIZE: float = 48.0
 var session
 var mixer
 var status: Label
@@ -14,9 +16,14 @@ var last_audio_sequence: int = -1
 var leave_button: Button
 var dodge_requested: bool = false
 var reload_requested: bool = false
+# Client-local motion samples, never written into the authority snapshot.
+var marine_sample_positions: Dictionary = {}
+var marine_sample_velocities: Dictionary = {}
+var marine_sample_time: float = -1.0
 
 func _ready() -> void:
 	theme = HUD.create()
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	session = get_node("/root/GameSession")
 	mixer = SFX.new()
 	add_child(mixer)
@@ -101,6 +108,7 @@ func _process(delta: float) -> void:
 
 func _sync() -> void:
 	var state: Dictionary = session.arena
+	_sample_marine_motion(state)
 	if state.is_empty():
 		status.text = "Shield Contest  |  Waiting for players..."
 		queue_redraw()
@@ -135,6 +143,27 @@ func _sync() -> void:
 	roster.text = "\n".join(lines)
 	queue_redraw()
 
+func _sample_marine_motion(state: Dictionary) -> void:
+	if state.get("phase", "") != "playing":
+		marine_sample_positions.clear()
+		marine_sample_velocities.clear()
+		marine_sample_time = -1.0
+		return
+	var elapsed: float = float(state["elapsed"])
+	if elapsed <= marine_sample_time:
+		return
+	var dt: float = elapsed - marine_sample_time
+	var positions: Dictionary = {}
+	var velocities: Dictionary = {}
+	for id in state["marines"]:
+		var pos: Vector2 = state["marines"][id]["position"]
+		var previous: Vector2 = marine_sample_positions.get(id, pos)
+		positions[id] = pos
+		velocities[id] = (pos - previous) / dt if marine_sample_time >= 0.0 else Vector2.ZERO
+	marine_sample_positions = positions
+	marine_sample_velocities = velocities
+	marine_sample_time = elapsed
+
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), Color("#0a111d"))
 	if not is_instance_valid(session) or session.arena.is_empty():
@@ -159,8 +188,15 @@ func _draw() -> void:
 		draw_arc(Vector2.ZERO, RULES.CAPTURE_RADIUS + 7.0, -PI * 0.5, -PI * 0.5 + TAU * float(state["capture"]) / RULES.CAPTURE_SECONDS, 48, Color.WHITE, 5.0, true)
 	for shot in state["shots"]:
 		draw_circle(shot["position"], 4.5, Color("#8ef5ff"))
-	for id in state["marines"]:
-		_draw_marine(state["marines"][id], id == _local_id())
+	var marines: Dictionary = state["marines"]
+	var ordered: Array = marines.keys()
+	ordered.sort_custom(func(a: int, b: int) -> bool:
+		var ay: float = (marines[a]["position"] as Vector2).y
+		var by: float = (marines[b]["position"] as Vector2).y
+		return a < b if ay == by else ay < by)
+	var local_id: int = _local_id()
+	for id in ordered:
+		_draw_marine(marines[id], id == local_id, state["phase"] == "playing", id == int(state["capture_id"]), marine_sample_velocities.get(id, Vector2.ZERO))
 	draw_set_transform(Vector2.ZERO)
 
 func _draw_walls(state: Dictionary, half: float) -> void:
@@ -181,27 +217,54 @@ func _draw_walls(state: Dictionary, half: float) -> void:
 		if cursor < half:
 			draw_line(normal * half + tangent * cursor, normal * half + tangent * half, wall_color, 7.0, true)
 
-func _draw_marine(marine: Dictionary, local: bool) -> void:
-	if str(marine["status"]) == "exited":
+# Pose priority follows actual replicated actions; locomotion uses observed
+# displacement, while weapon aim remains the independent simulation vector.
+func _draw_marine(marine: Dictionary, local: bool, playing: bool, capturing: bool, velocity: Vector2) -> void:
+	var marine_status: String = str(marine["status"])
+	if marine_status == "exited":
 		return
 	var pos: Vector2 = marine["position"]
 	var tint: Color = LOBBY.EMPIRE_COLORS[int(marine["color"])]
 	var alive: bool = RULES.active(marine)
 	var aim: Vector2 = marine["aim"]
+	var exit_dir: Vector2 = marine["exit_dir"]
 	var r: float = RULES.MARINE_RADIUS
+	var pose: String = "Idle"
+	var facing: Vector2 = aim
+	var dodging: bool = alive and playing and float(marine["dodge"]) > 0.0
+	var shooting: bool = alive and playing and float(marine["shot_cd"]) > RULES.SHOT_INTERVAL - 0.14
+	if marine_status == "dead":
+		pose = "dying"
+		if exit_dir != Vector2.ZERO:
+			facing = exit_dir
+	elif not alive:
+		pose = "kneeling" if exit_dir == Vector2.ZERO else "walking"
+		if exit_dir != Vector2.ZERO:
+			facing = exit_dir
+	elif dodging:
+		pose = "rolling"
+		facing = marine["dodge_dir"]
+	elif shooting:
+		pose = "shooting"
+	elif capturing and playing:
+		pose = "reaching_out_with_ha"
+		if pos.length_squared() > 1.0:
+			facing = -pos.normalized()
+	elif playing and velocity.length_squared() > 64.0:
+		pose = "running" if velocity.length() >= RULES.MOVE_SPEED * 0.75 else "walking"
+		facing = velocity.normalized()
+	# Keep the armor white and identify factions with colored ground markers.
+	draw_circle(pos, r + 3.0, Color(tint, 0.22))
+	draw_arc(pos, r + 3.0, 0.0, TAU, 32, tint, 2.5, true)
 	if alive:
 		draw_line(pos + aim * 18.0, pos + aim * 155.0, Color(tint, 0.35), 1.0, true)
-		draw_circle(pos, r, Color("#101822"))
-		draw_circle(pos, r - 3.0, tint)
-		draw_line(pos, pos + aim * 23.0, Color("#e1e9ee"), 6.0, true)
-		draw_arc(pos, r + 5.0, -PI * 0.5, -PI * 0.5 + TAU * float(marine["shield"]) / RULES.MAX_SHIELD, 36, Color("#69d9ff"), 3.0, true)
-		if float(marine["dodge"]) > 0.0:
-			draw_arc(pos, r + 10.0, 0.0, TAU, 24, Color.WHITE, 2.0, true)
-	else:
-		draw_rect(Rect2(pos - Vector2(12, 7), Vector2(24, 14)), tint.darkened(0.5))
-		if str(marine["status"]) == "dead":
-			draw_line(pos - Vector2(8, 8), pos + Vector2(8, 8), Color("#e45c5c"), 3.0)
+		draw_arc(pos, r + 8.0, -PI * 0.5, -PI * 0.5 + TAU * float(marine["shield"]) / RULES.MAX_SHIELD, 36, Color("#69d9ff"), 3.0, true)
+	if dodging:
+		draw_arc(pos, r + 12.0, 0.0, TAU, 24, Color.WHITE, 2.0, true)
 	if local:
-		draw_arc(pos, r + 13.0, 0.0, TAU, 32, Color.WHITE, 1.5, true)
-	draw_rect(Rect2(pos + Vector2(-16, 22), Vector2(32, 4)), Color("#101820"))
-	draw_rect(Rect2(pos + Vector2(-16, 22), Vector2(32 * float(marine["hp"]) / RULES.MAX_HP, 4)), Color("#79d498"))
+		draw_arc(pos, r + 15.0, 0.0, TAU, 32, Color.WHITE, 1.5, true)
+	var art: Texture2D = MARINE_ART.texture_for(pose, facing)
+	var art_size: Vector2 = Vector2.ONE * MARINE_ART_SIZE
+	draw_texture_rect(art, Rect2(pos - art_size * 0.5, art_size), false)
+	draw_rect(Rect2(pos + Vector2(-16, 27), Vector2(32, 4)), Color("#101820"))
+	draw_rect(Rect2(pos + Vector2(-16, 27), Vector2(32 * float(marine["hp"]) / RULES.MAX_HP, 4)), Color("#79d498"))

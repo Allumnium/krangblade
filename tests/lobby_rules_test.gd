@@ -2,6 +2,7 @@ extends SceneTree
 const RULES = preload("res://scripts/lobby_rules.gd")
 
 const ARENA = preload("res://scripts/arena_rules.gd")
+const MARINE_ART = preload("res://scripts/marine_art.gd")
 
 func _test_arena() -> void:
 	assert(RULES.valid_mode(RULES.MODE_RTS) and RULES.valid_mode(RULES.MODE_ARENA))
@@ -38,8 +39,23 @@ func _test_arena() -> void:
 	assert(state["phase"] == "finished" and state["winner"] == 1)
 	print("PASS: arena capture, contesting, damage reset, shield overflow and graded fouls")
 
+# Resource integrity only; no UI pose or layout assertions.
+func _test_marine_resources() -> void:
+	assert(MARINE_ART.POSES.size() == 8)
+	var unique_paths: Dictionary = {}
+	for pose in MARINE_ART.POSES:
+		var frames: Array = MARINE_ART.POSES[pose]
+		assert(frames.size() == 8)
+		for texture in frames:
+			assert(texture is Texture2D and texture.get_size() == Vector2(64, 64))
+			assert(not unique_paths.has(texture.resource_path))
+			unique_paths[texture.resource_path] = true
+	assert(unique_paths.size() == 64)
+	print("PASS: 64 distinct marine textures")
+
 func _initialize() -> void:
 	_test_arena()
+	_test_marine_resources()
 	assert(not RULES.can_start({1: {"ready": true, "team": 1}}))
 	assert(not RULES.valid_team(0) and not RULES.valid_team(9))
 	assert(RULES.valid_team(1) and RULES.valid_team(8))

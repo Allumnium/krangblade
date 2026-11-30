@@ -1,5 +1,7 @@
 # Solarchy — standing project instructions
 
+- v0.154.1: Integrate all 64 uploaded marine pose/direction textures. Idle, walk/run from observed displacement, dodge roll, shield-down kneel, firing, capture reach, death and evacuation walk. Preserve white armor, colored faction markers, aim sight, health/shield and local selection cues; nearest filtering and y-order rendering. No simulation, balance or wire changes. Resource integrity assertions; parser/import, visual and ENet pending.
+
 - v0.154.0: Standalone Shield Contest selectable in solo and host lobby (default Crown of the Sun); replicate choice/reset guest readiness, reuse load barrier and round-checked arena input/state RPCs, skip RTS generation/worker. Main-thread arena rules, provisional vector art/controls, equal shield/HP, plasma, reload/dodge, shrinking walls, evacuation, graded fouls, AI and central capture. Ordered announcer/crowd events and timed return. No RTS research transition yet. Focused semantic assertions and two-/three-peer ENet fixture in manual CI; Godot/ENet and playtesting pending.
 
 - v0.153.0: Register eight uploaded announcer and two cheer MP3s in the client SFX mixer. Reusable ordered arena event/reset interface, independent non-spatial voice/crowd channels on SFX bus, priority interruption, duplicate suppression, alternating downed lines and gentle/loud cheers for downs/victory. No arena event producer yet; no RTS playback or gameplay change. Countdown alignment, boos, Godot/ENet and audio playtest pending.
