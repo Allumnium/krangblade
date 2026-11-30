@@ -1,5 +1,7 @@
 # Solarchy — development TODO
 
+- [ ] v0.168.0: Validate real arena lighting in GL Compatibility (solo, host and guests): soft shadows on moving marines/cover, destroyed/retracted posts stop occluding, wall gaps and module light, charge/shot glow, camera and overhead meter alignment, HUD legibility, final-ring color, 2–8 player FPS and scene cleanup/rematch. Confirm actual rendering and profile four shadowed floodlights; reduce shadow cost if needed. Godot/ENet pending.
+
 - [ ] v0.167.1: Validate equal normal/charged projectile speeds, charge retained on nonbreaking shield hits and cancelled on break, passive-only cooling and multiplayer lobby return. During RTS tournament integration apply final highest foul severity once per entrant (warning 0, foul -10, very foul -25), with existing favor clamping; settlement tests must cover escalation, disconnects and duplicate prevention. Standalone matches never apply favor.
 
 - [ ] v0.167.0: Validate AI lead/cover/heat behavior and accidental fouls, evacuation congestion/alternate door, orphan/overflow/focus trigger safety, all-eliminated draw, solo rematch resets, multiplayer consent and directional near-miss. Run Godot parser/import, real playtest and two-/three-peer ENet. RTS research tournament remains pending; favor amounts approved in v0.167.1; do not change 80% unlock until full pause/vote/reward path is ready.
