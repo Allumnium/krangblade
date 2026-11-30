@@ -1,5 +1,7 @@
 # Warbound — active thoughts
 
+- v0.142.2: Store ballots independently of favor to allow continuous weight changes without recasting. Raw positive/negative/signed totals plus separate Emperor ballot avoid inventing a binding weight or tie rule; progress switching exposes explicit retention/discard rather than selecting either. No live proposal or vote caller yet. Remaining design gates: zero/negative vote policy, Emperor weight, ties, progress retention and catalog/costs.
+
 - v0.142.1: Adopt completed IDs rather than reviving player-specific conquest rewards. Interpret own territory as exclusive full-strength faction influence using existing travel threshold, not allied permission. This conservative rule can delay retrofit when allied hulls enter a home cell; review if too restrictive. New launches inherit and station queries are global; actual catalog/effects still require decisions. Pirate/neutral acquisition is not defined. Influence scan runs only while a faction hull lacks a completed project; benchmark when live projects arrive.
 
 - v0.142.0: Research accounting uses canonical root state and the existing physical science service dispatch. No live project activation until catalog and vote policy are settled. Completion records a shared ID but does not confer a technology; the adoption and station effect lifecycle needs a separate stage. Imperial science hulls opt into research by default; ordinary hulls retain manual opt-in. Runtime/ENet pending.

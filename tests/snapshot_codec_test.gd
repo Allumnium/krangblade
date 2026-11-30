@@ -35,7 +35,7 @@ func _initialize() -> void:
 	assert(CODEC.compact_planets(wrong_planets, template).is_empty())
 	assert(CODEC.restore_planets([{"home": true}], template).is_empty())
 
-	var state: Dictionary = {"map": current, "planets": live_planets, "next_ai": 3, "ai_waves": {}, "next_operation_id": 8, "_pirate_epoch": 5, "owner": 1, "shared_research": {"active": "b", "cost": 10.0, "progress": 2.0, "completed": ["a"]}, "ships": [{"id": 1, "shared_technologies": ["a"]}, {"id": 2}]}
+	var state: Dictionary = {"map": current, "planets": live_planets, "next_ai": 3, "ai_waves": {}, "next_operation_id": 8, "_pirate_epoch": 5, "owner": 1, "shared_research": {"active": "b", "cost": 10.0, "progress": 2.0, "completed": ["a"], "proposals": {"b": 10.0, "c": 20.0}, "ballots": {1: "c"}, "paused_progress": {"c": 3.0}}, "ships": [{"id": 1, "shared_technologies": ["a"]}, {"id": 2}]}
 	var wire: Dictionary = CODEC.encode_replica(state, map_template, true, template)
 	assert(not wire.has("map") and wire.has("_wire_ore"))
 	assert(wire.has("_wire_planet_template") and wire.has("_wire_map_template"))

@@ -1,5 +1,7 @@
 # Warbound — development TODO
 
+- [ ] v0.142.2: Verify proposal validation, ballot replacement/abstention, live favor tally, Emperor separation, eliminated voter filtering, completion cleanup, retained/discarded progress and snapshots. Automatic binding selection, network/UI commands, AI, project catalog and technology effects pending agreed policies. Godot/ENet pending.
+
 - [ ] v0.142.1: Verify immediate station tech eligibility, new hull inheritance, exact faction-only full influence retrofit, persistence after departure, later project isolation and compact snapshot preservation. No live catalog or actual effects; pirate/neutral adoption and contested influence policy subject to review. Godot/ENet pending.
 
 - [ ] v0.142.0: Validate shared project accounting, stationary and opt-in eligibility, exact cargo/favor conservation, final contribution cap, completed IDs, Imperial default and snapshot replication. No live project activation until approved project catalog/costs and voting rules; no technology effects yet. Godot/ENet pending.
