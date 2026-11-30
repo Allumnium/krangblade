@@ -1,5 +1,7 @@
 # Solarchy — active thoughts
 
+- v0.158.0: Octagon retains 480 initial and 100 final center-to-face dimensions (not circumradius); eight cover posts between spawn lanes, 245 retraction threshold. Existing soundtrack uses intensity 3 prepare/countdown, 4 combat, 5 late/last two/near capture and 2 results; normal shared crossfades. Reuse existing blaster MP3, sequence counts avoid cooldown-edge misses. No new music files or reload mechanics. Spectating and richer SFX work interrupted before commit and remain pending.
+
 - v0.157.0: Arena input acknowledgements and 100 ms arrival-clock pose buffer improve client correction. Held-input protocol intentionally remains latest-state, so replay is a bounded approximation (140 ms / 32 world units), not exact deterministic input-tick replay; measure responsiveness before redesigning transport. All pending samples and sequence counters are round-local.
 
 - v0.156.0: Provisional four diagonal round cover pillars at (+/-145,+/-145), all retract at wall half-width 205. Symmetric and outside center capture; physical posts stop movement and plasma, no cover during final arena contraction. AI retreat threshold 40% shield and opportunistic projectile dodge; test whether this becomes too defensive. Collision uses ordered substeps/axis slide, allows separating initial overlaps and leaves scripted evacuation unobstructed; no full rigid body solver. Impact history is authoritative and bounded, client particles cosmetic.

@@ -1,7 +1,10 @@
 extends RefCounted
 ## Authoritative standalone contest, no scene, audio, RPC or RTS dependencies.
 const LOBBY = preload("res://scripts/lobby_rules.gd")
-const START_HALF: float = 480.0
+const START_HALF: float = 480.0 # Octagon apothem (center to face).
+const WALL_COUNT: int = 8
+const WALL_NORMALS: Array[Vector2] = [Vector2(1, 0), Vector2(0.7071067812, 0.7071067812), Vector2(0, 1), Vector2(-0.7071067812, 0.7071067812), Vector2(-1, 0), Vector2(-0.7071067812, -0.7071067812), Vector2(0, -1), Vector2(0.7071067812, -0.7071067812)]
+const EXIT_HALF_WIDTH: float = 24.0
 const END_HALF: float = 100.0
 const ROUND_SECONDS: float = 90.0
 const CAPTURE_SECONDS: float = 5.0
@@ -25,8 +28,9 @@ const SHIELD_DELAY: float = 4.0
 const SHIELD_REGEN: float = 12.0
 const MAX_SHOTS: int = 96
 const COVER_RADIUS: float = 27.0
-const COVER_RETRACT_HALF: float = 205.0
-const COVER_CENTERS: Array[Vector2] = [Vector2(145, 145), Vector2(-145, 145), Vector2(-145, -145), Vector2(145, -145)]
+const COVER_RETRACT_HALF: float = 245.0
+# Eight equal posts, between the eight face-centered spawn lanes.
+const COVER_CENTERS: Array[Vector2] = [Vector2(189.4, 78.45), Vector2(78.45, 189.4), Vector2(-78.45, 189.4), Vector2(-189.4, 78.45), Vector2(-189.4, -78.45), Vector2(-78.45, -189.4), Vector2(78.45, -189.4), Vector2(189.4, -78.45)]
 const MAX_IMPACTS: int = 48
 
 static func create(roster: Dictionary, prepare_seconds: float, countdown_seconds: float) -> Dictionary:
@@ -35,7 +39,7 @@ static func create(roster: Dictionary, prepare_seconds: float, countdown_seconds
 	for i in range(ids.size()):
 		var id: int = ids[i]
 		var position: Vector2 = Vector2.RIGHT.rotated(TAU * float(i) / float(ids.size())) * START_HALF * 0.73
-		state["marines"][id] = {"position": position, "aim": -position.normalized(), "hp": MAX_HP, "shield": MAX_SHIELD, "status": "active", "ai": bool(roster[id].get("ai", false)), "name": str(roster[id].get("name", "Marine")), "color": int(roster[id].get("color", 1)), "ammo": MAGAZINE, "reload": 0.0, "shot_cd": 0.0, "dodge": 0.0, "dodge_cd": 0.0, "dodge_dir": Vector2.ZERO, "damage_age": SHIELD_DELAY, "exit_dir": Vector2.ZERO, "foul": 0, "input_ack": 0}
+		state["marines"][id] = {"position": position, "aim": -position.normalized(), "hp": MAX_HP, "shield": MAX_SHIELD, "status": "active", "ai": bool(roster[id].get("ai", false)), "name": str(roster[id].get("name", "Marine")), "color": int(roster[id].get("color", 1)), "ammo": MAGAZINE, "reload": 0.0, "shot_cd": 0.0, "dodge": 0.0, "dodge_cd": 0.0, "dodge_dir": Vector2.ZERO, "damage_age": SHIELD_DELAY, "exit_dir": Vector2.ZERO, "foul": 0, "input_ack": 0, "shots_fired": 0}
 	_emit(state, "round_prepare")
 	return state
 
@@ -123,17 +127,57 @@ static func _step_marine(state: Dictionary, id: int, control: Dictionary, dt: fl
 	# Unlimited plasma ammunition for the current prototype. Reloading can be restored later.
 	if not dodging and bool(control.get("fire", false)) and float(marine["shot_cd"]) <= 0.0 and state["shots"].size() < MAX_SHOTS:
 		marine["shot_cd"] = SHOT_INTERVAL
+		marine["shots_fired"] = int(marine["shots_fired"]) + 1
 		var origin: Vector2 = marine["position"]
 		var heading: Vector2 = marine["aim"]
-		var cover_hit: float = _cover_distance(state, origin, heading, MUZZLE_OFFSET)
+		var wall_hit: float = _wall_distance(origin, heading, float(state["half"]), MUZZLE_OFFSET)
+		var cover_hit: float = _cover_distance(state, origin, heading, wall_hit)
 		if cover_hit < INF:
 			_emit_impact(state, origin + heading * cover_hit, "cover")
+		elif wall_hit < MUZZLE_OFFSET and not _shot_in_arena(state, origin + heading * MUZZLE_OFFSET):
+			_emit_impact(state, origin + heading * wall_hit, "wall")
 		else:
 			state["shots"].append({"owner": id, "position": origin + heading * MUZZLE_OFFSET, "velocity": heading * SHOT_SPEED, "life": SHOT_LIFETIME})
 
+# Regular octagon expressed as eight shared half-planes, n.dot(p) <= half.
+static func wall_extent(half: float) -> float:
+	return maxf(0.0, half) * tan(PI / 8.0)
+
+static func wall_normal(pos: Vector2) -> Vector2:
+	var best: Vector2 = WALL_NORMALS[0]
+	var support: float = pos.dot(best)
+	for normal in WALL_NORMALS:
+		var candidate: float = pos.dot(normal)
+		if candidate > support:
+			support = candidate
+			best = normal
+	return best
+
+static func wall_support(pos: Vector2) -> float:
+	return pos.dot(wall_normal(pos))
+
+static func polygon(half: float) -> PackedVector2Array:
+	var points := PackedVector2Array()
+	var extent: float = wall_extent(half)
+	for normal in WALL_NORMALS:
+		points.append(normal * half + normal.rotated(PI * 0.5) * extent)
+	return points
+
 static func clamp_marine_position(pos: Vector2, half: float) -> Vector2:
 	var bound: float = maxf(0.0, half - MARINE_RADIUS)
-	return pos.clamp(-Vector2.ONE * bound, Vector2.ONE * bound)
+	if wall_support(pos) <= bound:
+		return pos
+	var closest: Vector2 = Vector2.ZERO
+	var best: float = INF
+	var extent: float = wall_extent(bound)
+	for normal in WALL_NORMALS:
+		var tangent: Vector2 = normal.rotated(PI * 0.5)
+		var candidate: Vector2 = normal * bound + tangent * clampf(pos.dot(tangent), -extent, extent)
+		var distance: float = pos.distance_squared_to(candidate)
+		if distance < best:
+			closest = candidate
+			best = distance
+	return closest
 
 static func cover_active(state: Dictionary) -> bool:
 	return float(state["half"]) > COVER_RETRACT_HALF
@@ -204,10 +248,10 @@ static func _cover_distance(state: Dictionary, origin: Vector2, heading: Vector2
 
 static func _wall_distance(origin: Vector2, heading: Vector2, half: float, limit: float) -> float:
 	var distance: float = limit
-	for axis in range(2):
-		if absf(heading[axis]) > 0.0001:
-			var edge: float = signf(heading[axis]) * half
-			distance = minf(distance, maxf(0.0, (edge - origin[axis]) / heading[axis]))
+	for normal in WALL_NORMALS:
+		var outward: float = heading.dot(normal)
+		if outward > 0.0001:
+			distance = minf(distance, maxf(0.0, (half - origin.dot(normal)) / outward))
 	return distance
 
 # Read-only ray query for the aim sight. No target assistance.
@@ -229,13 +273,18 @@ static func _step_exit(marine: Dictionary, half: float, dt: float) -> void:
 		return
 	var pos: Vector2 = marine["position"]
 	var direction: Vector2 = marine["exit_dir"]
-	if direction == Vector2.ZERO and maxf(absf(pos.x), absf(pos.y)) >= half - MARINE_RADIUS:
-		direction = Vector2(signf(pos.x), 0.0) if absf(pos.x) >= absf(pos.y) else Vector2(0.0, signf(pos.y))
+	if direction == Vector2.ZERO and wall_support(pos) >= half - MARINE_RADIUS - 0.001:
+		direction = wall_normal(pos)
 		marine["exit_dir"] = direction
 	if direction != Vector2.ZERO:
-		marine["position"] = pos + direction * MOVE_SPEED * dt
+		var tangent: Vector2 = direction.rotated(PI * 0.5)
+		var door_limit: float = maxf(0.0, wall_extent(half) - EXIT_HALF_WIDTH)
+		var across: float = clampf(pos.dot(tangent), -door_limit, door_limit)
+		# Align with a door wholly on this face, even near a shrinking corner.
+		var aligned: Vector2 = direction * pos.dot(direction) + tangent * across
+		marine["position"] = aligned + direction * MOVE_SPEED * dt
 		var next_pos: Vector2 = marine["position"]
-		if maxf(absf(next_pos.x), absf(next_pos.y)) >= half + 55.0:
+		if next_pos.dot(direction) >= half + 55.0:
 			marine["status"] = "exited"
 
 static func _emit_impact(state: Dictionary, point: Vector2, kind: String) -> void:
@@ -286,7 +335,7 @@ static func _step_shots(state: Dictionary, dt: float) -> void:
 
 static func _shot_in_arena(state: Dictionary, pos: Vector2) -> bool:
 	var half: float = float(state["half"])
-	if maxf(absf(pos.x), absf(pos.y)) <= half:
+	if wall_support(pos) <= half:
 		return true
 	for marine in state["marines"].values():
 		var direction: Vector2 = marine["exit_dir"]
@@ -294,8 +343,11 @@ static func _shot_in_arena(state: Dictionary, pos: Vector2) -> bool:
 			continue
 		var outward: float = pos.dot(direction)
 		var across: float = absf((pos - (marine["position"] as Vector2)).cross(direction))
-		if outward >= half and outward <= half + 60.0 and across < 24.0:
-			return true
+		if outward >= half and outward <= half + 60.0 and across < EXIT_HALF_WIDTH:
+			# Extend the exit corridor outward; its projection on the face must be inside the arena.
+			var threshold_point: Vector2 = pos - direction * (outward - half)
+			if wall_support(threshold_point) <= half + 0.01:
+				return true
 	return false
 
 static func apply_hit(state: Dictionary, attacker: int, victim: int, damage: float) -> void:

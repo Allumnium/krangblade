@@ -1,5 +1,7 @@
 # Solarchy — development TODO
 
+- [ ] v0.158.0: Test 8-player octagonal spawn fairness, diagonal movement/sliding, wall rays/impacts, corner door alignment and evacuation, retracting cover, lobby preview and phase-based playlist transitions. Verify existing blaster MP3 and Music/SFX settings, two-/three-peer ENet and Godot import/parser. Remaining richer audio, spectator/results and exact input replay are not yet implemented.
+
 - [ ] v0.157.0: Validate input ack, stale/round rejection, input expiry, return reset, 100 ms remote motion buffer and bounded local replay under real latency/loss; run two-/three-peer ENet and visual playtest. Exact fixed-tick command replay and lag compensation deferred; held-state authority is unchanged. Verify host/guest collision and movement responsiveness.
 
 - [ ] v0.156.0: Validate physical cover and marine collision, diagonal sliding/rolls, wall retraction, point-blank fire and swept hits, impact effect deduplication, AI navigation/dodge/recharge, capture contention and two-/three-peer ENet. First-pass AI heuristics; evaluate balance and cover layout. Full input replay/reconciliation and buffered interpolation, richer footstep/impact/recharge audio, spectator/victory and RTS tournament remain pending.
