@@ -285,9 +285,9 @@ func _refresh_diplomacy_rows(state: Dictionary) -> void:
 	for child in diplomacy_rows.get_children():
 		diplomacy_rows.remove_child(child)
 		child.queue_free()
-	var hint := _label("Manage relations and permissions with other factions.", 12)
-	hint.modulate = HUD.MUTED
-	diplomacy_rows.add_child(hint)
+	var intro_label := _label("Manage relations and permissions with other factions.", 12)
+	intro_label.modulate = HUD.MUTED
+	diplomacy_rows.add_child(intro_label)
 	var grid := GridContainer.new()
 	grid.columns = 5
 	grid.add_theme_constant_override("h_separation", 6)

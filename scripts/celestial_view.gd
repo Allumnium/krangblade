@@ -74,6 +74,9 @@ func _background_layer(canvas: Control) -> Node2D:
 		canvas.move_child(celestial_layer, 0)
 	return celestial_layer
 
+func planet_surface_parent(canvas: Control) -> Node2D:
+	return _background_layer(canvas)
+
 func _show_asteroid_mesh(canvas: Control, field_index: int, vertices: PackedVector3Array, colors: PackedColorArray, uvs: PackedVector2Array) -> void:
 	var instance: MeshInstance2D = asteroid_sprite_nodes.get(field_index)
 	if vertices.is_empty():

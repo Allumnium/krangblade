@@ -284,6 +284,7 @@ func _settings_button(title_text: String, action: Callable, parent: Container) -
 func _open_settings() -> void:
 	if not is_instance_valid(settings_dialog):
 		settings_dialog = AcceptDialog.new()
+		settings_dialog.visible = false
 		settings_dialog.title = "Settings"
 		settings_dialog.borderless = true
 		settings_dialog.theme = theme
@@ -297,7 +298,7 @@ func _open_settings() -> void:
 		settings_dialog.close_requested.connect(settings_dialog.hide)
 		HUD.action(settings_dialog.get_ok_button())
 		menu_settings.build_menu(settings_dialog, "Settings")
-	settings_dialog.popup_centered(Vector2i(460, 410))
+	menu_settings.open_menu_popup(settings_dialog)
 
 func _open_codex() -> void:
 	if not is_instance_valid(codex):

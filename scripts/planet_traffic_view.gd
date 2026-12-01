@@ -6,6 +6,8 @@ const CELESTIAL_VIEW = preload("res://scripts/celestial_view.gd")
 const HULL_ART = preload("res://scripts/hull_art.gd")
 
 var map_canvas: Control
+var surface_canvas: Control
+var surface_jobs: Array = []
 var celestial_view: CELESTIAL_VIEW
 var hull_art: HULL_ART
 var screen_point: Callable
@@ -19,6 +21,19 @@ func configure(canvas: Control, celestial: CELESTIAL_VIEW, art: HULL_ART, projec
 	screen_point = projection
 	station_radius = radius_query
 	job_icon = icon_query
+	surface_canvas = Control.new()
+	surface_canvas.name = "PlanetSurfaceDetails"
+	surface_canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	celestial_view.planet_surface_parent(canvas).add_child(surface_canvas)
+	surface_canvas.draw.connect(_draw_surface_details)
+
+func begin_frame() -> void:
+	surface_jobs.clear()
+	surface_canvas.queue_redraw()
+
+func _draw_surface_details() -> void:
+	for job in surface_jobs:
+		_draw_planet_buildings(job[0], job[1], job[2], job[3], job[4], job[5], job[6], job[7])
 
 func production_sources(bodies: Array, resource: String) -> Array:
 	var sources: Array = []
@@ -102,17 +117,19 @@ func _draw_tower(point: Vector2, radius: float, offset: Vector2, width: float, l
 	var top: Vector2 = anchor + outward * height
 	var left: Vector2 = tangent * half
 	var right: Vector2 = -left
-	map_canvas.draw_colored_polygon(PackedVector2Array([foot + left, foot + right, top + right, top + left]), Color(tint.darkened(0.28), detail))
+	surface_canvas.draw_colored_polygon(PackedVector2Array([foot + left, foot + right, top + right, top + left]), Color(tint.darkened(0.28), detail))
 	var stripe: Vector2 = tangent * width * 0.28
-	map_canvas.draw_colored_polygon(PackedVector2Array([foot + left, foot + left - stripe, top + left - stripe, top + left]), Color(tint, detail))
+	surface_canvas.draw_colored_polygon(PackedVector2Array([foot + left, foot + left - stripe, top + left - stripe, top + left]), Color(tint, detail))
 	var roof_top: Vector2 = top + outward * maxf(1.0, width * 0.12)
-	map_canvas.draw_colored_polygon(PackedVector2Array([top + left, top + right, roof_top + right, roof_top + left]), Color(tint.lightened(0.25), detail))
+	surface_canvas.draw_colored_polygon(PackedVector2Array([top + left, top + right, roof_top + right, roof_top + left]), Color(tint.lightened(0.25), detail))
 
 # Surface structures follow the planet; all live bars share one clock.
 # No live resource effects are exposed for last-seen enemy worlds.
 func draw_planet_buildings(system: Dictionary, bodies: Array, slot: int, point: Vector2, radius: float, detail: float, elapsed: float, remembered: bool) -> void:
-	if radius < 5.0 or detail < 0.05:
-		return
+	if radius >= 5.0 and detail >= 0.05:
+		surface_jobs.append([system, bodies, slot, point, radius, detail, elapsed, remembered])
+
+func _draw_planet_buildings(system: Dictionary, bodies: Array, slot: int, point: Vector2, radius: float, detail: float, elapsed: float, remembered: bool) -> void:
 	var colors: Array[Color] = []
 	var inactive: bool = remembered or not ECONOMY.has_station(system) or int(system.get("owner", 0)) <= 0
 	for resource in ECONOMY.RESOURCES:
@@ -136,16 +153,16 @@ func draw_planet_buildings(system: Dictionary, bodies: Array, slot: int, point: 
 			var label_width: float = font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
 			var outward: Vector2 = ECONOMY.planetary_building_offset(radius, resource).normalized()
 			var text_at: Vector2 = point + outward * (radius * 1.65 + 7.0 + age * 12.0) + Vector2(-label_width * 0.5, 3.0)
-			map_canvas.draw_string_outline(font, text_at, label, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, 2, Color(Color("#0a111b"), detail * (1.0 - age / 0.9)))
-			map_canvas.draw_string(font, text_at, label, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(tint, detail * (1.0 - age / 0.9)))
+			surface_canvas.draw_string_outline(font, text_at, label, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, 2, Color(Color("#0a111b"), detail * (1.0 - age / 0.9)))
+			surface_canvas.draw_string(font, text_at, label, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(tint, detail * (1.0 - age / 0.9)))
 	if inactive or colors.is_empty():
 		return
 	var bar_width: float = maxf(5.0, radius * 1.2)
 	var bar_height: float = maxf(2.0, radius * 0.09)
 	var bar := Rect2(point - Vector2(bar_width, bar_height) * 0.5, Vector2(bar_width, bar_height))
-	map_canvas.draw_rect(bar, Color(Color("#152331"), detail))
+	surface_canvas.draw_rect(bar, Color(Color("#152331"), detail))
 	var filled: float = bar_width * ECONOMY.planet_production_phase(elapsed)
 	var segment: float = filled / float(colors.size())
 	for index in range(colors.size()):
 		if segment > 0.0:
-			map_canvas.draw_rect(Rect2(bar.position + Vector2(segment * index, 0.0), Vector2(segment, bar_height)), Color(colors[index], detail))
+			surface_canvas.draw_rect(Rect2(bar.position + Vector2(segment * index, 0.0), Vector2(segment, bar_height)), Color(colors[index], detail))

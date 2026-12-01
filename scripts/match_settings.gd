@@ -103,8 +103,20 @@ func _save_settings() -> void:
 	settings.save(SETTINGS_PATH)
 	apply_settings()
 
+func open_menu_popup(menu: AcceptDialog) -> void:
+	if menu.visible:
+		menu.hide()
+		return
+	# The first opening and all later openings use the same explicit size.
+	# Defer the popup until the newly created controls have laid out.
+	var available: Vector2 = (viewport_rect.call() as Rect2).size
+	var target := Vector2i(maxi(1, mini(460, floori(available.x) - 32)), maxi(1, mini(450, floori(available.y) - 32)))
+	menu.size = target
+	menu.call_deferred("popup_centered", target)
+
 func build_menu(menu: AcceptDialog, heading: String = "Menu") -> void:
 	match_menu = menu
+	menu.wrap_controls = false
 	var options := VBoxContainer.new()
 	options.add_theme_constant_override("separation", 12)
 	options.custom_minimum_size.x = 340
