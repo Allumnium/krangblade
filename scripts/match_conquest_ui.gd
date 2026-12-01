@@ -2,7 +2,7 @@ extends RefCounted
 ## Objectives and Imperial Council standings; no client-side gameplay mutations.
 const ECONOMY = preload("res://scripts/economy_rules.gd")
 const HUD = preload("res://scripts/ui_theme.gd")
-const OBJECTIVES_WIDTH: float = 328.0
+const OBJECTIVES_WIDTH: float = 370.0
 const HUD_INSET: float = 8.0
 const CONTENT_RIGHT_MARGIN: float = HUD_INSET + 12.0
 const COUNCIL_HEADING: String = "EMPIRE FAVOR"
@@ -209,6 +209,8 @@ func draw(state: Dictionary) -> void:
 		var intro: Dictionary = ECONOMY.getting_started_status(state, int(local_player.call()))
 		for category in ECONOMY.MISSION_CATEGORIES:
 			objectives_overlay.draw_string(font, Vector2(x, y), category, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, HEADER_TINT)
+			var category_width: float = font.get_string_size(category, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
+			objectives_overlay.draw_line(Vector2(x, y + 3.0), Vector2(x + category_width, y + 3.0), HEADER_TINT, 1.0)
 			if category == "Discovery" and not intro.is_empty():
 				_draw_getting_started(font, x + 8.0, edge, y, intro)
 			elif category == "Empire":
@@ -231,6 +233,8 @@ func _draw_discovery_reward(font: Font, edge: float, y: float, key: String) -> v
 	var amount: String = str(ECONOMY.DISCOVERY_REWARDS[key])
 	var amount_width: float = font.get_string_size(amount, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
 	var icon_x: float = edge - amount_width - 18.0
+	var prefix_width: float = font.get_string_size("Reward: ", HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
+	objectives_overlay.draw_string(font, Vector2(icon_x - prefix_width, y), "Reward: ", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, HEADER_TINT)
 	if is_instance_valid(objective_credit_icon):
 		objectives_overlay.draw_texture_rect(objective_credit_icon, Rect2(icon_x, y - 12.0, 14.0, 14.0), false)
 	objectives_overlay.draw_string(font, Vector2(edge - amount_width, y), amount, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, HUD.CREDIT_COLOR)
@@ -243,7 +247,7 @@ func _draw_getting_started(font: Font, x: float, edge: float, y: float, status: 
 	if _show_intro("buildings"):
 		var title_color: Color = DONE_TINT if count == total else HEADER_TINT
 		var title_text: String = "Getting Started (%d/%d)" % [count, total]
-		objectives_overlay.draw_string(font, Vector2(x, line_y), title_text, HORIZONTAL_ALIGNMENT_LEFT, maxf(1.0, width - 64.0), 12, title_color)
+		objectives_overlay.draw_string(font, Vector2(x, line_y), title_text, HORIZONTAL_ALIGNMENT_LEFT, maxf(1.0, width - 114.0), 12, title_color)
 		_draw_discovery_reward(font, edge, line_y, "buildings")
 		var i: int = 0
 		for key in ECONOMY.GETTING_STARTED_BUILDINGS:
@@ -253,21 +257,24 @@ func _draw_getting_started(font: Font, x: float, edge: float, y: float, status: 
 			objectives_overlay.draw_string(font, point + Vector2(12, 0), str(ECONOMY.GETTING_STARTED_BUILDINGS[key]), HORIZONTAL_ALIGNMENT_LEFT, maxf(1.0, width * 0.5 - 12.0), 11, DONE_TINT if done else Color("#b8c5d2"))
 			i += 1
 		if count == total:
-			_strike(font, Vector2(x, line_y), title_text, 12, width - 64.0)
+			_strike(font, Vector2(x, line_y), title_text, 12, width - 114.0)
 		line_y += 46.0
 	for key in ["shipyard", "colonized"]:
 		if not _show_intro(key):
 			continue
 		var label: String = "Upgrade a shipyard to Medium" if key == "shipyard" else "Colonize another system"
 		var done: bool = bool(status[key])
-		objectives_overlay.draw_string(font, Vector2(x, line_y), label, HORIZONTAL_ALIGNMENT_LEFT, maxf(1.0, width - 64.0), 12, DONE_TINT if done else HEADER_TINT)
+		objectives_overlay.draw_string(font, Vector2(x, line_y), label, HORIZONTAL_ALIGNMENT_LEFT, maxf(1.0, width - 114.0), 12, DONE_TINT if done else HEADER_TINT)
 		_draw_discovery_reward(font, edge, line_y, key)
 		if done:
-			_strike(font, Vector2(x, line_y), label, 12, width - 64.0)
+			_strike(font, Vector2(x, line_y), label, 12, width - 114.0)
 		line_y += 18.0
 
 func _draw_victory_objectives(font: Font, x: float, edge: float, y: float, _state: Dictionary) -> void:
-	objectives_overlay.draw_string(font, Vector2(x, y + 15.0), "Defeat Empire -or- Earn 100 Favor", HORIZONTAL_ALIGNMENT_LEFT, maxf(1.0, edge - x), 12, HEADER_TINT)
+	var reward: String = "Reward: Win"
+	var reward_width: float = font.get_string_size(reward, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
+	objectives_overlay.draw_string(font, Vector2(x, y + 15.0), "Defeat Empire -or- Earn 100 Favor", HORIZONTAL_ALIGNMENT_LEFT, maxf(1.0, edge - x - reward_width - 8.0), 12, HEADER_TINT)
+	objectives_overlay.draw_string(font, Vector2(edge - reward_width, y + 15.0), reward, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, DONE_TINT)
 
 func _draw_standings(state: Dictionary, font: Font, x: float, edge: float, y: float) -> void:
 	var roster: Dictionary = session.get("players")
@@ -333,7 +340,7 @@ func _build_favor_window(owner: Control) -> void:
 	favor_summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	stack.add_child(favor_summary)
 	favor_grid = GridContainer.new()
-	favor_grid.columns = 7
+	favor_grid.columns = 6
 	favor_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	favor_grid.add_theme_constant_override("h_separation", 8)
 	favor_grid.add_theme_constant_override("v_separation", 6)
@@ -349,8 +356,12 @@ func _open_favor() -> void:
 		return
 	close_notifications()
 	var viewport: Vector2 = map_canvas.get_viewport_rect().size
-	favor_window.popup_centered(Vector2i(maxi(1, mini(780, int(viewport.x) - 32)), maxi(1, mini(680, int(viewport.y) - 32))))
-	_refresh_favor(session.get("economy"))
+	var state: Dictionary = session.get("economy")
+	var height: int = 152 + 32 * state.get("imperial_favor", {}).size()
+	var target := Vector2i(maxi(1, mini(780, int(viewport.x) - 32)), maxi(1, mini(height, int(viewport.y) - 32)))
+	favor_window.size = target
+	_refresh_favor(state, true)
+	favor_window.popup_centered(target)
 
 func _favor_number(value: float) -> String:
 	var rounded: float = roundf(value * 10.0) / 10.0
@@ -381,8 +392,8 @@ func _favor_cell(value: String, tint: Color, heading: bool = false, symbol: Text
 	label.tooltip_text = value
 	row.add_child(label)
 
-func _refresh_favor(state: Dictionary) -> void:
-	if not is_instance_valid(favor_window) or not favor_window.visible:
+func _refresh_favor(state: Dictionary, opening: bool = false) -> void:
+	if not is_instance_valid(favor_window) or (not opening and not favor_window.visible):
 		return
 	var roster: Dictionary = session.get("players")
 	var players: Array = state.get("imperial_favor", {}).keys()
@@ -392,6 +403,7 @@ func _refresh_favor(state: Dictionary) -> void:
 		return int(a) < int(b) if av == bv else av > bv)
 	favor_summary.text = "Defeat Empire -or- Earn 100 Favor\nTrade, pirate destruction and research earn favor. Aggression reduces it. Contributions decay toward zero." if not bool(state.get("imperial_collapsed", false)) else "Imperial capital destroyed — match ended."
 	var rows: Array = []
+	var show_other: bool = false
 	for player in players:
 		var id: int = int(player)
 		var totals: Dictionary = ECONOMY.imperial_favor_breakdown(state, id)
@@ -401,6 +413,7 @@ func _refresh_favor(state: Dictionary) -> void:
 		var aggression: float = float(totals.get("Imperial asset destruction", 0.0)) + float(totals.get("Defensive combat", 0.0)) + float(totals.get("Rival asset destruction", 0.0))
 		var score: float = ECONOMY.imperial_favor(state, id)
 		var other: float = score - trade - pirates - science - aggression
+		show_other = show_other or _favor_number(other) != "0"
 		var name_text: String = str(roster.get(id, {}).get("name", "Player %d" % id))
 		if state.get("eliminated", []).has(id):
 			name_text += " (out)"
@@ -408,7 +421,7 @@ func _refresh_favor(state: Dictionary) -> void:
 		for value in [trade, pirates, science, aggression, other, score]:
 			values.append(_favor_number(float(value)))
 		rows.append({"id": id, "name": name_text, "values": values})
-	var signature: String = str(rows)
+	var signature: String = str([show_other, rows])
 	if signature == favor_signature:
 		return
 	favor_signature = signature
@@ -418,12 +431,17 @@ func _refresh_favor(state: Dictionary) -> void:
 	_favor_cell("Faction", HEADER_TINT, true)
 	for i in range(4):
 		_favor_cell(["Trade", "Pirates", "Research", "Aggression"][i], HEADER_TINT, true, favor_icons[i])
-	_favor_cell("Other", HEADER_TINT, true)
+	favor_grid.columns = 7 if show_other else 6
+	if show_other:
+		_favor_cell("Other", HEADER_TINT, true)
 	_favor_cell("Total", HEADER_TINT, true)
 	for entry in rows:
 		_favor_cell(entry["name"], empire_color.call(int(entry["id"])))
-		for value in entry["values"]:
-			_favor_cell(str(value), _favor_color(float(value)))
+		for i in range(entry["values"].size()):
+			if i == 4 and not show_other:
+				continue
+			var value: String = entry["values"][i]
+			_favor_cell(value, _favor_color(float(value)))
 
 func _toggle_favor() -> void:
 	favor_expanded = not favor_expanded

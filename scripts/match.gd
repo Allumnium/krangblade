@@ -450,6 +450,7 @@ func _build_match_dialogs() -> void:
 	codex.hide()
 	add_child(codex)
 	match_menu = AcceptDialog.new()
+	match_menu.visible = false
 	match_menu.title = "Menu"
 	match_menu.borderless = true
 	match_menu.theme = theme
@@ -3534,7 +3535,7 @@ func _open_codex() -> void:
 
 func _open_menu() -> void:
 	drag_button = 0
-	match_menu.popup_centered(Vector2i(460, 410))
+	match_settings.open_menu_popup(match_menu)
 
 func _menu_action(action: StringName) -> void:
 	if action == &"results":
@@ -5786,6 +5787,7 @@ func _draw_map_content() -> void:
 	logistics_overlay.queue_redraw()
 	objectives_overlay.queue_redraw()
 	celestial_view.begin_frame()
+	planet_traffic.begin_frame()
 	world_batches.begin_frame()
 	if session == null:
 		return
