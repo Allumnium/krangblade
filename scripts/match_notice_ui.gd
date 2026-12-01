@@ -7,6 +7,9 @@ const COLORS = RULES.EMPIRE_COLORS
 
 const NOTICE_HISTORY_LIMIT: int = 250
 const NOTICE_LIFETIME_MS: int = 10000
+const TACTICAL_BELL_MS: int = 30000
+const ROUTINE_BELL_MS: int = 60000
+const MILESTONE_BELL_MS: int = 120000
 var tactical_hit_rects: Array[Dictionary] = []
 var match_chat_edit: LineEdit
 var match_chat_panel: PanelContainer
@@ -132,6 +135,7 @@ func _append_notice(entry: Dictionary) -> void:
 			notifications.pop_front()
 		if entry.get("action", "") != "research":
 			notification_serial += 1
+			entry["serial"] = notification_serial
 	notice_history.append(entry)
 	if notice_history.size() > NOTICE_HISTORY_LIMIT:
 		notice_history.pop_front()
@@ -159,7 +163,27 @@ func _rebuild_notice_log() -> void:
 	for entry in notice_history:
 		_append_notice_log(entry)
 
+func expire_notifications(now: int) -> bool:
+	var changed: bool = false
+	for i in range(notifications.size() - 1, -1, -1):
+		var entry: Dictionary = notifications[i]
+		var lifetime: int = TACTICAL_BELL_MS if entry.has("alert") else (MILESTONE_BELL_MS if entry.get("action", "") == "favor" else ROUTINE_BELL_MS)
+		if now - int(entry["born"]) >= lifetime:
+			notifications.remove_at(i)
+			changed = true
+	if changed:
+		notification_revision += 1
+	return changed
+
+func unread_notification_count(seen_serial: int) -> int:
+	var count: int = 0
+	for entry in notifications:
+		if int(entry.get("serial", 0)) > seen_serial:
+			count += 1
+	return count
+
 func notification_entries() -> Array[Dictionary]:
+	expire_notifications(Time.get_ticks_msec())
 	var entries: Array[Dictionary] = notifications.duplicate()
 	entries.reverse()
 	return entries

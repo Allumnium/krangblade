@@ -4,10 +4,13 @@ extends RefCounted
 const ECONOMY = preload("res://scripts/economy_rules.gd")
 const LIFETIME_MS: int = 10000
 const REPEAT_MS: int = 15000
+const ENGAGEMENT_QUIET_MS: int = 30000
 
 # Read-only to the presentation layer; this tracker owns all alert mutations.
 var alerts: Dictionary = {}
 var _durability: Dictionary = {}
+var _last_attack_damage: Dictionary = {}
+var _attack_notified: Dictionary = {}
 var _last_damage_sequence: int = 0
 var _rogue_notice_total: int = 0
 var _initialized: bool = false
@@ -15,6 +18,8 @@ var _initialized: bool = false
 func reset() -> void:
 	alerts.clear()
 	_durability.clear()
+	_last_attack_damage.clear()
+	_attack_notified.clear()
 	_last_damage_sequence = 0
 	_rogue_notice_total = 0
 	_initialized = false
@@ -23,6 +28,10 @@ func sync(state: Dictionary, player: int, now: int, off_camera: Callable, ship_k
 	for key in alerts.keys():
 		if now - int(alerts[key]["born"]) >= REPEAT_MS:
 			alerts.erase(key)
+	for id in _last_attack_damage.keys():
+		if now - int(_last_attack_damage[id]) >= ENGAGEMENT_QUIET_MS:
+			_last_attack_damage.erase(id)
+			_attack_notified.erase(id)
 	_sync_rogue(state, player, now, ship_kind_name, play_cue)
 	_sync_damage_and_wages(state, player, now, off_camera, play_cue)
 
@@ -65,9 +74,8 @@ func _sync_damage_and_wages(state: Dictionary, player: int, now: int, off_camera
 		var health: Vector2 = Vector2(float(ship.get("hp", 0.0)), float(ship.get("shield", 0.0)))
 		var previous: Vector2 = _durability.get(id, health)
 		current[id] = health
-		if _initialized and (health.x < previous.x - ECONOMY.EPS or health.y < previous.y - ECONOMY.EPS) and off_camera.call(point):
-			var cell := Vector2i(floori(point.x / 1500.0), floori(point.y / 1500.0))
-			_post("attack:%s" % str(cell), "Unit under attack!  ›", point, now, play_cue, id)
+		if _initialized and (health.x < previous.x - ECONOMY.EPS or health.y < previous.y - ECONOMY.EPS):
+			_track_attack(id, "Unit under attack!  ›", point, now, off_camera, play_cue)
 	# Stations and yards are not members of the hull roster.
 	for index in range(state["planets"].size()):
 		var system: Dictionary = state["planets"][index]
@@ -88,9 +96,8 @@ func _sync_damage_and_wages(state: Dictionary, player: int, now: int, off_camera
 			continue
 		_last_damage_sequence = sequence
 		var point: Vector2 = event["position"]
-		if _initialized and ECONOMY._combat_group(state, int(event["owner"])) == team and off_camera.call(point):
-			var cell := Vector2i(floori(point.x / 1500.0), floori(point.y / 1500.0))
-			_post("attack:%s" % str(cell), "Unit under attack!  ›", point, now, play_cue)
+		if _initialized and ECONOMY._combat_group(state, int(event["owner"])) == team:
+			_track_attack(int(event["ship"]), "Unit under attack!  ›", point, now, off_camera, play_cue, true)
 	if unpaid_count > 0:
 		_post("unpaid_wages", "Insufficient GC: %d ship(s) unpaid  ›" % unpaid_count, unpaid_example["position"], now, play_cue, int(unpaid_example["id"]))
 	else:
@@ -102,6 +109,15 @@ func _track_structure_damage(id: int, entity: Dictionary, point: Vector2, curren
 	var health := Vector2(float(entity.get("hp", 0.0)), float(entity.get("shield", 0.0)))
 	var previous: Vector2 = _durability.get(id, health)
 	current[id] = health
-	if _initialized and (health.x < previous.x - ECONOMY.EPS or health.y < previous.y - ECONOMY.EPS) and off_camera.call(point):
-		var cell := Vector2i(floori(point.x / 1500.0), floori(point.y / 1500.0))
-		_post("attack:%s" % str(cell), "Structure under attack!  ›", point, now, play_cue, id)
+	if _initialized and (health.x < previous.x - ECONOMY.EPS or health.y < previous.y - ECONOMY.EPS):
+		_track_attack(id, "Structure under attack!  ›", point, now, off_camera, play_cue)
+
+# Stable target identity survives movement between regional alert cells.
+# Continuous damage renews the engagement even while the target is on camera.
+func _track_attack(id: int, message: String, point: Vector2, now: int, off_camera: Callable, play_cue: Callable, destroyed: bool = false) -> void:
+	_last_attack_damage[id] = now
+	if _attack_notified.has(id) or not off_camera.call(point):
+		return
+	_attack_notified[id] = true
+	var cell := Vector2i(floori(point.x / 1500.0), floori(point.y / 1500.0))
+	_post("attack:%s" % str(cell), message, point, now, play_cue, -1 if destroyed else id)
