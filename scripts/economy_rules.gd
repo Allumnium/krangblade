@@ -97,6 +97,8 @@ const WAGE_HISTORY_SECONDS: float = 60.0
 const WAGE_BUCKET_SECONDS: float = 5.0
 const PIRATE_OWNER: int = -1
 const PIRATE_BASE_HP: float = 250.0
+const PIRATE_YARD_OFFSET := Vector2(68.0, 0.0)
+const PIRATE_YARD_BUILD_TIME: float = 12.0
 const PIRATE_REINFORCEMENT_YEARS: float = 120.0
 const PIRATE_REINFORCEMENT_CAP: int = 12
 const PIRATE_RECRUIT_RADIUS: float = 200.0
@@ -1266,10 +1268,16 @@ static func initialize_frontier_pirates(state: Dictionary) -> bool:
 			count = clampi(home_count + 3, 5, 8)
 			fleet_size = 7
 	var rotation: float = rng.randf_range(0.0, TAU)
+	var placed: Array = []
+	var claims: Array = _pirate_claims(state)
 	for slot in range(count):
 		var angle: float = rotation + TAU * float(slot) / float(count)
 		var radius: float = lerpf(home_radius, outer_radius, rng.randf_range(0.60, 0.85))
 		var point: Vector2 = center + Vector2.from_angle(angle) * radius
+		var patch: Vector2 = _pirate_initial_patch(state, point, placed, claims)
+		if patch.is_finite():
+			point = patch
+		placed.append(point)
 		var origin: int = 0
 		for home in range(1, home_count):
 			if point.distance_squared_to(state["map"]["points"][home]) < point.distance_squared_to(state["map"]["points"][origin]):
@@ -1281,10 +1289,48 @@ static func initialize_frontier_pirates(state: Dictionary) -> bool:
 			_spawn_pirate_hull(state, base, kind, hull_slot)
 	return true
 
-static func _spawn_pirate_hull(state: Dictionary, base: Dictionary, kind: String, slot: int) -> Dictionary:
+# Initial placement uses map geometry directly (the runtime rock index may
+# not exist yet). Prefer distinct frontier patch interiors with yard clearance.
+static func _pirate_initial_patch(state: Dictionary, preferred: Vector2, placed: Array, claims: Array) -> Vector2:
+	var best: float = INF
+	var result := Vector2.INF
+	var fields: Array = state["map"].get("fields", [])
+	var bounds: Vector2 = state["map"]["size"]
+	for index in range(state["planets"].size(), fields.size()):
+		var field: Dictionary = fields[index]
+		if bool(field.get("antimatter", false)):
+			continue
+		var center: Vector2 = field["position"]
+		var radius: float = float(field.get("radius", 0.0))
+		if radius < 150.0 or placed.any(func(other: Vector2) -> bool: return other.distance_to(center) < radius + 300.0):
+			continue
+		for sample in range(12):
+			var point: Vector2 = center + Vector2.from_angle(float(sample) * TAU / 12.0) * radius * 0.40
+			var yard: Vector2 = point + PIRATE_YARD_OFFSET
+			if not Rect2(Vector2.ONE * 150.0, bounds - Vector2.ONE * 300.0).has_point(yard) or _pirate_claim_depth(point, claims, 150.0) > EPS:
+				continue
+			var clear: bool = true
+			for rock in field.get("chunks", []):
+				var rock_pos: Vector2 = rock["position"]
+				var reach: float = float(rock["radius"]) + 48.0
+				if point.distance_squared_to(rock_pos) < reach * reach or yard.distance_squared_to(rock_pos) < reach * reach:
+					clear = false
+					break
+			var score: float = preferred.distance_squared_to(point)
+			if clear and score < best:
+				best = score
+				result = point
+	return result
+
+static func pirate_yard_position(base: Dictionary) -> Vector2:
+	return (base["position"] as Vector2) + PIRATE_YARD_OFFSET
+
+static func _spawn_pirate_hull(state: Dictionary, base: Dictionary, kind: String, slot: int, from_yard: bool = false) -> Dictionary:
 	var id: int = int(state["next_id"])
 	state["next_id"] = id + 1
 	var point: Vector2 = (base["position"] as Vector2) + Vector2.from_angle(float(slot) * 2.399963) * (120.0 + float(slot % 3) * 30.0)
+	if from_yard:
+		point = base.get("yard_position", pirate_yard_position(base))
 	var hull: Dictionary = {"id": id, "kind": kind, "owner": PIRATE_OWNER, "origin": int(base["origin"]), "at": int(base["at"]), "position": point, "navigation_target": point, "heading": Vector2.UP, "route": [], "leg": 0.0, "source": -1, "dest": -1, "crew": float(CREW_COSTS[kind]), "cargo": empty_stock(), "hp": ship_max_hp(kind), "field": -1, "mining_mode": "idle", "field_leg": 0.0, "rogue": true, "pirate_phase": "roam", "pirate_faction": int(base["id"]), "pirate_goal": point}
 	state["ships"].append(hull)
 	_register_indexed_hull(state, hull)
@@ -1296,9 +1342,9 @@ static func _reinforce_pirate_factions(state: Dictionary) -> void:
 	if not bool(state.get("frontier_pirates_initialized", false)):
 		return
 	var now: float = float(state["elapsed"])
-	if now + EPS < float(state.get("pirate_next_reinforcement", INF)):
-		return
-	state["pirate_next_reinforcement"] = now + pirate_reinforcement_interval(state)
+	var due: bool = now + EPS >= float(state.get("pirate_next_reinforcement", INF))
+	if due:
+		state["pirate_next_reinforcement"] = now + pirate_reinforcement_interval(state)
 	var counts: Dictionary = {}
 	var bases: Array = []
 	for craft in state["ships"]:
@@ -1314,14 +1360,21 @@ static func _reinforce_pirate_factions(state: Dictionary) -> void:
 	for base in bases:
 		var faction: int = int(base["id"])
 		var count: int = int(counts.get(faction, 0))
-		if count >= pirate_reinforcement_cap(state):
-			continue
 		var record: Dictionary = state["planets"][int(base["origin"])]["station"] if bool(base.get("station_source", false)) else base
 		var wave: int = int(record.get("pirate_reinforcements", 0))
-		var kind: String = "cruiser" if wave % 4 == 3 else "fighter"
-		_spawn_pirate_hull(state, base, kind, wave + 5)
-		record["pirate_reinforcements"] = wave + 1
-	_expand_pirate_bases(state, bases, counts)
+		var kind: String = str(record.get("pirate_yard_kind", ""))
+		if not kind.is_empty() and now + EPS >= float(record.get("pirate_yard_ready", INF)):
+			if count < pirate_reinforcement_cap(state):
+				_spawn_pirate_hull(state, base, kind, wave + 5, true)
+				record["pirate_reinforcements"] = wave + 1
+				counts[faction] = count + 1
+			record.erase("pirate_yard_kind")
+			record.erase("pirate_yard_ready")
+		elif due and kind.is_empty() and count < pirate_reinforcement_cap(state):
+			record["pirate_yard_kind"] = "cruiser" if wave % 4 == 3 else "fighter"
+			record["pirate_yard_ready"] = now + PIRATE_YARD_BUILD_TIME
+	if due:
+		_expand_pirate_bases(state, bases, counts)
 
 # Claimed systems use canonical destructible station entities as spawn sources.
 static func _pirate_station_sources(state: Dictionary) -> Array:
@@ -1329,7 +1382,9 @@ static func _pirate_station_sources(state: Dictionary) -> Array:
 	for node in range(state["planets"].size()):
 		var system: Dictionary = state["planets"][node]
 		if int(system["owner"]) == PIRATE_OWNER and has_station(system):
-			sources.append({"id": station_target_id(state, node), "origin": node, "at": node, "position": station_position(state, node, float(state["elapsed"])), "station_source": true})
+			var point: Vector2 = station_position(state, node, float(state["elapsed"]))
+			var yard: Vector2 = shipyard_position(state, node, 0, float(state["elapsed"])) if not system["yards"].is_empty() else point + PIRATE_YARD_OFFSET
+			sources.append({"id": station_target_id(state, node), "origin": node, "at": node, "position": point, "yard_position": yard, "station_source": true})
 	return sources
 
 static func _pirate_neutral_site(state: Dictionary, node: int) -> bool:
@@ -1397,6 +1452,7 @@ static func _expand_pirate_bases(state: Dictionary, bases: Array, counts: Dictio
 				continue
 			var system: Dictionary = state["planets"][node]
 			system["owner"] = PIRATE_OWNER
+			system["yards"] = [_starting_shipyard()]
 			system["station"] = {"hp": STATION_HP, "weapons": [_new_pds(), _new_pds()], "orbit_phase": (target - (state["map"]["points"][node] as Vector2)).angle() - float(state["elapsed"]) * 0.008}
 			return
 		for i in range(state["planets"].size(), fields.size()):
@@ -1405,7 +1461,7 @@ static func _expand_pirate_bases(state: Dictionary, bases: Array, counts: Dictio
 				continue
 			var center: Vector2 = field["position"]
 			var radius: float = float(field.get("radius", 0.0))
-			if point.distance_squared_to(center) > radius * radius:
+			if point.distance_squared_to(center) > pow(radius * 0.85, 2.0) or not _point_clear_of_rocks(point + PIRATE_YARD_OFFSET, 45.0):
 				continue
 			if bases.any(func(base: Dictionary) -> bool: return (base["position"] as Vector2).distance_to(center) <= radius + 300.0):
 				continue
@@ -1696,12 +1752,12 @@ static func _pirate_regroup_point(center: Vector2, bases: Array, claims: Array, 
 	if fposmod(now + offset, PIRATE_REGROUP_CYCLE) >= PIRATE_REGROUP_WINDOW:
 		return Vector2.INF
 	var home: Dictionary = {}
-	for base in bases:
-		if int(base["id"]) == faction:
-			home = base
-			break
-	if home.is_empty():
-		home = _nearest_pirate_base(center, bases)
+	var nearby: Array = bases.duplicate()
+	nearby.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return center.distance_squared_to(a["position"]) < center.distance_squared_to(b["position"]))
+	# Rotate among the nearest three safe installations each cycle, rather than always returning home.
+	if not nearby.is_empty():
+		var visit: int = posmod(floori((now + offset) / PIRATE_REGROUP_CYCLE) + faction, mini(3, nearby.size()))
+		home = nearby[visit]
 	if home.is_empty():
 		return Vector2.INF
 	var anchor: Vector2 = home["position"]
@@ -7411,7 +7467,7 @@ const BLASTER_TRAVEL: float = 0.225
 const BLASTER_VISUAL_HISTORY: float = 0.6
 
 static func blaster_count(kind: String) -> int:
-	return int({"scout": 1, "fighter": 2, "cruiser": 3, "destroyer": 4}.get(kind, 0))
+	return int({"scout": 1, "fighter": 2, "cruiser": 3, "destroyer": 4, "pirate_base": 4}.get(kind, 0))
 
 static func capital_lasers(kind: String) -> int:
 	return int({"cruiser": 2, "destroyer": 4}.get(kind, 0))
@@ -7424,7 +7480,7 @@ static func railgun_count(kind: String) -> int:
 
 const SHIP_MAX_HP = {"pirate_base": PIRATE_BASE_HP, "resource_depot": DEPOT_HP, "construction_ship": 25.0, "defense_cannon": 50.0, "wall_node": WALL_NODE_HP, "wall_segment": WALL_SEGMENT_HP, "probe": PROBE_HP, "ship": FREIGHTER_HP, "scout": SHIP_HP * 0.5, "cruiser": 80.0, "destroyer": 160.0, "railgun_ship": 70.0, "warp_gate": WARP_GATE_HP}
 const MILITARY_KINDS = ["fighter", "scout", "cruiser", "destroyer", "railgun_ship"]
-const ARMED_KINDS = ["fighter", "miner", "cruiser", "destroyer", "scout", "railgun_ship"]
+const ARMED_KINDS = ["fighter", "miner", "cruiser", "destroyer", "scout", "railgun_ship", "pirate_base"]
 
 static func ship_max_hp(kind: String) -> float:
 	return float(SHIP_MAX_HP.get(kind, SHIP_HP))
@@ -12730,7 +12786,7 @@ static func weapon_mounts(kind: String) -> Array:
 		return _mount_profiles[kind]
 	var mounts: Array = []
 	for i in range(blaster_count(kind)):
-		mounts.append({"type": "blaster", "range": LASER_RANGE, "arc": 90.0, "offset": 0.0, "damage": BLASTER_DAMAGE})
+		mounts.append({"type": "blaster", "range": LASER_RANGE, "arc": 360.0 if kind == "pirate_base" else 90.0, "offset": 0.0, "damage": BLASTER_DAMAGE})
 	for i in range(capital_lasers(kind)):
 		var side: float = -1.0 if i % 2 == 0 else 1.0
 		mounts.append({"type": "laser", "range": LASER_RANGE, "arc": 180.0, "offset": side * (60.0 if kind == "destroyer" else 45.0), "damage": LASER_DAMAGE})
@@ -12965,6 +13021,15 @@ static func _fire_stance_weapons(state: Dictionary, frame: COMBAT_FRAME, ship: D
 	_fire_mounted_weapons(state, frame, ship, pos, team, dt, target, true)
 
 static func _combat_hull(state: Dictionary, frame: COMBAT_FRAME, ship: Dictionary, dt: float, peaceful: bool = false) -> void:
+	if ship.get("kind", "") == "pirate_base":
+		if not peaceful and static_complete(ship) and _pirate_faction_aggressive(state, int(ship.get("pirate_faction", ship["id"]))) and frame.positions.has(int(ship["id"])):
+			var pos: Vector2 = frame.positions[int(ship["id"])]
+			var target: int = _stance_nearest(state, frame, pos, PIRATE_COMBAT_GROUP, LASER_RANGE)
+			ship["combat_target"] = target if target >= 0 else -1
+			_fire_mounted_weapons(state, frame, ship, pos, PIRATE_COMBAT_GROUP, dt, target, true)
+		else:
+			_advance_peaceful_weapons(state, frame, ship, dt)
+		return
 	if ship.get("kind", "") == "defense_cannon":
 		_fire_defense_cannon(state, frame, ship, dt, peaceful)
 		return

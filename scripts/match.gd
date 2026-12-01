@@ -3284,6 +3284,8 @@ func _refresh() -> void:
 		if selected_units.has(int(craft["id"])) and _ship_visible(state, craft):
 			living.append(int(craft["id"]))
 	selected_units = living
+	if _inspected_armada(state).y > 0:
+		_expand_armada_selection(state)
 	_refresh_control_groups(state)
 	if ship.is_empty():
 		selected_ship_id = selected_units[0] if not selected_units.is_empty() else -1
@@ -5836,7 +5838,7 @@ func _ship_click_hit(state: Dictionary, poses: Dictionary, point: Vector2) -> Di
 
 func _ship_has_flag(ship: Dictionary) -> bool:
 	var owner: int = int(ship["owner"])
-	return (owner == ECONOMY.PIRATE_OWNER or (owner > 0 and not bool(ship.get("rogue", false)))) and not ECONOMY.is_static_structure(ship) and str(ship["kind"]) != "probe"
+	return (owner == ECONOMY.PIRATE_OWNER and ship["kind"] == "pirate_base") or ((owner == ECONOMY.PIRATE_OWNER or (owner > 0 and not bool(ship.get("rogue", false)))) and not ECONOMY.is_static_structure(ship) and str(ship["kind"]) != "probe")
 
 func _keep_near_light(lights: Array, entry: Array) -> void:
 	if lights.size() >= 8 and float(entry[4]) >= float(lights.back()[4]):
@@ -6185,6 +6187,18 @@ func _draw_map_content() -> void:
 			owner_textures[owner] = texture
 		var draw_order: float = -1.0 if ECONOMY.is_static_structure(ship) else float(ECONOMY.ship_size(kind)) * 1000.0 + half_size * HULL_ART.visual_scale(kind)
 		var art_angle: float = direction.angle() + HULL_ART.sprite_heading_offset(kind)
+		if kind == "pirate_base":
+			art_angle = celestial_view.orbit_time(state) * 0.12
+			world_batches.queue_lamp_glow(point, 25.0 * scale, Color("#ffb66a"), 0.48)
+			var yard_point: Vector2 = _screen_point(ECONOMY.pirate_yard_position(ship))
+			var yard_scale: float = ship_scale
+			map_canvas.draw_line(point, yard_point, Color("#536273"), maxf(1.0, yard_scale * 5.0), true)
+			var yard_rect := Rect2(yard_point - Vector2(18, 11) * yard_scale, Vector2(36, 22) * yard_scale)
+			map_canvas.draw_rect(yard_rect, Color("#293747"))
+			map_canvas.draw_rect(yard_rect, empire.lightened(0.35), false, maxf(1.0, yard_scale))
+			if ship.has("pirate_yard_kind"):
+				var completion: float = clampf(1.0 - (float(ship["pirate_yard_ready"]) - float(state["elapsed"])) / ECONOMY.PIRATE_YARD_BUILD_TIME, 0.0, 1.0)
+				map_canvas.draw_rect(Rect2(yard_rect.position, Vector2(yard_rect.size.x * completion, yard_rect.size.y)), Color("#ba785c80"))
 		var art_point: Vector2 = point
 		if not ECONOMY.is_static_structure(ship) and simulation_running and scale >= 0.65:
 			art_point += WORLD_EFFECTS.weapon_recoil(ship, celestial_view.orbit_time(state), direction.normalized()) * scale

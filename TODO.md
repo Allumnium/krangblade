@@ -1,15 +1,15 @@
 # Solarchy — development TODO
 
-## Active completion milestone — v0.181.2
+## Active completion milestone — v0.182.0
 
 ### Outstanding approved requests from current development chat
 
 **P0 — Restore reliable validation and complete fog optimization**
-- [ ] Fix the obsolete packed-array versus dictionary assertion in `tests/fog_coverage_cache_test.gd:144`; retain exact pixel/count parity assertions, not merely remove the assertion.
+- [x] Update the packed coarse mask fixture to compare dense counts; runtime parity still needs CI.
 - [ ] Diagnose and resolve `tests/explicit_production_test.gd:7` and normal 2-/3-player ENet client timeouts without weakening test coverage. Latest main run 46759598248 failed; threaded and disconnect/host-leave cases passed.
 - [ ] Complete fog optimization: benchmark identical fog-on and reveal runs, isolate exact union/sensors/rock-memory/texture uploads, implement incremental packed/chunked exact coverage and dirty regions, spatially index asteroid memory, separate explored/current visual masks and evaluate GPU compositing/upload improvements. Preserve exact visibility, cloak/sensor-only restrictions, memory, and host/guest parity. Aim for <5% normal-play frame-time overhead (proposed, not measured); report frame and publication p95 and spikes.
 
-**P1 — Pirate outposts (not implemented in v0.181.1)**
+**P1 — Pirate outposts (initial implementation merged, acceptance pending)**
 - [ ] Give visible non-sector pirate bases a distinct skull marker, consistent pirate color and fog-safe picking; preserve sector station flags.
 - [ ] Arm each non-sector pirate base with four functional blaster mounts using normal targeting, cooldown, damage and replicated shot visuals/audio; preserve the 2-minute grace and aggression ramp.
 - [ ] Replace placeholder base with a detailed small circular rotating station and restrained self-illumination; retain stable collision and picking.
