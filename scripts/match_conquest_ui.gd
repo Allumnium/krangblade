@@ -291,15 +291,23 @@ func _draw_standings(state: Dictionary, font: Font, x: float, edge: float, y: fl
 		var bv: float = ECONOMY.imperial_favor(state, int(b))
 		return int(a) < int(b) if av == bv else av > bv)
 	var width: float = maxf(1.0, edge - x)
-	var name_width: float = maxf(1.0, width * 0.44)
+	var name_width: float = maxf(1.0, width * 0.56)
 	var bar_width: float = maxf(1.0, width - name_width - 48.0)
 	for player in players:
 		var id: int = int(player)
 		var name_text: String = str(roster.get(id, {}).get("name", "Player %d" % id))
+		var hostile: bool = ECONOMY.empires_hostile(state, int(local_player.call()), id)
+		var suffix: String = " (hostile)" if hostile else ""
+		var suffix_width: float = font.get_string_size(suffix, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
+		var label_width: float = maxf(1.0, name_width - suffix_width)
 		var value: float = ECONOMY.imperial_favor(state, id)
 		var value_text: String = "%+.0f" % value if not is_zero_approx(value) else "0"
-		objectives_overlay.draw_string_outline(font, Vector2(x, y), name_text, HORIZONTAL_ALIGNMENT_LEFT, name_width, 12, 4, OUTLINE)
-		objectives_overlay.draw_string(font, Vector2(x, y), name_text, HORIZONTAL_ALIGNMENT_LEFT, name_width, 12, empire_color.call(id))
+		objectives_overlay.draw_string_outline(font, Vector2(x, y), name_text, HORIZONTAL_ALIGNMENT_LEFT, label_width, 12, 4, OUTLINE)
+		objectives_overlay.draw_string(font, Vector2(x, y), name_text, HORIZONTAL_ALIGNMENT_LEFT, label_width, 12, empire_color.call(id))
+		if hostile:
+			var suffix_x: float = x + minf(label_width, font.get_string_size(name_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x)
+			objectives_overlay.draw_string_outline(font, Vector2(suffix_x, y), suffix, HORIZONTAL_ALIGNMENT_LEFT, suffix_width, 12, 4, OUTLINE)
+			objectives_overlay.draw_string(font, Vector2(suffix_x, y), suffix, HORIZONTAL_ALIGNMENT_LEFT, suffix_width, 12, empire_color.call(id))
 		_draw_favor_bar(x + name_width + 4.0, y - 7.0, bar_width, value)
 		objectives_overlay.draw_string(font, Vector2(edge - 40.0, y), value_text, HORIZONTAL_ALIGNMENT_RIGHT, 40.0, 12, _favor_color(value))
 		y += 18.0
@@ -424,6 +432,8 @@ func _refresh_favor(state: Dictionary, opening: bool = false) -> void:
 		var name_text: String = str(roster.get(id, {}).get("name", "Player %d" % id))
 		if state.get("eliminated", []).has(id):
 			name_text += " (out)"
+		elif ECONOMY.empires_hostile(state, int(local_player.call()), id):
+			name_text += " (hostile)"
 		var values: Array = []
 		for value in [trade, pirates, science, aggression, other, score]:
 			values.append(_favor_number(float(value)))
