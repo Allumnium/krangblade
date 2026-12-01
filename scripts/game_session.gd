@@ -66,6 +66,7 @@ var arena_triggers: Dictionary = {}
 var arena_publish_elapsed: float = 0.0
 var arena_input_sequence: int = 0
 var map_layout: String = MAP.DEFAULT_LAYOUT
+var pirate_level: String = MAP.DEFAULT_PIRATES
 var lobby_map_seed: int = 0
 var discovered_lobbies: Dictionary = {}
 var discovery_host: PacketPeerUDP
@@ -133,8 +134,8 @@ func _sanitize_name(value: String) -> String:
 	return clean if not clean.is_empty() else "Player"
 
 ## Solo runs the same authoritative match simulation as a host, with no ENet peer.
-func start_solo(team: int = 1, opponent_teams: Array = [], colors: Array = [], map_seed: Variant = null, layout: String = MAP.DEFAULT_LAYOUT, mode: String = RULES.MODE_RTS) -> bool:
-	if phase != "offline" or not MAP.valid_layout(layout) or not RULES.valid_mode(mode):
+func start_solo(team: int = 1, opponent_teams: Array = [], colors: Array = [], map_seed: Variant = null, layout: String = MAP.DEFAULT_LAYOUT, mode: String = RULES.MODE_RTS, pirates: String = MAP.DEFAULT_PIRATES) -> bool:
+	if phase != "offline" or not MAP.valid_layout(layout) or not RULES.valid_mode(mode) or not MAP.PIRATE_LEVELS.has(pirates):
 		return false
 	if not RULES.valid_team(team) or opponent_teams.size() > RULES.MAX_PLAYERS - 1:
 		return false
@@ -152,6 +153,7 @@ func start_solo(team: int = 1, opponent_teams: Array = [], colors: Array = [], m
 	is_solo = true
 	game_mode = mode
 	map_layout = layout
+	pirate_level = pirates
 	players = {1: {"name": _sanitize_name(display_name), "team": team, "ready": true, "color": 1 if colors.is_empty() else int(colors[0])}}
 	for i in range(opponent_teams.size()):
 		players[i + 2] = {"name": "AI %d" % (i + 1), "team": int(opponent_teams[i]), "ready": true, "ai": true, "color": i + 2 if colors.is_empty() else int(colors[i + 1])}
@@ -181,6 +183,7 @@ func host_game(wanted_name: String) -> bool:
 	is_solo = false
 	game_mode = RULES.MODE_RTS
 	map_layout = MAP.DEFAULT_LAYOUT
+	pirate_level = MAP.DEFAULT_PIRATES
 	lobby_map_seed = int(randi())
 	display_name = _sanitize_name(wanted_name)
 	players = {1: {"name": display_name, "team": 1, "ready": true, "color": 1}}
@@ -254,6 +257,7 @@ func _reset_network() -> void:
 	motion_samples.clear()
 	motion_ship_ids.clear()
 	map_layout = MAP.DEFAULT_LAYOUT
+	pirate_level = MAP.DEFAULT_PIRATES
 	lobby_map_seed = 0
 	round_id = 0
 	_set_phase("offline")
@@ -357,15 +361,16 @@ func _send_roster() -> void:
 		return
 	var snapshot: Dictionary = players.duplicate(true)
 	for id in _connected_guests():
-		_rpc_roster.rpc_id(id, snapshot, map_layout, lobby_map_seed, game_mode)
+		_rpc_roster.rpc_id(id, snapshot, map_layout, lobby_map_seed, game_mode, pirate_level)
 	roster_changed.emit()
 
 @rpc("authority", "call_remote", "reliable")
-func _rpc_roster(snapshot: Dictionary, layout: String, seed_value: int, mode: String) -> void:
-	if phase == "offline" or not MAP.valid_layout(layout) or not RULES.valid_mode(mode):
+func _rpc_roster(snapshot: Dictionary, layout: String, seed_value: int, mode: String, pirates: String) -> void:
+	if phase == "offline" or not MAP.valid_layout(layout) or not RULES.valid_mode(mode) or not MAP.PIRATE_LEVELS.has(pirates):
 		return
 	map_layout = layout
 	game_mode = mode
+	pirate_level = pirates
 	lobby_map_seed = seed_value
 	players = snapshot.duplicate(true)
 	if phase == "connecting":
@@ -391,6 +396,14 @@ func choose_map_layout(layout: String) -> void:
 	RULES.reset_guest_ready(players)
 	_send_roster()
 	_status("Map layout changed; guests must ready up again.")
+
+func choose_pirate_level(pirates: String) -> void:
+	if phase != "lobby" or not multiplayer.is_server() or not MAP.PIRATE_LEVELS.has(pirates) or pirates == pirate_level:
+		return
+	pirate_level = pirates
+	RULES.reset_guest_ready(players)
+	_send_roster()
+	_status("Pirate intensity changed; guests must ready up again.")
 
 func choose_lobby_seed(seed_value: int) -> void:
 	if phase != "lobby" or not multiplayer.is_server() or seed_value == lobby_map_seed:
@@ -723,16 +736,17 @@ func _maybe_start_match() -> void:
 	load_timer.stop()
 	var snapshot: Dictionary = players.duplicate(true)
 	var map_seed: int = lobby_map_seed
-	_rpc_begin.rpc(round_id, snapshot, map_seed, map_layout, game_mode)
+	_rpc_begin.rpc(round_id, snapshot, map_seed, map_layout, game_mode, pirate_level)
 	_activate_match(snapshot, map_seed)
 
 @rpc("authority", "call_remote", "reliable")
-func _rpc_begin(begin_round: int, snapshot: Dictionary, map_seed: int, layout: String, mode: String) -> void:
-	if phase != "loading" or begin_round != round_id or not MAP.valid_layout(layout) or mode != game_mode:
+func _rpc_begin(begin_round: int, snapshot: Dictionary, map_seed: int, layout: String, mode: String, pirates: String) -> void:
+	if phase != "loading" or begin_round != round_id or not MAP.valid_layout(layout) or mode != game_mode or not MAP.PIRATE_LEVELS.has(pirates):
 		return
 	if not snapshot.has(multiplayer.get_unique_id()):
 		return
 	map_layout = layout
+	pirate_level = pirates
 	_activate_match(snapshot, map_seed)
 
 func _activate_match(snapshot: Dictionary, map_seed: int) -> void:
@@ -780,7 +794,7 @@ func _activate_match(snapshot: Dictionary, map_seed: int) -> void:
 	diagnostic_sent_bytes = 0
 	diagnostic_received_bytes = 0
 	diagnostic_snapshot_bytes = 0
-	economy = ECONOMY.create(MAP.generate(map_seed, players.size(), map_layout), players, RULES.ordered_peers(players))
+	economy = ECONOMY.create(MAP.generate(map_seed, players.size(), map_layout, pirate_level), players, RULES.ordered_peers(players))
 	ECONOMY.initialize_imperial_core(economy)
 	ECONOMY.initialize_frontier_pirates(economy)
 	ECONOMY.initialize_diplomacy(economy)

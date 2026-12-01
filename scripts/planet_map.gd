@@ -17,6 +17,8 @@ const RADIAL_STAR_SPACING: float = 13500.0
 const RADIAL_INNER_MIN: float = 19800.0
 const FRONTIER_RADIUS_FACTOR: float = 1.18
 const DEFAULT_LAYOUT: String = "Radial"
+const PIRATE_LEVELS: Array[String] = ["Mild", "Aggressive", "Hordes"]
+const DEFAULT_PIRATES: String = "Aggressive"
 # Clearance from a starting system to the edge of a special field, before
 # the map's common travel-distance normalization.
 const ANTIMATTER_CLEARANCE: float = 700.0
@@ -73,7 +75,22 @@ static func planetless_systems(seed_value: int, count: int, edges: Array, homes:
 	candidates.sort()
 	return candidates
 
-static func generate(seed_value: int, player_count: int = 3, _layout: String = DEFAULT_LAYOUT) -> Dictionary:
+static func neutral_habitability(seed_value: int, count: int, edges: Array, homes: int, empty: Array[int]) -> Array[int]:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value + 841217
+	var protected: Dictionary = {}
+	for edge in edges:
+		if edge[0] < homes and edge[1] > homes:
+			protected[edge[1]] = true
+		elif edge[1] < homes and edge[0] > homes:
+			protected[edge[0]] = true
+	var habitable: Array[int] = []
+	for index in range(homes + 1, count):
+		if not empty.has(index) and (protected.has(index) or rng.randf() < 0.55):
+			habitable.append(index)
+	return habitable
+
+static func generate(seed_value: int, player_count: int = 3, _layout: String = DEFAULT_LAYOUT, pirates: String = DEFAULT_PIRATES) -> Dictionary:
 	player_count = clampi(player_count, 1, 8)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
@@ -97,6 +114,11 @@ static func generate(seed_value: int, player_count: int = 3, _layout: String = D
 	var outer_start: int = points.size()
 	for k in range(ring_count):
 		points.append(center + Vector2.from_angle(rotation + TAU * (float(k) + 0.15) / float(ring_count)) * outer_radius)
+	# Separate RNG retains symmetric homes/core and lane topology.
+	var jitter := RandomNumberGenerator.new()
+	jitter.seed = seed_value + 273091
+	for index in range(inner_start, points.size()):
+		points[index] += Vector2.from_angle(jitter.randf_range(0.0, TAU)) * jitter.randf_range(0.0, RADIAL_STAR_SPACING * 0.10)
 	var clusters: Array[int] = []
 	clusters.resize(points.size())
 	clusters.fill(-1)
@@ -183,7 +205,8 @@ static func generate(seed_value: int, player_count: int = 3, _layout: String = D
 		_scale_generated_field(field, MAP_LINEAR_SCALE)
 	var names: Array[String] = system_names(seed_value, points.size())
 	names[imperial_system] += " (Empire)"
-	return {"seed": seed_value, "layout": DEFAULT_LAYOUT, "planetless": planetless_systems(seed_value, points.size(), edges, player_count), "antimatter_home_clearance": RADIAL_STAR_SPACING * MAP_LINEAR_SCALE, "names": names, "points": points, "edges": edges, "clusters": clusters, "fields": fields, "field_edges": field_edges, "size": bounds * MAP_LINEAR_SCALE, "cluster_sizes": [], "player_count": player_count, "max_junctions": points.size(), "imperial_system": imperial_system}
+	var empty: Array[int] = planetless_systems(seed_value, points.size(), edges, player_count)
+	return {"seed": seed_value, "layout": DEFAULT_LAYOUT, "pirates": pirates if PIRATE_LEVELS.has(pirates) else DEFAULT_PIRATES, "planetless": empty, "neutral_habitable": neutral_habitability(seed_value, points.size(), edges, player_count, empty), "antimatter_home_clearance": RADIAL_STAR_SPACING * MAP_LINEAR_SCALE, "names": names, "points": points, "edges": edges, "clusters": clusters, "fields": fields, "field_edges": field_edges, "size": bounds * MAP_LINEAR_SCALE, "cluster_sizes": [], "player_count": player_count, "max_junctions": points.size(), "imperial_system": imperial_system}
 
 static func _scale_generated_field(field: Dictionary, factor: float) -> void:
 	for key in ["position", "radius", "rock_extent", "orbit_center", "orbit_radius"]:

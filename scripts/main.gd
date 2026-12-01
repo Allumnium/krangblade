@@ -48,9 +48,9 @@ class MapPreview:
 			return
 		var points: Array = graph["points"]
 		var bounds: Vector2 = graph["size"]
-		var available: Vector2 = (size - Vector2(24, 24)).max(Vector2.ONE)
+		var available: Vector2 = (size - Vector2(24, 76)).max(Vector2.ONE)
 		var scale_factor: float = minf(available.x / bounds.x, available.y / bounds.y)
-		var offset: Vector2 = (size - bounds * scale_factor) * 0.5
+		var offset: Vector2 = (size - bounds * scale_factor) * 0.5 + Vector2(0, 8)
 		territory.draw_claims(self, offset, bounds * scale_factor)
 		var colors: Array = get_meta("colors", [])
 		for asteroid in graph["fields"]:
@@ -66,12 +66,21 @@ class MapPreview:
 			var position: Vector2 = offset + points[index] * scale_factor
 			var home: bool = index < colors.size()
 			var empty: bool = graph.get("planetless", []).has(index)
-			if empty:
+			if index == int(graph.get("imperial_system", -1)):
+				var crown := PackedVector2Array([position + Vector2(-9, -6), position + Vector2(-4, -2), position + Vector2(0, -9), position + Vector2(4, -2), position + Vector2(9, -6), position + Vector2(6, 5), position + Vector2(-6, 5)])
+				draw_colored_polygon(crown, Color("#d8ad64"))
+				draw_line(position + Vector2(-6, 8), position + Vector2(6, 8), Color("#d8ad64"), 2.0, true)
+			elif empty:
 				draw_arc(position, 2.5, 0.0, TAU, 12, Color("#8197ac"), 1.0, true)
 			else:
-				draw_circle(position, 5.0 if home else 2.5, colors[index] if home else Color("#b0c1d2"))
+				var tint: Color = colors[index] if home else (Color("#80c7a0") if graph.get("neutral_habitable", []).has(index) else Color("#b0c1d2"))
+				draw_circle(position, 5.0 if home else 2.5, tint)
 			if home:
 				draw_arc(position, 6.0, 0.0, TAU, 20, colors[index], 1.0, true)
+		var font: Font = ThemeDB.fallback_font
+		draw_string(font, Vector2(10, 17), "%s  |  Pirates: %s  |  %d factions" % [graph["layout"], get_meta("pirates", MAP.DEFAULT_PIRATES), colors.size()], HORIZONTAL_ALIGNMENT_LEFT, size.x - 20, 12, Color("#d5e0eb"))
+		draw_string(font, Vector2(10, 33), "%d systems  |  %d planetless  |  %d habitable neutral" % [points.size(), graph.get("planetless", []).size(), graph.get("neutral_habitable", []).size()], HORIZONTAL_ALIGNMENT_LEFT, size.x - 20, 12, Color("#aebccd"))
+		draw_string(font, Vector2(10, size.y - 9), "Gold: Empire  |  Green: habitable  |  Hollow: planetless", HORIZONTAL_ALIGNMENT_LEFT, size.x - 20, 11, Color("#aebccd"))
 
 const MENU_THEME = preload("res://assets/music/Orbital Cadence-menu.mp3")
 var menu_music: AudioStreamPlayer
@@ -103,6 +112,8 @@ var solo_mode_picker: OptionButton
 var lobby_mode_picker: OptionButton
 var solo_layout_picker: OptionButton
 var lobby_layout_picker: OptionButton
+var solo_pirate_picker: OptionButton
+var lobby_pirate_picker: OptionButton
 var solo_preview: Control
 var lobby_preview: Control
 var lobby_seed_edit: LineEdit
@@ -377,12 +388,22 @@ func _build_match_setup(solo: bool) -> void:
 	# Arena is retained for development fixtures but not offered in normal setup.
 	mode_picker.add_item(RULES.MODE_RTS)
 	settings.add_child(mode_picker)
-	var guide := _text("Build Industry, Farms and Housing; mine resources, grow your fleet and colonize systems. Trade with the Empire, fund Council research with Science Vessels and hunt pirates for favor. Pirates start peaceful, then turn hostile.\nWin by reaching +100 Empire Favor or destroying the Imperial capital. Alliances help, but victory is individual.", 12, MUTED)
+	var guide := _text("The Crown of the Solarchy is seeking an heir. Either take it by force or earn it through Favor. Grow your faction, then earn Favor through trade with the Empire, combating pirates, or contributing to galactic research projects.", 12, MUTED)
 	guide.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	settings.add_child(guide)
 	settings.add_child(_text("Map layout", 13, MUTED))
 	var picker := _map_layout_picker()
 	settings.add_child(picker)
+	var pirate_row := HBoxContainer.new()
+	settings.add_child(pirate_row)
+	pirate_row.add_child(_text("Pirates", 13, MUTED))
+	var pirate_picker := OptionButton.new()
+	pirate_picker.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for level in MAP.PIRATE_LEVELS:
+		pirate_picker.add_item(level)
+	pirate_picker.select(MAP.PIRATE_LEVELS.find(MAP.DEFAULT_PIRATES))
+	pirate_picker.tooltip_text = "Changes pirate starting fleets, reinforcement speed and limits. All presets retain the two-minute grace period."
+	pirate_row.add_child(pirate_picker)
 	settings.add_child(_text("Map seed", 13, MUTED))
 	var seed_row := HBoxContainer.new()
 	settings.add_child(seed_row)
@@ -400,6 +421,8 @@ func _build_match_setup(solo: bool) -> void:
 		solo_mode_picker = mode_picker
 		mode_picker.item_selected.connect(func(_index: int) -> void: _refresh_solo_preview())
 		solo_layout_picker = picker
+		solo_pirate_picker = pirate_picker
+		pirate_picker.item_selected.connect(func(_index: int) -> void: _refresh_solo_preview())
 		solo_seed_edit = seed_edit
 		solo_preview = preview
 		seed_edit.placeholder_text = str(solo_random_seed)
@@ -413,6 +436,8 @@ func _build_match_setup(solo: bool) -> void:
 		lobby_mode_picker = mode_picker
 		mode_picker.item_selected.connect(func(index: int) -> void: network.call("choose_game_mode", RULES.GAME_MODES[index]))
 		lobby_layout_picker = picker
+		lobby_pirate_picker = pirate_picker
+		pirate_picker.item_selected.connect(func(index: int) -> void: network.call("choose_pirate_level", MAP.PIRATE_LEVELS[index]))
 		lobby_seed_edit = seed_edit
 		lobby_reroll = reroll
 		lobby_preview = preview
@@ -550,7 +575,7 @@ func _start_solo_from_setup() -> void:
 		solo_seed_edit.grab_focus()
 		return
 	var map_seed: int = solo_random_seed if seed_text.is_empty() else seed_text.to_int()
-	network.call("start_solo", 1, opponents, colors, map_seed, MAP.LAYOUTS[solo_layout_picker.selected], RULES.GAME_MODES[solo_mode_picker.selected])
+	network.call("start_solo", 1, opponents, colors, map_seed, MAP.LAYOUTS[solo_layout_picker.selected], RULES.GAME_MODES[solo_mode_picker.selected], MAP.PIRATE_LEVELS[solo_pirate_picker.selected])
 
 func _show_multiplayer() -> void:
 	screen = "multiplayer"
@@ -670,7 +695,7 @@ func _refresh_solo_preview() -> void:
 		solo_preview.queue_redraw()
 		return
 	var seed_value: int = solo_random_seed if value.is_empty() else value.to_int()
-	_update_map_preview(solo_preview, solo_players, seed_value, MAP.LAYOUTS[solo_layout_picker.selected])
+	_update_map_preview(solo_preview, solo_players, seed_value, MAP.LAYOUTS[solo_layout_picker.selected], MAP.PIRATE_LEVELS[solo_pirate_picker.selected])
 
 func _new_map_preview(parent: Container) -> Control:
 	var preview := MapPreview.new()
@@ -682,7 +707,7 @@ func _new_map_preview(parent: Container) -> Control:
 	preview.resized.connect(preview.queue_redraw)
 	return preview
 
-func _update_map_preview(preview: Control, entries: Dictionary, seed_value: int, layout: String) -> void:
+func _update_map_preview(preview: Control, entries: Dictionary, seed_value: int, layout: String, pirates: String = MAP.DEFAULT_PIRATES) -> void:
 	if entries.is_empty():
 		preview.set_meta("map", {})
 		preview.set_meta("signature", [])
@@ -690,8 +715,9 @@ func _update_map_preview(preview: Control, entries: Dictionary, seed_value: int,
 		return
 	var signature: Array = [seed_value, entries.size(), layout]
 	if preview.get_meta("signature", []) != signature:
-		preview.set_meta("map", MAP.generate(seed_value, entries.size(), layout))
+		preview.set_meta("map", MAP.generate(seed_value, entries.size(), layout, pirates))
 		preview.set_meta("signature", signature)
+	preview.set_meta("pirates", pirates)
 	var colors: Array[Color] = []
 	var ordered: Array[int] = []
 	ordered.assign(RULES.ordered_peers(entries))
@@ -723,6 +749,8 @@ func _refresh_roster() -> void:
 	lobby_preview.set_meta("arena", is_arena)
 	lobby_layout_picker.select(maxi(0, MAP.LAYOUTS.find(str(network.get("map_layout")))))
 	lobby_layout_picker.disabled = true
+	lobby_pirate_picker.select(maxi(0, MAP.PIRATE_LEVELS.find(str(network.get("pirate_level")))))
+	lobby_pirate_picker.disabled = not is_lobby or not is_host or is_arena
 	var seed_value: int = int(network.get("lobby_map_seed"))
 	if not lobby_seed_edit.has_focus():
 		lobby_seed_edit.text = str(seed_value)
@@ -732,7 +760,7 @@ func _refresh_roster() -> void:
 	if is_arena:
 		lobby_preview.queue_redraw()
 	else:
-		_update_map_preview(lobby_preview, roster_data, seed_value, str(network.get("map_layout")))
+		_update_map_preview(lobby_preview, roster_data, seed_value, str(network.get("map_layout")), str(network.get("pirate_level")))
 	ready_button.visible = not is_host
 	ready_button.disabled = not is_lobby or not roster_data.has(multiplayer.get_unique_id())
 	var my_entry: Dictionary = roster_data.get(multiplayer.get_unique_id(), {})

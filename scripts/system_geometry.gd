@@ -45,6 +45,24 @@ static func system_bodies(system: Dictionary, seed_value: int, index: int, extra
 			"surface_angle": rng.randf_range(0.0, TAU), "muted": rng.randf_range(0.0, 0.65), "bands": rng.randf() < 0.3})
 		var body: Dictionary = bodies.back()
 		body["type"] = planet_type(system, material, int(body["surface_seed"]))
+	if system.has("map_habitable"):
+		if bool(system["map_habitable"]):
+			if not bodies.any(func(body: Dictionary) -> bool: return body["type"] in ["Habitable", "Rich"]):
+				var chosen: int = 0
+				for i in range(bodies.size()):
+					if bodies[i]["type"] == "Desolate":
+						chosen = i
+						break
+				bodies[chosen]["resource"] = "Food"
+				bodies[chosen]["type"] = "Habitable"
+		else:
+			for body in bodies:
+				if body["type"] in ["Habitable", "Rich"]:
+					if body["resource"] == "Metals":
+						body["type"] = "Metal-rich"
+					else:
+						body["resource"] = ""
+						body["type"] = "Desolate"
 	return bodies
 
 # Rich worlds occur in systems with both strong metal deposits and organic

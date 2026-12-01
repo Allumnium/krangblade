@@ -884,7 +884,7 @@ func _build_research_rows(active: String, proposals: Dictionary, completed: Arra
 			continue
 		var locked: bool = completed.has(ECONOMY.COUNCIL_EXCLUSIONS.get(project, ""))
 		var known: bool = completed.has(project) or revealed.has(project) or locked
-		var status: String = "Complete" if completed.has(project) else ("Excluded" if locked else "Inactive")
+		var status: String = "Complete" if completed.has(project) else ("Disabled" if locked else "Inactive")
 		var tile := _research_label(("%s · %s" % [_research_title(project), status]) if known else "?", 12)
 		tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tile.clip_text = true
@@ -910,7 +910,7 @@ func _research_card(project: String, status: String, candidate: bool, eligible: 
 	var description := _research_label(str(detail[1]))
 	var excluded: String = str(ECONOMY.COUNCIL_EXCLUSIONS.get(project, ""))
 	if not excluded.is_empty():
-		description.text += " · Excludes " + _research_title(excluded)
+		description.text += " · Disables " + _research_title(excluded)
 	description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	stack.add_child(description)
 	if not candidate:

@@ -1,5 +1,7 @@
 # Solarchy — standing project instructions
 
+- v0.176.0: Research UI Disables/Disabled, exact approved mode description; seeded neutral star jitter up to 10% spacing, same homes/core and lane topology. Preserve planetless count; guarantee habitable neighboring expansions and seeded neutral planetary habitability (55% other candidates). Preview crown, green/hollow markers and setting/system counts. Host-synced Pirates Mild/Aggressive/Hordes, readiness reset, default unchanged, grace/ramp unchanged. Provisional starting bases 2–3/3–5/5–8, ships per base 3/5/7, reinforcement intervals 180/120/90s, fleet caps 8/12/16, base caps 12/24/24. Other settings discussion only. Runtime/visual/ENet and balance pending.
+
 - v0.175.0: Cumulative combat destruction/loss, RP, production/mining, settled trade, base/tax income, builds and colonies; provisional score weights. Bounded 15-second timeline with adaptive thinning, eight metrics, terminal-only public stats. Results reopen from menu. Codex indexes actual article strings including tables/notes. Per-attacker nonlethal damage deferred (aggregation lacks attribution). Godot/visual/ENet validation pending.
 
 - v0.174.6 addition: Repairing +N/s replaces territory HP label. Persist per-competitor first 80/90 favor milestones on authority and show public one-time notification rows linking to Favor Details; match result names winner instead of Defeat, eliminated observer message neutral. Runtime validation pending.
