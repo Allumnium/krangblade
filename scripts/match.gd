@@ -5244,9 +5244,9 @@ func _build_global_selection_strip() -> void:
 		hotkeys.register(button, entry[0])
 	var empire_button: Button = _button("", _open_empire, global_selection_strip)
 	command_card_ui.set_face(empire_button, "Empire", _command_icon('<circle cx="16" cy="16" r="6"/><circle cx="5" cy="6" r="3"/><circle cx="27" cy="6" r="3"/><circle cx="16" cy="28" r="2"/><path d="M8 9L12 12M24 9L20 12M16 22V26"/>'))
-	command_card_ui.set_hint(empire_button, "Empire\nFleet management & diplomacy")
+	command_card_ui.set_hint(empire_button, "Empire\nFavor, research, diplomacy & fleet management")
 	hotkeys.register(empire_button, "empire")
-	empire_ui.build(self, session, _me, _empire_color, hull_art.selection_portrait_icon, _label)
+	empire_ui.build(self, session, _me, _empire_color, hull_art.selection_portrait_icon, _label, conquest_ui)
 	for button in global_selection_strip.get_children():
 		button.custom_minimum_size = Vector2(52, 40)
 		var caption: Label = button.get_meta("caption")
@@ -6202,6 +6202,13 @@ func _draw_map_content() -> void:
 				var completion: float = clampf(1.0 - (float(ship["pirate_yard_ready"]) - float(state["elapsed"])) / ECONOMY.PIRATE_YARD_BUILD_TIME, 0.0, 1.0)
 				map_canvas.draw_rect(Rect2(yard_rect.position, Vector2(yard_rect.size.x * completion, yard_rect.size.y)), Color("#ba785c80"))
 		var art_point: Vector2 = point
+		if kind in ECONOMY.SHIP_KINDS and not ECONOMY.colony_morphing(ship) and scale >= 0.65:
+			# Cosmetic drift only: stable independent phases, fading under thrust.
+			var idle_weight: float = 1.0 - smoothstep(0.015, 0.12, ship_motion.thrust_for(ship_id))
+			var phase: float = float(posmod(ship_id * 137, 997)) * TAU / 997.0
+			var drift_axis: Vector2 = Vector2.from_angle(phase)
+			var drift_time: float = game_visual_clock * (0.65 + float(posmod(ship_id * 53, 31)) * 0.012)
+			art_point += (drift_axis * sin(drift_time + phase) + drift_axis.orthogonal() * sin(drift_time * 0.73 + phase * 1.7) * 0.65) * 2.5 * scale * idle_weight
 		if not ECONOMY.is_static_structure(ship) and simulation_running and scale >= 0.65:
 			art_point += WORLD_EFFECTS.weapon_recoil(ship, celestial_view.orbit_time(state), direction.normalized()) * scale
 		if shield > 0.0 and half_size * scale >= 3.0 and visible_flag_opacity < 0.98:

@@ -21,8 +21,8 @@ var color_index: Callable
 var empire_color: Callable
 var objectives_toggle: Button
 var favor_toggle: Button
-var favor_details: Button
-var favor_window: Window
+var open_empire_tab: Callable
+var empire_tab_visible: Callable
 var favor_summary: Label
 var favor_grid: GridContainer
 var favor_signature: String = ""
@@ -31,7 +31,6 @@ var research_button: Button
 var research_name: Label
 var research_numbers: Label
 var research_progress: ProgressBar
-var research_window: Window
 var research_rows: VBoxContainer
 var research_signature: String = ""
 var research_live: Dictionary = {}
@@ -73,12 +72,9 @@ func build(owner: Control, session_node: Node, canvas: Control, overlay: Control
 	empire_color = color_query
 	objectives_toggle = _make_toggle("−", "Collapse objectives", _toggle_objectives)
 	favor_toggle = _make_toggle("+", "Expand Empire favor standings", _toggle_favor)
-	favor_details = _make_toggle("Details", "Empire favor standings and victory progress", _open_favor)
 	research_icon = icon_query.call("auto_research")
 	favor_icons.assign([HUD.resource_icon("GC", 24), icon_query.call("attack"), research_icon, icon_query.call("hold")])
 	objective_credit_icon = HUD.resource_icon("GC", 14)
-	_build_favor_window(owner)
-	_build_research_window(owner)
 	_build_event_window(owner)
 	layout()
 
@@ -168,7 +164,7 @@ func _strike(font: Font, point: Vector2, value: String, font_size: int, max_widt
 
 
 func dialog_visible() -> bool:
-	return (is_instance_valid(favor_window) and favor_window.visible) or (is_instance_valid(research_window) and research_window.visible) or (is_instance_valid(event_window) and event_window.visible)
+	return is_instance_valid(event_window) and event_window.visible
 
 func _heading_left(font: Font, heading: String) -> float:
 	return map_canvas.size.x - CONTENT_RIGHT_MARGIN - font.get_string_size(heading, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
@@ -319,38 +315,11 @@ func _toggle_objectives() -> void:
 	layout()
 	objectives_overlay.queue_redraw()
 
-func _build_favor_window(owner: Control) -> void:
-	favor_window = Window.new()
-	favor_window.title = "Imperial Favor"
-	favor_window.borderless = true
-	favor_window.unresizable = true
-	favor_window.theme = owner.theme
-	favor_window.transient = true
-	favor_window.exclusive = false
-	favor_window.popup_window = true
-	favor_window.wrap_controls = false
-	favor_window.visible = false
-	owner.add_child(favor_window)
-	favor_window.close_requested.connect(favor_window.hide)
-	favor_window.window_input.connect(func(event: InputEvent) -> void:
-		if event.is_action_pressed("ui_cancel"):
-			favor_window.set_input_as_handled()
-			favor_window.hide())
-	var panel := PanelContainer.new()
-	panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	panel.add_theme_stylebox_override("panel", HUD.surface(Color("#0c1928"), Color("#45617b"), 12, 4))
-	favor_window.add_child(panel)
-	var content := VBoxContainer.new()
-	content.add_theme_constant_override("separation", 8)
-	panel.add_child(content)
-	content.add_child(_research_label("Imperial Favor Standings", 20))
-	var scroll := ScrollContainer.new()
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	content.add_child(scroll)
-	var stack := VBoxContainer.new()
-	stack.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(stack)
+func configure_empire_tabs(opener: Callable, visibility: Callable) -> void:
+	open_empire_tab = opener
+	empire_tab_visible = visibility
+
+func build_favor_tab(stack: VBoxContainer) -> void:
 	favor_summary = _research_label("", 13)
 	favor_summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	stack.add_child(favor_summary)
@@ -360,23 +329,12 @@ func _build_favor_window(owner: Control) -> void:
 	favor_grid.add_theme_constant_override("h_separation", 8)
 	favor_grid.add_theme_constant_override("v_separation", 6)
 	stack.add_child(favor_grid)
-	var close := Button.new()
-	close.text = "Close"
-	HUD.action(close)
-	content.add_child(close)
-	close.pressed.connect(favor_window.hide)
 
 func _open_favor() -> void:
-	if str(session.get("phase")) != "match":
+	if str(session.get("phase")) != "match" or not open_empire_tab.is_valid():
 		return
 	close_notifications()
-	var viewport: Vector2 = map_canvas.get_viewport_rect().size
-	var state: Dictionary = session.get("economy")
-	var height: int = 152 + 32 * state.get("imperial_favor", {}).size()
-	var target := Vector2i(maxi(1, mini(780, int(viewport.x) - 32)), maxi(1, mini(height, int(viewport.y) - 32)))
-	favor_window.size = target
-	_refresh_favor(state, true)
-	favor_window.popup_centered(target)
+	open_empire_tab.call(0)
 
 func _favor_number(value: float) -> String:
 	var rounded: float = roundf(value * 10.0) / 10.0
@@ -407,8 +365,8 @@ func _favor_cell(value: String, tint: Color, heading: bool = false, symbol: Text
 	label.tooltip_text = value
 	row.add_child(label)
 
-func _refresh_favor(state: Dictionary, opening: bool = false) -> void:
-	if not is_instance_valid(favor_window) or (not opening and not favor_window.visible):
+func _refresh_favor(state: Dictionary) -> void:
+	if not is_instance_valid(favor_grid) or not empire_tab_visible.is_valid() or not empire_tab_visible.call(0):
 		return
 	var roster: Dictionary = session.get("players")
 	var players: Array = state.get("imperial_favor", {}).keys()
@@ -479,10 +437,6 @@ func layout() -> void:
 	favor_toggle.visible = active and not bool(state.get("imperial_collapsed", false))
 	favor_toggle.position = Vector2(_heading_left(font, COUNCIL_HEADING) - height - 4.0, roundf(_favor_heading_y(state) - font.get_ascent(13)))
 	favor_toggle.size = Vector2(height, height)
-	favor_details.visible = favor_toggle.visible
-	var details_width: float = maxf(48.0, favor_details.get_combined_minimum_size().x)
-	favor_details.position = favor_toggle.position - Vector2(details_width + 4.0, 0.0)
-	favor_details.size = Vector2(details_width, height)
 	_layout_notifications()
 
 func refresh(state: Dictionary) -> void:
@@ -818,7 +772,7 @@ func _refresh_events(state: Dictionary) -> void:
 			notice_source.call("post_research_start", unread_research_start)
 			previous_research = active
 		observed_research = active
-		if (is_instance_valid(research_window) and research_window.visible) or now - research_notice_born >= 60000:
+		if (empire_tab_visible.is_valid() and empire_tab_visible.call(1)) or now - research_notice_born >= 60000:
 			unread_research_start = ""
 	var start_pending: bool = not unread_research_start.is_empty()
 	var invitation_pending: bool = eligible and not votes.has(player)
@@ -861,60 +815,17 @@ func _refresh_events(state: Dictionary) -> void:
 	event_approve.disabled = votes.has(player) and bool(votes.get(player, false))
 	event_decline.disabled = votes.has(player) and not bool(votes.get(player, false))
 
-func _build_research_window(owner: Control) -> void:
-	research_window = Window.new()
-	research_window.borderless = true
-	research_window.theme = owner.theme
-	research_window.transient = true
-	research_window.exclusive = false
-	research_window.popup_window = true
-	research_window.unresizable = true
-	research_window.wrap_controls = false
-	research_window.visible = false
-	owner.add_child(research_window)
-	research_window.close_requested.connect(research_window.hide)
-	research_window.window_input.connect(_research_window_input)
-	var panel := PanelContainer.new()
-	panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	panel.add_theme_stylebox_override("panel", HUD.surface(Color("#0c1928"), Color("#45617b"), 12, 4))
-	research_window.add_child(panel)
-	var content := VBoxContainer.new()
-	content.add_theme_constant_override("separation", 5)
-	panel.add_child(content)
-	content.add_child(_research_label("Imperial Research", 18))
-	var scroll := ScrollContainer.new()
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	content.add_child(scroll)
-	research_rows = VBoxContainer.new()
-	research_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+func build_research_tab(stack: VBoxContainer) -> void:
+	research_rows = stack
 	research_rows.add_theme_constant_override("separation", 4)
-	scroll.add_child(research_rows)
-	var close := Button.new()
-	close.text = "Close"
-	close.size_flags_horizontal = Control.SIZE_SHRINK_END
-	HUD.action(close)
-	content.add_child(close)
-	close.pressed.connect(research_window.hide)
-
-func _research_window_input(event: InputEvent) -> void:
-	if event.is_action_pressed("ui_cancel"):
-		research_window.set_input_as_handled()
-		research_window.hide()
 
 func _open_research() -> void:
-	if str(session.get("phase")) != "match":
+	if str(session.get("phase")) != "match" or not open_empire_tab.is_valid():
 		return
 	close_notifications()
-	var viewport: Vector2 = map_canvas.get_viewport_rect().size
-	var target := Vector2i(maxi(1, mini(660, int(viewport.x) - 32)), maxi(1, mini(480, int(viewport.y) - 32)))
-	research_window.size = target
-	research_signature = ""
-	research_window.popup_centered(target)
 	unread_research_start = ""
-	var state: Dictionary = session.get("economy")
-	_refresh_research(state)
-	_refresh_events(state)
+	open_empire_tab.call(1)
+	_refresh_events(session.get("economy"))
 
 func _research_title(project: String) -> String:
 	return str(COUNCIL_DETAILS.get(project, ["No active research"])[0])
@@ -933,7 +844,7 @@ func _refresh_research(state: Dictionary) -> void:
 	research_progress.value = progress if not active.is_empty() else 0.0
 	research_numbers.text = "%d / %d RP" % [floori(progress), roundi(cost)] if not active.is_empty() else "—"
 	research_button.tooltip_text = active_title + "\n" + research_numbers.text + "\nOpen research"
-	if not is_instance_valid(research_window) or not research_window.visible:
+	if not is_instance_valid(research_rows) or not empire_tab_visible.is_valid() or not empire_tab_visible.call(1):
 		return
 	var player: int = int(local_player.call())
 	var proposals: Dictionary = research.get("proposals", {})
