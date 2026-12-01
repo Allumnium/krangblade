@@ -1,6 +1,8 @@
 # Solarchy — development TODO
 
-## Active completion milestone — v0.183.8
+## Active completion milestone — v0.183.9
+
+- [ ] Verify independent out-of-order Discovery payouts and no duplicates; target GC/s slider and exact input; mutual sight formation, existing groups and dissolution; half music bus gain with saved settings; runtime and ENet.
 
 - [ ] Verify free-space and moving unit/structure rally selection, Alt-click, minimap, multiple yards, target loss/ownership, launch arrival, snapshot and real ENet.
 
