@@ -31,7 +31,8 @@ func _ready() -> void:
 	borderless = true
 	unresizable = true
 	transient = true
-	exclusive = true
+	exclusive = false
+	popup_window = true
 	close_requested.connect(hide)
 	var frame := PanelContainer.new()
 	frame.add_theme_stylebox_override("panel", HUD.surface(Color("#0b1622"), Color("#42647e"), 14, 5))
@@ -300,7 +301,7 @@ func _resources() -> void:
 	_body("Freighters may keep loading or unloading continuously, but must wait 3 simulation seconds after their last transfer before reversing cargo direction.")
 	_section("Antimatter")
 	_body("Science Vessels carry up to 10 Crystals or one Antimatter item (full hold). Deliver Crystals using another cargo ship’s Unload command. Pulsars are temporarily absent from generated maps. Auto-Research (Z) is enabled by default and prepares Crystal supplies from nearby owned cargo ships or a physical station dock. Stationary vessels generate 1 Research Point/s while consuming 0.2 Crystals/s.")
-	_body("Eligible projects grant early access to leading contributors at 80% progress (ties share access); most exclusive projects grant access only at completion. Global access follows at completion. Council project costs vary from 250 to 1,000 RP, displayed on each proposal.")
+	_body("All factions unlock technologies only when research reaches 100%. Contributions still earn Imperial favor, but there are no early-access rewards. Council project costs vary from 250 to 1,000 RP, displayed on each proposal.")
 
 func _population() -> void:
 	_body("Homes start with %.0f residents. Station economic upgrades cost Galactic Credits only; shipyards and PDS retain material requirements. Residents pay taxes, consume Food and provide ship crews. Population has fixed base growth and no capacity or starvation losses." % (E.HOME_POPULATION + E.ORBITAL_HOUSING_POPULATION))

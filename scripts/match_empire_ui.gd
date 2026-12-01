@@ -48,7 +48,8 @@ func build(owner_node: Control, session_node: Node, player_query: Callable, colo
 	empire_dialog.borderless = true
 	empire_dialog.theme = owner.theme
 	empire_dialog.transient = true
-	empire_dialog.exclusive = true
+	empire_dialog.exclusive = false
+	empire_dialog.popup_window = true
 	empire_dialog.unresizable = true
 	empire_dialog.wrap_controls = false
 	empire_dialog.visible = false
@@ -213,7 +214,8 @@ func confirm_war(other: int, ids: Array = [], target: int = -1) -> void:
 	dialog.ok_button_text = "Declare war"
 	dialog.theme = owner.theme
 	dialog.transient = true
-	dialog.exclusive = true
+	dialog.exclusive = false
+	dialog.popup_window = true
 	var parent: Node = empire_dialog if is_instance_valid(empire_dialog) and empire_dialog.visible else owner
 	parent.add_child(dialog)
 	dialog.confirmed.connect(func() -> void:
@@ -223,6 +225,7 @@ func confirm_war(other: int, ids: Array = [], target: int = -1) -> void:
 			session.call("request_confirmed_attack", other, ids, target)
 		dialog.queue_free())
 	dialog.canceled.connect(dialog.queue_free)
+	dialog.close_requested.connect(dialog.queue_free)
 	dialog.popup_centered(Vector2i(360, 160))
 
 # Checkboxes show confirmed state, not optimistic client-side mutations.

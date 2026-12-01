@@ -294,9 +294,12 @@ func _toggle_objectives() -> void:
 func _build_favor_window(owner: Control) -> void:
 	favor_window = Window.new()
 	favor_window.title = "Imperial Favor"
+	favor_window.borderless = true
+	favor_window.unresizable = true
 	favor_window.theme = owner.theme
 	favor_window.transient = true
-	favor_window.exclusive = true
+	favor_window.exclusive = false
+	favor_window.popup_window = true
 	favor_window.wrap_controls = false
 	favor_window.visible = false
 	owner.add_child(favor_window)
@@ -516,7 +519,8 @@ func _build_event_window(owner: Control) -> void:
 	event_window.borderless = true
 	event_window.theme = owner.theme
 	event_window.transient = true
-	event_window.exclusive = true
+	event_window.exclusive = false
+	event_window.popup_window = true
 	event_window.unresizable = true
 	event_window.wrap_controls = false
 	event_window.visible = false
@@ -666,6 +670,8 @@ func _refresh_notification_rows(ballot_pending: bool, invitation_pending: bool) 
 		elif entry.get("action", "") == "research":
 			if unread_research_start.is_empty() or message != "Research started: %s — quorum reached" % _research_title(unread_research_start):
 				_notification_row(message + "  ›", entry["tint"], _open_research)
+		elif entry.get("action", "") == "favor":
+			_notification_row(message + "  ›", entry["tint"], _open_favor)
 		else:
 			_notification_row(message, entry["tint"])
 	if notification_rows.get_child_count() == 0:
@@ -731,7 +737,7 @@ func _refresh_events(state: Dictionary) -> void:
 		if bool(votes.get(id, false)):
 			yes += 1
 	event_title.text = "Shield Contest"
-	event_description.text = "The Imperial Council invites competing factions to a marine arena tournament. If at least half approve, all entrants join and the RTS pauses until the contest ends.\n\nWinner: early access to Energy Shields and +15 Imperial Favor."
+	event_description.text = "The Imperial Council invites competing factions to a marine arena tournament. If at least half approve, all entrants join and the RTS pauses until the contest ends.\n\nWinner: +15 Imperial Favor."
 	var response: String = "Awaiting your response" if not votes.has(player) else ("You approved" if bool(votes[player]) else "You declined")
 	if not eligible:
 		response = "You are not eligible to vote"
@@ -744,7 +750,8 @@ func _build_research_window(owner: Control) -> void:
 	research_window.borderless = true
 	research_window.theme = owner.theme
 	research_window.transient = true
-	research_window.exclusive = true
+	research_window.exclusive = false
+	research_window.popup_window = true
 	research_window.unresizable = true
 	research_window.wrap_controls = false
 	research_window.visible = false
@@ -881,7 +888,8 @@ func _build_research_rows(active: String, proposals: Dictionary, completed: Arra
 		var tile := _research_label(("%s · %s" % [_research_title(project), status]) if known else "?", 12)
 		tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tile.clip_text = true
-		tile.tooltip_text = "%s\n%s" % [_research_title(project), str(COUNCIL_DETAILS[project][1])] if known else "Undiscovered technology"
+		tile.mouse_filter = Control.MOUSE_FILTER_STOP
+		tile.tooltip_text = "%s · %s\n%s" % [_research_title(project), status, str(COUNCIL_DETAILS[project][1])] if known else "Undiscovered technology"
 		tile.modulate = DONE_TINT if completed.has(project) else HUD.MUTED
 		history.add_child(tile)
 
