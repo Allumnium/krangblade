@@ -211,6 +211,18 @@ func _test_moving_cover_and_recharge() -> void:
 	print("PASS: rotating cover safety, recharge boost, damage delay and shutdown")
 
 func _initialize() -> void:
+	assert(RULES.EMPIRE_COLORS.size() == RULES.MAX_PLAYERS + 1)
+	assert(RULES.COLOR_NAMES.size() == RULES.EMPIRE_COLORS.size())
+	assert(RULES.COLOR_NAMES[2] == "Orange" and RULES.EMPIRE_COLORS[2] == Color("#e8944b"))
+	var palette: Dictionary = {}
+	var color_roster: Dictionary = {}
+	for choice in range(1, RULES.MAX_PLAYERS + 1):
+		var tint: Color = RULES.EMPIRE_COLORS[choice]
+		assert(tint.s > 0.25 and not palette.has(tint))
+		palette[tint] = true
+		assert(RULES.free_color(color_roster) == choice)
+		color_roster[choice] = {"color": choice}
+	assert(RULES.free_color(color_roster) == 0)
 	_test_arena()
 	_test_fixed_facility()
 	_test_ai_mistakes_and_local_reprimands()

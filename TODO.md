@@ -1,6 +1,8 @@
 # Solarchy — development TODO
 
-## Active completion milestone — v0.183.4
+## Active completion milestone — v0.183.5
+
+- [ ] Verify Cruiser 35 base HP, derived shield/repair behavior and Orange replacing Silver in solo/lobby, all eight color slots, peer/render consistency.
 
 - [ ] Verify F2 and Army button exclude scouts including mixed Armada membership, scout-only disabled button, remapped shortcut, double-tap focus and manual selection.
 
