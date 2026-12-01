@@ -1,5 +1,7 @@
 # Solarchy — active thoughts
 
+- v0.183.12: Subtle client-only sinusoidal hull drift with stable per-ship direction/phase, 2.5 art-unit amplitude and thrust fade; close/detail zoom, pause-clock aware, no authority movement. Empire opens Favor first; Research second, both reuse existing tables/cards and notification deep links. Remove standalone modals and sidebar Details; retain +/- and research tile. Runtime, visual and ENet pending.
+
 - v0.183.11: Remove logistics lens and its storage/shipment overlay, remove flag toggle and keep visibility-eligible icons always enabled (retain existing zoom fade and fog rules). Rename Pheromones to Ship trails with exact tooltip; default trail behavior unchanged. Runtime/UI/ENet pending.
 
 - v0.183.10: Triple dropped-resource pickup rate for manual and automatic salvage (Freighter 1→3 t/s, other eligible hulls 2→6 t/s before modifiers). Preserve dropoff, cargo limits, range and resource conservation. Codex updated; runtime/ENet pending.

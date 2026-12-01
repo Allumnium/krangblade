@@ -12,6 +12,8 @@ var empire_color: Callable
 var portrait_icon: Callable
 var make_label: Callable
 var empire_dialog: Window
+var tabs: TabContainer
+var council_ui: RefCounted
 var empire_rows: VBoxContainer
 var diplomacy_rows: VBoxContainer
 var diplomacy_signature: String = ""
@@ -35,13 +37,14 @@ func _me() -> int:
 func _label(value: String, font_size: int = 14) -> Label:
 	return make_label.call(value, font_size)
 
-func build(owner_node: Control, session_node: Node, player_query: Callable, color_query: Callable, portrait_query: Callable, label_factory: Callable) -> void:
+func build(owner_node: Control, session_node: Node, player_query: Callable, color_query: Callable, portrait_query: Callable, label_factory: Callable, council: RefCounted) -> void:
 	owner = owner_node
 	session = session_node
 	local_player = player_query
 	empire_color = color_query
 	portrait_icon = portrait_query
 	make_label = label_factory
+	council_ui = council
 	# Size the window from the viewport, never from dynamically added rows.
 	empire_dialog = Window.new()
 	empire_dialog.title = "Empire"
@@ -76,12 +79,15 @@ func build(owner_node: Control, session_node: Node, player_query: Callable, colo
 	header.add_child(close)
 	close.pressed.connect(empire_dialog.hide)
 
-	# Each page owns a scroll region. The TabContainer stays alive when the
-	# popup closes, retaining the selected page and existing command widgets.
-	var tabs := TabContainer.new()
+	# Each page owns a scroll region; the default entry is Favor.
+	tabs = TabContainer.new()
 	tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	tabs.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	content.add_child(tabs)
+	council_ui.call("build_favor_tab", _tab_page(tabs, "Favor"))
+	council_ui.call("build_research_tab", _tab_page(tabs, "Research"))
+	council_ui.call("configure_empire_tabs", open, tab_visible)
+	tabs.tab_changed.connect(_tab_changed)
 	diplomacy_rows = _tab_page(tabs, "Diplomacy")
 	var trade_rows: VBoxContainer = _tab_page(tabs, "Trade")
 	_build_trade_controls(trade_rows)
@@ -497,12 +503,22 @@ func _empire_slider_released(changed: bool, kind: String, slider: HSlider) -> vo
 		session.call("request_empire_target", kind, ECONOMY.empire_target_at_tick(slider.value))
 	slider.release_focus()
 
-func open() -> void:
+func tab_visible(index: int) -> bool:
+	return dialog_visible() and is_instance_valid(tabs) and tabs.current_tab == index
+
+func _tab_changed(_index: int) -> void:
+	if dialog_visible():
+		council_ui.call("refresh", _state())
+
+func open(index: int = 0) -> void:
 	if str(session.get("phase")) != "match":
 		return
 	var viewport: Vector2 = owner.get_viewport_rect().size
-	var target := Vector2i(maxi(1, mini(660, int(viewport.x) - 32)), maxi(1, mini(520, int(viewport.y) - 32)))
+	var target := Vector2i(maxi(1, mini(780, int(viewport.x) - 32)), maxi(1, mini(520, int(viewport.y) - 32)))
+	tabs.current_tab = index
 	# Set the outer dimensions before populating the scroll content.
 	empire_dialog.size = target
 	refresh(_state())
-	empire_dialog.popup_centered(target)
+	if not empire_dialog.visible:
+		empire_dialog.popup_centered(target)
+	council_ui.call("refresh", _state())

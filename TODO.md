@@ -1,6 +1,8 @@
 # Solarchy — development TODO
 
-## Active completion milestone — v0.183.11
+## Active completion milestone — v0.183.12
+
+- [ ] Verify cosmetic idle drift, thrust fade, pause and unchanged authority; Empire Favor default, Research tab and notification deep links, live updates/votes, modal dismissal, layout and ENet.
 
 - [ ] Verify removed lens buttons/overlay, always-enabled flag rendering and picking with existing zoom/fog, Ship trails toggle and exact tooltip, runtime and ENet.
 
