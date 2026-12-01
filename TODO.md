@@ -1,6 +1,9 @@
 # Solarchy — development TODO
 
-## Active completion milestone — v0.182.0
+## Active completion milestone — v0.183.0
+
+- [x] Terminal match soundtrack implementation; verify one playback per client, including eliminated observers and draws, no adaptive restart, menu/review and Music/Master settings.
+- [ ] Verify renewed CI after asset-only version-gate failure in run 46762055985.
 
 ### Outstanding approved requests from current development chat
 

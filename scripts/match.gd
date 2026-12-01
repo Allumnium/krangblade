@@ -3239,7 +3239,9 @@ func _refresh() -> void:
 	ship_motion.invalidate_poses()
 	_sync_command_kind(state)
 	var phase: String = str(session.get("phase"))
-	if phase == "match":
+	if not state.get("match_result", {}).is_empty():
+		music_director.play_result()
+	elif phase == "match":
 		music_director.start()
 	else:
 		music_director.stop()
