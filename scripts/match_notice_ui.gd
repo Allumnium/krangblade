@@ -14,6 +14,10 @@ var match_chat_log: RichTextLabel
 var match_chat_content: VBoxContainer
 var notice_history: Array[Dictionary] = []
 var notice_seen: Dictionary = {}
+var notification_serial: int = 0
+var notification_revision: int = 0
+var notification_floor: int = 0
+var notifications: Array[Dictionary] = []
 
 var map_canvas: Control
 var objectives_overlay: Control
@@ -121,6 +125,13 @@ func _notification_bottom() -> float:
 	return minimap.global_position.y - map_canvas.global_position.y - 6.0 - (timer_panel.size.y if is_instance_valid(timer_panel) else 0.0) if is_instance_valid(minimap) else map_canvas.size.y * 0.6
 
 func _append_notice(entry: Dictionary) -> void:
+	if bool(entry.get("notification", false)):
+		notification_revision += 1
+		notifications.append(entry)
+		if notifications.size() > 40:
+			notifications.pop_front()
+		if entry.get("action", "") != "research":
+			notification_serial += 1
 	notice_history.append(entry)
 	if notice_history.size() > NOTICE_HISTORY_LIMIT:
 		notice_history.pop_front()
@@ -148,11 +159,25 @@ func _rebuild_notice_log() -> void:
 	for entry in notice_history:
 		_append_notice_log(entry)
 
+func notification_entries() -> Array[Dictionary]:
+	var entries: Array[Dictionary] = notifications.duplicate()
+	entries.reverse()
+	return entries
+
+func post_research_start(message: String) -> void:
+	_append_notice({"text": message, "tint": Color("#8ee2a9"), "born": Time.get_ticks_msec(), "notification": true, "action": "research"})
+
+func jump_notification(alert: Dictionary) -> void:
+	jump_location.call(alert)
+
 func local_console_notice(message: String) -> void:
 	_append_notice({"text": message, "tint": HUD.MUTED, "born": Time.get_ticks_msec()})
 
 func clear_history() -> void:
 	notice_history.clear()
+	notifications.clear()
+	notification_floor = notification_serial
+	notification_revision += 1
 	match_chat_log.clear()
 	tactical_hit_rects.clear()
 	objectives_overlay.queue_redraw()
@@ -175,7 +200,7 @@ func sync_history(state: Dictionary, alerts: Dictionary) -> void:
 		current[identity] = true
 		if not notice_seen.has(identity):
 			var tint := Color("#ffb16b") if str(key).begins_with("approach:") else Color("#ff7777")
-			incoming.append({"text": str(alert["text"]), "tint": tint, "born": int(alert["born"]), "alert": alert.duplicate(true)})
+			incoming.append({"text": str(alert["text"]), "tint": tint, "born": int(alert["born"]), "alert": alert.duplicate(true), "notification": true})
 	var roster: Dictionary = session.get("players")
 	var transfers: Dictionary = state.get("defeat_credit_transfers", {})
 	for defeated in transfers:
@@ -191,7 +216,7 @@ func sync_history(state: Dictionary, alerts: Dictionary) -> void:
 		var message: String = "%s defeated · {credit} %.2f shared among %d allies" % [name_text, total, payouts.size()]
 		if payouts.has(local_player.call()):
 			message += " · You received {credit} %.2f" % float(payouts[local_player.call()])
-		incoming.append({"text": message, "tint": Color("#e9cb7c"), "born": now, "currency": true})
+		incoming.append({"text": message, "tint": Color("#e9cb7c"), "born": now, "currency": true, "notification": true})
 	for event in state.get("objective_events", []):
 		if int(event["player"]) != local_player.call():
 			continue
@@ -209,7 +234,7 @@ func sync_history(state: Dictionary, alerts: Dictionary) -> void:
 			message = "%s completed %s · +%d CP" % [name_text, ECONOMY.objective_label(str(event["objective"])), int(event["award"])]
 			if not bool(event["first"]):
 				tint = Color("#b8d9ef")
-		incoming.append({"text": message, "tint": tint, "born": now})
+		incoming.append({"text": message, "tint": tint, "born": now, "notification": true})
 	notice_seen = current
 	incoming.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a["born"]) < int(b["born"]))
 	for entry in incoming:

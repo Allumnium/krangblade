@@ -388,7 +388,7 @@ func _build_world_effect_batches() -> void:
 
 func _build_match_notices() -> void:
 	notice_ui.build(map_canvas, objectives_overlay, session, HEADER_HEIGHT, MATCH_CONQUEST_UI.OBJECTIVES_WIDTH, _me, _empire_color_index, _jump_notice_location)
-	conquest_ui.build(self, session, map_canvas, objectives_overlay, HEADER_HEIGHT, _me, _empire_color_index, _empire_color, command_card_ui.icon, _population_texture)
+	conquest_ui.build(self, session, map_canvas, objectives_overlay, HEADER_HEIGHT, _me, _empire_color_index, _empire_color, command_card_ui.icon, _population_texture, notice_ui)
 
 func _build_match_header() -> void:
 	header_panel = PanelContainer.new()
@@ -424,11 +424,10 @@ func _build_match_header() -> void:
 	help.custom_minimum_size.y = 28
 	row.move_child(leave, 0)
 	row.move_child(help, 1)
-	resource_hud.build(row, _label, _population_row, _state, _me, _system_name)
-	conquest_ui.build_research_header(row)
-	row.move_child(row.get_child(row.get_child_count() - 1), 2)
 	conquest_ui.build_event_header(row, _command_icon('<path d="M6 23H26L23 19V13A7 7 0 0 0 9 13V19ZM13 27Q16 30 19 27"/>', 24))
-	row.move_child(row.get_child(row.get_child_count() - 1), 3)
+	row.move_child(row.get_child(row.get_child_count() - 1), 2)
+	conquest_ui.build_research_header(row)
+	resource_hud.build(row, _label, _population_row, _state, _me, _system_name)
 	header_panel.minimum_size_changed.connect(_layout_match_header)
 	_layout_match_header()
 
@@ -1929,7 +1928,7 @@ func _draw_construction_preview(state: Dictionary) -> void:
 	if pending_command not in ["build_depot", "build_cannon", "build_wall"] or match_menu.visible or (is_instance_valid(codex) and codex.visible):
 		return
 	var mouse: Vector2 = map_canvas.get_local_mouse_position()
-	if not _in_visible_playfield(mouse) or notice_ui.contains_point(map_canvas.get_global_mouse_position()):
+	if not _in_visible_playfield(mouse) or (notice_ui.contains_point(map_canvas.get_global_mouse_position()) or conquest_ui.notifications_contain(map_canvas.get_global_mouse_position())):
 		return
 	var point: Vector2 = _world_point(mouse)
 	if pending_command == "build_wall":
@@ -4610,7 +4609,7 @@ func _finish_formation(point: Vector2) -> void:
 func _map_input(event: InputEvent) -> void:
 	if match_menu.visible or (is_instance_valid(codex) and codex.visible):
 		return
-	if notice_ui.contains_point(map_canvas.get_global_mouse_position()):
+	if (notice_ui.contains_point(map_canvas.get_global_mouse_position()) or conquest_ui.notifications_contain(map_canvas.get_global_mouse_position())):
 		return
 	if direct_control_id >= 0:
 		if event is InputEventMouseButton:
@@ -4849,6 +4848,12 @@ func _on_economy_changed() -> void:
 	_profiling_publication = false
 
 func _input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]:
+		if is_instance_valid(map_canvas):
+			conquest_ui.dismiss_notifications_outside(map_canvas.get_global_mouse_position())
+	if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE and conquest_ui.close_notifications():
+		get_viewport().set_input_as_handled()
+		return
 	if empire_ui.war_confirmation_visible():
 		return
 	if not event is InputEventKey or not event.pressed or event.echo or not notice_ui.is_built() or str(session.get("phase")) != "match":

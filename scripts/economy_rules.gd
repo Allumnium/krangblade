@@ -646,13 +646,36 @@ static func vision_cell(point: Vector2) -> Vector2i:
 static func _stamp_vision(cells: Dictionary, point: Vector2, radius: float) -> void:
 	var center: Vector2i = vision_cell(point)
 	var reach: int = ceili(radius / VISION_CELL)
+	var squared: float = radius * radius
+	# Each disk intersects a cell-center row in one contiguous interval.
+	# Locate the boundaries using the original exact distance predicate.
 	for y in range(center.y - reach, center.y + reach + 1):
-		for x in range(center.x - reach, center.x + reach + 1):
+		if not _vision_disk_contains(center.x, y, point, squared):
+			continue
+		var low: int = center.x - reach
+		var high: int = center.x
+		while low < high:
+			var mid: int = floori(float(low + high) * 0.5)
+			if _vision_disk_contains(mid, y, point, squared):
+				high = mid
+			else:
+				low = mid + 1
+		var first: int = low
+		low = center.x
+		high = center.x + reach
+		while low < high:
+			var mid: int = ceili(float(low + high) * 0.5)
+			if _vision_disk_contains(mid, y, point, squared):
+				low = mid
+			else:
+				high = mid - 1
+		for x in range(first, low + 1):
 			var cell := Vector2i(x, y)
-			if cells.has(cell):
-				continue
-			if ((Vector2(cell) + Vector2.ONE * 0.5) * VISION_CELL).distance_squared_to(point) <= radius * radius:
+			if not cells.has(cell):
 				cells[cell] = true
+
+static func _vision_disk_contains(x: int, y: int, point: Vector2, squared: float) -> bool:
+	return ((Vector2(x, y) + Vector2.ONE * 0.5) * VISION_CELL).distance_squared_to(point) <= squared
 
 # Equivalent to _stamp_vision at each source cell center: offsets between
 # cell centers are exact, so each radius has one row-span shape. Overlapping
@@ -17831,7 +17854,7 @@ static func _record_getting_started_upgrade(state: Dictionary, player: int, item
 		progress[str(item["target"])] = true
 	elif kind == "habitation":
 		progress["habitation"] = true
-	elif kind == "yard_upgrade" and int(item.get("level", 0)) >= 2:
+	elif kind == "yard_upgrade" and int(item.get("level", 0)) >= 2 and bool(progress.get("rewarded_buildings", false)):
 		progress["shipyard"] = true
 	_award_discovery_rewards(state, player, progress)
 
@@ -17840,7 +17863,8 @@ static func _record_getting_started_colony(state: Dictionary, player: int) -> vo
 	if not all_progress.has(player) or state.get("eliminated", []).has(player) or is_imperial_owner(state, player):
 		return
 	var progress: Dictionary = all_progress[player]
-	progress["colonized"] = true
+	if bool(progress.get("rewarded_shipyard", false)):
+		progress["colonized"] = true
 	_award_discovery_rewards(state, player, progress)
 
 # One reward per objective, even if a later station is destroyed or rebuilt.
@@ -17849,7 +17873,9 @@ static func _award_discovery_rewards(state: Dictionary, player: int, progress: D
 	for key in DISCOVERY_REWARDS:
 		var done: bool = buildings_done if key == "buildings" else bool(progress.get(key, false))
 		var paid: String = "rewarded_" + str(key)
-		if done and not bool(progress.get(paid, false)):
+		if not done:
+			break
+		if not bool(progress.get(paid, false)):
 			_refund_credits(state, player, float(DISCOVERY_REWARDS[key]))
 			progress[paid] = true
 

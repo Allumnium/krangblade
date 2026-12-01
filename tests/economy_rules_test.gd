@@ -2914,6 +2914,9 @@ func _test_getting_started() -> void:
 	var before: Dictionary = ECON.getting_started_status(state, 1)
 	assert(before["building_count"] == 0 and not before["shipyard"] and not before["colonized"])
 	assert(ECON.getting_started_status(state, 99).is_empty())
+	ECON._record_getting_started_upgrade(state, 1, {"kind": "yard_upgrade", "level": 2})
+	ECON._record_getting_started_colony(state, 1)
+	assert(ECON.getting_started_status(state, 1) == before)
 	assert(ECON.enqueue(state, 1, 0, "economy", "Metals"))
 	var cancelled: Dictionary = p["queue"].back()
 	assert(ECON.cancel(state, 1, 0, int(cancelled["id"])))
@@ -2930,6 +2933,8 @@ func _test_getting_started() -> void:
 		count += 1
 		var status: Dictionary = ECON.getting_started_status(state, 1)
 		assert(status["building_count"] == count and status["buildings"][key])
+	ECON._record_getting_started_colony(state, 1)
+	assert(not ECON.getting_started_status(state, 1)["colonized"])
 	assert(ECON.enqueue(state, 1, 0, "yard_upgrade", "0"))
 	assert(not ECON.getting_started_status(state, 1)["shipyard"])
 	ECON._finish(state, 0, p, p["queue"].back())
