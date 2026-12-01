@@ -2,6 +2,7 @@ extends RefCounted
 ## Local presentation only. No authoritative state or network messages.
 const ECON = preload("res://scripts/economy_rules.gd")
 const MUSIC_DIR: String = "res://assets/music/"
+const RESULT_TRACK: String = MUSIC_DIR + "Terran Frontier March-victory.mp3"
 # Known shipped tracks also cover editor/import/export directory enumeration
 # differences. New suffixed tracks are still picked up automatically.
 const SHIPPED_TRACKS: Array[String] = [
@@ -27,6 +28,7 @@ var _pending: int = 1
 var _pending_seconds: float = 0.0
 var _sample_elapsed: float = 0.0
 var _active: bool = false
+var _result_played: bool = false
 var _players: Array[AudioStreamPlayer] = []
 var _current: int = 0
 var _fade: float = -1.0
@@ -81,7 +83,7 @@ func _register_track(filename: String) -> void:
 		_tracks[level].append(path)
 
 func start() -> void:
-	if _active or _players.is_empty():
+	if _active or _result_played or _players.is_empty():
 		return
 	_active = true
 	_current = 0
@@ -90,6 +92,7 @@ func start() -> void:
 	_play_level(intensity, false)
 
 func stop() -> void:
+	_result_played = false
 	if not _active:
 		return
 	_active = false
@@ -108,6 +111,27 @@ func stop() -> void:
 	_combat_hold = 0.0
 	_crisis_hold = 0.0
 	_last_track = ""
+
+func play_result() -> void:
+	if _result_played or _players.is_empty():
+		return
+	_result_played = true
+	_active = true
+	_fade = -1.0
+	playing_level = 0
+	for player in _players:
+		player.stop()
+	var source := load(RESULT_TRACK) as AudioStreamMP3
+	if source == null:
+		push_warning("Match result music unavailable: " + RESULT_TRACK)
+		return
+	var track := source.duplicate() as AudioStreamMP3
+	track.loop = false
+	var player: AudioStreamPlayer = _players[_current]
+	player.bus = "Music"
+	player.volume_db = 0.0
+	player.stream = track
+	player.play()
 
 func observe_level(raw: int, seconds: float) -> void:
 	raw = clampi(raw, 1, 5)
@@ -181,8 +205,8 @@ func _set_gain(player: AudioStreamPlayer, gain: float) -> void:
 	player.volume_db = linear_to_db(maxf(0.0001, gain))
 
 func advance(delta: float, state: Dictionary, player: int, fog: RefCounted) -> void:
-	if _arena_mode:
-		return # Fixed looping music has no adaptive update path.
+	if _arena_mode or _result_played:
+		return # Fixed arena or terminal result music has no adaptive update path.
 	if not _active:
 		start()
 	if not _active:
