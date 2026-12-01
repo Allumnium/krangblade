@@ -80,7 +80,7 @@ static func visual_scale(kind: String) -> float:
 	match kind:
 		"science_ship": return 2.0
 		"ship": return 1.5
-		"wall_node": return 0.25
+		"wall_node": return 0.50
 	return 1.0
 
 static func sprite_heading_offset(kind: String) -> float:
@@ -187,7 +187,7 @@ const HULL_OUTLINES: Dictionary = {
 }
 const HULL_PANELS: Dictionary = {
 	"construction_ship": [[Color("#d6ad6f"), [Vector2(17, -8), Vector2(9, -8), Vector2(-16, -5), Vector2(-16, 5), Vector2(9, 8), Vector2(17, 8), Vector2(8, 0)]]],
-	"wall_node": [[Color("#8092a3"), [Vector2(8, -8), Vector2(8, 8), Vector2(-8, 8), Vector2(-8, -8)]]],
+	"wall_node": [[Color("#24364b"), [Vector2(10, -8), Vector2(10, 8), Vector2(4, 13), Vector2(-4, 13), Vector2(-10, 8), Vector2(-10, -8), Vector2(-4, -13), Vector2(4, -13)]], [Color("#a4bacd"), [Vector2(12, -6), Vector2(7, -6), Vector2(7, 6), Vector2(12, 6)]], [Color("#a4bacd"), [Vector2(-12, -6), Vector2(-7, -6), Vector2(-7, 6), Vector2(-12, 6)]], [Color("#829bab"), [Vector2(-4, -15), Vector2(4, -15), Vector2(4, -8), Vector2(-4, -8)]], [Color("#829bab"), [Vector2(-4, 15), Vector2(4, 15), Vector2(4, 8), Vector2(-4, 8)]], [Color("#e8f5ff"), [Vector2(5, 0), Vector2(0, 5), Vector2(-5, 0), Vector2(0, -5)]]],
 	"defense_cannon": [[Color("#b6c2cf"), [Vector2(22, -5), Vector2(22, 5), Vector2(-11, 5), Vector2(-11, -5)]], [Color("#745b3c"), [Vector2(5, -15), Vector2(5, 15), Vector2(-15, 15), Vector2(-15, -15)]]],
 	"resource_depot": [[Color("#a2b5c9"), [Vector2(20, -12), Vector2(20, 12), Vector2(-20, 12), Vector2(-20, -12)]], [Color("#40546a"), [Vector2(12, -8), Vector2(12, 8), Vector2(-12, 8), Vector2(-12, -8)]]],
 	"probe": [[Color("#9bd9dc"), [Vector2(6, 0), Vector2(1, 3), Vector2(-4, 0), Vector2(1, -3)]]],
@@ -432,6 +432,8 @@ func hull_texture(kind: String, empire: Color, detailed: bool, owner: int = 0) -
 		if detailed and kind not in ["ship", "science_ship"]:
 			for panel in HULL_PANELS.get(kind, []):
 				art += '<polygon points="%s" fill="#%s"/>' % [hull_svg_points(panel[1]), panel_color(empire, panel[0]).to_html(false)]
+		if detailed and kind == "wall_node":
+			art += '<circle cx="0" cy="0" r="5" fill="#123f68" stroke="#7cdeff" stroke-width="1.2"/><circle cx="0" cy="0" r="2.6" fill="#d9f9ff"/><path d="M-10 -2H-7M7 -2H10M-10 2H-7M7 2H10" stroke="#6bd7ff" stroke-width="0.9"/>'
 		art += '<polygon points="%s" fill="none" stroke="#08111b" stroke-width="2.5" stroke-linejoin="round"/>' % outline
 		art += '<polygon points="%s" fill="none" stroke="#%s" stroke-width="1" stroke-linejoin="round"/></svg>' % [outline, empire.lightened(0.2).to_html(false)]
 		var image := Image.new()

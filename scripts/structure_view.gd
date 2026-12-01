@@ -124,14 +124,42 @@ static func draw_construction_shape(canvas: CanvasItem, hull: PackedVector2Array
 		var b: Vector2 = hull[(k + 1) % hull.size()]
 		canvas.draw_line(a, a.lerp(b, clampf(edge_progress - float(k), 0.0, 1.0)), tint, maxf(0.75, line_width), true)
 
+# Bounded procedural sparkles, no particle nodes or replicated visual state.
+func draw_wall_field(canvas: CanvasItem, a: Vector2, b: Vector2, scale: float, tint: Color, clock: float, progress: float, bounds: Rect2) -> void:
+	var length: float = a.distance_to(b)
+	if length < 0.01 or not Rect2(a.min(b), (b - a).abs()).grow(maxf(2.0, scale * 8.0)).intersects(bounds):
+		return
+	var axis: Vector2 = a.direction_to(b)
+	var side: Vector2 = axis.orthogonal()
+	var width: float = maxf(1.0, scale * 7.0)
+	var strength: float = clampf(progress, 0.0, 1.0)
+	var blue := Color("#4bb9ff")
+	canvas.draw_line(a, b, Color(tint, 0.22 + 0.18 * strength), width * 2.6, true)
+	canvas.draw_line(a, b, Color(blue, 0.08 + 0.20 * strength), width * 1.8, true)
+	canvas.draw_line(a, b, Color(blue, 0.20 + 0.55 * strength), maxf(1.0, width * 0.4), true)
+	if scale < 0.65 or length < 12.0:
+		return
+	for sign_value in [-1.0, 1.0]:
+		var offset: Vector2 = side * float(sign_value) * width * 0.7
+		canvas.draw_line(a + offset, b + offset, Color(blue, 0.16 + strength * 0.16), maxf(0.75, scale * 0.5), true)
+	var count: int = clampi(ceili(length / 18.0), 3, 24)
+	for i in range(count):
+		var phase: float = fposmod(float(i) * 0.61803399 + clock * 0.09, 1.0)
+		var across: float = sin(float(i) * 12.9898 + clock * 2.1)
+		var pulse: float = 0.5 + 0.5 * sin(float(i) * 7.13 + clock * 5.0)
+		var spark: Vector2 = a.lerp(b, phase) + side * width * across * 0.7
+		if bounds.has_point(spark):
+			canvas.draw_circle(spark, clampf(scale * (0.65 + pulse * 0.65), 0.65, 3.0), Color(blue.lightened(pulse * 0.75), (0.15 + 0.65 * pulse) * strength), true)
+
 func draw_static_construction(canvas: CanvasItem, site: Dictionary, point: Vector2, scale: float, tint: Color) -> void:
 	var kind: String = str(site["kind"])
 	var hull: PackedVector2Array
 	if kind == "wall_segment":
 		var a: Vector2 = screen_point.call(site["wall_a"])
 		var b: Vector2 = screen_point.call(site["wall_b"])
-		var side: Vector2 = a.direction_to(b).orthogonal() * maxf(1.0, scale * 2.5)
-		hull = PackedVector2Array([a + side, b + side, b - side, a - side])
+		var progress: float = float(site.get("build_progress", 0.0))
+		draw_wall_field(canvas, a, b, scale, tint, 0.0, progress * 0.45, canvas.get_viewport_rect())
+		return
 	else:
 		var axis: Vector2 = Vector2.UP
 		hull = hull_art.polygon(point, axis * scale, axis.orthogonal() * scale, HULL_ART.HULL_OUTLINES.get(kind, HULL_ART.FREIGHTER_OUTLINE))
