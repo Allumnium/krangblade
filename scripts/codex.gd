@@ -415,6 +415,7 @@ func _ships() -> void:
 	_table(["Yard", "Build speed"], rows)
 	_body("Set a Rally point for new ships anywhere inside the map, including unexplored space. Click an owned or vision-sharing allied ship or structure to track its moving location; Alt-click for a fixed point. New ships travel to the target's vicinity and resume normal behavior; lost targets freeze at their last known location. Right-click eligible build commands to repeat them, or use Empire → Fleet targets to maintain desired counts of unlocked ships.")
 	_section("Fleet upkeep")
+	_body("Opening Council choice: Fighter or Harvester upkeep reduction (%.0f RP each, mutually exclusive)." % E.COUNCIL_RESEARCH_COSTS["fleet_standardization"])
 	_body("Fleet Targets displays projected GC upkeep per second at the desired ship count.")
 	rows = []
 	for kind in E.SHIP_KINDS:

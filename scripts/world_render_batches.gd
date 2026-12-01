@@ -7,6 +7,8 @@ const ECONOMY = preload("res://scripts/economy_rules.gd")
 const CELESTIAL_VIEW = preload("res://scripts/celestial_view.gd")
 const CLOAK_OPACITY: float = 0.30
 const EXHAUST_SIZE_MULTIPLIER: float = 2.0
+# Explicit structure layer for procedural outposts (not authored sprites).
+const STATION_DRAW_ORDER: float = -2.0
 
 var map_canvas: Control
 const SHIP_FLAG_RADIUS: float = 4.0
@@ -772,6 +774,8 @@ func _flush_hull_batches(hull_art: HULL_ART, instances: Dictionary, batches: Dic
 					if sibling != instance and float(sibling.get_meta("draw_order")) < stream.draw_order:
 						mobile_hulls.move_child(instance, sibling.get_index())
 						break
+			elif stream.draw_order == STATION_DRAW_ORDER:
+				station_hulls.add_child(instance)
 			else:
 				match hull_art.sprite_kind(texture):
 					"shipyard": shipyard_hulls.add_child(instance)

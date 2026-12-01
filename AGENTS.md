@@ -1,5 +1,7 @@
 # Solarchy — standing project instructions
 
+- v0.183.13: Opening Fighter and Harvester upkeep research each costs 100 RP (previously 350/450), exclusions and effects unchanged. Procedural pirate outpost hulls use the station render layer, attached yards use the existing shipyard texture/batch below mobile hulls; retain connector and production indicator. Codex updated; runtime, visual and ENet pending.
+
 - v0.183.12: Subtle client-only sinusoidal hull drift with stable per-ship direction/phase, 2.5 art-unit amplitude and thrust fade; close/detail zoom, pause-clock aware, no authority movement. Empire opens Favor first; Research second, both reuse existing tables/cards and notification deep links. Remove standalone modals and sidebar Details; retain +/- and research tile. Runtime, visual and ENet pending.
 
 - v0.183.11: Remove logistics lens and its storage/shipment overlay, remove flag toggle and keep visibility-eligible icons always enabled (retain existing zoom fade and fog rules). Rename Pheromones to Ship trails with exact tooltip; default trail behavior unchanged. Runtime/UI/ENet pending.
