@@ -209,6 +209,14 @@ func _phase_changed() -> void:
 		if pirate_bases.size() != clampi(expected_players + 1, 3, 5) or not state.has("pirate_next_reinforcement"):
 			_fail("Pirate base roster or reinforcement schedule missing.")
 			return
+		if float(state.get("elapsed", 0.0)) < ECON.PIRATE_GRACE_YEARS:
+			for player in session.get("players"):
+				if ECON.empires_hostile(state, int(player), ECON.PIRATE_OWNER) or ECON.empires_hostile(state, ECON.PIRATE_OWNER, int(player)):
+					_fail("Pirates hostile during opening grace period.")
+					return
+			if state["ships"].any(func(craft: Dictionary) -> bool: return int(craft["owner"]) == ECON.PIRATE_OWNER and craft.get("pirate_phase", "") == "hunt"):
+				_fail("Pirates hunting during opening grace period.")
+				return
 		if mode == "normal" and not _check_map_codec(state):
 			_fail("Static-map codec failed exact inventory round trip.")
 			return
