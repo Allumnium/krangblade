@@ -297,9 +297,9 @@ func _refresh_favor(state: Dictionary) -> void:
 		var bv: float = ECONOMY.imperial_favor(state, int(b))
 		return int(a) < int(b) if av == bv else av > bv)
 	var lines := PackedStringArray()
-	lines.append("First surviving faction to reach %.0f favor wins." % ECONOMY.IMPERIAL_FAVOR_MAX)
+	lines.append("Reach %.0f favor or destroy the Imperial capital to win." % ECONOMY.IMPERIAL_FAVOR_MAX)
 	if bool(state.get("imperial_collapsed", false)):
-		lines.append("Council dissolved — only conquest can now decide the match.")
+		lines.append("Imperial capital destroyed — match ended.")
 	else:
 		lines.append("Trade with the Empire, fund research and defeat pirates to earn favor. Rival losses reduce it; favor drifts toward zero.")
 	for player in players:

@@ -281,7 +281,7 @@ func _overview() -> void:
 	_section("Exploration")
 	_body("Toggle Explore on a Scout to immediately replace its orders with scouting. Scouts seek nearby unexplored space first, then refresh dark areas, and avoid sensor-detected hostiles. Ship sensors reach twice as far as vision and show flags through fog. Science Vessels have %.0f sight and %.0f sensor range." % [E.sight_radius("science_ship"), E.sensor_radius("science_ship")])
 	_section("Victory")
-	_body("First surviving faction to reach %.0f Imperial favor wins individually. Open Favor in the top bar for ranked scores and actual gains/losses by source. If the Imperial Council collapses, conquest remains possible; conquest also ends a match when only one competing side survives. Energy Shields follows normal research; the arena is shelved. An empire is defeated when it loses its stations and cannot establish a new colony. Defeated players can observe the full map." % E.IMPERIAL_FAVOR_MAX)
+	_body("First surviving faction to reach %.0f Imperial favor wins individually. Open Favor in the top bar for ranked scores and actual gains/losses by source. Destroy the Imperial capital to win immediately; only the faction credited with its destruction wins. Ordinary conquest ends a match when only one competing side survives. Energy Shields follows normal research; the arena is shelved. An empire is defeated when it loses its stations and cannot establish a new colony. Defeated players can observe the full map." % E.IMPERIAL_FAVOR_MAX)
 
 func _resources() -> void:
 	_resource_card("Metals", "Construction. Mine asteroids or build Refineries.")
