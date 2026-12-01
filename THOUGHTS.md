@@ -1,5 +1,7 @@
 # Solarchy — active thoughts
 
+- v0.183.14: Imperial bootstrap obeys Council ship gates; replace locked Destroyers/Railgun Ships with 15 Fighters and 9 Cruisers total at Standard (former AI strength proxy 60, new 60), presets and civilian roster retained. No initial Imperial Crystal Incubators; remove Imperial exemption and legacy production bypass, allow normal funded construction to level 3 after unlock. Retain stocked crystals and non-Council station upgrades. Balance/runtime/ENet pending.
+
 - v0.183.13: Opening Fighter and Harvester upkeep research each costs 100 RP (previously 350/450), exclusions and effects unchanged. Procedural pirate outpost hulls use the station render layer, attached yards use the existing shipyard texture/batch below mobile hulls; retain connector and production indicator. Codex updated; runtime, visual and ENet pending.
 
 - v0.183.12: Subtle client-only sinusoidal hull drift with stable per-ship direction/phase, 2.5 art-unit amplitude and thrust fade; close/detail zoom, pause-clock aware, no authority movement. Empire opens Favor first; Research second, both reuse existing tables/cards and notification deep links. Remove standalone modals and sidebar Details; retain +/- and research tile. Runtime, visual and ENet pending.

@@ -1,6 +1,8 @@
 # Solarchy — development TODO
 
-## Active completion milestone — v0.183.13
+## Active completion milestone — v0.183.14
+
+- [ ] Verify Imperial starting fleet across strength presets, no locked hulls or Incubators, opening crystal supply/research pacing, normal Incubator construction after unlock, combat balance and ENet.
 
 - [ ] Verify both initial research costs and completion/exclusion; pirate base and yard layer ordering over terrain and below mobile hulls, production indicator, fog and ENet.
 
