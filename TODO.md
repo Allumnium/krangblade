@@ -1,6 +1,8 @@
 # Solarchy — development TODO
 
-## Active completion milestone — v0.183.5
+## Active completion milestone — v0.183.6
+
+- [ ] Verify coordinated Armada moves and trade transit over long distances, obstacle detours, straggler catch-up, queued/split orders, final slots, combat/withdrawal, host/guest parity. Extend to patrol and distant attack pursuit if needed after playtest.
 
 - [ ] Verify Cruiser 35 base HP, derived shield/repair behavior and Orange replacing Silver in solo/lobby, all eight color slots, peer/render consistency.
 

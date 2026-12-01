@@ -1,5 +1,7 @@
 # Solarchy — standing project instructions
 
+- v0.183.6: Coordinated Armada position orders and shared trade transit use a per-substep slot-relative travel anchor based on slowest longitudinal progress; steer toward intermediate formation waypoints, slow ahead-of-group hulls, allow rear catch-up, retain exact final destinations and existing obstacle sweeps. Group only nearby destinations with matching arrival facing; independent tasks, direct control, retreat and combat keep priority. Provisional lookahead 600, slack 120, destination span 1800, minimum pace fraction 0.20. Focused planning assertions/Codex updated. No new network schema; real movement, patrol/attack pursuit cohesion, balance and ENet validation pending.
+
 - v0.183.5: Reduce Cruiser base hull HP 80→35; retain existing derived shield, armor and repair formulas, other hull stats unchanged. Replace near-white Silver player slot 2 with Orange (#e8944b), retaining eight unique playable color IDs and neutral/Imperial tints. Update hull and palette regression assertions; Codex reviewed. Runtime/ENet and visual contrast validation pending.
 
 - v0.183.4: F2/remapped Army shortcut and Army button share owned military eligibility excluding scouts. Disable button when no eligible hulls; prevent automatic Armada expansion from re-adding scouts to the global army selection on refresh, preserve ordinary manual/box/group selection and double-tap camera focus. Hotkey and Codex text updated. UI-only; runtime/ENet pending.

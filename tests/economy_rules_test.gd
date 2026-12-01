@@ -1613,6 +1613,7 @@ func _test_shared_cruise_and_standoff() -> void:
 		for b in range(a + 1, heavy.size()):
 			var minimum: float = ECON.armada_hull_radius(heavy[a]["kind"]) + ECON.armada_hull_radius(heavy[b]["kind"])
 			assert((heavy_slots[heavy[a]["id"]] as Vector2).distance_to(heavy_slots[heavy[b]["id"]]) >= minimum)
+	_test_armada_transit()
 	var cargo_a: Dictionary = {"id": 99001, "owner": 1, "kind": "ship", "position": Vector2.ZERO, "at": 0, "dest": 1}
 	var cargo_b: Dictionary = {"id": 99002, "owner": 1, "kind": "ship", "position": Vector2(100, 0), "at": 0, "dest": 1}
 	var escort: Dictionary = {"id": 99003, "owner": 1, "kind": "fighter", "position": Vector2.ZERO, "unit_order": {"kind": "follow", "target": 99001, "guard": true}}
@@ -1656,6 +1657,31 @@ func _test_shared_cruise_and_standoff() -> void:
 	for id in east:
 		assert((east[id] as Vector2).rotated(PI * 0.5).is_equal_approx(south[id]))
 	print("PASS: proportional turn limits, shared pursuit and escort cruise, rotating Armada slots, and in-range standoff")
+
+func _test_armada_transit() -> void:
+	var leader: Dictionary = {"id": 1, "owner": 1, "kind": "fighter", "position": Vector2(3000, 1000), "armada_id": 1, "armada_owner": 1}
+	var rear: Dictionary = {"id": 2, "owner": 1, "kind": "destroyer", "position": Vector2(2000, 1200), "armada_id": 1, "armada_owner": 1}
+	var targets: Dictionary = {1: Vector2(8000, 1000), 2: Vector2(8000, 1200)}
+	var bounds := Vector2(10000, 10000)
+	var plan: Dictionary = ECON._armada_transit_plan([leader, rear], targets, bounds)
+	assert(plan.size() == 2)
+	assert(float(plan[1]["cap"]) < float(plan[2]["cap"]))
+	assert((plan[2]["point"] as Vector2).is_equal_approx(Vector2(2600, 1200)))
+	assert((plan[1]["point"] as Vector2).x >= float(leader["position"].x))
+	assert(targets[1] == Vector2(8000, 1000) and targets[2] == Vector2(8000, 1200))
+	leader["position"] = Vector2(2000, 1000)
+	plan = ECON._armada_transit_plan([leader, rear], targets, bounds)
+	assert((plan[1]["point"] as Vector2).is_equal_approx(Vector2(2600, 1000)))
+	assert((plan[2]["point"] as Vector2).is_equal_approx(Vector2(2600, 1200)))
+	leader["position"] = Vector2(7900, 1000)
+	rear["position"] = Vector2(7900, 1200)
+	assert(ECON._armada_transit_plan([leader, rear], targets, bounds).is_empty())
+	leader["local_move_target"] = targets[1]
+	leader["unit_order"] = {"kind": "position"}
+	assert(ECON._armada_transit_eligible(leader))
+	leader["retreating"] = true
+	assert(not ECON._armada_transit_eligible(leader))
+	print("PASS: shared Armada travel anchor, catch-up pace, final slots and withdrawal exclusion")
 
 func _test_direct_control() -> void:
 	var state: Dictionary = _funded_fixture(_planetary_fixture(426), {1: {"team": 1}, 2: {"team": 2}}, [1, 2])

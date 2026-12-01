@@ -44,6 +44,7 @@ var coordinated: Dictionary = {}
 var service_refs: Dictionary = {}
 var guard_slots: Dictionary = {}
 var armada_trade: Dictionary = {} # per-substep shared trade movement intents
+var armada_transit: Dictionary = {} # per-substep intermediate position-order waypoints
 var damaged_cells: Dictionary = {}
 # Frozen repair candidates only; target damage and friendliness stay live.
 var repair_neighborhoods: Dictionary = {}
