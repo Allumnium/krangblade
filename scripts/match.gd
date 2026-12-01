@@ -2521,15 +2521,30 @@ func _toggle_armada() -> void:
 		session.call("request_armada", ids, dissolve)
 		sound_mixer.play_cue("order")
 
+# Inspect a foreign group without changing the command eligibility of its hulls.
+func _inspected_armada(state: Dictionary) -> Vector2i:
+	var key := Vector2i.ZERO
+	for craft in _selected_ship_entries(state):
+		var group: int = ECONOMY.armada_id(craft)
+		var next := Vector2i(int(craft["owner"]), group)
+		if group <= 0 or (key.y > 0 and key != next):
+			return Vector2i.ZERO
+		key = next
+	return key
+
 func _expand_armada_selection(state: Dictionary) -> void:
 	var groups: Dictionary = {}
+	var inspection: Vector2i = _inspected_armada(state)
 	for craft in _selected_ship_entries(state):
 		if _is_commandable_ship(craft) and ECONOMY.armada_id(craft) > 0:
-			groups[ECONOMY.armada_id(craft)] = true
+			groups[Vector2i(int(craft["owner"]), ECONOMY.armada_id(craft))] = true
+	if inspection.y > 0:
+		groups[inspection] = true
 	if groups.is_empty():
 		return
 	for craft in state["ships"]:
-		if _is_commandable_ship(craft) and groups.has(ECONOMY.armada_id(craft)) and not selected_units.has(int(craft["id"])):
+		var key := Vector2i(int(craft["owner"]), ECONOMY.armada_id(craft))
+		if groups.has(key) and _ship_visible(state, craft) and not selected_units.has(int(craft["id"])):
 			selected_units.append(int(craft["id"]))
 
 func _disband_selected() -> void:
@@ -3028,9 +3043,17 @@ func _refresh_ship_panels(state: Dictionary, ship: Dictionary) -> void:
 	if command_kind.is_empty() or not command_buttons.has(pending_command) or (command_buttons[pending_command] as Button).disabled:
 		pending_command = ""
 	_refresh_command_mode()
-	fleet_title.visible = group_id > 0 or _command_kinds(state).size() > 1
-	fleet_title.text = ("%s · %d ships · %s · Tab" % ["Armada" if group_id > 0 else "Fleet", selected_units.size(), UI_TEXT.ship_kind_name(command_kind)]) if _command_kinds(state).size() > 1 else ("Armada · %d ships" % selected_units.size())
-	fleet_detail.visible = false
+	var inspection: Vector2i = _inspected_armada(state)
+	var is_armada: bool = inspection.y > 0
+	fleet_title.visible = is_armada or _command_kinds(state).size() > 1
+	fleet_title.text = ("%s · %d ships · %s · Tab" % ["Armada" if is_armada else "Fleet", selected_units.size(), UI_TEXT.ship_kind_name(command_kind)]) if _command_kinds(state).size() > 1 else ("Armada · %d%s ships" % [selected_units.size(), " visible" if inspection.x != _me() else ""])
+	fleet_detail.visible = is_armada
+	if is_armada:
+		ship_title.hide()
+		ship_detail.hide()
+		ship_task.hide()
+		ship_velocity.hide()
+		_refresh_armada_details(state, inspection, cargo)
 	fleet_cargo_footer.visible = ECONOMY.cargo_total({"cargo": cargo}) > ECONOMY.EPS
 	if fleet_cargo_footer.visible:
 		for resource in ECONOMY.RESOURCES + [ECONOMY.ANTIMATTER]:
@@ -3038,6 +3061,47 @@ func _refresh_ship_panels(state: Dictionary, ship: Dictionary) -> void:
 			fleet_cargo_labels[resource].text = "%.0f" % amount
 			fleet_cargo_labels[resource].tooltip_text = "%.0f items" % amount if resource == ECONOMY.ANTIMATTER else "%.1f" % amount
 			fleet_cargo_labels[resource].get_parent().visible = amount > ECONOMY.EPS
+
+# Aggregate only selected, visible hulls. Do not disclose foreign destinations,
+# target identities, private orders or the existence of hidden members.
+func _refresh_armada_details(state: Dictionary, key: Vector2i, cargo: Dictionary) -> void:
+	var speed: float = 0.0
+	var capacity: float = 0.0
+	var count: int = 0
+	var tasks: Dictionary = {}
+	for craft in _selected_ship_entries(state):
+		if int(craft["owner"]) != key.x or ECONOMY.armada_id(craft) != key.y or not _ship_visible(state, craft):
+			continue
+		var velocity: Vector2 = craft.get("motion_velocity", Vector2.ZERO)
+		speed += velocity.length() if int(state.get("time_speed", 1)) > 0 else 0.0
+		capacity += ECONOMY.cargo_capacity(str(craft["kind"]))
+		count += 1
+		var behavior: String = _armada_member_behavior(state, craft, velocity, key.x == _me())
+		tasks[behavior] = int(tasks.get(behavior, 0)) + 1
+	var descriptions := PackedStringArray()
+	var ordered: Array = tasks.keys()
+	ordered.sort_custom(func(a, b) -> bool: return int(tasks[a]) > int(tasks[b]) if tasks[a] != tasks[b] else str(a) < str(b))
+	for task in ordered:
+		descriptions.append(str(task) if ordered.size() == 1 else "%s (%d)" % [task, int(tasks[task])])
+	var owner_name: String = _empire_name(key.x)
+	var scope: String = "" if key.x == _me() else " · visible members only"
+	var behavior_text: String = ", ".join(descriptions)
+	fleet_detail.text = "%s%s\nAverage speed: %.0f u/s · Cargo: %.1f / %.0f\nBehavior: %s" % [owner_name, scope, speed / float(maxi(1, count)), ECONOMY.cargo_total({"cargo": cargo}), capacity, behavior_text]
+	fleet_detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+
+func _armada_member_behavior(state: Dictionary, craft: Dictionary, velocity: Vector2, own: bool) -> String:
+	if int(craft.get("combat_target", -1)) != -1 or float(craft.get("laser_until", -1.0)) > float(state.get("elapsed", 0.0)):
+		return "In combat"
+	if not own:
+		return "Moving" if velocity.length_squared() > 1.0 else "Idle"
+	if bool(craft.get("armada_reform_pending", false)):
+		return "Reforming"
+	if bool(craft.get("retreating", false)):
+		return "Retreating"
+	var plan: Dictionary = craft.get("armada_trade_plan", {})
+	if not plan.is_empty():
+		return str({"idle": "Seeking trade", "rally": "Regrouping", "transit": "Trading", "dock": "Docking"}.get(str(plan.get("phase", "")), "Trading"))
+	return _ship_task_text(state, craft)
 
 func _build_territory_layer() -> void:
 	territory_view.build(self)
@@ -4265,12 +4329,16 @@ func _select_at(point: Vector2, additive: bool = false, double_click: bool = fal
 		selected_units.clear()
 	for craft in state["ships"]:
 		if int(craft["id"]) == selected_ship_id:
+			# Foreign Armada inspection is exclusive, never mixed with owned commands.
+			if ECONOMY.armada_id(craft) > 0 and int(craft["owner"]) != _me():
+				selected_units.clear()
+				additive = false
 			if additive and selected_units.has(selected_ship_id):
 				selected_units.erase(selected_ship_id)
 				selected_ship_id = selected_units[0] if not selected_units.is_empty() else -1
 			elif not selected_units.has(selected_ship_id):
 				selected_units.append(selected_ship_id)
-			if double_click:
+			if double_click and ECONOMY.armada_id(craft) <= 0:
 				var kind: String = str(craft["kind"])
 				var team: int = ECONOMY.combat_group(state, _me())
 				if ECONOMY.combat_group(state, int(craft["owner"])) != team:
@@ -5748,10 +5816,10 @@ func _ship_click_hit(state: Dictionary, poses: Dictionary, point: Vector2) -> Di
 			if not poses.has(id) or not _ship_has_flag(ship) or ECONOMY.colony_morphing(ship):
 				continue
 			var key := Vector2i(int(ship["owner"]), ECONOMY.armada_id(ship))
-			if int(markers.get(key, {}).get("count", 0)) >= 2:
-				continue
+			var member: bool = int(markers.get(key, {}).get("count", 0)) >= 2
 			var distance: float = point.distance_to(poses[id]["point"])
-			if distance <= WORLD_RENDER_BATCHES.SHIP_FLAG_RADIUS + 5.0 and distance < nearest:
+			var radius: float = WORLD_RENDER_BATCHES.ARMADA_MEMBER_RADIUS if member else WORLD_RENDER_BATCHES.SHIP_FLAG_RADIUS
+			if distance <= radius + 5.0 and distance < nearest:
 				nearest = distance
 				result = {"id": id, "distance": distance, "icon": true}
 		if not result.is_empty():
@@ -6124,10 +6192,12 @@ func _draw_map_content() -> void:
 			world_batches.queue_overview_hull(hull_art.shield_texture(kind, texture), art_point, art_angle, half_size * scale * HULL_ART.shield_extent_multiplier(), cloaked, draw_order - 0.1 if draw_order >= 0.0 else -1.0, shield, WORLD_RENDER_BATCHES.shield_impact(ship, float(state["elapsed"])))
 		world_batches.queue_overview_hull(texture, art_point, art_angle, half_size * scale, cloaked, draw_order, 0.0 if cloaked else 1.0)
 		var group_key := Vector2i(owner, ECONOMY.armada_id(ship))
-		if visible_flag_opacity > 0.001 and int(armada_markers.get(group_key, {}).get("count", 0)) < 2:
-			var flag_at: Vector2 = point
+		if visible_flag_opacity > 0.001:
+			var member: bool = int(armada_markers.get(group_key, {}).get("count", 0)) >= 2
+			var flag_radius: float = WORLD_RENDER_BATCHES.ARMADA_MEMBER_RADIUS if member else WORLD_RENDER_BATCHES.SHIP_FLAG_RADIUS
+			var flag_role: int = WORLD_RENDER_BATCHES.FLAG_ARMADA_MEMBER if member else WORLD_RENDER_BATCHES.ship_flag_role(kind)
 			var flag_tint: Color = _overview_flag_color(owner)
-			world_batches.queue_ship_flag(flag_at, WORLD_RENDER_BATCHES.SHIP_FLAG_RADIUS, Color(flag_tint, visible_flag_opacity), WORLD_RENDER_BATCHES.ship_flag_role(kind))
+			world_batches.queue_ship_flag(point, flag_radius, Color(flag_tint, visible_flag_opacity), flag_role)
 	for marker in armada_markers.values():
 		if int(marker["count"]) < 2:
 			continue
