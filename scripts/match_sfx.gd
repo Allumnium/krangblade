@@ -48,8 +48,8 @@ const WEAPON_GAIN: float = 0.85
 const WEAPON_CUE_THRESHOLD: float = 0.012
 # duration, nominal gain, max simultaneous voices, priority
 const CUES: Dictionary = {
-	"laser": [0.22, 0.32, 4, 2],
-	"blaster": [0.12, 0.75, 4, 1],
+	"laser": [0.22, 0.64, 4, 2],
+	"blaster": [0.12, 1.50, 4, 1],
 	"arena_step": [0.13, 0.22, 4, 0],
 	"arena_metal_hit": [0.19, 0.48, 4, 2],
 	"arena_shield_hit": [0.22, 0.50, 4, 2],
@@ -62,11 +62,11 @@ const CUES: Dictionary = {
 	"arena_door": [0.50, 0.32, 2, 1],
 	"arena_near_miss": [0.18, 0.35, 2, 1],
 	"arena_charged_shot": [0.30, 0.55, 4, 2],
-	"missile": [0.62, 0.23, 3, 3],
-	"explosion_tiny": [0.20, 1.62, 2, 4],
-	"explosion_small": [0.55, 2.43, 4, 5],
-	"explosion_medium": [0.75, 2.70, 3, 5],
-	"explosion_large": [1.0, 2.88, 2, 6],
+	"missile": [0.62, 0.46, 3, 3],
+	"explosion_tiny": [0.20, 3.24, 2, 4],
+	"explosion_small": [0.55, 4.86, 4, 5],
+	"explosion_medium": [0.75, 5.40, 3, 5],
+	"explosion_large": [1.0, 5.76, 2, 6],
 	"repair": [0.25, 0.085, 2, 0],
 	"tractor": [0.22, 0.075, 2, 0],
 	"select": [0.075, 0.21, 2, 1],

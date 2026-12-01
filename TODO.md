@@ -1,6 +1,7 @@
 # Solarchy — development TODO
 
-## Active completion milestone — v0.180.3
+## Active completion milestone — v0.181.0
+- [ ] Verify Master persists and mutes all buses, independent channel controls and combat gain/clipping at dense battles; new research completion audio once/no initial replay, eligible voter dots and tooltips update on switch/abstention/elimination. Verify standalone and claimed pirate base production at preset caps, destroyed source cessation, periodic regroup/idle/armada formation, fallback if home lost, grace/hunt/retreat/expansion precedence and deterministic host/guest behavior.
 - [ ] Verify notification expiry and unread counts including closed/open bell, paused match, history cap and Space behavior; unresolved ballot/invitation persistence. Verify continuous damage across regional cells, off-camera transitions, destruction, 30s quiet rearm and distinct targets. Verify research start/switch/resume/complete transitions, read/expiry and no duplicate rows; Full default main map/minimap and cycling. Godot/ENet pending.
 - [ ] Verify planet surface overlays under station/yard/hulls, no stale drawing on pan/fog/zoom, objective reward alignment and full text at narrow widths, favor height for 1–8 competitors and conditional residual column, first/repeated main and in-match settings sizes, dismissal and controls. Rerun parser/ENet after duplicate diplomacy hint fix; prior explicit production and normal ENet failures remain open.
 - [ ] Verify Empire tabs, last-tab memory, viewport/scroll behavior at narrow and normal sizes, outside-click/Esc and nested war confirmation, trade range/toggles, diplomacy and fleet target commands/locked hull filtering on solo and real ENet peers; no gameplay changes.

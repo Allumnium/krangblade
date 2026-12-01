@@ -955,6 +955,7 @@ func _refresh_research(state: Dictionary) -> void:
 		bar.value = amount
 		var contributions: Dictionary = research.get("contributions", {}).get(project, {})
 		var votes: Dictionary = tally.get(project, {})
+		_refresh_voter_dots(item["voters"], project, state, research.get("ballots", {}))
 		var line: Label = item["line"]
 		line.text = "%d/%d RP  ·  Votes %d/%d  ·  Weight %.0f" % [floori(amount), roundi(project_cost), int(votes.get("voters", 0)), required, float(votes.get("weight", 0.0))]
 		var best: float = 0.0
@@ -1039,6 +1040,11 @@ func _research_card(project: String, status: String, candidate: bool, eligible: 
 	lead.hide()
 	stack.add_child(lead)
 	research_live[project] = {"bar": bar, "line": line, "lead": lead}
+	var voters := HBoxContainer.new()
+	voters.alignment = BoxContainer.ALIGNMENT_END
+	voters.add_theme_constant_override("separation", 3)
+	header.add_child(voters)
+	research_live[project]["voters"] = voters
 	var vote := Button.new()
 	vote.text = "Abstain" if ballot == project else "Vote"
 	vote.disabled = not eligible
@@ -1054,6 +1060,32 @@ func _research_card(project: String, status: String, candidate: bool, eligible: 
 	research_live[project]["vote"] = vote
 	research_live[project]["mask"] = mask
 	vote.pressed.connect(_vote_research.bind("" if ballot == project else project))
+
+func _refresh_voter_dots(container: HBoxContainer, project: String, state: Dictionary, ballots: Dictionary) -> void:
+	var voters: Array = []
+	for id in ballots:
+		if str(ballots[id]) == project and ECONOMY.research_voter_eligible(state, int(id)):
+			voters.append(int(id))
+	voters.sort()
+	var signature: String = str(voters)
+	if str(container.get_meta("voter_signature", "")) == signature:
+		return
+	container.set_meta("voter_signature", signature)
+	for child in container.get_children():
+		container.remove_child(child)
+		child.queue_free()
+	var roster: Dictionary = session.get("players")
+	for id in voters:
+		var dot := Panel.new()
+		dot.custom_minimum_size = Vector2(12, 12)
+		dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		dot.mouse_filter = Control.MOUSE_FILTER_PASS
+		dot.tooltip_text = str(roster.get(id, {}).get("name", "Player %d" % id))
+		var style := StyleBoxFlat.new()
+		style.bg_color = empire_color.call(id)
+		style.set_corner_radius_all(6)
+		dot.add_theme_stylebox_override("panel", style)
+		container.add_child(dot)
 
 func _draw_vote_cooldown(mask: Control) -> void:
 	var fraction: float = float(mask.get_meta("fraction", 0.0))
