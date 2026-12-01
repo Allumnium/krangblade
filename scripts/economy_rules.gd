@@ -351,8 +351,15 @@ static func create(map_data: Dictionary, players: Dictionary, ordered: Array[int
 	if starting_fleet:
 		_spawn_starting_fleets(state, planets, ordered)
 	var credits: Dictionary = {}
-	for id in ordered:
-		credits[id] = STARTING_GC
+	var economy_factor: float = MAP.preset_factor(map_data.get("settings", {}), "economy", 0.75, 1.50)
+	for i in range(ordered.size()):
+		var id: int = ordered[i]
+		credits[id] = STARTING_GC * economy_factor
+		if not is_equal_approx(economy_factor, 1.0):
+			var home: Dictionary = planets[i]
+			home["population"] = maxf(float(home["eco_population"]), float(home["population"]) * economy_factor)
+			for resource in RESOURCES:
+				home["stock"][resource] = float(home["stock"][resource]) * economy_factor
 	state["galactic_credits"] = credits
 	var favor: Dictionary = {}
 	for id in ordered:
@@ -387,7 +394,7 @@ static func initialize_imperial_core(state: Dictionary) -> bool:
 		owner -= 1
 	state["imperial_owner"] = owner
 	state["teams"][owner] = owner
-	state["galactic_credits"][owner] = IMPERIAL_START_GC
+	state["galactic_credits"][owner] = IMPERIAL_START_GC * MAP.preset_factor(state["map"].get("settings", {}), "empire", 0.65, 1.50)
 	system["owner"] = owner
 	system["planetless"] = false
 	system["station"] = {"hp": REINFORCED_STATION_HP, "reinforced_plating": true, "laser_matrix": true, "weapons": [_new_pds(), _new_pds(), _new_pds(), _new_pds()]}
@@ -454,8 +461,10 @@ static func _spawn_imperial_fleet(state: Dictionary, index: int, system: Diction
 	var station: Vector2 = station_position(state, index, float(state["elapsed"]))
 	var phase: float = fposmod(float(state["map"]["seed"]), TAU)
 	var kinds: Array = []
+	var strength: float = MAP.preset_factor(state["map"].get("settings", {}), "empire", 0.65, 1.50)
 	for entry in [["fighter", 12], ["cruiser", 4], ["destroyer", 2], ["railgun_ship", 2], ["miner", 3], ["ship", 2], ["science_ship", 1], ["construction_ship", 1]]:
-		for count in range(int(entry[1])):
+		var count_for_kind: int = maxi(1, roundi(float(entry[1]) * strength)) if military_hull(str(entry[0])) else int(entry[1])
+		for count in range(count_for_kind):
 			kinds.append(entry[0])
 	for slot in range(kinds.size()):
 		var kind: String = kinds[slot]
