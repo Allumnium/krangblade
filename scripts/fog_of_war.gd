@@ -9,7 +9,7 @@ var _sensor_contacts: Dictionary = {}
 var observing: bool = false
 var revealed: bool = false
 var _mask_stride: int = 1
-var _mask_live: Dictionary = {} # Coarse pixel -> count of live exact cells.
+var _mask_live := PackedInt32Array() # Dense coarse pixel counts; exact vision remains unchanged.
 var _ship_vision_cache: Dictionary = {}
 var _explored: Dictionary = {}
 var texture: ImageTexture
@@ -136,7 +136,8 @@ func _update_mask(prior_live: Dictionary, map_size: Vector2) -> void:
 	var rebuild: bool = stride_changed or _mask_image == null or _mask_image.get_size() != dimensions
 	var changed: bool = rebuild
 	if rebuild:
-		_mask_live.clear()
+		_mask_live.resize(dimensions.x * dimensions.y)
+		_mask_live.fill(0)
 		_mask_image = Image.create(dimensions.x, dimensions.y, false, Image.FORMAT_RGBA8)
 		_mask_image.fill(Color(0.015, 0.025, 0.04, 1.0))
 		for key in _explored:
@@ -146,9 +147,10 @@ func _update_mask(prior_live: Dictionary, map_size: Vector2) -> void:
 		for key in _live:
 			var pixel: Vector2i = _mask_cell(key)
 			if bounds.has_point(pixel):
-				_mask_live[pixel] = int(_mask_live.get(pixel, 0)) + 1
-		for pixel in _mask_live:
-			_mask_image.set_pixelv(pixel, live_color)
+				var offset: int = pixel.y * dimensions.x + pixel.x
+				if _mask_live[offset] == 0:
+					_mask_image.set_pixelv(pixel, live_color)
+				_mask_live[offset] += 1
 	else:
 		# Only convert changed exact cells into coarse coordinates. Accumulate
 		# net deltas first, so moves inside a single texel never flicker or
@@ -165,15 +167,16 @@ func _update_mask(prior_live: Dictionary, map_size: Vector2) -> void:
 				if bounds.has_point(pixel):
 					deltas[pixel] = int(deltas.get(pixel, 0)) + 1
 		for pixel in deltas:
-			var old_count: int = int(_mask_live.get(pixel, 0))
+			var offset: int = pixel.y * dimensions.x + pixel.x
+			var old_count: int = _mask_live[offset]
 			var next_count: int = old_count + int(deltas[pixel])
 			if next_count <= 0:
-				_mask_live.erase(pixel)
+				_mask_live[offset] = 0
 				if old_count > 0:
 					_mask_image.set_pixelv(pixel, explored_color)
 					changed = true
 			else:
-				_mask_live[pixel] = next_count
+				_mask_live[offset] = next_count
 				if old_count == 0:
 					_mask_image.set_pixelv(pixel, live_color)
 					changed = true

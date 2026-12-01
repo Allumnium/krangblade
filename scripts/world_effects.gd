@@ -118,6 +118,25 @@ func draw_owned_laser(origin: Vector2, target: Vector2, owner: int, width: float
 
 const BLASTER_MUZZLES = {"scout": [Vector2(11, 0)], "fighter": [Vector2(1, -5), Vector2(1, 5)], "cruiser": [Vector2(17, 0), Vector2(5, -10), Vector2(5, 10)], "destroyer": [Vector2(34, -5), Vector2(34, 5), Vector2(14, -15), Vector2(14, 15)]}
 
+# Visual-only kick from the existing authoritative shot timestamps.
+# Do not change world position, picking, collision, or firing solutions.
+static func weapon_recoil(ship: Dictionary, now: float, facing: Vector2) -> Vector2:
+	var kick := Vector2.ZERO
+	for event in ship.get("mounted_shots", []):
+		var age: float = maxf(0.0, now - float(event["started"]))
+		var weapon: String = str(event["type"])
+		var magnitude: float = 4.0 if weapon == "railgun" else (1.8 if weapon == "missile" else (0.7 if weapon == "laser" else 1.4))
+		var recovery: float = 0.28 if weapon == "railgun" else 0.16
+		if age < recovery:
+			var origin: Vector2 = event["origin"]
+			var endpoint: Vector2 = event["endpoint"]
+			kick -= origin.direction_to(endpoint) * magnitude * pow(1.0 - age / recovery, 2.0)
+	if ship.get("mounted_shots", []).is_empty() and ship.has("blaster_fired"):
+		var age: float = maxf(0.0, now - float(ship["blaster_fired"]))
+		if age < 0.16:
+			kick -= facing * 1.4 * pow(1.0 - age / 0.16, 2.0)
+	return kick.limit_length(4.5)
+
 func draw_mounted_shots(state: Dictionary, ship: Dictionary, pose: Dictionary, celestial_view: CELESTIAL_VIEW, project: Callable, empire_color: Callable, ship_scale: Callable, world_batches: WORLD_RENDER_BATCHES) -> void:
 	var now: float = celestial_view.orbit_time(state)
 	var tint: Color = empire_color.call(int(ship["owner"]))

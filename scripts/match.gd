@@ -1787,8 +1787,7 @@ func _build_body_overview(parent: Container) -> void:
 
 func _refresh_body_overview(system: Dictionary) -> void:
 	var owner: int = int(system["owner"])
-	var roster: Dictionary = session.get("players")
-	var owner_name: String = "Neutral" if owner == 0 else ("The Empire" if ECONOMY.is_imperial_owner(_state(), owner) else str(roster.get(owner, {}).get("name", "Player")))
+	var owner_name: String = "Neutral" if owner == 0 else _empire_name(owner)
 	body_title.text = _body_name(selected, selected_body)
 	body_context.text = "%s\n%s" % [_system_name(selected), owner_name]
 	var has_battery: bool = system.get("pds", {}).has(selected_body)
@@ -1807,6 +1806,22 @@ func _refresh_body_overview(system: Dictionary) -> void:
 		lines.append("No resource production")
 	if has_battery:
 		lines.append("PDS · Operational")
+	# The paid queue is authoritative; delivery is still part of the upgrade.
+	# Only show our own construction, not another faction's private queue.
+	if owner == _me():
+		var active: Dictionary = ECONOMY.station_construction_job(system)
+		for job in system.get("queue", []):
+			if ECONOMY.planetary_upgrade_slot(_state(), selected, job) != selected_body:
+				continue
+			var label: String = "Housing" if job["kind"] == "habitation" else ("PDS" if job["kind"] == "pds" else str(ECONOMY.ECONOMY_BUILDINGS.get(job["target"], {}).get("name", job["target"])))
+			if job["kind"] != "pds":
+				label += " · Lv %d" % int(job["level"])
+			var status: String = "Queued"
+			if job.has("delivery_slot"):
+				status = "Delivering · %.0f%%" % (100.0 * clampf(1.0 - float(job["delivery_remaining"]) / ECONOMY.PLANET_UPGRADE_DELIVERY_TIME, 0.0, 1.0))
+			elif not active.is_empty() and job["id"] == active["id"]:
+				status = "Upgrading · %.0f%%" % (100.0 * clampf(float(job["progress"]) / maxf(ECONOMY.EPS, float(job["work"])), 0.0, 1.0))
+			lines.append("%s — %s" % [label, status])
 	body_status.text = "\n".join(lines)
 	body_status.visible = true
 
@@ -3325,8 +3340,7 @@ func _refresh() -> void:
 		population_delta_label.text = ""
 		return
 	var owner: int = int(p["owner"])
-	var roster: Dictionary = session.get("players")
-	var name_text: String = "Neutral" if owner == 0 else ("The Empire" if ECONOMY.is_imperial_owner(state, owner) else str(roster.get(owner, {}).get("name", "Player")))
+	var name_text: String = "Neutral" if owner == 0 else _empire_name(owner)
 	info.text = ("Space Station · " if building_selection_kind == "station" else "") + _system_name(selected)
 	info.tooltip_text = info.text + (" · Home" if bool(p["home"]) else "")
 	if station_selected and ECONOMY.has_station(p):
@@ -6082,8 +6096,7 @@ func _draw_map_content() -> void:
 				structure_view.draw_static_construction(map_canvas, ship, point, scale, empire)
 			continue
 		if kind == "wall_segment":
-			var wall_color: Color = empire
-			map_canvas.draw_line(_screen_point(ship["wall_a"]), _screen_point(ship["wall_b"]), wall_color, scale * 5.0, true)
+			structure_view.draw_wall_field(map_canvas, _screen_point(ship["wall_a"]), _screen_point(ship["wall_b"]), scale, empire, visual_clock, 1.0, viewport_bounds)
 			continue
 		if kind == "warp_gate":
 			var gate_radius: float = 44.0 * scale
@@ -6102,9 +6115,12 @@ func _draw_map_content() -> void:
 			owner_textures[owner] = texture
 		var draw_order: float = -1.0 if ECONOMY.is_static_structure(ship) else float(ECONOMY.ship_size(kind)) * 1000.0 + half_size * HULL_ART.visual_scale(kind)
 		var art_angle: float = direction.angle() + HULL_ART.sprite_heading_offset(kind)
+		var art_point: Vector2 = point
+		if not ECONOMY.is_static_structure(ship) and simulation_running and scale >= 0.65:
+			art_point += WORLD_EFFECTS.weapon_recoil(ship, celestial_view.orbit_time(state), direction.normalized()) * scale
 		if shield > 0.0 and half_size * scale >= 3.0 and visible_flag_opacity < 0.98:
-			world_batches.queue_overview_hull(hull_art.shield_texture(kind, texture), point, art_angle, half_size * scale * HULL_ART.shield_extent_multiplier(), cloaked, draw_order - 0.1 if draw_order >= 0.0 else -1.0, shield, WORLD_RENDER_BATCHES.shield_impact(ship, float(state["elapsed"])))
-		world_batches.queue_overview_hull(texture, point, art_angle, half_size * scale, cloaked, draw_order, 0.0 if cloaked else 1.0)
+			world_batches.queue_overview_hull(hull_art.shield_texture(kind, texture), art_point, art_angle, half_size * scale * HULL_ART.shield_extent_multiplier(), cloaked, draw_order - 0.1 if draw_order >= 0.0 else -1.0, shield, WORLD_RENDER_BATCHES.shield_impact(ship, float(state["elapsed"])))
+		world_batches.queue_overview_hull(texture, art_point, art_angle, half_size * scale, cloaked, draw_order, 0.0 if cloaked else 1.0)
 		var group_key := Vector2i(owner, ECONOMY.armada_id(ship))
 		if visible_flag_opacity > 0.001 and int(armada_markers.get(group_key, {}).get("count", 0)) < 2:
 			var flag_at: Vector2 = point
