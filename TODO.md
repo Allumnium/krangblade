@@ -1,6 +1,7 @@
 # Solarchy — development TODO
 
-## Active completion milestone — v0.174.6
+## Active completion milestone — v0.175.0
+- [ ] Validate Codex body/table/note matches, case/whitespace, empty and no-match queries; stats event attribution, score math, baseline/final sampling, bounded history, no live intelligence leakage, identical host/guest final results, eliminated factions, graph scale, reopening and narrow layout. Track per-attacker damage dealt when accurate attribution is available.
 - [ ] Verify authority first-crossing favor alerts at 80 and 90 (including skipped threshold, decay/re-cross, snapshot replication, both host/guest and AI), bell opens Favor Details, repair effect label and positive result/observer text.
 - [ ] Verify no early unlock at 80% or from contributor ties, actual completion unlocks for all, contributions/favor and snapshot parity, retained own-territory retrofits. Check completed/excluded tooltip hover, unknown tiles, outside-click dismissal and no click-through on Codex/research/settings/Empire and nested hotkeys/confirmation. Previous arena reward designs below are historical and superseded by completion-only access.
 - [ ] Validate Industry/Housing labels and objective, locked/complete Incubator slot on station/planet cards, direct/continuous construction rejection, Imperial supplies and AI ballot diversity/stability; test damaged civilian/combat repair routing, safe allied permissions, explicit orders, cargo retention, full-health resumption and opt-out. Verify Empire name and lobby guide at narrow sizes. Rerun parser after stage-worker fixture correction.

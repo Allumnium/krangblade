@@ -1,5 +1,7 @@
 # Solarchy — active thoughts
 
+- v0.175.0: Cumulative combat destruction/loss, RP, production/mining, settled trade, base/tax income, builds and colonies; provisional score weights. Bounded 15-second timeline with adaptive thinning, eight metrics, terminal-only public stats. Results reopen from menu. Codex indexes actual article strings including tables/notes. Per-attacker nonlethal damage deferred (aggregation lacks attribution). Godot/visual/ENet validation pending.
+
 - v0.174.6 addition: Repairing +N/s replaces territory HP label. Persist per-competitor first 80/90 favor milestones on authority and show public one-time notification rows linking to Favor Details; match result names winner instead of Defeat, eliminated observer message neutral. Runtime validation pending.
 
 - v0.174.6: Shared technologies unlock globally at 100% research only; remove 80% contributor early grants, milestone split and early-access/leadership award snapshot fields. Preserve contribution accounting, favor and existing home-territory retrofit behavior; dormant Shield Contest settlement now grants favor only. Research history tiles receive mouse hover and display effect/status, including excluded technologies; unknowns stay hidden. Borderless Codex, research/favor/events, main/in-game settings, hotkeys, Empire, war confirmation and match result use dismissible popups; outside war confirmation cancels rather than confirms. Runtime UI/ENet verification pending.

@@ -1099,6 +1099,7 @@ static func _accrue_base_galactic_income(state: Dictionary, dt: float) -> void:
 	for owner in credits:
 		if int(owner) > 0 and not state.get("eliminated", []).has(owner):
 			credits[owner] = float(credits[owner]) + BASE_GALACTIC_INCOME * dt
+			_stat_add(state, int(owner), "income", BASE_GALACTIC_INCOME * dt)
 
 static func resident_tax_income(state: Dictionary, player: int) -> float:
 	var total: float = 0.0
@@ -1123,7 +1124,9 @@ static func _accrue_resident_taxes(state: Dictionary, dt: float, bases: Dictiona
 		if owner > 0 and credits.has(owner):
 			var basis: Dictionary = bases.get(index, {})
 			var factor: float = _rank_factor(planet, "rank_tax", 0.05) if basis.is_empty() else float(basis["tax"])
-			credits[owner] = float(credits[owner]) + maxf(0.0, float(planet["population"])) * RESIDENT_TAX_RATE * factor * dt
+			var income: float = maxf(0.0, float(planet["population"])) * RESIDENT_TAX_RATE * factor * dt
+			credits[owner] = float(credits[owner]) + income
+			_stat_add(state, owner, "income", income)
 
 static func ship_upkeep(kind: String) -> float:
 	return float(SHIP_UPKEEP_GC.get(kind, 0.0))
@@ -2090,6 +2093,7 @@ static func _convert_colony(state: Dictionary, ship: Dictionary, at: int) -> boo
 		var amount: float = float(ship.get("cargo", {}).get(resource, 0.0))
 		ship["cargo"][resource] = amount - deposit_station_stock(state, colony, resource, amount)
 	_drop_carried(state, ship)
+	_stat_add(state, int(ship["owner"]), "colonies")
 	_record_getting_started_colony(state, int(ship["owner"]))
 	return true # consumed to establish the colony
 
@@ -3071,6 +3075,8 @@ static func trade_price(state: Dictionary, seller: int, buyer: int, resource: St
 static func _award_imperial_trade_favor(state: Dictionary, seller: int, buyer: int, settled_gc: float) -> void:
 	if seller == buyer or settled_gc <= 0.0:
 		return
+	_stat_add(state, seller, "trade", settled_gc)
+	_stat_add(state, buyer, "trade", settled_gc)
 	if is_imperial_owner(state, seller):
 		adjust_imperial_favor(state, buyer, settled_gc / IMPERIAL_TRADE_GC_PER_FAVOR, "Imperial trade")
 	elif is_imperial_owner(state, buyer):
@@ -3348,6 +3354,9 @@ static func _finish(state: Dictionary, index: int, p: Dictionary, item: Dictiona
 			_launch_finished_hull(state, index, p, item)
 			if not bool(item.get("starting_fleet", false)):
 				_record_hull_built(state, int(p["owner"]), str(item["kind"]))
+				_stat_add(state, int(p["owner"]), "ships_built")
+	if not SHIP_KINDS.has(item["kind"]):
+		_stat_add(state, int(p["owner"]), "construction")
 	_record_getting_started_upgrade(state, int(p["owner"]), item)
 	if not SHIP_KINDS.has(item["kind"]) and state.get("objectives", {}).has(int(p["owner"])):
 		var progress: Dictionary = state["objectives"][int(p["owner"])]
@@ -3665,6 +3674,7 @@ static func _produce_planet_resources(state: Dictionary, p: Dictionary, dt: floa
 		var reserve: float = capacity * float(p["thresholds"][resource]["min"]) / 100.0
 		var used: float = minf(demand, minf(maxf(0.0, stored), reserve) + potential)
 		var produced: float = minf(potential, used + empire_storage_free(state, p, resource))
+		_stat_add(state, int(p["owner"]), "produced", produced)
 		_record_flow(p, "Production", resource, produced)
 		# Presentation accounting only: actual accepted planetary output,
 		# excluding orbital food as in the planet inspector.
@@ -6656,6 +6666,7 @@ static func _miner_extract(state: Dictionary, ship: Dictionary, field: Dictionar
 		var amount: float = minf(free, minf(float(chunk["remaining"]), minf(MINER_RATE * _player_factor(state, int(ship["owner"]), "rank_extraction", 0.10) * float(field[resource]) * dt, float(budgets[field_index][resource]))))
 		ship["mining_active"] = amount > EPS
 		_cargo_stat(ship, "tons_picked", resource, amount)
+		_stat_add(state, int(ship["owner"]), "mined", amount)
 		ship["cargo"][resource] = float(ship["cargo"].get(resource, 0.0)) + amount
 		chunk["remaining"] = maxf(0.0, float(chunk["remaining"]) - amount)
 		budgets[field_index][resource] = maxf(0.0, float(budgets[field_index][resource]) - amount)
@@ -8457,6 +8468,7 @@ static func _begin_shared_research(state: Dictionary, project_id: String, cost: 
 	return true
 
 static func _record_shared_research_contribution(state: Dictionary, owner: int, amount: float) -> void:
+	_stat_add(state, owner, "research", amount)
 	var research: Dictionary = state["shared_research"]
 	var project_id: String = str(research["active"])
 	var all_contributions: Dictionary = research.get("contributions", {})
@@ -8491,6 +8503,8 @@ static func _contribute_shared_research(state: Dictionary, ship: Dictionary, dt:
 	if float(research["progress"]) >= float(research["cost"]):
 		var completed_id: String = str(research["active"])
 		research["completed"].append(completed_id)
+		for contributor in research.get("contributions", {}).get(completed_id, {}):
+			_stat_add(state, int(contributor), "technologies")
 		_lock_excluded_council_technology(state, completed_id)
 		if completed_id == "planetary_enrichment":
 			for system in state["planets"]:
@@ -10094,6 +10108,7 @@ static func _work_construction(state: Dictionary, graph: Dictionary, ship: Dicti
 				var old_max: float = hull_max_hp(site)
 				site["structure_level"] = mini(3, cannon_level(site) + 1)
 				site["hp"] = minf(hull_max_hp(site), float(site["hp"]) + hull_max_hp(site) - old_max)
+			_stat_add(state, int(site["owner"]), "construction")
 			_refund_site(state, site, false)
 			ship.erase("construction_target")
 		return true
@@ -13447,6 +13462,7 @@ static func _resolve_combat_damage(state: Dictionary, graph: Dictionary, frame: 
 				ship["defend_until"] = float(state["elapsed"]) + 18.0
 			_apply_reward_damage(ship, hull_max_hp(ship), float(damage[id]), float(state["elapsed"]))
 			if float(ship["hp"]) <= EPS:
+				_stat_destruction(state, int(ship["owner"]), int(killed_by.get(id, {}).get("owner", 0)), is_static_structure(ship))
 				if killed_by.has(id):
 					_award_combat_favor(state, int(killed_by[id]["owner"]), int(ship["owner"]), str(ship["kind"]))
 				if killed_by.has(id) and SHIP_KINDS.has(ship["kind"]) and state.get("objectives", {}).has(int(killed_by[id]["owner"])):
@@ -13467,6 +13483,7 @@ static func _resolve_combat_damage(state: Dictionary, graph: Dictionary, frame: 
 		var station: Dictionary = state["planets"][index]["station"]
 		_apply_reward_damage(station, station_max_hp(state["planets"][index]), float(damage[id]), float(state["elapsed"]))
 		if float(station["hp"]) <= EPS:
+			_stat_destruction(state, int(state["planets"][index]["owner"]), int(killed_by.get(id, {}).get("owner", 0)), true)
 			if killed_by.has(id):
 				var attacker_owner: int = int(killed_by[id]["owner"])
 				var station_owner: int = int(state["planets"][index]["owner"])
@@ -13491,6 +13508,7 @@ static func _resolve_shipyard_damage(state: Dictionary, graph: Dictionary, yard_
 	for id in destroyed:
 		var location: Vector2i = yard_targets[id]
 		var planet: Dictionary = state["planets"][location.x]
+		_stat_destruction(state, int(planet["owner"]), int(killed_by.get(id, {}).get("owner", 0)), true)
 		if killed_by.has(id):
 			_award_combat_favor(state, int(killed_by[id]["owner"]), int(planet["owner"]), "shipyard")
 		_record_ship_destruction(state, graph, {"id": id, "kind": "shipyard", "owner": planet["owner"], "position": shipyard_position(state, location.x, location.y, float(state["elapsed"])), "heading": Vector2.UP})
@@ -16257,6 +16275,78 @@ static func swap_authority_cache_probe(value: int) -> int:
 	_authority_cache_probe = value
 	return prior
 
+# Match-owned cumulative statistics, separate from favor and victory.
+static func initialize_match_statistics(state: Dictionary) -> void:
+	var rows: Dictionary = {}
+	for player in state.get("starting_empires", []):
+		rows[int(player)] = {"ships_destroyed": 0.0, "structures_destroyed": 0.0, "ships_lost": 0.0, "structures_lost": 0.0, "research": 0.0, "technologies": 0.0, "mined": 0.0, "produced": 0.0, "trade": 0.0, "income": 0.0, "construction": 0.0, "ships_built": 0.0, "colonies": 0.0}
+	state["match_statistics"] = rows
+	state["match_history"] = []
+	state["match_history_interval"] = 15.0
+	_sample_match_statistics(state, true)
+
+static func _stat_add(state: Dictionary, player: int, key: String, amount: float = 1.0) -> void:
+	if amount <= 0.0 or not state.has("match_statistics"):
+		return
+	var rows: Dictionary = state["match_statistics"]
+	if rows.has(player):
+		var row: Dictionary = rows[player]
+		row[key] = float(row.get(key, 0.0)) + amount
+
+static func _stat_destruction(state: Dictionary, victim: int, attacker: int, structure: bool) -> void:
+	_stat_add(state, victim, "structures_lost" if structure else "ships_lost")
+	if attacker != victim:
+		_stat_add(state, attacker, "structures_destroyed" if structure else "ships_destroyed")
+
+static func match_performance(row: Dictionary) -> Dictionary:
+	var combat: float = 25.0 * float(row.get("ships_destroyed", 0)) + 50.0 * float(row.get("structures_destroyed", 0))
+	var science: float = float(row.get("research", 0))
+	var economy: float = 0.2 * float(row.get("mined", 0)) + 0.1 * float(row.get("produced", 0)) + 0.01 * (float(row.get("trade", 0)) + float(row.get("income", 0))) + 10.0 * (float(row.get("construction", 0)) + float(row.get("ships_built", 0))) + 50.0 * float(row.get("colonies", 0))
+	return {"combat": combat, "science": science, "economy": economy, "total": combat + science + economy}
+
+static func _sample_match_statistics(state: Dictionary, force: bool = false) -> void:
+	if not state.has("match_statistics"):
+		return
+	var history: Array = state["match_history"]
+	var now: float = float(state.get("elapsed", 0.0))
+	var interval: float = float(state["match_history_interval"])
+	if not history.is_empty() and not force and now < float(history.back()["time"]) + interval - EPS:
+		return
+	var sample: Dictionary = {"time": now, "players": {}}
+	for player in state["match_statistics"]:
+		var values: Dictionary = match_performance(state["match_statistics"][player])
+		values["fleet"] = 0.0
+		values["population"] = 0.0
+		values["systems"] = 0.0
+		values["favor"] = imperial_favor(state, int(player))
+		sample["players"][player] = values
+	for planet in state.get("planets", []):
+		var owner: int = int(planet["owner"])
+		if sample["players"].has(owner):
+			var values: Dictionary = sample["players"][owner]
+			values["population"] += float(planet["population"]) + embarked_construction_population(planet)
+			if has_station(planet):
+				values["systems"] += 1.0
+	for ship in state.get("ships", []):
+		var owner: int = int(ship["owner"])
+		if sample["players"].has(owner) and not is_static_structure(ship):
+			var values: Dictionary = sample["players"][owner]
+			values["population"] += float(ship.get("crew", 0.0))
+			if military_hull(str(ship["kind"])):
+				values["fleet"] += hull_max_hp(ship)
+	if not history.is_empty() and is_equal_approx(float(history.back()["time"]), now):
+		history[history.size() - 1] = sample
+	else:
+		history.append(sample)
+	if history.size() > 121:
+		var compact: Array = []
+		for i in range(0, history.size(), 2):
+			compact.append(history[i])
+		if compact.back() != history.back():
+			compact.append(history.back())
+		state["match_history"] = compact
+		state["match_history_interval"] = interval * 2.0
+
 static func advance_authority_substep(state: Dictionary, dt: float, profile: Dictionary = {}) -> bool:
 	var diplomatic_revision: int = int(state.get("diplomacy_revision", 0))
 	state["_favor_race_active"] = true
@@ -16265,6 +16355,7 @@ static func advance_authority_substep(state: Dictionary, dt: float, profile: Dic
 	var treaty_changed: bool = diplomatic_revision != int(state.get("diplomacy_revision", 0))
 	var outcome_started: int = Time.get_ticks_usec() if not profile.is_empty() else 0
 	var changed: bool = update_match_outcome(state)
+	_sample_match_statistics(state, not state.get("match_result", {}).is_empty())
 	state.erase("_favor_first")
 	if not profile.is_empty():
 		profile["Match outcome"] = int(profile.get("Match outcome", 0)) + Time.get_ticks_usec() - outcome_started
