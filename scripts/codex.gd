@@ -22,6 +22,9 @@ var article_scroll: ScrollContainer
 var article: VBoxContainer
 var active_topic: int = 0
 var in_match: bool = true
+var topic_search: Array[String] = []
+var indexing_topic: bool = false
+var search_fragments: PackedStringArray = []
 
 func _ready() -> void:
 	title = "Solarchy Codex"
@@ -72,7 +75,7 @@ func _ready() -> void:
 	nav_panel.add_child(nav)
 	_label(nav, "TOPICS", 12, HUD.ACCENT)
 	search_box = LineEdit.new()
-	search_box.placeholder_text = "Search topics…"
+	search_box.placeholder_text = "Search Codex…"
 	search_box.clear_button_enabled = true
 	nav.add_child(search_box)
 	navigation = ItemList.new()
@@ -106,6 +109,7 @@ func _ready() -> void:
 	article_scroll.add_child(article)
 	search_box.text_changed.connect(_rebuild_navigation)
 	navigation.item_selected.connect(_select_topic)
+	_index_topics()
 	_rebuild_navigation("")
 
 func _input(event: InputEvent) -> void:
@@ -126,6 +130,8 @@ func _panel(parent: Container, background: Color, margin: int = 9) -> PanelConta
 	return p
 
 func _label(parent: Container, value: String, points: int = 14, tint: Color = HUD.TEXT) -> Label:
+	if indexing_topic:
+		search_fragments.append(value)
 	var l := Label.new()
 	l.text = value
 	l.add_theme_font_size_override("font_size", points)
@@ -146,7 +152,7 @@ func _rebuild_navigation(query: String) -> void:
 	var previous: int = -1
 	for i in range(TOPICS.size()):
 		var entry: Array = TOPICS[i]
-		if not query.strip_edges().is_empty() and not (" ".join(PackedStringArray(entry))).to_lower().contains(query.strip_edges().to_lower()):
+		if not query.strip_edges().is_empty() and not topic_search[i].contains(query.strip_edges().to_lower()):
 			continue
 		navigation.add_item(str(entry[1]))
 		var row: int = navigation.item_count - 1
@@ -175,9 +181,29 @@ func _clear_article() -> void:
 		article.remove_child(child)
 		child.queue_free()
 
+func _index_topics() -> void:
+	var visible_article: VBoxContainer = article
+	indexing_topic = true
+	topic_search.clear()
+	for i in range(TOPICS.size()):
+		article = VBoxContainer.new()
+		search_fragments = PackedStringArray(TOPICS[i])
+		_render_topic(i)
+		topic_search.append(" ".join(search_fragments).to_lower())
+		article.free()
+	article = visible_article
+	indexing_topic = false
+	search_fragments.clear()
+
 func _show_topic(index: int) -> void:
 	active_topic = index
 	_clear_article()
+	_render_topic(index)
+	_make_passive(article)
+	article_scroll.set_deferred("scroll_vertical", 0)
+	article_scroll.set_deferred("scroll_horizontal", 0)
+
+func _render_topic(index: int) -> void:
 	_label(article, str(TOPICS[index][1]), 27)
 	article.add_child(HSeparator.new())
 	match index:
@@ -193,9 +219,6 @@ func _show_topic(index: int) -> void:
 		9: _controls()
 		10: _multiplayer()
 		11: _shield_contest()
-	_make_passive(article)
-	article_scroll.set_deferred("scroll_vertical", 0)
-	article_scroll.set_deferred("scroll_horizontal", 0)
 
 # All article elements are informational. Wheel input reaches the scroll pane.
 func _make_passive(node: Control) -> void:
@@ -211,6 +234,8 @@ func _article_text(parent: Container, value: String, points: int = 14, tint: Col
 	if not value.contains(HUD.CREDIT_MARKER):
 		_label(parent, value, points, tint)
 		return
+	if indexing_topic:
+		search_fragments.append(value.replace(HUD.CREDIT_MARKER, "GC"))
 	var rich: RichTextLabel = HUD.currency_label(points, tint)
 	parent.add_child(rich)
 	HUD.add_credit_text(rich, value, points)
@@ -282,7 +307,7 @@ func _overview() -> void:
 	_section("Exploration")
 	_body("Toggle Explore on a Scout to immediately replace its orders with scouting. Scouts seek nearby unexplored space first, then refresh dark areas, and avoid sensor-detected hostiles. Ship sensors reach twice as far as vision and show flags through fog. Science Vessels have %.0f sight and %.0f sensor range." % [E.sight_radius("science_ship"), E.sensor_radius("science_ship")])
 	_section("Victory")
-	_body("First surviving faction to reach %.0f Imperial favor wins individually. Open Details in the Empire Favor sidebar for ranked scores and actual gains/losses by source. Destroy the Imperial capital to win immediately; only the faction credited with its destruction wins. Ordinary conquest ends a match when only one competing side survives. Energy Shields follows normal research; the arena is shelved. An empire is defeated when it loses its stations and cannot establish a new colony. Defeated players can observe the full map." % E.IMPERIAL_FAVOR_MAX)
+	_body("First surviving faction to reach %.0f Imperial favor wins individually. Open Details in the Empire Favor sidebar for ranked scores and actual gains/losses by source. Destroy the Imperial capital to win immediately; only the faction credited with its destruction wins. Ordinary conquest ends a match when only one competing side survives. Energy Shields follows normal research; the arena is shelved. An empire is defeated when it loses its stations and cannot establish a new colony. Defeated players can observe the full map. Match results compare cumulative combat, science and economy scores with faction-colored timelines. Score does not determine victory. Search the Codex by title or article text." % E.IMPERIAL_FAVOR_MAX)
 
 func _resources() -> void:
 	_resource_card("Metals", "Construction. Mine asteroids or build Industry.")

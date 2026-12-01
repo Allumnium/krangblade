@@ -787,6 +787,7 @@ func _activate_match(snapshot: Dictionary, map_seed: int) -> void:
 	economy["time_speed"] = 1
 	economy["eliminated"] = []
 	economy["match_result"] = {}
+	ECONOMY.initialize_match_statistics(economy)
 	if not is_solo and multiplayer.is_server():
 		replication_map_template = (economy["map"] as Dictionary).duplicate(true)
 		replication_planet_template = _planet_template(economy["planets"])
@@ -1811,6 +1812,10 @@ func _public_reward_snapshot(state: Dictionary) -> Dictionary:
 	var result: Dictionary = state.duplicate()
 	result.erase("_ai_diplomacy_schedule")
 	result.erase("_scout_coverage")
+	if state.get("match_result", {}).is_empty():
+		result.erase("match_history")
+		result.erase("match_statistics")
+		result.erase("match_history_interval")
 	var public_objectives: Dictionary = {}
 	for id in state.get("objectives", {}):
 		var progress: Dictionary = state["objectives"][id].duplicate()

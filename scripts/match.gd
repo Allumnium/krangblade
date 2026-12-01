@@ -269,6 +269,9 @@ var match_menu: AcceptDialog
 var codex: Window
 var match_result_dialog: AcceptDialog
 var match_result_shown: bool = false
+var result_statistics: ScrollContainer
+var result_content: VBoxContainer
+var result_graph: PerformanceGraph
 var defeated_shown: bool = false
 var menu_exit: Button
 
@@ -475,6 +478,12 @@ func _build_match_dialogs() -> void:
 	add_child(match_result_dialog)
 	match_result_dialog.close_requested.connect(match_result_dialog.hide)
 	match_result_dialog.add_button("Leave match", false, "leave")
+	result_statistics = ScrollContainer.new()
+	result_statistics.hide()
+	match_result_dialog.add_child(result_statistics)
+	result_content = VBoxContainer.new()
+	result_content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	result_statistics.add_child(result_content)
 	match_result_dialog.custom_action.connect(func(action: StringName) -> void:
 		if action == &"leave":
 			match_result_dialog.hide()
@@ -3381,15 +3390,122 @@ func _refresh_match_result(state: Dictionary) -> void:
 			match_result_dialog.dialog_text = "No surviving teams." if team == 0 else "Team %d wins by conquest." % team
 		match_result_dialog.dialog_text = match_result_dialog.title + "\n" + match_result_dialog.dialog_text
 		match_result_dialog.ok_button_text = "Review map"
-		match_result_dialog.popup_centered.call_deferred(Vector2i(320, 140))
+		_build_result_statistics(state)
+		match_menu.add_button("Match results", true, "results")
+		_open_match_results.call_deferred()
 	elif result.is_empty() and state.get("eliminated", []).has(_me()) and not defeated_shown:
 		defeated_shown = true
 		if is_instance_valid(codex):
 			codex.hide()
+		result_statistics.hide()
 		match_result_dialog.title = "Observe the match"
 		match_result_dialog.dialog_text = "Your empire’s campaign has ended.\nYour remaining ships will continue autonomously."
 		match_result_dialog.ok_button_text = "Observe match"
 		match_result_dialog.popup_centered.call_deferred(Vector2i(320, 140))
+
+func _open_match_results() -> void:
+	var available: Vector2 = get_viewport_rect().size
+	var target := Vector2i(mini(900, int(available.x) - 32), mini(700, int(available.y) - 32))
+	result_statistics.custom_minimum_size = Vector2(maxi(260, target.x - 50), maxi(160, target.y - 150))
+	match_result_dialog.popup_centered(target)
+
+func _result_label(parent: Container, value: String, tint: Color = Color.WHITE) -> Label:
+	var label := Label.new()
+	label.text = value
+	label.add_theme_color_override("font_color", tint)
+	parent.add_child(label)
+	return label
+
+func _build_result_statistics(state: Dictionary) -> void:
+	for child in result_content.get_children():
+		result_content.remove_child(child)
+		child.queue_free()
+	var rows: Dictionary = state.get("match_statistics", {})
+	if rows.is_empty():
+		result_statistics.hide()
+		return
+	result_statistics.show()
+	var ids: Array = rows.keys()
+	ids.sort_custom(func(a: int, b: int) -> bool: return float(ECONOMY.match_performance(rows[a])["total"]) > float(ECONOMY.match_performance(rows[b])["total"]))
+	_result_label(result_content, "PERFORMANCE SCORE  /  %.1f minutes" % (float(state.get("elapsed", 0.0)) / 60.0), HUD.ACCENT)
+	var table := GridContainer.new()
+	table.columns = 5
+	table.add_theme_constant_override("h_separation", 18)
+	result_content.add_child(table)
+	for heading in ["Faction", "Total", "Combat", "Science", "Economy"]:
+		_result_label(table, heading, HUD.MUTED)
+	for id in ids:
+		var scores: Dictionary = ECONOMY.match_performance(rows[id])
+		_result_label(table, _empire_name(int(id)), _empire_color(int(id)))
+		for key in ["total", "combat", "science", "economy"]:
+			_result_label(table, "%.0f" % float(scores[key]))
+	result_content.add_child(HSeparator.new())
+	var selector := OptionButton.new()
+	var metrics: Array[String] = ["total", "combat", "science", "economy", "fleet", "population", "systems", "favor"]
+	for heading in ["Total score", "Combat score", "Science score", "Economy score", "Fleet strength (max HP)", "Population", "Owned systems", "Imperial favor"]:
+		selector.add_item(heading)
+	result_content.add_child(selector)
+	result_graph = PerformanceGraph.new()
+	result_graph.custom_minimum_size = Vector2(0, 230)
+	result_graph.history = state.get("match_history", [])
+	for id in ids:
+		result_graph.colors[id] = _empire_color(int(id))
+	result_content.add_child(result_graph)
+	selector.item_selected.connect(func(index: int) -> void:
+		result_graph.metric = metrics[index]
+		result_graph.queue_redraw())
+	var legend := HFlowContainer.new()
+	result_content.add_child(legend)
+	for id in ids:
+		_result_label(legend, "● " + _empire_name(int(id)), _empire_color(int(id)))
+	result_content.add_child(HSeparator.new())
+	_result_label(result_content, "FACTION ACCOMPLISHMENTS", HUD.ACCENT)
+	for id in ids:
+		var row: Dictionary = rows[id]
+		_result_label(result_content, _empire_name(int(id)), _empire_color(int(id)))
+		var details := _result_label(result_content, "Combat: %.0f ships and %.0f structures destroyed | %.0f ships and %.0f structures lost\nScience: %.1f RP | %.0f completed projects contributed to\nEconomy: %.1f t mined | %.1f t produced | %.0f GC settled trade | %.0f GC base income and taxes\nExpansion: %.0f ships built | %.0f construction completions | %.0f colonies | %+.1f final favor" % [row["ships_destroyed"], row["structures_destroyed"], row["ships_lost"], row["structures_lost"], row["research"], row["technologies"], row["mined"], row["produced"], row["trade"], row["income"], row["ships_built"], row["construction"], row["colonies"], ECONOMY.imperial_favor(state, int(id))])
+		details.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		var favor_sources: Dictionary = ECONOMY.imperial_favor_breakdown(state, int(id))
+		for source in favor_sources:
+			_result_label(result_content, "  %s: %+.2f favor" % [source, favor_sources[source]], HUD.MUTED)
+		result_content.add_child(HSeparator.new())
+	var note := _result_label(result_content, "Score is informational: 25/50 per ship/structure destroyed; 1 per RP; 0.2 per mined ton, 0.1 per produced ton, 0.01 per GC of trade or base income/taxes, 10 per completed ship/construction, 50 per colony. Victory rules are unchanged.", HUD.MUTED)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+
+class PerformanceGraph extends Control:
+	var history: Array = []
+	var colors: Dictionary = {}
+	var metric: String = "total"
+
+	func _draw() -> void:
+		if history.is_empty() or size.x < 100.0:
+			return
+		var plot := Rect2(70, 12, maxf(1.0, size.x - 100.0), maxf(1.0, size.y - 44.0))
+		var low: float = 0.0
+		var high: float = 1.0
+		var end: float = maxf(1.0, float(history.back()["time"]))
+		for sample in history:
+			for id in colors:
+				var value: float = float(sample["players"].get(id, {}).get(metric, 0.0))
+				low = minf(low, value)
+				high = maxf(high, value)
+		var font: Font = ThemeDB.fallback_font
+		for i in range(5):
+			var t: float = float(i) / 4.0
+			var y: float = plot.end.y - t * plot.size.y
+			draw_line(Vector2(plot.position.x, y), Vector2(plot.end.x, y), Color("#344353"))
+			draw_string(font, Vector2(2, y + 4), "%.1f" % lerpf(low, high, t), HORIZONTAL_ALIGNMENT_LEFT, 65, 12, Color("#aebccd"))
+			var x: float = plot.position.x + t * plot.size.x
+			draw_string(font, Vector2(x - 14, plot.end.y + 20), "%.1fm" % (end * t / 60.0), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("#aebccd"))
+		for id in colors:
+			var points := PackedVector2Array()
+			for sample in history:
+				var value: float = float(sample["players"].get(id, {}).get(metric, 0.0))
+				points.append(Vector2(plot.position.x + float(sample["time"]) / end * plot.size.x, plot.end.y - (value - low) / (high - low) * plot.size.y))
+			if points.size() > 1:
+				draw_polyline(points, colors[id], 2.0, true)
+			elif points.size() == 1:
+				draw_circle(points[0], 3.0, colors[id])
 
 func _open_codex() -> void:
 	if match_menu.visible or codex.visible:
@@ -3410,7 +3526,10 @@ func _open_menu() -> void:
 	match_menu.popup_centered(Vector2i(460, 410))
 
 func _menu_action(action: StringName) -> void:
-	if action == &"leave":
+	if action == &"results":
+		match_menu.hide()
+		_open_match_results()
+	elif action == &"leave":
 		match_menu.hide()
 		_leave()
 
