@@ -1,6 +1,7 @@
 # Solarchy — development TODO
 
-## Active completion milestone — v0.180.0
+## Active completion milestone — v0.180.1
+- [ ] Verify Empire tabs, last-tab memory, viewport/scroll behavior at narrow and normal sizes, outside-click/Esc and nested war confirmation, trade range/toggles, diplomacy and fleet target commands/locked hull filtering on solo and real ENet peers; no gameplay changes.
 - [ ] Verify planet upgrade target/queue/active/delivery/cancellation and foreign privacy, pirate labels, wall field/node construction, zoom/culling/lighting, and bounded shot recoil (blaster, missile, railgun, laser) without simulation changes. Validate packed mask pixel parity across stride/reveal/reset and benchmark fog versus reveal; continue exact incremental vision and rock-memory redesign only with measured parity. Prior CI core explicit production and normal ENet failures remain open.
 - [ ] Verify Space latest actionable notification, Tab station cycling and group behavior, modal/chat/direct-control guards, single objective, favor ledger sum/decay including mixed signs, rounded table and narrow UI, ballot flash. Profile fog vs reveal at matched fleet sizes (vision union, sensors, rock memory, mask upload, authority and frame p95); consider packed incremental coverage with separate visual mask after measurement. Verify fog memory respects map settings.
 - [ ] Verify Housing tax icon, base/rank-adjusted rate and max-level/planetless variants; attack alert jump/follow for allied hull, station, yard, destroyed target fallback and manual camera override.
