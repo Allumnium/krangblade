@@ -361,5 +361,7 @@ func draw(overlay: Control, bounds: Rect2, map_rect: Rect2, map_size: Vector2) -
 	overlay.draw_rect(Rect2(Vector2(0, inside.end.y), Vector2(bounds.size.x, bounds.end.y - inside.end.y)), dark)
 	overlay.draw_rect(Rect2(Vector2(0, inside.position.y), Vector2(inside.position.x, inside.size.y)), dark)
 	overlay.draw_rect(Rect2(Vector2(inside.end.x, inside.position.y), Vector2(bounds.end.x - inside.end.x, inside.size.y)), dark)
-	var source := Rect2(Vector2.ZERO, map_size / mask_world_cell())
-	overlay.draw_texture_rect_region(texture, map_rect, source)
+	# Submit only the visible part of the mask, even at extreme zoom.
+	var source_scale: Vector2 = (map_size / mask_world_cell()) / map_rect.size
+	var source := Rect2((inside.position - map_rect.position) * source_scale, inside.size * source_scale)
+	overlay.draw_texture_rect_region(texture, inside, source)

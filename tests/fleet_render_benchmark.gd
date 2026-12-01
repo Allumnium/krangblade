@@ -21,6 +21,8 @@ func _run() -> void:
 	var seed_value: int = 827
 	var zoom: float = 5.0
 	var live: bool = false
+	var fog: bool = false
+	var reveal: bool = false
 	var speed: int = 1
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--ships="):
@@ -33,6 +35,10 @@ func _run() -> void:
 			zoom = float(arg.get_slice("=", 1))
 		elif arg == "--live":
 			live = true
+		elif arg == "--fog":
+			fog = true
+		elif arg == "--reveal":
+			reveal = true
 		elif arg.begins_with("--speed="):
 			speed = int(arg.get_slice("=", 1))
 	if ship_count < 1 or frame_count < 30 or speed not in [1, 5]:
@@ -49,7 +55,7 @@ func _run() -> void:
 		return
 	var state: Dictionary = session.get("economy")
 	state["time_speed"] = 1
-	state["fog_of_war"] = false
+	state["fog_of_war"] = fog
 	state["ships"].clear()
 	var home: Vector2 = state["map"]["points"][0]
 	var rng := RandomNumberGenerator.new()
@@ -89,6 +95,8 @@ func _run() -> void:
 		push_error("Match scene did not load for the render benchmark.")
 		quit(1)
 		return
+	if reveal:
+		match_scene.get("fog_state").set("revealed", true)
 	session.emit_signal("economy_changed")
 	for _frame in range(30):
 		await process_frame
@@ -178,6 +186,8 @@ func _run() -> void:
 		"window": DisplayServer.window_get_size(),
 		"mode": "match_live_threaded_simulation" if live else "match_render_only_simulation_stopped",
 		"seed": seed_value,
+		"fog_rules": fog,
+		"client_reveal": reveal,
 		"ships": ship_count,
 		"camera_zoom": camera.get("zoom"),
 		"camera_world": camera.get("world"),

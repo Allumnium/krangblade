@@ -5,7 +5,7 @@ const HUD = preload("res://scripts/ui_theme.gd")
 const OBJECTIVES_WIDTH: float = 328.0
 const HUD_INSET: float = 8.0
 const CONTENT_RIGHT_MARGIN: float = HUD_INSET + 12.0
-const COUNCIL_HEADING: String = "IMPERIAL COUNCIL"
+const COUNCIL_HEADING: String = "EMPIRE FAVOR"
 const HEADER_TINT = Color("#b8d9ef")
 const OUTLINE = Color("#101824")
 const CATEGORY_HEIGHT: float = 31.0
@@ -21,6 +21,7 @@ var color_index: Callable
 var empire_color: Callable
 var objectives_toggle: Button
 var favor_toggle: Button
+var favor_details: Button
 var favor_window: Window
 var favor_summary: Label
 var research_button: Button
@@ -37,6 +38,11 @@ var research_icon: Texture2D
 var objective_credit_icon: Texture2D
 var event_button: Button
 var event_badge: Label
+var notification_panel: PanelContainer
+var notification_rows: VBoxContainer
+var notification_signature: String = ""
+var notification_seen_serial: int = 0
+var notice_source: RefCounted
 var event_window: Window
 var event_title: Label
 var event_description: Label
@@ -50,8 +56,9 @@ var completion_seen: Dictionary = {}
 var completion_clock: int = 0
 var completion_player: int = -1
 
-func build(owner: Control, session_node: Node, canvas: Control, overlay: Control, header: float, player_query: Callable, color_index_query: Callable, color_query: Callable, icon_query: Callable, _population_query: Callable) -> void:
+func build(owner: Control, session_node: Node, canvas: Control, overlay: Control, header: float, player_query: Callable, color_index_query: Callable, color_query: Callable, icon_query: Callable, _population_query: Callable, notice_history_source: RefCounted) -> void:
 	session = session_node
+	notice_source = notice_history_source
 	map_canvas = canvas
 	objectives_overlay = overlay
 	header_height = header
@@ -59,7 +66,8 @@ func build(owner: Control, session_node: Node, canvas: Control, overlay: Control
 	color_index = color_index_query
 	empire_color = color_query
 	objectives_toggle = _make_toggle("−", "Collapse objectives", _toggle_objectives)
-	favor_toggle = _make_toggle("+", "Expand Imperial favor standings", _toggle_favor)
+	favor_toggle = _make_toggle("+", "Expand Empire favor standings", _toggle_favor)
+	favor_details = _make_toggle("Details", "Empire favor standings and victory progress", _open_favor)
 	research_icon = icon_query.call("auto_research")
 	objective_credit_icon = HUD.resource_icon("GC", 14)
 	_build_favor_window(owner)
@@ -106,9 +114,14 @@ func _update_completion(state: Dictionary) -> void:
 	if old_height != _intro_height(intro):
 		layout()
 		objectives_overlay.queue_redraw()
+	if is_instance_valid(notification_panel) and notification_panel.visible:
+		_layout_notifications()
 
 func _show_intro(key: String) -> bool:
-	return not completion_seen.has(key) or completion_clock - int(completion_seen[key]) < COMPLETION_DISPLAY_MS
+	for stage in ECONOMY.DISCOVERY_REWARDS:
+		if not completion_seen.has(stage):
+			return key == stage
+	return key == "colonized" and completion_clock - int(completion_seen.get("colonized", 0)) < COMPLETION_DISPLAY_MS
 
 func _intro_height(status: Dictionary) -> float:
 	if status.is_empty():
@@ -317,6 +330,7 @@ func _build_favor_window(owner: Control) -> void:
 func _open_favor() -> void:
 	if str(session.get("phase")) != "match":
 		return
+	close_notifications()
 	var viewport: Vector2 = map_canvas.get_viewport_rect().size
 	favor_window.popup_centered(Vector2i(maxi(1, mini(620, int(viewport.x) - 32)), maxi(1, mini(680, int(viewport.y) - 32))))
 	_refresh_favor(session.get("economy"))
@@ -356,7 +370,7 @@ func _refresh_favor(state: Dictionary) -> void:
 func _toggle_favor() -> void:
 	favor_expanded = not favor_expanded
 	favor_toggle.text = "−" if favor_expanded else "+"
-	favor_toggle.tooltip_text = "Collapse Imperial favor standings" if favor_expanded else "Expand Imperial favor standings"
+	favor_toggle.tooltip_text = "Collapse Empire favor standings" if favor_expanded else "Expand Empire favor standings"
 	objectives_overlay.queue_redraw()
 
 func layout() -> void:
@@ -372,6 +386,11 @@ func layout() -> void:
 	favor_toggle.visible = active and not bool(state.get("imperial_collapsed", false))
 	favor_toggle.position = Vector2(_heading_left(font, COUNCIL_HEADING) - height - 4.0, roundf(_favor_heading_y(state) - font.get_ascent(13)))
 	favor_toggle.size = Vector2(height, height)
+	favor_details.visible = favor_toggle.visible
+	var details_width: float = maxf(48.0, favor_details.get_combined_minimum_size().x)
+	favor_details.position = favor_toggle.position - Vector2(details_width + 4.0, 0.0)
+	favor_details.size = Vector2(details_width, height)
+	_layout_notifications()
 
 func refresh(state: Dictionary) -> void:
 	_update_completion(state)
@@ -462,12 +481,6 @@ func build_research_header(row: Container) -> void:
 # The badge counts actionable ballots/invitations and unread research starts.
 # Ballots clear on response; research-start alerts clear when research is viewed.
 func build_event_header(row: Container, bell_icon: Texture2D) -> void:
-	var standings := Button.new()
-	standings.text = "Favor"
-	standings.tooltip_text = "Imperial favor standings and victory progress"
-	HUD.action(standings)
-	row.add_child(standings)
-	standings.pressed.connect(_open_favor)
 	event_button = Button.new()
 	event_button.custom_minimum_size = Vector2(42, 40)
 	event_button.focus_mode = Control.FOCUS_NONE
@@ -495,6 +508,7 @@ func build_event_header(row: Container, bell_icon: Texture2D) -> void:
 	event_badge.offset_right = -1
 	event_badge.offset_bottom = 19
 	event_badge.hide()
+	_build_notifications()
 
 func _build_event_window(owner: Control) -> void:
 	event_window = Window.new()
@@ -551,17 +565,111 @@ func _event_window_input(event: InputEvent) -> void:
 		event_window.set_input_as_handled()
 		event_window.hide()
 
+func _build_notifications() -> void:
+	notification_panel = PanelContainer.new()
+	notification_panel.z_index = 12
+	notification_panel.add_theme_stylebox_override("panel", HUD.surface(Color("#0c1928"), Color("#45617b"), 8, 4))
+	map_canvas.add_child(notification_panel)
+	var content := VBoxContainer.new()
+	content.add_theme_constant_override("separation", 5)
+	notification_panel.add_child(content)
+	content.add_child(_research_label("Notifications", 15))
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	content.add_child(scroll)
+	notification_rows = VBoxContainer.new()
+	notification_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(notification_rows)
+	notification_panel.hide()
+
+func _layout_notifications() -> void:
+	if not is_instance_valid(notification_panel) or not is_instance_valid(event_button) or not notification_panel.visible:
+		return
+	var anchor: Rect2 = event_button.get_global_rect()
+	var origin: Vector2 = map_canvas.get_global_rect().position
+	var width: float = minf(340.0, maxf(1.0, map_canvas.size.x - 16.0))
+	var y: float = anchor.end.y - origin.y + 4.0
+	notification_panel.position = Vector2(clampf(anchor.end.x - origin.x - width, 8.0, maxf(8.0, map_canvas.size.x - width - 8.0)), y)
+	notification_panel.size = Vector2(width, minf(300.0, maxf(1.0, map_canvas.size.y - y - 8.0)))
+
+func notifications_contain(point: Vector2) -> bool:
+	return is_instance_valid(notification_panel) and notification_panel.visible and notification_panel.get_global_rect().has_point(point)
+
+func close_notifications() -> bool:
+	if not is_instance_valid(notification_panel) or not notification_panel.visible:
+		return false
+	notification_panel.hide()
+	return true
+
+func dismiss_notifications_outside(point: Vector2) -> void:
+	if not notifications_contain(point) and is_instance_valid(event_button) and not event_button.get_global_rect().has_point(point):
+		close_notifications()
+
 func _open_events() -> void:
-	if str(session.get("phase")) != "match":
+	if str(session.get("phase")) != "match" or close_notifications():
 		return
-	var state: Dictionary = session.get("economy")
-	if not unread_research_start.is_empty() or state.get("shield_contest", {}).get("phase", "") != "voting":
-		_open_research()
-		return
-	_refresh_events(state)
+	notification_panel.show()
+	notification_signature = ""
+	_layout_notifications()
+	_refresh_events(session.get("economy"))
+
+func _open_contest_event() -> void:
+	close_notifications()
 	var viewport: Vector2 = map_canvas.get_viewport_rect().size
 	var target := Vector2i(maxi(1, mini(460, int(viewport.x) - 32)), maxi(1, mini(340, int(viewport.y) - 32)))
 	event_window.popup_centered(target)
+
+func _notification_row(message: String, tint: Color, action: Callable = Callable()) -> void:
+	if action.is_valid():
+		var button := Button.new()
+		button.text = message
+		button.clip_text = true
+		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		button.tooltip_text = message
+		button.focus_mode = Control.FOCUS_NONE
+		HUD.action(button, tint)
+		notification_rows.add_child(button)
+		button.pressed.connect(_activate_notification.bind(action))
+	else:
+		var label := _research_label(message, 12)
+		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		label.modulate = tint
+		notification_rows.add_child(label)
+
+func _activate_notification(action: Callable) -> void:
+	close_notifications()
+	action.call()
+
+func _refresh_notification_rows(ballot_pending: bool, invitation_pending: bool) -> void:
+	if not is_instance_valid(notification_panel) or not notification_panel.visible:
+		return
+	var signature: String = str([ballot_pending, invitation_pending, unread_research_start, notice_source.get("notification_revision")])
+	if signature == notification_signature:
+		return
+	notification_signature = signature
+	for child in notification_rows.get_children():
+		notification_rows.remove_child(child)
+		child.queue_free()
+	if not unread_research_start.is_empty():
+		_notification_row("Research started: %s  ›" % _research_title(unread_research_start), DONE_TINT, _open_research)
+	if ballot_pending:
+		_notification_row("Research vote available  ›", HEADER_TINT, _open_research)
+	if invitation_pending:
+		_notification_row("Imperial event awaiting response  ›", HEADER_TINT, _open_contest_event)
+	var entries: Array = notice_source.call("notification_entries")
+	for entry in entries:
+		var message: String = str(entry["text"]).replace("{credit}", "GC")
+		if entry.has("alert"):
+			_notification_row(message, entry["tint"], Callable(notice_source, "jump_notification").bind(entry["alert"]))
+		elif entry.get("action", "") == "research":
+			if unread_research_start.is_empty() or message != "Research started: %s — quorum reached" % _research_title(unread_research_start):
+				_notification_row(message + "  ›", entry["tint"], _open_research)
+		else:
+			_notification_row(message, entry["tint"])
+	if notification_rows.get_child_count() == 0:
+		_notification_row("No notifications yet.", HUD.MUTED)
+	_layout_notifications()
 
 func _vote_event(approve: bool) -> void:
 	session.call("request_shield_contest_vote", approve)
@@ -585,15 +693,22 @@ func _refresh_events(state: Dictionary) -> void:
 	else:
 		if not active.is_empty() and active != observed_research:
 			unread_research_start = active
+			notice_source.call("post_research_start", "Research started: %s — quorum reached" % _research_title(active))
 		observed_research = active
 		if is_instance_valid(research_window) and research_window.visible:
 			unread_research_start = ""
 	var start_pending: bool = not unread_research_start.is_empty()
 	var invitation_pending: bool = eligible and not votes.has(player)
-	var pending: int = int(invitation_pending) + int(ballot_pending) + int(start_pending)
+	var notice_serial: int = int(notice_source.get("notification_serial"))
+	notification_seen_serial = maxi(notification_seen_serial, int(notice_source.get("notification_floor")))
+	if is_instance_valid(notification_panel) and notification_panel.visible:
+		notification_seen_serial = notice_serial
+	var unread_notices: int = clampi(notice_serial - notification_seen_serial, 0, 40)
+	var pending: int = int(invitation_pending) + int(ballot_pending) + int(start_pending) + unread_notices
+	_refresh_notification_rows(ballot_pending, invitation_pending)
 	event_button.visible = not state.is_empty()
 	event_badge.visible = pending > 0
-	event_badge.text = str(pending)
+	event_badge.text = "99+" if pending > 99 else str(pending)
 	var notices := PackedStringArray()
 	if start_pending:
 		notices.append("Research started: %s — Council quorum reached. Click to view research." % _research_title(unread_research_start))
@@ -601,7 +716,9 @@ func _refresh_events(state: Dictionary) -> void:
 		notices.append("Research vote available")
 	if invitation_pending:
 		notices.append("Imperial event awaiting response")
-	event_button.tooltip_text = "\n".join(notices) if not notices.is_empty() else "Research votes and Imperial events"
+	if unread_notices > 0:
+		notices.append("%d unread notifications" % unread_notices)
+	event_button.tooltip_text = "\n".join(notices) if not notices.is_empty() else "Open notifications"
 	event_actions.visible = eligible
 	if not voting:
 		event_title.text = "No active invitations"
@@ -664,6 +781,7 @@ func _research_window_input(event: InputEvent) -> void:
 func _open_research() -> void:
 	if str(session.get("phase")) != "match":
 		return
+	close_notifications()
 	var viewport: Vector2 = map_canvas.get_viewport_rect().size
 	var target := Vector2i(maxi(1, mini(660, int(viewport.x) - 32)), maxi(1, mini(480, int(viewport.y) - 32)))
 	research_window.size = target

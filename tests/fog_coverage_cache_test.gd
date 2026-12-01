@@ -11,6 +11,7 @@ func _run() -> void:
 	_test_asteroid_memory()
 	_test_static_structure_vision()
 	_test_coarse_mask_deltas()
+	_test_disk_span_parity()
 	# Art variant assignment is independent of observation, resource and time.
 	var tiles: Dictionary = {}
 	for id in range(64):
@@ -80,6 +81,27 @@ func _run() -> void:
 	quit()
 
 
+
+# Independent original square-scan oracle, including off-center and negative coordinates.
+func _test_disk_span_parity() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 827
+	for index in range(32):
+		var point := Vector2(rng.randf_range(-500.0, 90000.0), rng.randf_range(-500.0, 90000.0))
+		if index % 4 == 0:
+			point = Vector2(ECON.vision_cell(point)) * ECON.VISION_CELL
+		var radius: float = float([0.0, 80.0, 120.0, 1000.0, 3400.0, 6800.0][index % 6])
+		var center: Vector2i = ECON.vision_cell(point)
+		var reach: int = ceili(radius / ECON.VISION_CELL)
+		var expected: Dictionary = {}
+		for y in range(center.y - reach, center.y + reach + 1):
+			for x in range(center.x - reach, center.x + reach + 1):
+				var cell := Vector2i(x, y)
+				if ((Vector2(cell) + Vector2.ONE * 0.5) * ECON.VISION_CELL).distance_squared_to(point) <= radius * radius:
+					expected[cell] = true
+		var actual: Dictionary = {}
+		ECON._stamp_vision(actual, point, radius)
+		assert(actual == expected, "Disk span parity at case %d" % index)
 
 # Independent coarse aggregation reference, including large radial maps.
 func _assert_mask_parity(fog: RefCounted, expected: Dictionary) -> void:
