@@ -1,5 +1,10 @@
 # Solarchy — development TODO
 
+## Active completion milestone — v0.173.0
+- [ ] Validate a full start-to-finish RTS match in solo and real 2/3-peer ENet: first exact +100 favor wins individually, simultaneous threshold order, eliminated/Imperial exclusion, Council collapse/conquest fallback, pause, result display and replicated applied breakdown. Validate narrow/wide Favor modal, all scoring sources and signed decay/clamp reconciliation. Check actual match length and balance of trade, research and pirate hunting; adjust only from playtest.
+- [ ] Confirm Energy Shields uses normal leadership/completion path without invitations, tournament transitions or pauses. Setup offers RTS only; preserve arena code and isolated regression fixtures.
+- [ ] Focus on gameplay blockers, UI clarity, performance and multiplayer reliability; finish existing game. New mechanics are not categorically frozen, but must serve the RTS completion milestone. Arena and AI uprising are deferred, not active release requirements. Historical arena TODOs below are archived reference, not current commitments.
+
 - [ ] v0.172.1: Validate neutral opening including direct orders, station/PDS and mounted weapons, AI hunting, scout avoidance, pirate faction activation distribution, reinforcement inheritance and station activation, 1×/fast/pause clocks, and full aggression by minute four. Run Godot parser, economy, solo and real 2/3-peer ENet checks.
 
 - [ ] v0.172.0: Playtest bell badge on invitation, no automatic popup, opening/closing without voting, approve/decline and response changes, expiration, collapse, ineligible peers, synchronized launch/resume, and narrow header/window layout; parser, solo and ENet pending. Previously planned 30-second vote timeout remains unimplemented.

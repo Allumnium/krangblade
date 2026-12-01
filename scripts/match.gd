@@ -3343,7 +3343,11 @@ func _refresh_match_result(state: Dictionary) -> void:
 		var team: int = int(result["team"])
 		var mine: int = ECONOMY.combat_group(state, _me())
 		match_result_dialog.title = "Draw" if team == 0 else ("Victory" if mine == team else "Defeat")
-		if result.has("winner"):
+		if result.get("reason", "") == "favor":
+			var winner: int = int(result["winner"])
+			match_result_dialog.title = "Victory" if winner == _me() else "Defeat"
+			match_result_dialog.dialog_text = "%s wins with %.0f Imperial favor." % [_empire_name(winner), ECONOMY.IMPERIAL_FAVOR_MAX]
+		elif result.has("winner"):
 			match_result_dialog.dialog_text = "No surviving empires." if team == 0 else "%s wins by conquest." % _empire_name(team)
 		else:
 			match_result_dialog.dialog_text = "No surviving teams." if team == 0 else "Team %d wins by conquest." % team

@@ -1,5 +1,7 @@
 # Solarchy — active thoughts
 
+- v0.173.0: User wants to finish existing game, not prohibit all new mechanics. Core identity is competing factions within a shared Empire. Shelve Shield Contest without deleting its code; no new arena work. Favor victory reuses the existing +100 cap and rates; no arbitrary match-length or balance changes before playtest. Individual first crossing wins, with deterministic authority event order for same-substep crossings; conquest remains fallback, including after Imperial collapse. Public breakdown totals reflect actual clamped gains/losses, not hypothetical awards. Validate pace and identify only necessary changes from complete matches.
+
 - v0.172.1: Provisional 120-second aggression ramp after 120-second grace. Fixed faction ID threshold prevents flickering and preserves group commitment; players may attack all pirates once grace ends. Existing pirate movement/recruitment/territory mechanics retained. Measure actual raid timing and faction spread in playtest.
 
 - v0.172.0: Use bell as reusable player-initiated Imperial event entry point; pending rather than unread count keeps invitation visible until response. Preserve existing tournament timing and approval threshold rather than changing vote policy in presentation-only patch. No automatic announcer or modal; verify responsive header and actual ENet launch.
