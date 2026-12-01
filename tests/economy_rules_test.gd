@@ -2912,7 +2912,7 @@ func _test_getting_started() -> void:
 		p["stock"][resource] = 10000.0
 	p["population"] = 100000.0
 	var before: Dictionary = ECON.getting_started_status(state, 1)
-	assert(before["building_count"] == 0 and not before["shipyard"])
+	assert(before["building_count"] == 0 and not before["shipyard"] and not before["colonized"])
 	assert(ECON.getting_started_status(state, 99).is_empty())
 	assert(ECON.enqueue(state, 1, 0, "economy", "Metals"))
 	var cancelled: Dictionary = p["queue"].back()
@@ -2935,6 +2935,14 @@ func _test_getting_started() -> void:
 	ECON._finish(state, 0, p, p["queue"].back())
 	assert(ECON.getting_started_status(state, 1)["shipyard"])
 	assert(ECON.getting_started_status(state, 2) == before)
+	assert(state["getting_started"][1]["rewarded_buildings"] and state["getting_started"][1]["rewarded_shipyard"])
+	var credits: float = ECON.credit_balance(state, 1)
+	ECON._record_getting_started_colony(state, 1)
+	assert(ECON.getting_started_status(state, 1)["colonized"])
+	assert(ECON.credit_balance(state, 1) == credits + float(ECON.DISCOVERY_REWARDS["colonized"]))
+	ECON._record_getting_started_colony(state, 1)
+	ECON._record_getting_started_upgrade(state, 1, {"kind": "yard_upgrade", "level": 2})
+	assert(ECON.credit_balance(state, 1) == credits + float(ECON.DISCOVERY_REWARDS["colonized"]))
 	assert(state.get("objectives", {}).is_empty() and state.get("objective_events", []).is_empty())
 	# Later loss or capture does not undo the construction achievements or
 	# give them to another faction. Returned views cannot mutate progress.
@@ -7110,12 +7118,12 @@ func _test_shared_research_ballots() -> void:
 	assert(ECON.shared_research_tally(state)["projects"]["a"]["voters"] == 0)
 	state["imperial_owner"] = 4
 	state["teams"][4] = 4
-	assert(ECON.set_shared_research_vote(state, 4, "a"))
+	assert(not ECON.set_shared_research_vote(state, 4, "a"))
 	assert(not ECON.authority_research_vote_for(state, 99, "a"))
 	assert(not ECON.authority_research_vote_for(state, 4, "a"))
-	assert(ECON.shared_research_tally(state)["emperor_vote"] == "a")
-	assert(ECON.shared_research_tally(state)["projects"]["a"]["weight"] == 50.0)
-	assert(ECON.imperial_vote_weight(state, 4) == 50.0)
+	assert(ECON.research_votes_required(state) == 2)
+	assert(ECON.shared_research_tally(state)["projects"]["a"]["weight"] == 0.0)
+	assert(ECON.imperial_vote_weight(state, 4) == 0.0)
 	assert(ECON.adjust_imperial_favor(state, 2, -200.0))
 	assert(ECON.imperial_vote_weight(state, 2) == 0.0)
 	assert(ECON.adjust_imperial_favor(state, 2, 200.0))
@@ -7153,7 +7161,15 @@ func _test_limited_council_ballot() -> void:
 	assert(research["proposals"].size() == 2 and research["revealed"].size() == 2)
 	assert(research["proposals"].has("fleet_standardization") and research["proposals"].has("harvester_standardization"))
 	assert(not ECON.authority_research_vote_for(state, 1, "railgun_technology"))
-	assert(ECON.set_shared_research_vote(state, 1, "harvester_standardization"))
+	assert(research["active"] == "" and ECON.research_votes_required(state) == 1)
+	assert(research["proposals"]["fleet_standardization"] != research["proposals"]["harvester_standardization"])
+	assert(ECON.authority_research_vote_for(state, 1, "harvester_standardization"))
+	assert(research["active"] == "harvester_standardization")
+	research["progress"] = 9.0
+	assert(ECON.authority_research_vote_for(state, 1, ""))
+	assert(research["active"] == "" and research["paused_progress"]["harvester_standardization"] == 9.0)
+	assert(ECON.authority_research_vote_for(state, 1, "harvester_standardization"))
+	assert(research["progress"] == 9.0)
 	assert(ECON._switch_shared_research(state, "fleet_standardization", true))
 	research["progress"] = 12.0
 	assert(ECON._switch_shared_research(state, "harvester_standardization", true))
@@ -7252,7 +7268,7 @@ func _test_ai_research_policy() -> void:
 	assert(ECON.autocast_enabled(vessel, "research"))
 	assert(state["shared_research"]["ballots"][1] == ECON.SHIELD_PROJECT_ID)
 	ECON._ai_research_policy(state, 99)
-	assert(state["shared_research"]["ballots"][99] == ECON.SHIELD_PROJECT_ID)
+	assert(not state["shared_research"]["ballots"].has(99))
 	state["shared_research"]["active"] = ""
 	assert(not ECON._ai_research_active(state))
 	print("PASS: AI research opt-in and Council support")

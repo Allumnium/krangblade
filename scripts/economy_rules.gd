@@ -409,7 +409,6 @@ static func initialize_imperial_core(state: Dictionary) -> bool:
 	_spawn_imperial_perimeter(state, index, owner)
 	state["shared_research"]["revealed"] = []
 	_refill_council_proposals(state)
-	_switch_shared_research(state, "fleet_standardization", true)
 	return true
 
 static func is_imperial_owner(state: Dictionary, owner: int) -> bool:
@@ -2066,6 +2065,7 @@ static func _convert_colony(state: Dictionary, ship: Dictionary, at: int) -> boo
 		var amount: float = float(ship.get("cargo", {}).get(resource, 0.0))
 		ship["cargo"][resource] = amount - deposit_station_stock(state, colony, resource, amount)
 	_drop_carried(state, ship)
+	_record_getting_started_colony(state, int(ship["owner"]))
 	return true # consumed to establish the colony
 
 # Colony remains a normal, vulnerable hull until the entire conversion is complete.
@@ -8192,7 +8192,8 @@ static func _research_supply_handoff(state: Dictionary, supplier: Dictionary, ve
 # until the project catalog and binding vote policy are defined.
 const RESEARCH_CRYSTALS_PER_SECOND: float = 0.2
 const RESEARCH_POINTS_PER_SECOND: float = 1.0
-const SHIELD_RESEARCH_POINTS: float = 600.0
+const SHIELD_RESEARCH_POINTS: float = 800.0
+const COUNCIL_RESEARCH_COSTS = {"fleet_standardization": 350.0, "harvester_standardization": 450.0, "railgun_technology": 700.0, "destroyer_doctrine": 650.0, "planetary_engineering": 500.0, "planetary_enrichment": 900.0, "reinforced_hulls": 750.0, "shield": SHIELD_RESEARCH_POINTS, "pirate_early_warning": 250.0, "autonomous_peacekeepers": 1000.0}
 const COUNCIL_TECHNOLOGIES = ["fleet_standardization", "harvester_standardization", "railgun_technology", "destroyer_doctrine", "planetary_engineering", "planetary_enrichment", "reinforced_hulls", SHIELD_PROJECT_ID, "pirate_early_warning", "autonomous_peacekeepers"]
 const COUNCIL_EXCLUSIONS = {"fleet_standardization": "harvester_standardization", "harvester_standardization": "fleet_standardization", "railgun_technology": "destroyer_doctrine", "destroyer_doctrine": "railgun_technology", "planetary_engineering": "planetary_enrichment", "planetary_enrichment": "planetary_engineering", "reinforced_hulls": SHIELD_PROJECT_ID, SHIELD_PROJECT_ID: "reinforced_hulls"}
 const SHIELD_PROJECT_ID: String = "shield"
@@ -8307,7 +8308,7 @@ static func _refill_council_proposals(state: Dictionary) -> void:
 			break
 		if completed.has(project_id) or completed.has(COUNCIL_EXCLUSIONS.get(project_id, "")):
 			continue
-		if _propose_shared_research(state, str(project_id), SHIELD_RESEARCH_POINTS) and not revealed.has(project_id):
+		if _propose_shared_research(state, str(project_id), float(COUNCIL_RESEARCH_COSTS[project_id])) and not revealed.has(project_id):
 			revealed.append(project_id)
 	research["ballots"].clear()
 
@@ -8327,7 +8328,7 @@ static func research_voter_eligible(state: Dictionary, player: int) -> bool:
 	return _research_voter_eligible(state, player)
 
 static func _research_voter_eligible(state: Dictionary, player: int) -> bool:
-	return not bool(state.get("imperial_collapsed", false)) and player > 0 and state.get("teams", {}).has(player) and not state.get("eliminated", []).has(player) and (is_imperial_owner(state, player) or state.get("imperial_favor", {}).has(player))
+	return not bool(state.get("imperial_collapsed", false)) and player > 0 and state.get("teams", {}).has(player) and not state.get("eliminated", []).has(player) and not is_imperial_owner(state, player) and state.get("imperial_favor", {}).has(player)
 
 # Replace one existing ballot rather than accumulating votes. Empty is abstain.
 # The eventual session dispatcher must supply the authenticated sender ID.
@@ -8352,12 +8353,18 @@ static func set_shared_research_vote(state: Dictionary, player: int, project_id:
 	ballots[player] = project_id
 	return true
 
-# Recompute from live favor: changes to favor immediately change totals.
-# The shared political weight query also serves future law votes.
+# Half of surviving competing factions must explicitly support the same project.
+# Favor-weighted totals still choose among proposals with enough supporters.
+static func research_votes_required(state: Dictionary) -> int:
+	var count: int = 0
+	for player in state.get("imperial_favor", {}):
+		if _research_voter_eligible(state, int(player)):
+			count += 1
+	return ceili(float(count) * 0.5)
+
 static func shared_research_tally(state: Dictionary) -> Dictionary:
 	var research: Dictionary = state.get("shared_research", {})
 	var totals: Dictionary = {}
-	var emperor_vote: String = ""
 	for project_id in research.get("proposals", {}):
 		if not research.get("completed", []).has(project_id):
 			totals[project_id] = {"weight": 0.0, "voters": 0}
@@ -8368,43 +8375,42 @@ static func shared_research_tally(state: Dictionary) -> Dictionary:
 		var project_id: String = str(ballots[player])
 		if not totals.has(project_id):
 			continue
-		if is_imperial_owner(state, int(player)):
-			emperor_vote = project_id
 		var total: Dictionary = totals[project_id]
 		total["weight"] += imperial_vote_weight(state, int(player))
 		total["voters"] += 1
-	return {"projects": totals, "emperor_vote": emperor_vote}
+	return {"projects": totals, "required": research_votes_required(state)}
 
-# Binding Council selection; retain work across switches. With no support,
-# keep the previously randomly selected project until positive votes change it.
 static func _select_council_research(state: Dictionary) -> void:
-	if int(state.get("imperial_owner", 0)) <= 0:
+	if int(state.get("imperial_owner", 0)) <= 0 or bool(state.get("imperial_collapsed", false)):
 		return
 	var research: Dictionary = state.get("shared_research", {})
+	if research.is_empty():
+		return
 	var tally: Dictionary = shared_research_tally(state)
 	var projects: Dictionary = tally["projects"]
-	if projects.is_empty():
-		return
+	var required: int = int(tally["required"])
 	var active: String = str(research.get("active", ""))
-	var best: float = 0.0
+	var best: float = -1.0
 	var tied: Array = []
 	var options: Array = projects.keys()
 	options.sort()
 	for project_id in options:
+		if required <= 0 or int(projects[project_id]["voters"]) < required:
+			continue
 		var weight: float = float(projects[project_id]["weight"])
 		if weight > best + EPS:
 			best = weight
 			tied = [project_id]
-		elif weight > 0.0 and absf(weight - best) <= EPS:
+		elif absf(weight - best) <= EPS:
 			tied.append(project_id)
 	if tied.is_empty():
-		if projects.has(active):
-			return
-		var index: int = posmod(hash([int(state["map"].get("seed", 0)), research.get("completed", []).size(), options]), options.size())
-		_switch_shared_research(state, str(options[index]), true)
+		if not active.is_empty() and projects.has(active):
+			research["paused_progress"][active] = float(research["progress"])
+			research["active"] = ""
+			research["cost"] = 0.0
+			research["progress"] = 0.0
 		return
-	var emperor: String = str(tally["emperor_vote"])
-	var chosen: String = active if tied.has(active) else (emperor if tied.has(emperor) else str(tied[0]))
+	var chosen: String = active if tied.has(active) else str(tied[0])
 	_switch_shared_research(state, chosen, true)
 
 # Execute an authority-selected switch with an explicit progress policy.
@@ -14332,14 +14338,22 @@ static func _ai_research_active(state: Dictionary) -> bool:
 	return int(state.get("imperial_owner", 0)) > 0 and not str(state.get("shared_research", {}).get("active", "")).is_empty()
 
 static func _ai_research_policy(state: Dictionary, player: int) -> void:
-	if not _ai_research_active(state) or not _research_voter_eligible(state, player):
+	if int(state.get("imperial_owner", 0)) <= 0 or bool(state.get("imperial_collapsed", false)) or state.get("eliminated", []).has(player):
 		return
 	var research: Dictionary = state["shared_research"]
-	var active: String = str(research["active"])
-	# With one approved project, support the unfinished project. Future
-	# catalog expansion can supply a strategic preference policy.
-	if research["ballots"].get(player, "") != active:
-		set_shared_research_vote(state, player, active)
+	var proposals: Dictionary = research["proposals"]
+	if proposals.is_empty():
+		return
+	if _research_voter_eligible(state, player):
+		var active: String = str(research["active"])
+		var existing: String = str(research["ballots"].get(player, ""))
+		# AI can nominate an opening project before any research is active.
+		var choice: String = active if proposals.has(active) else (existing if proposals.has(existing) else str(proposals.keys()[0]))
+		set_shared_research_vote(state, player, choice)
+		_select_council_research(state)
+	elif not is_imperial_owner(state, player):
+		return
+	# Imperial science still contributes, but the Empire never casts a ballot.
 	for ship in state["ships"]:
 		if int(ship["owner"]) == player and ship.get("kind", "") == "science_ship" and not autocast_enabled(ship, "research"):
 			set_autocast(state, player, [ship["id"]], "research", true)
@@ -17789,7 +17803,6 @@ static func _step_settle_movement(state: Dictionary, frame: STEP_FRAME, dt: floa
 const IMPERIAL_FAVOR_MIN: float = -100.0
 const IMPERIAL_FAVOR_MAX: float = 100.0
 const IMPERIAL_MAX_VOTE_WEIGHT: float = 100.0
-const IMPERIAL_RULER_VOTE_WEIGHT: float = 50.0
 const IMPERIAL_FAVOR_DECAY_PER_SECOND: float = 1.0 / 60.0
 const IMPERIAL_DEFENDER_PENALTY_FACTOR: float = 0.20
 const IMPERIAL_ASSET_PENALTY_FACTOR: float = 3.0
@@ -17804,6 +17817,7 @@ const IMPERIAL_COMBAT_FAVOR = {
 }
 const MISSION_CATEGORIES = ["Discovery", "Empire", "Other"]
 const GETTING_STARTED_BUILDINGS = {"Metals": "Refinery", "Food": "Farm", "Crystals": "Incubator", "habitation": "Habitation"}
+const DISCOVERY_REWARDS = {"buildings": 250, "shipyard": 500, "colonized": 750}
 
 # Introductory missions are personal, permanent completion records, not
 # legacy Conquest Point objectives. Only actual construction grants credit.
@@ -17819,6 +17833,25 @@ static func _record_getting_started_upgrade(state: Dictionary, player: int, item
 		progress["habitation"] = true
 	elif kind == "yard_upgrade" and int(item.get("level", 0)) >= 2:
 		progress["shipyard"] = true
+	_award_discovery_rewards(state, player, progress)
+
+static func _record_getting_started_colony(state: Dictionary, player: int) -> void:
+	var all_progress: Dictionary = state.get("getting_started", {})
+	if not all_progress.has(player) or state.get("eliminated", []).has(player) or is_imperial_owner(state, player):
+		return
+	var progress: Dictionary = all_progress[player]
+	progress["colonized"] = true
+	_award_discovery_rewards(state, player, progress)
+
+# One reward per objective, even if a later station is destroyed or rebuilt.
+static func _award_discovery_rewards(state: Dictionary, player: int, progress: Dictionary) -> void:
+	var buildings_done: bool = GETTING_STARTED_BUILDINGS.keys().all(func(key) -> bool: return bool(progress.get(key, false)))
+	for key in DISCOVERY_REWARDS:
+		var done: bool = buildings_done if key == "buildings" else bool(progress.get(key, false))
+		var paid: String = "rewarded_" + str(key)
+		if done and not bool(progress.get(paid, false)):
+			_refund_credits(state, player, float(DISCOVERY_REWARDS[key]))
+			progress[paid] = true
 
 # Read-only display view; no scan of ownership, queues or construction jobs.
 static func getting_started_status(state: Dictionary, player: int) -> Dictionary:
@@ -17832,18 +17865,16 @@ static func getting_started_status(state: Dictionary, player: int) -> Dictionary
 		var done: bool = bool(progress.get(key, false))
 		buildings[key] = done
 		count += int(done)
-	return {"buildings": buildings, "building_count": count, "shipyard": bool(progress.get("shipyard", false))}
+	return {"buildings": buildings, "building_count": count, "shipyard": bool(progress.get("shipyard", false)), "colonized": bool(progress.get("colonized", false))}
 
 static func imperial_favor(state: Dictionary, player: int) -> float:
 	return clampf(float(state.get("imperial_favor", {}).get(player, 0.0)), IMPERIAL_FAVOR_MIN, IMPERIAL_FAVOR_MAX)
 
 # Shared Council voting weight: -100 favor -> 0, neutral -> 50,
-# +100 -> 100; the current Emperor instead has a fixed weight of 50.
+# +100 -> 100. The Imperial faction is not eligible.
 static func imperial_vote_weight(state: Dictionary, player: int) -> float:
 	if not _research_voter_eligible(state, player):
 		return 0.0
-	if is_imperial_owner(state, player):
-		return IMPERIAL_RULER_VOTE_WEIGHT
 	return IMPERIAL_MAX_VOTE_WEIGHT * inverse_lerp(IMPERIAL_FAVOR_MIN, IMPERIAL_FAVOR_MAX, imperial_favor(state, player))
 
 # Authority-only adjustment for future trade, combat and research events.
