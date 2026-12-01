@@ -1,6 +1,7 @@
 # Solarchy — development TODO
 
-## Active completion milestone — v0.174.2
+## Active completion milestone — v0.174.3
+- [ ] Verify selected Vote toggles to Abstain, withdrawal and vote switching, research-start/resume bell notification on host/guest, no duplicate on repeated snapshots, acknowledgment through bell or research tile, pending ballot independence, collapse/reset cleanup; rerun core parser after duplicate variable fix.
 - [ ] Validate segmented portraits (full, moderate, critical, healed; ship/structure variants and grouped selections), severity text colors, subtle shield rim and hit flash at close/far zoom, favor +/- and matching modal standings. Verify missile damage 8 and independent railgun damage 48; parser fixes and actual ENet results. Normal ENet smoke #46740643498 timed out before economy verification, with station plating, exploration, salvage, local position and related checks still missing. Investigate without weakening assertions.
 - [ ] Validate one-time 250/500/750 GC discovery awards, cancellation and actual colonization, duplicate protection, fixed display order, empty categories and both Empire objectives; verify 1–8 player quorum including AI, zero-weight ballots, pause/resume, excluded Empire, distinct costs, fresh and replacement ballot bell badges and compact modal at small/large resolutions. Run economy, solo and real ENet validation.
 - [ ] Run the [Godot validation workflow](https://github.com/Allumnium/krangblade/actions/workflows/godot-validation.yml) on current main. Run #46740306658 passed version/indentation and import, then stopped at four previously missing shield/arena UIDs; supplied in v0.174.1. Verify clean import and full core/ENet.

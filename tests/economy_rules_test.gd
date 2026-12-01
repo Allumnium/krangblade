@@ -4715,9 +4715,9 @@ func _initialize() -> void:
 			assert(is_equal_approx(float(sample["population"]), ECON.HOME_POPULATION + 10.0 * ECON.STATION_POPULATION_GROWTH * (1.0 + modifier)))
 	home["population"] = 1000000.0
 	home["stock"]["Food"] = ECON.storage_capacity(home, "Food")
-	var initial: float = float(home["population"])
+	var initial_population: float = float(home["population"])
 	ECON._update_population(home, 10.0)
-	assert(is_equal_approx(float(home["population"]), initial + 10.0 * ECON.STATION_POPULATION_GROWTH * (1.0 + ECON.FOOD_GROWTH_BONUS)))
+	assert(is_equal_approx(float(home["population"]), initial_population + 10.0 * ECON.STATION_POPULATION_GROWTH * (1.0 + ECON.FOOD_GROWTH_BONUS)))
 	home["habitation_level"] = 2
 	home["habitable_growth"] = true
 	assert(is_equal_approx(ECON.station_population_growth(home), (ECON.STATION_POPULATION_GROWTH + 2.0 * ECON.HABITATION_POPULATION_GROWTH) * (1.0 + ECON.HABITABLE_GROWTH_BONUS)))
@@ -4740,9 +4740,9 @@ func _initialize() -> void:
 	assert(is_equal_approx(float(remote_food["stock"]["Food"]), combined_food - 500.0 / ECON.POPULATION_PER_FOOD_RATE))
 	home["stock"]["Food"] = 0.0
 	remote_food["stock"]["Food"] = 0.0
-	initial = float(home["population"])
+	initial_population = float(home["population"])
 	ECON._begin_empire_demographics(demographics, 1.0, {})
-	assert(float(home["population"]) == initial and ECON.population_growth(home) == 0.0)
+	assert(float(home["population"]) == initial_population and ECON.population_growth(home) == 0.0)
 	print("PASS: fixed population growth, Food storage modifier, shared consumption, habitation and no starvation or population cap")
 
 	# Visual planet count loosely follows system richness, without modifying state.
