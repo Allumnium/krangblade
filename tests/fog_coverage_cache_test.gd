@@ -12,6 +12,7 @@ func _run() -> void:
 	_test_static_structure_vision()
 	_test_coarse_mask_deltas()
 	_test_disk_span_parity()
+	_test_row_algebra()
 	# Art variant assignment is independent of observation, resource and time.
 	var tiles: Dictionary = {}
 	for id in range(64):
@@ -56,7 +57,8 @@ func _run() -> void:
 		actual.clear()
 		assert(ECON.team_vision(state, 1, cache) == expected, "Published coverage aliases retained cache")
 		fog.update(state, 1, tick, size)
-		assert(fog._live == expected)
+		assert(_expand_rows(fog._live) == expected)
+		assert(ECON.team_sensor_contacts(state, 1, fog._live, true) == ECON.team_sensor_contacts(state, 1, expected))
 		for index in range(state["map"].get("fields", []).size()):
 			var view: Dictionary = fog.rock_view(index)
 			for rock in view.get("live", []):
@@ -81,6 +83,44 @@ func _run() -> void:
 	quit()
 
 
+
+func _rows_from_cells(cells: Dictionary) -> Dictionary:
+	var rows: Dictionary = {}
+	for cell: Vector2i in cells:
+		if not rows.has(cell.y):
+			rows[cell.y] = []
+		rows[cell.y].append(Vector2i(cell.x, cell.x))
+	return ECON.vision_rows_union({}, rows)
+
+func _expand_rows(rows: Dictionary) -> Dictionary:
+	var cells: Dictionary = {}
+	for y in rows:
+		for span: Vector2i in rows[y]:
+			for x in range(span.x, span.y + 1):
+				cells[Vector2i(x, y)] = true
+	return cells
+
+func _test_row_algebra() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 827
+	for trial in range(24):
+		var first: Dictionary = {}
+		var second: Dictionary = {}
+		for i in range(250):
+			var point := Vector2i(rng.randi_range(-20, 20), rng.randi_range(-8, 8))
+			first[point] = true
+			point = Vector2i(rng.randi_range(-20, 20), rng.randi_range(-8, 8))
+			second[point] = true
+		var expected_union: Dictionary = first.duplicate()
+		expected_union.merge(second, true)
+		var expected_diff: Dictionary = first.duplicate()
+		for key in second:
+			expected_diff.erase(key)
+		var a: Dictionary = _rows_from_cells(first)
+		var b: Dictionary = _rows_from_cells(second)
+		assert(_expand_rows(ECON.vision_rows_union(a, b)) == expected_union)
+		assert(_expand_rows(ECON.vision_rows_difference(a, b)) == expected_diff)
+		assert(_expand_rows(a) == first and _expand_rows(b) == second)
 
 # Independent original square-scan oracle, including off-center and negative coordinates.
 func _test_disk_span_parity() -> void:
@@ -113,7 +153,7 @@ func _assert_mask_parity(fog: RefCounted, expected: Dictionary) -> void:
 	for cell in expected:
 		var pixel := Vector2i(floori(float(cell.x) / float(stride)), floori(float(cell.y) / float(stride)))
 		live_pixels[pixel] = true
-	for cell in fog._explored:
+	for cell in _expand_rows(fog._explored):
 		var pixel := Vector2i(floori(float(cell.x) / float(stride)), floori(float(cell.y) / float(stride)))
 		explored_pixels[pixel] = true
 	for y in range(dimensions.y):
@@ -133,8 +173,8 @@ func _test_coarse_mask_deltas() -> void:
 		var next: Dictionary = {}
 		for cell in cells:
 			next[cell] = true
-		fog._live = next
-		fog._explored.merge(next, true)
+		fog._live = _rows_from_cells(next)
+		fog._explored = ECON.vision_rows_union(fog._explored, fog._live)
 		fog._update_mask(prior, size)
 		assert(fog._mask_stride == 3)
 		var dimensions: Vector2i = fog._mask_image.get_size()
@@ -144,12 +184,12 @@ func _test_coarse_mask_deltas() -> void:
 			var pixel: Vector2i = fog._mask_cell(cell)
 			expected_counts[pixel.y * dimensions.x + pixel.x] += 1
 		assert(fog._mask_live == expected_counts, "Coarse live counts differ")
-		prior = next
-	_assert_mask_parity(fog, prior)
+		prior = fog._live
+	_assert_mask_parity(fog, _expand_rows(prior))
 	# Geometry/stride change must rebuild rather than reusing old counts.
 	fog._update_mask(prior, Vector2(2000, 2000))
 	assert(fog._mask_stride == 1)
-	_assert_mask_parity(fog, prior)
+	_assert_mask_parity(fog, _expand_rows(prior))
 
 # Exact coverage parity when moving hulls overlap static wall sensors,
 # including source ownership, position and removal changes.
@@ -160,6 +200,8 @@ func _test_static_structure_vision() -> void:
 	var wall: Dictionary = {"id": 100, "kind": "wall_segment", "owner": 1, "position": center + Vector2(8000, 0)}
 	var mobile: Dictionary = {"id": 101, "kind": "fighter", "owner": 1, "position": wall["position"]}
 	state["ships"] = [wall, mobile]
+	var row_cache: Dictionary = {}
+	assert(_expand_rows(ECON.team_vision_rows(state, 1, row_cache)) == ECON.team_vision(state, 1))
 	var cache: Dictionary = {}
 	var expected: Dictionary = ECON.team_vision(state, 1)
 	assert(ECON.team_vision(state, 1, cache) == expected)
@@ -197,7 +239,7 @@ func _test_asteroid_memory() -> void:
 	fog._observe_rocks(state, size)
 	assert(fog.rock_view(0)["live"].is_empty() and fog.rock_view(0)["hidden"].is_empty())
 	assert(fog.rock_at(0, 2).is_empty())
-	fog._live[ECON.vision_cell(point)] = true
+	fog._live = _rows_from_cells({ECON.vision_cell(point): true})
 	fog._observe_rocks(state, size)
 	assert(fog.rock_view(0)["live"].size() == 1 and fog.rock_view(0)["hidden"].is_empty())
 	fog._live.clear()
@@ -208,6 +250,6 @@ func _test_asteroid_memory() -> void:
 	fields[0]["chunks"].remove_at(0)
 	fog._observe_rocks(state, size)
 	assert(fog.rock_view(0)["hidden"].size() == 1)
-	fog._live[ECON.vision_cell(point)] = true
+	fog._live = _rows_from_cells({ECON.vision_cell(point): true})
 	fog._observe_rocks(state, size)
 	assert(fog.rock_view(0)["hidden"].is_empty() and fog.rock_at(0, 1).is_empty())

@@ -601,7 +601,7 @@ static func sensor_radius(kind: String) -> float:
 
 # Separate presentation query: sensor contacts never stamp fog or admit orders.
 # Bucket sources by maximum reach; each target checks at most nine buckets.
-static func team_sensor_contacts(state: Dictionary, team: int, live: Dictionary) -> Dictionary:
+static func team_sensor_contacts(state: Dictionary, team: int, live: Dictionary, row_mode: bool = false) -> Dictionary:
 	var contacts: Dictionary = {}
 	if team <= 0:
 		return contacts
@@ -628,7 +628,7 @@ static func team_sensor_contacts(state: Dictionary, team: int, live: Dictionary)
 				radius *= float(factors[owner])
 			sources.append([position, radius * radius])
 			bucket_size = maxf(bucket_size, radius)
-		elif SHIP_KINDS.has(kind) and not live.has(vision_cell(position)) and ship_visible_to_team(state, ship, team):
+		elif SHIP_KINDS.has(kind) and not (vision_rows_has(live, vision_cell(position)) if row_mode else live.has(vision_cell(position))) and ship_visible_to_team(state, ship, team):
 			candidates.append(ship)
 	if sources.is_empty() or candidates.is_empty():
 		return contacts
@@ -660,7 +660,7 @@ static func team_sensor_contacts(state: Dictionary, team: int, live: Dictionary)
 static func vision_cell(point: Vector2) -> Vector2i:
 	return Vector2i(floori(point.x / VISION_CELL), floori(point.y / VISION_CELL))
 
-static func _stamp_vision(cells: Dictionary, point: Vector2, radius: float) -> void:
+static func _stamp_vision(cells: Dictionary, point: Vector2, radius: float, row_mode: bool = false) -> void:
 	var center: Vector2i = vision_cell(point)
 	var reach: int = ceili(radius / VISION_CELL)
 	var squared: float = radius * radius
@@ -686,10 +686,13 @@ static func _stamp_vision(cells: Dictionary, point: Vector2, radius: float) -> v
 				low = mid
 			else:
 				high = mid - 1
-		for x in range(first, low + 1):
-			var cell := Vector2i(x, y)
-			if not cells.has(cell):
-				cells[cell] = true
+		if row_mode:
+			_append_vision_span(cells, y, first, low)
+		else:
+			for x in range(first, low + 1):
+				var cell := Vector2i(x, y)
+				if not cells.has(cell):
+					cells[cell] = true
 
 static func _vision_disk_contains(x: int, y: int, point: Vector2, squared: float) -> bool:
 	return ((Vector2(x, y) + Vector2.ONE * 0.5) * VISION_CELL).distance_squared_to(point) <= squared
@@ -697,7 +700,7 @@ static func _vision_disk_contains(x: int, y: int, point: Vector2, squared: float
 # Equivalent to _stamp_vision at each source cell center: offsets between
 # cell centers are exact, so each radius has one row-span shape. Overlapping
 # spans are merged per row instead of probing every disk cell.
-static func _stamp_cell_sources(cells: Dictionary, sources: Dictionary) -> void:
+static func _stamp_cell_sources(cells: Dictionary, sources: Dictionary, row_mode: bool = false) -> void:
 	var source_rows: Dictionary = {}
 	# A run of adjacent equal-radius source cells expands into one interval
 	# per disk row, exactly the union of the individual source intervals.
@@ -754,11 +757,89 @@ static func _stamp_cell_sources(cells: Dictionary, sources: Dictionary) -> void:
 			if index < spans.size() and spans[index].x <= end + 1:
 				end = maxi(end, spans[index].y)
 				continue
-			for x in range(start, end + 1):
-				cells[Vector2i(x, y)] = true
+			if row_mode:
+				_append_vision_span(cells, y, start, end)
+			else:
+				for x in range(start, end + 1):
+					cells[Vector2i(x, y)] = true
 			if index < spans.size():
 				start = spans[index].x
 				end = spans[index].y
+
+# Compact exact client coverage: each row is a sorted list of disjoint,
+# inclusive x intervals. No cell is approximated or coarsened.
+static func _append_vision_span(rows: Dictionary, y: int, first: int, last: int) -> void:
+	if not rows.has(y):
+		rows[y] = []
+	rows[y].append(Vector2i(first, last))
+
+static func _normalize_vision_rows(rows: Dictionary) -> Dictionary:
+	var result: Dictionary = {}
+	for y in rows:
+		var spans: Array = rows[y]
+		if spans.is_empty():
+			continue
+		spans.sort()
+		var current: Vector2i = spans[0]
+		var merged: Array = []
+		for i in range(1, spans.size()):
+			var span: Vector2i = spans[i]
+			if span.x <= current.y + 1:
+				current.y = maxi(current.y, span.y)
+			else:
+				merged.append(current)
+				current = span
+		merged.append(current)
+		result[y] = merged
+	return result
+
+static func vision_rows_has(rows: Dictionary, cell: Vector2i) -> bool:
+	if not rows.has(cell.y):
+		return false
+	var spans: Array = rows[cell.y]
+	for span: Vector2i in spans:
+		if cell.x < span.x:
+			return false
+		if cell.x <= span.y:
+			return true
+	return false
+
+static func vision_rows_union(first: Dictionary, second: Dictionary) -> Dictionary:
+	var rows: Dictionary = first.duplicate(true)
+	for y in second:
+		if rows.has(y):
+			rows[y].append_array(second[y])
+		else:
+			rows[y] = second[y].duplicate()
+	return _normalize_vision_rows(rows)
+
+# Return exact cells in first but not second, without expanding intervals.
+static func vision_rows_difference(first: Dictionary, second: Dictionary) -> Dictionary:
+	var result: Dictionary = {}
+	for y in first:
+		if not second.has(y):
+			result[y] = first[y].duplicate()
+			continue
+		if first[y] == second[y]:
+			continue
+		var cuts: Array = second[y]
+		var cut_index: int = 0
+		for span: Vector2i in first[y]:
+			var cursor: int = span.x
+			while cut_index < cuts.size() and cuts[cut_index].y < cursor:
+				cut_index += 1
+			var i: int = cut_index
+			while i < cuts.size() and cuts[i].x <= span.y:
+				var cut: Vector2i = cuts[i]
+				if cut.x > cursor:
+					_append_vision_span(result, int(y), cursor, mini(span.y, cut.x - 1))
+				cursor = maxi(cursor, cut.y + 1)
+				if cursor > span.y:
+					break
+				i += 1
+			if cursor <= span.y:
+				_append_vision_span(result, int(y), cursor, span.y)
+	return result
 
 # Per-row half widths (-1 for empty rows) using the _stamp_vision predicate.
 static func _vision_row_spans(radius: float) -> PackedInt32Array:
@@ -785,7 +866,10 @@ static func _shares_group_vision(state: Dictionary, viewer: int, source: int) ->
 # Optional client-owned cache stores only ship-cell coverage, not structures
 # or live visibility decisions. Rebuild the exact source map every call so
 # movement, owner/sensor changes and removals cannot leave stale coverage.
-static func team_vision(state: Dictionary, team: int, ship_cache: Variant = null) -> Dictionary:
+static func team_vision(state: Dictionary, team: int, ship_cache: Variant = null, row_mode: bool = false) -> Dictionary:
+	if ship_cache != null and ship_cache.get("row_mode", false) != row_mode:
+		ship_cache.clear()
+		ship_cache["row_mode"] = row_mode
 	var cells: Dictionary = {}
 	if team <= 0:
 		return cells
@@ -814,13 +898,13 @@ static func team_vision(state: Dictionary, team: int, ship_cache: Variant = null
 		else:
 			sources[cell] = maxf(float(sources.get(cell, 0.0)), radius)
 	if ship_cache != null and ship_cache.get("sources") == sources and ship_cache.has("cells"):
-		cells = ship_cache["cells"].duplicate()
+		cells = ship_cache["cells"].duplicate(row_mode)
 	else:
-		_stamp_cell_sources(cells, sources)
+		_stamp_cell_sources(cells, sources, row_mode)
 		if ship_cache != null:
 			ship_cache["sources"] = sources
 			# Static and orbital sight mutate the result below; cache only the mobile mask.
-			ship_cache["cells"] = cells.duplicate()
+			ship_cache["cells"] = cells.duplicate(row_mode)
 	var elapsed: float = float(state["elapsed"])
 	var base_radius: float
 	if ship_cache != null and ship_cache.get("base_points") == state["map"]["points"] and ship_cache.has("base_radius"):
@@ -844,17 +928,21 @@ static func team_vision(state: Dictionary, team: int, ship_cache: Variant = null
 		if weight > 0:
 			var radius: float = territory_kernel_reach(base_radius, weight) + TERRITORY_VISION_MARGIN
 			if ship_cache == null:
-				_stamp_vision(cells, point, radius)
+				_stamp_vision(cells, point, radius, row_mode)
 			else:
 				fixed_sources[point] = maxf(float(fixed_sources.get(point, 0.0)), radius)
 		if has_station(system):
 			# Owned orbital resources remain visible without expanding territorial claims.
 			if index < belt_fields.size() and int(belt_fields[index].get("anchor", -1)) == index and belt_fields[index].has("orbit_center"):
 				for rock in belt_fields[index].get("chunks", []):
-					cells[vision_cell(rock["position"])] = true
+					var rock_cell: Vector2i = vision_cell(rock["position"])
+					if row_mode:
+						_append_vision_span(cells, rock_cell.y, rock_cell.x, rock_cell.x)
+					else:
+						cells[rock_cell] = true
 			var station: Vector2 = station_position(state, index, elapsed)
 			if ship_cache == null:
-				_stamp_vision(cells, station, STATION_SIGHT)
+				_stamp_vision(cells, station, STATION_SIGHT, row_mode)
 			elif station.distance_to(point) + STATION_SIGHT + VISION_CELL > float(fixed_sources.get(point, 0.0)):
 				# A conservative margin makes this a strict contained-disk test.
 				moving_sources.append(station)
@@ -862,13 +950,13 @@ static func team_vision(state: Dictionary, team: int, ship_cache: Variant = null
 		for slot in range(system["yards"].size()):
 			var yard: Vector2 = shipyard_position(state, index, slot, elapsed)
 			if ship_cache == null:
-				_stamp_vision(cells, yard, YARD_SIGHT)
+				_stamp_vision(cells, yard, YARD_SIGHT, row_mode)
 			elif yard.distance_to(point) + YARD_SIGHT + VISION_CELL > float(fixed_sources.get(point, 0.0)):
 				moving_sources.append(yard)
 				moving_radii.append(YARD_SIGHT)
 		if not system.get("pds", {}).is_empty():
 			if ship_cache == null:
-				_stamp_vision(cells, point, PDS_SIGHT)
+				_stamp_vision(cells, point, PDS_SIGHT, row_mode)
 			else:
 				fixed_sources[point] = maxf(float(fixed_sources.get(point, 0.0)), PDS_SIGHT)
 	if ship_cache != null:
@@ -877,17 +965,32 @@ static func team_vision(state: Dictionary, team: int, ship_cache: Variant = null
 		# ownership, diplomacy, sensor, construction or removal still can.
 		if ship_cache.get("fixed_sources") != fixed_sources or ship_cache.get("static_sources") != static_sources or not ship_cache.has("fixed_cells"):
 			var fixed_cells: Dictionary = {}
-			_stamp_cell_sources(fixed_cells, static_sources)
+			_stamp_cell_sources(fixed_cells, static_sources, row_mode)
 			for point: Vector2 in fixed_sources:
-				_stamp_vision(fixed_cells, point, float(fixed_sources[point]))
+				_stamp_vision(fixed_cells, point, float(fixed_sources[point]), row_mode)
 			ship_cache["static_sources"] = static_sources
 			ship_cache["fixed_sources"] = fixed_sources
 			ship_cache["fixed_cells"] = fixed_cells
-		cells.merge(ship_cache["fixed_cells"], true)
+		if row_mode:
+			for y in ship_cache["fixed_cells"]:
+				if not cells.has(y):
+					cells[y] = []
+				cells[y].append_array(ship_cache["fixed_cells"][y])
+		else:
+			cells.merge(ship_cache["fixed_cells"], true)
 		# Orbiting sources still use the live exact positions each call.
 		for i in range(moving_sources.size()):
-			_stamp_vision(cells, moving_sources[i], moving_radii[i])
-	return cells
+			_stamp_vision(cells, moving_sources[i], moving_radii[i], row_mode)
+	return _normalize_vision_rows(cells) if row_mode else cells
+
+static func team_vision_rows(state: Dictionary, team: int, ship_cache: Dictionary) -> Dictionary:
+	return team_vision(state, team, ship_cache, true)
+
+static func starting_vision_rows(regions: Array) -> Dictionary:
+	var rows: Dictionary = {}
+	for region in regions:
+		_stamp_vision(rows, region["center"], float(region["radius"]), true)
+	return _normalize_vision_rows(rows)
 
 static func discovered(state: Dictionary, player: int, kind: String, index: int) -> bool:
 	var team: int = _combat_group(state, player) if state.has("teams") else 0
