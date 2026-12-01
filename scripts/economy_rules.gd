@@ -338,6 +338,8 @@ static func create(map_data: Dictionary, players: Dictionary, ordered: Array[int
 		var system: Dictionary = planets[index]
 		system["planetless"] = not bool(system["home"]) and map_data.get("planetless", []).has(index)
 		system["orbital_housing"] = 0
+		if map_data.has("neutral_habitable") and index > ordered.size() and not bool(system["planetless"]):
+			system["map_habitable"] = map_data["neutral_habitable"].has(index)
 		if not has_planets(system):
 			for resource in EXTRACTED:
 				system["abundance"][resource] = 0.0
@@ -1212,6 +1214,24 @@ static func _pay_fleet_upkeep(state: Dictionary, dt: float, wage_tables: Diction
 # Strategy is host-only and refreshed on a coarse clock. No new RPC.
 # Static pirate installations use regular destructible hulls. Their base ID
 # also identifies the faction; a destroyed base is never recreated.
+static func pirate_level(state: Dictionary) -> String:
+	return str(state.get("map", {}).get("pirates", "Aggressive"))
+
+static func pirate_reinforcement_interval(state: Dictionary) -> float:
+	match pirate_level(state):
+		"Mild": return 180.0
+		"Hordes": return 90.0
+	return PIRATE_REINFORCEMENT_YEARS
+
+static func pirate_reinforcement_cap(state: Dictionary) -> int:
+	match pirate_level(state):
+		"Mild": return 8
+		"Hordes": return 16
+	return PIRATE_REINFORCEMENT_CAP
+
+static func pirate_base_cap(state: Dictionary) -> int:
+	return 12 if pirate_level(state) == "Mild" else PIRATE_MAX_BASES
+
 static func initialize_frontier_pirates(state: Dictionary) -> bool:
 	if state.has("frontier_pirates_initialized"):
 		return false
@@ -1219,13 +1239,21 @@ static func initialize_frontier_pirates(state: Dictionary) -> bool:
 	if home_count < 1 or not state["map"].has("imperial_system"):
 		return false
 	state["frontier_pirates_initialized"] = true
-	state["pirate_next_reinforcement"] = float(state["elapsed"]) + PIRATE_REINFORCEMENT_YEARS
+	state["pirate_next_reinforcement"] = float(state["elapsed"]) + pirate_reinforcement_interval(state)
 	var center: Vector2 = state["map"]["size"] * 0.5
 	var home_radius: float = center.distance_to(state["map"]["points"][0])
 	var outer_radius: float = minf(center.x, center.y)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(state["map"]["seed"]) + 472901
 	var count: int = clampi(home_count + 1, 3, 5)
+	var fleet_size: int = 5
+	match pirate_level(state):
+		"Mild":
+			count = clampi(home_count, 2, 3)
+			fleet_size = 3
+		"Hordes":
+			count = clampi(home_count + 3, 5, 8)
+			fleet_size = 7
 	var rotation: float = rng.randf_range(0.0, TAU)
 	for slot in range(count):
 		var angle: float = rotation + TAU * float(slot) / float(count)
@@ -1237,7 +1265,7 @@ static func initialize_frontier_pirates(state: Dictionary) -> bool:
 				origin = home
 		var base: Dictionary = _spawn_completed_structure(state, PIRATE_OWNER, origin, point, "pirate_base")
 		base["pirate_faction"] = int(base["id"])
-		for hull_slot in range(5):
+		for hull_slot in range(fleet_size):
 			var kind: String = "cruiser" if hull_slot == 0 else "fighter"
 			_spawn_pirate_hull(state, base, kind, hull_slot)
 	return true
@@ -1259,7 +1287,7 @@ static func _reinforce_pirate_factions(state: Dictionary) -> void:
 	var now: float = float(state["elapsed"])
 	if now + EPS < float(state.get("pirate_next_reinforcement", INF)):
 		return
-	state["pirate_next_reinforcement"] = now + PIRATE_REINFORCEMENT_YEARS
+	state["pirate_next_reinforcement"] = now + pirate_reinforcement_interval(state)
 	var counts: Dictionary = {}
 	var bases: Array = []
 	for craft in state["ships"]:
@@ -1275,7 +1303,7 @@ static func _reinforce_pirate_factions(state: Dictionary) -> void:
 	for base in bases:
 		var faction: int = int(base["id"])
 		var count: int = int(counts.get(faction, 0))
-		if count >= PIRATE_REINFORCEMENT_CAP:
+		if count >= pirate_reinforcement_cap(state):
 			continue
 		var record: Dictionary = state["planets"][int(base["origin"])]["station"] if bool(base.get("station_source", false)) else base
 		var wave: int = int(record.get("pirate_reinforcements", 0))
@@ -1303,7 +1331,7 @@ static func _pirate_neutral_site(state: Dictionary, node: int) -> bool:
 	return true
 
 static func _pirate_expansion_goal(state: Dictionary, point: Vector2, bases: Array, claims: Array) -> Vector2:
-	if bases.size() >= PIRATE_MAX_BASES:
+	if bases.size() >= pirate_base_cap(state):
 		return Vector2.INF
 	var best: float = INF
 	var goal: Vector2 = Vector2.INF
@@ -1334,7 +1362,7 @@ static func _pirate_expansion_goal(state: Dictionary, point: Vector2, bases: Arr
 # Mature factions establish one new installation per reinforcement interval,
 # only at a physically reached vacant site. Bound all spawn sources.
 static func _expand_pirate_bases(state: Dictionary, bases: Array, counts: Dictionary) -> void:
-	if bases.size() >= PIRATE_MAX_BASES:
+	if bases.size() >= pirate_base_cap(state):
 		return
 	var claims: Array = _pirate_claims(state)
 	var fields: Array = state["map"].get("fields", [])
@@ -1345,7 +1373,7 @@ static func _expand_pirate_bases(state: Dictionary, bases: Array, counts: Dictio
 		if int(craft["owner"]) != PIRATE_OWNER or not bool(craft.get("rogue", false)) or not armed(craft):
 			continue
 		var faction: int = int(craft.get("pirate_faction", -1))
-		if not living.has(faction) or int(counts.get(faction, 0)) < PIRATE_REINFORCEMENT_CAP:
+		if not living.has(faction) or int(counts.get(faction, 0)) < pirate_reinforcement_cap(state):
 			continue
 		var point: Vector2 = craft["position"]
 		if _pirate_claim_depth(point, claims, 100.0) > EPS or not _point_clear_of_rocks(point):
@@ -1610,7 +1638,7 @@ static func _pirate_decisions(state: Dictionary) -> void:
 			phase = "retreat"
 			destination = _pirate_retreat_point(center, combat_cells, claims, bounds, leader_id)
 		else:
-			var expansion: Vector2 = _pirate_expansion_goal(state, center, bases, claims) if live_factions.has(faction) and int(faction_counts.get(faction, 0)) >= PIRATE_REINFORCEMENT_CAP else Vector2.INF
+			var expansion: Vector2 = _pirate_expansion_goal(state, center, bases, claims) if live_factions.has(faction) and int(faction_counts.get(faction, 0)) >= pirate_reinforcement_cap(state) else Vector2.INF
 			if expansion.is_finite():
 				phase = "expand"
 				destination = expansion
