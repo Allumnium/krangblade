@@ -30,6 +30,15 @@ var research_rows: VBoxContainer
 var research_signature: String = ""
 var research_live: Dictionary = {}
 var research_icon: Texture2D
+var event_button: Button
+var event_badge: Label
+var event_window: Window
+var event_title: Label
+var event_description: Label
+var event_status: Label
+var event_actions: HBoxContainer
+var event_approve: Button
+var event_decline: Button
 var objectives_expanded: bool = true
 var favor_expanded: bool = false
 var completion_seen: Dictionary = {}
@@ -48,6 +57,7 @@ func build(owner: Control, session_node: Node, canvas: Control, overlay: Control
 	favor_toggle = _make_toggle("+", "Expand Imperial favor standings", _toggle_favor)
 	research_icon = icon_query.call("auto_research")
 	_build_research_window(owner)
+	_build_event_window(owner)
 	layout()
 
 func _make_toggle(label: String, hint: String, action: Callable) -> Button:
@@ -109,7 +119,7 @@ func _strike(font: Font, point: Vector2, value: String, font_size: int, max_widt
 
 
 func dialog_visible() -> bool:
-	return is_instance_valid(research_window) and research_window.visible
+	return (is_instance_valid(research_window) and research_window.visible) or (is_instance_valid(event_window) and event_window.visible)
 
 func _heading_left(font: Font, heading: String) -> float:
 	return map_canvas.size.x - CONTENT_RIGHT_MARGIN - font.get_string_size(heading, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
@@ -255,6 +265,7 @@ func refresh(state: Dictionary) -> void:
 	_update_completion(state)
 	layout()
 	_refresh_research(state)
+	_refresh_events(state)
 
 const COUNCIL_DETAILS = {
 	"fleet_standardization": ["Fleet Standardization", "Fighter upkeep reduced by 50%."],
@@ -335,6 +346,135 @@ func build_research_header(row: Container) -> void:
 	stack.add_child(research_numbers)
 	research_button.pressed.connect(_open_research)
 
+# The badge represents actionable invitations, not a forced popup. Reading
+# the window does not clear it; responding or expiration does.
+func build_event_header(row: Container, bell_icon: Texture2D) -> void:
+	event_button = Button.new()
+	event_button.custom_minimum_size = Vector2(42, 40)
+	event_button.focus_mode = Control.FOCUS_NONE
+	event_button.icon = bell_icon
+	event_button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	event_button.expand_icon = true
+	event_button.add_theme_constant_override("icon_max_width", 24)
+	HUD.action(event_button)
+	row.add_child(event_button)
+	event_button.tooltip_text = "Imperial events"
+	event_button.pressed.connect(_open_events)
+	event_badge = _research_label("1", 11)
+	event_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	event_badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	event_badge.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	event_badge.add_theme_color_override("font_color", Color.WHITE)
+	var circle := StyleBoxFlat.new()
+	circle.bg_color = Color("#c73540")
+	circle.set_corner_radius_all(9)
+	event_badge.add_theme_stylebox_override("normal", circle)
+	event_button.add_child(event_badge)
+	event_badge.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	event_badge.offset_left = -19
+	event_badge.offset_top = 1
+	event_badge.offset_right = -1
+	event_badge.offset_bottom = 19
+	event_badge.hide()
+
+func _build_event_window(owner: Control) -> void:
+	event_window = Window.new()
+	event_window.borderless = true
+	event_window.theme = owner.theme
+	event_window.transient = true
+	event_window.exclusive = true
+	event_window.unresizable = true
+	event_window.wrap_controls = false
+	event_window.visible = false
+	owner.add_child(event_window)
+	event_window.close_requested.connect(event_window.hide)
+	event_window.window_input.connect(_event_window_input)
+	var panel := PanelContainer.new()
+	event_window.add_child(panel)
+	panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	panel.add_theme_stylebox_override("panel", HUD.surface(Color("#0c1928"), Color("#45617b"), 12, 4))
+	var content := VBoxContainer.new()
+	content.add_theme_constant_override("separation", 10)
+	panel.add_child(content)
+	content.add_child(_research_label("Imperial Events", 20))
+	content.add_child(HSeparator.new())
+	event_title = _research_label("", 18)
+	content.add_child(event_title)
+	event_description = _research_label("")
+	event_description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	event_description.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	content.add_child(event_description)
+	event_status = _research_label("")
+	event_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	content.add_child(event_status)
+	event_actions = HBoxContainer.new()
+	event_actions.add_theme_constant_override("separation", 8)
+	content.add_child(event_actions)
+	event_approve = Button.new()
+	event_approve.text = "Approve"
+	event_decline = Button.new()
+	event_decline.text = "Decline"
+	for button in [event_approve, event_decline]:
+		HUD.action(button)
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		event_actions.add_child(button)
+	event_approve.pressed.connect(_vote_event.bind(true))
+	event_decline.pressed.connect(_vote_event.bind(false))
+	var close := Button.new()
+	close.text = "Close"
+	HUD.action(close)
+	close.size_flags_horizontal = Control.SIZE_SHRINK_END
+	content.add_child(close)
+	close.pressed.connect(event_window.hide)
+
+func _event_window_input(event: InputEvent) -> void:
+	if event.is_action_pressed("ui_cancel"):
+		event_window.set_input_as_handled()
+		event_window.hide()
+
+func _open_events() -> void:
+	if str(session.get("phase")) != "match":
+		return
+	_refresh_events(session.get("economy"))
+	var viewport: Vector2 = map_canvas.get_viewport_rect().size
+	var target := Vector2i(maxi(1, mini(460, int(viewport.x) - 32)), maxi(1, mini(340, int(viewport.y) - 32)))
+	event_window.popup_centered(target)
+
+func _vote_event(approve: bool) -> void:
+	session.call("request_shield_contest_vote", approve)
+
+func _refresh_events(state: Dictionary) -> void:
+	if not is_instance_valid(event_button):
+		return
+	var player: int = int(local_player.call())
+	var contest: Dictionary = state.get("shield_contest", {})
+	var voting: bool = contest.get("phase", "") == "voting" and not bool(state.get("imperial_collapsed", false)) and state.get("match_result", {}).is_empty()
+	var entrants: Array = contest.get("entrants", [])
+	var votes: Dictionary = contest.get("votes", {})
+	var eligible: bool = voting and entrants.has(player) and not state.get("eliminated", []).has(player) and not ECONOMY.is_imperial_owner(state, player)
+	var pending: int = 1 if eligible and not votes.has(player) else 0
+	event_badge.visible = pending > 0
+	event_badge.text = str(pending)
+	event_button.tooltip_text = "Imperial events · %d awaiting response" % pending if pending > 0 else "Imperial events"
+	event_actions.visible = eligible
+	if not voting:
+		event_title.text = "No active invitations"
+		event_description.text = "New Imperial events will appear here. A red badge indicates an invitation awaiting your response."
+		event_status.text = ""
+		return
+	var yes: int = 0
+	for id in entrants:
+		if bool(votes.get(id, false)):
+			yes += 1
+	event_title.text = "Shield Contest"
+	event_description.text = "The Imperial Council invites competing factions to a marine arena tournament. If at least half approve, all entrants join and the RTS pauses until the contest ends.\n\nWinner: early access to Energy Shields and +15 Imperial Favor."
+	var response: String = "Awaiting your response" if not votes.has(player) else ("You approved" if bool(votes[player]) else "You declined")
+	if not eligible:
+		response = "You are not eligible to vote"
+	event_status.text = "%d / %d approvals required · %s" % [yes, ceili(float(entrants.size()) / 2.0), response]
+	event_approve.disabled = votes.has(player) and bool(votes.get(player, false))
+	event_decline.disabled = votes.has(player) and not bool(votes.get(player, false))
+
 func _build_research_window(owner: Control) -> void:
 	research_window = Window.new()
 	research_window.borderless = true
@@ -402,7 +542,7 @@ func _refresh_research(state: Dictionary) -> void:
 	research_progress.value = progress if not active.is_empty() else 0.0
 	research_numbers.text = "%d / %d RP" % [floori(progress), roundi(cost)] if not active.is_empty() else "—"
 	research_button.tooltip_text = active_title + "\n" + research_numbers.text + "\nOpen research"
-	if not dialog_visible():
+	if not is_instance_valid(research_window) or not research_window.visible:
 		return
 	var player: int = int(local_player.call())
 	var proposals: Dictionary = research.get("proposals", {})
@@ -414,7 +554,7 @@ func _refresh_research(state: Dictionary) -> void:
 	var signature: String = str([active, proposals, completed, revealed, ballot, eligible, collapsed, contest])
 	if signature != research_signature:
 		research_signature = signature
-		_build_research_rows(active, proposals, completed, revealed, ballot, eligible, collapsed, contest, player)
+		_build_research_rows(active, proposals, completed, revealed, ballot, eligible, collapsed, contest)
 	var tally: Dictionary = ECONOMY.shared_research_tally(state).get("projects", {})
 	for project in research_live:
 		var item: Dictionary = research_live[project]
@@ -439,7 +579,7 @@ func _refresh_research(state: Dictionary) -> void:
 		lead.text = "Lead: " + (", ".join(leaders) + " (%.1f RP)" % best if not leaders.is_empty() else "—")
 		lead.tooltip_text = lead.text
 
-func _build_research_rows(active: String, proposals: Dictionary, completed: Array, revealed: Array, ballot: String, eligible: bool, collapsed: bool, contest: Dictionary, player: int) -> void:
+func _build_research_rows(active: String, proposals: Dictionary, completed: Array, revealed: Array, ballot: String, eligible: bool, collapsed: bool, contest: Dictionary) -> void:
 	research_live.clear()
 	for child in research_rows.get_children():
 		research_rows.remove_child(child)
@@ -460,17 +600,9 @@ func _build_research_rows(active: String, proposals: Dictionary, completed: Arra
 		research_rows.add_child(abstain)
 		abstain.pressed.connect(_vote_research.bind(""))
 	if not collapsed and contest.get("phase", "") == "voting":
-		var yes: int = 0
-		for id in contest.get("entrants", []):
-			if bool(contest.get("votes", {}).get(id, false)):
-				yes += 1
-		research_rows.add_child(_research_label("Shield Contest · %d / %d approvals" % [yes, ceili(float(contest.get("entrants", []).size()) / 2.0)], 16))
-		var approve := CheckBox.new()
-		approve.text = "Approve Shield Contest"
-		approve.button_pressed = bool(contest.get("votes", {}).get(player, false))
-		approve.disabled = not eligible or not contest.get("entrants", []).has(player)
-		research_rows.add_child(approve)
-		approve.toggled.connect(func(value: bool) -> void: session.call("request_shield_contest_vote", value))
+		var invitation := _research_label("Shield Contest invitation available — open the notification bell in the top bar.")
+		invitation.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		research_rows.add_child(invitation)
 	research_rows.add_child(HSeparator.new())
 	research_rows.add_child(_research_label("Completed", 16))
 	if completed.is_empty():

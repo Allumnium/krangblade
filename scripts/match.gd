@@ -427,6 +427,8 @@ func _build_match_header() -> void:
 	resource_hud.build(row, _label, _population_row, _state, _me, _system_name)
 	conquest_ui.build_research_header(row)
 	row.move_child(row.get_child(row.get_child_count() - 1), 2)
+	conquest_ui.build_event_header(row, _command_icon('<path d="M6 23H26L23 19V13A7 7 0 0 0 9 13V19ZM13 27Q16 30 19 27"/>', 24))
+	row.move_child(row.get_child(row.get_child_count() - 1), 3)
 	header_panel.minimum_size_changed.connect(_layout_match_header)
 	_layout_match_header()
 

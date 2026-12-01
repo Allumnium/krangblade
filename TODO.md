@@ -1,5 +1,7 @@
 # Solarchy — development TODO
 
+- [ ] v0.172.0: Playtest bell badge on invitation, no automatic popup, opening/closing without voting, approve/decline and response changes, expiration, collapse, ineligible peers, synchronized launch/resume, and narrow header/window layout; parser, solo and ENet pending. Previously planned 30-second vote timeout remains unimplemented.
+
 - [ ] v0.171.2: Validate doubled ship fog and sensor boundaries, allied sharing, exploration and stance acquisition, science cloak detection, unchanged structure/probe vision, and large fleet fog/combat performance; confirm Empire targets appear on research completion, reject locked positive requests, and hide stale locked targets. Run parser, solo, economy and ENet fixtures.
 
 - [ ] v0.171.1: Validate Large shipyard with neither, either and (fixture-only) both research unlocks, live completion while selected, grouped/foreign selection, stable size rows, hotkeys and affordability-disabled visible hulls; run semantic construction/autobuild fixture, Godot parser and ENet.
