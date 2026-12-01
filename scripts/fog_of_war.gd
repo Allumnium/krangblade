@@ -264,6 +264,30 @@ func _seed_rock_memory() -> void:
 		_rock_memory.append({})
 		_rock_views.append({})
 
+# Generated rock_extent conservatively encloses static rocks and every
+# orbital position, including their last observed positions. Unknown/custom
+# field geometry falls back to the exact per-rock scan.
+func _field_may_be_visible(field: Dictionary) -> bool:
+	if observing or not field.has("rock_extent") or not field.has("position"):
+		return true
+	var center: Vector2 = field["position"]
+	var radius: float = float(field["rock_extent"])
+	if not center.is_finite() or not is_finite(radius) or radius < 0.0:
+		return true
+	# One extra world cell protects against float rounding at cell boundaries.
+	var margin: float = radius + ECONOMY.VISION_CELL
+	var lo: Vector2i = ECONOMY.vision_cell(center - Vector2.ONE * margin)
+	var hi: Vector2i = ECONOMY.vision_cell(center + Vector2.ONE * margin)
+	for y in range(lo.y, hi.y + 1):
+		if not _live.has(y):
+			continue
+		for span: Vector2i in _live[y]:
+			if span.x > hi.x:
+				break
+			if span.y >= lo.x:
+				return true
+	return false
+
 func _observe_rocks(state: Dictionary, map_size: Vector2) -> void:
 	var fields: Array = state["map"].get("fields", [])
 	for index in range(mini(fields.size(), _rock_memory.size())):
@@ -271,6 +295,13 @@ func _observe_rocks(state: Dictionary, map_size: Vector2) -> void:
 		if bool(field.get("antimatter", false)):
 			continue
 		var memory: Dictionary = _rock_memory[index]
+		if not _field_may_be_visible(field):
+			# Preserve the same memory objects/order, but only rebuild the
+			# hidden view when a previously visible field leaves sight.
+			var previous_view: Dictionary = _rock_views[index]
+			if previous_view.is_empty() or not previous_view.get("live", []).is_empty():
+				_rock_views[index] = {"live": [], "hidden": memory.values()}
+			continue
 		var live_ids: Dictionary = {}
 		for chunk in field.get("chunks", []):
 			if is_visible(chunk["position"], map_size):

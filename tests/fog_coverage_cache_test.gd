@@ -9,6 +9,7 @@ func _initialize() -> void:
 
 func _run() -> void:
 	_test_asteroid_memory()
+	_test_field_culling()
 	_test_static_structure_vision()
 	_test_coarse_mask_deltas()
 	_test_disk_span_parity()
@@ -220,6 +221,43 @@ func _test_static_structure_vision() -> void:
 	state["ships"].remove_at(0)
 	assert(ECON.team_vision(state, 1, cache) == ECON.team_vision(state, 1))
 	assert(cache["static_sources"].is_empty())
+
+# Compare bounded-field fast path against the unbounded original scan,
+# including hidden depletion, remembered orbit positions and reveal.
+func _test_field_culling() -> void:
+	var fast = FOG.new()
+	var reference = FOG.new()
+	var size := Vector2(20000, 20000)
+	var center := Vector2(6000, 6000)
+	var rock: Dictionary = {"id": 1, "position": center + Vector2(900, 0), "remaining": 10.0, "initial": 10.0, "radius": 8.0}
+	var field: Dictionary = {"position": center, "radius": 500.0, "rock_extent": 1100.0, "chunks": [rock]}
+	fast._initial_map = {"fields": [field]}
+	reference._initial_map = fast._initial_map
+	fast._seed_rock_memory()
+	reference._seed_rock_memory()
+	var state: Dictionary = {"map": {"fields": [field]}}
+	for step in range(8):
+		match step:
+			2: rock["remaining"] = 4.0
+			3: rock["position"] = center + Vector2(-900, 0)
+			5: field["chunks"].clear()
+			7:
+				fast.observing = true
+				reference.observing = true
+		var cells: Dictionary = {}
+		if step in [0, 4, 6]:
+			cells[ECON.vision_cell(rock["position"])] = true
+		elif step == 3:
+			cells[ECON.vision_cell(center + Vector2(900, 0))] = true
+		fast._live = _rows_from_cells(cells)
+		reference._live = fast._live
+		fast._observe_rocks(state, size)
+		var extent: float = field["rock_extent"]
+		field.erase("rock_extent")
+		reference._observe_rocks(state, size)
+		field["rock_extent"] = extent
+		assert(fast.rock_view(0) == reference.rock_view(0), "Field view differs at %d" % step)
+		assert(fast.rock_at(0, 1) == reference.rock_at(0, 1), "Rock memory differs at %d" % step)
 
 # Unexplored terrain is not published; live observation is remembered without
 # exposing unseen depletion. Revisiting removes a depleted rock.

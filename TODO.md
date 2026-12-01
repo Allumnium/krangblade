@@ -1,6 +1,8 @@
 # Solarchy — development TODO
 
-## Active completion milestone — v0.183.1
+## Active completion milestone — v0.183.2
+
+- [x] Conservative asteroid field visibility culling and per-client disk shape reuse; add reference scan parity. Runtime and performance pending.
 
 - [x] Replace client live/explored per-cell dictionaries with exact row intervals and changed-span mask deltas; add parity assertions. Measure performance and validate runtime before declaring the fog target met.
 

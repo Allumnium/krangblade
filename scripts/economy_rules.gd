@@ -700,7 +700,7 @@ static func _vision_disk_contains(x: int, y: int, point: Vector2, squared: float
 # Equivalent to _stamp_vision at each source cell center: offsets between
 # cell centers are exact, so each radius has one row-span shape. Overlapping
 # spans are merged per row instead of probing every disk cell.
-static func _stamp_cell_sources(cells: Dictionary, sources: Dictionary, row_mode: bool = false) -> void:
+static func _stamp_cell_sources(cells: Dictionary, sources: Dictionary, row_mode: bool = false, shape_cache: Variant = null) -> void:
 	var source_rows: Dictionary = {}
 	# A run of adjacent equal-radius source cells expands into one interval
 	# per disk row, exactly the union of the individual source intervals.
@@ -714,7 +714,15 @@ static func _stamp_cell_sources(cells: Dictionary, sources: Dictionary, row_mode
 		group[source.y].append(source.x)
 	var rows: Dictionary = {}
 	for radius in source_rows:
-		var shape: PackedInt32Array = _vision_row_spans(float(radius))
+		var shape: PackedInt32Array
+		if shape_cache != null and shape_cache.has(radius):
+			shape = shape_cache[radius]
+		else:
+			shape = _vision_row_spans(float(radius))
+			if shape_cache != null:
+				if shape_cache.size() >= 64:
+					shape_cache.clear()
+				shape_cache[radius] = shape
 		var reach: int = (shape.size() - 1) / 2
 		for y in source_rows[radius]:
 			var xs: Array = source_rows[radius][y]
@@ -873,6 +881,11 @@ static func team_vision(state: Dictionary, team: int, ship_cache: Variant = null
 	var cells: Dictionary = {}
 	if team <= 0:
 		return cells
+	var shapes: Variant = null
+	if row_mode and ship_cache != null:
+		if not ship_cache.has("shapes"):
+			ship_cache["shapes"] = {}
+		shapes = ship_cache["shapes"]
 	var sources: Dictionary = {}
 	var static_sources: Dictionary = {}
 	var owner_shares: Dictionary = {}
@@ -900,7 +913,7 @@ static func team_vision(state: Dictionary, team: int, ship_cache: Variant = null
 	if ship_cache != null and ship_cache.get("sources") == sources and ship_cache.has("cells"):
 		cells = ship_cache["cells"].duplicate(row_mode)
 	else:
-		_stamp_cell_sources(cells, sources, row_mode)
+		_stamp_cell_sources(cells, sources, row_mode, shapes)
 		if ship_cache != null:
 			ship_cache["sources"] = sources
 			# Static and orbital sight mutate the result below; cache only the mobile mask.
@@ -965,7 +978,7 @@ static func team_vision(state: Dictionary, team: int, ship_cache: Variant = null
 		# ownership, diplomacy, sensor, construction or removal still can.
 		if ship_cache.get("fixed_sources") != fixed_sources or ship_cache.get("static_sources") != static_sources or not ship_cache.has("fixed_cells"):
 			var fixed_cells: Dictionary = {}
-			_stamp_cell_sources(fixed_cells, static_sources, row_mode)
+			_stamp_cell_sources(fixed_cells, static_sources, row_mode, shapes)
 			for point: Vector2 in fixed_sources:
 				_stamp_vision(fixed_cells, point, float(fixed_sources[point]), row_mode)
 			ship_cache["static_sources"] = static_sources
