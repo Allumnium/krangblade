@@ -159,7 +159,6 @@ var drag_button: int = 0
 var hull_art := HULL_ART.new()
 var interaction_scroll: ScrollContainer
 var interaction_panel: VBoxContainer
-var logistics_overlay: Control
 var objectives_overlay: Control
 var send_colony_button: Button
 var selected: int = -1
@@ -368,12 +367,7 @@ func _build_map_layers() -> void:
 	queued_order_overlay.z_index = 3
 	queued_order_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	queued_order_overlay.draw.connect(_draw_queued_order_overlay)
-	logistics_overlay = Control.new()
-	map_canvas.add_child(logistics_overlay)
-	logistics_overlay.z_index = 3
-	logistics_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	logistics_view.configure(map_canvas, logistics_overlay, celestial_view, camera, _screen_point, _station_radius, _fit, _me, _population_texture, _refresh)
-	logistics_overlay.draw.connect(_draw_logistics_overlay)
+	logistics_view.configure(map_canvas)
 	objectives_overlay = Control.new()
 	map_canvas.add_child(objectives_overlay)
 	objectives_overlay.z_index = 3
@@ -3855,7 +3849,7 @@ func _station_hit(point: Vector2, state: Dictionary) -> int:
 		var center: Vector2 = _screen_point(ECONOMY.station_position(state, index, celestial_view.orbit_time(state)))
 		var distance: float = point.distance_to(center)
 		var hit_radius: float = _station_radius() + 3.0
-		if logistics_view.ship_flags_enabled and WORLD_RENDER_BATCHES.ship_flag_opacity(_ship_scale()) > 0.0:
+		if WORLD_RENDER_BATCHES.ship_flag_opacity(_ship_scale()) > 0.0:
 			hit_radius = maxf(hit_radius, WORLD_RENDER_BATCHES.STATION_FLAG_RADIUS + 5.0)
 		if distance <= hit_radius and distance < nearest:
 			hit = index
@@ -4410,7 +4404,7 @@ func _select_box(rect: Rect2, additive: bool) -> void:
 		var id: int = int(craft["id"])
 		if poses.has(id) and rect.has_point(poses[id]["point"]) and not selected_units.has(id):
 			selected_units.append(id)
-	if logistics_view.ship_flags_enabled and WORLD_RENDER_BATCHES.ship_flag_opacity(_ship_scale()) > 0.001:
+	if WORLD_RENDER_BATCHES.ship_flag_opacity(_ship_scale()) > 0.001:
 		for marker in _armada_markers(state, poses).values():
 			var id: int = int(marker["id"])
 			if commandable.has(id) and rect.has_point(marker["point"]) and not selected_units.has(id):
@@ -4435,7 +4429,7 @@ func _entity_hit(state: Dictionary, point: Vector2) -> int:
 			return ECONOMY.station_target_id(state, station)
 	var picked: Dictionary = _ship_click_hit(state, _ship_poses(state), point)
 	var target: int = int(picked.get("id", -1))
-	if station >= 0 and bool(picked.get("icon", false)) and logistics_view.ship_flags_enabled and WORLD_RENDER_BATCHES.ship_flag_opacity(_ship_scale()) > 0.001:
+	if station >= 0 and bool(picked.get("icon", false)) and WORLD_RENDER_BATCHES.ship_flag_opacity(_ship_scale()) > 0.001:
 		var center: Vector2 = _screen_point(ECONOMY.station_position(state, station, celestial_view.orbit_time(state)))
 		if point.distance_to(center) <= WORLD_RENDER_BATCHES.STATION_FLAG_RADIUS + 5.0 and point.distance_to(center) < float(picked["distance"]):
 			return ECONOMY.station_target_id(state, station)
@@ -5749,7 +5743,7 @@ func _prepare_world_lighting(state: Dictionary, points: Array, poses: Dictionary
 		var hull_scale: float = scale * HULL_ART.visual_scale(str(ship["kind"]))
 		if hull_scale <= 0.0 or not bounds.grow(120.0 * hull_scale).has_point(pos):
 			continue
-		if logistics_view.ship_flags_enabled and _ship_has_flag(ship):
+		if _ship_has_flag(ship):
 			var flag_radius: float = WORLD_RENDER_BATCHES.FLAG_LIGHT_RADIUS * hull_scale
 			if bounds.grow(flag_radius).has_point(pos):
 				_keep_near_light(flag_lights, [pos, flag_radius, Color.WHITE, WORLD_RENDER_BATCHES.FLAG_LIGHT_STRENGTH, center.distance_squared_to(pos)])
@@ -5811,7 +5805,7 @@ func _armada_markers(state: Dictionary, poses: Dictionary, overrides: Dictionary
 # commands use this exact hit path; sensor-only contacts never enter poses.
 func _ship_click_hit(state: Dictionary, poses: Dictionary, point: Vector2) -> Dictionary:
 	var scale: float = _ship_scale()
-	if logistics_view.ship_flags_enabled and WORLD_RENDER_BATCHES.ship_flag_opacity(scale) > 0.001:
+	if WORLD_RENDER_BATCHES.ship_flag_opacity(scale) > 0.001:
 		var markers: Dictionary = _armada_markers(state, poses)
 		var nearest: float = INF
 		var result: Dictionary = {}
@@ -5863,7 +5857,6 @@ func _draw_map_content() -> void:
 	_update_fog(_state())
 	fog_overlay.queue_redraw()
 	queued_order_overlay.queue_redraw()
-	logistics_overlay.queue_redraw()
 	objectives_overlay.queue_redraw()
 	celestial_view.begin_frame()
 	planet_traffic.begin_frame()
@@ -5956,7 +5949,7 @@ func _draw_map_content() -> void:
 		var structure_time: float = celestial_view.orbit_time(state) if fog_state.station_visible(state, i, _map_size()) else fog_state.station_observed_time(i)
 		var tint: Color = _empire_color(int(system["owner"]))
 		structure_view.draw_station(station_view, i, tint, structure_time, structure_time, building_selection_kind, selected_buildings)
-		if logistics_view.ship_flags_enabled and int(system["owner"]) != 0:
+		if int(system["owner"]) != 0:
 			var alpha: float = WORLD_RENDER_BATCHES.ship_flag_opacity(_ship_scale())
 			var at: Vector2 = _screen_point(ECONOMY.station_position(station_view, i, structure_time))
 			if alpha > 0.0 and viewport_bounds.grow(100.0).has_point(at):
@@ -6100,7 +6093,7 @@ func _draw_map_content() -> void:
 					world_batches.queue_beam(muzzle, endpoint, Color("#59e8a4"), 1.4)
 	var ship_scale: float = _ship_scale()
 	var flag_opacity: float = WORLD_RENDER_BATCHES.ship_flag_opacity(ship_scale)
-	var armada_markers: Dictionary = _armada_markers(state, poses, pose_overrides) if logistics_view.ship_flags_enabled and flag_opacity > 0.001 else {}
+	var armada_markers: Dictionary = _armada_markers(state, poses, pose_overrides) if flag_opacity > 0.001 else {}
 	var ship_metrics_cache: Dictionary = {}
 	var owner_color_cache: Dictionary = {}
 	var hull_texture_cache: Dictionary = {}
@@ -6165,7 +6158,7 @@ func _draw_map_content() -> void:
 		var maximum_hp: float = ECONOMY.hull_max_hp(ship) if ECONOMY.is_static_structure(ship) else float(metrics["max_hp"])
 		var half_size: float = float(metrics["half_size"])
 		var shield: float = _shield_fraction(ship)
-		var has_flag: bool = logistics_view.ship_flags_enabled and _ship_has_flag(ship) and not ECONOMY.colony_morphing(ship)
+		var has_flag: bool = _ship_has_flag(ship) and not ECONOMY.colony_morphing(ship)
 		var visible_flag_opacity: float = flag_opacity * (0.45 if cloaked else 1.0) if has_flag else 0.0
 		var display_capacity: float = 1.0 if kind == "science_ship" and float(ship.get("cargo", {}).get(ECONOMY.ANTIMATTER, 0.0)) > ECONOMY.EPS else float(metrics["cargo_capacity"])
 		_draw_damage_bar(point, radius * scale, float(ship.get("hp", maximum_hp)) / maximum_hp, shield, ship.get("cargo", {}), display_capacity, ship_id == selected_ship_id or selected_lookup.has(ship_id), 1.0 - visible_flag_opacity)
@@ -6234,7 +6227,7 @@ func _draw_map_content() -> void:
 		var text_width: float = font.get_string_size(count_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
 		map_canvas.draw_string(font, center + Vector2(-text_width * 0.5, -radius - 4.0), count_text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 13, Color(tint.lightened(0.3), flag_opacity))
 	# Sensor-only contacts never enter hull poses, picking, effects or lighting.
-	if logistics_view.ship_flags_enabled and not fog_state.observing:
+	if not fog_state.observing:
 		for ship in state["ships"]:
 			var id: int = int(ship["id"])
 			if poses.has(id) or not fog_state.is_sensor_contact(id) or not _ship_has_flag(ship):
@@ -6250,7 +6243,7 @@ func _draw_map_content() -> void:
 		for ship in state["ships"]:
 			if int(ship["owner"]) != ECONOMY.PIRATE_OWNER or poses.has(int(ship["id"])):
 				continue
-			if logistics_view.ship_flags_enabled and fog_state.is_sensor_contact(int(ship["id"])) and _ship_has_flag(ship):
+			if fog_state.is_sensor_contact(int(ship["id"])) and _ship_has_flag(ship):
 				continue
 			var point: Vector2 = _screen_point(ship_motion.world_position(ship, points, session))
 			if viewport_bounds.grow(32.0).has_point(point):
@@ -6264,13 +6257,6 @@ func _draw_map_content() -> void:
 			transfer_poses[id] = pose_overrides[id]
 	world_effects.draw_cargo_transfers(state, transfer_poses, service_refs, viewport_bounds, visual_clock, _ship_scale, map_canvas, _transfer_anchor)
 	world_batches.flush_indicators()
-
-func _draw_logistics_overlay() -> void:
-	if session == null:
-		return
-	var state: Dictionary = _state()
-	if not state.is_empty():
-		logistics_view.draw(state, ThemeDB.fallback_font)
 
 func _draw_objectives_overlay() -> void:
 	if session == null:
