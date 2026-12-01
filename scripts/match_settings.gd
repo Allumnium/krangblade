@@ -178,7 +178,8 @@ func _open_hotkey_editor() -> void:
 		hotkey_dialog.borderless = true
 		hotkey_dialog.theme = match_menu.theme
 		hotkey_dialog.transient = true
-		hotkey_dialog.exclusive = true
+		hotkey_dialog.exclusive = false
+		hotkey_dialog.popup_window = true
 		hotkey_dialog.unresizable = true
 		hotkey_dialog.wrap_controls = false
 		hotkey_dialog.hide()

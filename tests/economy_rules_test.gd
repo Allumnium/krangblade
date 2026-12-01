@@ -2876,13 +2876,16 @@ func _test_favor_victory() -> void:
 	var state: Dictionary = _funded_fixture(_planetary_fixture(426), {1: {"team": 1}, 2: {"team": 2}}, [1, 2], false)
 	state["match_result"] = {}
 	assert(ECON.adjust_imperial_favor(state, 1, 80.0, "Imperial trade"))
+	assert(state["favor_milestones"][1] == [80])
 	assert(ECON.adjust_imperial_favor(state, 1, -5.0, "Rival asset destruction"))
 	ECON._decay_imperial_favor(state, 60.0)
 	assert(ECON.imperial_favor(state, 1) == 74.0)
 	assert(not ECON.update_match_outcome(state))
 	state["_favor_race_active"] = true
 	assert(ECON.adjust_imperial_favor(state, 2, 150.0, "Pirate destruction"))
+	assert(state["favor_milestones"][2] == [80, 90])
 	assert(ECON.adjust_imperial_favor(state, 1, 30.0, "Research"))
+	assert(state["favor_milestones"][1] == [80, 90])
 	assert(not ECON.adjust_imperial_favor(state, 2, -1.0, "Other"))
 	state.erase("_favor_race_active")
 	assert(ECON.update_match_outcome(state))
@@ -4298,7 +4301,7 @@ func _initialize() -> void:
 	_test_limited_council_ballot()
 	_test_research_quorum()
 	_test_research_locked_yard_hulls()
-	_test_shared_research_leadership()
+	_test_shared_research_completion_only()
 	_test_imperial_collapse()
 	_test_ai_research_policy()
 	_test_shared_shield_effects()
@@ -7221,7 +7224,6 @@ func _test_limited_council_ballot() -> void:
 	assert(not ECON.building_available(system, "Crystals", state))
 	assert(not ECON.enqueue(state, 1, 0, "economy", "Crystals"))
 	assert(not ECON.set_continuous(state, 1, 0, "economy_building:Crystals", true))
-	research["early_access"][1] = ["crystal_incubation"]
 	assert(not ECON.council_building_available(state, 1, "Crystals"))
 	research["completed"].append("crystal_incubation")
 	assert(ECON.council_building_available(state, 1, "Crystals") and ECON.council_building_available(state, 2, "Crystals"))
@@ -7264,7 +7266,7 @@ func _test_research_locked_yard_hulls() -> void:
 	assert(ECON.set_empire_target(state, 1, "railgun_ship", 0))
 	print("PASS: research-gated shipyard construction, autobuild and fleet targets")
 
-func _test_shared_research_leadership() -> void:
+func _test_shared_research_completion_only() -> void:
 	var state: Dictionary = _funded_fixture(_planetary_fixture(708, 2), {1: {"team": 1}, 2: {"team": 2}}, [1, 2], false)
 	assert(ECON._propose_shared_research(state, "shield", 10.0))
 	assert(ECON._propose_shared_research(state, "other", 20.0))
@@ -7272,26 +7274,23 @@ func _test_shared_research_leadership() -> void:
 	var research: Dictionary = state["shared_research"]
 	research["progress"] = 4.0
 	ECON._record_shared_research_contribution(state, 1, 4.0)
-	assert(not ECON.faction_has_shared_technology(state, 1, "shield"))
 	assert(ECON._switch_shared_research(state, "other", true))
 	assert(ECON._switch_shared_research(state, "shield", true))
 	research["progress"] = 8.0
 	ECON._record_shared_research_contribution(state, 2, 4.0)
-	assert(ECON.faction_has_shared_technology(state, 1, "shield"))
-	assert(ECON.faction_has_shared_technology(state, 2, "shield"))
-	assert(research["leadership_awarded"]["shield"].size() == 2)
-	assert(ECON._switch_shared_research(state, "other", false))
-	assert(ECON.faction_has_shared_technology(state, 1, "shield"))
-	assert(ECON._grant_early_shared_technology(state, 1, "other"))
-	assert(not ECON.faction_has_shared_technology(state, 2, "other"))
-	assert(not ECON._grant_early_shared_technology(state, 1, "other"))
+	assert(not ECON.faction_has_shared_technology(state, 1, "shield"))
+	assert(not ECON.faction_has_shared_technology(state, 2, "shield"))
+	assert(research["contributions"]["shield"] == {1: 4.0, 2: 4.0})
 	var craft: Dictionary = {"owner": 1}
 	ECON._inherit_completed_research(state, craft)
+	assert(not ECON.ship_has_shared_technology(craft, "shield"))
+	research["completed"].append("shield")
+	assert(ECON.faction_has_shared_technology(state, 1, "shield"))
+	assert(ECON.faction_has_shared_technology(state, 2, "shield"))
+	ECON._inherit_completed_research(state, craft)
 	assert(ECON.ship_has_shared_technology(craft, "shield"))
-	assert(ECON.ship_has_shared_technology(craft, "other"))
-	research["completed"].append("other")
-	assert(ECON.faction_has_shared_technology(state, 2, "other"))
-	print("PASS: permanent early technology access, ties, switching and global completion")
+	print("PASS: contribution accounting across switches and completion-only technology access")
+
 
 func _test_ai_research_policy() -> void:
 	var state: Dictionary = _funded_fixture(_planetary_fixture(711, 2), {1: {"team": 1}, 2: {"team": 2}}, [1, 2])
@@ -7323,13 +7322,14 @@ func _test_imperial_collapse() -> void:
 	state["map"]["imperial_system"] = 0
 	assert(ECON._propose_shared_research(state, ECON.SHIELD_PROJECT_ID, ECON.SHIELD_RESEARCH_POINTS))
 	assert(ECON._switch_shared_research(state, ECON.SHIELD_PROJECT_ID, true))
-	assert(ECON._grant_early_shared_technology(state, 1, ECON.SHIELD_PROJECT_ID))
+	state["shared_research"]["completed"].append("fleet_standardization")
 	var graph: Dictionary = ECON.military_graph(state)
 	assert(ECON._collapse_empire_if_capital_lost(state, graph))
 	assert(bool(state["imperial_collapsed"]) and not state["teams"].has(owner))
 	assert(state["shared_research"]["active"] == "")
 	assert(not ECON.set_shared_research_vote(state, 1, ECON.SHIELD_PROJECT_ID))
-	assert(ECON.faction_has_shared_technology(state, 1, ECON.SHIELD_PROJECT_ID))
+	assert(not ECON.faction_has_shared_technology(state, 1, ECON.SHIELD_PROJECT_ID))
+	assert(ECON.faction_has_shared_technology(state, 1, "fleet_standardization"))
 	assert(not ECON._collapse_empire_if_capital_lost(state, graph))
 	assert(state["match_result"]["reason"] == "imperial_capital" and int(state["match_result"]["winner"]) == 0)
 	assert(int(state["time_speed"]) == 0)
@@ -7359,18 +7359,20 @@ func _test_imperial_collapse() -> void:
 func _test_shared_shield_effects() -> void:
 	var state: Dictionary = _funded_fixture(_planetary_fixture(709, 2), {1: {"team": 1}, 2: {"team": 2}}, [1, 2], false)
 	assert(ECON._propose_shared_research(state, ECON.SHIELD_PROJECT_ID, ECON.SHIELD_RESEARCH_POINTS))
-	assert(ECON._grant_early_shared_technology(state, 1, ECON.SHIELD_PROJECT_ID))
 	var civilian: Dictionary = {"owner": 1, "kind": "miner", "hp": ECON.ship_max_hp("miner")}
 	var rival: Dictionary = {"owner": 2, "kind": "fighter", "hp": ECON.ship_max_hp("fighter")}
 	ECON._inherit_completed_research(state, civilian)
 	state["ships"] = [civilian, rival]
 	ECON._refresh_reward_defenses(state, 0.0)
-	assert(is_equal_approx(float(civilian["shield_max"]), ECON.ship_max_hp("miner") * 0.3))
+	assert(not civilian.has("shield_max"))
 	assert(not rival.has("shield_max"))
-	assert(is_equal_approx(float(state["planets"][0]["station"]["shield_max"]), ECON.station_max_hp(state["planets"][0]) * 0.5))
+	assert(not state["planets"][0]["station"].has("shield_max"))
 	state["shared_research"]["completed"].append(ECON.SHIELD_PROJECT_ID)
+	ECON._inherit_completed_research(state, civilian)
 	ECON._inherit_completed_research(state, rival)
 	ECON._refresh_reward_defenses(state, 0.0)
+	assert(is_equal_approx(float(civilian["shield_max"]), ECON.ship_max_hp("miner") * 0.3))
+	assert(is_equal_approx(float(state["planets"][0]["station"]["shield_max"]), ECON.station_max_hp(state["planets"][0]) * 0.5))
 	assert(is_equal_approx(float(rival["shield_max"]), ECON.ship_max_hp("fighter") * 0.3))
 	print("PASS: shared shield entitlement and civilian/military/station effects")
 

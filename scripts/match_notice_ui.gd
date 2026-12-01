@@ -202,6 +202,16 @@ func sync_history(state: Dictionary, alerts: Dictionary) -> void:
 			var tint := Color("#ffb16b") if str(key).begins_with("approach:") else Color("#ff7777")
 			incoming.append({"text": str(alert["text"]), "tint": tint, "born": int(alert["born"]), "alert": alert.duplicate(true), "notification": true})
 	var roster: Dictionary = session.get("players")
+	var milestones: Dictionary = state.get("favor_milestones", {})
+	for player in milestones:
+		for threshold in milestones[player]:
+			var identity: String = "favor_milestone:" + str([player, threshold])
+			current[identity] = true
+			if notice_seen.has(identity):
+				continue
+			var name_text: String = str(roster.get(player, {}).get("name", "Empire %d" % int(player)))
+			var message: String = "%s reached %d favor · %d points from victory!" % [name_text, int(threshold), int(ECONOMY.IMPERIAL_FAVOR_MAX) - int(threshold)]
+			incoming.append({"text": message, "tint": Color("#ff7777") if int(threshold) == 90 else Color("#ffb16b"), "born": now, "notification": true, "action": "favor"})
 	var transfers: Dictionary = state.get("defeat_credit_transfers", {})
 	for defeated in transfers:
 		var identity: String = "defeat_gc:" + str(defeated)

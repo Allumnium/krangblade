@@ -272,11 +272,13 @@ func _open_settings() -> void:
 		settings_dialog.borderless = true
 		settings_dialog.theme = theme
 		settings_dialog.transient = true
-		settings_dialog.exclusive = true
+		settings_dialog.exclusive = false
+		settings_dialog.popup_window = true
 		settings_dialog.dialog_close_on_escape = true
 		settings_dialog.unresizable = true
 		settings_dialog.ok_button_text = "Done"
 		add_child(settings_dialog)
+		settings_dialog.close_requested.connect(settings_dialog.hide)
 		HUD.action(settings_dialog.get_ok_button())
 		menu_settings.build_menu(settings_dialog, "Settings")
 	settings_dialog.popup_centered(Vector2i(460, 410))

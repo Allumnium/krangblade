@@ -116,7 +116,7 @@ func refresh_portrait(ship: Dictionary, system: Dictionary, body_selected: bool,
 	selection_portrait_health.visible = maximum > 0.0
 	selection_portrait_health.text = "%.0f / %.0f" % [hp, maximum] if maximum > 0.0 else ""
 	if effect > 0.0 and hp < maximum:
-		selection_portrait_health.text += "\nTerritory +%.0f HP/s" % effect
+		selection_portrait_health.text += "\nRepairing +%.0f/s" % effect
 	selection_portrait_health.add_theme_color_override("font_color", tint)
 	var entity: Dictionary = ship if not ship.is_empty() else (system.get("station", {}) if kind == "station" else {})
 	var shield_max: float = float(entity.get("shield_max", 0.0))

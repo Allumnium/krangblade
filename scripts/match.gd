@@ -451,11 +451,14 @@ func _build_match_dialogs() -> void:
 	match_menu.title = "Menu"
 	match_menu.borderless = true
 	match_menu.theme = theme
-	match_menu.exclusive = true
+	match_menu.transient = true
+	match_menu.exclusive = false
+	match_menu.popup_window = true
 	match_menu.dialog_close_on_escape = true
 	match_menu.unresizable = true
 	match_menu.ok_button_text = "Resume"
 	add_child(match_menu)
+	match_menu.close_requested.connect(match_menu.hide)
 	menu_exit = match_menu.add_button("Leave match", false, "leave")
 	HUD.action(match_menu.get_ok_button())
 	HUD.action(menu_exit, Color("#e9a276"))
@@ -465,8 +468,12 @@ func _build_match_dialogs() -> void:
 	match_result_dialog.borderless = true
 	match_result_dialog.theme = theme
 	match_result_dialog.unresizable = true
+	match_result_dialog.transient = true
+	match_result_dialog.exclusive = false
+	match_result_dialog.popup_window = true
 	match_result_dialog.ok_button_text = "Review map"
 	add_child(match_result_dialog)
+	match_result_dialog.close_requested.connect(match_result_dialog.hide)
 	match_result_dialog.add_button("Leave match", false, "leave")
 	match_result_dialog.custom_action.connect(func(action: StringName) -> void:
 		if action == &"leave":
@@ -3359,15 +3366,14 @@ func _refresh_match_result(state: Dictionary) -> void:
 		if is_instance_valid(codex):
 			codex.hide()
 		var team: int = int(result["team"])
-		var mine: int = ECONOMY.combat_group(state, _me())
-		match_result_dialog.title = "Draw" if team == 0 else ("Victory" if mine == team else "Defeat")
+		match_result_dialog.title = "Draw" if team == 0 else ("%s wins!" % _empire_name(int(result["winner"])) if result.has("winner") else "Team %d wins!" % team)
 		if result.get("reason", "") == "favor":
 			var winner: int = int(result["winner"])
-			match_result_dialog.title = "Victory" if winner == _me() else "Defeat"
+			match_result_dialog.title = "%s wins!" % _empire_name(winner)
 			match_result_dialog.dialog_text = "%s wins with %.0f Imperial favor." % [_empire_name(winner), ECONOMY.IMPERIAL_FAVOR_MAX]
 		elif result.get("reason", "") == "imperial_capital":
 			var winner: int = int(result["winner"])
-			match_result_dialog.title = "Draw" if winner == 0 else ("Victory" if winner == _me() else "Defeat")
+			match_result_dialog.title = "Draw" if winner == 0 else "%s wins!" % _empire_name(winner)
 			match_result_dialog.dialog_text = "The Imperial capital fell without a competing victor." if winner == 0 else "%s wins by destroying the Imperial capital." % _empire_name(winner)
 		elif result.has("winner"):
 			match_result_dialog.dialog_text = "No surviving empires." if team == 0 else "%s wins by conquest." % _empire_name(team)
@@ -3380,8 +3386,8 @@ func _refresh_match_result(state: Dictionary) -> void:
 		defeated_shown = true
 		if is_instance_valid(codex):
 			codex.hide()
-		match_result_dialog.title = "Empire defeated"
-		match_result_dialog.dialog_text = "Empire defeated\nYour remaining ships will continue autonomously."
+		match_result_dialog.title = "Observe the match"
+		match_result_dialog.dialog_text = "Your empire’s campaign has ended.\nYour remaining ships will continue autonomously."
 		match_result_dialog.ok_button_text = "Observe match"
 		match_result_dialog.popup_centered.call_deferred(Vector2i(320, 140))
 
@@ -5113,7 +5119,7 @@ func _keyboard_pan(delta: float) -> void:
 
 func _sync_match_mouse_mode() -> void:
 	var active: bool = str(session.get("phase")) == "match" and get_window().has_focus()
-	var modal: bool = ((notice_ui.is_open())) or match_menu.visible or (is_instance_valid(codex) and codex.visible) or (is_instance_valid(match_result_dialog) and match_result_dialog.visible)
+	var modal: bool = notice_ui.is_open() or conquest_ui.dialog_visible() or empire_ui.dialog_visible() or empire_ui.war_confirmation_visible() or match_menu.visible or (is_instance_valid(codex) and codex.visible) or (is_instance_valid(match_result_dialog) and match_result_dialog.visible)
 	var target: Input.MouseMode = Input.MOUSE_MODE_CONFINED if active and not modal else Input.MOUSE_MODE_VISIBLE
 	if Input.mouse_mode != target:
 		Input.mouse_mode = target
