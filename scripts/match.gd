@@ -3903,11 +3903,11 @@ func _refresh_building_group(state: Dictionary) -> void:
 		var maximum: float = ECONOMY.station_max_hp(system) if kind == "station" else ECONOMY.PDS_HP if kind == "pds" else ECONOMY.YARD_HP * int(system["yards"][ref.y]["level"])
 		var entity: Dictionary = system["station"] if kind == "station" else system["pds"][ref.y] if kind == "pds" else system["yards"][ref.y]
 		var hp: float = float(entity.get("hp", maximum))
-		var tint: Color = _health_color(clampf(hp / maximum, 0.0, 1.0))
-		button.icon = hull_art.selection_portrait_icon(kind)
-		button.add_theme_color_override("icon_normal_color", tint)
-		button.add_theme_color_override("icon_hover_color", tint)
-		button.add_theme_color_override("icon_pressed_color", tint)
+		button.icon = selection_inspector.damage_portrait(kind, int(system["owner"]), clampf(hp / maximum, 0.0, 1.0))
+		var shield: float = _shield_fraction(entity)
+		var shield_bar: ProgressBar = button.get_meta("shield_bar")
+		shield_bar.visible = shield >= 0.0 and shield < 1.0
+		shield_bar.value = maxf(0.0, shield)
 		command_card_ui.set_hint(button, "%s · %.0f / %.0f HP%s" % [name_text, hp, maximum, "" if int(system["owner"]) == _me() else " · Foreign"])
 
 func _select_building_tile(ref: Vector2i, kind: String) -> void:
@@ -5901,7 +5901,7 @@ func _draw_map_content() -> void:
 		var draw_order: float = -1.0 if ECONOMY.is_static_structure(ship) else float(ECONOMY.ship_size(kind)) * 1000.0 + half_size * HULL_ART.visual_scale(kind)
 		var art_angle: float = direction.angle() + HULL_ART.sprite_heading_offset(kind)
 		if shield > 0.0 and half_size * scale >= 3.0 and visible_flag_opacity < 0.98:
-			world_batches.queue_overview_hull(hull_art.shield_texture(kind, texture), point, art_angle, half_size * scale * HULL_ART.shield_extent_multiplier(), cloaked, draw_order - 0.1 if draw_order >= 0.0 else -1.0, shield)
+			world_batches.queue_overview_hull(hull_art.shield_texture(kind, texture), point, art_angle, half_size * scale * HULL_ART.shield_extent_multiplier(), cloaked, draw_order - 0.1 if draw_order >= 0.0 else -1.0, shield, WORLD_RENDER_BATCHES.shield_impact(ship, float(state["elapsed"])))
 		world_batches.queue_overview_hull(texture, point, art_angle, half_size * scale, cloaked, draw_order, 0.0 if cloaked else 1.0)
 		var group_key := Vector2i(owner, ECONOMY.armada_id(ship))
 		if visible_flag_opacity > 0.001 and int(armada_markers.get(group_key, {}).get("count", 0)) < 2:

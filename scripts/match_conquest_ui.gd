@@ -32,6 +32,7 @@ var research_rows: VBoxContainer
 var research_signature: String = ""
 var research_live: Dictionary = {}
 var research_icon: Texture2D
+var objective_credit_icon: Texture2D
 var event_button: Button
 var event_badge: Label
 var event_window: Window
@@ -56,8 +57,9 @@ func build(owner: Control, session_node: Node, canvas: Control, overlay: Control
 	color_index = color_index_query
 	empire_color = color_query
 	objectives_toggle = _make_toggle("−", "Collapse objectives", _toggle_objectives)
-	favor_toggle = _make_toggle("...", "Open Imperial favor standings", _open_favor)
+	favor_toggle = _make_toggle("+", "Expand Imperial favor standings", _toggle_favor)
 	research_icon = icon_query.call("auto_research")
+	objective_credit_icon = HUD.resource_icon("GC", 14)
 	_build_favor_window(owner)
 	_build_research_window(owner)
 	_build_event_window(owner)
@@ -91,8 +93,8 @@ func _update_completion(state: Dictionary) -> void:
 	if intro.is_empty():
 		completion_seen.clear()
 	else:
-		for key in ["buildings", "shipyard"]:
-			var done: bool = int(intro["building_count"]) == ECONOMY.GETTING_STARTED_BUILDINGS.size() if key == "buildings" else bool(intro["shipyard"])
+		for key in ECONOMY.DISCOVERY_REWARDS:
+			var done: bool = int(intro["building_count"]) == ECONOMY.GETTING_STARTED_BUILDINGS.size() if key == "buildings" else bool(intro[key])
 			if done and not completion_seen.has(key):
 				completion_seen[key] = now
 			elif not done:
@@ -114,7 +116,16 @@ func _intro_height(status: Dictionary) -> float:
 		height += 46.0
 	if _show_intro("shipyard"):
 		height += 18.0
+	if _show_intro("colonized"):
+		height += 18.0
 	return maxf(CATEGORY_HEIGHT, height + 14.0)
+
+func _category_height(category: String, status: Dictionary) -> float:
+	if category == "Discovery":
+		return _intro_height(status)
+	if category == "Empire":
+		return 56.0
+	return CATEGORY_HEIGHT
 
 func _strike(font: Font, point: Vector2, value: String, font_size: int, max_width: float) -> void:
 	var length: float = minf(max_width, font.get_string_size(value, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x)
@@ -130,8 +141,9 @@ func _heading_left(font: Font, heading: String) -> float:
 func _favor_heading_y(state: Dictionary) -> float:
 	var height: float = header_height + 54.0
 	if objectives_expanded:
-		height += CATEGORY_HEIGHT * ECONOMY.MISSION_CATEGORIES.size()
-		height += _intro_height(ECONOMY.getting_started_status(state, int(local_player.call()))) - CATEGORY_HEIGHT
+		var intro: Dictionary = ECONOMY.getting_started_status(state, int(local_player.call()))
+		for category in ECONOMY.MISSION_CATEGORIES:
+			height += _category_height(category, intro)
 	return height
 
 func _draw_heading(font: Font, label: String, y: float) -> void:
@@ -169,12 +181,11 @@ func draw(state: Dictionary) -> void:
 		var intro: Dictionary = ECONOMY.getting_started_status(state, int(local_player.call()))
 		for category in ECONOMY.MISSION_CATEGORIES:
 			objectives_overlay.draw_string(font, Vector2(x, y), category, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, HEADER_TINT)
-			if category == "Other" and not intro.is_empty() and (_show_intro("buildings") or _show_intro("shipyard")):
+			if category == "Discovery" and not intro.is_empty():
 				_draw_getting_started(font, x + 8.0, edge, y, intro)
-				y += _intro_height(intro)
-			else:
-				objectives_overlay.draw_string(font, Vector2(x + 8.0, y + 14.0), "No active objectives", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("#8296a8"))
-				y += CATEGORY_HEIGHT
+			elif category == "Empire":
+				_draw_victory_objectives(font, x + 8.0, edge, y, state)
+			y += _category_height(category, intro)
 	y = _favor_heading_y(state)
 	_draw_heading(font, COUNCIL_HEADING, y)
 	if bool(state.get("imperial_collapsed", false)):
@@ -188,41 +199,62 @@ func draw(state: Dictionary) -> void:
 	if favor_expanded:
 		_draw_standings(state, font, x, edge, y + 49.0)
 
+func _draw_discovery_reward(font: Font, edge: float, y: float, key: String) -> void:
+	var amount: String = str(ECONOMY.DISCOVERY_REWARDS[key])
+	var amount_width: float = font.get_string_size(amount, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
+	var icon_x: float = edge - amount_width - 18.0
+	if is_instance_valid(objective_credit_icon):
+		objectives_overlay.draw_texture_rect(objective_credit_icon, Rect2(icon_x, y - 12.0, 14.0, 14.0), false)
+	objectives_overlay.draw_string(font, Vector2(edge - amount_width, y), amount, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, HUD.CREDIT_COLOR)
+
 func _draw_getting_started(font: Font, x: float, edge: float, y: float, status: Dictionary) -> void:
 	var total: int = ECONOMY.GETTING_STARTED_BUILDINGS.size()
 	var count: int = int(status["building_count"])
 	var width: float = maxf(1.0, edge - x)
-	var counter_width: float = 48.0
+	var line_y: float = y + 15.0
 	if _show_intro("buildings"):
 		var title_color: Color = DONE_TINT if count == total else HEADER_TINT
-		objectives_overlay.draw_string(font, Vector2(x, y + 15.0), "Getting Started", HORIZONTAL_ALIGNMENT_LEFT, maxf(1.0, width - counter_width), 12, title_color)
-		objectives_overlay.draw_string(font, Vector2(edge - counter_width, y + 15.0), "%d/%d" % [count, total], HORIZONTAL_ALIGNMENT_RIGHT, counter_width, 12, title_color)
+		var title_text: String = "Getting Started (%d/%d)" % [count, total]
+		objectives_overlay.draw_string(font, Vector2(x, line_y), title_text, HORIZONTAL_ALIGNMENT_LEFT, maxf(1.0, width - 64.0), 12, title_color)
+		_draw_discovery_reward(font, edge, line_y, "buildings")
 		var i: int = 0
 		for key in ECONOMY.GETTING_STARTED_BUILDINGS:
 			var done: bool = bool(status["buildings"][key])
-			var point := Vector2(x + float(i % 2) * width * 0.5, y + 29.0 + float(i / 2) * 14.0)
-			# A filled square plus green text communicates completion without relying on color alone.
+			var point := Vector2(x + float(i % 2) * width * 0.5, line_y + 14.0 + float(i / 2) * 14.0)
 			objectives_overlay.draw_rect(Rect2(point + Vector2(0, -8), Vector2(7, 7)), DONE_TINT if done else Color("#8296a8"), done)
 			objectives_overlay.draw_string(font, point + Vector2(12, 0), str(ECONOMY.GETTING_STARTED_BUILDINGS[key]), HORIZONTAL_ALIGNMENT_LEFT, maxf(1.0, width * 0.5 - 12.0), 11, DONE_TINT if done else Color("#b8c5d2"))
 			i += 1
 		if count == total:
-			_strike(font, Vector2(x, y + 15.0), "Getting Started", 12, width - counter_width)
-	if _show_intro("shipyard"):
-		var yard_y: float = y + (61.0 if _show_intro("buildings") else 15.0)
-		var yard_done: bool = bool(status["shipyard"])
-		var yard_color: Color = DONE_TINT if yard_done else HEADER_TINT
-		objectives_overlay.draw_string(font, Vector2(x, yard_y), "Upgrade a shipyard to Medium", HORIZONTAL_ALIGNMENT_LEFT, maxf(1.0, width - counter_width), 12, yard_color)
-		objectives_overlay.draw_string(font, Vector2(edge - counter_width, yard_y), "1/1" if yard_done else "0/1", HORIZONTAL_ALIGNMENT_RIGHT, counter_width, 12, yard_color)
-		if yard_done:
-			_strike(font, Vector2(x, yard_y), "Upgrade a shipyard to Medium", 12, width - counter_width)
+			_strike(font, Vector2(x, line_y), title_text, 12, width - 64.0)
+		line_y += 46.0
+	for key in ["shipyard", "colonized"]:
+		if not _show_intro(key):
+			continue
+		var label: String = "Upgrade a shipyard to Medium" if key == "shipyard" else "Colonize another system"
+		var done: bool = bool(status[key])
+		objectives_overlay.draw_string(font, Vector2(x, line_y), label, HORIZONTAL_ALIGNMENT_LEFT, maxf(1.0, width - 64.0), 12, DONE_TINT if done else HEADER_TINT)
+		_draw_discovery_reward(font, edge, line_y, key)
+		if done:
+			_strike(font, Vector2(x, line_y), label, 12, width - 64.0)
+		line_y += 18.0
+
+func _draw_victory_objectives(font: Font, x: float, edge: float, y: float, state: Dictionary) -> void:
+	var player: int = int(local_player.call())
+	var favor: float = ECONOMY.imperial_favor(state, player)
+	var width: float = maxf(1.0, edge - x - 82.0)
+	var labels: Array[String] = ["Overthrow the Empire", "100 Empire favor (%.1f/100)" % favor]
+	for i in range(labels.size()):
+		var point := Vector2(x, y + 15.0 + float(i) * 18.0)
+		objectives_overlay.draw_string(font, point, labels[i], HORIZONTAL_ALIGNMENT_LEFT, width, 12, HEADER_TINT)
+		objectives_overlay.draw_string(font, Vector2(edge - 80.0, point.y), "Win the game", HORIZONTAL_ALIGNMENT_RIGHT, 80.0, 11, DONE_TINT)
 
 func _draw_standings(state: Dictionary, font: Font, x: float, edge: float, y: float) -> void:
 	var roster: Dictionary = session.get("players")
 	var players: Array = state.get("imperial_favor", {}).keys()
 	players.sort_custom(func(a, b) -> bool:
-		var color_a: int = color_index.call(int(a))
-		var color_b: int = color_index.call(int(b))
-		return int(a) < int(b) if color_a == color_b else color_a < color_b)
+		var av: float = ECONOMY.imperial_favor(state, int(a))
+		var bv: float = ECONOMY.imperial_favor(state, int(b))
+		return int(a) < int(b) if av == bv else av > bv)
 	var width: float = maxf(1.0, edge - x)
 	var name_width: float = maxf(1.0, width * 0.44)
 	var bar_width: float = maxf(1.0, width - name_width - 48.0)
@@ -443,8 +475,7 @@ func build_event_header(row: Container, bell_icon: Texture2D) -> void:
 	event_button.add_theme_constant_override("icon_max_width", 24)
 	HUD.action(event_button)
 	row.add_child(event_button)
-	event_button.hide()
-	event_button.tooltip_text = "Imperial events"
+	event_button.tooltip_text = "Research votes and Imperial events"
 	event_button.pressed.connect(_open_events)
 	event_badge = _research_label("1", 11)
 	event_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -521,7 +552,11 @@ func _event_window_input(event: InputEvent) -> void:
 func _open_events() -> void:
 	if str(session.get("phase")) != "match":
 		return
-	_refresh_events(session.get("economy"))
+	var state: Dictionary = session.get("economy")
+	if state.get("shield_contest", {}).get("phase", "") != "voting":
+		_open_research()
+		return
+	_refresh_events(state)
 	var viewport: Vector2 = map_canvas.get_viewport_rect().size
 	var target := Vector2i(maxi(1, mini(460, int(viewport.x) - 32)), maxi(1, mini(340, int(viewport.y) - 32)))
 	event_window.popup_centered(target)
@@ -538,10 +573,13 @@ func _refresh_events(state: Dictionary) -> void:
 	var entrants: Array = contest.get("entrants", [])
 	var votes: Dictionary = contest.get("votes", {})
 	var eligible: bool = voting and entrants.has(player) and not state.get("eliminated", []).has(player) and not ECONOMY.is_imperial_owner(state, player)
-	var pending: int = 1 if eligible and not votes.has(player) else 0
+	var research: Dictionary = state.get("shared_research", {})
+	var ballot_pending: bool = ECONOMY.research_voter_eligible(state, player) and state.get("match_result", {}).is_empty() and not research.get("proposals", {}).is_empty() and not research.get("ballots", {}).has(player)
+	var pending: int = int(eligible and not votes.has(player)) + int(ballot_pending)
+	event_button.visible = not state.is_empty()
 	event_badge.visible = pending > 0
 	event_badge.text = str(pending)
-	event_button.tooltip_text = "Imperial events · %d awaiting response" % pending if pending > 0 else "Imperial events"
+	event_button.tooltip_text = "Research vote available" if ballot_pending else ("Imperial event awaiting response" if pending > 0 else "Research votes and Imperial events")
 	event_actions.visible = eligible
 	if not voting:
 		event_title.text = "No active invitations"
@@ -578,16 +616,16 @@ func _build_research_window(owner: Control) -> void:
 	panel.add_theme_stylebox_override("panel", HUD.surface(Color("#0c1928"), Color("#45617b"), 12, 4))
 	research_window.add_child(panel)
 	var content := VBoxContainer.new()
-	content.add_theme_constant_override("separation", 8)
+	content.add_theme_constant_override("separation", 5)
 	panel.add_child(content)
-	content.add_child(_research_label("Imperial Research", 20))
+	content.add_child(_research_label("Imperial Research", 18))
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	content.add_child(scroll)
 	research_rows = VBoxContainer.new()
 	research_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	research_rows.add_theme_constant_override("separation", 8)
+	research_rows.add_theme_constant_override("separation", 4)
 	scroll.add_child(research_rows)
 	var close := Button.new()
 	close.text = "Close"
@@ -605,7 +643,7 @@ func _open_research() -> void:
 	if str(session.get("phase")) != "match":
 		return
 	var viewport: Vector2 = map_canvas.get_viewport_rect().size
-	var target := Vector2i(maxi(1, mini(660, int(viewport.x) - 32)), maxi(1, mini(680, int(viewport.y) - 32)))
+	var target := Vector2i(maxi(1, mini(660, int(viewport.x) - 32)), maxi(1, mini(480, int(viewport.y) - 32)))
 	research_window.size = target
 	research_signature = ""
 	research_window.popup_centered(target)
@@ -622,7 +660,7 @@ func _refresh_research(state: Dictionary) -> void:
 	var collapsed: bool = bool(state.get("imperial_collapsed", false))
 	var cost: float = float(research.get("cost", 0.0))
 	var progress: float = float(research.get("progress", 0.0))
-	var active_title: String = "Council dissolved" if collapsed else _research_title(active)
+	var active_title: String = "Council dissolved" if collapsed else ("Vote for research" if active.is_empty() and not research.get("proposals", {}).is_empty() else _research_title(active))
 	research_name.text = active_title
 	research_progress.max_value = maxf(cost, 1.0)
 	research_progress.value = progress if not active.is_empty() else 0.0
@@ -642,6 +680,7 @@ func _refresh_research(state: Dictionary) -> void:
 		research_signature = signature
 		_build_research_rows(active, proposals, completed, revealed, ballot, eligible, collapsed, contest)
 	var tally: Dictionary = ECONOMY.shared_research_tally(state).get("projects", {})
+	var required: int = ECONOMY.research_votes_required(state)
 	for project in research_live:
 		var item: Dictionary = research_live[project]
 		var project_cost: float = float(proposals.get(project, 0.0))
@@ -652,7 +691,7 @@ func _refresh_research(state: Dictionary) -> void:
 		var contributions: Dictionary = research.get("contributions", {}).get(project, {})
 		var votes: Dictionary = tally.get(project, {})
 		var line: Label = item["line"]
-		line.text = "%d / %d RP  ·  You: %.1f RP  ·  Votes: %.0f (%d)" % [floori(amount), roundi(project_cost), float(contributions.get(player, 0.0)), float(votes.get("weight", 0.0)), int(votes.get("voters", 0))]
+		line.text = "%d/%d RP  ·  Votes %d/%d  ·  Weight %.0f" % [floori(amount), roundi(project_cost), int(votes.get("voters", 0)), required, float(votes.get("weight", 0.0))]
 		var best: float = 0.0
 		var leaders: Array[String] = []
 		var roster: Dictionary = session.get("players")
@@ -663,7 +702,7 @@ func _refresh_research(state: Dictionary) -> void:
 				leaders.append(str(roster.get(id, {}).get("name", "Empire" if ECONOMY.is_imperial_owner(state, int(id)) else "Player %d" % int(id))))
 		var lead: Label = item["lead"]
 		lead.text = "Lead: " + (", ".join(leaders) + " (%.1f RP)" % best if not leaders.is_empty() else "—")
-		lead.tooltip_text = lead.text
+		line.tooltip_text = "Your contribution: %.1f RP\n%s" % [float(contributions.get(player, 0.0)), lead.text]
 
 func _build_research_rows(active: String, proposals: Dictionary, completed: Array, revealed: Array, ballot: String, eligible: bool, collapsed: bool, contest: Dictionary) -> void:
 	research_live.clear()
@@ -673,7 +712,7 @@ func _build_research_rows(active: String, proposals: Dictionary, completed: Arra
 	if collapsed:
 		research_rows.add_child(_research_label("Council dissolved", 16))
 	else:
-		research_rows.add_child(_research_label("Council ballot", 16))
+		research_rows.add_child(_research_label("Council ballot · 50% support required", 13))
 		for project in proposals:
 			if not completed.has(project):
 				_research_card(str(project), "Researching" if project == active else "Candidate", true, eligible, ballot)
@@ -683,6 +722,7 @@ func _build_research_rows(active: String, proposals: Dictionary, completed: Arra
 		abstain.text = "Abstain"
 		abstain.disabled = not eligible or ballot.is_empty()
 		HUD.action(abstain)
+		abstain.size_flags_horizontal = Control.SIZE_SHRINK_END
 		research_rows.add_child(abstain)
 		abstain.pressed.connect(_vote_research.bind(""))
 	if not collapsed and contest.get("phase", "") == "voting":
@@ -690,49 +730,42 @@ func _build_research_rows(active: String, proposals: Dictionary, completed: Arra
 		invitation.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		research_rows.add_child(invitation)
 	research_rows.add_child(HSeparator.new())
-	research_rows.add_child(_research_label("Completed", 16))
-	if completed.is_empty():
-		research_rows.add_child(_research_label("None"))
-	for project in completed:
-		_research_card(str(project), "Complete", false, false, ballot)
-	research_rows.add_child(_research_label("Unavailable / undiscovered", 16))
-	var unknown := GridContainer.new()
-	unknown.columns = 5
+	var history := GridContainer.new()
+	history.columns = 2
+	history.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	research_rows.add_child(_research_label("Completed / undiscovered", 13))
+	research_rows.add_child(history)
 	for project in ECONOMY.COUNCIL_TECHNOLOGIES:
-		if completed.has(project) or (proposals.has(project) and not collapsed):
+		if proposals.has(project) and not collapsed and not completed.has(project):
 			continue
 		var locked: bool = completed.has(ECONOMY.COUNCIL_EXCLUSIONS.get(project, ""))
-		if revealed.has(project) or locked:
-			_research_card(str(project), "Excluded" if locked else "Inactive", false, false, ballot)
-		else:
-			var blank := PanelContainer.new()
-			blank.custom_minimum_size = Vector2(42, 40)
-			blank.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			blank.add_theme_stylebox_override("panel", HUD.surface(Color("#101d2b"), Color("#29404e"), 4, 4))
-			var question := _research_label("?", 21)
-			question.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			question.modulate = HUD.MUTED
-			blank.add_child(question)
-			unknown.add_child(blank)
-	if unknown.get_child_count() > 0:
-		research_rows.add_child(unknown)
-	else:
-		unknown.free()
+		var known: bool = completed.has(project) or revealed.has(project) or locked
+		var status: String = "Complete" if completed.has(project) else ("Excluded" if locked else "Inactive")
+		var tile := _research_label(("%s · %s" % [_research_title(project), status]) if known else "?", 12)
+		tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tile.clip_text = true
+		tile.tooltip_text = "%s\n%s" % [_research_title(project), str(COUNCIL_DETAILS[project][1])] if known else "Undiscovered technology"
+		tile.modulate = DONE_TINT if completed.has(project) else HUD.MUTED
+		history.add_child(tile)
 
 func _research_card(project: String, status: String, candidate: bool, eligible: bool, ballot: String) -> void:
 	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", HUD.surface(Color("#122337"), DONE_TINT if status == "Researching" else Color("#284661"), 7, 4))
+	panel.add_theme_stylebox_override("panel", HUD.surface(Color("#122337"), DONE_TINT if status == "Researching" else Color("#284661"), 4, 4))
 	research_rows.add_child(panel)
 	var stack := VBoxContainer.new()
 	panel.add_child(stack)
-	var heading := _research_label("%s · %s" % [_research_title(project), status], 15)
+	stack.add_theme_constant_override("separation", 2)
+	var header := HBoxContainer.new()
+	stack.add_child(header)
+	var heading := _research_label("%s · %s" % [_research_title(project), status], 14)
 	heading.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	stack.add_child(heading)
+	heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	header.add_child(heading)
 	var detail: Array = COUNCIL_DETAILS.get(project, ["", ""])
 	var description := _research_label(str(detail[1]))
 	var excluded: String = str(ECONOMY.COUNCIL_EXCLUSIONS.get(project, ""))
 	if not excluded.is_empty():
-		description.text += "\nExcludes " + _research_title(excluded)
+		description.text += " · Excludes " + _research_title(excluded)
 	description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	stack.add_child(description)
 	if not candidate:
@@ -744,13 +777,14 @@ func _research_card(project: String, status: String, candidate: bool, eligible: 
 	stack.add_child(line)
 	var lead := _research_label("", 12)
 	lead.clip_text = true
+	lead.hide()
 	stack.add_child(lead)
 	research_live[project] = {"bar": bar, "line": line, "lead": lead}
 	var vote := Button.new()
 	vote.text = "Voted" if ballot == project else "Vote"
 	vote.disabled = not eligible or ballot == project
 	HUD.action(vote)
-	stack.add_child(vote)
+	header.add_child(vote)
 	vote.pressed.connect(_vote_research.bind(project))
 
 func _vote_research(project: String) -> void:

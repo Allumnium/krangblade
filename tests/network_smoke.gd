@@ -188,6 +188,9 @@ func _phase_changed() -> void:
 		if research.get("proposals", {}).size() != 2 or research.get("revealed", []).size() != 2 or not research.get("proposals", {}).has("fleet_standardization") or research.get("proposals", {}).has("railgun_technology"):
 			_fail("Initial two-project Council ballot did not replicate.")
 			return
+		if research.get("ballots", {}).has(imperial) or ECON.research_voter_eligible(state, imperial) or ECON.research_votes_required(state) != ceili(float(expected_players) * 0.5):
+			_fail("Research quorum or Imperial eligibility did not replicate.")
+			return
 		for player in session.get("players"):
 			if ECON.getting_started_status(state, int(player)).is_empty():
 				_fail("Initial Getting Started objectives did not replicate.")

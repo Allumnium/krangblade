@@ -17,6 +17,10 @@ var selection_portrait_shield: Label
 var selection_grid: GridContainer
 var selection_tiles: Dictionary = {}
 var selection_icons: Dictionary = {}
+const PORTRAIT_GREEN = Color("#55c88b")
+const PORTRAIT_ORANGE = Color("#eaa04c")
+const PORTRAIT_RED = Color("#e45b60")
+const PORTRAIT_BLUE = Color("#80caff")
 
 func configure(art: HULL_ART, color_query: Callable, shield_query: Callable) -> void:
 	hull_art = art
@@ -68,6 +72,7 @@ func build_portrait(parent: Container, label_factory: Callable, focus_selection:
 	selection_portrait_shield.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	selection_portrait_shield.add_theme_color_override("font_color", Color("#80caff"))
 	selection_portrait.add_child(selection_portrait_shield)
+	selection_portrait.move_child(selection_portrait_shield, selection_portrait_health.get_index())
 	selection_portrait_shield.hide()
 	selection_portrait.hide()
 
@@ -103,9 +108,11 @@ func refresh_portrait(ship: Dictionary, system: Dictionary, body_selected: bool,
 	selection_portrait.visible = not kind.is_empty()
 	if kind.is_empty():
 		return
-	var tint: Color = health_color.call(clampf(hp / maximum, 0.0, 1.0)) if maximum > 0.0 else HUD.MUTED
-	selection_portrait_art.texture = hull_art.selection_portrait_icon(kind, int(ship.get("owner", 0)))
-	selection_portrait_art.modulate = tint
+	var fraction: float = clampf(hp / maximum, 0.0, 1.0) if maximum > 0.0 else 1.0
+	var tint: Color = damage_text_color(fraction) if maximum > 0.0 else HUD.MUTED
+	var owner: int = int(ship.get("owner", system.get("owner", 0)))
+	selection_portrait_art.texture = damage_portrait(kind, owner, fraction) if maximum > 0.0 else hull_art.selection_portrait_icon(kind, owner)
+	selection_portrait_art.modulate = Color.WHITE if maximum > 0.0 else HUD.MUTED
 	selection_portrait_health.visible = maximum > 0.0
 	selection_portrait_health.text = "%.0f / %.0f" % [hp, maximum] if maximum > 0.0 else ""
 	if effect > 0.0 and hp < maximum:
@@ -114,7 +121,9 @@ func refresh_portrait(ship: Dictionary, system: Dictionary, body_selected: bool,
 	var entity: Dictionary = ship if not ship.is_empty() else (system.get("station", {}) if kind == "station" else {})
 	var shield_max: float = float(entity.get("shield_max", 0.0))
 	selection_portrait_shield.visible = shield_max > 0.0
-	selection_portrait_shield.text = "Shield %.0f / %.0f" % [float(entity.get("shield", 0.0)), shield_max]
+	var shield_hp: float = float(entity.get("shield", 0.0))
+	selection_portrait_shield.text = "%.0f / %.0f" % [shield_hp, shield_max]
+	selection_portrait_shield.add_theme_color_override("font_color", damage_text_color(shield_hp / maxf(1.0, shield_max), true))
 
 func refresh_weapons(ship: Dictionary, system: Dictionary, body_selected: bool, yard_selected: bool, grouped: bool, selection_count: int, selected_body: int, building_selection_kind: String, ship_overview: VBoxContainer, ship_detail: Control, body_status: Label, planet_overview: VBoxContainer) -> void:
 	var details: String = ""
@@ -144,28 +153,47 @@ func refresh_weapons(ship: Dictionary, system: Dictionary, body_selected: bool, 
 	weapon_details.text = details
 	weapon_details.visible = not details.is_empty()
 
-func _selection_icon(kind: String, tint: Color, owner: int = 0) -> Texture2D:
+# Cosmetic five-region wear approximation from canonical total HP, not part HP.
+# Quantize to eleven cached states per hull variant; no image generation per frame.
+static func damage_step(fraction: float) -> int:
+	return clampi(ceili((1.0 - clampf(fraction, 0.0, 1.0)) * 10.0 - 0.00001), 0, 10)
+
+static func damage_text_color(fraction: float, shield: bool = false) -> Color:
+	if fraction <= 0.33:
+		return PORTRAIT_RED
+	if fraction <= 0.66:
+		return PORTRAIT_ORANGE
+	return PORTRAIT_BLUE if shield else PORTRAIT_GREEN
+
+static func damage_region_color(uv: Vector2, step: int) -> Color:
+	# Upper-left, lower-right, core, upper-right, lower-left.
+	var region: int = 2
+	if absf(uv.x - 0.5) > 0.16:
+		if uv.x < 0.5:
+			region = 0 if uv.y < 0.5 else 4
+		else:
+			region = 3 if uv.y < 0.5 else 1
+	var orange_at: Array[int] = [1, 3, 5, 7, 9]
+	var red_at: Array[int] = [4, 6, 8, 9, 10]
+	return PORTRAIT_RED if step >= red_at[region] else (PORTRAIT_ORANGE if step >= orange_at[region] else PORTRAIT_GREEN)
+
+func damage_portrait(kind: String, owner: int, fraction: float) -> Texture2D:
+	var step: int = damage_step(fraction)
 	var variant: int = hull_art.variant_for(kind, owner)
-	var key: String = "%s:%s:%d" % [kind, tint.to_html(false), variant]
-	if HULL_ART.has_authored_sprite(kind):
-		if not selection_icons.has(key):
-			var image: Image = hull_art.selection_portrait_icon(kind, owner).get_image()
-			image.resize(32, 32, Image.INTERPOLATE_LANCZOS)
-			for y in range(image.get_height()):
-				for x in range(image.get_width()):
-					var pixel: Color = image.get_pixel(x, y)
-					image.set_pixel(x, y, Color(tint, pixel.a))
-			selection_icons[key] = ImageTexture.create_from_image(image)
-		return selection_icons[key]
+	var key: String = "%s:%d:%d" % [kind, variant, step]
 	if not selection_icons.has(key):
-		var points: Array = HULL_ART.HULL_OUTLINES.get(kind, HULL_ART.FREIGHTER_OUTLINE)
-		var coords: PackedStringArray = []
-		for vertex in points:
-			var v: Vector2 = vertex
-			var factor: float = float({"ship": 0.60, "cruiser": 0.54, "destroyer": 0.31, "railgun_ship": 0.42}.get(kind, 1.0))
-			coords.append("%.2f,%.2f" % [16.0 + v.y * factor, 16.0 - v.x * factor])
-		var image := Image.new()
-		image.load_svg_from_string('<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><polygon points="%s" fill="none" stroke="#%s" stroke-width="1.8" stroke-linejoin="round"/></svg>' % [" ".join(coords), tint.to_html(false)])
+		var image: Image = hull_art.selection_portrait_icon(kind, owner).get_image()
+		var extent: float = float(maxi(image.get_width(), image.get_height()))
+		if extent > 96.0:
+			image.resize(maxi(1, roundi(float(image.get_width()) * 96.0 / extent)), maxi(1, roundi(float(image.get_height()) * 96.0 / extent)), Image.INTERPOLATE_LANCZOS)
+		image.convert(Image.FORMAT_RGBA8)
+		var size: Vector2 = Vector2(image.get_size())
+		for y in range(image.get_height()):
+			for x in range(image.get_width()):
+				var pixel: Color = image.get_pixel(x, y)
+				if pixel.a > 0.0:
+					var color: Color = damage_region_color((Vector2(x, y) + Vector2(0.5, 0.5)) / size, step)
+					image.set_pixel(x, y, Color(color, pixel.a))
 		selection_icons[key] = ImageTexture.create_from_image(image)
 	return selection_icons[key]
 
@@ -197,16 +225,7 @@ func refresh_tiles(state: Dictionary, selected_units: Array[int], selected_ship_
 			tile.add_theme_stylebox_override("hover", HUD.surface(HUD.CONSOLE_BACKGROUND.lightened(0.06), Color.WHITE if focused else HUD.ACCENT, 2, 2))
 		var maximum: float = ECONOMY.hull_max_hp(craft)
 		var hp: float = clampf(float(craft.get("hp", maximum)) / maxf(1.0, maximum), 0.0, 1.0)
-		var tint: Color = health_color.call(hp)
-		var variant: int = hull_art.variant_for(str(craft["kind"]), int(craft["owner"]))
-		if tile.get_meta("hull_kind", "") != craft["kind"] or int(tile.get_meta("hull_variant", -1)) != variant:
-			tile.set_meta("hull_kind", craft["kind"])
-			tile.set_meta("hull_variant", variant)
-			tile.icon = _selection_icon(str(craft["kind"]), Color.WHITE, int(craft["owner"]))
-		if tile.get_meta("health_color", Color.TRANSPARENT) != tint:
-			tile.set_meta("health_color", tint)
-			for color_name in ["icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_hover_pressed_color", "icon_focus_color", "icon_disabled_color"]:
-				tile.add_theme_color_override(color_name, tint)
+		tile.icon = damage_portrait(str(craft["kind"]), int(craft["owner"]), hp)
 		var shield_bar: ProgressBar = tile.get_meta("shield_bar")
 		var shield: float = shield_fraction.call(craft)
 		shield_bar.visible = shield >= 0.0 and shield < 1.0
@@ -226,6 +245,8 @@ static func style_selection_tile(tile: Button) -> void:
 	tile.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	tile.expand_icon = true
 	tile.add_theme_constant_override("icon_max_width", 32)
+	for color_name in ["icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_hover_pressed_color", "icon_focus_color", "icon_disabled_color"]:
+		tile.add_theme_color_override(color_name, Color.WHITE)
 	tile.add_theme_stylebox_override("normal", HUD.surface(HUD.CONSOLE_BACKGROUND, Color("#284661"), 2, 2))
 	tile.add_theme_stylebox_override("hover", HUD.surface(HUD.CONSOLE_BACKGROUND.lightened(0.06), HUD.ACCENT, 2, 2))
 	tile.add_theme_stylebox_override("pressed", HUD.surface(HUD.CONSOLE_BACKGROUND.lightened(0.10), Color.WHITE, 2, 2))
