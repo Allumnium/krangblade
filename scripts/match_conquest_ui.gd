@@ -400,6 +400,7 @@ func refresh(state: Dictionary) -> void:
 	_refresh_favor(state)
 
 const COUNCIL_DETAILS = {
+	"crystal_incubation": ["Crystal Incubation", "Unlocks construction of planetary Crystal Incubators for all factions."],
 	"fleet_standardization": ["Fleet Standardization", "Fighter upkeep reduced by 50%."],
 	"harvester_standardization": ["Harvester Standardization", "Harvester upkeep reduced by 50%."],
 	"railgun_technology": ["Railgun Technology", "Unlocks railgun ships."],

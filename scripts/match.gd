@@ -34,7 +34,7 @@ const UI_COMMAND_DETAILS = {
 	"auto_repair": "Automatically repair nearby eligible damaged friendly units and structures.",
 	"auto_trade": "Buy and sell cargo across teams at discovered foreign stations.",
 	"auto_logistics": "Support team miners, supply construction and depots, and redistribute cargo within your team. Briefly pause autonomous travel when receiving cargo.",
-	"auto_retreat": "Withdraw damaged armed ships to safety and resume orders after repair.",
+	"auto_retreat": "Seek a safe friendly station for repairs before resuming work.",
 	"collect": "Select a Pulsar to collect antimatter; right-click toggles automatic collection.",
 	"auto_research": "Prepare research supplies. Receive nearby Crystals or return to an owned station when empty. Enabled by default; contributes to active Imperial research when idle."
 }
@@ -1226,12 +1226,21 @@ func _build_station_command_card(parent: Container) -> void:
 	station_commands.alignment = BoxContainer.ALIGNMENT_BEGIN
 	parent.add_child(station_commands)
 	station_primary_grid = command_card_ui.create_grid(station_commands)
-	var captions: Dictionary = {"warehouse": "Warehouse", "housing": "Habitation", "pds": "PDS", "yard": "Shipyard"}
+	var captions: Dictionary = {"warehouse": "Warehouse", "housing": "Housing", "pds": "PDS", "yard": "Shipyard"}
 	for resource in ECONOMY.RESOURCES:
 		captions[resource] = str(ECONOMY.ECONOMY_BUILDINGS[resource]["name"]).replace(" ", "\n")
-	for key in ECONOMY.RESOURCES + ["warehouse", "housing", "pds", "yard"]:
+	for key in ["Metals", "Food", "housing", "warehouse", "reserved", "pds", "yard", "Crystals"]:
+		if key == "reserved":
+			command_card_ui.add_spacer(station_primary_grid)
+			continue
 		var button: Button = _station_button(station_primary_grid, captions[key], "habitation" if key == "housing" else key, _station_build.bind(key))
 		station_build_buttons[key] = button
+		if key == "Crystals":
+			var incubator_slot: Control = command_card_ui.add_spacer(station_primary_grid)
+			incubator_slot.custom_minimum_size = button.custom_minimum_size
+			button.reparent(incubator_slot, false)
+			button.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+			button.hide()
 		hotkeys.register(button, "build_" + key)
 		if key in ECONOMY.RESOURCES or key in ["warehouse", "housing", "pds", "yard"]:
 			button.gui_input.connect(_station_repeat_input.bind(key, button))
@@ -1242,9 +1251,7 @@ func _build_station_command_card(parent: Container) -> void:
 			border.draw.connect(_draw_autobuild_border.bind(border))
 			border.hide()
 			button.set_meta("auto_border", border)
-	# Reserve the first two rows for construction and the third for upgrades.
-	for i in range(8 - (ECONOMY.RESOURCES.size() + 4)):
-		command_card_ui.add_spacer(station_primary_grid)
+	# The first two rows have fixed slots, including the research-locked Incubator.
 	command_card_ui.add_spacer(station_primary_grid)
 	command_card_ui.add_spacer(station_primary_grid)
 	var dyson_button: Button = _station_button(station_primary_grid, "Dyson\nSphere", "dyson_sphere", _station_upgrade_pressed.bind("dyson_sphere"))
@@ -1268,10 +1275,19 @@ func _build_station_command_card(parent: Container) -> void:
 
 func _build_planet_command_card(parent: Container) -> void:
 	planet_command_grid = command_card_ui.create_grid(parent)
-	for key in ECONOMY.RESOURCES + ["habitation", "pds"]:
-		var caption: String = str(ECONOMY.ECONOMY_BUILDINGS[key]["name"]).replace(" ", "\n") if key in ECONOMY.RESOURCES else ("Habitation" if key == "habitation" else "PDS")
+	for key in ["Metals", "Food", "habitation", "pds", "reserved_1", "reserved_2", "reserved_3", "Crystals"]:
+		if key.begins_with("reserved_"):
+			command_card_ui.add_spacer(planet_command_grid)
+			continue
+		var caption: String = str(ECONOMY.ECONOMY_BUILDINGS[key]["name"]).replace(" ", "\n") if key in ECONOMY.RESOURCES else ("Housing" if key == "habitation" else "PDS")
 		var button: Button = _station_button(planet_command_grid, caption, key, _planet_build.bind(key))
 		planet_build_buttons[key] = button
+		if key == "Crystals":
+			var incubator_slot: Control = command_card_ui.add_spacer(planet_command_grid)
+			incubator_slot.custom_minimum_size = button.custom_minimum_size
+			button.reparent(incubator_slot, false)
+			button.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+			button.hide()
 		hotkeys.register(button, "planet_build_" + key)
 	command_card_ui.fill_grid(planet_command_grid)
 	planet_command_grid.hide()
@@ -1286,7 +1302,7 @@ func _refresh_planet_commands(p: Dictionary) -> void:
 	for key in planet_build_buttons:
 		var button: Button = planet_build_buttons[key]
 		var site_ok: bool = ECONOMY.planet_build_site_available(p, bodies, selected_body, key)
-		button.visible = site_ok or key == "pds"
+		button.visible = (site_ok or key == "pds") and ECONOMY.council_building_available(_state(), int(p["owner"]), key)
 		var recipe: Dictionary = {}
 		var description: String = ""
 		var work: float = ECONOMY.nominal_work("economy_building", 1)
@@ -1297,12 +1313,12 @@ func _refresh_planet_commands(p: Dictionary) -> void:
 			work = ECONOMY.nominal_work("economy_building", ECONOMY.next_building_level(p, key))
 			level = ECONOMY.planet_building_level(p, bodies, selected_body, key)
 			description = "%s %s\n%s" % [str(ECONOMY.ECONOMY_BUILDINGS[key]["name"]), UI_TEXT.roman_level(ECONOMY.next_building_level(p, key)), UI_TEXT.economy_building_effect(p, key)]
-			can_build = ECONOMY.building_available(p, key)
+			can_build = ECONOMY.building_available(p, key, _state())
 		elif key == "habitation":
 			level = ECONOMY.planet_building_level(p, bodies, selected_body, key)
 			recipe = ECONOMY.habitation_cost(p)
 			work = ECONOMY.nominal_work(key, int(p.get("habitation_level", 0)) + 1)
-			description = "Habitation\n" + UI_TEXT.habitation_effect(p)
+			description = "Housing\n" + UI_TEXT.habitation_effect(p)
 			can_build = ECONOMY.habitation_available(p, _state())
 		else:
 			level = 1 if p.get("pds", {}).has(selected_body) else 0
@@ -1423,7 +1439,7 @@ func _station_repeat_targets(state: Dictionary, key: String, indices: Array[int]
 	for index in indices:
 		var p: Dictionary = state["planets"][index]
 		var repeat_key: String = _station_repeat_key(p, key)
-		if not repeat_key.is_empty() and (ECONOMY.station_repeat_available(p, repeat_key) or bool(p.get("continuous", {}).get(repeat_key, false))):
+		if not repeat_key.is_empty() and (ECONOMY.station_repeat_available(p, repeat_key, state) or bool(p.get("continuous", {}).get(repeat_key, false))):
 			targets[index] = repeat_key
 	return targets
 
@@ -1444,6 +1460,8 @@ func _refresh_station_build(p: Dictionary, owned: bool) -> void:
 	var indices: Array[int] = _owned_station_selection(state) if owned else []
 	for key in station_build_buttons:
 		var button: Button = station_build_buttons[key]
+		if key == "Crystals":
+			button.visible = ECONOMY.council_building_available(state, int(p.get("owner", 0)), key)
 		var kind: String = key
 		var recipe: Dictionary = {}
 		var name_text: String = ""
@@ -1458,7 +1476,7 @@ func _refresh_station_build(p: Dictionary, owned: bool) -> void:
 			name_text = str(ECONOMY.ECONOMY_BUILDINGS[key]["name"])
 			recipe = ECONOMY.building_cost(p, key)
 			eligible = ECONOMY.production_available(p, key)
-			available = ECONOMY.building_available(p, key)
+			available = ECONOMY.building_available(p, key, _state())
 			var next_level: int = ECONOMY.next_building_level(p, key)
 			work = ECONOMY.nominal_work("economy_building", next_level)
 			description = UI_TEXT.economy_building_effect(p, key)
@@ -1484,17 +1502,17 @@ func _refresh_station_build(p: Dictionary, owned: bool) -> void:
 		elif key == "housing":
 			kind = "habitation" if ECONOMY.has_planets(p) else "orbital_housing"
 			var caption: Label = button.get_meta("caption")
-			caption.text = "Habitation" if kind == "habitation" else "Orbital\nhousing"
+			caption.text = "Housing" if kind == "habitation" else "Orbital\nhousing"
 			(button.get_meta("portrait") as TextureRect).texture = command_card_ui.icon(kind)
 			if kind == "habitation":
 				var level: int = int(p.get("habitation_level", 0))
 				work = ECONOMY.nominal_work(kind, level + 1)
 				current_level = level
-				name_text = "Habitation"
+				name_text = "Housing"
 				eligible = level < 3
 				available = ECONOMY.habitation_available(p, _state())
 				recipe = ECONOMY.habitation_cost(p) if eligible else {}
-				description = UI_TEXT.habitation_effect(p) if eligible else "Maximum Habitation level\nGrowth: +%.2f Pop/s" % (float(level) * ECONOMY.habitation_growth_per_level(p) * ECONOMY.system_population_modifier(p))
+				description = UI_TEXT.habitation_effect(p) if eligible else "Maximum Housing level\nGrowth: +%.2f Pop/s" % (float(level) * ECONOMY.habitation_growth_per_level(p) * ECONOMY.system_population_modifier(p))
 			else:
 				var next_level: int = ECONOMY.next_orbital_housing_level(p)
 				work = ECONOMY.nominal_work("orbital_housing", next_level)
@@ -2256,7 +2274,7 @@ func _refresh_autocast_cards() -> void:
 		if mode == "collect":
 			command_card_ui.set_hint(button, "%s · Auto: %s\n[%s] Select Pulsar · Right-click: Auto\n1 antimatter / %.0f s · Cooldown %.0f s" % [title_text, status, shortcut, ECONOMY.SCIENCE_COLLECTION_YEARS, duration])
 		elif mode == "retreat":
-			command_card_ui.set_hint(button, command_card_ui.hint(button) + "\nRetreat at %.0f%% HP; resume after repair." % (100.0 * ECONOMY.WITHDRAW_HP / ECONOMY.SHIP_HP))
+			command_card_ui.set_hint(button, command_card_ui.hint(button) + "\nRetreat at %.0f%% HP; resume after repair." % (100.0 * ECONOMY.AUTO_REPAIR_HP_FRACTION))
 
 # Focus selects a layout only. All availability and dispatch use the full
 # owned selection, independently of the active card.
@@ -2279,6 +2297,7 @@ func _layout_fleet_card(state: Dictionary) -> void:
 			slots["auto_repair"] = 12
 		if ECONOMY.supports_autocast(hull, "aggressive"):
 			slots["stance"] = 8
+		if ECONOMY.supports_autocast(hull, "retreat"):
 			slots["auto_retreat"] = 11
 		if command_kind in ECONOMY.MILITARY_KINDS:
 			slots["guard"] = 9
@@ -5997,7 +6016,7 @@ func _station_buildable(key: String, p: Dictionary) -> bool:
 	if ECONOMY.station_queue_count(p) >= ECONOMY.STATION_QUEUE_LIMIT:
 		return false
 	if key in ECONOMY.RESOURCES:
-		return ECONOMY.building_available(p, key) and ECONOMY.construction_affordable(_state(), p, ECONOMY.building_cost(p, key))
+		return ECONOMY.building_available(p, key, _state()) and ECONOMY.construction_affordable(_state(), p, ECONOMY.building_cost(p, key))
 	match key:
 		"warehouse":
 			return ECONOMY.warehouse_available(p, _state()) and ECONOMY.construction_affordable(_state(), p, ECONOMY.base_recipe_cost("warehouse", ECONOMY.next_warehouse_level(p)))

@@ -541,6 +541,8 @@ func _test_miner_service_orders() -> void:
 	assert(int(miner["repair_target"]) == pds_id)
 	assert(is_equal_approx(float(station["hp"]), ECON.STATION_HP))
 	miner["hp"] = ECON.WITHDRAW_HP
+	assert(ECON.autocast_enabled(miner, "retreat"))
+	assert(ECON.set_autocast(state, 1, [int(miner["id"])], "retreat", false))
 	ECON._prepare_withdrawals(state, graph)
 	assert(not miner.get("retreating", false))
 	assert(not ECON.set_autocast(state, 2, [int(miner["id"])], "retreat", true))
@@ -2955,10 +2957,10 @@ func _test_getting_started() -> void:
 	p["station"] = {}
 	var finished: Dictionary = ECON.getting_started_status(state, 1)
 	finished["buildings"]["Metals"] = false
-	assert(ECON.getting_started_status(state, 1)["building_count"] == 4)
+	assert(ECON.getting_started_status(state, 1)["building_count"] == ECON.GETTING_STARTED_BUILDINGS.size())
 	assert(ECON.getting_started_status(state, 1)["shipyard"])
 	assert(ECON.getting_started_status(state, 2) == before)
-	assert(ECON.getting_started_status(bytes_to_var(var_to_bytes(state)), 1)["building_count"] == 4)
+	assert(ECON.getting_started_status(bytes_to_var(var_to_bytes(state)), 1)["building_count"] == ECON.GETTING_STARTED_BUILDINGS.size())
 	print("PASS: Getting Started construction, delivery, shipyard, isolation and permanent completion")
 
 func _test_objective_holdings() -> void:
@@ -6532,7 +6534,7 @@ func _test_resource_handoff() -> void:
 	assert(berth.is_finite() and berth.distance_to(rock) > 15.0 and ECON._point_clear_of_rocks(berth))
 	var depot_direction: Vector2 = rock.direction_to(ECON.station_position(rendezvous, 0, float(rendezvous["elapsed"])))
 	assert(absf(depot_direction.cross((berth - rock).normalized())) < 0.001 and depot_direction.dot(berth - rock) > 0.0)
-	assert(ECON._stage_worker_field(worker, 1) == 0 and ECON._stage_worker_field(worker, 2) == -1)
+	assert(ECON._stage_worker_field(rendezvous, worker, 1) == 0 and ECON._stage_worker_field(rendezvous, worker, 2) == -1)
 	assert(ECON._mining_idle_limit(10000.0, 10.0) > ECON._mining_idle_limit(100.0, 10.0))
 	assert(ECON._mining_idle_limit(10000.0, 95.0) < ECON._mining_idle_limit(10000.0, 10.0))
 	assert(ECON._mining_idle_limit(1000000.0, 10.0) <= ECON.RESOURCE_MAX_IDLE_YEARS)
@@ -6562,7 +6564,7 @@ func _test_resource_handoff() -> void:
 	worker["field"] = -1
 	worker["last_mining_field"] = 0
 	worker["cargo"]["Metals"] = 1.0
-	assert(ECON._stage_worker_field(worker, 1) == 0)
+	assert(ECON._stage_worker_field(rendezvous, worker, 1) == 0)
 	helper["resource_stage"] = {"node": 2, "anchor": 0, "point": berth + (berth - rock).normalized() * 100.0, "queue_rank": 0}
 	helper["position"] = helper["resource_stage"]["point"]
 	helper["trade_auto"] = true
@@ -6578,7 +6580,7 @@ func _test_resource_handoff() -> void:
 	helper["cargo"]["Metals"] = 0.0
 	helper.erase("resource_stage")
 	worker["position"] = Vector2(1000, 1000)
-	assert(ECON._stage_worker_field(worker, 1) == -1)
+	assert(ECON._stage_worker_field(rendezvous, worker, 1) == -1)
 	var staging_map: Dictionary = {"seed": 42, "points": [Vector2.ZERO, Vector2(5000, 0)], "edges": [[0, 1]], "fields": []}
 	var staging: Dictionary = _funded_fixture(staging_map, {1: {"team": 1}}, [1], false)
 	var stage_graph: Dictionary = ECON.military_graph(staging)
@@ -7214,7 +7216,16 @@ func _test_limited_council_ballot() -> void:
 	assert(not research["proposals"].has("fleet_standardization") and not research["proposals"].has("harvester_standardization"))
 	assert(not ECON.set_shared_research_vote(state, 1, "harvester_standardization"))
 	assert(ECON.set_shared_research_vote(state, 1, "railgun_technology"))
-	print("PASS: stable two-project ballots and exclusive retirement")
+	assert(research["proposals"].has("crystal_incubation"))
+	var system: Dictionary = state["planets"][0]
+	assert(not ECON.building_available(system, "Crystals", state))
+	assert(not ECON.enqueue(state, 1, 0, "economy", "Crystals"))
+	assert(not ECON.set_continuous(state, 1, 0, "economy_building:Crystals", true))
+	research["early_access"][1] = ["crystal_incubation"]
+	assert(not ECON.council_building_available(state, 1, "Crystals"))
+	research["completed"].append("crystal_incubation")
+	assert(ECON.council_building_available(state, 1, "Crystals") and ECON.council_building_available(state, 2, "Crystals"))
+	print("PASS: stable two-project ballots, exclusive retirement and Crystal Incubation construction gate")
 
 
 func _test_research_locked_yard_hulls() -> void:
