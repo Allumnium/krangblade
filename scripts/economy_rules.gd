@@ -409,7 +409,7 @@ static func initialize_imperial_core(state: Dictionary) -> bool:
 	system["warehouse_level"] = 3
 	system["habitation_level"] = 3
 	for resource in RESOURCES:
-		system["buildings"][resource] = 6 if resource == "Food" else 3
+		system["buildings"][resource] = 6 if resource == "Food" else (0 if resource == "Crystals" else 3)
 	for resource in EXTRACTED:
 		system["abundance"][resource] = maxf(1.0, float(system["abundance"][resource]))
 	system["bonuses"]["Food"] = maxf(1.5, float(system["bonuses"]["Food"]))
@@ -467,10 +467,16 @@ static func _spawn_imperial_fleet(state: Dictionary, index: int, system: Diction
 	var phase: float = fposmod(float(state["map"]["seed"]), TAU)
 	var kinds: Array = []
 	var strength: float = MAP.preset_factor(state["map"].get("settings", {}), "empire", 0.65, 1.50)
-	for entry in [["fighter", 12], ["cruiser", 4], ["destroyer", 2], ["railgun_ship", 2], ["miner", 3], ["ship", 2], ["science_ship", 1], ["construction_ship", 1]]:
-		var count_for_kind: int = maxi(1, roundi(float(entry[1]) * strength)) if military_hull(str(entry[0])) else int(entry[1])
+	# Match the former opening fleet's approximate AI combat strength (60)
+	# with available hulls: 15 Fighters + 9 Cruisers = 60 at Standard.
+	# Retain preset scaling; all starting hulls respect the Council catalog.
+	for entry in [["fighter", 15], ["cruiser", 9], ["miner", 3], ["ship", 2], ["science_ship", 1], ["construction_ship", 1]]:
+		var kind: String = str(entry[0])
+		if not council_ship_available(state, int(system["owner"]), kind):
+			continue
+		var count_for_kind: int = maxi(1, roundi(float(entry[1]) * strength)) if military_hull(kind) else int(entry[1])
 		for count in range(count_for_kind):
-			kinds.append(entry[0])
+			kinds.append(kind)
 	for slot in range(kinds.size()):
 		var kind: String = kinds[slot]
 		var id: int = int(state["next_id"])
@@ -2723,9 +2729,9 @@ static func next_building_level(p: Dictionary, resource: String) -> int:
 static func building_available(p: Dictionary, resource: String, state: Dictionary = {}) -> bool:
 	return council_building_available(state, int(p.get("owner", 0)), resource) and building_blocker(p, resource).is_empty()
 
-# Keep non-Imperial sandbox fixtures and prebuilt Imperial production intact.
-static func council_building_available(state: Dictionary, owner: int, resource: String) -> bool:
-	return resource != "Crystals" or not state.has("imperial_owner") or is_imperial_owner(state, owner) or state.get("shared_research", {}).get("completed", []).has("crystal_incubation")
+# Keep sandbox fixtures without an Imperial Council intact; all live factions share unlocks.
+static func council_building_available(state: Dictionary, _owner: int, resource: String) -> bool:
+	return resource != "Crystals" or not state.has("imperial_owner") or state.get("shared_research", {}).get("completed", []).has("crystal_incubation")
 
 static func building_blocker(p: Dictionary, resource: String) -> String:
 	if not ECONOMY_BUILDINGS.has(resource):
@@ -2902,7 +2908,7 @@ static func _resolve_enqueue(p: Dictionary, kind: String, target: String, planet
 					kind = "economy_building"
 					level = next_building_level(p, target)
 		"production":
-			if not production_unlocked(p, target) or _has_job(p, kind, target):
+			if not council_building_available(state, int(p["owner"]), target) or not production_unlocked(p, target) or _has_job(p, kind, target):
 				return {}
 			level = int(p["levels"][target]) + 1
 		_: return {}
@@ -17829,6 +17835,11 @@ static func _step_ai(state: Dictionary, frame: STEP_FRAME, dt: float) -> void:
 	var empire: int = int(state.get("imperial_owner", 0))
 	if empire > 0 and not state.get("ai_players", []).has(empire) and ai_now + EPS >= float(ai_schedule.get(empire, 0.0)):
 		_ai_research_policy(state, empire)
+		var capital: int = int(state["map"].get("imperial_system", -1))
+		if capital >= 0 and capital < state["planets"].size():
+			var system: Dictionary = state["planets"][capital]
+			if int(system["owner"]) == empire and building_available(system, "Crystals", state) and production_level(system, "Crystals") < 3 and not _has_job(system, "economy_building", "Crystals"):
+				enqueue(state, empire, capital, "economy", "Crystals")
 		var imperial_fleet: Array = state["ships"].filter(func(craft: Dictionary) -> bool: return int(craft["owner"]) == empire and craft["kind"] in MILITARY_KINDS and not bool(craft.get("peacekeeper", false)))
 		var imperial_ready: Array = _ai_trade_escorts(state, empire, imperial_fleet)
 		if not _ai_hunt_pirates(state, empire, imperial_ready):
