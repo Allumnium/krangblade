@@ -1,5 +1,7 @@
 # Solarchy — active thoughts
 
+- v0.172.0: Use bell as reusable player-initiated Imperial event entry point; pending rather than unread count keeps invitation visible until response. Preserve existing tournament timing and approval threshold rather than changing vote policy in presentation-only patch. No automatic announcer or modal; verify responsive header and actual ENet launch.
+
 - v0.171.2: Doubling mobile sight increases isolated disk area approximately fourfold; benchmark actual fog span union/cache and broad acquisition with dense fleets. Probe and structure ranges unchanged; science cloak detection inherits new sight as before. Research-locked Empire target rows hidden, ordinary unlocked existing targets retained when a yard is lost so users can clear them. Existing target refill skips locked technologies.
 
 - v0.171.1: Preserve existing size-class rows and left-pack researched hulls within each. Unavailable technologies must not appear as disabled build choices; temporary resource/crew/queue blockers still show. Existing authority construction gate is also used for autobuild enablement. Visual confirmation pending.
