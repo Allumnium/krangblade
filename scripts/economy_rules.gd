@@ -7594,7 +7594,7 @@ static func missile_count(kind: String) -> int:
 static func railgun_count(kind: String) -> int:
 	return 1 if kind in ["destroyer", "railgun_ship"] else 0
 
-const SHIP_MAX_HP = {"pirate_base": PIRATE_BASE_HP, "resource_depot": DEPOT_HP, "construction_ship": 25.0, "defense_cannon": 50.0, "wall_node": WALL_NODE_HP, "wall_segment": WALL_SEGMENT_HP, "probe": PROBE_HP, "ship": FREIGHTER_HP, "scout": SHIP_HP * 0.5, "cruiser": 80.0, "destroyer": 160.0, "railgun_ship": 70.0, "warp_gate": WARP_GATE_HP}
+const SHIP_MAX_HP = {"pirate_base": PIRATE_BASE_HP, "resource_depot": DEPOT_HP, "construction_ship": 25.0, "defense_cannon": 50.0, "wall_node": WALL_NODE_HP, "wall_segment": WALL_SEGMENT_HP, "probe": PROBE_HP, "ship": FREIGHTER_HP, "scout": SHIP_HP * 0.5, "cruiser": 35.0, "destroyer": 160.0, "railgun_ship": 70.0, "warp_gate": WARP_GATE_HP}
 const MILITARY_KINDS = ["fighter", "scout", "cruiser", "destroyer", "railgun_ship"]
 const ARMED_KINDS = ["fighter", "miner", "cruiser", "destroyer", "scout", "railgun_ship", "pirate_base"]
 

@@ -1,5 +1,7 @@
 # Solarchy — standing project instructions
 
+- v0.183.5: Reduce Cruiser base hull HP 80→35; retain existing derived shield, armor and repair formulas, other hull stats unchanged. Replace near-white Silver player slot 2 with Orange (#e8944b), retaining eight unique playable color IDs and neutral/Imperial tints. Update hull and palette regression assertions; Codex reviewed. Runtime/ENet and visual contrast validation pending.
+
 - v0.183.4: F2/remapped Army shortcut and Army button share owned military eligibility excluding scouts. Disable button when no eligible hulls; prevent automatic Armada expansion from re-adding scouts to the global army selection on refresh, preserve ordinary manual/box/group selection and double-tap camera focus. Hotkey and Codex text updated. UI-only; runtime/ENet pending.
 
 - v0.183.3: Add automatic main-push fog rendering diagnostics for relevant paths and manual dispatch: same seed, same authoritative fog rules, 100/500 hulls, 240 live frames each with client fog/reveal, Xvfb/Mesa software renderer, frame/publication p95, max and per-subscriber timings and batch counts. Non-gating diagnostic; timings vary with simulation progress and runner hardware, not proof of normal hardware FPS or the 5% target. No gameplay change. First run pending.
