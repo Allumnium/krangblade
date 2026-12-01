@@ -8894,7 +8894,7 @@ static func _work_science(state: Dictionary, graph: Dictionary, ship: Dictionary
 		_finish_manual(ship)
 	return true
 
-static func _manual_travel(state: Dictionary, graph: Dictionary, ship: Dictionary, node: int, point: Vector2, dt: float, reach: float = 0.0) -> bool:
+static func _manual_travel(state: Dictionary, graph: Dictionary, ship: Dictionary, node: int, point: Vector2, dt: float, reach: float = 0.0, transit_point: Vector2 = Vector2.INF) -> bool:
 	var pos: Vector2 = ship["position"]
 	var budget: float = _cruise_travel_speed(ship, maxf(0.0, pos.distance_to(point) - reach), dt, pos.direction_to(point)) * dt
 	ship["route"] = []
@@ -8903,7 +8903,8 @@ static func _manual_travel(state: Dictionary, graph: Dictionary, ship: Dictionar
 	ship["dest"] = nav["node"]
 	if military_hull(str(ship["kind"])):
 		ship["operation_target"] = node
-	_navigate(ship, point, minf(budget, maxf(0.0, pos.distance_to(point) - reach)))
+	var travel_point: Vector2 = transit_point if transit_point.is_finite() else point
+	_navigate(ship, travel_point, minf(budget, maxf(0.0, pos.distance_to(point) - reach)))
 	# Vector2 stores single-precision coordinates in the standard engine.
 	# At large map coordinates, an exact reach-boundary step can round just
 	# outside EPS and then have too little remaining travel to move at all.
@@ -10970,7 +10971,7 @@ static func command_hold_units(state: Dictionary, player: int, ids: Array, relea
 # A local move is a one-shot order, not a persistent hold. Keep the
 # destination through a repair detour, and resume the normal idle/working
 # behavior after a short arrival grace period; queued orders can start immediately.
-static func _work_local_move(graph: Dictionary, ship: Dictionary, dt: float, state: Dictionary = {}) -> bool:
+static func _work_local_move(graph: Dictionary, ship: Dictionary, dt: float, state: Dictionary = {}, transit_point: Vector2 = Vector2.INF) -> bool:
 	if not ship.has("local_move_target") or bool(ship.get("retreating", false)):
 		return false
 	var fighter: bool = ship.get("kind", "") in MILITARY_KINDS
@@ -10981,7 +10982,7 @@ static func _work_local_move(graph: Dictionary, ship: Dictionary, dt: float, sta
 	if not state.is_empty():
 		# _manual_travel already normalizes route/destination and assigns
 		# the resolved node on arrival; do not resolve navigation twice.
-		if _manual_travel(state, graph, ship, node, destination, dt):
+		if _manual_travel(state, graph, ship, node, destination, dt, 0.0, transit_point):
 			if ship.has("arrival_heading"):
 				ship["heading"] = ship["arrival_heading"]
 				ship["motion_arrival_facing"] = ship["arrival_heading"]
@@ -14316,31 +14317,91 @@ static func _reform_player_armadas(state: Dictionary, graph: Dictionary) -> void
 			if node >= 0:
 				issue_unit_order(state, owner, [int(craft["id"])], {"kind": "position", "target": node, "point": point, "heading": axis, "move_only": true}, false)
 
-# Common formation travel limiter applies only to coordinated transit;
-# independent fighting and repair retain normal maneuvering.
-static func _pace_armadas(state: Dictionary) -> void:
+# A common, slot-relative travel corridor. The slowest longitudinal
+# progress anchors the next waypoint; leading ships slow, while lagging
+# ships retain their own catch-up speed. Destination slots never change.
+const ARMADA_COHESION_LOOKAHEAD: float = 600.0
+const ARMADA_COHESION_SLACK: float = 120.0
+const ARMADA_COHESION_DESTINATION_SPAN: float = 1800.0
+
+static func _armada_transit_plan(units: Array, destinations: Dictionary, bounds: Vector2) -> Dictionary:
+	var intents: Dictionary = {}
+	if units.size() < 2:
+		return intents
+	var mean_remaining: Vector2 = Vector2.ZERO
+	var pace: float = INF
+	for craft in units:
+		var id: int = int(craft["id"])
+		mean_remaining += (destinations[id] as Vector2) - (craft["position"] as Vector2)
+		pace = minf(pace, ship_speed(str(craft["kind"])))
+	mean_remaining /= float(units.size())
+	if mean_remaining.length() <= ARMADA_COHESION_LOOKAHEAD * 0.5:
+		return intents # Final assembly uses the original individual endpoints.
+	var axis: Vector2 = mean_remaining.normalized()
+	var farthest: float = 0.0
+	for craft in units:
+		var remaining: Vector2 = (destinations[int(craft["id"])] as Vector2) - (craft["position"] as Vector2)
+		farthest = maxf(farthest, remaining.dot(axis))
+	var anchor_distance: float = maxf(0.0, farthest - ARMADA_COHESION_LOOKAHEAD)
+	for craft in units:
+		var id: int = int(craft["id"])
+		var position: Vector2 = craft["position"]
+		var destination: Vector2 = destinations[id]
+		var remaining: Vector2 = destination - position
+		var along: float = remaining.dot(axis)
+		var lag: float = maxf(0.0, farthest - along)
+		var lateral: float = absf(remaining.cross(axis))
+		var waypoint: Vector2 = (destination - axis * anchor_distance).clamp(Vector2.ZERO, bounds - Vector2.ONE)
+		# Do not force a leading hull to reverse when a member detours.
+		# Its cap lets the rest catch up without a hard wait/deadlock.
+		if (waypoint - position).dot(axis) < ARMADA_COHESION_SLACK or remaining.length() <= ARMADA_COHESION_LOOKAHEAD:
+			waypoint = destination
+		var cap: float = pace
+		if lag > ARMADA_COHESION_SLACK:
+			cap *= lerpf(1.0, 0.20, clampf((lag - ARMADA_COHESION_SLACK) / ARMADA_COHESION_LOOKAHEAD, 0.0, 1.0))
+		elif farthest > ARMADA_COHESION_LOOKAHEAD and (lag < ARMADA_COHESION_SLACK * 0.5 or lateral > ARMADA_COHESION_SLACK):
+			# The rear and off-axis members may use their native catch-up speed.
+			cap = ship_speed(str(craft["kind"]))
+		intents[id] = {"point": waypoint, "cap": cap}
+	return intents
+
+static func _armada_transit_eligible(craft: Dictionary) -> bool:
+	return armada_id(craft) > 0 and craft.has("local_move_target") and craft.get("unit_order", {}).get("kind", "") == "position" and not direct_control_active(craft) and not bool(craft.get("rogue", false)) and not _engaged(craft) and not bool(craft.get("retreating", false)) and not bool(craft.get("holding", false)) and not colony_morphing(craft) and not craft.has("cargo_order") and not craft.has("repair_order") and not craft.has("stop_until") and not craft.has("launch_rally") and not bool(craft.get("_handoff_delivery", false))
+
+static func _pace_armadas(state: Dictionary, frame: STEP_FRAME) -> void:
 	var groups: Dictionary = {}
 	for craft in state["ships"]:
-		var id: int = armada_id(craft)
-		var order: Dictionary = craft.get("unit_order", {})
-		if id <= 0 or not craft.has("local_move_target") or order.get("kind", "") != "position" or _engaged(craft) or bool(craft.get("retreating", false)):
+		if not _armada_transit_eligible(craft):
 			continue
-		if not groups.has(id):
-			groups[id] = []
-		groups[id].append(craft)
-	for units in groups.values():
-		if units.size() < 2:
-			continue
-		var pace: float = INF
-		var farthest: float = 0.0
-		for craft in units:
-			pace = minf(pace, base_ship_speed(str(craft["kind"])) * CRUISE_SPEED_MULTIPLIER)
-			farthest = maxf(farthest, (craft["position"] as Vector2).distance_to(craft["local_move_target"]))
-		for craft in units:
-			var distance: float = (craft["position"] as Vector2).distance_to(craft["local_move_target"])
-			var cap: float = pace if farthest - distance < 180.0 else minf(pace, base_ship_speed(str(craft["kind"])) * 0.5)
-			var id: int = int(craft["id"])
-			_locomotion_speed_caps[id] = minf(cap, float(_locomotion_speed_caps.get(id, INF)))
+		var key := Vector2i(int(craft["owner"]), armada_id(craft))
+		if not groups.has(key):
+			groups[key] = []
+		groups[key].append(craft)
+	var bounds: Vector2 = state["map"]["size"]
+	for members in groups.values():
+		# Distinct simultaneous orders (e.g. a selected subset or queued
+		# successor) must not tether unrelated destinations to one another.
+		var cohorts: Array = []
+		for craft in members:
+			var point: Vector2 = craft["local_move_target"]
+			var joined: bool = false
+			for cohort in cohorts:
+				if (cohort[0]["local_move_target"] as Vector2).distance_to(point) <= ARMADA_COHESION_DESTINATION_SPAN and cohort[0].get("arrival_heading", Vector2.ZERO) == craft.get("arrival_heading", Vector2.ZERO):
+					cohort.append(craft)
+					joined = true
+					break
+			if not joined:
+				cohorts.append([craft])
+		for cohort in cohorts:
+			if cohort.size() < 2:
+				continue
+			var destinations: Dictionary = {}
+			for craft in cohort:
+				destinations[int(craft["id"])] = craft["local_move_target"]
+			var intents: Dictionary = _armada_transit_plan(cohort, destinations, bounds)
+			for id in intents:
+				frame.armada_transit[id] = intents[id]["point"]
+				_locomotion_speed_caps[id] = minf(float(intents[id]["cap"]), float(_locomotion_speed_caps.get(id, INF)))
 
 # A trading Armada shares one strategic route and retains individual cargo,
 # docking, payment and movement. The small route plan is authority-owned on
@@ -14527,21 +14588,18 @@ static func _prepare_armada_trade_group(state: Dictionary, frame: STEP_FRAME, gr
 		plan["phase"] = "dock"
 	var center: Vector2 = plan["rally"] if plan["phase"] == "rally" else dock
 	var slots: Dictionary = armada_slots(available, axis)
-	var pace: float = INF
-	var farthest: float = 0.0
+	var destinations: Dictionary = {}
 	for craft in available:
-		pace = minf(pace, ship_speed(str(craft["kind"])))
-		var point: Vector2 = (center + slots[int(craft["id"])]).clamp(Vector2.ZERO, bounds - Vector2.ONE)
-		farthest = maxf(farthest, (craft["position"] as Vector2).distance_to(point))
+		destinations[int(craft["id"])] = (center + slots[int(craft["id"])]).clamp(Vector2.ZERO, bounds - Vector2.ONE)
+	var transit: Dictionary = _armada_transit_plan(available, destinations, bounds) if plan["phase"] == "transit" else {}
 	for craft in available:
 		var id: int = int(craft["id"])
 		var point: Vector2 = (center + slots[id]).clamp(Vector2.ZERO, bounds - Vector2.ONE)
 		var docking: bool = plan["phase"] == "dock" and freighters.has(craft)
 		frame.armada_trade[id] = {"action": "dock" if docking else "formation", "point": dock if docking else point, "node": target, "axis": axis, "plan": plan, "freight": freighters.has(craft)}
-		if plan["phase"] == "transit" and dt > EPS:
-			var distance: float = (craft["position"] as Vector2).distance_to(point)
-			var cap: float = pace if farthest - distance < 180.0 else minf(pace, base_ship_speed(str(craft["kind"])) * 0.5)
-			_locomotion_speed_caps[id] = minf(cap, float(_locomotion_speed_caps.get(id, INF)))
+		if transit.has(id) and dt > EPS:
+			frame.armada_trade[id]["transit_point"] = transit[id]["point"]
+			_locomotion_speed_caps[id] = minf(float(transit[id]["cap"]), float(_locomotion_speed_caps.get(id, INF)))
 
 static func _work_armada_trade_local(state: Dictionary, frame: STEP_FRAME, ship: Dictionary, dt: float) -> void:
 	if not autocast_ready(state, ship, "logistics"):
@@ -14577,7 +14635,7 @@ static func _work_armada_trade(state: Dictionary, frame: STEP_FRAME, ship: Dicti
 		var budget: float = _cruise_travel_speed(ship, distance, dt, pos.direction_to(goal)) * dt
 		ship["route"] = []
 		ship["leg"] = 0.0
-		_navigate(ship, goal, minf(budget, distance))
+		_navigate(ship, intent.get("transit_point", goal), minf(budget, distance))
 		if pos.distance_to(goal) <= 30.01:
 			ship["motion_facing_target"] = intent["axis"]
 		if action == "formation":
@@ -17806,7 +17864,7 @@ static func _step_formations(state: Dictionary, frame: STEP_FRAME, dt: float) ->
 	frame.service_refs = _movement_service_targets(state) if frame.persistent_combat_enabled else service_targets(state)
 	frame.guard_slots = _guard_formation_slots(state, frame.service_refs, dt)
 	_ai_convoy_prepare(state, dt)
-	_pace_armadas(state)
+	_pace_armadas(state, frame)
 	frame.coordinated = _coordinate_formations(state, combat_graph, dt)
 	_prepare_armada_trade(state, frame, dt)
 	if frame.persistent_combat_enabled:
@@ -17891,7 +17949,7 @@ static func _try_direct_order_dispatch(state: Dictionary, frame: STEP_FRAME, shi
 		return false
 	# _work_local_move has the same arrival and queued-order semantics
 	# as before, including reanchoring any invalid predictive trajectory.
-	return _work_local_move(frame.graph, ship, dt, state)
+	return _work_local_move(frame.graph, ship, dt, state, frame.armada_transit.get(int(ship["id"]), Vector2.INF))
 
 static func _step_hull(state: Dictionary, frame: STEP_FRAME, ship: Dictionary, dt: float) -> void:
 	if ship.has("research_supply_status"):
@@ -18046,7 +18104,7 @@ static func _step_hull_services(state: Dictionary, frame: STEP_FRAME, ship: Dict
 	if guard.get("kind", "") == "guard" and (not _engaged(ship) or not sector_contains(combat_graph, int(guard["target"]), ship["position"])):
 		ship["guard_arrived"] = _manual_travel(state, combat_graph, ship, int(guard["target"]), guard["point"], dt, 8.0)
 		return true
-	if _work_local_move(combat_graph, ship, dt, state):
+	if _work_local_move(combat_graph, ship, dt, state, frame.armada_transit.get(int(ship["id"]), Vector2.INF)):
 		return true
 	if _work_depot_pickup(state, combat_graph, ship, dt):
 		return true
