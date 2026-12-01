@@ -21,6 +21,8 @@ var color_index: Callable
 var empire_color: Callable
 var objectives_toggle: Button
 var favor_toggle: Button
+var favor_window: Window
+var favor_summary: Label
 var research_button: Button
 var research_name: Label
 var research_numbers: Label
@@ -54,8 +56,9 @@ func build(owner: Control, session_node: Node, canvas: Control, overlay: Control
 	color_index = color_index_query
 	empire_color = color_query
 	objectives_toggle = _make_toggle("−", "Collapse objectives", _toggle_objectives)
-	favor_toggle = _make_toggle("+", "Expand Imperial favor standings", _toggle_favor)
+	favor_toggle = _make_toggle("...", "Open Imperial favor standings", _open_favor)
 	research_icon = icon_query.call("auto_research")
+	_build_favor_window(owner)
 	_build_research_window(owner)
 	_build_event_window(owner)
 	layout()
@@ -119,7 +122,7 @@ func _strike(font: Font, point: Vector2, value: String, font_size: int, max_widt
 
 
 func dialog_visible() -> bool:
-	return (is_instance_valid(research_window) and research_window.visible) or (is_instance_valid(event_window) and event_window.visible)
+	return (is_instance_valid(favor_window) and favor_window.visible) or (is_instance_valid(research_window) and research_window.visible) or (is_instance_valid(event_window) and event_window.visible)
 
 func _heading_left(font: Font, heading: String) -> float:
 	return map_canvas.size.x - CONTENT_RIGHT_MARGIN - font.get_string_size(heading, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
@@ -178,9 +181,9 @@ func draw(state: Dictionary) -> void:
 		objectives_overlay.draw_string(font, Vector2(x, y + 21.0), "Empire collapsed · Council dissolved", HORIZONTAL_ALIGNMENT_LEFT, edge - x, 12, HEADER_TINT)
 		return
 	var value: float = ECONOMY.imperial_favor(state, int(local_player.call()))
-	var value_text: String = "%+.0f" % value if not is_zero_approx(value) else "0"
+	var value_text: String = "%+.1f / %.0f" % [value, ECONOMY.IMPERIAL_FAVOR_MAX]
 	objectives_overlay.draw_string(font, Vector2(x, y + 21.0), "Your favor", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, HEADER_TINT)
-	objectives_overlay.draw_string(font, Vector2(edge - 52.0, y + 21.0), value_text, HORIZONTAL_ALIGNMENT_RIGHT, 52.0, 13, _favor_color(value))
+	objectives_overlay.draw_string(font, Vector2(edge - 112.0, y + 21.0), value_text, HORIZONTAL_ALIGNMENT_RIGHT, 112.0, 13, _favor_color(value))
 	_draw_favor_bar(x, y + 28.0, maxf(1.0, edge - x), value)
 	if favor_expanded:
 		_draw_standings(state, font, x, edge, y + 49.0)
@@ -241,6 +244,81 @@ func _toggle_objectives() -> void:
 	layout()
 	objectives_overlay.queue_redraw()
 
+func _build_favor_window(owner: Control) -> void:
+	favor_window = Window.new()
+	favor_window.title = "Imperial Favor"
+	favor_window.theme = owner.theme
+	favor_window.transient = true
+	favor_window.exclusive = true
+	favor_window.wrap_controls = false
+	favor_window.visible = false
+	owner.add_child(favor_window)
+	favor_window.close_requested.connect(favor_window.hide)
+	favor_window.window_input.connect(func(event: InputEvent) -> void:
+		if event.is_action_pressed("ui_cancel"):
+			favor_window.set_input_as_handled()
+			favor_window.hide())
+	var panel := PanelContainer.new()
+	panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	panel.add_theme_stylebox_override("panel", HUD.surface(Color("#0c1928"), Color("#45617b"), 12, 4))
+	favor_window.add_child(panel)
+	var content := VBoxContainer.new()
+	content.add_theme_constant_override("separation", 8)
+	panel.add_child(content)
+	content.add_child(_research_label("Imperial Favor Standings", 20))
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	content.add_child(scroll)
+	favor_summary = _research_label("", 14)
+	favor_summary.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	favor_summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	scroll.add_child(favor_summary)
+	var close := Button.new()
+	close.text = "Close"
+	HUD.action(close)
+	content.add_child(close)
+	close.pressed.connect(favor_window.hide)
+
+func _open_favor() -> void:
+	if str(session.get("phase")) != "match":
+		return
+	var viewport: Vector2 = map_canvas.get_viewport_rect().size
+	favor_window.popup_centered(Vector2i(maxi(1, mini(620, int(viewport.x) - 32)), maxi(1, mini(680, int(viewport.y) - 32))))
+	_refresh_favor(session.get("economy"))
+
+func _refresh_favor(state: Dictionary) -> void:
+	if not is_instance_valid(favor_window) or not favor_window.visible:
+		return
+	var roster: Dictionary = session.get("players")
+	var players: Array = state.get("imperial_favor", {}).keys()
+	players.sort_custom(func(a, b) -> bool:
+		var av: float = ECONOMY.imperial_favor(state, int(a))
+		var bv: float = ECONOMY.imperial_favor(state, int(b))
+		return int(a) < int(b) if av == bv else av > bv)
+	var lines := PackedStringArray()
+	lines.append("First surviving faction to reach %.0f favor wins." % ECONOMY.IMPERIAL_FAVOR_MAX)
+	if bool(state.get("imperial_collapsed", false)):
+		lines.append("Council dissolved — only conquest can now decide the match.")
+	else:
+		lines.append("Trade with the Empire, fund research and defeat pirates to earn favor. Rival losses reduce it; favor drifts toward zero.")
+	for player in players:
+		var id: int = int(player)
+		var score: float = ECONOMY.imperial_favor(state, id)
+		var name_text: String = str(roster.get(id, {}).get("name", "Player %d" % id))
+		var status: String = " (defeated)" if state.get("eliminated", []).has(id) else ""
+		lines.append("\n%s%s — %+.2f / %.0f" % [name_text, status, score, ECONOMY.IMPERIAL_FAVOR_MAX])
+		var totals: Dictionary = ECONOMY.imperial_favor_breakdown(state, id)
+		var sources: Array = totals.keys()
+		sources.sort()
+		if sources.is_empty():
+			lines.append("    No favor changes yet.")
+		for source in sources:
+			lines.append("    %s: %+.2f" % [source, float(totals[source])])
+	var summary: String = "\n".join(lines)
+	if favor_summary.text != summary:
+		favor_summary.text = summary
+
 func _toggle_favor() -> void:
 	favor_expanded = not favor_expanded
 	favor_toggle.text = "−" if favor_expanded else "+"
@@ -266,6 +344,7 @@ func refresh(state: Dictionary) -> void:
 	layout()
 	_refresh_research(state)
 	_refresh_events(state)
+	_refresh_favor(state)
 
 const COUNCIL_DETAILS = {
 	"fleet_standardization": ["Fleet Standardization", "Fighter upkeep reduced by 50%."],
@@ -349,6 +428,12 @@ func build_research_header(row: Container) -> void:
 # The badge represents actionable invitations, not a forced popup. Reading
 # the window does not clear it; responding or expiration does.
 func build_event_header(row: Container, bell_icon: Texture2D) -> void:
+	var standings := Button.new()
+	standings.text = "Favor"
+	standings.tooltip_text = "Imperial favor standings and victory progress"
+	HUD.action(standings)
+	row.add_child(standings)
+	standings.pressed.connect(_open_favor)
 	event_button = Button.new()
 	event_button.custom_minimum_size = Vector2(42, 40)
 	event_button.focus_mode = Control.FOCUS_NONE
@@ -358,6 +443,7 @@ func build_event_header(row: Container, bell_icon: Texture2D) -> void:
 	event_button.add_theme_constant_override("icon_max_width", 24)
 	HUD.action(event_button)
 	row.add_child(event_button)
+	event_button.hide()
 	event_button.tooltip_text = "Imperial events"
 	event_button.pressed.connect(_open_events)
 	event_badge = _research_label("1", 11)

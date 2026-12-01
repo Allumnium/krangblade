@@ -1680,9 +1680,7 @@ func _economy_tick() -> void:
 
 # Publication and all ENet work stay on the main thread in both modes.
 func _finish_economy_tick(speed: int) -> void:
-	if economy.get("shield_contest", {}).get("phase", "") == "approved":
-		_start_council_tournament()
-		return
+	# Arena transitions are shelved; continue the RTS uninterrupted.
 	snapshot_elapsed += SIM_STEP
 	if snapshot_elapsed >= SNAPSHOT_INTERVAL - 0.00001:
 		snapshot_elapsed = 0.0

@@ -192,7 +192,7 @@ func _phase_changed() -> void:
 			if ECON.getting_started_status(state, int(player)).is_empty():
 				_fail("Initial Getting Started objectives did not replicate.")
 				return
-			if not state.get("imperial_favor", {}).has(player) or ECON.imperial_favor(state, int(player)) != 0.0:
+			if not state.has("favor_breakdown") or not state.get("imperial_favor", {}).has(player) or ECON.imperial_favor(state, int(player)) != 0.0:
 				_fail("Initial Imperial favor did not replicate.")
 				return
 			if not ECON.empires_allied(state, imperial, int(player)) or not ECON.open_borders(state, imperial, int(player)):

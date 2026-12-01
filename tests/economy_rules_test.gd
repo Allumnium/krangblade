@@ -2870,6 +2870,27 @@ func _test_imperial_favor_decay() -> void:
 	assert(ECON.imperial_favor(state, 1) == 10.0)
 	print("PASS: Imperial favor bounds, authority adjustment, pause and neutral decay")
 
+func _test_favor_victory() -> void:
+	var state: Dictionary = _funded_fixture(_planetary_fixture(426), {1: {"team": 1}, 2: {"team": 2}}, [1, 2], false)
+	state["match_result"] = {}
+	assert(ECON.adjust_imperial_favor(state, 1, 80.0, "Imperial trade"))
+	assert(ECON.adjust_imperial_favor(state, 1, -5.0, "Rival asset destruction"))
+	ECON._decay_imperial_favor(state, 60.0)
+	assert(ECON.imperial_favor(state, 1) == 74.0)
+	assert(not ECON.update_match_outcome(state))
+	state["_favor_race_active"] = true
+	assert(ECON.adjust_imperial_favor(state, 2, 150.0, "Pirate destruction"))
+	assert(ECON.adjust_imperial_favor(state, 1, 30.0, "Research"))
+	assert(not ECON.adjust_imperial_favor(state, 2, -1.0, "Other"))
+	state.erase("_favor_race_active")
+	assert(ECON.update_match_outcome(state))
+	assert(state["match_result"]["winner"] == 2 and state["match_result"]["reason"] == "favor")
+	assert(state["time_speed"] == 0 and not ECON.update_match_outcome(state))
+	var totals: Dictionary = ECON.imperial_favor_breakdown(state, 1)
+	assert(totals == {"Imperial trade": 80.0, "Rival asset destruction": -5.0, "Decay toward zero": -1.0, "Research": 26.0})
+	assert(ECON.imperial_favor_breakdown(state, 2)["Pirate destruction"] == 100.0)
+	print("PASS: favor victory, first crossing, applied deltas and terminal result")
+
 func _test_retired_conquest_and_favor() -> void:
 	var state: Dictionary = _funded_fixture(_planetary_fixture(426), {1: {"team": 1}, 2: {"team": 2}}, [1, 2], false)
 	assert(state["imperial_favor"] == {1: 0.0, 2: 0.0})
@@ -4148,6 +4169,7 @@ func _initialize() -> void:
 	_test_retired_conquest_and_favor()
 	_test_getting_started()
 	_test_imperial_favor_decay()
+	_test_favor_victory()
 	_test_imperial_trade_favor()
 	_test_freighter_reverse_cooldown()
 	_test_imperial_combat_favor()

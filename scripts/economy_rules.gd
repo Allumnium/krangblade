@@ -355,6 +355,7 @@ static func create(map_data: Dictionary, players: Dictionary, ordered: Array[int
 	for id in ordered:
 		favor[id] = 0.0
 	state["imperial_favor"] = favor
+	state["favor_breakdown"] = {}
 	state["getting_started"] = {}
 	for id in ordered:
 		state["getting_started"][id] = {}
@@ -3042,9 +3043,9 @@ static func _award_imperial_trade_favor(state: Dictionary, seller: int, buyer: i
 	if seller == buyer or settled_gc <= 0.0:
 		return
 	if is_imperial_owner(state, seller):
-		adjust_imperial_favor(state, buyer, settled_gc / IMPERIAL_TRADE_GC_PER_FAVOR)
+		adjust_imperial_favor(state, buyer, settled_gc / IMPERIAL_TRADE_GC_PER_FAVOR, "Imperial trade")
 	elif is_imperial_owner(state, buyer):
-		adjust_imperial_favor(state, seller, settled_gc / IMPERIAL_TRADE_GC_PER_FAVOR)
+		adjust_imperial_favor(state, seller, settled_gc / IMPERIAL_TRADE_GC_PER_FAVOR, "Imperial trade")
 
 static func _move_market_price(state: Dictionary, resource: String, quantity: float, purchase: bool) -> void:
 	var prices: Dictionary = state.get("market_prices", {})
@@ -8498,7 +8499,7 @@ static func _contribute_shared_research(state: Dictionary, ship: Dictionary, dt:
 	research["progress"] = minf(float(research["cost"]), before + amount)
 	if amount > first:
 		_record_shared_research_contribution(state, owner, amount - first)
-	adjust_imperial_favor(state, owner, consumed / RESEARCH_CRYSTALS_PER_FAVOR)
+	adjust_imperial_favor(state, owner, consumed / RESEARCH_CRYSTALS_PER_FAVOR, "Research")
 	if float(research["progress"]) >= float(research["cost"]):
 		var completed_id: String = str(research["active"])
 		research["completed"].append(completed_id)
@@ -16244,10 +16245,13 @@ static func swap_authority_cache_probe(value: int) -> int:
 
 static func advance_authority_substep(state: Dictionary, dt: float, profile: Dictionary = {}) -> bool:
 	var diplomatic_revision: int = int(state.get("diplomacy_revision", 0))
+	state["_favor_race_active"] = true
 	step(state, dt, profile)
+	state.erase("_favor_race_active")
 	var treaty_changed: bool = diplomatic_revision != int(state.get("diplomacy_revision", 0))
 	var outcome_started: int = Time.get_ticks_usec() if not profile.is_empty() else 0
 	var changed: bool = update_match_outcome(state)
+	state.erase("_favor_first")
 	if not profile.is_empty():
 		profile["Match outcome"] = int(profile.get("Match outcome", 0)) + Time.get_ticks_usec() - outcome_started
 	return changed or treaty_changed
@@ -16317,6 +16321,22 @@ static func update_match_outcome(state: Dictionary) -> bool:
 				ship.erase("operation_slot")
 				ship["navigation_target"] = ship.get("position", Vector2.ZERO)
 	state["eliminated"] = eliminated
+	# Favor is an individual victory, independent of alliances. Conquest remains a fallback.
+	if not bool(state.get("imperial_collapsed", false)):
+		var candidates: Array = state.get("imperial_favor", {}).keys()
+		candidates.sort()
+		var first: int = int(state.get("_favor_first", -1))
+		if candidates.has(first):
+			candidates.erase(first)
+			candidates.push_front(first)
+		for candidate in candidates:
+			var id: int = int(candidate)
+			if not viable.has(id) or eliminated.has(id) or not state["teams"].has(id) or is_imperial_owner(state, id):
+				continue
+			if imperial_favor(state, id) >= IMPERIAL_FAVOR_MAX:
+				state["match_result"] = {"team": _combat_group(state, id), "winner": id, "reason": "favor", "elapsed": float(state["elapsed"])}
+				state["time_speed"] = 0
+				return true
 	if starting_teams.size() < 2:
 		return changed
 	var remaining_teams: Dictionary = {}
@@ -17007,7 +17027,7 @@ static func _step_economy(state: Dictionary, frame: STEP_FRAME, dt: float, econo
 	_accrue_base_galactic_income(state, dt)
 	_recover_market_prices(state, dt)
 	_decay_imperial_favor(state, dt)
-	step_shield_contest(state, dt)
+	# Shield Contest is shelved; research continues without a tournament.
 	_select_council_research(state)
 	_accrue_resident_taxes(state, dt, bases)
 	_pay_fleet_upkeep(state, dt, wage_tables)
@@ -17816,16 +17836,32 @@ static func imperial_vote_weight(state: Dictionary, player: int) -> float:
 
 # Authority-only adjustment for future trade, combat and research events.
 # No client request can directly set favor.
-static func adjust_imperial_favor(state: Dictionary, player: int, delta: float) -> bool:
+static func adjust_imperial_favor(state: Dictionary, player: int, delta: float, source: String = "Other") -> bool:
 	var scores: Dictionary = state.get("imperial_favor", {})
 	if bool(state.get("imperial_collapsed", false)) or not scores.has(player) or not state.get("teams", {}).has(player) or is_imperial_owner(state, player) or state.get("eliminated", []).has(player) or not is_finite(delta):
+		return false
+	if not state.get("match_result", {}).is_empty() or int(state.get("_favor_first", -1)) == player:
 		return false
 	var previous: float = imperial_favor(state, player)
 	var updated: float = clampf(previous + delta, IMPERIAL_FAVOR_MIN, IMPERIAL_FAVOR_MAX)
 	if previous == updated:
 		return false
 	scores[player] = updated
+	_record_favor_delta(state, player, source, updated - previous)
+	# Latch the first exact crossing within the authority substep before any later events.
+	if bool(state.get("_favor_race_active", false)) and not state.has("_favor_first") and updated >= IMPERIAL_FAVOR_MAX:
+		state["_favor_first"] = player
 	return true
+
+static func _record_favor_delta(state: Dictionary, player: int, source: String, delta: float) -> void:
+	var all_scores: Dictionary = state.get("favor_breakdown", {})
+	var totals: Dictionary = all_scores.get(player, {})
+	totals[source] = float(totals.get(source, 0.0)) + delta
+	all_scores[player] = totals
+	state["favor_breakdown"] = all_scores
+
+static func imperial_favor_breakdown(state: Dictionary, player: int) -> Dictionary:
+	return state.get("favor_breakdown", {}).get(player, {}).duplicate()
 
 static func _decay_imperial_favor(state: Dictionary, dt: float) -> void:
 	if bool(state.get("imperial_collapsed", false)) or dt <= 0.0:
@@ -17837,8 +17873,10 @@ static func _decay_imperial_favor(state: Dictionary, dt: float) -> void:
 		if is_imperial_owner(state, id) or state.get("eliminated", []).has(id):
 			continue
 		var value: float = imperial_favor(state, id)
-		if value != 0.0:
-			scores[player] = move_toward(value, 0.0, amount)
+		if value != 0.0 and int(state.get("_favor_first", -1)) != id:
+			var updated: float = move_toward(value, 0.0, amount)
+			scores[player] = updated
+			_record_favor_delta(state, id, "Decay toward zero", updated - value)
 
 # Called only for actual destruction in the simultaneous damage resolver.
 # Unknown asset kinds remain unscored until their values are agreed.
@@ -17847,7 +17885,7 @@ static func _award_combat_favor(state: Dictionary, attacker: int, victim: int, k
 		return false
 	var values: Array = IMPERIAL_COMBAT_FAVOR[kind]
 	if victim == PIRATE_OWNER:
-		return adjust_imperial_favor(state, attacker, float(values[0]))
+		return adjust_imperial_favor(state, attacker, float(values[0]), "Pirate destruction")
 	if not state.get("teams", {}).has(victim) or not empires_hostile(state, attacker, victim):
 		return false
 	var penalty: float = float(values[1])
@@ -17856,7 +17894,7 @@ static func _award_combat_favor(state: Dictionary, attacker: int, victim: int, k
 		penalty *= IMPERIAL_DEFENDER_PENALTY_FACTOR
 	if is_imperial_owner(state, victim):
 		penalty *= IMPERIAL_ASSET_PENALTY_FACTOR
-	return adjust_imperial_favor(state, attacker, -penalty)
+	return adjust_imperial_favor(state, attacker, -penalty, "Imperial asset destruction" if is_imperial_owner(state, victim) else ("Defensive combat" if int(relation.get("aggressor", 0)) == victim else "Rival asset destruction"))
 
 # Legacy reward calculations and isolated fixtures retained for the research review.
 # Neither live simulation nor authority requests may award Conquest Points.

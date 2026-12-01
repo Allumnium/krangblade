@@ -372,8 +372,8 @@ func _build_match_setup(solo: bool) -> void:
 	settings.add_child(_text("Game settings", 20))
 	settings.add_child(_text("Game mode", 13, MUTED))
 	var mode_picker := OptionButton.new()
-	for mode in RULES.GAME_MODES:
-		mode_picker.add_item(mode)
+	# Arena is retained for development fixtures but not offered in normal setup.
+	mode_picker.add_item(RULES.MODE_RTS)
 	settings.add_child(mode_picker)
 	settings.add_child(_text("Map layout", 13, MUTED))
 	var picker := _map_layout_picker()
