@@ -347,7 +347,7 @@ func _trade() -> void:
 	_body("Construction draws from all owned station stock. The top bar shows spendable resources only, excluding ship cargo and resource depots. Production and owned-station deposits use combined warehouse capacity. Destroyed warehouses drop resources that no longer fit. Blockades do not stop planetary output. Trade permission defaults to open with non-hostile empires.")
 	_body("Auto-Trade (T) buys and sells across teams at discovered stations. Auto-Logistics (G) supports team miners, internal station freight, depots and construction. Both start enabled. Station names appear above their colored overview icons. Diplomatic allies on other teams remain trading partners. Imports pay at pickup; exports pay at delivery and earn a 10% {credit} bonus. Shared prices rise on purchases and fall on sales.")
 	_body("Trading Armadas choose one pickup and delivery route for their combined cargo. Freighters dock individually; Auto-Logistics permits local mining, depot and construction support in friendly territory. The fleet reforms before shared travel.")
-	_section("Empire Trade settings")
+	_section("Empire → Trade")
 	_table(["Setting", "Effect"], [["Import", "Request stock below the minimum (default %.0f%%)." % E.DEFAULT_IMPORT_PERCENT], ["Export", "Offer surplus above the maximum (default %.0f%%)." % E.DEFAULT_EXPORT_PERCENT]])
 	_body("Enable Import and Export separately for each resource. Full stations cannot accept more cargo.")
 	_section("Warehouse capacity")
@@ -438,7 +438,7 @@ func _controls() -> void:
 	_body("Hover commands for costs and requirements. Toggle automatic ship abilities; lit borders show enabled modes. Right-click eligible build cards to repeat construction.")
 
 func _multiplayer() -> void:
-	_body("Up to eight independent players or AI empires. Open Empire (F4) to manage diplomacy and fleet targets.")
+	_body("Up to eight independent players or AI empires. Open Empire (F4) for the Diplomacy, Trade and Fleet Targets tabs.")
 	_table(["Setting", "Effect"], [["Hostile", "Declare war; clear to offer or accept peace."], ["Open Borders", "Allow the other empire through your walls."], ["Vision", "Request cooperation and shared vision."], ["Trade", "Allow trade with a non-hostile empire; either side may close it."]])
 	_body("Neutral attacks require confirmation. Mutual peace starts a 100 s truce. Opening the in-game menu or Codex does not pause the match.")
 	_body("All displayed rates and durations use normal (1×) game speed. Station buildings and upgrades require 6 seconds per target level (before bonuses); planetary deliveries add their separate travel time. Ship production times depend on the hull and shipyard.")

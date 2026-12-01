@@ -63,56 +63,65 @@ func build(owner_node: Control, session_node: Node, player_query: Callable, colo
 	var content := VBoxContainer.new()
 	content.add_theme_constant_override("separation", 8)
 	background.add_child(content)
-	var heading := Label.new()
-	heading.text = "Empire"
-	heading.add_theme_font_size_override("font_size", 20)
-	content.add_child(heading)
-	var split := HBoxContainer.new()
-	split.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	split.add_theme_constant_override("separation", 12)
-	content.add_child(split)
-	var diplomacy_scroll := ScrollContainer.new()
-	diplomacy_scroll.custom_minimum_size.x = 360
-	diplomacy_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	diplomacy_scroll.size_flags_stretch_ratio = 1.0
-	diplomacy_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-	split.add_child(diplomacy_scroll)
-	diplomacy_rows = VBoxContainer.new()
-	diplomacy_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	diplomacy_rows.add_theme_constant_override("separation", 3)
-	var left := VBoxContainer.new()
-	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	diplomacy_scroll.add_child(left)
-	left.add_child(diplomacy_rows)
-	left.add_child(HSeparator.new())
-	_build_trade_controls(left)
-	split.add_child(VSeparator.new())
-	var fleet := VBoxContainer.new()
-	fleet.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	fleet.size_flags_stretch_ratio = 1.2
-	split.add_child(fleet)
-	fleet.add_child(_label("Fleet targets", 18))
-	var scroll := ScrollContainer.new()
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-	fleet.add_child(scroll)
-	empire_rows = VBoxContainer.new()
-	empire_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	empire_rows.add_theme_constant_override("separation", 3)
-	scroll.add_child(empire_rows)
+	var header := HBoxContainer.new()
+	header.add_theme_constant_override("separation", 8)
+	content.add_child(header)
+	var heading := _label("Empire", 22)
+	heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	header.add_child(heading)
 	var close := Button.new()
 	close.text = "Close"
-	close.size_flags_horizontal = Control.SIZE_SHRINK_END
+	close.tooltip_text = "Close Empire (Esc)"
 	HUD.action(close)
-	content.add_child(close)
+	header.add_child(close)
 	close.pressed.connect(empire_dialog.hide)
 
+	# Each page owns a scroll region. The TabContainer stays alive when the
+	# popup closes, retaining the selected page and existing command widgets.
+	var tabs := TabContainer.new()
+	tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	tabs.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	content.add_child(tabs)
+	diplomacy_rows = _tab_page(tabs, "Diplomacy")
+	var trade_rows: VBoxContainer = _tab_page(tabs, "Trade")
+	_build_trade_controls(trade_rows)
+	empire_rows = _tab_page(tabs, "Fleet Targets")
+
+func _tab_page(tabs: TabContainer, title: String) -> VBoxContainer:
+	var scroll := ScrollContainer.new()
+	scroll.name = title
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	tabs.add_child(scroll)
+	var margin := MarginContainer.new()
+	margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	margin.add_theme_constant_override("margin_left", 10)
+	margin.add_theme_constant_override("margin_right", 10)
+	margin.add_theme_constant_override("margin_top", 10)
+	margin.add_theme_constant_override("margin_bottom", 10)
+	scroll.add_child(margin)
+	var rows := VBoxContainer.new()
+	rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rows.add_theme_constant_override("separation", 6)
+	margin.add_child(rows)
+	return rows
+
 func _build_trade_controls(parent: VBoxContainer) -> void:
-	parent.add_child(_label("Empire trade", 18))
-	parent.add_child(_label("Import below minimum · Export above maximum", 12))
+	var hint := _label("Import below minimum · Export above maximum", 12)
+	hint.modulate = HUD.MUTED
+	parent.add_child(hint)
 	for resource in ECONOMY.RESOURCES:
+		var panel := PanelContainer.new()
+		panel.add_theme_stylebox_override("panel", HUD.surface(Color("#0c1928"), Color("#284661"), 6, 8))
+		parent.add_child(panel)
+		var group := VBoxContainer.new()
+		group.add_theme_constant_override("separation", 4)
+		panel.add_child(group)
 		var row := HBoxContainer.new()
-		parent.add_child(row)
+		group.add_child(row)
+		var resource_icon := TextureRect.new()
+		HUD.fixed_icon(resource_icon, HUD.resource_icon(resource, 20), 20)
+		row.add_child(resource_icon)
 		var name_label := _label(HUD.resource_name(resource), 13)
 		name_label.modulate = HUD.COLORS[resource]
 		name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -137,9 +146,9 @@ func _build_trade_controls(parent: VBoxContainer) -> void:
 		price_row.add_child(price)
 		var slider := TradeRange.new()
 		slider.custom_minimum_size.y = 26
-		parent.add_child(slider)
+		group.add_child(slider)
 		var switches := HBoxContainer.new()
-		parent.add_child(switches)
+		group.add_child(switches)
 		var incoming := CheckBox.new()
 		incoming.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		switches.add_child(incoming)
@@ -276,13 +285,15 @@ func _refresh_diplomacy_rows(state: Dictionary) -> void:
 	for child in diplomacy_rows.get_children():
 		diplomacy_rows.remove_child(child)
 		child.queue_free()
-	diplomacy_rows.add_child(_label("Diplomacy", 18))
+	var hint := _label("Manage relations and permissions with other factions.", 12)
+	hint.modulate = HUD.MUTED
+	diplomacy_rows.add_child(hint)
 	var grid := GridContainer.new()
 	grid.columns = 5
 	grid.add_theme_constant_override("h_separation", 6)
 	grid.add_theme_constant_override("v_separation", 8)
 	diplomacy_rows.add_child(grid)
-	_diplomacy_heading(grid, "Force", 115, false)
+	_diplomacy_heading(grid, "Faction", 145, false)
 	_diplomacy_heading(grid, "Hostile", 53)
 	_diplomacy_heading(grid, "Open\nBorders", 61)
 	_diplomacy_heading(grid, "Vision", 48)
@@ -320,7 +331,7 @@ func _refresh_diplomacy_rows(state: Dictionary) -> void:
 		status_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 		status_label.clip_text = true
 		status_label.tooltip_text = status + (" · Repair shared" if allied else "")
-		status_label.modulate = Color("#e48a8a") if hostile else HUD.MUTED
+		status_label.modulate = Color("#e48a8a") if hostile else (Color("#8ee2a9") if allied else HUD.MUTED)
 		name_cell.add_child(status_label)
 		var hostile_action: Callable = _diplomacy_action.bind("hostile", other, false) if hostile else confirm_war.bind(other, [], -1)
 		var hostile_hint: String = "Request or accept peace (requires mutual consent)." if hostile else "Declare war (confirmation required)."
@@ -365,6 +376,9 @@ func refresh(state: Dictionary) -> void:
 		for child in empire_rows.get_children():
 			empire_rows.remove_child(child)
 			child.queue_free()
+		var hint := _label("Maintain desired ship counts through automatic production.", 12)
+		hint.modulate = HUD.MUTED
+		empire_rows.add_child(hint)
 		var header_panel := PanelContainer.new()
 		header_panel.add_theme_stylebox_override("panel", HUD.surface(Color.TRANSPARENT, Color.TRANSPARENT, 4, 3))
 		empire_rows.add_child(header_panel)
@@ -465,7 +479,7 @@ func open() -> void:
 	if str(session.get("phase")) != "match":
 		return
 	var viewport: Vector2 = owner.get_viewport_rect().size
-	var target := Vector2i(maxi(1, mini(980, int(viewport.x) - 32)), maxi(1, mini(620, int(viewport.y) - 32)))
+	var target := Vector2i(maxi(1, mini(660, int(viewport.x) - 32)), maxi(1, mini(520, int(viewport.y) - 32)))
 	# Set the outer dimensions before populating the scroll content.
 	empire_dialog.size = target
 	refresh(_state())
