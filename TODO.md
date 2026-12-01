@@ -1,6 +1,8 @@
 # Solarchy — development TODO
 
-## Active completion milestone — v0.183.7
+## Active completion milestone — v0.183.8
+
+- [ ] Verify free-space and moving unit/structure rally selection, Alt-click, minimap, multiple yards, target loss/ownership, launch arrival, snapshot and real ENet.
 
 - [ ] Verify automatic civilian threat detours, pirate grace/claims, cloak and local sensor limits, detour stability, mining/trade/Armada cohesion, manual override, performance and peer determinism; consider strategic threat-cost routing after local steering playtest. Verify hostile suffix in expanded favor standings/details.
 

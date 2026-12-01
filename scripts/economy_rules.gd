@@ -3478,23 +3478,74 @@ static func _rally_path(state: Dictionary, index: int, target: int) -> Array[int
 		route.append(target)
 	return route
 
-static func set_shipyard_rally(state: Dictionary, player: int, index: int, slot: int, target: int, point: Vector2) -> bool:
+# Coordinates are freely chosen inside the map. A known star index is
+# bookkeeping for the existing civilian/military arrival routines only.
+static func _rally_anchor(state: Dictionary, player: int, point: Vector2, fallback: int) -> int:
+	var best: float = INF
+	var result: int = fallback
+	for node in range(state["planets"].size()):
+		if not discovered(state, player, "planets", node):
+			continue
+		var distance: float = point.distance_squared_to(state["map"]["points"][node])
+		if distance < best:
+			best = distance
+			result = node
+	return result
+
+# Do not use rally tracking to expose unseen hostile or neutral movement.
+static func rally_target_allowed(state: Dictionary, player: int, ref: Dictionary) -> bool:
+	if ref.is_empty():
+		return false
+	var owner: int = int(ref.get("owner", 0))
+	return owner == player or (owner > 0 and empires_allied(state, player, owner) and _shares_group_vision(state, _combat_group(state, player), _combat_group(state, owner)))
+
+static func rally_position(state: Dictionary, player: int, rally: Dictionary, refs: Dictionary) -> Vector2:
+	var id: int = int(rally.get("entity", -1))
+	var ref: Dictionary = refs.get(id, {})
+	if id != -1 and rally_target_allowed(state, player, ref):
+		return ref.get("repair_position", ref["position"])
+	return rally.get("point", Vector2.INF)
+
+static func _refresh_rally_target(state: Dictionary, player: int, rally: Dictionary, refs: Dictionary) -> void:
+	if not rally.has("entity"):
+		return
+	var ref: Dictionary = refs.get(int(rally["entity"]), {})
+	if not rally_target_allowed(state, player, ref):
+		rally.erase("entity")
+		return
+	rally["point"] = rally_position(state, player, rally, refs)
+
+static func set_shipyard_rally(state: Dictionary, player: int, index: int, slot: int, target: int, point: Vector2, entity: int = -1) -> bool:
 	var p: Dictionary = _get_owned(state, player, index)
 	if p.is_empty() or slot < 0 or slot >= p["yards"].size():
 		return false
-	if target == -1:
+	if target == -1 and entity == -1:
 		p["yards"][slot].erase("rally")
 		return true
-	if not point.is_finite() or target < 0 or target >= state["planets"].size() or not discovered(state, player, "planets", target):
+	if not point.is_finite() or target < 0 or target >= state["planets"].size():
 		return false
-	if not sector_contains(military_graph(state), target, point) or _rally_path(state, index, target).is_empty():
+	if state["map"].has("size") and not Rect2(Vector2.ZERO, state["map"]["size"]).has_point(point):
 		return false
-	p["yards"][slot]["rally"] = {"node": target, "point": point}
+	var rally: Dictionary = {"node": _rally_anchor(state, player, point, index), "point": point}
+	if entity != -1:
+		var refs: Dictionary = service_targets(state, entity)
+		if not rally_target_allowed(state, player, refs.get(entity, {})):
+			return false
+		rally["entity"] = entity
+		_refresh_rally_target(state, player, rally, refs)
+		rally["node"] = _rally_anchor(state, player, rally["point"], index)
+	p["yards"][slot]["rally"] = rally
 	return true
 
 static func _launch_to_rally(state: Dictionary, ship: Dictionary, rally: Dictionary) -> void:
 	if rally.is_empty():
 		return
+	rally = rally.duplicate()
+	if rally.has("entity"):
+		_refresh_rally_target(state, int(ship["owner"]), rally, service_targets(state, int(rally["entity"])))
+		if int(rally.get("entity", -1)) == int(ship["id"]):
+			rally.erase("entity")
+	rally["node"] = _rally_anchor(state, int(ship["owner"]), rally["point"], int(ship["at"]))
 	var target: int = int(rally["node"])
 	var path: Array[int] = _rally_path(state, int(ship["at"]), target)
 	if path.is_empty():
@@ -3508,10 +3559,12 @@ static func _launch_to_rally(state: Dictionary, ship: Dictionary, rally: Diction
 		ship["dest"] = target
 		ship.erase("move_only")
 
-static func _work_launch_rally(state: Dictionary, ship: Dictionary, dt: float) -> bool:
+static func _work_launch_rally(state: Dictionary, ship: Dictionary, dt: float, refs: Variant = null) -> bool:
 	if not ship.has("launch_rally"):
 		return false
 	var rally: Dictionary = ship["launch_rally"]
+	if rally.has("entity"):
+		_refresh_rally_target(state, int(ship["owner"]), rally, service_targets(state, int(rally["entity"])) if refs == null else refs)
 	var fighter: bool = ship["kind"] in MILITARY_KINDS
 	if fighter and (bool(ship.get("retreating", false)) or _engaged(ship)):
 		return false
@@ -3530,9 +3583,10 @@ static func _work_launch_rally(state: Dictionary, ship: Dictionary, dt: float) -
 		ship.erase("hold_position")
 		ship.erase("hold_sector")
 		ship.erase("hold_heading")
-		ship["at"] = int(rally["node"])
+		var arrival: int = _rally_anchor(state, int(ship["owner"]), rally["point"], int(rally["node"]))
+		ship["at"] = arrival
 		ship["leg"] = 0.0
-		ship["dest"] = int(rally["node"]) if fighter else -1
+		ship["dest"] = arrival if fighter else -1
 		ship["source"] = -1
 	return true
 
@@ -8001,9 +8055,15 @@ static func _movement_service_targets(state: Dictionary) -> Dictionary:
 			requested[int(craft["attack_order"])] = true
 		if craft.has("cargo_order"):
 			requested[int(craft["cargo_order"].get("target", -1))] = true
+		if craft.get("launch_rally", {}).has("entity"):
+			requested[int(craft["launch_rally"]["entity"])] = true
 		var order: Dictionary = craft.get("unit_order", {})
 		if order.get("kind", "") == "follow":
 			requested[int(order["target"])] = true
+	for system in state["planets"]:
+		for yard in system["yards"]:
+			if yard.get("rally", {}).has("entity"):
+				requested[int(yard["rally"]["entity"])] = true
 	if requested.is_empty():
 		return {}
 	return service_targets(state, -1, requested)
@@ -9021,10 +9081,21 @@ static func _finish_manual(ship: Dictionary) -> void:
 	if ship["kind"] in MILITARY_KINDS:
 		ship["operation_target"] = int(ship["at"])
 
+static func _shift_rally_yard_target(rally: Dictionary, removed: int, last: int) -> void:
+	var target: int = int(rally.get("entity", -1))
+	if target == removed:
+		rally.erase("entity")
+	elif target < removed and target >= last:
+		rally["entity"] = target + 1
+
 static func _shift_yard_targets(state: Dictionary, node: int, slot: int) -> void:
 	var removed: int = -2 - node * 3 - slot
 	var last: int = -2 - node * 3 - 2
+	for system in state["planets"]:
+		for yard in system["yards"]:
+			_shift_rally_yard_target(yard.get("rally", {}), removed, last)
 	for ship in state["ships"]:
+		_shift_rally_yard_target(ship.get("launch_rally", {}), removed, last)
 		for key in ["attack_order", "repair_order", "repair_target"]:
 			var target: int = int(ship.get(key, -1))
 			if target == removed:
@@ -16768,8 +16839,8 @@ static func authority_operation_for(state: Dictionary, id: int, index: int, kind
 		return true
 	return false
 
-static func authority_shipyard_rally_for(state: Dictionary, id: int, index: int, slot: int, target: int, point: Vector2) -> bool:
-	if _authority_active_player(state, id) and set_shipyard_rally(state, id, index, slot, target, point):
+static func authority_shipyard_rally_for(state: Dictionary, id: int, index: int, slot: int, target: int, point: Vector2, entity: int = -1) -> bool:
+	if _authority_active_player(state, id) and set_shipyard_rally(state, id, index, slot, target, point, entity):
 		return true
 	return false
 
@@ -17963,6 +18034,10 @@ static func _step_formations(state: Dictionary, frame: STEP_FRAME, dt: float) ->
 	_dispatch_explorers(state, combat_graph)
 	frame.idle_targets = _idle_formation_targets(state, combat_graph)
 	frame.service_refs = _movement_service_targets(state) if frame.persistent_combat_enabled else service_targets(state)
+	for system in state["planets"]:
+		for yard in system["yards"]:
+			if yard.get("rally", {}).has("entity"):
+				_refresh_rally_target(state, int(system["owner"]), yard["rally"], frame.service_refs)
 	frame.guard_slots = _guard_formation_slots(state, frame.service_refs, dt)
 	_ai_convoy_prepare(state, dt)
 	_pace_armadas(state, frame)
@@ -18199,7 +18274,7 @@ static func _step_hull_services(state: Dictionary, frame: STEP_FRAME, ship: Dict
 	var salvage_ship_id: int = int(ship["id"])
 	if _work_cargo_order(state, combat_graph, ship, service_refs, dt):
 		return true
-	if _work_launch_rally(state, ship, dt):
+	if _work_launch_rally(state, ship, dt, service_refs):
 		return true
 	var guard: Dictionary = ship.get("unit_order", {})
 	if guard.get("kind", "") == "guard" and (not _engaged(ship) or not sector_contains(combat_graph, int(guard["target"]), ship["position"])):

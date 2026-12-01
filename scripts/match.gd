@@ -1002,7 +1002,7 @@ func _minimap_order(mouse: InputEventMouseButton) -> void:
 	if mode in ["repair", "unload", "load", "collect", "guard", "scan"]:
 		_execute_pending_command(point, mouse.shift_pressed, hint)
 	elif mode == "rally" or (mode.is_empty() and selected_yard >= 0):
-		_set_rally_at(point)
+		_set_rally_at(point, hint, mouse.alt_pressed)
 		pending_command = ""
 		_refresh_command_mode()
 	else:
@@ -1169,7 +1169,7 @@ func _build_yard_command_card(parent: VBoxContainer) -> void:
 	var rally_button := CostButton.new()
 	command_card_ui.set_face(rally_button, "Rally", command_card_ui.icon("rally"))
 	rally_button.toggle_mode = true
-	command_card_ui.set_hint(rally_button, "Rally\nDestination for new ships")
+	command_card_ui.set_hint(rally_button, "Rally\nClick anywhere or a friendly ship/structure. Alt-click for a fixed point.")
 	rally_button.pressed.connect(_arm_command.bind("rally"))
 	grid.add_child(rally_button)
 	yard_commands["rally"] = rally_button
@@ -1902,7 +1902,7 @@ func _draw_command_overlay_content(state: Dictionary) -> void:
 		var rally: Dictionary = state["planets"][ref.x]["yards"][ref.y].get("rally", {})
 		if not rally.is_empty():
 			var start: Vector2 = _screen_point(ECONOMY.shipyard_position(state, ref.x, ref.y, float(state["elapsed"])))
-			var target: Vector2 = _screen_point(rally["point"])
+			var target: Vector2 = _screen_point(ECONOMY.rally_position(state, _me(), rally, all_refs))
 			var rally_tint := Color("#ff605c")
 			order_view.draw_command_line(queued_order_overlay, start, target, Color(rally_tint, 0.65))
 			var pole_top: Vector2 = target + Vector2(0, -23)
@@ -1941,7 +1941,7 @@ func _draw_command_overlay_content(state: Dictionary) -> void:
 					order_view.draw_command_line(queued_order_overlay, from, to, Color("#b880fa"))
 				order_view.draw_formation_order_ghost(craft, active_order, viewport_bounds.grow(60.0 * maxf(0.42, _ship_scale())))
 			elif craft.has("launch_rally") and not bool(craft.get("retreating", false)):
-				var destination: Vector2 = _screen_point(craft["launch_rally"]["point"])
+				var destination: Vector2 = _screen_point(ECONOMY.rally_position(state, _me(), craft["launch_rally"], all_refs))
 				var rally_tint := Color("#ff605c")
 				order_view.draw_command_route(order_graph, craft, start, destination, rally_tint)
 				order_view.draw_destination_ghost(craft["kind"], destination, destination - start, rally_tint)
@@ -2574,7 +2574,7 @@ func _execute_pending_command(point: Vector2, append: bool = false, minimap_hint
 	pending_command = ""
 	_refresh_command_mode()
 	if mode == "rally":
-		_set_rally_at(point)
+		_set_rally_at(point, minimap_hint, Input.is_key_pressed(KEY_ALT))
 	elif mode == "load":
 		var state: Dictionary = _state()
 		var wreck: int = _salvage_hit(state, point) if minimap_hint.is_empty() else int(minimap_hint["wreck"])
@@ -2657,21 +2657,22 @@ func _execute_pending_command(point: Vector2, append: bool = false, minimap_hint
 		pending_command = mode
 		_refresh_command_mode()
 
-func _set_rally_at(point: Vector2) -> void:
+func _set_rally_at(point: Vector2, hint: Dictionary = {}, force_position: bool = false) -> void:
 	var state: Dictionary = _state()
 	var yards: Array[Vector2i] = _selected_yards(state, true)
 	if yards.is_empty():
 		return
-	var graph: Dictionary = ECONOMY.military_graph(state)
-	var candidates: Array[int] = []
-	for index in range(state["planets"].size()):
-		if fog_state.discovered(state, _me(), "planets", index):
-			candidates.append(index)
-	var world: Vector2 = _world_point(point)
-	var node: int = ECONOMY.sector_at(graph, world, candidates, selected)
-	if node >= 0:
-		for ref in yards:
-			session.call("request_shipyard_rally", ref.x, ref.y, node, world)
+	var world: Vector2 = hint.get("world", _world_point(point))
+	if not world.is_finite() or not Rect2(Vector2.ZERO, _map_size()).has_point(world):
+		return
+	var entity: int = -1
+	if not force_position:
+		entity = int(hint.get("entity", -1)) if not hint.is_empty() else _entity_hit(state, point)
+		if entity != -1 and not ECONOMY.rally_target_allowed(state, _me(), _frame_service_refs(state).get(entity, {})):
+			entity = -1
+	for ref in yards:
+		session.call("request_shipyard_rally", ref.x, ref.y, ref.x, world, entity)
+	sound_mixer.play_cue("order")
 
 func _draw_damage_bar(point: Vector2, radius: float, fraction: float, shield: float = -1.0, cargo: Dictionary = {}, capacity: float = 0.0, show_empty_cargo: bool = false, cargo_opacity: float = 1.0) -> void:
 	var show_health: bool = fraction < 1.0
@@ -4891,7 +4892,7 @@ func _map_input(event: InputEvent) -> void:
 						pending_command = ""
 						_refresh_command_mode()
 					elif selected_yard >= 0:
-						_set_rally_at(mouse.position)
+						_set_rally_at(mouse.position, {}, mouse.alt_pressed)
 			MOUSE_BUTTON_LEFT:
 				if pending_command == "build_wall":
 					if mouse.pressed:
