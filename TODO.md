@@ -1,6 +1,7 @@
 # Solarchy — development TODO
 
-## Active completion milestone — v0.176.0
+## Active completion milestone — v0.177.0
+- [ ] Verify AI response 3–20s, every technology utility, circumstance-driven switching, cooldown exact boundary/abstention/new ballot/guest rejection, UI progress. Verify stable mining/berth separation and physical ranges, manual position and combat parity; nearby allied station/repair hull selection, no distant withdrawal, source loss, healing/recovery, 30s manual override, direct control/colonization, fleet stress and actual ENet. Prior core/normal ENet failures remain open.
 - [ ] Verify seeded jitter, lane/clearance invariants, neutral habitable/planetless flags versus body types, fair openings, preview crown and text, research labels, solo/lobby pirate preset propagation and host-only changes/reset ready; compare starting and reinforcement counts, grace and ramp for each preset and measure Hordes performance. Validate Godot/ENet.
 - [ ] Validate Codex body/table/note matches, case/whitespace, empty and no-match queries; stats event attribution, score math, baseline/final sampling, bounded history, no live intelligence leakage, identical host/guest final results, eliminated factions, graph scale, reopening and narrow layout. Track per-attacker damage dealt when accurate attribution is available.
 - [ ] Verify authority first-crossing favor alerts at 80 and 90 (including skipped threshold, decay/re-cross, snapshot replication, both host/guest and AI), bell opens Favor Details, repair effect label and positive result/observer text.

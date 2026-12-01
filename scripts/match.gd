@@ -34,7 +34,6 @@ const UI_COMMAND_DETAILS = {
 	"auto_repair": "Automatically repair nearby eligible damaged friendly units and structures.",
 	"auto_trade": "Buy and sell cargo across teams at discovered foreign stations.",
 	"auto_logistics": "Support team miners, supply construction and depots, and redistribute cargo within your team. Briefly pause autonomous travel when receiving cargo.",
-	"auto_retreat": "Seek a safe friendly station for repairs before resuming work.",
 	"collect": "Select a Pulsar to collect antimatter; right-click toggles automatic collection.",
 	"auto_research": "Prepare research supplies. Receive nearby Crystals or return to an owned station when empty. Enabled by default; contributes to active Imperial research when idle."
 }
@@ -67,7 +66,7 @@ const OVERVIEW_WIDTH: float = 286.0
 const YARD_WIDTH: float = 252.0
 const HEADER_HEIGHT: float = 42.0
 const LENS_STRIP_WIDTH: float = 32.0
-const AUTOCAST_SLOTS = {"auto_explore": "explore", "auto_mine": "mine_metal", "auto_mine_crystal": "mine_crystal", "auto_salvage": "salvage", "auto_repair": "repair", "auto_trade": "trade", "auto_logistics": "logistics", "collect": "collect", "auto_retreat": "retreat", "auto_research": "research"}
+const AUTOCAST_SLOTS = {"auto_explore": "explore", "auto_mine": "mine_metal", "auto_mine_crystal": "mine_crystal", "auto_salvage": "salvage", "auto_repair": "repair", "auto_trade": "trade", "auto_logistics": "logistics", "collect": "collect", "auto_research": "research"}
 const TRADE_MAX_EXTRA_HEIGHT: float = 48.0
 # Projected system radius in logical screen pixels, independent of selection.
 
@@ -2120,11 +2119,11 @@ func _build_command_card(parent: VBoxContainer) -> void:
 	var stance: Button = _command_slot("stance", "Defensive stance", _toggle_autocast.bind("aggressive"), command_card.get_child(8))
 	stance.set_meta("stance_art", command_card_ui.set_face(stance, "Defensive", command_card_ui.icon("hold")))
 	stance.hide()
-	for id in ["collect", "auto_farm", "auto_trade", "auto_repair", "auto_mine", "auto_salvage", "reserved", "auto_retreat", "auto_explore", "auto_mine_crystal", "auto_research", "auto_logistics"]:
+	for id in ["collect", "auto_farm", "auto_trade", "auto_repair", "auto_mine", "auto_salvage", "reserved", "auto_explore", "auto_mine_crystal", "auto_research", "auto_logistics"]:
 		if id in ["auto_farm", "reserved"]:
 			command_card_ui.add_spacer(command_card)
 			continue
-		if id == "auto_retreat":
+		if id == "auto_explore":
 			command_card_ui.fill_grid(command_card)
 			_command_slot("guard", "Guard sector · return to the chosen point after combat", _arm_command.bind("guard"))
 			_command_slot("transform", "Transform into Space Station", _transform_selected)
@@ -2313,8 +2312,6 @@ func _layout_fleet_card(state: Dictionary) -> void:
 			slots["auto_repair"] = 12
 		if ECONOMY.supports_autocast(hull, "aggressive"):
 			slots["stance"] = 8
-		if ECONOMY.supports_autocast(hull, "retreat"):
-			slots["auto_retreat"] = 11
 		if command_kind in ECONOMY.MILITARY_KINDS:
 			slots["guard"] = 9
 		if ECONOMY.supports_autocast(hull, "salvage"):
