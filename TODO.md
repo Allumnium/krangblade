@@ -1,6 +1,8 @@
 # Solarchy — development TODO
 
-## Active completion milestone — v0.183.14
+## Active completion milestone — v0.183.15
+
+- [ ] Verify rally target destruction for ships, stations and yards, slot remapping, revoked allied vision, local yard launch and in-flight cancellation; preserve fixed points and ENet parity.
 
 - [ ] Verify Imperial starting fleet across strength presets, no locked hulls or Incubators, opening crystal supply/research pacing, normal Incubator construction after unlock, combat balance and ENet.
 
