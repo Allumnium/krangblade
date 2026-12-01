@@ -19,6 +19,21 @@ const FRONTIER_RADIUS_FACTOR: float = 1.18
 const DEFAULT_LAYOUT: String = "Radial"
 const PIRATE_LEVELS: Array[String] = ["Mild", "Aggressive", "Hordes"]
 const DEFAULT_PIRATES: String = "Aggressive"
+const MAP_PRESETS = {"size": ["Compact", "Standard", "Vast"], "resources": ["Scarce", "Standard", "Abundant"], "habitability": ["Sparse", "Standard", "Rich"], "empire": ["Weak", "Standard", "Strong"], "economy": ["Modest", "Standard", "Advanced"]}
+const PRESET_LABELS = {"size": "Galaxy size", "resources": "Resources", "habitability": "Habitability", "empire": "Empire strength", "economy": "Starting economy"}
+
+static func normalize_settings(settings: Dictionary = {}) -> Dictionary:
+	var result: Dictionary = {}
+	for key in MAP_PRESETS:
+		var value: String = str(settings.get(key, "Standard"))
+		result[key] = value if MAP_PRESETS[key].has(value) else "Standard"
+	return result
+
+static func preset_factor(settings: Dictionary, key: String, low: float, high: float) -> float:
+	var choices: Array = MAP_PRESETS[key]
+	var value: String = str(settings.get(key, "Standard"))
+	return low if value == choices[0] else (high if value == choices[2] else 1.0)
+
 # Clearance from a starting system to the edge of a special field, before
 # the map's common travel-distance normalization.
 const ANTIMATTER_CLEARANCE: float = 700.0
@@ -75,7 +90,7 @@ static func planetless_systems(seed_value: int, count: int, edges: Array, homes:
 	candidates.sort()
 	return candidates
 
-static func neutral_habitability(seed_value: int, count: int, edges: Array, homes: int, empty: Array[int]) -> Array[int]:
+static func neutral_habitability(seed_value: int, count: int, edges: Array, homes: int, empty: Array[int], chance: float = 0.55) -> Array[int]:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value + 841217
 	var protected: Dictionary = {}
@@ -86,19 +101,24 @@ static func neutral_habitability(seed_value: int, count: int, edges: Array, home
 			protected[edge[0]] = true
 	var habitable: Array[int] = []
 	for index in range(homes + 1, count):
-		if not empty.has(index) and (protected.has(index) or rng.randf() < 0.55):
+		if not empty.has(index) and (protected.has(index) or rng.randf() < chance):
 			habitable.append(index)
 	return habitable
 
-static func generate(seed_value: int, player_count: int = 3, _layout: String = DEFAULT_LAYOUT, pirates: String = DEFAULT_PIRATES) -> Dictionary:
+static func generate(seed_value: int, player_count: int = 3, _layout: String = DEFAULT_LAYOUT, pirates: String = DEFAULT_PIRATES, settings: Dictionary = {}) -> Dictionary:
+	settings = normalize_settings(settings)
+	var spacing_factor: float = preset_factor(settings, "size", 0.85, 1.30)
+	var spacing: float = RADIAL_STAR_SPACING * spacing_factor
+	var ore_factor: float = preset_factor(settings, "resources", 0.65, 1.50)
+	var habitable_chance: float = 0.25 if settings["habitability"] == "Sparse" else (0.85 if settings["habitability"] == "Rich" else 0.55)
 	player_count = clampi(player_count, 1, 8)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
 	var rotation: float = rng.randf_range(0.0, TAU)
 	var ring_count: int = player_count * 2
-	var inner_radius: float = maxf(RADIAL_INNER_MIN, RADIAL_STAR_SPACING / (2.0 * sin(PI / float(ring_count))))
-	var outer_radius: float = inner_radius + RADIAL_STAR_SPACING
-	var home_radius: float = outer_radius + RADIAL_STAR_SPACING
+	var inner_radius: float = maxf(RADIAL_INNER_MIN * spacing_factor, spacing / (2.0 * sin(PI / float(ring_count))))
+	var outer_radius: float = inner_radius + spacing
+	var home_radius: float = outer_radius + spacing
 	var extent: float = maxf(home_radius * FRONTIER_RADIUS_FACTOR, home_radius + ORBIT_WORLD_RADIUS * 1.10 * STAR_EDGE_BELT_RADII + 1.0)
 	var center := Vector2.ONE * extent
 	var bounds: Vector2 = center * 2.0
@@ -118,7 +138,7 @@ static func generate(seed_value: int, player_count: int = 3, _layout: String = D
 	var jitter := RandomNumberGenerator.new()
 	jitter.seed = seed_value + 273091
 	for index in range(inner_start, points.size()):
-		points[index] += Vector2.from_angle(jitter.randf_range(0.0, TAU)) * jitter.randf_range(0.0, RADIAL_STAR_SPACING * 0.10)
+		points[index] += Vector2.from_angle(jitter.randf_range(0.0, TAU)) * jitter.randf_range(0.0, spacing * 0.10)
 	var clusters: Array[int] = []
 	clusters.resize(points.size())
 	clusters.fill(-1)
@@ -189,6 +209,10 @@ static func generate(seed_value: int, player_count: int = 3, _layout: String = D
 	fields = rings + fields
 	for field in fields:
 		_populate_field(field, rng)
+		if not bool(field.get("antimatter", false)):
+			for chunk in field["chunks"]:
+				chunk["initial"] = float(chunk["initial"]) * ore_factor
+				chunk["remaining"] = float(chunk["remaining"]) * ore_factor
 		if bool(field.get("antimatter", false)):
 			field["Metals"] = 0.0
 			field["Crystals"] = 0.0
@@ -203,10 +227,21 @@ static func generate(seed_value: int, player_count: int = 3, _layout: String = D
 		points[i] *= MAP_LINEAR_SCALE
 	for field in fields:
 		_scale_generated_field(field, MAP_LINEAR_SCALE)
+	# Ensure at least one crystal-bearing ordinary patch if any exist.
+	var crystal_field: bool = false
+	for i in range(points.size(), fields.size()):
+		if float(fields[i].get("Crystals", 0.0)) > 0.0:
+			crystal_field = true
+	if not crystal_field and fields.size() > points.size():
+		var field: Dictionary = fields[points.size()]
+		if not bool(field.get("antimatter", false)):
+			field["Crystals"] = 1.0
+			for i in range(maxi(1, floori(float(field["chunks"].size()) * 0.08))):
+				field["chunks"][i]["resource"] = "Crystals"
 	var names: Array[String] = system_names(seed_value, points.size())
 	names[imperial_system] += " (Empire)"
 	var empty: Array[int] = planetless_systems(seed_value, points.size(), edges, player_count)
-	return {"seed": seed_value, "layout": DEFAULT_LAYOUT, "pirates": pirates if PIRATE_LEVELS.has(pirates) else DEFAULT_PIRATES, "planetless": empty, "neutral_habitable": neutral_habitability(seed_value, points.size(), edges, player_count, empty), "antimatter_home_clearance": RADIAL_STAR_SPACING * MAP_LINEAR_SCALE, "names": names, "points": points, "edges": edges, "clusters": clusters, "fields": fields, "field_edges": field_edges, "size": bounds * MAP_LINEAR_SCALE, "cluster_sizes": [], "player_count": player_count, "max_junctions": points.size(), "imperial_system": imperial_system}
+	return {"seed": seed_value, "layout": DEFAULT_LAYOUT, "settings": settings, "pirates": pirates if PIRATE_LEVELS.has(pirates) else DEFAULT_PIRATES, "planetless": empty, "neutral_habitable": neutral_habitability(seed_value, points.size(), edges, player_count, empty, habitable_chance), "antimatter_home_clearance": spacing * MAP_LINEAR_SCALE, "names": names, "points": points, "edges": edges, "clusters": clusters, "fields": fields, "field_edges": field_edges, "size": bounds * MAP_LINEAR_SCALE, "cluster_sizes": [], "player_count": player_count, "max_junctions": points.size(), "imperial_system": imperial_system}
 
 static func _scale_generated_field(field: Dictionary, factor: float) -> void:
 	for key in ["position", "radius", "rock_extent", "orbit_center", "orbit_radius"]:
@@ -407,6 +442,8 @@ static func _populate_field(field: Dictionary, rng: RandomNumberGenerator) -> vo
 	# between 3% and 20% crystals by initial tonnage (not just rock count).
 	# Antimatter keeps its separate inventory and concentration.
 	var crystal_share: float = 0.0 if profile < 0.15 or special else rng.randf_range(0.03, MAX_CRYSTAL_SHARE)
+	if orbital:
+		crystal_share = 0.0
 	var crystal_count: int = ceili(count * crystal_share)
 	var metal_count: int = count - crystal_count
 	var slots: Array[int] = []

@@ -48,9 +48,9 @@ class MapPreview:
 			return
 		var points: Array = graph["points"]
 		var bounds: Vector2 = graph["size"]
-		var available: Vector2 = (size - Vector2(24, 76)).max(Vector2.ONE)
+		var available: Vector2 = (size - Vector2(24, 112)).max(Vector2.ONE)
 		var scale_factor: float = minf(available.x / bounds.x, available.y / bounds.y)
-		var offset: Vector2 = (size - bounds * scale_factor) * 0.5 + Vector2(0, 8)
+		var offset: Vector2 = (size - bounds * scale_factor) * 0.5 + Vector2(0, 24)
 		territory.draw_claims(self, offset, bounds * scale_factor)
 		var colors: Array = get_meta("colors", [])
 		for asteroid in graph["fields"]:
@@ -80,6 +80,9 @@ class MapPreview:
 		var font: Font = ThemeDB.fallback_font
 		draw_string(font, Vector2(10, 17), "%s  |  Pirates: %s  |  %d factions" % [graph["layout"], get_meta("pirates", MAP.DEFAULT_PIRATES), colors.size()], HORIZONTAL_ALIGNMENT_LEFT, size.x - 20, 12, Color("#d5e0eb"))
 		draw_string(font, Vector2(10, 33), "%d systems  |  %d planetless  |  %d habitable neutral" % [points.size(), graph.get("planetless", []).size(), graph.get("neutral_habitable", []).size()], HORIZONTAL_ALIGNMENT_LEFT, size.x - 20, 12, Color("#aebccd"))
+		var settings: Dictionary = MAP.normalize_settings(graph.get("settings", {}))
+		draw_string(font, Vector2(10, 49), "%s galaxy | %s resources | %s habitability" % [settings["size"], settings["resources"], settings["habitability"]], HORIZONTAL_ALIGNMENT_LEFT, size.x - 20, 12, Color("#aebccd"))
+		draw_string(font, Vector2(10, 65), "%s Empire | %s starting economy" % [settings["empire"], settings["economy"]], HORIZONTAL_ALIGNMENT_LEFT, size.x - 20, 12, Color("#aebccd"))
 		draw_string(font, Vector2(10, size.y - 9), "Gold: Empire  |  Green: habitable  |  Hollow: planetless", HORIZONTAL_ALIGNMENT_LEFT, size.x - 20, 11, Color("#aebccd"))
 
 const MENU_THEME = preload("res://assets/music/Orbital Cadence-menu.mp3")
@@ -114,6 +117,8 @@ var solo_layout_picker: OptionButton
 var lobby_layout_picker: OptionButton
 var solo_pirate_picker: OptionButton
 var lobby_pirate_picker: OptionButton
+var solo_setting_pickers: Dictionary = {}
+var lobby_setting_pickers: Dictionary = {}
 var solo_preview: Control
 var lobby_preview: Control
 var lobby_seed_edit: LineEdit
@@ -404,6 +409,24 @@ func _build_match_setup(solo: bool) -> void:
 	pirate_picker.select(MAP.PIRATE_LEVELS.find(MAP.DEFAULT_PIRATES))
 	pirate_picker.tooltip_text = "Changes pirate starting fleets, reinforcement speed and limits. All presets retain the two-minute grace period."
 	pirate_row.add_child(pirate_picker)
+	var preset_grid := GridContainer.new()
+	preset_grid.columns = 2
+	settings.add_child(preset_grid)
+	var pickers: Dictionary = solo_setting_pickers if solo else lobby_setting_pickers
+	pickers.clear()
+	for key in MAP.MAP_PRESETS:
+		preset_grid.add_child(_text(MAP.PRESET_LABELS[key], 13, MUTED))
+		var choice := OptionButton.new()
+		choice.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		for value in MAP.MAP_PRESETS[key]:
+			choice.add_item(value)
+		choice.select(1)
+		preset_grid.add_child(choice)
+		pickers[key] = choice
+		if solo:
+			choice.item_selected.connect(func(_index: int) -> void: _refresh_solo_preview())
+		else:
+			choice.item_selected.connect(_choose_lobby_setting.bind(str(key)))
 	settings.add_child(_text("Map seed", 13, MUTED))
 	var seed_row := HBoxContainer.new()
 	settings.add_child(seed_row)
@@ -563,6 +586,15 @@ func _remove_solo_player(id: int) -> void:
 		solo_players[player_id]["team"] = player_id
 	_refresh_solo_roster()
 
+func _choose_lobby_setting(index: int, key: String) -> void:
+	network.call("choose_map_setting", key, MAP.MAP_PRESETS[key][index])
+
+func _solo_map_settings() -> Dictionary:
+	var settings: Dictionary = {}
+	for key in solo_setting_pickers:
+		settings[key] = MAP.MAP_PRESETS[key][solo_setting_pickers[key].selected]
+	return MAP.normalize_settings(settings)
+
 func _start_solo_from_setup() -> void:
 	var opponents: Array = []
 	var colors: Array = []
@@ -575,7 +607,7 @@ func _start_solo_from_setup() -> void:
 		solo_seed_edit.grab_focus()
 		return
 	var map_seed: int = solo_random_seed if seed_text.is_empty() else seed_text.to_int()
-	network.call("start_solo", 1, opponents, colors, map_seed, MAP.LAYOUTS[solo_layout_picker.selected], RULES.GAME_MODES[solo_mode_picker.selected], MAP.PIRATE_LEVELS[solo_pirate_picker.selected])
+	network.call("start_solo", 1, opponents, colors, map_seed, MAP.LAYOUTS[solo_layout_picker.selected], RULES.GAME_MODES[solo_mode_picker.selected], MAP.PIRATE_LEVELS[solo_pirate_picker.selected], _solo_map_settings())
 
 func _show_multiplayer() -> void:
 	screen = "multiplayer"
@@ -695,11 +727,11 @@ func _refresh_solo_preview() -> void:
 		solo_preview.queue_redraw()
 		return
 	var seed_value: int = solo_random_seed if value.is_empty() else value.to_int()
-	_update_map_preview(solo_preview, solo_players, seed_value, MAP.LAYOUTS[solo_layout_picker.selected], MAP.PIRATE_LEVELS[solo_pirate_picker.selected])
+	_update_map_preview(solo_preview, solo_players, seed_value, MAP.LAYOUTS[solo_layout_picker.selected], MAP.PIRATE_LEVELS[solo_pirate_picker.selected], _solo_map_settings())
 
 func _new_map_preview(parent: Container) -> Control:
 	var preview := MapPreview.new()
-	preview.custom_minimum_size = Vector2(340, 220)
+	preview.custom_minimum_size = Vector2(340, 280)
 	preview.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	preview.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	preview.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -707,15 +739,16 @@ func _new_map_preview(parent: Container) -> Control:
 	preview.resized.connect(preview.queue_redraw)
 	return preview
 
-func _update_map_preview(preview: Control, entries: Dictionary, seed_value: int, layout: String, pirates: String = MAP.DEFAULT_PIRATES) -> void:
+func _update_map_preview(preview: Control, entries: Dictionary, seed_value: int, layout: String, pirates: String = MAP.DEFAULT_PIRATES, settings: Dictionary = {}) -> void:
+	settings = MAP.normalize_settings(settings)
 	if entries.is_empty():
 		preview.set_meta("map", {})
 		preview.set_meta("signature", [])
 		preview.queue_redraw()
 		return
-	var signature: Array = [seed_value, entries.size(), layout]
+	var signature: Array = [seed_value, entries.size(), layout, pirates, settings]
 	if preview.get_meta("signature", []) != signature:
-		preview.set_meta("map", MAP.generate(seed_value, entries.size(), layout, pirates))
+		preview.set_meta("map", MAP.generate(seed_value, entries.size(), layout, pirates, settings))
 		preview.set_meta("signature", signature)
 	preview.set_meta("pirates", pirates)
 	var colors: Array[Color] = []
@@ -751,6 +784,11 @@ func _refresh_roster() -> void:
 	lobby_layout_picker.disabled = true
 	lobby_pirate_picker.select(maxi(0, MAP.PIRATE_LEVELS.find(str(network.get("pirate_level")))))
 	lobby_pirate_picker.disabled = not is_lobby or not is_host or is_arena
+	var settings: Dictionary = MAP.normalize_settings(network.get("map_settings"))
+	for key in lobby_setting_pickers:
+		var choice: OptionButton = lobby_setting_pickers[key]
+		choice.select(MAP.MAP_PRESETS[key].find(settings[key]))
+		choice.disabled = not is_lobby or not is_host or is_arena
 	var seed_value: int = int(network.get("lobby_map_seed"))
 	if not lobby_seed_edit.has_focus():
 		lobby_seed_edit.text = str(seed_value)
@@ -760,7 +798,7 @@ func _refresh_roster() -> void:
 	if is_arena:
 		lobby_preview.queue_redraw()
 	else:
-		_update_map_preview(lobby_preview, roster_data, seed_value, str(network.get("map_layout")), str(network.get("pirate_level")))
+		_update_map_preview(lobby_preview, roster_data, seed_value, str(network.get("map_layout")), str(network.get("pirate_level")), settings)
 	ready_button.visible = not is_host
 	ready_button.disabled = not is_lobby or not roster_data.has(multiplayer.get_unique_id())
 	var my_entry: Dictionary = roster_data.get(multiplayer.get_unique_id(), {})
