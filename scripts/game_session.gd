@@ -1480,25 +1480,25 @@ func _operation_for(id: int, index: int, kind: String, target: String) -> void:
 	elif ECONOMY.authority_operation_for(economy, id, index, kind, target):
 		_publish_economy()
 
-func request_shipyard_rally(index: int, slot: int, target: int, point: Vector2) -> void:
+func request_shipyard_rally(index: int, slot: int, target: int, point: Vector2, entity: int = -1) -> void:
 	if phase != "match":
 		return
 	if is_solo or multiplayer.is_server():
-		_shipyard_rally_for(1, index, slot, target, point)
+		_shipyard_rally_for(1, index, slot, target, point, entity)
 	else:
-		_rpc_shipyard_rally.rpc_id(1, index, slot, target, point)
+		_rpc_shipyard_rally.rpc_id(1, index, slot, target, point, entity)
 
 @rpc("any_peer", "call_remote", "reliable")
-func _rpc_shipyard_rally(index: int, slot: int, target: int, point: Vector2) -> void:
+func _rpc_shipyard_rally(index: int, slot: int, target: int, point: Vector2, entity: int = -1) -> void:
 	if multiplayer.is_server():
-		_shipyard_rally_for(multiplayer.get_remote_sender_id(), index, slot, target, point)
+		_shipyard_rally_for(multiplayer.get_remote_sender_id(), index, slot, target, point, entity)
 
-func _shipyard_rally_for(id: int, index: int, slot: int, target: int, point: Vector2) -> void:
+func _shipyard_rally_for(id: int, index: int, slot: int, target: int, point: Vector2, entity: int = -1) -> void:
 	if not _match_peer(id):
 		return
 	if threaded_authority_active:
-		_dispatch_authority_command("authority_shipyard_rally_for", [id, index, slot, target, point])
-	elif ECONOMY.authority_shipyard_rally_for(economy, id, index, slot, target, point):
+		_dispatch_authority_command("authority_shipyard_rally_for", [id, index, slot, target, point, entity])
+	elif ECONOMY.authority_shipyard_rally_for(economy, id, index, slot, target, point, entity):
 		_publish_economy()
 
 func request_maintain(index: int, kind: String, amount: int) -> void:

@@ -862,7 +862,7 @@ func _send_commands() -> void:
 	session.call("request_operation", home_index, "shipyard_build", "0:fighter")
 	session.call("request_operation", home_index, "shipyard_autobuild", "0:ship:1")
 	session.call("request_operation", (home_index + 1) % expected_players, "shipyard_autobuild", "0:ship:0")
-	session.call("request_shipyard_rally", home_index, 0, home_index, graph["points"][home_index])
+	session.call("request_shipyard_rally", home_index, 0, home_index, graph["points"][home_index], ECON.station_target_id(initial, home_index))
 	session.call("request_shipyard_rally", (home_index + 1) % expected_players, 0, home_index, graph["points"][home_index])
 	session.call("request_autocast", [976000 + home_index], "explore", true)
 	var colony_candidates: Array[int] = []
@@ -1180,7 +1180,7 @@ func _check_economy_sync() -> void:
 				"station_matrix": ECON._has_job(system, "laser_matrix", "") or system["station"].get("weapons", []).size() == ECON.STATION_LASER_COUNT,
 				"station_port_three": ECON.shipyard_at_port(system, 3) >= 0 or not ECON.shipyard_port_job(system, 3).is_empty(),
 				"autobuild": system["yards"][0].get("autobuild", []).has("ship"),
-				"rally": int(system["yards"][0].get("rally", {}).get("node", -1)) == owner_home and system["yards"][0].get("rally", {}).get("point", Vector2.INF) == graph["points"][owner_home],
+				"rally": int(system["yards"][0].get("rally", {}).get("entity", -1)) == ECON.station_target_id(state, owner_home) and (system["yards"][0].get("rally", {}).get("point", Vector2.INF) as Vector2).distance_to(ECON.station_position(state, owner_home, float(state["elapsed"]))) <= 20.0,
 				"rally_attack_move": rally_attack_move,
 				"explore_no_cooldown": explore_verified,
 				"patrol": patrol_verified,

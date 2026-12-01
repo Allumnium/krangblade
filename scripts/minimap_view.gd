@@ -90,7 +90,7 @@ func order_hint(mouse: InputEventMouseButton, state: Dictionary, pending_command
 	var node_hit: int = -1
 	# Neutral star hits are contextual colony targets; other units retain
 	# ordinary coordinate movement. Actual entities take precedence.
-	if not mouse.alt_pressed and pending_command not in ["move", "patrol", "guard", "rally"]:
+	if not mouse.alt_pressed and pending_command not in ["move", "patrol", "guard"]:
 		var poses: Dictionary = ship_poses.call(state, 0.0)
 		nearest = 3.0
 		for id in poses:

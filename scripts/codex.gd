@@ -413,7 +413,7 @@ func _ships() -> void:
 	for i in range(1, E.MAX_SHIPYARD_LEVEL + 1):
 		rows.append([E.size_name(i), "%.0f×" % (E.yard_speed(i) / E.yard_speed(1))])
 	_table(["Yard", "Build speed"], rows)
-	_body("Set a Rally point for new ships. Right-click eligible build commands to repeat them, or use Empire → Fleet targets to maintain desired counts of unlocked ships.")
+	_body("Set a Rally point for new ships anywhere inside the map, including unexplored space. Click an owned or vision-sharing allied ship or structure to track its moving location; Alt-click for a fixed point. New ships travel to the target's vicinity and resume normal behavior; lost targets freeze at their last known location. Right-click eligible build commands to repeat them, or use Empire → Fleet targets to maintain desired counts of unlocked ships.")
 	_section("Fleet upkeep")
 	rows = []
 	for kind in E.SHIP_KINDS:
