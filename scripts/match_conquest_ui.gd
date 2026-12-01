@@ -36,7 +36,10 @@ var research_rows: VBoxContainer
 var research_signature: String = ""
 var research_live: Dictionary = {}
 var observed_research: String = ""
-var unread_research_start: String = ""
+var unread_research_start: String = "" # exact displayed message
+var research_notice_born: int = 0
+var last_notification_tick: int = 0
+var previous_research: String = ""
 var research_icon: Texture2D
 var objective_credit_icon: Texture2D
 var event_button: Button
@@ -96,6 +99,10 @@ func _make_toggle(label: String, hint: String, action: Callable) -> Button:
 func pulse(_delta: float) -> void:
 	var state: Dictionary = session.get("economy")
 	_update_completion(state)
+	var now: int = Time.get_ticks_msec()
+	if now - last_notification_tick >= 1000:
+		last_notification_tick = now
+		_refresh_events(state)
 	if is_instance_valid(research_button):
 		var pending: bool = _local_ballot_pending(state)
 		var pulse_amount: float = (0.5 + 0.5 * sin(float(Time.get_ticks_msec()) * TAU / 1100.0)) if pending else 0.0
@@ -746,7 +753,7 @@ func _refresh_notification_rows(ballot_pending: bool, invitation_pending: bool) 
 		notification_rows.remove_child(child)
 		child.queue_free()
 	if not unread_research_start.is_empty():
-		_notification_row("Research started: %s  ›" % _research_title(unread_research_start), DONE_TINT, _open_research)
+		_notification_row(unread_research_start + "  ›", DONE_TINT, _open_research)
 	if ballot_pending:
 		_notification_row("Research vote available  ›", HEADER_TINT, _open_research)
 	if invitation_pending:
@@ -757,7 +764,7 @@ func _refresh_notification_rows(ballot_pending: bool, invitation_pending: bool) 
 		if entry.has("alert"):
 			_notification_row(message, entry["tint"], Callable(notice_source, "jump_notification").bind(entry["alert"]))
 		elif entry.get("action", "") == "research":
-			if unread_research_start.is_empty() or message != "Research started: %s — quorum reached" % _research_title(unread_research_start):
+			if message != unread_research_start:
 				_notification_row(message + "  ›", entry["tint"], _open_research)
 		elif entry.get("action", "") == "favor":
 			_notification_row(message + "  ›", entry["tint"], _open_favor)
@@ -783,15 +790,25 @@ func _refresh_events(state: Dictionary) -> void:
 	var ballot_pending: bool = ECONOMY.research_voter_eligible(state, player) and state.get("match_result", {}).is_empty() and not research.get("proposals", {}).is_empty() and not research.get("ballots", {}).has(player)
 	var active: String = str(research.get("active", ""))
 	var can_notify: bool = not state.is_empty() and not bool(state.get("imperial_collapsed", false)) and state.get("match_result", {}).is_empty() and not state.get("eliminated", []).has(player)
+	var now: int = Time.get_ticks_msec()
+	notice_source.call("expire_notifications", now)
 	if not can_notify:
 		observed_research = ""
+		previous_research = ""
 		unread_research_start = ""
 	else:
 		if not active.is_empty() and active != observed_research:
-			unread_research_start = active
-			notice_source.call("post_research_start", "Research started: %s — quorum reached" % _research_title(active))
+			var verb: String = "Research started"
+			if not previous_research.is_empty() and previous_research != active and not research.get("completed", []).has(previous_research):
+				verb = "Research switched to"
+			elif float(research.get("progress", 0.0)) > ECONOMY.EPS:
+				verb = "Research resumed"
+			unread_research_start = "%s: %s" % [verb, _research_title(active)]
+			research_notice_born = now
+			notice_source.call("post_research_start", unread_research_start)
+			previous_research = active
 		observed_research = active
-		if is_instance_valid(research_window) and research_window.visible:
+		if (is_instance_valid(research_window) and research_window.visible) or now - research_notice_born >= 60000:
 			unread_research_start = ""
 	var start_pending: bool = not unread_research_start.is_empty()
 	var invitation_pending: bool = eligible and not votes.has(player)
@@ -799,7 +816,7 @@ func _refresh_events(state: Dictionary) -> void:
 	notification_seen_serial = maxi(notification_seen_serial, int(notice_source.get("notification_floor")))
 	if is_instance_valid(notification_panel) and notification_panel.visible:
 		notification_seen_serial = notice_serial
-	var unread_notices: int = clampi(notice_serial - notification_seen_serial, 0, 40)
+	var unread_notices: int = int(notice_source.call("unread_notification_count", notification_seen_serial))
 	var pending: int = int(invitation_pending) + int(ballot_pending) + int(start_pending) + unread_notices
 	_refresh_notification_rows(ballot_pending, invitation_pending)
 	event_button.visible = not state.is_empty()
@@ -807,7 +824,7 @@ func _refresh_events(state: Dictionary) -> void:
 	event_badge.text = "99+" if pending > 99 else str(pending)
 	var notices := PackedStringArray()
 	if start_pending:
-		notices.append("Research started: %s — Council quorum reached. Click to view research." % _research_title(unread_research_start))
+		notices.append(unread_research_start + ". Click to view research.")
 	if ballot_pending:
 		notices.append("Research vote available")
 	if invitation_pending:

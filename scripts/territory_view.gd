@@ -24,7 +24,7 @@ var _field_extra: ImageTexture
 var _palette: ImageTexture
 var _minimap_texture: ImageTexture
 var _minimap_outline: ImageTexture
-var display_mode: int = 2
+var display_mode: int = 0
 var territory_lens: Button
 var lens_icons: Array[Texture2D] = []
 var _viewer: int = 0

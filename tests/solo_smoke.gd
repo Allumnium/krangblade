@@ -131,7 +131,7 @@ func _initialize() -> void:
 	assert(is_equal_approx(ECON.STATION_ORBIT_RADIUS, 1150.0))
 	assert(is_equal_approx(ECON.SHIPYARD_PORT_RADIUS, 150.0))
 	var territory_lens_test = preload("res://scripts/territory_view.gd").new()
-	assert(territory_lens_test.display_mode == 2)
+	assert(territory_lens_test.display_mode == 0)
 	var traffic = preload("res://scripts/planet_traffic_view.gd")
 	assert(traffic.tower_levels(0).is_empty())
 	assert(traffic.tower_levels(3) == [3])
