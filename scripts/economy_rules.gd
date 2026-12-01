@@ -107,6 +107,8 @@ const IMPERIAL_WALL_CLEARANCE: float = 300.0
 const IMPERIAL_COLOR := Color("#d8ad64")
 const PIRATE_COMBAT_GROUP: int = 2147483000
 const PIRATE_DECISION_YEARS: float = 3.0
+const PIRATE_REGROUP_CYCLE: float = 120.0
+const PIRATE_REGROUP_WINDOW: float = 36.0
 const PIRATE_GRACE_YEARS: float = 120.0
 const PIRATE_AGGRESSION_RAMP_YEARS: float = 120.0
 const PIRATE_GROUP_RANGE: float = 1500.0
@@ -1652,7 +1654,12 @@ static func _pirate_decisions(state: Dictionary) -> void:
 				phase = "expand"
 				destination = expansion
 			else:
-				destination = _pirate_patrol_point(center, cell, pirate_cells, assigned, claims, bounds, leader_id, epoch, faction)
+				var regroup: Vector2 = _pirate_regroup_point(center, bases, claims, bounds, faction, float(state["elapsed"]))
+				if regroup.is_finite():
+					phase = "regroup"
+					destination = regroup
+				else:
+					destination = _pirate_patrol_point(center, cell, pirate_cells, assigned, claims, bounds, leader_id, epoch, faction)
 		_pirate_assign_group(group, phase, int(victim.get("id", -1)), destination, bounds)
 
 static func _pirate_gather_group(leader: Dictionary, cell: Vector2i, pirate_cells: Dictionary, assigned: Dictionary) -> Array:
@@ -1681,6 +1688,33 @@ static func _pirate_retreat_point(center: Vector2, combat_cells: Dictionary, cla
 				if distance <= PIRATE_DEFENSE_RANGE:
 					away += (center - (foe["position"] as Vector2)).normalized() * _pirate_power(foe) / maxf(1.0, distance)
 	return _pirate_escape_point(center + away.normalized() * 1000.0, claims, bounds, leader_id)
+
+# Periodic visits to living pirate installations gather nearby same-faction
+# hulls and allow them to stop in formation. Never interrupt a safe hunt.
+static func _pirate_regroup_point(center: Vector2, bases: Array, claims: Array, bounds: Vector2, faction: int, now: float) -> Vector2:
+	var offset: float = float(posmod(faction, 120))
+	if fposmod(now + offset, PIRATE_REGROUP_CYCLE) >= PIRATE_REGROUP_WINDOW:
+		return Vector2.INF
+	var home: Dictionary = {}
+	for base in bases:
+		if int(base["id"]) == faction:
+			home = base
+			break
+	if home.is_empty():
+		home = _nearest_pirate_base(center, bases)
+	if home.is_empty():
+		return Vector2.INF
+	var anchor: Vector2 = home["position"]
+	var axis: Vector2 = Vector2.from_angle(float(posmod(faction * 31, 360)) * PI / 180.0)
+	# Stay clear of the installation itself, and avoid rival claims.
+	var goal: Vector2 = (anchor + axis * 360.0).clamp(Vector2.ZERO, bounds)
+	if _pirate_claim_depth(goal, claims) > EPS or not _point_clear_of_rocks(goal):
+		for i in range(1, 8):
+			goal = (anchor + axis.rotated(float(i) * TAU / 8.0) * 360.0).clamp(Vector2.ZERO, bounds)
+			if _pirate_claim_depth(goal, claims) <= EPS and _point_clear_of_rocks(goal):
+				return goal
+		return Vector2.INF
+	return goal
 
 # Seek other nearby unassigned groups or a seeded open-space patrol point.
 static func _pirate_patrol_point(center: Vector2, cell: Vector2i, pirate_cells: Dictionary, assigned: Dictionary, claims: Array, bounds: Vector2, leader_id: int, epoch: int, faction: int = -1) -> Vector2:

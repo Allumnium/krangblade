@@ -8,6 +8,8 @@ const MUSIC_MIX_GAIN: float = 0.30
 const SETTINGS_PATH: String = "user://solarchy_settings.cfg"
 
 var settings := ConfigFile.new()
+var master_volume: float = 100.0
+var master_muted: bool = false
 var music_volume: float = 100.0
 var sfx_volume: float = 100.0
 var ui_volume: float = 100.0
@@ -52,6 +54,8 @@ func load_settings() -> void:
 	wheel_zoom_percent = clampf(float(settings.get_value("camera", "wheel_zoom", 100.0)), 25.0, 250.0)
 
 func _read_audio_settings() -> void:
+	master_volume = clampf(float(settings.get_value("audio", "master", 100.0)), 0.0, 100.0)
+	master_muted = bool(settings.get_value("audio", "master_muted", false))
 	music_volume = clampf(float(settings.get_value("audio", "music", 100.0)), 0.0, 100.0)
 	sfx_volume = clampf(float(settings.get_value("audio", "sfx", 100.0)), 0.0, 100.0)
 	music_muted = bool(settings.get_value("audio", "music_muted", false))
@@ -62,18 +66,20 @@ func _read_audio_settings() -> void:
 
 func _audio_volume(channel: String) -> float:
 	match channel:
+		"Master": return master_volume
 		"Music": return music_volume
 		"UI": return ui_volume
 	return sfx_volume
 
 func _audio_muted(channel: String) -> bool:
 	match channel:
+		"Master": return master_muted
 		"Music": return music_muted
 		"UI": return ui_muted
 	return sfx_muted
 
 func apply_settings() -> void:
-	for bus_name in ["Music", "SFX", "UI"]:
+	for bus_name in ["Master", "Music", "SFX", "UI"]:
 		var index: int = AudioServer.get_bus_index(bus_name)
 		if index < 0:
 			AudioServer.add_bus()
@@ -87,6 +93,8 @@ func apply_settings() -> void:
 	background_music.bus = "Music"
 
 func _save_settings() -> void:
+	settings.set_value("audio", "master", master_volume)
+	settings.set_value("audio", "master_muted", master_muted)
 	settings.set_value("audio", "music", music_volume)
 	settings.set_value("audio", "sfx", sfx_volume)
 	settings.set_value("audio", "ui", ui_volume)
@@ -110,7 +118,7 @@ func open_menu_popup(menu: AcceptDialog) -> void:
 	# The first opening and all later openings use the same explicit size.
 	# Defer the popup until the newly created controls have laid out.
 	var available: Vector2 = (viewport_rect.call() as Rect2).size
-	var target := Vector2i(maxi(1, mini(460, floori(available.x) - 32)), maxi(1, mini(450, floori(available.y) - 32)))
+	var target := Vector2i(maxi(1, mini(460, floori(available.x) - 32)), maxi(1, mini(500, floori(available.y) - 32)))
 	menu.size = target
 	menu.call_deferred("popup_centered", target)
 
@@ -122,7 +130,7 @@ func build_menu(menu: AcceptDialog, heading: String = "Menu") -> void:
 	options.custom_minimum_size.x = 340
 	match_menu.add_child(options)
 	options.add_child(make_label.call(heading, 20))
-	for channel in ["Music", "SFX", "UI"]:
+	for channel in ["Master", "Music", "SFX", "UI"]:
 		var row := HBoxContainer.new()
 		options.add_child(row)
 		row.add_theme_constant_override("separation", 10)
@@ -361,6 +369,7 @@ func _set_mute_icon(button: Button, muted: bool) -> void:
 
 func _audio_volume_changed(value: float, channel: String) -> void:
 	match channel:
+		"Master": master_volume = value
 		"Music": music_volume = value
 		"SFX": sfx_volume = value
 		"UI": ui_volume = value
@@ -368,6 +377,7 @@ func _audio_volume_changed(value: float, channel: String) -> void:
 
 func _audio_mute_changed(value: bool, channel: String) -> void:
 	match channel:
+		"Master": master_muted = value
 		"Music": music_muted = value
 		"SFX": sfx_muted = value
 		"UI": ui_muted = value

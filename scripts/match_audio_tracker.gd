@@ -14,6 +14,7 @@ var sound_hulls: Dictionary = {}
 var sound_structures: Dictionary = {}
 var known_upgrade_jobs: Dictionary = {}
 var upgrade_audio_initialized: bool = false
+var known_research_completed: Array = []
 
 func sync_upgrade_audio(state: Dictionary, local_player: int, sound_mixer: Node) -> void:
 	var active: Dictionary = {}
@@ -46,13 +47,19 @@ func sync_upgrade_audio(state: Dictionary, local_player: int, sound_mixer: Node)
 			hulls[id] = true
 			if not sound_hulls.has(id):
 				ship_ready = true
+	var completed: Array = state.get("shared_research", {}).get("completed", [])
 	if upgrade_audio_initialized:
+		for project in completed:
+			if not known_research_completed.has(project):
+				sound_mixer.play_cue("objective_complete")
+				break
 		if added:
 			sound_mixer.play_cue("queue")
 		if complete:
 			sound_mixer.play_cue("complete")
 		if ship_ready:
 			sound_mixer.play_cue("ship_ready")
+	known_research_completed = completed.duplicate()
 	known_upgrade_jobs = active
 	sound_hulls = hulls
 	sound_structures = structures
