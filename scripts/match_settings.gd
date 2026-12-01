@@ -4,7 +4,7 @@ const HUD = preload("res://scripts/ui_theme.gd")
 const HOTKEYS = preload("res://scripts/command_hotkeys.gd")
 const CARD_UI = preload("res://scripts/command_card_ui.gd")
 
-const MUSIC_MIX_GAIN: float = 0.30
+const MUSIC_MIX_GAIN: float = 0.15
 const SETTINGS_PATH: String = "user://solarchy_settings.cfg"
 
 var settings := ConfigFile.new()

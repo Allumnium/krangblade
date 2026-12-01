@@ -387,9 +387,17 @@ func refresh(state: Dictionary) -> void:
 		header_panel.add_child(header)
 		var ship_header := _label("Ship", 12)
 		ship_header.autowrap_mode = TextServer.AUTOWRAP_OFF
-		ship_header.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		ship_header.custom_minimum_size.x = 163
 		ship_header.modulate = HUD.MUTED
 		header.add_child(ship_header)
+		var upkeep_header := _label("Upkeep/s", 12)
+		upkeep_header.custom_minimum_size.x = 82
+		upkeep_header.modulate = HUD.MUTED
+		header.add_child(upkeep_header)
+		var slider_header := Control.new()
+		slider_header.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		slider_header.custom_minimum_size.x = 45
+		header.add_child(slider_header)
 		var count_header := _label("Active / queued", 12)
 		count_header.autowrap_mode = TextServer.AUTOWRAP_OFF
 		count_header.custom_minimum_size.x = 100
@@ -421,6 +429,18 @@ func refresh(state: Dictionary) -> void:
 			name_label.tooltip_text = UI_TEXT.ship_kind_name(kind)
 			name_label.custom_minimum_size.x = 134
 			row.add_child(name_label)
+			var upkeep_cell := HBoxContainer.new()
+			upkeep_cell.custom_minimum_size.x = 82
+			upkeep_cell.add_theme_constant_override("separation", 3)
+			row.add_child(upkeep_cell)
+			var credit_icon := TextureRect.new()
+			HUD.fixed_icon(credit_icon, HUD.resource_icon("GC", 14), 14)
+			upkeep_cell.add_child(credit_icon)
+			var upkeep := _label("", 12)
+			upkeep.autowrap_mode = TextServer.AUTOWRAP_OFF
+			upkeep.modulate = HUD.CREDIT_COLOR
+			upkeep.tooltip_text = "Projected upkeep per second at target fleet size"
+			upkeep_cell.add_child(upkeep)
 			var slider := HSlider.new()
 			slider.max_value = ECONOMY.EMPIRE_TARGET_STEPS.size() - 1
 			slider.step = 0.005
@@ -444,12 +464,13 @@ func refresh(state: Dictionary) -> void:
 			target_input.get_line_edit().add_theme_font_size_override("font_size", 13)
 			row.add_child(target_input)
 			slider.drag_ended.connect(_empire_slider_released.bind(kind, slider))
-			slider.value_changed.connect(_empire_preview.bind(kind, slider, counter))
+			slider.value_changed.connect(_empire_preview.bind(kind, slider, counter, upkeep))
 			slider.value_changed.connect(func(value: float) -> void: target_input.set_value_no_signal(ECONOMY.empire_target_at_tick(value)))
 			target_input.value_changed.connect(func(value: float) -> void:
 				slider.set_value_no_signal(ECONOMY.empire_target_tick(int(value)))
+				upkeep.text = "%.1f" % (value * ECONOMY.ship_upkeep(kind))
 				session.call("request_empire_target", kind, int(value)))
-			empire_controls[kind] = {"slider": slider, "counter": counter, "target": target_input}
+			empire_controls[kind] = {"slider": slider, "counter": counter, "target": target_input, "upkeep": upkeep}
 	for kind in empire_controls:
 		var entry: Dictionary = empire_controls[kind]
 		var slider: HSlider = entry["slider"]
@@ -459,13 +480,14 @@ func refresh(state: Dictionary) -> void:
 			target_input.set_value_no_signal(desired)
 			slider.set_value_no_signal(ECONOMY.empire_target_tick(desired))
 		var counter: Label = entry["counter"]
-		_empire_preview(slider.value, kind, slider, counter)
+		_empire_preview(slider.value, kind, slider, counter, entry["upkeep"])
 
-func _empire_preview(value: float, kind: String, _slider: HSlider, counter: Label) -> void:
+func _empire_preview(value: float, kind: String, _slider: HSlider, counter: Label, upkeep: Label) -> void:
 	var counts: Dictionary = ECONOMY.empire_fleet_counts(_state(), _me())
 	var live: int = int(counts["live"].get(kind, 0))
 	var queued: int = int(counts["queued"].get(kind, 0))
 	var desired: int = ECONOMY.empire_target_at_tick(value)
+	upkeep.text = "%.1f" % (float(desired) * ECONOMY.ship_upkeep(kind))
 	counter.text = "%d / %d" % [live, queued]
 	counter.tooltip_text = "%d active · %d queued" % [live, queued]
 	counter.modulate = Color("#8ee2a9") if live + queued >= desired else Color("#e9cb7c")

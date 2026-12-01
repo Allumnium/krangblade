@@ -1916,9 +1916,12 @@ static func _sync_pirate_armada(state: Dictionary, group: Array, used: Dictionar
 			if previous > 0 and not used.has(previous):
 				id = previous
 				break
-		if id <= 0:
+		if id > 0 and not armada_mutual_sight(group) and group.any(func(craft: Dictionary) -> bool: return armada_id(craft) != id):
+			id = 0
+		if id <= 0 and armada_mutual_sight(group):
 			id = _new_armada_id(state)
-		used[id] = true
+		if id > 0:
+			used[id] = true
 	for craft in group:
 		if armada_id(craft) != id:
 			_leave_armada(craft)
@@ -14206,6 +14209,17 @@ static func authority_disband_for(state: Dictionary, player: int, ids: Array) ->
 		_make_rogue(craft)
 	return true
 
+# Formation requires pairwise mutual sight, not shared faction vision.
+static func armada_mutual_sight(units: Array) -> bool:
+	for i in range(units.size()):
+		var a: Dictionary = units[i]
+		for j in range(i + 1, units.size()):
+			var b: Dictionary = units[j]
+			var reach: float = minf(sight_radius(str(a["kind"])), sight_radius(str(b["kind"])))
+			if (a["position"] as Vector2).distance_squared_to(b["position"]) > reach * reach:
+				return false
+	return true
+
 static func authority_armada_for(state: Dictionary, player: int, ids: Array, dissolve: bool) -> bool:
 	if not _authority_active_player(state, player) or ids.is_empty() or ids.size() > ARMADA_LIMIT:
 		return false
@@ -14228,7 +14242,7 @@ static func authority_armada_for(state: Dictionary, player: int, ids: Array, dis
 		for craft in units:
 			_leave_armada(craft)
 		return true
-	if units.size() < 2 or units.size() > ARMADA_LIMIT:
+	if units.size() < 2 or units.size() > ARMADA_LIMIT or not armada_mutual_sight(units):
 		return false
 	var id: int = _new_armada_id(state)
 	for craft in units:
@@ -14434,7 +14448,7 @@ static func _ai_task_forces(state: Dictionary, graph: Dictionary, player: int, h
 		var strength: float = 0.0
 		for craft in assembled:
 			strength += _pirate_power(craft)
-		if assembled.size() >= 2 and strength >= minimum:
+		if assembled.size() >= 2 and strength >= minimum and armada_mutual_sight(assembled):
 			var id: int = _new_armada_id(state)
 			for craft in assembled:
 				_join_armada(craft, id)
@@ -15086,6 +15100,8 @@ static func _sync_ai_convoy_armadas(state: Dictionary, player: int, freighters: 
 			if previous > 0 and bool(craft.get("ai_convoy_armada", false)) and not used.has(previous):
 				id = previous
 				break
+		if not armada_mutual_sight(group) and (id <= 0 or group.any(func(craft: Dictionary) -> bool: return armada_id(craft) != id)):
+			continue
 		if id <= 0:
 			id = _new_armada_id(state)
 		used[id] = true
@@ -18543,7 +18559,7 @@ static func _record_getting_started_upgrade(state: Dictionary, player: int, item
 		progress[str(item["target"])] = true
 	elif kind == "habitation":
 		progress["habitation"] = true
-	elif kind == "yard_upgrade" and int(item.get("level", 0)) >= 2 and bool(progress.get("rewarded_buildings", false)):
+	elif kind == "yard_upgrade" and int(item.get("level", 0)) >= 2:
 		progress["shipyard"] = true
 	_award_discovery_rewards(state, player, progress)
 
@@ -18552,8 +18568,7 @@ static func _record_getting_started_colony(state: Dictionary, player: int) -> vo
 	if not all_progress.has(player) or state.get("eliminated", []).has(player) or is_imperial_owner(state, player):
 		return
 	var progress: Dictionary = all_progress[player]
-	if bool(progress.get("rewarded_shipyard", false)):
-		progress["colonized"] = true
+	progress["colonized"] = true
 	_award_discovery_rewards(state, player, progress)
 
 # One reward per objective, even if a later station is destroyed or rebuilt.
@@ -18563,7 +18578,7 @@ static func _award_discovery_rewards(state: Dictionary, player: int, progress: D
 		var done: bool = buildings_done if key == "buildings" else bool(progress.get(key, false))
 		var paid: String = "rewarded_" + str(key)
 		if not done:
-			break
+			continue
 		if not bool(progress.get(paid, false)):
 			_refund_credits(state, player, float(DISCOVERY_REWARDS[key]))
 			progress[paid] = true
