@@ -2641,7 +2641,7 @@ func _test_destroyer_railgun() -> void:
 		frame.health[id] = 1000.0
 		ECON._spatial_insert(frame.cells, point, ECON.LASER_RANGE, {"id": id, "owner": owner})
 	var craft: Dictionary = {"id": 100, "owner": 1, "kind": "destroyer"}
-	assert(ECON.RAILGUN_RANGE == 2.0 * ECON.MISSILE_RANGE and ECON.RAILGUN_DAMAGE == 4.0 * ECON.MISSILE_DAMAGE)
+	assert(ECON.RAILGUN_RANGE == 2.0 * ECON.MISSILE_RANGE and ECON.MISSILE_DAMAGE == 8.0 and ECON.RAILGUN_DAMAGE == 48.0)
 	assert(ECON.RAILGUN_COOLDOWN == 1.25 * ECON.MISSILE_COOLDOWN)
 	assert(ECON.railgun_count("destroyer") == 1 and ECON.railgun_count("cruiser") == 0)
 	assert(ECON.railgun_count("railgun_ship") == 1 and ECON.military_hull("railgun_ship"))
@@ -3806,8 +3806,8 @@ func _test_rogue_defection() -> void:
 	assert(not ECON._pirate_safe_victim(1.0, undefended, defenders, []))
 	var defense_cache: Dictionary = {}
 	var prey: Array = [undefended, nearer]
-	for seed_value in range(4):
-		assert(ECON._pirate_pick_target(Vector2.ZERO, 1.0, prey, defenders, [], 0, seed_value, {}, defense_cache) == ECON._pirate_pick_target(Vector2.ZERO, 1.0, prey, defenders, [], 0, seed_value))
+	for target_seed in range(4):
+		assert(ECON._pirate_pick_target(Vector2.ZERO, 1.0, prey, defenders, [], 0, target_seed, {}, defense_cache) == ECON._pirate_pick_target(Vector2.ZERO, 1.0, prey, defenders, [], 0, target_seed))
 	assert(defense_cache.size() == 2)
 	assert(is_equal_approx(ECON._pirate_cached_defense(undefended["position"], defenders, [], defense_cache), ECON._pirate_defense(undefended["position"], defenders, [])))
 	var hunter: Dictionary = {"id": 779, "kind": "fighter", "position": Vector2.ZERO}

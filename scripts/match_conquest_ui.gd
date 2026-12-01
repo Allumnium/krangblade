@@ -57,7 +57,7 @@ func build(owner: Control, session_node: Node, canvas: Control, overlay: Control
 	color_index = color_index_query
 	empire_color = color_query
 	objectives_toggle = _make_toggle("−", "Collapse objectives", _toggle_objectives)
-	favor_toggle = _make_toggle("...", "Open Imperial favor standings", _open_favor)
+	favor_toggle = _make_toggle("+", "Expand Imperial favor standings", _toggle_favor)
 	research_icon = icon_query.call("auto_research")
 	objective_credit_icon = HUD.resource_icon("GC", 14)
 	_build_favor_window(owner)
@@ -252,9 +252,9 @@ func _draw_standings(state: Dictionary, font: Font, x: float, edge: float, y: fl
 	var roster: Dictionary = session.get("players")
 	var players: Array = state.get("imperial_favor", {}).keys()
 	players.sort_custom(func(a, b) -> bool:
-		var color_a: int = color_index.call(int(a))
-		var color_b: int = color_index.call(int(b))
-		return int(a) < int(b) if color_a == color_b else color_a < color_b)
+		var av: float = ECONOMY.imperial_favor(state, int(a))
+		var bv: float = ECONOMY.imperial_favor(state, int(b))
+		return int(a) < int(b) if av == bv else av > bv)
 	var width: float = maxf(1.0, edge - x)
 	var name_width: float = maxf(1.0, width * 0.44)
 	var bar_width: float = maxf(1.0, width - name_width - 48.0)

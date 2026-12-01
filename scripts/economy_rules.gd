@@ -7277,10 +7277,10 @@ static func _attack_destination(graph: Dictionary, target: Dictionary) -> int:
 const MISSILE_SPLASH_RADIUS: float = 30.0
 const STATION_MISSILE_COUNT: int = 1
 const MISSILE_RANGE: float = 1200.0
-const MISSILE_DAMAGE: float = 12.0
+const MISSILE_DAMAGE: float = 8.0
 const MISSILE_COOLDOWN: float = 12.0
 const RAILGUN_RANGE: float = MISSILE_RANGE * 2.0
-const RAILGUN_DAMAGE: float = MISSILE_DAMAGE * 4.0
+const RAILGUN_DAMAGE: float = 48.0 # Independent of missile balance.
 const RAILGUN_COOLDOWN: float = MISSILE_COOLDOWN * 1.25
 const RAILGUN_EFFECT_YEARS: float = 0.35
 

@@ -104,7 +104,7 @@ func draw_station(state: Dictionary, index: int, tint: Color, elapsed: float, sp
 	var shield: float = shield_fraction.call(system["station"])
 	if shield > 0.0 and radius * STATION_TEXTURE_EXTENT >= 3.0:
 		var texture: Texture2D = hull_art.hull_texture("station", tint, true)
-		world_batches.queue_overview_hull(hull_art.shield_texture("station", texture), center, station_angle(spin_elapsed), radius * STATION_TEXTURE_EXTENT * HULL_ART.shield_extent_multiplier(), false, -1.0, shield)
+		world_batches.queue_overview_hull(hull_art.shield_texture("station", texture), center, station_angle(spin_elapsed), radius * STATION_TEXTURE_EXTENT * HULL_ART.shield_extent_multiplier(), false, -1.0, shield, world_batches.shield_impact(system["station"], float(state["elapsed"])))
 
 # Shared ship/site construction animation: a persistent blueprint, followed by
 # the perimeter being traced and a progressively opaque hull fill.

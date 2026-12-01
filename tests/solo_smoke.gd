@@ -137,9 +137,23 @@ func _initialize() -> void:
 	assert(traffic.tower_levels(3) == [3])
 	assert(traffic.tower_levels(7) == [3, 3, 1])
 	assert(is_equal_approx(ECON.planet_production_phase(12.25), 0.25))
-	assert(ECON._cruise_turn_requires_restart(Vector2.RIGHT, Vector2.LEFT))
-	assert(ECON._cruise_turn_requires_restart(Vector2.RIGHT, Vector2.UP))
-	assert(not ECON._cruise_turn_requires_restart(Vector2.RIGHT, Vector2.RIGHT))
+	# Current cruise model penalizes turns proportionally rather than resetting.
+	var turn_times: Array[float] = []
+	for heading in [Vector2.RIGHT, Vector2.UP, Vector2.LEFT]:
+		var craft: Dictionary = {"kind": "fighter", "position": heading, "_cruise_requested": true, "cruise_heading": Vector2.RIGHT, "cruise_time": 2.0}
+		ECON._settle_cruise(craft, Vector2.ZERO, 0.1)
+		turn_times.append(float(craft["cruise_time"]))
+	assert(turn_times[0] > turn_times[1] and turn_times[1] > turn_times[2] and turn_times[2] > 0.0)
+	var inspector = preload("res://scripts/selection_inspector.gd")
+	assert(inspector.damage_step(1.0) == 0 and inspector.damage_step(0.0) == 10)
+	assert(inspector.damage_region_color(Vector2(0.2, 0.2), 6) == inspector.PORTRAIT_RED)
+	assert(inspector.damage_region_color(Vector2(0.5, 0.5), 6) == inspector.PORTRAIT_ORANGE)
+	assert(inspector.damage_region_color(Vector2(0.2, 0.8), 6) == inspector.PORTRAIT_GREEN)
+	assert(inspector.damage_text_color(0.4) == inspector.PORTRAIT_ORANGE)
+	assert(inspector.damage_text_color(1.0, true) == inspector.PORTRAIT_BLUE)
+	assert(LIGHT_BATCHES.shield_impact({}, 1.0) == 0.0)
+	assert(is_equal_approx(LIGHT_BATCHES.shield_impact({"shield_hit": 1.0}, 1.0), 1.0))
+	assert(LIGHT_BATCHES.shield_impact({"shield_hit": 1.0}, 2.0) == 0.0)
 	for kind in ["fighter", "cruiser", "destroyer"]:
 		assert(ECON.cruise_multiplier(kind, 0.0) < ECON.cruise_multiplier(kind, 1.0))
 		assert(ECON.cruise_multiplier(kind, 1.0) < ECON.cruise_multiplier(kind, 10.0))

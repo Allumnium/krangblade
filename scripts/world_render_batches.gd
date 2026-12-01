@@ -207,7 +207,7 @@ class HullInstanceStream:
 	var count: int = 0
 	var draw_order: float = -1.0
 
-	func append_transform(t: Transform2D, flag_light: float = 0.0) -> void:
+	func append_transform(t: Transform2D, flag_light: float = 0.0, impact: float = 0.0) -> void:
 		if count * 12 >= buffer.size():
 			buffer.resize(maxi(64, count * 2) * 12)
 		var offset: int = count * 12
@@ -218,6 +218,7 @@ class HullInstanceStream:
 		buffer[offset + 5] = t.y.y
 		buffer[offset + 7] = t.origin.y
 		buffer[offset + 8] = flag_light
+		buffer[offset + 9] = impact
 		count += 1
 
 func build(canvas: Control) -> void:
@@ -708,13 +709,17 @@ func _flush_exhaust(visual_clock: float) -> void:
 	(exhaust_batch.material as ShaderMaterial).set_shader_parameter("visual_time", visual_clock)
 	exhaust_batch.show()
 
-func queue_overview_hull(texture: Texture2D, point: Vector2, angle: float, extent: float, cloaked: bool = false, draw_order: float = -1.0, flag_light: float = 1.0) -> void:
+static func shield_impact(entity: Dictionary, elapsed: float) -> float:
+	var age: float = elapsed - float(entity.get("shield_hit", -INF))
+	return clampf(1.0 - age / 0.45, 0.0, 1.0) if age >= 0.0 else 0.0
+
+func queue_overview_hull(texture: Texture2D, point: Vector2, angle: float, extent: float, cloaked: bool = false, draw_order: float = -1.0, flag_light: float = 1.0, impact: float = 0.0) -> void:
 	var instances: Dictionary = cloaked_overview_instances if cloaked else overview_instances
 	if not instances.has(texture):
 		instances[texture] = HullInstanceStream.new()
 	var stream: HullInstanceStream = instances[texture]
 	stream.draw_order = draw_order
-	stream.append_transform(Transform2D(angle, Vector2.ONE * extent * 2.0, 0.0, point), 0.0 if cloaked else flag_light)
+	stream.append_transform(Transform2D(angle, Vector2.ONE * extent * 2.0, 0.0, point), flag_light, 0.0 if cloaked else impact)
 
 func _flush_overview_hulls(hull_art: HULL_ART) -> void:
 	_flush_hull_batches(hull_art, overview_instances, overview_batches, 1.0)
