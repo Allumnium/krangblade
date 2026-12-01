@@ -68,6 +68,20 @@ func _sync_damage_and_wages(state: Dictionary, player: int, now: int, off_camera
 		if _initialized and (health.x < previous.x - ECONOMY.EPS or health.y < previous.y - ECONOMY.EPS) and off_camera.call(point):
 			var cell := Vector2i(floori(point.x / 1500.0), floori(point.y / 1500.0))
 			_post("attack:%s" % str(cell), "Unit under attack!  ›", point, now, play_cue, id)
+	# Stations and yards are not members of the hull roster.
+	for index in range(state["planets"].size()):
+		var system: Dictionary = state["planets"][index]
+		if ECONOMY._combat_group(state, int(system["owner"])) != team:
+			continue
+		if ECONOMY.has_station(system):
+			var id: int = ECONOMY.station_target_id(state, index)
+			var station: Dictionary = system["station"]
+			var point: Vector2 = ECONOMY.station_position(state, index, float(state["elapsed"]))
+			_track_structure_damage(id, station, point, current, now, off_camera, play_cue)
+		for slot in range(system["yards"].size()):
+			var id: int = -2 - index * 3 - slot
+			var point: Vector2 = ECONOMY.shipyard_position(state, index, slot, float(state["elapsed"]))
+			_track_structure_damage(id, system["yards"][slot], point, current, now, off_camera, play_cue)
 	for event in state.get("ship_destructions", []):
 		var sequence: int = int(event["sequence"])
 		if sequence <= _last_damage_sequence:
@@ -83,3 +97,11 @@ func _sync_damage_and_wages(state: Dictionary, player: int, now: int, off_camera
 		alerts.erase("unpaid_wages")
 	_durability = current
 	_initialized = true
+
+func _track_structure_damage(id: int, entity: Dictionary, point: Vector2, current: Dictionary, now: int, off_camera: Callable, play_cue: Callable) -> void:
+	var health := Vector2(float(entity.get("hp", 0.0)), float(entity.get("shield", 0.0)))
+	var previous: Vector2 = _durability.get(id, health)
+	current[id] = health
+	if _initialized and (health.x < previous.x - ECONOMY.EPS or health.y < previous.y - ECONOMY.EPS) and off_camera.call(point):
+		var cell := Vector2i(floori(point.x / 1500.0), floori(point.y / 1500.0))
+		_post("attack:%s" % str(cell), "Structure under attack!  ›", point, now, play_cue, id)

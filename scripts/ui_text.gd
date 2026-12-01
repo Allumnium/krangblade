@@ -119,7 +119,11 @@ static func permanent_station_blocker(p: Dictionary, key: String) -> String:
 
 static func habitation_effect(p: Dictionary) -> String:
 	var increment: float = ECONOMY.habitation_growth_per_level(p) * ECONOMY.system_population_modifier(p) * ECONOMY._growth_bonus(p)
-	return "Population growth: +%.2f Pop/s\nPermanent growth increase; Food bonus applies separately" % increment
+	return "Population growth: +%.2f Pop/s\n" % increment + housing_tax_detail(p)
+
+static func housing_tax_detail(p: Dictionary) -> String:
+	var rate: float = ECONOMY.RESIDENT_TAX_RATE * ECONOMY._rank_factor(p, "rank_tax", 0.05)
+	return "Residents generate " + HUD.CREDIT_MARKER + " %.4f per Pop/s (%.2f/s now)" % [rate, float(p.get("population", 0.0)) * rate]
 
 static func economy_building_effect(p: Dictionary, resource: String) -> String:
 	if not ECONOMY.production_available(p, resource):
