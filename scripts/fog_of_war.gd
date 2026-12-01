@@ -4,7 +4,7 @@ extends RefCounted
 const ECONOMY = preload("res://scripts/economy_rules.gd")
 const MAP = preload("res://scripts/planet_map.gd")
 
-var _live: Dictionary = {}
+var _live: Dictionary = {} # Exact, sorted disjoint x intervals keyed by cell y.
 var _sensor_contacts: Dictionary = {}
 var observing: bool = false
 var revealed: bool = false
@@ -75,28 +75,30 @@ func update(state: Dictionary, player: int, motion_revision: Variant, map_size: 
 	if revision == _revision:
 		return false
 	_revision = revision
+	profile.clear()
 	if next_observing:
 		observing = true
 		_sensor_contacts.clear()
 		texture = null
 		_mask_image = null
+		var reveal_started: int = Time.get_ticks_usec()
 		_observe_rocks(state, map_size)
+		profile["rocks"] = float(Time.get_ticks_usec() - reveal_started) / 1000.0
 		return true
 	if observing:
 		_mask_image = null
 	observing = false
-	profile.clear()
 	var started: int = Time.get_ticks_usec()
 	var prior_live: Dictionary = _live
-	_live = ECONOMY.team_vision(state, team, _ship_vision_cache)
+	_live = ECONOMY.team_vision_rows(state, team, _ship_vision_cache)
 	profile["vision"] = float(Time.get_ticks_usec() - started) / 1000.0
 	started = Time.get_ticks_usec()
-	_sensor_contacts = ECONOMY.team_sensor_contacts(state, team, _live)
+	_sensor_contacts = ECONOMY.team_sensor_contacts(state, team, _live, true)
 	profile["sensors"] = float(Time.get_ticks_usec() - started) / 1000.0
 	started = Time.get_ticks_usec()
 	var coverage_changed: bool = _live != prior_live
 	if coverage_changed:
-		_explored.merge(_live, true)
+		_explored = ECONOMY.vision_rows_union(_explored, _live)
 	_observe_sites(state, player, map_size)
 	profile["sites"] = float(Time.get_ticks_usec() - started) / 1000.0
 	started = Time.get_ticks_usec()
@@ -130,7 +132,6 @@ func _update_mask(prior_live: Dictionary, map_size: Vector2) -> void:
 	var stride_changed: bool = stride != _mask_stride
 	_mask_stride = stride
 	var dimensions := Vector2i(floori(map_size.x / mask_world_cell()) + 1, floori(map_size.y / mask_world_cell()) + 1)
-	var bounds := Rect2i(Vector2i.ZERO, dimensions)
 	var explored_color := Color(0.015, 0.025, 0.04, 0.48)
 	var live_color := Color(0.0, 0.0, 0.0, 0.0)
 	var rebuild: bool = stride_changed or _mask_image == null or _mask_image.get_size() != dimensions
@@ -140,32 +141,27 @@ func _update_mask(prior_live: Dictionary, map_size: Vector2) -> void:
 		_mask_live.fill(0)
 		_mask_image = Image.create(dimensions.x, dimensions.y, false, Image.FORMAT_RGBA8)
 		_mask_image.fill(Color(0.015, 0.025, 0.04, 1.0))
-		for key in _explored:
-			var pixel: Vector2i = _mask_cell(key)
-			if bounds.has_point(pixel):
-				_mask_image.set_pixelv(pixel, explored_color)
-		for key in _live:
-			var pixel: Vector2i = _mask_cell(key)
-			if bounds.has_point(pixel):
-				var offset: int = pixel.y * dimensions.x + pixel.x
-				if _mask_live[offset] == 0:
-					_mask_image.set_pixelv(pixel, live_color)
-				_mask_live[offset] += 1
+		for y in _explored:
+			var py: int = floori(float(y) / float(_mask_stride))
+			if py < 0 or py >= dimensions.y:
+				continue
+			for span: Vector2i in _explored[y]:
+				var first: int = maxi(0, floori(float(span.x) / float(_mask_stride)))
+				var last: int = mini(dimensions.x - 1, floori(float(span.y) / float(_mask_stride)))
+				if first <= last:
+					_mask_image.fill_rect(Rect2i(first, py, last - first + 1, 1), explored_color)
+		var initial_counts: Dictionary = {}
+		_accumulate_mask_spans(initial_counts, _live, 1, dimensions)
+		for pixel in initial_counts:
+			_mask_live[pixel.y * dimensions.x + pixel.x] = int(initial_counts[pixel])
+			_mask_image.set_pixelv(pixel, live_color)
 	else:
 		# Only convert changed exact cells into coarse coordinates. Accumulate
 		# net deltas first, so moves inside a single texel never flicker or
 		# trigger a full texture upload.
 		var deltas: Dictionary = {}
-		for key in prior_live:
-			if not _live.has(key):
-				var pixel: Vector2i = _mask_cell(key)
-				if bounds.has_point(pixel):
-					deltas[pixel] = int(deltas.get(pixel, 0)) - 1
-		for key in _live:
-			if not prior_live.has(key):
-				var pixel: Vector2i = _mask_cell(key)
-				if bounds.has_point(pixel):
-					deltas[pixel] = int(deltas.get(pixel, 0)) + 1
+		_accumulate_mask_spans(deltas, ECONOMY.vision_rows_difference(prior_live, _live), -1, dimensions)
+		_accumulate_mask_spans(deltas, ECONOMY.vision_rows_difference(_live, prior_live), 1, dimensions)
 		for pixel in deltas:
 			var offset: int = pixel.y * dimensions.x + pixel.x
 			var old_count: int = _mask_live[offset]
@@ -187,6 +183,20 @@ func _update_mask(prior_live: Dictionary, map_size: Vector2) -> void:
 	_origin = Vector2.ZERO
 	extent = Vector2(dimensions) * mask_world_cell()
 
+# Convert only changed row intervals into net coarse-pixel counts.
+func _accumulate_mask_spans(deltas: Dictionary, rows: Dictionary, sign_value: int, dimensions: Vector2i) -> void:
+	for y in rows:
+		var py: int = floori(float(y) / float(_mask_stride))
+		if py < 0 or py >= dimensions.y:
+			continue
+		for span: Vector2i in rows[y]:
+			var first: int = maxi(0, floori(float(span.x) / float(_mask_stride)))
+			var last: int = mini(dimensions.x - 1, floori(float(span.y) / float(_mask_stride)))
+			for px in range(first, last + 1):
+				var count: int = mini(span.y, (px + 1) * _mask_stride - 1) - maxi(span.x, px * _mask_stride) + 1
+				var pixel := Vector2i(px, py)
+				deltas[pixel] = int(deltas.get(pixel, 0)) + count * sign_value
+
 # Reconstruct the opening survey once; late snapshots must not expose
 # current enemy buildings, population or depleted ore outside live sight.
 func _seed_starting_memory(state: Dictionary, player: int) -> void:
@@ -199,7 +209,7 @@ func _seed_starting_memory(state: Dictionary, player: int) -> void:
 	for region in state.get("starting_survey", []):
 		if ECONOMY._shares_group_vision(state, team, ECONOMY._combat_group(state, int(region["owner"]))):
 			regions.append(region)
-			ECONOMY._stamp_vision(_explored, region["center"], float(region["radius"]))
+	_explored = ECONOMY.starting_vision_rows(regions)
 	if regions.is_empty():
 		return
 	var players: Dictionary = {}
@@ -343,13 +353,13 @@ func observed_state(state: Dictionary, map_size: Vector2) -> Dictionary:
 	return view
 
 func is_explored(point: Vector2, map_size: Vector2) -> bool:
-	return point.is_finite() and Rect2(Vector2.ZERO, map_size).has_point(point) and (observing or _explored.has(ECONOMY.vision_cell(point)) or _live.has(ECONOMY.vision_cell(point)))
+	return point.is_finite() and Rect2(Vector2.ZERO, map_size).has_point(point) and (observing or ECONOMY.vision_rows_has(_explored, ECONOMY.vision_cell(point)) or ECONOMY.vision_rows_has(_live, ECONOMY.vision_cell(point)))
 
 func is_sensor_contact(id: int) -> bool:
 	return not observing and _sensor_contacts.has(id)
 
 func is_visible(point: Vector2, map_size: Vector2) -> bool:
-	return point.is_finite() and Rect2(Vector2.ZERO, map_size).has_point(point) and (observing or _live.has(ECONOMY.vision_cell(point)))
+	return point.is_finite() and Rect2(Vector2.ZERO, map_size).has_point(point) and (observing or ECONOMY.vision_rows_has(_live, ECONOMY.vision_cell(point)))
 
 func draw(overlay: Control, bounds: Rect2, map_rect: Rect2, map_size: Vector2) -> void:
 	if texture == null:

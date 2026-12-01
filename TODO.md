@@ -1,6 +1,8 @@
 # Solarchy — development TODO
 
-## Active completion milestone — v0.183.0
+## Active completion milestone — v0.183.1
+
+- [x] Replace client live/explored per-cell dictionaries with exact row intervals and changed-span mask deltas; add parity assertions. Measure performance and validate runtime before declaring the fog target met.
 
 - [x] Terminal match soundtrack implementation; verify one playback per client, including eliminated observers and draws, no adaptive restart, menu/review and Music/Master settings.
 - [ ] Verify renewed CI after asset-only version-gate failure in run 46762055985.
