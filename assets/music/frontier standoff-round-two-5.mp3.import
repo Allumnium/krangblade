@@ -1,0 +1,19 @@
+[remap]
+
+importer="mp3"
+type="AudioStreamMP3"
+uid="uid://bt8tysufr5ab1"
+path="res://.godot/imported/frontier standoff-round-two-5.mp3-4d76ff1a99d62d6ee0d0df971a5054a4.mp3str"
+
+[deps]
+
+source_file="res://assets/music/frontier standoff-round-two-5.mp3"
+dest_files=["res://.godot/imported/frontier standoff-round-two-5.mp3-4d76ff1a99d62d6ee0d0df971a5054a4.mp3str"]
+
+[params]
+
+loop=false
+loop_offset=0
+bpm=0
+beat_count=0
+bar_beats=4

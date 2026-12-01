@@ -1,0 +1,19 @@
+[remap]
+
+importer="mp3"
+type="AudioStreamMP3"
+uid="uid://dnr1i4ql5oo8i"
+path="res://.godot/imported/frontier standoff-5.mp3-ee823ee8547d640407a6c98744c9a545.mp3str"
+
+[deps]
+
+source_file="res://assets/music/frontier standoff-5.mp3"
+dest_files=["res://.godot/imported/frontier standoff-5.mp3-ee823ee8547d640407a6c98744c9a545.mp3str"]
+
+[params]
+
+loop=false
+loop_offset=0
+bpm=0
+beat_count=0
+bar_beats=4
