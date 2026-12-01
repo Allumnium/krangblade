@@ -1,6 +1,7 @@
 # Solarchy — development TODO
 
-## Active completion milestone — v0.178.0
+## Active completion milestone — v0.178.1
+- [ ] Verify Housing tax icon, base/rank-adjusted rate and max-level/planetless variants; attack alert jump/follow for allied hull, station, yard, destroyed target fallback and manual camera override.
 - [ ] Validate all settings across solo/host/guest, host-only edits/readiness, deterministic geometry/resources, metal-only orbital belts, frontier crystal availability, economy/Imperial balance and preview layout. Prior failed core and normal ENet checks unresolved.
 - [ ] Verify AI response 3–20s, every technology utility, circumstance-driven switching, cooldown exact boundary/abstention/new ballot/guest rejection, UI progress. Verify stable mining/berth separation and physical ranges, manual position and combat parity; nearby allied station/repair hull selection, no distant withdrawal, source loss, healing/recovery, 30s manual override, direct control/colonization, fleet stress and actual ENet. Prior core/normal ENet failures remain open.
 - [ ] Verify seeded jitter, lane/clearance invariants, neutral habitable/planetless flags versus body types, fair openings, preview crown and text, research labels, solo/lobby pirate preset propagation and host-only changes/reset ready; compare starting and reinforcement counts, grace and ramp for each preset and measure Hordes performance. Validate Godot/ENet.

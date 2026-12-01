@@ -1527,7 +1527,7 @@ func _refresh_station_build(p: Dictionary, owned: bool) -> void:
 				eligible = level < 3
 				available = ECONOMY.habitation_available(p, _state())
 				recipe = ECONOMY.habitation_cost(p) if eligible else {}
-				description = UI_TEXT.habitation_effect(p) if eligible else "Maximum Housing level\nGrowth: +%.2f Pop/s" % (float(level) * ECONOMY.habitation_growth_per_level(p) * ECONOMY.system_population_modifier(p))
+				description = UI_TEXT.habitation_effect(p) if eligible else ("Maximum Housing level\nGrowth: +%.2f Pop/s\n" % (float(level) * ECONOMY.habitation_growth_per_level(p) * ECONOMY.system_population_modifier(p)) + UI_TEXT.housing_tax_detail(p))
 			else:
 				var next_level: int = ECONOMY.next_orbital_housing_level(p)
 				work = ECONOMY.nominal_work("orbital_housing", next_level)
@@ -4942,14 +4942,45 @@ func _alert_off_camera(point: Vector2) -> bool:
 func _jump_notice_location(alert: Dictionary) -> void:
 	var destination: Vector2 = alert["point"]
 	var target: int = int(alert.get("target", -1))
-	if target >= 0:
-		for ship in _state().get("ships", []):
-			if int(ship["id"]) == target:
-				destination = ship["position"]
-				break
+	var state: Dictionary = _state()
+	var attack: bool = str(alert.get("text", "")).contains("under attack")
 	camera.following = false
 	formation_button = 0
 	selecting_units = false
+	if target >= 0:
+		for ship in state.get("ships", []):
+			if int(ship["id"]) != target or not ECONOMY.empires_allied(state, _me(), int(ship["owner"])):
+				continue
+			destination = ship["position"]
+			if attack:
+				_clear_building_selection()
+				selected = -1
+				selected_yard = -1
+				selected_body = -1
+				selected_field = -1
+				selected_rock = -1
+				selected_units.assign([target])
+				selected_ship_id = target
+				pending_command = ""
+				camera.following = true
+				_refresh()
+			break
+	elif attack and target < -1:
+		for index in range(state["planets"].size()):
+			var system: Dictionary = state["planets"][index]
+			if not ECONOMY.empires_allied(state, _me(), int(system["owner"])):
+				continue
+			if target == ECONOMY.station_target_id(state, index) and ECONOMY.has_station(system):
+				_select_building_ref(Vector2i(index, 0), "station")
+				destination = ECONOMY.station_position(state, index, celestial_view.orbit_time(state))
+				camera.following = true
+				break
+			var slot: int = -2 - index * 3 - target
+			if slot >= 0 and slot < system["yards"].size():
+				_select_building_ref(Vector2i(index, slot), "shipyard")
+				destination = ECONOMY.shipyard_position(state, index, slot, celestial_view.orbit_time(state))
+				camera.following = true
+				break
 	_center_world(destination)
 	_position_territory()
 	map_canvas.queue_redraw()
