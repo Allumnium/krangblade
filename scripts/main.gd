@@ -375,6 +375,9 @@ func _build_match_setup(solo: bool) -> void:
 	# Arena is retained for development fixtures but not offered in normal setup.
 	mode_picker.add_item(RULES.MODE_RTS)
 	settings.add_child(mode_picker)
+	var guide := _text("Build Industry, Farms and Housing; mine resources, grow your fleet and colonize systems. Trade with the Empire, fund Council research with Science Vessels and hunt pirates for favor. Pirates start peaceful, then turn hostile.\nWin by reaching +100 Empire Favor or destroying the Imperial capital. Alliances help, but victory is individual.", 12, MUTED)
+	guide.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	settings.add_child(guide)
 	settings.add_child(_text("Map layout", 13, MUTED))
 	var picker := _map_layout_picker()
 	settings.add_child(picker)
@@ -669,7 +672,7 @@ func _refresh_solo_preview() -> void:
 
 func _new_map_preview(parent: Container) -> Control:
 	var preview := MapPreview.new()
-	preview.custom_minimum_size = Vector2(340, 320)
+	preview.custom_minimum_size = Vector2(340, 220)
 	preview.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	preview.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	preview.mouse_filter = Control.MOUSE_FILTER_IGNORE

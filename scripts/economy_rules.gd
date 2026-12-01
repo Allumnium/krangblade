@@ -123,7 +123,7 @@ const UPGRADE_COST_FACTOR: float = 3.0
 const ECONOMY_UPGRADE_CREDIT_COSTS = [10.0, 25.0, 75.0, 150.0, 300.0, 500.0]
 # Provisional repeatable local production infrastructure; no self-input recipes.
 const ECONOMY_BUILDINGS = {
-	"Metals": {"name": "Refinery", "population": 300, "cost": {"Food": 10.0}},
+	"Metals": {"name": "Industry", "population": 300, "cost": {"Food": 10.0}},
 	"Food": {"name": "Farms", "population": 300, "cost": {"Metals": 25.0}},
 	"Crystals": {"name": "Incubator", "population": 300, "cost": {"Metals": 25.0}}
 }
@@ -296,6 +296,7 @@ const FORMATION_RADIUS: float = 105.0
 const WANDER_RADIUS: float = 600.0
 const FORMATION_TRAVEL_FRACTION: float = 0.8
 const WITHDRAW_HP: float = 4.6
+const AUTO_REPAIR_HP_FRACTION: float = 0.8
 const REPAIR_PER_YEAR: float = 2.0
 const STATION_REPAIR_RANGE: float = LASER_RANGE
 const REPAIR_SAFE_RADIUS: float = LASER_RANGE * 2.0
@@ -2467,8 +2468,12 @@ static func next_building_level(p: Dictionary, resource: String) -> int:
 			level += 1
 	return level
 
-static func building_available(p: Dictionary, resource: String) -> bool:
-	return building_blocker(p, resource).is_empty()
+static func building_available(p: Dictionary, resource: String, state: Dictionary = {}) -> bool:
+	return council_building_available(state, int(p.get("owner", 0)), resource) and building_blocker(p, resource).is_empty()
+
+# Keep non-Imperial sandbox fixtures and prebuilt Imperial production intact.
+static func council_building_available(state: Dictionary, owner: int, resource: String) -> bool:
+	return resource != "Crystals" or not state.has("imperial_owner") or is_imperial_owner(state, owner) or state.get("shared_research", {}).get("completed", []).has("crystal_incubation")
 
 static func building_blocker(p: Dictionary, resource: String) -> String:
 	if not ECONOMY_BUILDINGS.has(resource):
@@ -2640,7 +2645,7 @@ static func _resolve_enqueue(p: Dictionary, kind: String, target: String, planet
 					level = next_warehouse_level(p) if kind == "warehouse" else int(p.get(kind + "_level", 0)) + 1
 					target = ""
 				_:
-					if not building_available(p, target):
+					if not building_available(p, target, state):
 						return {}
 					kind = "economy_building"
 					level = next_building_level(p, target)
@@ -2709,7 +2714,7 @@ static func station_repeat_available(p: Dictionary, key: String, state: Dictiona
 			return not has_planets(p) or next_pds(p) >= 0
 		"yard":
 			return next_shipyard_slot(p) > 0
-	return key.begins_with("economy_building:") and ECONOMY_BUILDINGS.has(key.trim_prefix("economy_building:"))
+	return key.begins_with("economy_building:") and ECONOMY_BUILDINGS.has(key.trim_prefix("economy_building:")) and council_building_available(state, int(p.get("owner", 0)), key.trim_prefix("economy_building:"))
 
 static func set_continuous(state: Dictionary, player: int, index: int, kind: String, enabled: bool) -> bool:
 	var p: Dictionary = _get_owned(state, player, index)
@@ -7710,7 +7715,7 @@ static func supports_autocast(ship: Dictionary, mode: String) -> bool:
 		"salvage": return ship.get("kind", "") in ["ship", "miner", "science_ship"]
 		"trade", "logistics": return ship.get("kind", "") == "ship"
 		"collect", "research": return ship.get("kind", "") == "science_ship"
-		"retreat": return not is_static_structure(ship) and armed(ship)
+		"retreat": return SHIP_KINDS.has(ship.get("kind", ""))
 	return false
 
 static func mining_resource_enabled(ship: Dictionary, resource: String) -> bool:
@@ -7728,7 +7733,7 @@ static func autocast_enabled(ship: Dictionary, mode: String) -> bool:
 		"mine": return mining_resource_enabled(ship, "Metals") or mining_resource_enabled(ship, "Crystals")
 		"mine_metal": return mining_resource_enabled(ship, "Metals")
 		"mine_crystal": return mining_resource_enabled(ship, "Crystals")
-	return bool(ship.get(mode + "_auto", mode not in ["collect", "retreat", "explore", "aggressive"]))
+	return bool(ship.get(mode + "_auto", mode not in ["collect", "explore", "aggressive"]))
 
 static func autocast_duration(mode: String) -> float:
 	match mode:
@@ -8216,8 +8221,8 @@ static func _research_supply_handoff(state: Dictionary, supplier: Dictionary, ve
 const RESEARCH_CRYSTALS_PER_SECOND: float = 0.2
 const RESEARCH_POINTS_PER_SECOND: float = 1.0
 const SHIELD_RESEARCH_POINTS: float = 800.0
-const COUNCIL_RESEARCH_COSTS = {"fleet_standardization": 350.0, "harvester_standardization": 450.0, "railgun_technology": 700.0, "destroyer_doctrine": 650.0, "planetary_engineering": 500.0, "planetary_enrichment": 900.0, "reinforced_hulls": 750.0, "shield": SHIELD_RESEARCH_POINTS, "pirate_early_warning": 250.0, "autonomous_peacekeepers": 1000.0}
-const COUNCIL_TECHNOLOGIES = ["fleet_standardization", "harvester_standardization", "railgun_technology", "destroyer_doctrine", "planetary_engineering", "planetary_enrichment", "reinforced_hulls", SHIELD_PROJECT_ID, "pirate_early_warning", "autonomous_peacekeepers"]
+const COUNCIL_RESEARCH_COSTS = {"fleet_standardization": 350.0, "harvester_standardization": 450.0, "crystal_incubation": 300.0, "railgun_technology": 700.0, "destroyer_doctrine": 650.0, "planetary_engineering": 500.0, "planetary_enrichment": 900.0, "reinforced_hulls": 750.0, "shield": SHIELD_RESEARCH_POINTS, "pirate_early_warning": 250.0, "autonomous_peacekeepers": 1000.0}
+const COUNCIL_TECHNOLOGIES = ["fleet_standardization", "harvester_standardization", "crystal_incubation", "railgun_technology", "destroyer_doctrine", "planetary_engineering", "planetary_enrichment", "reinforced_hulls", SHIELD_PROJECT_ID, "pirate_early_warning", "autonomous_peacekeepers"]
 const COUNCIL_EXCLUSIONS = {"fleet_standardization": "harvester_standardization", "harvester_standardization": "fleet_standardization", "railgun_technology": "destroyer_doctrine", "destroyer_doctrine": "railgun_technology", "planetary_engineering": "planetary_enrichment", "planetary_enrichment": "planetary_engineering", "reinforced_hulls": SHIELD_PROJECT_ID, SHIELD_PROJECT_ID: "reinforced_hulls"}
 const SHIELD_PROJECT_ID: String = "shield"
 const RESEARCH_CRYSTALS_PER_FAVOR: float = 10.0
@@ -10559,7 +10564,7 @@ static func _advance_unit_orders(state: Dictionary, graph: Dictionary) -> void:
 		# Check live keys at the original phase, so new orders wake immediately.
 		if not ship.has("unit_order") and not ship.has("order_queue"):
 			continue
-		if bool(ship.get("rogue", false)) or colony_morphing(ship):
+		if bool(ship.get("rogue", false)) or colony_morphing(ship) or bool(ship.get("retreating", false)):
 			continue
 		_mark_sector_arrival(state, ship)
 		_extend_patrol_from_queue(state, graph, ship)
@@ -14368,10 +14373,14 @@ static func _ai_research_policy(state: Dictionary, player: int) -> void:
 	if proposals.is_empty():
 		return
 	if _research_voter_eligible(state, player):
-		var active: String = str(research["active"])
 		var existing: String = str(research["ballots"].get(player, ""))
-		# AI can nominate an opening project before any research is active.
-		var choice: String = active if proposals.has(active) else (existing if proposals.has(existing) else str(proposals.keys()[0]))
+		# Stable, independent seeded preference for each new ballot; retain
+		# a valid vote instead of switching to whoever voted first.
+		var options: Array = proposals.keys()
+		options.sort()
+		var rng := RandomNumberGenerator.new()
+		rng.seed = hash([state["map"].get("seed", 0), player, research.get("completed", []), options])
+		var choice: String = existing if proposals.has(existing) else str(options[rng.randi_range(0, options.size() - 1)])
 		set_shared_research_vote(state, player, choice)
 		_select_council_research(state)
 	elif not is_imperial_owner(state, player):
@@ -14623,7 +14632,7 @@ static func _ai_census(state: Dictionary, player: int, home: int) -> Dictionary:
 				counts[job["kind"]] += 1
 		var producer: bool = production_level(p, "Metals") > 0
 		set_thresholds(state, player, index, "Metals", 10.0 if bool(p["home"]) else (35.0 if producer else 90.0), 40.0 if bool(p["home"]) else (60.0 if producer else 95.0))
-		var crystal_source: bool = production_available(p, "Crystals") and index != home
+		var crystal_source: bool = production_level(p, "Crystals") > 0 and index != home
 		set_thresholds(state, player, index, "Crystals", 0.0 if crystal_source else 50.0, 5.0 if crystal_source else 90.0)
 	return {"owned": owned, "counts": counts, "reserved": reserved, "fighters": fighters, "idle_colonies": idle_colonies, "useful_fields": useful_fields}
 
@@ -14702,7 +14711,7 @@ static func _ai_late_station_goal(p: Dictionary, home: int, index: int, census: 
 		action = "destroyer"
 	elif index == home and has_yard and council_ship_available(state, int(p["owner"]), "railgun_ship") and counts["cruiser"] > 0 and counts["railgun_ship"] < maxi(1, mini(3, owned.size())) and population >= CREW_COSTS["railgun_ship"]:
 		action = "railgun_ship"
-	elif index != home and production_available(p, "Crystals") and production_level(p, "Crystals") == 0 and counts["fighter"] >= AI_WAVE_MIN:
+	elif index != home and building_available(p, "Crystals", state) and production_level(p, "Crystals") == 0 and counts["fighter"] >= AI_WAVE_MIN:
 		action = "economy"
 		target = "Crystals"
 	elif has_yard and counts["fighter"] < maxi(3, mini(24, owned.size() * 2)):
@@ -14721,7 +14730,7 @@ static func _ai_late_station_goal(p: Dictionary, home: int, index: int, census: 
 		action = "fighter"
 	else:
 		for resource in ["Crystals"]:
-			if float(p["abundance"].get(resource, 0.0)) > 0.0 and production_level(p, resource) == 0:
+			if building_available(p, resource, state) and production_level(p, resource) == 0:
 				action = "economy"
 				target = resource
 				break
@@ -14768,7 +14777,7 @@ static func _ai_pursue_station_goal(state: Dictionary, player: int, index: int, 
 				recipe_kind = target
 				price = construction_cost(p, recipe_kind, next_level)
 			_:
-				if not building_available(p, target):
+				if not building_available(p, target, state):
 					return
 				recipe_kind = "economy_building"
 				price = building_cost(p, target)
@@ -15366,14 +15375,16 @@ static func _prepare_withdrawals(state: Dictionary, graph: Dictionary) -> void:
 	for ship in state["ships"]:
 		if ship.get("kind", "") not in SHIP_KINDS or bool(ship.get("rogue", false)) or colony_morphing(ship) or direct_control_active(ship):
 			continue
-		if _priority_travel(ship) or bool(ship.get("holding", false)) or _stop_waiting(state, ship):
+		if (_priority_travel(ship) and not bool(ship.get("unit_order", {}).get("exploration", false))) or bool(ship.get("holding", false)) or _stop_waiting(state, ship):
+			continue
+		if not autocast_enabled(ship, "retreat"):
 			continue
 		var withdrawing: bool = bool(ship.get("retreating", false))
 		var maximum: float = hull_max_hp(ship)
 		var hp: float = float(ship.get("hp", maximum))
 		if not withdrawing and (hp <= 0.0 or hp >= maximum - EPS):
 			continue
-		var emergency: bool = hp <= maximum * WITHDRAW_HP / SHIP_HP and armed(ship) and autocast_enabled(ship, "retreat")
+		var emergency: bool = hp > 0.0 and hp <= maximum * AUTO_REPAIR_HP_FRACTION
 		var rest: bool = hp > 0.0 and hp < maximum - EPS and _is_idle_ship(ship) and not ship.has("unit_order") and ship.get("order_queue", []).is_empty() and armada_id(ship) <= 0
 		if not withdrawing and not emergency and not rest:
 			continue
@@ -15395,7 +15406,7 @@ static func _prepare_withdrawals(state: Dictionary, graph: Dictionary) -> void:
 			ship["withdrawal_objective"] = int(ship.get("dest", ship["at"]))
 			_cancel_salvage_order(ship)
 			ship.erase("repair_target")
-			if ship["kind"] == "miner":
+			if ship["kind"] not in MILITARY_KINDS:
 				_interrupt_work(ship)
 		ship["retreating"] = true
 		ship["repair_site"] = site
@@ -17839,7 +17850,7 @@ const IMPERIAL_COMBAT_FAVOR = {
 	"defense_cannon": [1.0, 1.0], "pirate_base": [10.0, 0.0]
 }
 const MISSION_CATEGORIES = ["Discovery", "Empire", "Other"]
-const GETTING_STARTED_BUILDINGS = {"Metals": "Refinery", "Food": "Farm", "Crystals": "Incubator", "habitation": "Habitation"}
+const GETTING_STARTED_BUILDINGS = {"Metals": "Industry", "Food": "Farm", "habitation": "Housing"}
 const DISCOVERY_REWARDS = {"buildings": 250, "shipyard": 500, "colonized": 750}
 
 # Introductory missions are personal, permanent completion records, not

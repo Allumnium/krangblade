@@ -181,7 +181,9 @@ static func generate(seed_value: int, player_count: int = 3, _layout: String = D
 		points[i] *= MAP_LINEAR_SCALE
 	for field in fields:
 		_scale_generated_field(field, MAP_LINEAR_SCALE)
-	return {"seed": seed_value, "layout": DEFAULT_LAYOUT, "planetless": planetless_systems(seed_value, points.size(), edges, player_count), "antimatter_home_clearance": RADIAL_STAR_SPACING * MAP_LINEAR_SCALE, "names": system_names(seed_value, points.size()), "points": points, "edges": edges, "clusters": clusters, "fields": fields, "field_edges": field_edges, "size": bounds * MAP_LINEAR_SCALE, "cluster_sizes": [], "player_count": player_count, "max_junctions": points.size(), "imperial_system": imperial_system}
+	var names: Array[String] = system_names(seed_value, points.size())
+	names[imperial_system] += " (Empire)"
+	return {"seed": seed_value, "layout": DEFAULT_LAYOUT, "planetless": planetless_systems(seed_value, points.size(), edges, player_count), "antimatter_home_clearance": RADIAL_STAR_SPACING * MAP_LINEAR_SCALE, "names": names, "points": points, "edges": edges, "clusters": clusters, "fields": fields, "field_edges": field_edges, "size": bounds * MAP_LINEAR_SCALE, "cluster_sizes": [], "player_count": player_count, "max_junctions": points.size(), "imperial_system": imperial_system}
 
 static func _scale_generated_field(field: Dictionary, factor: float) -> void:
 	for key in ["position", "radius", "rock_extent", "orbit_center", "orbit_radius"]:
