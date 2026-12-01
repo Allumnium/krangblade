@@ -1,6 +1,8 @@
 # Solarchy — development TODO
 
-## Active completion milestone — v0.183.12
+## Active completion milestone — v0.183.13
+
+- [ ] Verify both initial research costs and completion/exclusion; pirate base and yard layer ordering over terrain and below mobile hulls, production indicator, fog and ENet.
 
 - [ ] Verify cosmetic idle drift, thrust fade, pause and unchanged authority; Empire Favor default, Research tab and notification deep links, live updates/votes, modal dismissal, layout and ENet.
 

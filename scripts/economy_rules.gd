@@ -8644,7 +8644,7 @@ static func _research_supply_handoff(state: Dictionary, supplier: Dictionary, ve
 const RESEARCH_CRYSTALS_PER_SECOND: float = 0.2
 const RESEARCH_POINTS_PER_SECOND: float = 1.0
 const SHIELD_RESEARCH_POINTS: float = 800.0
-const COUNCIL_RESEARCH_COSTS = {"fleet_standardization": 350.0, "harvester_standardization": 450.0, "crystal_incubation": 300.0, "railgun_technology": 700.0, "destroyer_doctrine": 650.0, "planetary_engineering": 500.0, "planetary_enrichment": 900.0, "reinforced_hulls": 750.0, "shield": SHIELD_RESEARCH_POINTS, "pirate_early_warning": 250.0, "autonomous_peacekeepers": 1000.0}
+const COUNCIL_RESEARCH_COSTS = {"fleet_standardization": 100.0, "harvester_standardization": 100.0, "crystal_incubation": 300.0, "railgun_technology": 700.0, "destroyer_doctrine": 650.0, "planetary_engineering": 500.0, "planetary_enrichment": 900.0, "reinforced_hulls": 750.0, "shield": SHIELD_RESEARCH_POINTS, "pirate_early_warning": 250.0, "autonomous_peacekeepers": 1000.0}
 const COUNCIL_TECHNOLOGIES = ["fleet_standardization", "harvester_standardization", "crystal_incubation", "railgun_technology", "destroyer_doctrine", "planetary_engineering", "planetary_enrichment", "reinforced_hulls", SHIELD_PROJECT_ID, "pirate_early_warning", "autonomous_peacekeepers"]
 const COUNCIL_EXCLUSIONS = {"fleet_standardization": "harvester_standardization", "harvester_standardization": "fleet_standardization", "railgun_technology": "destroyer_doctrine", "destroyer_doctrine": "railgun_technology", "planetary_engineering": "planetary_enrichment", "planetary_enrichment": "planetary_engineering", "reinforced_hulls": SHIELD_PROJECT_ID, SHIELD_PROJECT_ID: "reinforced_hulls"}
 const SHIELD_PROJECT_ID: String = "shield"
