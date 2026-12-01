@@ -1,6 +1,27 @@
 # Solarchy — development TODO
 
-## Active completion milestone — v0.181.1
+## Active completion milestone — v0.181.2
+
+### Outstanding approved requests from current development chat
+
+**P0 — Restore reliable validation and complete fog optimization**
+- [ ] Fix the obsolete packed-array versus dictionary assertion in `tests/fog_coverage_cache_test.gd:144`; retain exact pixel/count parity assertions, not merely remove the assertion.
+- [ ] Diagnose and resolve `tests/explicit_production_test.gd:7` and normal 2-/3-player ENet client timeouts without weakening test coverage. Latest main run 46759598248 failed; threaded and disconnect/host-leave cases passed.
+- [ ] Complete fog optimization: benchmark identical fog-on and reveal runs, isolate exact union/sensors/rock-memory/texture uploads, implement incremental packed/chunked exact coverage and dirty regions, spatially index asteroid memory, separate explored/current visual masks and evaluate GPU compositing/upload improvements. Preserve exact visibility, cloak/sensor-only restrictions, memory, and host/guest parity. Aim for <5% normal-play frame-time overhead (proposed, not measured); report frame and publication p95 and spikes.
+
+**P1 — Pirate outposts (not implemented in v0.181.1)**
+- [ ] Give visible non-sector pirate bases a distinct skull marker, consistent pirate color and fog-safe picking; preserve sector station flags.
+- [ ] Arm each non-sector pirate base with four functional blaster mounts using normal targeting, cooldown, damage and replicated shot visuals/audio; preserve the 2-minute grace and aggression ramp.
+- [ ] Replace placeholder base with a detailed small circular rotating station and restrained self-illumination; retain stable collision and picking.
+- [ ] Add an attached pirate shipyard with recognizable construction and launch point. Replace offset reinforcement spawning with yard construction/launch; use existing reinforcement cap/interval presets, stop production when the source is destroyed, and distinguish starting fleets from subsequent production. Review claimed-sector station reinforcement paths for physical yard launches as appropriate.
+- [ ] Prefer valid asteroid-patch interiors for initial outposts and future expansion. Existing expansion already targets within the patch radius; initial bases use radial random points. Ensure rock, yard, traffic, map edge and rival-claim clearance; deterministic fallback when no eligible patch exists.
+
+**P2 — Finish partial implementations**
+- [ ] Pirate patrols should consider multiple existing pirate bases and claimed sectors as travel destinations, not merely nearest/home regroup. Allow periodic idle/rest and local formation assembly while preserving safe hunts, retreat and expansion; verify home-loss fallback and no avoidance of own territory. Existing 36s/120s regroup window is provisional.
+- [ ] Armada inspection: maintain selected group's visible member set as fog visibility changes (currently expands on selection, prunes on refresh); cover one-visible-member and member-dot behavior at relevant zooms. Verify foreign read-only command guards and richer observable collective behavior (regrouping, patrolling, docking/trading where observable) beyond Moving/Idle/In combat without revealing hidden orders or targets.
+- [ ] Verify and correct any remaining UI issues from the chat: first versus repeated settings popup sizes, modal dismissal/overflow, objective reward alignment and full victory text, compact favor grid, planet overlays and upgrade status, research voter dots/completion audio, notification expiry/research transitions, wall/recoil visuals and Master/combat mix. Existing implementations are merged, not established as missing; only fix confirmed mismatches.
+
+### Existing validation backlog
 - [ ] Verify Armada member dots, original flag roles and zoom/lens behavior, aggregate icon/member selection for own/foreign/pirate groups, no hidden member leaks, command/box/hotkey ownership guards, speed/cargo/behavior aggregation, and visible count as members disappear. Verify real ENet and rendered UI.
 - [ ] Verify Master persists and mutes all buses, independent channel controls and combat gain/clipping at dense battles; new research completion audio once/no initial replay, eligible voter dots and tooltips update on switch/abstention/elimination. Verify standalone and claimed pirate base production at preset caps, destroyed source cessation, periodic regroup/idle/armada formation, fallback if home lost, grace/hunt/retreat/expansion precedence and deterministic host/guest behavior.
 - [ ] Verify notification expiry and unread counts including closed/open bell, paused match, history cap and Space behavior; unresolved ballot/invitation persistence. Verify continuous damage across regional cells, off-camera transitions, destruction, 30s quiet rearm and distinct targets. Verify research start/switch/resume/complete transitions, read/expiry and no duplicate rows; Full default main map/minimap and cycling. Godot/ENet pending.
