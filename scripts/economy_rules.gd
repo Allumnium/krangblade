@@ -173,6 +173,7 @@ const COLONY_DROPOFF_RATE: float = 10.0
 const TRACTOR_RANGE: float = 180.0
 const TRACTOR_RATE: float = 2.0
 const FREIGHTER_TRACTOR_RATE: float = 1.0
+const SALVAGE_PICKUP_MULTIPLIER: float = 3.0
 const RESOURCE_HANDOFF_RANGE: float = TRACTOR_RANGE * 2.0
 const RESOURCE_STAGE_SEARCH_YEARS: float = 2.0
 const IDLE_TRADE_RETRY_YEARS: float = 0.4
@@ -12207,7 +12208,7 @@ static func _finish_salvage_pickup(state: Dictionary, ship: Dictionary, piles: D
 static func _collect_salvage(ship: Dictionary, pile: Dictionary, dt: float, state: Dictionary = {}) -> void:
 	if not state.is_empty() and not freighter_transfer_ready(state, ship, true):
 		return
-	var rate: float = (FREIGHTER_TRACTOR_RATE if ship.get("kind", "") == "ship" else TRACTOR_RATE) * float(ship.get("reward_loading_factor", 1.0))
+	var rate: float = (FREIGHTER_TRACTOR_RATE if ship.get("kind", "") == "ship" else TRACTOR_RATE) * SALVAGE_PICKUP_MULTIPLIER * float(ship.get("reward_loading_factor", 1.0))
 	var resource: String = pile["resource"]
 	var amount: float = _transfer_quantity(resource, float(pile["amount"]), cargo_resource_free(ship, resource), rate * dt)
 	if amount <= EPS:
