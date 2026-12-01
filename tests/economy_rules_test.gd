@@ -4154,7 +4154,28 @@ func _test_shared_formation_batches() -> void:
 		assert(fleet == reference and var_to_str(fleet) == var_to_str(reference))
 	print("PASS: shared formation batches, ordered membership, slot reuse, casualty and non-cardinal projection parity")
 
+func _test_civilian_threat_navigation() -> void:
+	var origin := Vector2(4000, 10000)
+	var target := Vector2(14000, 10000)
+	var bounds := Vector2(20000, 20000)
+	var threats: Array = [{"point": Vector2(8000, 10000), "radius": 2000.0}]
+	var detour: Vector2 = ECON._civilian_threat_waypoint(origin, target, threats, bounds)
+	assert(detour != target)
+	assert(ECON._civilian_segment_risk(origin, detour, threats) < ECON._civilian_segment_risk(origin, origin + Vector2(4500, 0), threats))
+	assert(ECON._civilian_threat_waypoint(origin, target, [], bounds) == target)
+	assert(ECON._civilian_segment_risk(Vector2(8500, 10000), Vector2(11000, 10000), threats) == 0.0)
+	var craft: Dictionary = {"kind": "miner", "owner": 1}
+	assert(ECON._civilian_auto_travel(craft))
+	craft["unit_order"] = {"kind": "position"}
+	assert(not ECON._civilian_auto_travel(craft))
+	craft["unit_order"] = {"kind": "collect", "automatic": true}
+	assert(ECON._civilian_auto_travel(craft))
+	craft["retreating"] = true
+	assert(not ECON._civilian_auto_travel(craft))
+	print("PASS: civilian threat segment detours, outward escape, explicit orders and retreat exclusion")
+
 func _initialize() -> void:
+	_test_civilian_threat_navigation()
 	if OS.get_cmdline_user_args().has("--native-kernels-only"):
 		_test_optional_native_kernels()
 		_test_persistent_avoidance_index()

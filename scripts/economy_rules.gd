@@ -4774,7 +4774,104 @@ static func _shared_empty_rock_halo(before: Vector2, target: Vector2, budget: fl
 		_empty_rock_halos[cell] = clear
 	return clear
 
+# Local threat-aware navigation is a per-movement-phase planning layer.
+# Keep canonical job destinations and arrival checks independent of detours.
+const CIVILIAN_THREAT_CELL: float = 4000.0
+const CIVILIAN_THREAT_LOOKAHEAD: float = 4500.0
+const CIVILIAN_THREAT_CLEARANCE: float = RAILGUN_RANGE + 350.0
+static var _civilian_threat_cells: Dictionary = {}
+static var _civilian_threat_ready: bool = false
+
+static func _civilian_auto_travel(craft: Dictionary) -> bool:
+	var order: Dictionary = craft.get("unit_order", {})
+	return craft.get("kind", "") in SHIP_KINDS and not military_hull(str(craft["kind"])) and not bool(craft.get("rogue", false)) and not bool(craft.get("retreating", false)) and not bool(craft.get("holding", false)) and not direct_control_active(craft) and not colony_morphing(craft) and not craft.has("cargo_order") and not craft.has("repair_order") and not craft.has("attack_order") and not craft.has("launch_rally") and not bool(craft.get("manual_mine", false)) and (order.is_empty() or bool(order.get("automatic", false)))
+
+static func _build_civilian_threat_index(state: Dictionary) -> void:
+	_civilian_threat_cells.clear()
+	_civilian_threat_ready = true
+	for craft in state.get("ships", []):
+		var point: Vector2 = craft.get("position", Vector2.INF)
+		if not point.is_finite() or not armed(craft):
+			continue
+		var radius: float = maxf(CIVILIAN_THREAT_CLEARANCE, TERRITORY_CLAIM_RADIUS + 350.0) if craft["kind"] == "pirate_base" else CIVILIAN_THREAT_CLEARANCE
+		_spatial_insert(_civilian_threat_cells, point, CIVILIAN_THREAT_CELL, {"point": point, "radius": radius, "owner": int(craft["owner"]), "hull": craft})
+	for index in range(state["planets"].size()):
+		var system: Dictionary = state["planets"][index]
+		var owner: int = int(system["owner"])
+		if owner == 0 or not has_station(system):
+			continue
+		var point: Vector2 = state["map"]["points"][index]
+		var radius: float = maxf(CIVILIAN_THREAT_CLEARANCE, territory_kernel_reach(territory_base_radius(state["map"]), system_presence_weight(system)) + 350.0)
+		_spatial_insert(_civilian_threat_cells, point, CIVILIAN_THREAT_CELL, {"point": point, "radius": radius, "owner": owner})
+
+# Compare the danger of segments rather than only the endpoints. A hull
+# already inside a disk may move outward without being trapped by its edge.
+static func _civilian_segment_risk(origin: Vector2, target: Vector2, threats: Array) -> float:
+	var risk: float = 0.0
+	for threat in threats:
+		var point: Vector2 = threat["point"]
+		var radius: float = float(threat["radius"])
+		var start_distance: float = origin.distance_to(point)
+		var closest: float = Geometry2D.get_closest_point_to_segment(point, origin, target).distance_to(point)
+		var end_distance: float = target.distance_to(point)
+		risk += maxf(0.0, minf(start_distance, radius) - closest) * 4.0
+		risk += maxf(0.0, radius - end_distance) * 2.0
+	return risk
+
+static func _civilian_threat_waypoint(origin: Vector2, target: Vector2, threats: Array, bounds: Vector2) -> Vector2:
+	if threats.is_empty() or origin.is_equal_approx(target):
+		return target
+	var distance: float = origin.distance_to(target)
+	var axis: Vector2 = origin.direction_to(target)
+	var lookahead: float = minf(distance, CIVILIAN_THREAT_LOOKAHEAD)
+	var direct: Vector2 = origin + axis * lookahead
+	var direct_risk: float = _civilian_segment_risk(origin, direct, threats)
+	if direct_risk <= EPS:
+		return target
+	var best: Vector2 = direct
+	var best_score: float = direct_risk * 8.0 + direct.distance_to(target)
+	# Bounded alternatives, deterministic tie order and no all-map search.
+	# Existing wall, rock, hull and locomotion sweeps still validate movement.
+	for angle in [30.0, -30.0, 60.0, -60.0, 90.0, -90.0, 120.0, -120.0, 180.0]:
+		var candidate: Vector2 = (origin + axis.rotated(deg_to_rad(angle)) * lookahead).clamp(Vector2.ZERO, bounds - Vector2.ONE)
+		var score: float = _civilian_segment_risk(origin, candidate, threats) * 8.0 + candidate.distance_to(target)
+		if score + EPS < best_score:
+			best = candidate
+			best_score = score
+	# If no useful alternative exists, retain the least-risk available move.
+	# This is a soft preference, not a guarantee or hard route prohibition.
+	return target if best == direct else best
+
+static func _civilian_navigation_target(craft: Dictionary, target: Vector2) -> Vector2:
+	if _movement_wall_state.is_empty() or not _civilian_auto_travel(craft):
+		return target
+	var state: Dictionary = _movement_wall_state
+	var owner: int = int(craft.get("owner", 0))
+	if owner <= 0 or not state.has("diplomacy"):
+		return target
+	var reach: float = sensor_radius(str(craft["kind"]))
+	if reach <= EPS:
+		return target
+	if not _civilian_threat_ready:
+		_build_civilian_threat_index(state)
+	var origin: Vector2 = craft["position"]
+	var cell := Vector2i((origin / CIVILIAN_THREAT_CELL).floor())
+	var span: int = ceili(reach / CIVILIAN_THREAT_CELL)
+	var threats: Array = []
+	var team: int = _combat_group(state, owner)
+	for y in range(-span, span + 1):
+		for x in range(-span, span + 1):
+			for threat in _civilian_threat_cells.get(cell + Vector2i(x, y), []):
+				if not empires_hostile(state, owner, int(threat["owner"])) or origin.distance_squared_to(threat["point"]) > reach * reach:
+					continue
+				if threat.has("hull") and not ship_visible_to_team(state, threat["hull"], team):
+					continue
+				threats.append(threat)
+	return _civilian_threat_waypoint(origin, target, threats, state["map"]["size"])
+
 static func _navigate(ship: Dictionary, target: Vector2, budget: float, direct_fast_path: bool = true, shared_rock_fast_path: bool = true, target_velocity: Vector2 = Vector2.ZERO) -> float:
+	if budget > EPS:
+		target = _civilian_navigation_target(ship, target)
 	ship["navigation_target"] = target
 	var before: Vector2 = ship["position"]
 	if _locomotion_dt > EPS and _locomotion_used.has(int(ship.get("id", -1))):
@@ -17360,6 +17457,8 @@ static func step(state: Dictionary, dt: float, profile: Dictionary = {}, motion_
 	_step_combat(state, frame, dt)
 	started = _profile_stage(profile, "Combat / repair", started)
 	_movement_wall_state = state
+	_civilian_threat_ready = false
+	_civilian_threat_cells.clear()
 	_movement_wall_grid = wall_grid(state)
 	_wall_nav_budget = WALL_NAV_PLAN_LIMIT
 	_locomotion_dt = dt
@@ -17377,6 +17476,8 @@ static func step(state: Dictionary, dt: float, profile: Dictionary = {}, motion_
 	_locomotion_speed_caps.clear()
 	_movement_wall_grid = {}
 	_movement_wall_state = {}
+	_civilian_threat_cells.clear()
+	_civilian_threat_ready = false
 	if not profile.is_empty():
 		var now: int = Time.get_ticks_usec()
 		profile["Civilian logistics"] = int(profile.get("Civilian logistics", 0)) + frame.civilian_usec

@@ -1,6 +1,8 @@
 # Solarchy — development TODO
 
-## Active completion milestone — v0.183.6
+## Active completion milestone — v0.183.7
+
+- [ ] Verify automatic civilian threat detours, pirate grace/claims, cloak and local sensor limits, detour stability, mining/trade/Armada cohesion, manual override, performance and peer determinism; consider strategic threat-cost routing after local steering playtest. Verify hostile suffix in expanded favor standings/details.
 
 - [ ] Verify coordinated Armada moves and trade transit over long distances, obstacle detours, straggler catch-up, queued/split orders, final slots, combat/withdrawal, host/guest parity. Extend to patrol and distant attack pursuit if needed after playtest.
 
