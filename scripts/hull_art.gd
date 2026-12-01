@@ -419,7 +419,7 @@ func selection_portrait_icon(kind: String, owner: int = 0) -> Texture2D:
 
 func hull_texture(kind: String, empire: Color, detailed: bool, owner: int = 0) -> Texture2D:
 	if kind == "pirate_base":
-		kind = "resource_depot"
+		return _pirate_base_texture(empire)
 	if has_authored_sprite(kind):
 		return sprite_texture(kind, empire, owner)
 	var key: String = "%s:%s:%s" % [kind, empire.to_html(false), str(detailed)]
@@ -436,6 +436,20 @@ func hull_texture(kind: String, empire: Color, detailed: bool, owner: int = 0) -
 			art += '<circle cx="0" cy="0" r="5" fill="#123f68" stroke="#7cdeff" stroke-width="1.2"/><circle cx="0" cy="0" r="2.6" fill="#d9f9ff"/><path d="M-10 -2H-7M7 -2H10M-10 2H-7M7 2H10" stroke="#6bd7ff" stroke-width="0.9"/>'
 		art += '<polygon points="%s" fill="none" stroke="#08111b" stroke-width="2.5" stroke-linejoin="round"/>' % outline
 		art += '<polygon points="%s" fill="none" stroke="#%s" stroke-width="1" stroke-linejoin="round"/></svg>' % [outline, empire.lightened(0.2).to_html(false)]
+		var image := Image.new()
+		image.load_svg_from_string(art)
+		hull_textures[key] = ImageTexture.create_from_image(image)
+	return hull_textures[key]
+
+func _pirate_base_texture(tint: Color) -> Texture2D:
+	var key: String = "pirate_ring:" + tint.to_html(false)
+	if not hull_textures.has(key):
+		var art: String = '<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="-40 -40 80 80"><circle r="31" fill="#14202d" stroke="#8993a0" stroke-width="2"/><circle r="25" fill="#263645" stroke="#0b121d" stroke-width="3"/><circle r="17" fill="#131b24" stroke="#b5b9c2" stroke-width="1.5"/>'
+		for i in range(8):
+			art += '<g transform="rotate(%d)"><rect x="-6" y="-30" width="12" height="13" rx="2" fill="#495463" stroke="#18212a"/><rect x="-3" y="-27" width="6" height="2" fill="#f3a15e"/><rect x="-2" y="-20" width="4" height="7" fill="#%s"/></g>' % [i * 45, tint.to_html(false)]
+		for i in range(4):
+			art += '<g transform="rotate(%d)"><rect x="-4" y="-35" width="8" height="12" rx="2" fill="#717f8c" stroke="#17212c"/><rect x="-1.5" y="-37" width="3" height="8" fill="#cbd5df"/></g>' % [i * 90]
+		art += '<circle r="10" fill="#512c27" stroke="#ec9a59" stroke-width="2"/><circle r="4" fill="#ffe4b0"/></svg>'
 		var image := Image.new()
 		image.load_svg_from_string(art)
 		hull_textures[key] = ImageTexture.create_from_image(image)

@@ -137,10 +137,12 @@ func _test_coarse_mask_deltas() -> void:
 		fog._explored.merge(next, true)
 		fog._update_mask(prior, size)
 		assert(fog._mask_stride == 3)
-		var expected_counts: Dictionary = {}
+		var dimensions: Vector2i = fog._mask_image.get_size()
+		var expected_counts := PackedInt32Array()
+		expected_counts.resize(dimensions.x * dimensions.y)
 		for cell in next:
 			var pixel: Vector2i = fog._mask_cell(cell)
-			expected_counts[pixel] = int(expected_counts.get(pixel, 0)) + 1
+			expected_counts[pixel.y * dimensions.x + pixel.x] += 1
 		assert(fog._mask_live == expected_counts, "Coarse live counts differ")
 		prior = next
 	_assert_mask_parity(fog, prior)

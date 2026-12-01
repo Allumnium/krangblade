@@ -23,6 +23,7 @@ const FLAG_STATION: int = 3
 const FLAG_BUILDER: int = 4
 const FLAG_COLONY: int = 5
 const FLAG_ARMADA_MEMBER: int = 6
+const FLAG_PIRATE_BASE: int = 7
 const ARMADA_MEMBER_RADIUS: float = 1.5
 const FLAG_LIGHT_RADIUS: float = 95.0
 const FLAG_LIGHT_STRENGTH: float = 0.70
@@ -326,20 +327,25 @@ void fragment() {
 	vec2 uv = UV * 2.0 - 1.0;
 	vec2 p = uv * 2.65;
 	float d;
-	if (role < 0.0833) {
+	if (role < 0.0714) {
 		d = min(sword(p), sword(vec2(-p.x, p.y)));
-	} else if (role < 0.25) {
+	} else if (role < 0.2143) {
 		d = eye(p);
-	} else if (role < 0.4167) {
+	} else if (role < 0.3571) {
 		d = cube(p);
-	} else if (role < 0.5833) {
+	} else if (role < 0.5) {
 		d = min(abs(length(p) - 0.72), abs(length(p) - 0.30));
-	} else if (role < 0.75) {
+	} else if (role < 0.6429) {
 		d = wrench(p);
-	} else if (role < 0.9167) {
+	} else if (role < 0.7857) {
 		d = colony_flag(vec2(p.x, -p.y));
-	} else {
+	} else if (role < 0.9286) {
 		d = max(0.0, length(p) - 0.42);
+	} else {
+		float head = max(0.0, length(vec2(p.x, p.y + 0.16)) - 0.67);
+		float jaw = max(abs(p.x) - 0.40, abs(p.y - 0.48) - 0.25);
+		float eyes = min(length(p - vec2(-0.26, -0.17)), length(p - vec2(0.26, -0.17)));
+		d = max(min(head, jaw), 0.18 - eyes);
 	}
 	float aa = max(0.055, fwidth(d));
 	float ink = 1.0 - smoothstep(0.095, 0.095 + aa, d);
@@ -432,6 +438,8 @@ static func armada_flag_priority(kind: String) -> int:
 	return 0
 
 static func ship_flag_role(kind: String) -> int:
+	if kind == "pirate_base":
+		return FLAG_PIRATE_BASE
 	if kind in ["fighter", "cruiser", "destroyer", "railgun_ship"]:
 		return FLAG_COMBAT
 	if kind in ["science_ship", "scout"]:
@@ -444,7 +452,7 @@ static func ship_flag_role(kind: String) -> int:
 
 func queue_ship_flag(point: Vector2, radius: float, tint: Color, role: int = FLAG_ECONOMY, sensor_only: bool = false) -> void:
 	var entries: Array = sensor_flag_entries if sensor_only else ship_flag_entries
-	entries.append([Transform2D(0.0, Vector2.ONE * radius * 10.0, 0.0, point), tint, float(role) / 6.0])
+	entries.append([Transform2D(0.0, Vector2.ONE * radius * 10.0, 0.0, point), tint, float(role) / 7.0])
 
 func queue_health_rect(rect: Rect2, tint: Color) -> void:
 	if rect.size.x <= 0.0 or not rect.intersects(Rect2(Vector2.ZERO, map_canvas.size), true):
