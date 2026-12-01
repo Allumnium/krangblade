@@ -31,6 +31,8 @@ var research_window: Window
 var research_rows: VBoxContainer
 var research_signature: String = ""
 var research_live: Dictionary = {}
+var observed_research: String = ""
+var unread_research_start: String = ""
 var research_icon: Texture2D
 var objective_credit_icon: Texture2D
 var event_button: Button
@@ -457,8 +459,8 @@ func build_research_header(row: Container) -> void:
 	stack.add_child(research_numbers)
 	research_button.pressed.connect(_open_research)
 
-# The badge represents actionable invitations, not a forced popup. Reading
-# the window does not clear it; responding or expiration does.
+# The badge counts actionable ballots/invitations and unread research starts.
+# Ballots clear on response; research-start alerts clear when research is viewed.
 func build_event_header(row: Container, bell_icon: Texture2D) -> void:
 	var standings := Button.new()
 	standings.text = "Favor"
@@ -553,7 +555,7 @@ func _open_events() -> void:
 	if str(session.get("phase")) != "match":
 		return
 	var state: Dictionary = session.get("economy")
-	if state.get("shield_contest", {}).get("phase", "") != "voting":
+	if not unread_research_start.is_empty() or state.get("shield_contest", {}).get("phase", "") != "voting":
 		_open_research()
 		return
 	_refresh_events(state)
@@ -575,11 +577,31 @@ func _refresh_events(state: Dictionary) -> void:
 	var eligible: bool = voting and entrants.has(player) and not state.get("eliminated", []).has(player) and not ECONOMY.is_imperial_owner(state, player)
 	var research: Dictionary = state.get("shared_research", {})
 	var ballot_pending: bool = ECONOMY.research_voter_eligible(state, player) and state.get("match_result", {}).is_empty() and not research.get("proposals", {}).is_empty() and not research.get("ballots", {}).has(player)
-	var pending: int = int(eligible and not votes.has(player)) + int(ballot_pending)
+	var active: String = str(research.get("active", ""))
+	var can_notify: bool = not state.is_empty() and not bool(state.get("imperial_collapsed", false)) and state.get("match_result", {}).is_empty() and not state.get("eliminated", []).has(player)
+	if not can_notify:
+		observed_research = ""
+		unread_research_start = ""
+	else:
+		if not active.is_empty() and active != observed_research:
+			unread_research_start = active
+		observed_research = active
+		if is_instance_valid(research_window) and research_window.visible:
+			unread_research_start = ""
+	var start_pending: bool = not unread_research_start.is_empty()
+	var invitation_pending: bool = eligible and not votes.has(player)
+	var pending: int = int(invitation_pending) + int(ballot_pending) + int(start_pending)
 	event_button.visible = not state.is_empty()
 	event_badge.visible = pending > 0
 	event_badge.text = str(pending)
-	event_button.tooltip_text = "Research vote available" if ballot_pending else ("Imperial event awaiting response" if pending > 0 else "Research votes and Imperial events")
+	var notices := PackedStringArray()
+	if start_pending:
+		notices.append("Research started: %s — Council quorum reached. Click to view research." % _research_title(unread_research_start))
+	if ballot_pending:
+		notices.append("Research vote available")
+	if invitation_pending:
+		notices.append("Imperial event awaiting response")
+	event_button.tooltip_text = "\n".join(notices) if not notices.is_empty() else "Research votes and Imperial events"
 	event_actions.visible = eligible
 	if not voting:
 		event_title.text = "No active invitations"
@@ -647,7 +669,10 @@ func _open_research() -> void:
 	research_window.size = target
 	research_signature = ""
 	research_window.popup_centered(target)
-	_refresh_research(session.get("economy"))
+	unread_research_start = ""
+	var state: Dictionary = session.get("economy")
+	_refresh_research(state)
+	_refresh_events(state)
 
 func _research_title(project: String) -> String:
 	return str(COUNCIL_DETAILS.get(project, ["No active research"])[0])
@@ -718,13 +743,6 @@ func _build_research_rows(active: String, proposals: Dictionary, completed: Arra
 				_research_card(str(project), "Researching" if project == active else "Candidate", true, eligible, ballot)
 		if proposals.is_empty():
 			research_rows.add_child(_research_label("No remaining proposals"))
-		var abstain := Button.new()
-		abstain.text = "Abstain"
-		abstain.disabled = not eligible or ballot.is_empty()
-		HUD.action(abstain)
-		abstain.size_flags_horizontal = Control.SIZE_SHRINK_END
-		research_rows.add_child(abstain)
-		abstain.pressed.connect(_vote_research.bind(""))
 	if not collapsed and contest.get("phase", "") == "voting":
 		var invitation := _research_label("Shield Contest invitation available — open the notification bell in the top bar.")
 		invitation.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -781,11 +799,12 @@ func _research_card(project: String, status: String, candidate: bool, eligible: 
 	stack.add_child(lead)
 	research_live[project] = {"bar": bar, "line": line, "lead": lead}
 	var vote := Button.new()
-	vote.text = "Voted" if ballot == project else "Vote"
-	vote.disabled = not eligible or ballot == project
+	vote.text = "Abstain" if ballot == project else "Vote"
+	vote.disabled = not eligible
+	vote.tooltip_text = "Withdraw your vote for this proposal" if ballot == project else "Support this proposal"
 	HUD.action(vote)
 	header.add_child(vote)
-	vote.pressed.connect(_vote_research.bind(project))
+	vote.pressed.connect(_vote_research.bind("" if ballot == project else project))
 
 func _vote_research(project: String) -> void:
 	session.call("request_research_vote", project)

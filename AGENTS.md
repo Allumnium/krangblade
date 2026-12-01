@@ -1,5 +1,7 @@
 # Solarchy — standing project instructions
 
+- v0.174.3: Selected research proposal Vote becomes Abstain and withdraws support using the existing authoritative empty ballot request. Nonblocking research-start/resume alert on the existing bell from observed replicated active project transitions; click opens research and acknowledges the alert (also cleared while viewing research). Pending ballot and invitation counts remain independent. Fix duplicate population-test initial variable from CI #46742229349. Runtime/visual/ENet pending.
+
 - v0.174.2: Five deterministic cosmetic HP damage regions, cached per art variant and ten-percent damage step; green/orange/red detail portraits and grouped tiles, severity-colored numeric HP/shield readouts, shield first. No part damage mechanics. RTS hull/station shield alpha and width reduced, brief authority shield-hit flash through existing instancing channel; arena unchanged. Restore independent +/- favor sidebar toggle and rank by favor, retain top-bar Favor modal. Missile damage 12→8, railgun stays 48. Fix stale duplicate seed and obsolete cruise-reset test parser blockers; normal ENet smoke still has pre-existing progression timeouts to investigate.
 
 - v0.174.1: Restored four missing shader/arena resource UIDs identified by automatic validation #46740306658. Version and indentation passed, import succeeded, metadata gate prevented gameplay and ENet tests. No validation gate weakened. Add three-player quorum regression; clarify Codex. Fresh CI pending.
