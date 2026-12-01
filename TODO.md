@@ -1,6 +1,8 @@
 # Solarchy — development TODO
 
-## Active completion milestone — v0.183.9
+## Active completion milestone — v0.183.10
+
+- [ ] Verify triple manual/automatic salvage pickup rate, capacity and conservation, unchanged station dropoff and peer parity.
 
 - [ ] Verify independent out-of-order Discovery payouts and no duplicates; target GC/s slider and exact input; mutual sight formation, existing groups and dissolution; half music bus gain with saved settings; runtime and ENet.
 

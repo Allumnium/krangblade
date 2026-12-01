@@ -1,5 +1,7 @@
 # Solarchy — standing project instructions
 
+- v0.183.10: Triple dropped-resource pickup rate for manual and automatic salvage (Freighter 1→3 t/s, other eligible hulls 2→6 t/s before modifiers). Preserve dropoff, cargo limits, range and resource conservation. Codex updated; runtime/ENet pending.
+
 - v0.183.9: Discovery rewards pay independently on actual completion, including early yard/colony events; fleet targets show target-count GC/s with icon; new Armada formation requires pairwise mutual sight (including AI), dissolution remains unrestricted; Music mix 0.30→0.15 without changing saved controls. Runtime, UI/audio and ENet pending.
 
 - v0.183.8: Shipyard rallies accept all finite in-map coordinates, independent of discovered-sector containment. Existing star node is bookkeeping only. Optional entity ID tracks owned or vision-sharing allied hulls/structures, including orbital positions; lost/invalid targets freeze at last known point, yard slot shifts remap references, launches travel to moving vicinity then resume normal behavior. Alt-click fixed point, minimap entity hints, selected yard/launch overlays, authority/worker/RPC updated; direct and real peer fixtures adjusted. Tracking hostile/neutral entities intentionally excluded to avoid fog leaks. Runtime, snapshot and actual ENet pending.

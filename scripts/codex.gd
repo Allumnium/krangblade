@@ -340,7 +340,7 @@ func _mining() -> void:
 	_body("Freighters with Auto-Logistics support team miners and transport internal resources. Freighters pause autonomous travel while receiving nearby cargo and for 3 s after the last pickup, or until full. Existing blocked cargo waits for storage or pickup; resources are not discarded. Asteroids do not block movement.")
 	_section("Salvage & repair")
 	_body("Damaged ships rest at safe own or allied stations when idle. Friendly station territory regenerates %.1f%% of maximum HP per second, rounded up, including walls and structures. The effect appears in selected unit details." % (E.FRIENDLY_REGEN_FRACTION * 100.0))
-	_body("Auto-Salvage collects nearby wreck debris. Harvesters prioritize salvage over mining. Mining, Salvage, Auto-Trade, Auto-Logistics and Collect resume after %.0f s. Stop remains a separate pause." % E.autocast_duration("salvage"))
+	_body("Auto-Salvage collects nearby wreck debris (%.0f t/s for Freighters, %.0f t/s for other eligible hulls). Harvesters prioritize salvage over mining. Mining, Salvage, Auto-Trade, Auto-Logistics and Collect resume after %.0f s. Stop remains a separate pause." % [E.FREIGHTER_TRACTOR_RATE * E.SALVAGE_PICKUP_MULTIPLIER, E.TRACTOR_RATE * E.SALVAGE_PICKUP_MULTIPLIER, E.autocast_duration("salvage")])
 	_table(["Repair ship", "HP/s"], [["Harvester", "%.0f" % E.MINER_REPAIR_RATE], ["Science Vessel", "%.0f" % E.SCIENCE_REPAIR_RATE]])
 
 func _trade() -> void:
