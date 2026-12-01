@@ -3464,7 +3464,7 @@ func _build_result_statistics(state: Dictionary) -> void:
 		details.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		var favor_sources: Dictionary = ECONOMY.imperial_favor_breakdown(state, int(id))
 		for source in favor_sources:
-			_result_label(result_content, "  %s: %+.2f favor" % [source, favor_sources[source]], HUD.MUTED)
+			_result_label(result_content, "  %s: %+.1f favor" % [source, favor_sources[source]], HUD.MUTED)
 		result_content.add_child(HSeparator.new())
 	var note := _result_label(result_content, "Score is informational: 25/50 per ship/structure destroyed; 1 per RP; 0.2 per mined ton, 0.1 per produced ton, 0.01 per GC of trade or base income/taxes, 10 per completed ship/construction, 50 per colony. Victory rules are unchanged.", HUD.MUTED)
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -5111,8 +5111,16 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	elif event.ctrl_pressed:
 		if event.shift_pressed or not hotkeys.trigger(key | KEY_MASK_CTRL):
 			return
-	elif key == KEY_TAB and _cycle_command_kind(event.shift_pressed):
-		pass
+	elif key == KEY_SPACE:
+		if conquest_ui.dialog_visible() or not conquest_ui.activate_latest_notification():
+			return
+	elif key == KEY_TAB:
+		if conquest_ui.dialog_visible():
+			return
+		if selected_units.size() > 1:
+			_cycle_command_kind(event.shift_pressed)
+		elif not _cycle_owned_station(event.shift_pressed):
+			return
 	elif key == hotkeys.value("focus", hotkeys.overrides):
 		_focus_selection()
 	elif key == hotkeys.value("army", hotkeys.overrides):
@@ -5120,6 +5128,23 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	elif not hotkeys.trigger(key):
 		return
 	get_viewport().set_input_as_handled()
+
+func _cycle_owned_station(reverse: bool) -> bool:
+	var state: Dictionary = _state()
+	var owned: Array[int] = []
+	for index in range(state.get("planets", []).size()):
+		var system: Dictionary = state["planets"][index]
+		if int(system["owner"]) == _me() and ECONOMY.has_station(system):
+			owned.append(index)
+	if owned.is_empty():
+		return false
+	var at: int = owned.find(selected)
+	var index: int = owned[posmod(at + (-1 if reverse else 1), owned.size())] if at >= 0 else (owned.back() if reverse else owned[0])
+	_select_building_ref(Vector2i(index, 0), "station")
+	_center_world(ECONOMY.station_position(state, index, celestial_view.orbit_time(state)))
+	_position_territory()
+	map_canvas.queue_redraw()
+	return true
 
 func _build_global_selection_strip() -> void:
 	global_selection_strip = HBoxContainer.new()

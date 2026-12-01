@@ -66,7 +66,7 @@ func update(state: Dictionary, player: int, motion_revision: Variant, map_size: 
 		_revision.clear()
 		_initial_map = state["map"]
 		if _initial_map.has("layout"):
-			_initial_map = MAP.generate(int(_initial_map["seed"]), int(_initial_map.get("player_count", state.get("starting_empires", []).size())), str(_initial_map["layout"]))
+			_initial_map = MAP.generate(int(_initial_map["seed"]), int(_initial_map.get("player_count", state.get("starting_empires", []).size())), str(_initial_map["layout"]), str(_initial_map.get("pirates", MAP.DEFAULT_PIRATES)), _initial_map.get("settings", {}))
 		_seed_rock_memory()
 		_seed_starting_memory(state, player)
 	var team: int = ECONOMY._combat_group(state, player)

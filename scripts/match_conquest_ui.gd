@@ -24,6 +24,9 @@ var favor_toggle: Button
 var favor_details: Button
 var favor_window: Window
 var favor_summary: Label
+var favor_grid: GridContainer
+var favor_signature: String = ""
+var favor_icons: Array[Texture2D] = []
 var research_button: Button
 var research_name: Label
 var research_numbers: Label
@@ -69,6 +72,7 @@ func build(owner: Control, session_node: Node, canvas: Control, overlay: Control
 	favor_toggle = _make_toggle("+", "Expand Empire favor standings", _toggle_favor)
 	favor_details = _make_toggle("Details", "Empire favor standings and victory progress", _open_favor)
 	research_icon = icon_query.call("auto_research")
+	favor_icons.assign([HUD.resource_icon("GC", 24), icon_query.call("attack"), research_icon, icon_query.call("hold")])
 	objective_credit_icon = HUD.resource_icon("GC", 14)
 	_build_favor_window(owner)
 	_build_research_window(owner)
@@ -92,6 +96,15 @@ func _make_toggle(label: String, hint: String, action: Callable) -> Button:
 func pulse(_delta: float) -> void:
 	var state: Dictionary = session.get("economy")
 	_update_completion(state)
+	if is_instance_valid(research_button):
+		var pending: bool = _local_ballot_pending(state)
+		var pulse_amount: float = (0.5 + 0.5 * sin(float(Time.get_ticks_msec()) * TAU / 1100.0)) if pending else 0.0
+		research_button.modulate = Color.WHITE.lerp(Color(1.45, 1.26, 0.75), pulse_amount)
+
+func _local_ballot_pending(state: Dictionary) -> bool:
+	var player: int = int(local_player.call())
+	var research: Dictionary = state.get("shared_research", {})
+	return ECONOMY.research_voter_eligible(state, player) and state.get("match_result", {}).is_empty() and not research.get("proposals", {}).is_empty() and not research.get("ballots", {}).has(player)
 
 func _update_completion(state: Dictionary) -> void:
 	var now: int = Time.get_ticks_msec()
@@ -139,7 +152,7 @@ func _category_height(category: String, status: Dictionary) -> float:
 	if category == "Discovery":
 		return _intro_height(status)
 	if category == "Empire":
-		return 56.0
+		return 38.0
 	return CATEGORY_HEIGHT
 
 func _strike(font: Font, point: Vector2, value: String, font_size: int, max_width: float) -> void:
@@ -253,15 +266,8 @@ func _draw_getting_started(font: Font, x: float, edge: float, y: float, status: 
 			_strike(font, Vector2(x, line_y), label, 12, width - 64.0)
 		line_y += 18.0
 
-func _draw_victory_objectives(font: Font, x: float, edge: float, y: float, state: Dictionary) -> void:
-	var player: int = int(local_player.call())
-	var favor: float = ECONOMY.imperial_favor(state, player)
-	var width: float = maxf(1.0, edge - x - 82.0)
-	var labels: Array[String] = ["Overthrow the Empire", "100 Empire favor (%.1f/100)" % favor]
-	for i in range(labels.size()):
-		var point := Vector2(x, y + 15.0 + float(i) * 18.0)
-		objectives_overlay.draw_string(font, point, labels[i], HORIZONTAL_ALIGNMENT_LEFT, width, 12, HEADER_TINT)
-		objectives_overlay.draw_string(font, Vector2(edge - 80.0, point.y), "Win the game", HORIZONTAL_ALIGNMENT_RIGHT, 80.0, 11, DONE_TINT)
+func _draw_victory_objectives(font: Font, x: float, edge: float, y: float, _state: Dictionary) -> void:
+	objectives_overlay.draw_string(font, Vector2(x, y + 15.0), "Defeat Empire -or- Earn 100 Favor", HORIZONTAL_ALIGNMENT_LEFT, maxf(1.0, edge - x), 12, HEADER_TINT)
 
 func _draw_standings(state: Dictionary, font: Font, x: float, edge: float, y: float) -> void:
 	var roster: Dictionary = session.get("players")
@@ -320,10 +326,18 @@ func _build_favor_window(owner: Control) -> void:
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	content.add_child(scroll)
-	favor_summary = _research_label("", 14)
-	favor_summary.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var stack := VBoxContainer.new()
+	stack.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(stack)
+	favor_summary = _research_label("", 13)
 	favor_summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	scroll.add_child(favor_summary)
+	stack.add_child(favor_summary)
+	favor_grid = GridContainer.new()
+	favor_grid.columns = 7
+	favor_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	favor_grid.add_theme_constant_override("h_separation", 8)
+	favor_grid.add_theme_constant_override("v_separation", 6)
+	stack.add_child(favor_grid)
 	var close := Button.new()
 	close.text = "Close"
 	HUD.action(close)
@@ -335,8 +349,37 @@ func _open_favor() -> void:
 		return
 	close_notifications()
 	var viewport: Vector2 = map_canvas.get_viewport_rect().size
-	favor_window.popup_centered(Vector2i(maxi(1, mini(620, int(viewport.x) - 32)), maxi(1, mini(680, int(viewport.y) - 32))))
+	favor_window.popup_centered(Vector2i(maxi(1, mini(780, int(viewport.x) - 32)), maxi(1, mini(680, int(viewport.y) - 32))))
 	_refresh_favor(session.get("economy"))
+
+func _favor_number(value: float) -> String:
+	var rounded: float = roundf(value * 10.0) / 10.0
+	if is_zero_approx(rounded):
+		return "0"
+	return ("%+.0f" % rounded) if is_equal_approx(rounded, roundf(rounded)) else ("%+.1f" % rounded)
+
+func _favor_cell(value: String, tint: Color, heading: bool = false, symbol: Texture2D = null) -> void:
+	var panel := PanelContainer.new()
+	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	panel.add_theme_stylebox_override("panel", HUD.surface(Color("#192e40") if heading else Color("#122337"), Color("#284661"), 4, 5))
+	favor_grid.add_child(panel)
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	panel.add_child(row)
+	if symbol != null:
+		var icon := TextureRect.new()
+		icon.texture = symbol
+		icon.custom_minimum_size = Vector2(18, 18)
+		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		row.add_child(icon)
+	var label := _research_label(value, 12)
+	label.modulate = tint
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	label.clip_text = true
+	label.tooltip_text = value
+	row.add_child(label)
 
 func _refresh_favor(state: Dictionary) -> void:
 	if not is_instance_valid(favor_window) or not favor_window.visible:
@@ -347,28 +390,40 @@ func _refresh_favor(state: Dictionary) -> void:
 		var av: float = ECONOMY.imperial_favor(state, int(a))
 		var bv: float = ECONOMY.imperial_favor(state, int(b))
 		return int(a) < int(b) if av == bv else av > bv)
-	var lines := PackedStringArray()
-	lines.append("Reach %.0f favor or destroy the Imperial capital to win." % ECONOMY.IMPERIAL_FAVOR_MAX)
-	if bool(state.get("imperial_collapsed", false)):
-		lines.append("Imperial capital destroyed — match ended.")
-	else:
-		lines.append("Trade with the Empire, fund research and defeat pirates to earn favor. Rival losses reduce it; favor drifts toward zero.")
+	favor_summary.text = "Defeat Empire -or- Earn 100 Favor\nTrade, pirate destruction and research earn favor. Aggression reduces it. Contributions decay toward zero." if not bool(state.get("imperial_collapsed", false)) else "Imperial capital destroyed — match ended."
+	var rows: Array = []
 	for player in players:
 		var id: int = int(player)
-		var score: float = ECONOMY.imperial_favor(state, id)
-		var name_text: String = str(roster.get(id, {}).get("name", "Player %d" % id))
-		var status: String = " (defeated)" if state.get("eliminated", []).has(id) else ""
-		lines.append("\n%s%s — %+.2f / %.0f" % [name_text, status, score, ECONOMY.IMPERIAL_FAVOR_MAX])
 		var totals: Dictionary = ECONOMY.imperial_favor_breakdown(state, id)
-		var sources: Array = totals.keys()
-		sources.sort()
-		if sources.is_empty():
-			lines.append("    No favor changes yet.")
-		for source in sources:
-			lines.append("    %s: %+.2f" % [source, float(totals[source])])
-	var summary: String = "\n".join(lines)
-	if favor_summary.text != summary:
-		favor_summary.text = summary
+		var trade: float = float(totals.get("Imperial trade", 0.0))
+		var pirates: float = float(totals.get("Pirate destruction", 0.0))
+		var science: float = float(totals.get("Research", 0.0))
+		var aggression: float = float(totals.get("Imperial asset destruction", 0.0)) + float(totals.get("Defensive combat", 0.0)) + float(totals.get("Rival asset destruction", 0.0))
+		var score: float = ECONOMY.imperial_favor(state, id)
+		var other: float = score - trade - pirates - science - aggression
+		var name_text: String = str(roster.get(id, {}).get("name", "Player %d" % id))
+		if state.get("eliminated", []).has(id):
+			name_text += " (out)"
+		var values: Array = []
+		for value in [trade, pirates, science, aggression, other, score]:
+			values.append(_favor_number(float(value)))
+		rows.append({"id": id, "name": name_text, "values": values})
+	var signature: String = str(rows)
+	if signature == favor_signature:
+		return
+	favor_signature = signature
+	for child in favor_grid.get_children():
+		favor_grid.remove_child(child)
+		child.queue_free()
+	_favor_cell("Faction", HEADER_TINT, true)
+	for i in range(4):
+		_favor_cell(["Trade", "Pirates", "Research", "Aggression"][i], HEADER_TINT, true, favor_icons[i])
+	_favor_cell("Other", HEADER_TINT, true)
+	_favor_cell("Total", HEADER_TINT, true)
+	for entry in rows:
+		_favor_cell(entry["name"], empire_color.call(int(entry["id"])))
+		for value in entry["values"]:
+			_favor_cell(str(value), _favor_color(float(value)))
 
 func _toggle_favor() -> void:
 	favor_expanded = not favor_expanded
@@ -641,6 +696,22 @@ func _notification_row(message: String, tint: Color, action: Callable = Callable
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		label.modulate = tint
 		notification_rows.add_child(label)
+
+func activate_latest_notification() -> bool:
+	for entry in notice_source.call("notification_entries"):
+		if entry.has("alert"):
+			_activate_notification(Callable(notice_source, "jump_notification").bind(entry["alert"]))
+			return true
+		if entry.get("action", "") == "research":
+			_activate_notification(_open_research)
+			return true
+		if entry.get("action", "") == "favor":
+			_activate_notification(_open_favor)
+			return true
+	if _local_ballot_pending(session.get("economy")):
+		_activate_notification(_open_research)
+		return true
+	return false
 
 func _activate_notification(action: Callable) -> void:
 	close_notifications()

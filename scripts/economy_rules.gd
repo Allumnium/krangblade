@@ -18078,7 +18078,7 @@ const IMPERIAL_COMBAT_FAVOR = {
 	"station": [10.0, 15.0], "shipyard": [3.0, 5.0],
 	"defense_cannon": [1.0, 1.0], "pirate_base": [10.0, 0.0]
 }
-const MISSION_CATEGORIES = ["Discovery", "Empire", "Other"]
+const MISSION_CATEGORIES = ["Discovery", "Empire"]
 const GETTING_STARTED_BUILDINGS = {"Metals": "Industry", "Food": "Farm", "habitation": "Housing"}
 const DISCOVERY_REWARDS = {"buildings": 250, "shipyard": 500, "colonized": 750}
 
@@ -18195,7 +18195,14 @@ static func _decay_imperial_favor(state: Dictionary, dt: float) -> void:
 		if value != 0.0 and int(state.get("_favor_first", -1)) != id:
 			var updated: float = move_toward(value, 0.0, amount)
 			scores[player] = updated
-			_record_favor_delta(state, id, "Decay toward zero", updated - value)
+			# Preserve net linear decay while shrinking signed source balances.
+			var all_scores: Dictionary = state.get("favor_breakdown", {})
+			var totals: Dictionary = all_scores.get(id, {})
+			var factor: float = updated / value
+			for source in totals:
+				totals[source] = float(totals[source]) * factor
+			all_scores[id] = totals
+			state["favor_breakdown"] = all_scores
 
 # Called only for actual destruction in the simultaneous damage resolver.
 # Unknown asset kinds remain unscored until their values are agreed.

@@ -1,6 +1,7 @@
 # Solarchy — development TODO
 
-## Active completion milestone — v0.178.1
+## Active completion milestone — v0.179.0
+- [ ] Verify Space latest actionable notification, Tab station cycling and group behavior, modal/chat/direct-control guards, single objective, favor ledger sum/decay including mixed signs, rounded table and narrow UI, ballot flash. Profile fog vs reveal at matched fleet sizes (vision union, sensors, rock memory, mask upload, authority and frame p95); consider packed incremental coverage with separate visual mask after measurement. Verify fog memory respects map settings.
 - [ ] Verify Housing tax icon, base/rank-adjusted rate and max-level/planetless variants; attack alert jump/follow for allied hull, station, yard, destroyed target fallback and manual camera override.
 - [ ] Validate all settings across solo/host/guest, host-only edits/readiness, deterministic geometry/resources, metal-only orbital belts, frontier crystal availability, economy/Imperial balance and preview layout. Prior failed core and normal ENet checks unresolved.
 - [ ] Verify AI response 3–20s, every technology utility, circumstance-driven switching, cooldown exact boundary/abstention/new ballot/guest rejection, UI progress. Verify stable mining/berth separation and physical ranges, manual position and combat parity; nearby allied station/repair hull selection, no distant withdrawal, source loss, healing/recovery, 30s manual override, direct control/colonization, fleet stress and actual ENet. Prior core/normal ENet failures remain open.
