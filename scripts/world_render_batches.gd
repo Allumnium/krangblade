@@ -22,6 +22,8 @@ const FLAG_ECONOMY: int = 2
 const FLAG_STATION: int = 3
 const FLAG_BUILDER: int = 4
 const FLAG_COLONY: int = 5
+const FLAG_ARMADA_MEMBER: int = 6
+const ARMADA_MEMBER_RADIUS: float = 1.5
 const FLAG_LIGHT_RADIUS: float = 95.0
 const FLAG_LIGHT_STRENGTH: float = 0.70
 var mobile_hulls: Node2D
@@ -324,18 +326,20 @@ void fragment() {
 	vec2 uv = UV * 2.0 - 1.0;
 	vec2 p = uv * 2.65;
 	float d;
-	if (role < 0.1) {
+	if (role < 0.0833) {
 		d = min(sword(p), sword(vec2(-p.x, p.y)));
-	} else if (role < 0.3) {
+	} else if (role < 0.25) {
 		d = eye(p);
-	} else if (role < 0.5) {
+	} else if (role < 0.4167) {
 		d = cube(p);
-	} else if (role < 0.7) {
+	} else if (role < 0.5833) {
 		d = min(abs(length(p) - 0.72), abs(length(p) - 0.30));
-	} else if (role < 0.9) {
+	} else if (role < 0.75) {
 		d = wrench(p);
-	} else {
+	} else if (role < 0.9167) {
 		d = colony_flag(vec2(p.x, -p.y));
+	} else {
+		d = max(0.0, length(p) - 0.42);
 	}
 	float aa = max(0.055, fwidth(d));
 	float ink = 1.0 - smoothstep(0.095, 0.095 + aa, d);
@@ -440,7 +444,7 @@ static func ship_flag_role(kind: String) -> int:
 
 func queue_ship_flag(point: Vector2, radius: float, tint: Color, role: int = FLAG_ECONOMY, sensor_only: bool = false) -> void:
 	var entries: Array = sensor_flag_entries if sensor_only else ship_flag_entries
-	entries.append([Transform2D(0.0, Vector2.ONE * radius * 10.0, 0.0, point), tint, float(role) * 0.2])
+	entries.append([Transform2D(0.0, Vector2.ONE * radius * 10.0, 0.0, point), tint, float(role) / 6.0])
 
 func queue_health_rect(rect: Rect2, tint: Color) -> void:
 	if rect.size.x <= 0.0 or not rect.intersects(Rect2(Vector2.ZERO, map_canvas.size), true):
