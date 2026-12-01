@@ -4289,6 +4289,7 @@ func _initialize() -> void:
 	_test_shared_technology_adoption()
 	_test_shared_research_ballots()
 	_test_limited_council_ballot()
+	_test_research_quorum()
 	_test_research_locked_yard_hulls()
 	_test_shared_research_leadership()
 	_test_imperial_collapse()
@@ -7150,6 +7151,30 @@ func _test_shared_research_ballots() -> void:
 	assert(not ECON.shared_research_tally(state)["projects"].has("b"))
 	print("PASS: replaceable research ballots, live favor tally and explicit switch progress policies")
 
+
+func _test_research_quorum() -> void:
+	var state: Dictionary = _funded_fixture(_planetary_fixture(717, 3), {1: {"team": 1}, 2: {"team": 2}, 3: {"team": 3}}, [1, 2, 3])
+	state["imperial_owner"] = 99
+	state["teams"][99] = 99
+	var research: Dictionary = state["shared_research"]
+	research["revealed"] = []
+	ECON._refill_council_proposals(state)
+	assert(ECON.research_votes_required(state) == 2)
+	ECON._select_council_research(state)
+	assert(research["active"] == "")
+	assert(ECON.authority_research_vote_for(state, 1, "fleet_standardization"))
+	assert(research["active"] == "")
+	assert(ECON.authority_research_vote_for(state, 2, "harvester_standardization"))
+	assert(research["active"] == "")
+	assert(not ECON.set_shared_research_vote(state, 99, "fleet_standardization"))
+	assert(ECON.authority_research_vote_for(state, 3, "fleet_standardization"))
+	assert(research["active"] == "fleet_standardization")
+	research["progress"] = 17.0
+	assert(ECON.authority_research_vote_for(state, 3, ""))
+	assert(research["active"] == "" and research["paused_progress"]["fleet_standardization"] == 17.0)
+	assert(ECON.authority_research_vote_for(state, 2, "fleet_standardization"))
+	assert(research["active"] == "fleet_standardization" and research["progress"] == 17.0)
+	print("PASS: three-faction research quorum, split votes, Imperial exclusion and pause/resume")
 
 func _test_limited_council_ballot() -> void:
 	var state: Dictionary = _funded_fixture(_planetary_fixture(712, 2), {1: {"team": 1}, 2: {"team": 2}}, [1, 2])

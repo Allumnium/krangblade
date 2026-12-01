@@ -1,5 +1,7 @@
 # Solarchy — standing project instructions
 
+- v0.174.1: Restored four missing shader/arena resource UIDs identified by automatic validation #46740306658. Version and indentation passed, import succeeded, metadata gate prevented gameplay and ENet tests. No validation gate weakened. Add three-player quorum regression; clarify Codex. Fresh CI pending.
+
 - v0.174.0: Discovery objectives in fixed display order (250/500/750 GC), paid once at actual completion; no filler in empty categories; Empire victory objectives. Per-project research costs, half of living competitors must support the same proposal; no Imperial ballot, no automatic start, losing quorum pauses without losing work; retain favor weights among qualifying projects. AI votes before activation, Imperial science still contributes. Research bell opens ballot, remains visible with one pending badge until a local vote; compact research UI. Godot/visual/ENet pending.
 
 - v0.173.2: Destroying the Imperial capital ends the RTS immediately in individual victory for the competing faction credited with the lethal damage by the existing authority combat resolver. No alliance sharing or further conquest after collapse. Capital destruction takes precedence over favor reached within the same simultaneous authority substep; uncredited/noncompeting destruction ends in a draw. Preserve collapse cleanup, normal favor victory and ordinary last-surviving-side conquest. Codex/result/favor UI and semantic/real ENet fixtures updated; Godot runtime pending.
