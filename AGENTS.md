@@ -1,5 +1,7 @@
 # Solarchy — standing project instructions
 
+- v0.183.11: Remove logistics lens and its storage/shipment overlay, remove flag toggle and keep visibility-eligible icons always enabled (retain existing zoom fade and fog rules). Rename Pheromones to Ship trails with exact tooltip; default trail behavior unchanged. Runtime/UI/ENet pending.
+
 - v0.183.10: Triple dropped-resource pickup rate for manual and automatic salvage (Freighter 1→3 t/s, other eligible hulls 2→6 t/s before modifiers). Preserve dropoff, cargo limits, range and resource conservation. Codex updated; runtime/ENet pending.
 
 - v0.183.9: Discovery rewards pay independently on actual completion, including early yard/colony events; fleet targets show target-count GC/s with icon; new Armada formation requires pairwise mutual sight (including AI), dissolution remains unrestricted; Music mix 0.30→0.15 without changing saved controls. Runtime, UI/audio and ENet pending.

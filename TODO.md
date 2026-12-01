@@ -1,6 +1,8 @@
 # Solarchy — development TODO
 
-## Active completion milestone — v0.183.10
+## Active completion milestone — v0.183.11
+
+- [ ] Verify removed lens buttons/overlay, always-enabled flag rendering and picking with existing zoom/fog, Ship trails toggle and exact tooltip, runtime and ENet.
 
 - [ ] Verify triple manual/automatic salvage pickup rate, capacity and conservation, unchanged station dropoff and peer parity.
 
