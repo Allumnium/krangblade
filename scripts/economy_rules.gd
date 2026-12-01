@@ -4853,10 +4853,16 @@ static func base_ship_speed(kind: String) -> float:
 		"resource_depot", "defense_cannon", "wall_node", "wall_segment": return 0.0
 	return SHIP_SPEED
 
+# Stable per-hull angular variation, not fresh per-tick randomness.
+static func _approach_spread(ship: Dictionary, maximum: float) -> float:
+	return (float(posmod(hash(int(ship["id"])), 1001)) / 500.0 - 1.0) * maximum
+
 static func _waiting_berth(state: Dictionary, ship: Dictionary, center: Vector2, reach: float, preferred: Vector2) -> Vector2:
 	var axis: Vector2 = preferred.normalized()
 	if axis.is_zero_approx():
-		axis = Vector2.from_angle(float(int(ship["id"]) % 24) * TAU / 24.0)
+		axis = Vector2.RIGHT
+	if not military_hull(str(ship["kind"])) and (not ship.has("unit_order") or bool(ship.get("unit_order", {}).get("automatic", false))):
+		axis = axis.rotated(_approach_spread(ship, 0.35))
 	# Long-distance approaches need no berth search until they reach the dock.
 	if (ship["position"] as Vector2).distance_to(center) > reach * 3.0:
 		return center + axis * reach * 0.9
@@ -6380,7 +6386,7 @@ static func _assign_mining_chunk(state: Dictionary, ship: Dictionary, field_inde
 	ship["chunk"] = int(chunk["id"])
 	var field: Dictionary = state["map"]["fields"][field_index]
 	_update_mining_rock(ship, field, chunk, float(state["elapsed"]))
-	ship["mining_target"] = mining_intercept(ship["position"], field, chunk, float(state["elapsed"]))
+	ship["mining_target"] = mining_intercept(ship["position"], field, chunk, float(state["elapsed"]), 0.0 if bool(ship.get("manual_mine", false)) else _approach_spread(ship, 0.4))
 	ship.erase("mining_repositioning")
 	ship["mining_mode"] = "outbound"
 	ship["route"] = []
@@ -6584,7 +6590,7 @@ static func mining_rock_position(field: Dictionary, chunk: Dictionary, elapsed: 
 		return chunk["position"]
 	return (field["orbit_center"] as Vector2) + (chunk["orbit_offset"] as Vector2).rotated(fposmod(maxf(0.0, elapsed) * mining_orbit_rate(field, chunk), TAU))
 
-static func mining_intercept(position: Vector2, field: Dictionary, chunk: Dictionary, elapsed: float) -> Vector2:
+static func mining_intercept(position: Vector2, field: Dictionary, chunk: Dictionary, elapsed: float, spread: float = 0.0) -> Vector2:
 	var rock_radius: float = float(chunk.get("radius", 0.0))
 	var rate: float = mining_orbit_rate(field, chunk)
 	var rock: Vector2 = mining_rock_position(field, chunk, elapsed)
@@ -6592,7 +6598,7 @@ static func mining_intercept(position: Vector2, field: Dictionary, chunk: Dictio
 		var radial: Vector2 = rock.direction_to(position)
 		if radial.is_zero_approx():
 			radial = Vector2.RIGHT
-		return rock + radial * (rock_radius + MINING_APPROACH_RANGE)
+		return rock + radial.rotated(spread) * (rock_radius + MINING_APPROACH_RANGE * (0.9 if not is_zero_approx(spread) else 1.0))
 	# Solve the travel-time lead with a bounded fixed-point iteration. Offset
 	# outward and forward so the asteroid passes beside, not through, the hull.
 	var center: Vector2 = field["orbit_center"]
@@ -6603,7 +6609,8 @@ static func mining_intercept(position: Vector2, field: Dictionary, chunk: Dictio
 	for iteration in range(4):
 		var future: Vector2 = mining_rock_position(field, chunk, elapsed + eta)
 		var radial: Vector2 = center.direction_to(future)
-		target = future + radial * outward + radial.rotated(PI * 0.5) * signf(rate) * forward
+		var offset: Vector2 = radial * outward + radial.rotated(PI * 0.5) * signf(rate) * forward
+		target = future + offset.rotated(spread) * (0.94 if not is_zero_approx(spread) else 1.0)
 		eta = position.distance_to(target) / MINER_SPEED
 	return target
 
@@ -6644,7 +6651,7 @@ static func _miner_outbound(state: Dictionary, ship: Dictionary, field: Dictiona
 			ship["mining_mode"] = "mining"
 			ship["mining_years"] = 0.0
 		else:
-			ship["mining_target"] = mining_intercept(ship["position"], field, chunk, elapsed)
+			ship["mining_target"] = mining_intercept(ship["position"], field, chunk, elapsed, 0.0 if bool(ship.get("manual_mine", false)) else _approach_spread(ship, 0.4))
 
 static func _miner_extract(state: Dictionary, ship: Dictionary, field: Dictionary, field_index: int, budgets: Array, dt: float) -> void:
 	ship["mining_years"] = float(ship.get("mining_years", 0.0)) + dt
@@ -6665,14 +6672,14 @@ static func _miner_extract(state: Dictionary, ship: Dictionary, field: Dictionar
 		var radius: float = float(chunk.get("radius", 0.0))
 		if not bool(ship.get("mining_repositioning", false)) and not mining_in_range(ship["position"], rock, radius):
 			ship["mining_repositioning"] = true
-			ship["mining_target"] = mining_intercept(ship["position"], field, chunk, elapsed)
+			ship["mining_target"] = mining_intercept(ship["position"], field, chunk, elapsed, 0.0 if bool(ship.get("manual_mine", false)) else _approach_spread(ship, 0.4))
 		if bool(ship.get("mining_repositioning", false)):
 			var target: Vector2 = ship["mining_target"]
 			_navigate(ship, target, _navigation_budget(ship, target, dt))
 			if (ship["position"] as Vector2).distance_to(target) > 0.1:
 				return
 			if not mining_in_range(ship["position"], rock, radius, true):
-				ship["mining_target"] = mining_intercept(ship["position"], field, chunk, elapsed)
+				ship["mining_target"] = mining_intercept(ship["position"], field, chunk, elapsed, 0.0 if bool(ship.get("manual_mine", false)) else _approach_spread(ship, 0.4))
 				return
 			ship.erase("mining_repositioning")
 		# Maintain the existing relative mining offset as the rock orbits.
@@ -7755,7 +7762,7 @@ static func supports_autocast(ship: Dictionary, mode: String) -> bool:
 		"salvage": return ship.get("kind", "") in ["ship", "miner", "science_ship"]
 		"trade", "logistics": return ship.get("kind", "") == "ship"
 		"collect", "research": return ship.get("kind", "") == "science_ship"
-		"retreat": return SHIP_KINDS.has(ship.get("kind", ""))
+		"retreat": return false
 	return false
 
 static func mining_resource_enabled(ship: Dictionary, resource: String) -> bool:
@@ -8266,6 +8273,7 @@ const COUNCIL_TECHNOLOGIES = ["fleet_standardization", "harvester_standardizatio
 const COUNCIL_EXCLUSIONS = {"fleet_standardization": "harvester_standardization", "harvester_standardization": "fleet_standardization", "railgun_technology": "destroyer_doctrine", "destroyer_doctrine": "railgun_technology", "planetary_engineering": "planetary_enrichment", "planetary_enrichment": "planetary_engineering", "reinforced_hulls": SHIELD_PROJECT_ID, SHIELD_PROJECT_ID: "reinforced_hulls"}
 const SHIELD_PROJECT_ID: String = "shield"
 const RESEARCH_CRYSTALS_PER_FAVOR: float = 10.0
+const RESEARCH_VOTE_COOLDOWN: float = 30.0
 
 static func shared_research_status(state: Dictionary) -> Dictionary:
 	return (state.get("shared_research", {}) as Dictionary).duplicate(true)
@@ -8359,6 +8367,8 @@ static func _refill_council_proposals(state: Dictionary) -> void:
 		if _propose_shared_research(state, str(project_id), float(COUNCIL_RESEARCH_COSTS[project_id])) and not revealed.has(project_id):
 			revealed.append(project_id)
 	research["ballots"].clear()
+	research["vote_ready"] = {}
+	research["ballot_opened_at"] = float(state.get("elapsed", 0.0))
 
 # Authority-only proposals; callers must use an approved project catalog.
 # Project costs are immutable after nomination.
@@ -8383,9 +8393,24 @@ static func _research_voter_eligible(state: Dictionary, player: int) -> bool:
 static func authority_research_vote_for(state: Dictionary, id: int, project_id: String) -> bool:
 	if not _authority_active_player(state, id) or int(state.get("imperial_owner", 0)) <= 0:
 		return false
-	if not set_shared_research_vote(state, id, project_id):
+	if not _cast_council_ballot(state, id, project_id):
 		return false
 	_select_council_research(state)
+	return true
+
+static func research_vote_remaining(state: Dictionary, player: int) -> float:
+	return maxf(0.0, float(state.get("shared_research", {}).get("vote_ready", {}).get(player, 0.0)) - float(state.get("elapsed", 0.0)))
+
+# All live human and AI vote mutations go through this authority gate.
+static func _cast_council_ballot(state: Dictionary, player: int, project_id: String) -> bool:
+	var research: Dictionary = state.get("shared_research", {})
+	if str(research.get("ballots", {}).get(player, "")) == project_id or research_vote_remaining(state, player) > EPS:
+		return false
+	if not set_shared_research_vote(state, player, project_id):
+		return false
+	var deadlines: Dictionary = research.get("vote_ready", {})
+	deadlines[player] = float(state.get("elapsed", 0.0)) + RESEARCH_VOTE_COOLDOWN
+	research["vote_ready"] = deadlines
 	return true
 
 static func set_shared_research_vote(state: Dictionary, player: int, project_id: String) -> bool:
@@ -9097,6 +9122,8 @@ static func _set_auto_cooldown(state: Dictionary, ship: Dictionary) -> void:
 		_cooldown_deadlines.schedule(int(ship["id"]), deadline)
 
 static func _set_unit_order(state: Dictionary, ship: Dictionary, order: Dictionary) -> void:
+	if not bool(order.get("automatic", false)) and not bool(order.get("exploration", false)):
+		_manual_retreat_override(state, ship)
 	ship.erase("armada_reform_pending")
 	ship.erase("colony_transform_progress")
 	ship.erase("stop_until")
@@ -10519,6 +10546,7 @@ static func issue_unit_order(state: Dictionary, player: int, ids: Array, order: 
 		_extend_patrol_from_queue(state, graph, ship)
 		ship.erase("wander_cooldown_override")
 		_set_auto_cooldown(state, ship)
+		_manual_retreat_override(state, ship)
 		accepted = true
 	return accepted
 
@@ -11144,11 +11172,16 @@ static func _priority_travel(ship: Dictionary) -> bool:
 		return bool(order.get("move_only", false)) and (ship.has("local_move_target") or not ship.get("route", []).is_empty())
 	return bool(ship.get("move_only", false)) and ship.has("local_move_target")
 
+static func _manual_retreat_override(state: Dictionary, ship: Dictionary) -> void:
+	_cancel_auto_withdrawal(ship)
+	ship["retreat_ready_at"] = float(state.get("elapsed", 0.0)) + 30.0
+
 static func _cancel_auto_withdrawal(ship: Dictionary) -> void:
 	if not bool(ship.get("retreating", false)):
 		return
 	ship["retreating"] = false
 	ship.erase("repair_site")
+	ship.erase("repair_ship")
 	ship.erase("withdrawal_objective")
 	ship["route"] = []
 	ship["leg"] = 0.0
@@ -14365,6 +14398,73 @@ static func _work_armada_trade(state: Dictionary, frame: STEP_FRAME, ship: Dicti
 static func _ai_research_active(state: Dictionary) -> bool:
 	return int(state.get("imperial_owner", 0)) > 0 and not str(state.get("shared_research", {}).get("active", "")).is_empty()
 
+# Evaluate the faction's actual assets and strategic circumstances. Fixed
+# seeded tie-breakers avoid identical opening votes without random churn.
+static func _ai_council_scores(state: Dictionary, player: int, options: Array) -> Dictionary:
+	var counts: Dictionary = {}
+	var heavy: float = 0.0
+	var military: float = 0.0
+	var damaged: float = 0.0
+	var owned: float = 0.0
+	var habitable: float = 0.0
+	var crowded: float = 0.0
+	var crystals: float = 0.0
+	var yards: float = 0.0
+	var pirates: float = 0.0
+	var wars: float = 0.0
+	var freighters: float = 0.0
+	for other in state.get("teams", {}):
+		if int(other) != player and empires_hostile(state, player, int(other)):
+			wars += 1.0
+	for ship in state.get("ships", []):
+		var owner: int = int(ship["owner"])
+		var kind: String = str(ship["kind"])
+		if owner == PIRATE_OWNER and military_hull(kind):
+			pirates += 1.0
+		if owner != player or not SHIP_KINDS.has(kind):
+			continue
+		counts[kind] = float(counts.get(kind, 0.0)) + 1.0
+		if military_hull(kind):
+			military += 1.0
+		if kind in ["cruiser", "destroyer", "railgun_ship"]:
+			heavy += 1.0
+		if kind == "ship":
+			freighters += 1.0
+		damaged += 1.0 - clampf(float(ship.get("hp", hull_max_hp(ship))) / maxf(1.0, hull_max_hp(ship)), 0.0, 1.0)
+	for planet in state.get("planets", []):
+		if int(planet["owner"]) != player:
+			continue
+		owned += 1.0
+		habitable += 1.0 if bool(planet.get("habitable_growth", false)) else 0.0
+		crowded += float(planet.get("habitation_level", 0))
+		crystals += float(planet.get("stock", {}).get("Crystals", 0.0))
+		yards += float(operational_shipyards(planet))
+		for job in planet.get("queue", []):
+			var kind: String = str(job["kind"])
+			if SHIP_KINDS.has(kind):
+				counts[kind] = float(counts.get(kind, 0.0)) + 1.0
+	var result: Dictionary = {}
+	var research: Dictionary = state["shared_research"]
+	for project in options:
+		var utility: float = 0.0
+		match project:
+			"fleet_standardization": utility = 1.5 * float(counts.get("fighter", 0.0)) + 0.8 * wars
+			"harvester_standardization": utility = 1.5 * float(counts.get("miner", 0.0))
+			"crystal_incubation": utility = 2.0 * owned + maxf(0.0, 6.0 - crystals / 25.0) + float(counts.get("science_ship", 0.0))
+			"railgun_technology": utility = 2.0 * wars + 0.9 * heavy + 0.8 * yards + 0.2 * military
+			"destroyer_doctrine": utility = 1.0 * wars + 1.2 * military + 0.08 * pirates
+			"planetary_engineering": utility = 1.4 * owned + 1.5 * crowded
+			"planetary_enrichment": utility = 3.0 * habitable + 0.4 * owned
+			"reinforced_hulls": utility = 2.5 * heavy + 0.5 * damaged
+			"shield": utility = 0.7 * military + 1.2 * owned + 1.2 * damaged
+			"pirate_early_warning": utility = 0.22 * pirates + 0.4 * owned
+			"autonomous_peacekeepers": utility = 2.0 * freighters + 0.10 * pirates + 0.5 * owned
+		var amount: float = float(research.get("progress", 0.0)) if project == research.get("active", "") else float(research.get("paused_progress", {}).get(project, 0.0))
+		utility += 2.0 * clampf(amount / maxf(1.0, float(research["proposals"][project])), 0.0, 1.0)
+		utility += float(posmod(hash([state["map"].get("seed", 0), player, project]), 1000)) * 0.0001
+		result[project] = utility
+	return result
+
 static func _ai_research_policy(state: Dictionary, player: int) -> void:
 	if int(state.get("imperial_owner", 0)) <= 0 or bool(state.get("imperial_collapsed", false)) or state.get("eliminated", []).has(player):
 		return
@@ -14374,15 +14474,21 @@ static func _ai_research_policy(state: Dictionary, player: int) -> void:
 		return
 	if _research_voter_eligible(state, player):
 		var existing: String = str(research["ballots"].get(player, ""))
-		# Stable, independent seeded preference for each new ballot; retain
-		# a valid vote instead of switching to whoever voted first.
 		var options: Array = proposals.keys()
 		options.sort()
-		var rng := RandomNumberGenerator.new()
-		rng.seed = hash([state["map"].get("seed", 0), player, research.get("completed", []), options])
-		var choice: String = existing if proposals.has(existing) else str(options[rng.randi_range(0, options.size() - 1)])
-		set_shared_research_vote(state, player, choice)
-		_select_council_research(state)
+		var delay: float = 3.0 + float(posmod(hash([state["map"].get("seed", 0), player, research.get("completed", []), options]), 1301)) / 100.0
+		# AI decisions run every four seconds: 3–16s plus at most one
+		# decision interval, keeping the opening response within 20s.
+		if float(state["elapsed"]) >= float(research.get("ballot_opened_at", 0.0)) + delay and research_vote_remaining(state, player) <= EPS:
+			var scores: Dictionary = _ai_council_scores(state, player, options)
+			var choice: String = str(options[0])
+			for project in options:
+				if float(scores[project]) > float(scores[choice]):
+					choice = str(project)
+			# Hysteresis prevents a negligible change from bouncing the ballot.
+			if not proposals.has(existing) or (choice != existing and float(scores[choice]) > float(scores[existing]) + 0.5):
+				if _cast_council_ballot(state, player, choice):
+					_select_council_research(state)
 	elif not is_imperial_owner(state, player):
 		return
 	# Imperial science still contributes, but the Empire never casts a ballot.
@@ -15352,7 +15458,11 @@ static func _cached_repair_site_safe(state: Dictionary, graph: Dictionary, owner
 static func _nearest_repair_site(state: Dictionary, graph: Dictionary, ship: Dictionary, paths: Dictionary, safety: Dictionary = {}, threat_cells: Variant = null) -> int:
 	var best: int = -1
 	var distance: float = INF
+	var reach: float = sensor_radius(str(ship["kind"]))
+	var position: Vector2 = ship["position"]
 	for site in range((state["planets"] as Array).size()):
+		if position.distance_squared_to(station_position(state, site, float(state["elapsed"]))) > reach * reach:
+			continue
 		if not _cached_repair_site_safe(state, graph, int(ship["owner"]), site, safety, threat_cells):
 			continue
 		if not paths.has(site):
@@ -15365,6 +15475,27 @@ static func _nearest_repair_site(state: Dictionary, graph: Dictionary, ship: Dic
 
 # Individual withdrawal is a temporary navigation override. Keep the human
 # operation objective distinct from the physical repair destination.
+static func _nearby_repair_hull(state: Dictionary, ship: Dictionary, providers: Array) -> Dictionary:
+	var best: Dictionary = {}
+	var position: Vector2 = ship["position"]
+	var distance: float = pow(sensor_radius(str(ship["kind"])), 2.0)
+	for provider in providers:
+		if int(provider["id"]) == int(ship["id"]) or bool(provider.get("retreating", false)) or direct_control_active(provider):
+			continue
+		if not diplomacy_allows(state, int(ship["owner"]), int(provider["owner"]), "repair") or not autocast_ready(state, provider, "repair"):
+			continue
+		if provider.has("repair_order") and int(provider["repair_order"]) != int(ship["id"]):
+			continue
+		if _unit_order_running(provider) and provider.get("unit_order", {}).get("kind", "") != "mine" and not provider.has("repair_order"):
+			continue
+		if bool(provider.get("holding", false)) or _salvage_active(provider):
+			continue
+		var candidate: float = position.distance_squared_to(provider["position"])
+		if candidate < distance:
+			distance = candidate
+			best = provider
+	return best
+
 static func _prepare_withdrawals(state: Dictionary, graph: Dictionary) -> void:
 	var paths: Dictionary = {}
 	# Positions and station ownership are fixed during withdrawal planning.
@@ -15372,36 +15503,33 @@ static func _prepare_withdrawals(state: Dictionary, graph: Dictionary) -> void:
 	var safety: Dictionary = {}
 	var threat_cells: Variant = null
 	var threat_index_ready: bool = false
+	var providers: Array = []
+	for craft in state["ships"]:
+		if supports_autocast(craft, "repair") and not bool(craft.get("rogue", false)):
+			providers.append(craft)
 	for ship in state["ships"]:
 		if ship.get("kind", "") not in SHIP_KINDS or bool(ship.get("rogue", false)) or colony_morphing(ship) or direct_control_active(ship):
-			continue
-		if (_priority_travel(ship) and not bool(ship.get("unit_order", {}).get("exploration", false))) or bool(ship.get("holding", false)) or _stop_waiting(state, ship):
-			continue
-		if not autocast_enabled(ship, "retreat"):
 			continue
 		var withdrawing: bool = bool(ship.get("retreating", false))
 		var maximum: float = hull_max_hp(ship)
 		var hp: float = float(ship.get("hp", maximum))
-		if not withdrawing and (hp <= 0.0 or hp >= maximum - EPS):
-			continue
-		var emergency: bool = hp > 0.0 and hp <= maximum * AUTO_REPAIR_HP_FRACTION
-		var rest: bool = hp > 0.0 and hp < maximum - EPS and _is_idle_ship(ship) and not ship.has("unit_order") and ship.get("order_queue", []).is_empty() and armada_id(ship) <= 0
-		if not withdrawing and not emergency and not rest:
+		if hp <= 0.0 or hp >= maximum - EPS or float(state["elapsed"]) < float(ship.get("retreat_ready_at", 0.0)) or _stop_waiting(state, ship):
+			if withdrawing:
+				_cancel_auto_withdrawal(ship)
 			continue
 		if not threat_index_ready:
 			threat_cells = _withdrawal_threat_cells(state)
 			threat_index_ready = true
-		var site: int = int(ship.get("repair_site", -1))
-		if not withdrawing or not _cached_repair_site_safe(state, graph, int(ship["owner"]), site, safety, threat_cells):
-			var replacement: int = _nearest_repair_site(state, graph, ship, paths, safety, threat_cells)
-			if replacement < 0:
-				if withdrawing:
-					ship["retreating"] = false
-					ship.erase("repair_site")
-					ship.erase("withdrawal_objective")
-					ship["dest"] = -1
-				continue
-			site = replacement
+		var site: int = _nearest_repair_site(state, graph, ship, paths, safety, threat_cells)
+		var provider: Dictionary = _nearby_repair_hull(state, ship, providers)
+		var use_mobile: bool = not provider.is_empty()
+		if use_mobile and site >= 0:
+			var position: Vector2 = ship["position"]
+			use_mobile = position.distance_squared_to(provider["position"]) < position.distance_squared_to(station_position(state, site, float(state["elapsed"])))
+		if site < 0 and not use_mobile:
+			if withdrawing:
+				_cancel_auto_withdrawal(ship)
+			continue
 		if not withdrawing:
 			ship["withdrawal_objective"] = int(ship.get("dest", ship["at"]))
 			_cancel_salvage_order(ship)
@@ -15409,19 +15537,37 @@ static func _prepare_withdrawals(state: Dictionary, graph: Dictionary) -> void:
 			if ship["kind"] not in MILITARY_KINDS:
 				_interrupt_work(ship)
 		ship["retreating"] = true
-		ship["repair_site"] = site
 		ship["combat_target"] = -1
 		ship["pursuit_target"] = -1
 		ship["pursuit_left"] = 0.0
 		ship["laser_until"] = -1.0
-		# Direct orders can leave dest at the site with no route; withdrawal needs one.
+		if use_mobile:
+			ship["repair_ship"] = int(provider["id"])
+			ship.erase("repair_site")
+			ship["route"] = []
+			ship["leg"] = 0.0
+			ship["dest"] = -1
+			continue
+		ship.erase("repair_ship")
+		ship["repair_site"] = site
 		if int(ship.get("dest", -1)) != site or ((ship["route"] as Array).is_empty() and int(ship["at"]) != site):
-			if not paths.has(site):
-				paths[site] = _military_paths(graph, site)
 			var nav: Dictionary = _manual_nav(state, graph, ship, site)
 			_redirect_fighter(nav["graph"], ship, site, _military_paths(nav["graph"], site))
 
 static func _work_withdrawal(state: Dictionary, graph: Dictionary, ship: Dictionary, dt: float) -> void:
+	if ship.has("repair_ship"):
+		var provider: Dictionary = _nearby_repair_hull(state, ship, state.get("ships", []).filter(func(craft: Dictionary) -> bool: return int(craft["id"]) == int(ship["repair_ship"])))
+		if provider.is_empty():
+			_cancel_auto_withdrawal(ship)
+			return
+		var point: Vector2 = provider["position"]
+		var position: Vector2 = ship["position"]
+		if position.distance_to(point) > LASER_RANGE * 0.85:
+			_navigate(ship, point, minf(_navigation_budget(ship, point, dt, LASER_RANGE * 0.8), maxf(0.0, position.distance_to(point) - LASER_RANGE * 0.8)))
+		else:
+			ship["navigation_target"] = position
+		# Actual repair remains the provider's normal authoritative beam work.
+		return
 	var site: int = int(ship["repair_site"])
 	if not (ship["route"] as Array).is_empty():
 		_move({"map": graph}, ship, dt, station_position(state, site, float(state["elapsed"])), site, STATION_REPAIR_RANGE)
@@ -15446,6 +15592,7 @@ static func _work_withdrawal(state: Dictionary, graph: Dictionary, ship: Diction
 		ship["hp"] = maximum
 		ship["retreating"] = false
 		ship.erase("repair_site")
+		ship.erase("repair_ship")
 		ship.erase("withdrawal_objective")
 		# Normal dispatch resumes the latest allocation or AI reserve order.
 		ship["dest"] = -1

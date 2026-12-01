@@ -830,10 +830,18 @@ func _refresh_research(state: Dictionary) -> void:
 	if signature != research_signature:
 		research_signature = signature
 		_build_research_rows(active, proposals, completed, revealed, ballot, eligible, collapsed, contest)
+	var cooldown: float = ECONOMY.research_vote_remaining(state, player)
 	var tally: Dictionary = ECONOMY.shared_research_tally(state).get("projects", {})
 	var required: int = ECONOMY.research_votes_required(state)
 	for project in research_live:
 		var item: Dictionary = research_live[project]
+		var vote: Button = item["vote"]
+		var vote_label: String = "Abstain" if ballot == project else "Vote"
+		vote.text = "%s  %ds" % [vote_label, ceili(cooldown)] if cooldown > 0.0 else vote_label
+		vote.disabled = not eligible or cooldown > 0.0
+		var mask: Control = item["mask"]
+		mask.set_meta("fraction", clampf(cooldown / ECONOMY.RESEARCH_VOTE_COOLDOWN, 0.0, 1.0))
+		mask.queue_redraw()
 		var project_cost: float = float(proposals.get(project, 0.0))
 		var amount: float = progress if project == active else float(research.get("paused_progress", {}).get(project, 0.0))
 		var bar: ProgressBar = item["bar"]
@@ -931,7 +939,20 @@ func _research_card(project: String, status: String, candidate: bool, eligible: 
 	vote.tooltip_text = "Withdraw your vote for this proposal" if ballot == project else "Support this proposal"
 	HUD.action(vote)
 	header.add_child(vote)
+	vote.custom_minimum_size.x = 108
+	var mask := Control.new()
+	mask.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vote.add_child(mask)
+	mask.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mask.draw.connect(_draw_vote_cooldown.bind(mask))
+	research_live[project]["vote"] = vote
+	research_live[project]["mask"] = mask
 	vote.pressed.connect(_vote_research.bind("" if ballot == project else project))
+
+func _draw_vote_cooldown(mask: Control) -> void:
+	var fraction: float = float(mask.get_meta("fraction", 0.0))
+	if fraction > 0.0:
+		mask.draw_rect(Rect2(Vector2(0, mask.size.y - 3), Vector2(mask.size.x * fraction, 3)), HUD.ACCENT)
 
 func _vote_research(project: String) -> void:
 	session.call("request_research_vote", project)
