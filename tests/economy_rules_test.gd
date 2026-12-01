@@ -7274,7 +7274,30 @@ func _test_imperial_collapse() -> void:
 	assert(not ECON.set_shared_research_vote(state, 1, ECON.SHIELD_PROJECT_ID))
 	assert(ECON.faction_has_shared_technology(state, 1, ECON.SHIELD_PROJECT_ID))
 	assert(not ECON._collapse_empire_if_capital_lost(state, graph))
-	print("PASS: Imperial collapse stops research and retains earned technology")
+	assert(state["match_result"]["reason"] == "imperial_capital" and int(state["match_result"]["winner"]) == 0)
+	assert(int(state["time_speed"]) == 0)
+	# Exercise lethal-hit attribution and the actual combat damage resolver.
+	var battle: Dictionary = _funded_fixture(_planetary_fixture(711, 2), {1: {"team": 1}, 2: {"team": 2}}, [1, 2], false)
+	assert(ECON.initialize_imperial_core(battle))
+	ECON.initialize_diplomacy(battle)
+	assert(ECON.diplomacy_declare_war(battle, 1, int(battle["imperial_owner"])))
+	battle["_favor_race_active"] = true
+	assert(ECON.adjust_imperial_favor(battle, 2, 100.0, "Research"))
+	var capital: int = int(battle["map"]["imperial_system"])
+	var target: int = ECON.station_target_id(battle, capital)
+	var capital_station: Dictionary = battle["planets"][capital]["station"]
+	var hp: float = float(capital_station["hp"])
+	var frame = ECON.COMBAT_FRAME.new()
+	frame.station_targets[target] = capital
+	frame.health[target] = hp
+	ECON._ship_hit(frame.damage, frame.killed_by, frame.health, target, {"owner": 2}, hp * 0.5)
+	ECON._ship_hit(frame.damage, frame.killed_by, frame.health, target, {"owner": 1}, hp)
+	ECON._resolve_combat_damage(battle, ECON.military_graph(battle), frame, battle["ships"])
+	assert(bool(battle["imperial_collapsed"]))
+	assert(battle["match_result"]["reason"] == "imperial_capital" and int(battle["match_result"]["winner"]) == 1)
+	assert(int(battle["time_speed"]) == 0 and not ECON.update_match_outcome(battle))
+	assert(bytes_to_var(var_to_bytes(battle))["match_result"] == battle["match_result"])
+	print("PASS: Imperial collapse, individual capital victory, simultaneous favor and uncredited draw")
 
 func _test_shared_shield_effects() -> void:
 	var state: Dictionary = _funded_fixture(_planetary_fixture(709, 2), {1: {"team": 1}, 2: {"team": 2}}, [1, 2], false)

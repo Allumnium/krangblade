@@ -11181,7 +11181,7 @@ static func _drop_salvage(state: Dictionary, ship: Dictionary, position: Vector2
 # remaining warehouses and drop the rest at the destroyed station.
 # Resolve collapse after all simultaneous station damage, not during the
 # target loop. This prevents invalidating another station's damage entry.
-static func _collapse_empire_if_capital_lost(state: Dictionary, graph: Dictionary) -> bool:
+static func _collapse_empire_if_capital_lost(state: Dictionary, graph: Dictionary, attacker_owner: int = 0) -> bool:
 	var owner: int = int(state.get("imperial_owner", 0))
 	var capital: int = int(state["map"].get("imperial_system", -1))
 	if owner <= 0 or capital < 0 or capital >= state["planets"].size():
@@ -11189,6 +11189,12 @@ static func _collapse_empire_if_capital_lost(state: Dictionary, graph: Dictionar
 	var core: Dictionary = state["planets"][capital]
 	if int(core["owner"]) == owner and has_station(core):
 		return false
+	# The combat resolver passes the existing lethal-hit attribution. An
+	# uncredited loss (e.g. pirates) cannot award an arbitrary player victory.
+	var winner: int = attacker_owner if attacker_owner > 0 and attacker_owner != owner and state["teams"].has(attacker_owner) and not state.get("eliminated", []).has(attacker_owner) else 0
+	if state.get("match_result", {}).is_empty():
+		state["match_result"] = {"team": _combat_group(state, winner), "winner": winner, "reason": "imperial_capital", "elapsed": float(state["elapsed"])}
+		state["time_speed"] = 0
 	state["imperial_collapsed"] = true
 	state["imperial_owner"] = 0
 	var research: Dictionary = state.get("shared_research", {})
@@ -13464,6 +13470,8 @@ static func _resolve_combat_damage(state: Dictionary, graph: Dictionary, frame: 
 				_record_ship_destruction(state, graph, ship)
 				_remove_indexed_hull(state, ship)
 	_resolve_shipyard_damage(state, graph, frame.yard_targets, damage, killed_by)
+	var capital_attacker: int = 0
+	var capital: int = int(state["map"].get("imperial_system", -1))
 	for id in frame.station_targets:
 		if not damage.has(id):
 			continue
@@ -13472,9 +13480,13 @@ static func _resolve_combat_damage(state: Dictionary, graph: Dictionary, frame: 
 		_apply_reward_damage(station, station_max_hp(state["planets"][index]), float(damage[id]), float(state["elapsed"]))
 		if float(station["hp"]) <= EPS:
 			if killed_by.has(id):
-				_award_combat_favor(state, int(killed_by[id]["owner"]), int(state["planets"][index]["owner"]), "station")
+				var attacker_owner: int = int(killed_by[id]["owner"])
+				var station_owner: int = int(state["planets"][index]["owner"])
+				_award_combat_favor(state, attacker_owner, station_owner, "station")
+				if index == capital and is_imperial_owner(state, station_owner):
+					capital_attacker = attacker_owner
 			_destroy_station(state, graph, index)
-	_collapse_empire_if_capital_lost(state, graph)
+	_collapse_empire_if_capital_lost(state, graph, capital_attacker)
 
 # Remove in reverse slot order to preserve indices during compaction.
 static func _resolve_shipyard_damage(state: Dictionary, graph: Dictionary, yard_targets: Dictionary, damage: Dictionary, killed_by: Dictionary = {}) -> void:
@@ -16321,7 +16333,7 @@ static func update_match_outcome(state: Dictionary) -> bool:
 				ship.erase("operation_slot")
 				ship["navigation_target"] = ship.get("position", Vector2.ZERO)
 	state["eliminated"] = eliminated
-	# Favor is an individual victory, independent of alliances. Conquest remains a fallback.
+	# Capital loss is settled by combat before this census. Favor is an individual victory; ordinary conquest remains a fallback.
 	if not bool(state.get("imperial_collapsed", false)):
 		var candidates: Array = state.get("imperial_favor", {}).keys()
 		candidates.sort()

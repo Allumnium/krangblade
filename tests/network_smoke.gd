@@ -1427,6 +1427,7 @@ func _check_diplomacy_peer() -> void:
 			# Reliable requests share a channel; ack follows the denied war.
 			session.call("request_thresholds", home_index, "Crystals", 12.0, 23.0)
 			diplomacy_stage = 4
+			create_timer(0.25).timeout.connect(_check_capital_victory_peer)
 			return
 	create_timer(0.25).timeout.connect(_check_diplomacy_peer)
 
@@ -1471,9 +1472,57 @@ func _check_diplomacy_host() -> void:
 					_fail("Guest broke a truce through the diplomacy RPC.")
 					return
 			print("PASS: real-peer diplomacy offers, permissions, war and truce")
-			session.call("return_to_lobby")
+			# Terminal fixture runs after every gameplay/command check, on the
+			# synchronous host only. Use the real combat damage resolver.
+			var capital: int = int(state["map"]["imperial_system"])
+			var target: int = ECON.station_target_id(state, capital)
+			var station: Dictionary = state["planets"][capital]["station"]
+			var frame = ECON.COMBAT_FRAME.new()
+			frame.station_targets[target] = capital
+			frame.health[target] = float(station["hp"]) + float(station.get("shield", 0.0))
+			ECON._ship_hit(frame.damage, frame.killed_by, frame.health, target, {"owner": 1}, float(frame.health[target]) * 10.0)
+			ECON._resolve_combat_damage(state, ECON.military_graph(state), frame, state["ships"])
+			if not _capital_result_valid(state):
+				_fail("Host failed Imperial capital victory.")
+				return
+			session.call("_publish_economy")
+			create_timer(0.25).timeout.connect(_check_capital_victory_host)
 			return
 	create_timer(0.25).timeout.connect(_check_diplomacy_host)
+
+
+func _capital_result_valid(state: Dictionary) -> bool:
+	var result: Dictionary = state.get("match_result", {})
+	return bool(state.get("imperial_collapsed", false)) and result.get("reason", "") == "imperial_capital" and int(result.get("winner", 0)) == 1 and int(state.get("time_speed", 1)) == 0
+
+func _check_capital_victory_peer() -> void:
+	if str(session.get("phase")) != "match":
+		return
+	var state: Dictionary = session.get("economy")
+	if state.get("match_result", {}).is_empty():
+		create_timer(0.25).timeout.connect(_check_capital_victory_peer)
+		return
+	if not _capital_result_valid(state):
+		_fail("Guest received incorrect Imperial capital victory.")
+		return
+	# Chat remains available after match end; this is an explicit peer
+	# acknowledgment of verified replicated state, not a fixed delay.
+	session.call("send_chat", "capital victory verified")
+	create_timer(1.0).timeout.connect(_check_capital_victory_peer)
+
+func _check_capital_victory_host() -> void:
+	if str(session.get("phase")) != "match":
+		return
+	var acknowledgments: Dictionary = {}
+	for item in session.get("match_chat"):
+		if item.get("message", "") == "capital victory verified":
+			acknowledgments[int(item.get("sender", 0))] = true
+	for peer in session.multiplayer.get_peers():
+		if not acknowledgments.has(peer):
+			create_timer(0.25).timeout.connect(_check_capital_victory_host)
+			return
+	print("PASS: real-peer Imperial capital victory and paused terminal state")
+	session.call("return_to_lobby")
 
 # Verify the authoritative lobby transition, then explicitly disconnect
 # rather than relying on process teardown. No scene/widget names are assumed.
