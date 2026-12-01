@@ -1,0 +1,76 @@
+name: Fog rendering performance comparison
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/fog_of_war.gd'
+      - 'scripts/economy_rules.gd'
+      - 'scripts/match.gd'
+      - 'scripts/minimap_view.gd'
+      - 'tests/fleet_render_benchmark.gd'
+      - '.github/workflows/fog-performance.yml'
+  workflow_dispatch:
+
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      LIBGL_ALWAYS_SOFTWARE: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: chickensoft-games/setup-godot@v2
+        with:
+          version: 4.7.2
+          use-dotnet: false
+          include-templates: false
+      - name: Install virtual display and Mesa
+        run: sudo apt-get update && sudo apt-get install -y xvfb xauth libgl1-mesa-dri
+      - name: Import
+        run: godot --headless --path . --import
+      - name: Compare same-seed live fog and client reveal
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p fog-performance
+          for count in 100 500; do
+            for mode in fog reveal; do
+              extra=()
+              if [[ "$mode" == reveal ]]; then extra+=(--reveal); fi
+              log="fog-performance/${count}-${mode}.log"
+              timeout 120s xvfb-run -a -s "-screen 0 1280x1024x24" godot --path . --rendering-method gl_compatibility --disable-vsync --script res://tests/fleet_render_benchmark.gd -- --live --fog --ships="$count" --frames=240 --seed=827 "${extra[@]}" 2>&1 | tee "$log"
+              if grep -E 'SCRIPT ERROR:|Shader compilation failed|SHADER ERROR:' "$log"; then exit 1; fi
+              grep '^FLEET_RENDER ' "$log" | sed 's/^FLEET_RENDER //' > "fog-performance/${count}-${mode}.json"
+            done
+          done
+      - name: Summarize frame and publication costs
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          rows = []
+          for count in (100, 500):
+              a, b = (json.loads(Path(f"fog-performance/{count}-{mode}.json").read_text()) for mode in ("fog", "reveal"))
+              frame_a, frame_b = a["frame_ms"]["p95_ms"], b["frame_ms"]["p95_ms"]
+              pub_a = a["worker_main_thread_publish_ms"]["p95_ms"]
+              pub_b = b["worker_main_thread_publish_ms"]["p95_ms"]
+              rows.append({"ships": count, "fog_frame_p95_ms": frame_a, "reveal_frame_p95_ms": frame_b,
+                           "frame_overhead_percent": 100 * (frame_a / frame_b - 1),
+                           "fog_publish_p95_ms": pub_a, "reveal_publish_p95_ms": pub_b,
+                           "fog_frame_max_ms": a["frame_ms"]["max_ms"], "reveal_frame_max_ms": b["frame_ms"]["max_ms"],
+                           "fog_subscribers_ms": a["publication_subscribers_ms"],
+                           "reveal_subscribers_ms": b["publication_subscribers_ms"],
+                           "fog_batches": a["completed_simulation_batches"], "reveal_batches": b["completed_simulation_batches"]})
+          report = json.dumps(rows, indent=2)
+          print(report)
+          Path("fog-performance/comparison.json").write_text(report + "\n")
+          PY
+      - name: Publish diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fog-performance-${{ github.run_number }}
+          path: fog-performance/
+          if-no-files-found: warn
+          retention-days: 30

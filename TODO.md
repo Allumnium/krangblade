@@ -1,6 +1,8 @@
 # Solarchy — development TODO
 
-## Active completion milestone — v0.183.2
+## Active completion milestone — v0.183.3
+
+- [x] Add automatic same-seed rendered fog/reveal diagnostic workflow (100/500 hulls); collect first results and repeat on real GPU before claiming performance acceptance.
 
 - [x] Conservative asteroid field visibility culling and per-client disk shape reuse; add reference scan parity. Runtime and performance pending.
 
