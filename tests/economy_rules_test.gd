@@ -3616,6 +3616,35 @@ func _test_fleet_upkeep() -> void:
 	assert(ECON.credit_balance(state, 1) == 0.0 and not fighter.has("unpaid_since"))
 	print("PASS: upkeep, civilian priority, separate treasuries, pause, exemptions and wage recovery")
 
+func _test_pirate_aggression_ramp() -> void:
+	var state: Dictionary = {"teams": {1: 1, 2: 2}, "elapsed": 0.0}
+	for seconds in [0.0, 119.9]:
+		state["elapsed"] = seconds
+		assert(ECON.pirate_aggression(state) == 0.0)
+		assert(not ECON.empires_hostile(state, 1, ECON.PIRATE_OWNER))
+		assert(not ECON.empires_hostile(state, ECON.PIRATE_OWNER, 1))
+		assert(not ECON._combat_groups_hostile(state, 1, ECON.PIRATE_COMBAT_GROUP))
+		assert(ECON.empires_hostile(state, 1, 2))
+		for faction in range(1, 25):
+			assert(not ECON._pirate_faction_aggressive(state, faction))
+	state["elapsed"] = 120.0
+	assert(ECON.empires_hostile(state, 1, ECON.PIRATE_OWNER))
+	assert(ECON._combat_groups_hostile(state, 1, ECON.PIRATE_COMBAT_GROUP))
+	var activated: Dictionary = {}
+	for seconds in [150.0, 180.0, 210.0, 240.0]:
+		state["elapsed"] = seconds
+		var previous_count: int = activated.size()
+		for faction in range(1, 101):
+			var active: bool = ECON._pirate_faction_aggressive(state, faction)
+			assert(not activated.has(faction) or active)
+			if active:
+				activated[faction] = true
+		assert(activated.size() > previous_count)
+		if seconds < 240.0:
+			assert(activated.size() < 100)
+	assert(ECON.pirate_aggression(state) == 1.0 and activated.size() == 100)
+	print("PASS: neutral pirate opening and deterministic monotonic faction aggression ramp")
+
 func _test_pirate_reinforcements() -> void:
 	var state: Dictionary = ECON.create(MAP.generate(827, 2), {1: {"team": 1}, 2: {"team": 2}}, [1, 2], false)
 	assert(ECON.initialize_frontier_pirates(state))
@@ -3734,8 +3763,8 @@ func _test_rogue_defection() -> void:
 	assert(hull["position"] != position and int(hull["owner"]) == 0)
 	assert(hull["pirate_phase"] == "escape")
 	assert(not ECON.empires_hostile(state, 1, 0))
-	assert(ECON.empires_hostile(state, 1, ECON.PIRATE_OWNER))
-	assert(ECON._combat_groups_hostile(state, 1, ECON.PIRATE_COMBAT_GROUP))
+	assert(not ECON.empires_hostile(state, 1, ECON.PIRATE_OWNER))
+	assert(not ECON._combat_groups_hostile(state, 1, ECON.PIRATE_COMBAT_GROUP))
 	assert(not ECON._combat_groups_hostile(state, ECON.PIRATE_COMBAT_GROUP, ECON.PIRATE_COMBAT_GROUP))
 	var undefended: Dictionary = {"id": 777, "owner": 2, "kind": "ship", "position": Vector2(500, 500)}
 	assert(ECON._pirate_pick_target(Vector2.ZERO, 1.0, [undefended], {}, [], 0, 0) == undefended)
@@ -4106,6 +4135,7 @@ func _initialize() -> void:
 	_test_optional_native_kernels()
 	_test_authority_substep_boundary()
 	_test_pirate_reinforcements()
+	_test_pirate_aggression_ramp()
 	_test_pirate_base_recruitment()
 	_test_voluntary_disband()
 	_test_rogue_defection()

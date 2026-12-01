@@ -107,6 +107,8 @@ const IMPERIAL_WALL_CLEARANCE: float = 300.0
 const IMPERIAL_COLOR := Color("#d8ad64")
 const PIRATE_COMBAT_GROUP: int = 2147483000
 const PIRATE_DECISION_YEARS: float = 3.0
+const PIRATE_GRACE_YEARS: float = 120.0
+const PIRATE_AGGRESSION_RAMP_YEARS: float = 120.0
 const PIRATE_GROUP_RANGE: float = 1500.0
 const PIRATE_ADVANTAGE: float = 1.15
 const PIRATE_MAX_BASES: int = 24
@@ -1484,6 +1486,20 @@ static func _pirate_recruit_step(craft: Dictionary, bases: Array) -> bool:
 	craft.erase("rogue_origin_owner")
 	return true
 
+# Stable faction activation avoids frame-rate-dependent rolls or repeatedly
+# interrupting an established hunt. New ships inherit their faction's phase.
+static func pirate_aggression(state: Dictionary) -> float:
+	return clampf((float(state.get("elapsed", 0.0)) - PIRATE_GRACE_YEARS) / PIRATE_AGGRESSION_RAMP_YEARS, 0.0, 1.0)
+
+static func _pirate_faction_aggressive(state: Dictionary, faction: int) -> bool:
+	var aggression: float = pirate_aggression(state)
+	if aggression <= 0.0:
+		return false
+	if aggression >= 1.0:
+		return true
+	var threshold: float = float(posmod(faction * 619 + 173, 1009) + 1) / 1010.0
+	return aggression >= threshold
+
 static func _pirate_decisions(state: Dictionary) -> void:
 	var epoch: int = floori(float(state["elapsed"]) / PIRATE_DECISION_YEARS)
 	if int(state.get("_pirate_epoch", -1)) == epoch:
@@ -1545,7 +1561,9 @@ static func _pirate_decisions(state: Dictionary) -> void:
 		var power: float = _pirate_power(leader)
 		for k in range(1, group.size()):
 			power += _pirate_power(group[k])
-		var threat: float = _pirate_cached_defense(center, combat_cells, claims, defense_cache)
+		var faction: int = int(leader.get("pirate_faction", leader_id))
+		var aggressive: bool = _pirate_faction_aggressive(state, faction)
+		var threat: float = _pirate_cached_defense(center, combat_cells, claims, defense_cache) if float(state["elapsed"]) >= PIRATE_GRACE_YEARS else 0.0
 		var committed: Dictionary = {}
 		for mate in group:
 			if mate.get("pirate_phase", "") != "hunt":
@@ -1554,7 +1572,7 @@ static func _pirate_decisions(state: Dictionary) -> void:
 			if _pirate_safe_victim(power, previous, combat_cells, claims, defense_cache):
 				committed = previous
 				break
-		var victim: Dictionary = _pirate_pick_target(center, power, targets, combat_cells, claims, epoch, leader_id, committed, defense_cache) if power >= threat * PIRATE_ADVANTAGE else {}
+		var victim: Dictionary = _pirate_pick_target(center, power, targets, combat_cells, claims, epoch, leader_id, committed, defense_cache) if aggressive and power >= threat * PIRATE_ADVANTAGE else {}
 		var destination: Vector2 = center
 		var phase: String = "roam"
 		if not victim.is_empty():
@@ -1564,7 +1582,6 @@ static func _pirate_decisions(state: Dictionary) -> void:
 			phase = "retreat"
 			destination = _pirate_retreat_point(center, combat_cells, claims, bounds, leader_id)
 		else:
-			var faction: int = int(leader.get("pirate_faction", -1))
 			var expansion: Vector2 = _pirate_expansion_goal(state, center, bases, claims) if live_factions.has(faction) and int(faction_counts.get(faction, 0)) >= PIRATE_REINFORCEMENT_CAP else Vector2.INF
 			if expansion.is_finite():
 				phase = "expand"
@@ -1671,6 +1688,11 @@ static func _work_pirate(state: Dictionary, ship: Dictionary, dt: float, frame: 
 	var point: Vector2 = ship["position"]
 	var destination: Vector2 = ship.get("pirate_goal", point)
 	var pace: float = float(ship.get("pirate_formation_pace", INF)) if armada_id(ship) > 0 else INF
+	if ship.get("pirate_phase", "") == "hunt" and not _pirate_faction_aggressive(state, int(ship.get("pirate_faction", ship["id"]))):
+		ship["pirate_target"] = -1
+		ship["pirate_phase"] = "roam"
+		ship["pirate_goal"] = point
+		destination = point
 	if ship.get("pirate_phase", "") == "hunt":
 		var target_id: int = int(ship.get("pirate_target", -1))
 		var target: Dictionary = _hulls_by_id.get(target_id, {})
@@ -1696,10 +1718,10 @@ static func _work_pirate(state: Dictionary, ship: Dictionary, dt: float, frame: 
 
 static func _pirate_fire(state: Dictionary, ship: Dictionary, positions: Dictionary, by_id: Dictionary, cells: Dictionary, teams: Dictionary, damage: Dictionary, killed_by: Dictionary, health: Dictionary, slots: Dictionary, hull_health: PackedFloat64Array, dt: float) -> void:
 	var id: int = int(ship["id"])
-	if not armed(ship):
+	if not armed(ship) or not _pirate_faction_aggressive(state, int(ship.get("pirate_faction", id))):
 		ship["combat_target"] = -1
 		return
-	# Hunting/retreating controls navigation, never weapon permission.
+	# After faction activation, hunting/retreating controls navigation, not weapon permission.
 	# Use the frozen combat cells, and choose the nearest hostile within
 	# the longest mounted weapon range. Defectors still escaping are neutral.
 	var kind: String = str(ship["kind"])
@@ -7090,7 +7112,7 @@ static func diplomatic_relation(state: Dictionary, a: int, b: int) -> String:
 
 static func empires_hostile(state: Dictionary, a: int, b: int) -> bool:
 	if a == PIRATE_OWNER or b == PIRATE_OWNER:
-		return (a == PIRATE_OWNER and b > 0 and state["teams"].has(b)) or (b == PIRATE_OWNER and a > 0 and state["teams"].has(a))
+		return float(state.get("elapsed", 0.0)) >= PIRATE_GRACE_YEARS and ((a == PIRATE_OWNER and b > 0 and state["teams"].has(b)) or (b == PIRATE_OWNER and a > 0 and state["teams"].has(a)))
 	return diplomatic_relation(state, a, b) == DIPLO_WAR
 
 static func empires_allied(state: Dictionary, a: int, b: int) -> bool:
@@ -7234,7 +7256,7 @@ static func _combat_group(state: Dictionary, owner: int) -> int:
 
 static func _combat_groups_hostile(state: Dictionary, a: int, b: int) -> bool:
 	if a == PIRATE_COMBAT_GROUP or b == PIRATE_COMBAT_GROUP:
-		return a > 0 and b > 0 and a != b
+		return float(state.get("elapsed", 0.0)) >= PIRATE_GRACE_YEARS and a > 0 and b > 0 and a != b
 	if state.has("diplomacy"):
 		return empires_hostile(state, a, b)
 	# Preserve historical bucket behavior, including unowned targets.
@@ -12833,7 +12855,7 @@ static func _combat_hull(state: Dictionary, frame: COMBAT_FRAME, ship: Dictionar
 		_fire_defense_cannon(state, frame, ship, dt, peaceful)
 		return
 	if bool(ship.get("rogue", false)):
-		if int(ship["owner"]) == PIRATE_OWNER and armed(ship) and not peaceful and frame.positions.has(int(ship["id"])):
+		if int(ship["owner"]) == PIRATE_OWNER and armed(ship) and not peaceful and _pirate_faction_aggressive(state, int(ship.get("pirate_faction", ship["id"]))) and frame.positions.has(int(ship["id"])):
 			var pos: Vector2 = frame.positions[int(ship["id"])]
 			var target: int = int(ship.get("pirate_target", -1)) if ship.get("pirate_phase", "") == "hunt" else -1
 			if not _stance_valid(state, frame, PIRATE_COMBAT_GROUP, target) or not frame.positions.has(target) or pos.distance_to(frame.positions[target]) > _stance_weapon_range(ship):
@@ -13312,8 +13334,9 @@ static func _fire_station_weapons(state: Dictionary, frame: COMBAT_FRAME, dt: fl
 		var origin: Vector2 = station_position(state, index, float(state["elapsed"]))
 		var cell := Vector2i(floori(origin.x / LASER_RANGE), floori(origin.y / LASER_RANGE))
 		var station: Dictionary = system["station"]
+		var can_fire: bool = team != PIRATE_COMBAT_GROUP or _pirate_faction_aggressive(state, station_target_id(state, index))
 		var missile_cd: float = maxf(0.0, float(station.get("missile_cooldown", 0.0)) - dt)
-		if missile_cd <= EPS:
+		if can_fire and missile_cd <= EPS:
 			var missile_target: int = -1
 			var missile_best: float = MISSILE_RANGE * MISSILE_RANGE
 			var missile_reach: int = ceili(MISSILE_RANGE / LASER_RANGE)
@@ -13338,7 +13361,7 @@ static func _fire_station_weapons(state: Dictionary, frame: COMBAT_FRAME, dt: fl
 		station["missile_cooldown"] = missile_cd
 		var target: int = -1
 		var best: float = LASER_RANGE * LASER_RANGE
-		if _combat_window_may_have_hostile(state, frame, team, cell, 1):
+		if can_fire and _combat_window_may_have_hostile(state, frame, team, cell, 1):
 			for x in range(-1, 2):
 				for y in range(-1, 2):
 					for other in _hostile_bucket(state, frame.cells, frame.hostile_cache, cell + Vector2i(x, y), team, team_by_id):
@@ -14462,7 +14485,7 @@ static func _sync_ai_convoy_armadas(state: Dictionary, player: int, freighters: 
 # Prefer visible pirate installations and ships over ordinary offensive
 # objectives. Existing command validation and withdrawal stay authoritative.
 static func _ai_hunt_pirates(state: Dictionary, player: int, ready: Array) -> bool:
-	if ready.is_empty():
+	if ready.is_empty() or not empires_hostile(state, player, PIRATE_OWNER):
 		return false
 	var center: Vector2 = Vector2.ZERO
 	for craft in ready:

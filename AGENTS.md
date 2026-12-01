@@ -1,5 +1,7 @@
 # Solarchy — standing project instructions
 
+- v0.172.1: Pirates mutually non-hostile to empires for the first 120 simulation seconds; no hunts, mounted attacks, pirate station fire or AI pirate hunts during grace. From 120 to 240s, stable faction-specific deterministic activation enables hunt/fire gradually, all active by 240s; empires can engage pirates after 120s. Preserve patrol, recruitment, reinforcement, expansion, safe prey and retreat mechanics. Codex and semantic/ENet initial snapshot assertions updated; runtime pending.
+
 - v0.172.0: Persistent RTS top-bar notification bell, red numeric count of eligible unanswered Imperial invitations; opening events is player-initiated and does not pause or interrupt RTS. Separate click-open event modal shows Shield Contest rules, rewards, approvals and Approve/Decline via existing RPC; badge clears after authoritative response or expiry. Research modal directs players to bell. Existing launch threshold, timing and authority rules unchanged. Godot/visual/ENet pending.
 
 - v0.171.2: Double mobile RTS hull sight and derived sensor ranges; preserve station, yard, PDS, fixed structure and scan probe ranges, weapon ranges and sensor-to-sight ratio. Existing science cloak detection, exploration and aggressive acquisition follow shared queries. Empire fleet target rows and authority reject research-locked hulls even with stale counts/targets; refill skips locked targets. Codex and semantic/solo assertions updated; Godot/visual/ENet and performance pending.

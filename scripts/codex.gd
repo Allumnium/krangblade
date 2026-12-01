@@ -341,7 +341,7 @@ func _expansion() -> void:
 	_body("Colonies include a Small shipyard, but no free production. Supply food and materials. Planetless systems use orbital housing instead of planetary production.")
 	_body("Territory comes from completed stations, not ships. Pirate-controlled stations mark dark-red territory. Territory alone does not block movement. Territory lens defaults to None; click to cycle Full, Outline and None on the map and minimap. Pheromones show recent observed moving ship traffic in faction colors outside territory, enabled by default. Trails fade over time unless reinforced by continuing traffic.")
 	_section("The Empire & pirates")
-	_body("The central Empire starts allied with every player. Pirates fly dark red flags, pursue safe prey until destroyed or defended, establish frontier bases and claim neutral stars. Destroy their bases or stations to stop reinforcements. AI factions hunt detected pirates and group compatible freighters and escorts into convoy Armadas.")
+	_body("The central Empire starts allied with every player. Pirates fly dark red flags. They remain neutral and do not attack for the first two simulation minutes. Between minutes two and four, factions gradually begin hunting and firing; after four minutes all use normal aggressive behavior. They pursue safe prey until destroyed or defended, establish frontier bases and claim neutral stars. Destroy their bases or stations to stop reinforcements. AI factions hunt detected pirates and group compatible freighters and escorts into convoy Armadas.")
 
 func _infrastructure() -> void:
 	_body("Select a station to build infrastructure. Select a planet to place an eligible building or PDS on that planet. Both use the same station queue.")

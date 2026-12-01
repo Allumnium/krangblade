@@ -1,5 +1,7 @@
 # Solarchy — development TODO
 
+- [ ] v0.172.1: Validate neutral opening including direct orders, station/PDS and mounted weapons, AI hunting, scout avoidance, pirate faction activation distribution, reinforcement inheritance and station activation, 1×/fast/pause clocks, and full aggression by minute four. Run Godot parser, economy, solo and real 2/3-peer ENet checks.
+
 - [ ] v0.172.0: Playtest bell badge on invitation, no automatic popup, opening/closing without voting, approve/decline and response changes, expiration, collapse, ineligible peers, synchronized launch/resume, and narrow header/window layout; parser, solo and ENet pending. Previously planned 30-second vote timeout remains unimplemented.
 
 - [ ] v0.171.2: Validate doubled ship fog and sensor boundaries, allied sharing, exploration and stance acquisition, science cloak detection, unchanged structure/probe vision, and large fleet fog/combat performance; confirm Empire targets appear on research completion, reject locked positive requests, and hide stale locked targets. Run parser, solo, economy and ENet fixtures.
