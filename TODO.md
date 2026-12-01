@@ -1,6 +1,8 @@
 # Solarchy — development TODO
 
-## Active completion milestone — v0.183.3
+## Active completion milestone — v0.183.4
+
+- [ ] Verify F2 and Army button exclude scouts including mixed Armada membership, scout-only disabled button, remapped shortcut, double-tap focus and manual selection.
 
 - [x] Add automatic same-seed rendered fog/reveal diagnostic workflow (100/500 hulls); collect first results and repeat on real GPU before claiming performance acceptance.
 

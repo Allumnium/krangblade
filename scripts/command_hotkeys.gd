@@ -7,7 +7,7 @@ const ECONOMY = preload("res://scripts/economy_rules.gd")
 const SCOPES = ["General", "Fleet", "Shipyard", "Station", "Construction Build", "Station Trade", "Asteroid Field", "Planet", "Neutral System"]
 const DEFINITIONS = {
 	"stations": ["General", KEY_F1, "Select all stations"],
-	"army": ["General", KEY_F2, "Select all army"],
+	"army": ["General", KEY_F2, "Select army (except scouts)"],
 	"shipyards": ["General", KEY_F3, "Select all shipyards"],
 	"empire": ["General", KEY_F4, "Empire"],
 	"focus": ["General", KEY_F, "Focus selection"],

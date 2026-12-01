@@ -1,5 +1,7 @@
 # Solarchy — standing project instructions
 
+- v0.183.4: F2/remapped Army shortcut and Army button share owned military eligibility excluding scouts. Disable button when no eligible hulls; prevent automatic Armada expansion from re-adding scouts to the global army selection on refresh, preserve ordinary manual/box/group selection and double-tap camera focus. Hotkey and Codex text updated. UI-only; runtime/ENet pending.
+
 - v0.183.3: Add automatic main-push fog rendering diagnostics for relevant paths and manual dispatch: same seed, same authoritative fog rules, 100/500 hulls, 240 live frames each with client fog/reveal, Xvfb/Mesa software renderer, frame/publication p95, max and per-subscriber timings and batch counts. Non-gating diagnostic; timings vary with simulation progress and runner hardware, not proof of normal hardware FPS or the 5% target. No gameplay change. First run pending.
 
 - v0.183.2: Skip exact asteroid scans for generated fields whose conservative rock extent has no intersection with live vision; reuse hidden field views until sight returns, retain unknown-geometry fallback and reveal behavior. Cache up to 64 exact disk row shapes per client; authority path unchanged. Add bounded/unbounded field parity fixture covering orbit motion, hidden depletion, memory and reveal. No measured performance improvement yet; dirty GPU uploads and rendered benchmark pending.

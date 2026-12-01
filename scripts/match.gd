@@ -192,6 +192,7 @@ var direct_fire_pending: bool = false
 var direct_click_aim: Vector2 = Vector2.ZERO
 var selected_ship_id: int = -1
 var selected_units: Array[int] = []
+var global_army_selection: bool = false
 var command_kind: String = ""
 var command_selection: Array[int] = []
 var control_group_manager := CONTROL_GROUP_MANAGER.new()
@@ -3286,7 +3287,7 @@ func _refresh() -> void:
 		if selected_units.has(int(craft["id"])) and _ship_visible(state, craft):
 			living.append(int(craft["id"]))
 	selected_units = living
-	if _inspected_armada(state).y > 0:
+	if not global_army_selection and _inspected_armada(state).y > 0:
 		_expand_armada_selection(state)
 	_refresh_control_groups(state)
 	if ship.is_empty():
@@ -3861,6 +3862,7 @@ func _station_hit(point: Vector2, state: Dictionary) -> int:
 	return hit
 
 func _clear_building_selection() -> void:
+	global_army_selection = false
 	parked_building_types.clear()
 	selected_buildings = {}
 	building_selection_kind = ""
@@ -5243,7 +5245,7 @@ func _build_global_selection_strip() -> void:
 		var action: Callable = _select_all_military if entry[0] == "army" else _select_all_buildings.bind(entry[2])
 		var button: Button = _button("", action, global_selection_strip)
 		command_card_ui.set_face(button, entry[1], hull_art.selection_portrait_icon(entry[2]))
-		command_card_ui.set_hint(button, "Select all owned " + str(entry[1]).to_lower())
+		command_card_ui.set_hint(button, "Select all owned military ships except scouts" if entry[0] == "army" else "Select all owned " + str(entry[1]).to_lower())
 		hotkeys.register(button, entry[0])
 	var empire_button: Button = _button("", _open_empire, global_selection_strip)
 	command_card_ui.set_face(empire_button, "Empire", _command_icon('<circle cx="16" cy="16" r="6"/><circle cx="5" cy="6" r="3"/><circle cx="27" cy="6" r="3"/><circle cx="16" cy="28" r="2"/><path d="M8 9L12 12M24 9L20 12M16 22V26"/>'))
@@ -5272,7 +5274,7 @@ func _refresh_global_selection_buttons(state: Dictionary) -> void:
 		if has_station and has_yard:
 			break
 	for craft in state.get("ships", []):
-		if int(craft["owner"]) == player and craft["kind"] in ECONOMY.MILITARY_KINDS:
+		if _global_army_eligible(craft, player):
 			has_army = true
 			break
 	var station_button: Button = global_selection_strip.get_child(0)
@@ -5314,6 +5316,9 @@ func _select_all_buildings(kind: String) -> void:
 	selecting_units = false
 	_refresh()
 
+static func _global_army_eligible(craft: Dictionary, player: int) -> bool:
+	return int(craft["owner"]) == player and craft["kind"] in ECONOMY.MILITARY_KINDS and craft["kind"] != "scout"
+
 func _select_all_military() -> void:
 	var state: Dictionary = _state()
 	if state.is_empty() or str(session.get("phase")) != "match":
@@ -5325,8 +5330,9 @@ func _select_all_military() -> void:
 	selected_field = -1
 	selected_rock = -1
 	selected_units.clear()
+	global_army_selection = true
 	for craft in state["ships"]:
-		if craft["kind"] in ECONOMY.MILITARY_KINDS and int(craft["owner"]) == _me():
+		if _global_army_eligible(craft, _me()):
 			selected_units.append(int(craft["id"]))
 	selected_ship_id = selected_units[0] if not selected_units.is_empty() else -1
 	var now: int = Time.get_ticks_msec()
