@@ -247,19 +247,45 @@ static func generate(seed_value: int, player_count: int = 3, _layout: String = D
 ## First tutorial chapter: only the player home and its orbital mining field
 ## exist in the authoritative topology. No hidden competing factions.
 static func tutorial_opening(seed_value: int) -> Dictionary:
-	var map_data: Dictionary = generate(seed_value, 1)
-	map_data["points"].resize(1)
-	map_data["names"].resize(1)
-	map_data["names"][0] = "Home"
-	map_data["clusters"].resize(1)
-	map_data["fields"].resize(1)
+	var generated: Dictionary = generate(seed_value, 1)
+	var map_data: Dictionary = generated.duplicate()
+	# Reserve the four star indices before any structure or route gets an ID.
+	# Only the home belt exists in the live field roster until expansion.
+	var source_indices: Array[int] = [0, 4, 2, 1]
+	var points: Array[Vector2] = []
+	var belts: Array = []
+	for source in source_indices:
+		var slot: int = points.size()
+		points.append(generated["points"][source])
+		var field: Dictionary = generated["fields"][source].duplicate(true)
+		field["anchor"] = slot
+		field["access"] = [slot]
+		belts.append(field)
+	map_data["points"] = points
+	map_data["names"] = ["Home", "Frontier", "Neighbor", "Imperial Core (Empire)"]
+	map_data["clusters"] = [-1, -1, -1, -1]
+	map_data["fields"] = [belts[0]]
+	map_data["tutorial_belts"] = belts.slice(1)
+	map_data["tutorial_active_systems"] = 1
 	map_data["edges"] = []
 	map_data["field_edges"] = []
 	map_data["planetless"] = []
-	map_data["neutral_habitable"] = []
+	map_data["neutral_habitable"] = [1]
 	map_data["imperial_system"] = -1
-	map_data["max_junctions"] = 1
+	map_data["max_junctions"] = points.size()
 	return map_data
+
+# Replace the topology dictionary to invalidate identity-based graph caches.
+# Previously active fields retain their live ore and stable indices.
+static func tutorial_unlock_frontier(map_data: Dictionary) -> Dictionary:
+	if int(map_data.get("tutorial_active_systems", 0)) != 1:
+		return map_data
+	var expanded: Dictionary = map_data.duplicate()
+	expanded["fields"] = map_data["fields"].duplicate()
+	expanded["fields"].append(map_data["tutorial_belts"][0].duplicate(true))
+	expanded["edges"] = [[0, 1]]
+	expanded["tutorial_active_systems"] = 2
+	return expanded
 
 static func _scale_generated_field(field: Dictionary, factor: float) -> void:
 	for key in ["position", "radius", "rock_extent", "orbit_center", "orbit_radius"]:

@@ -312,7 +312,7 @@ func _overview() -> void:
 	_body("Rival factions compete for the favor of a powerful central Empire, initially friendly to everyone. Trade, research and fighting pirates earn favor; aggression can cost it.")
 	_table(["Victory", "How to win"], [["Favor", "Reach %.0f Imperial favor." % E.IMPERIAL_FAVOR_MAX], ["Conquest", "Destroy the Imperial capital or become the last surviving side."]])
 	_section("First steps")
-	_note("Choose Tutorial from the main menu for guided home-system practice.")
+	_note("Choose Tutorial from the main menu for guided construction and colonization practice.")
 	_table(["Priority", "Action"], [["Economy", "Mine Metals; build Industry, Farm and Housing."], ["Fleet", "Upgrade your shipyard; build escorts and a Scout."], ["Expansion", "Build a Colony Ship and claim a neutral system."]])
 	_note("Follow Discovery objectives for credit rewards. Pirates become hostile after the opening grace period.")
 	_related([1, 5, 7, 11, 9])

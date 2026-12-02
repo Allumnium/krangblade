@@ -65,13 +65,13 @@ func update(state: Dictionary, player: int, motion_revision: Variant, map_size: 
 		_observed_at.clear()
 		_revision.clear()
 		_initial_map = state["map"]
-		if _initial_map.has("layout"):
+		if _initial_map.has("layout") and not _initial_map.has("tutorial_active_systems"):
 			_initial_map = MAP.generate(int(_initial_map["seed"]), int(_initial_map.get("player_count", state.get("starting_empires", []).size())), str(_initial_map["layout"]), str(_initial_map.get("pirates", MAP.DEFAULT_PIRATES)), _initial_map.get("settings", {}))
 		_seed_rock_memory()
 		_seed_starting_memory(state, player)
 	var team: int = ECONOMY._combat_group(state, player)
 	var next_observing: bool = revealed or state.get("eliminated", []).has(player)
-	var revision: Array = [state.get("elapsed"), motion_revision, team, state["ships"].size(), state.get("diplomacy_revision", 0), next_observing]
+	var revision: Array = [state.get("elapsed"), motion_revision, team, state["ships"].size(), state.get("diplomacy_revision", 0), next_observing, state["map"].get("tutorial_active_systems", 0)]
 	if revision == _revision:
 		return false
 	_revision = revision
@@ -120,6 +120,8 @@ func _mask_cell(cell: Vector2i) -> Vector2i:
 	return Vector2i(floori(float(cell.x) / float(_mask_stride)), floori(float(cell.y) / float(_mask_stride)))
 
 func discovered(state: Dictionary, player: int, kind: String, index: int) -> bool:
+	if kind == "planets" and index >= int(state.get("map", {}).get("tutorial_active_systems", 2147483647)):
+		return false
 	if revealed:
 		return index >= 0 and ((kind == "planets" and index < state.get("planets", []).size()) or (kind == "fields" and index < state.get("map", {}).get("fields", []).size()))
 	return ECONOMY.discovered(state, player, kind, index)
@@ -290,6 +292,9 @@ func _field_may_be_visible(field: Dictionary) -> bool:
 
 func _observe_rocks(state: Dictionary, map_size: Vector2) -> void:
 	var fields: Array = state["map"].get("fields", [])
+	while _rock_memory.size() < fields.size():
+		_rock_memory.append({})
+		_rock_views.append({})
 	for index in range(mini(fields.size(), _rock_memory.size())):
 		var field: Dictionary = fields[index]
 		if bool(field.get("antimatter", false)):

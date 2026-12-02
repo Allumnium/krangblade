@@ -343,7 +343,7 @@ static func create(map_data: Dictionary, players: Dictionary, ordered: Array[int
 		var system: Dictionary = planets[index]
 		system["planetless"] = not bool(system["home"]) and map_data.get("planetless", []).has(index)
 		system["orbital_housing"] = 0
-		if map_data.has("neutral_habitable") and index > ordered.size() and not bool(system["planetless"]):
+		if map_data.has("neutral_habitable") and (index > ordered.size() or (map_data.has("tutorial_active_systems") and index >= ordered.size())) and not bool(system["planetless"]):
 			system["map_habitable"] = map_data["neutral_habitable"].has(index)
 		if not has_planets(system):
 			for resource in EXTRACTED:
@@ -1013,6 +1013,8 @@ static func starting_vision_rows(regions: Array) -> Dictionary:
 	return _normalize_vision_rows(rows)
 
 static func discovered(state: Dictionary, player: int, kind: String, index: int) -> bool:
+	if kind == "planets" and index >= int(state.get("map", {}).get("tutorial_active_systems", 2147483647)):
+		return false
 	var team: int = _combat_group(state, player) if state.has("teams") else 0
 	if team <= 0 or index < 0:
 		return false
@@ -1032,7 +1034,7 @@ static func discovered(state: Dictionary, player: int, kind: String, index: int)
 	return false
 
 static func _survey(state: Dictionary, team: int, index: int) -> void:
-	if team <= 0:
+	if team <= 0 or index >= int(state["map"].get("tutorial_active_systems", 2147483647)):
 		return
 	var explored: Dictionary = state["explored"]
 	if not explored.has(team):
@@ -17093,6 +17095,8 @@ static func advance_authority_substep(state: Dictionary, dt: float, profile: Dic
 	var treaty_changed: bool = diplomatic_revision != int(state.get("diplomacy_revision", 0))
 	var outcome_started: int = Time.get_ticks_usec() if not profile.is_empty() else 0
 	var changed: bool = update_match_outcome(state)
+	if state.get("map", {}).has("tutorial_active_systems") and state.get("match_result", {}).is_empty():
+		changed = tutorial_advance(state) or changed
 	_sample_match_statistics(state, not state.get("match_result", {}).is_empty())
 	state.erase("_favor_first")
 	if not profile.is_empty():
@@ -17125,6 +17129,21 @@ static func _distribute_defeat_credits(state: Dictionary, player: int, viable: D
 	var transfers: Dictionary = state.get("defeat_credit_transfers", {})
 	transfers[player] = payouts
 	state["defeat_credit_transfers"] = transfers
+
+# Tutorial transitions are authority mutations, shared by synchronous and
+# threaded solo. The live state and every preexisting entity remain intact.
+static func tutorial_advance(state: Dictionary) -> bool:
+	var map_data: Dictionary = state["map"]
+	if int(map_data.get("tutorial_active_systems", 0)) != 1:
+		return false
+	var progress: Dictionary = getting_started_status(state, 1)
+	if int(progress.get("building_count", 0)) != GETTING_STARTED_BUILDINGS.size() or not bool(progress.get("shipyard", false)):
+		return false
+	if not state["ships"].any(func(ship: Dictionary) -> bool: return int(ship["owner"]) == 1 and ship["kind"] == "fighter"):
+		return false
+	state["map"] = MAP.tutorial_unlock_frontier(map_data)
+	_survey(state, _combat_group(state, 1), 1)
+	return true
 
 static func update_match_outcome(state: Dictionary) -> bool:
 	if not state.get("match_result", {}).is_empty():

@@ -8,19 +8,39 @@ const LIGHT_CELESTIAL = preload("res://scripts/celestial_view.gd")
 
 func _initialize() -> void:
 	var tutorial_map: Dictionary = MAP.tutorial_opening(827)
-	assert(tutorial_map["points"].size() == 1 and tutorial_map["fields"].size() == 1)
+	assert(tutorial_map["points"].size() == 4 and tutorial_map["fields"].size() == 1 and tutorial_map["tutorial_active_systems"] == 1)
 	assert(tutorial_map["edges"].is_empty() and tutorial_map["field_edges"].is_empty() and int(tutorial_map["imperial_system"]) == -1)
 	var tutorial_players: Dictionary = {1: {"team": 1, "name": "Tutorial", "color": 1}}
 	var tutorial_order: Array[int] = [1]
 	var tutorial_state: Dictionary = ECON.create(tutorial_map, tutorial_players, tutorial_order)
 	ECON.initialize_diplomacy(tutorial_state)
-	assert(tutorial_state["planets"].size() == 1 and int(tutorial_state["planets"][0]["owner"]) == 1)
+	assert(tutorial_state["planets"].size() == 4 and int(tutorial_state["planets"][0]["owner"]) == 1)
+	assert(not ECON.discovered(tutorial_state, 1, "planets", 1))
+	assert(not ECON.tutorial_advance(tutorial_state))
 	assert(tutorial_state["ai_players"].is_empty() and not tutorial_state.has("imperial_owner"))
 	assert(not ECON.authority_operation_for(tutorial_state, 1, 0, "shipyard_autobuild", "0:miner:1"))
 	assert(not ECON.authority_continuous_for(tutorial_state, 1, 0, "economy_building:Food", true))
 	assert(not ECON.authority_maintain_for(tutorial_state, 1, 0, "miner", 20))
 	assert(not ECON.authority_empire_target_for(tutorial_state, 1, "miner", 20))
 	assert(tutorial_state["planets"][0]["queue"].is_empty())
+	var old_station_id: int = ECON.station_target_id(tutorial_state, 0)
+	var old_home: Vector2 = tutorial_map["points"][0]
+	var old_graph: Dictionary = ECON.military_graph(tutorial_state)
+	var old_hull_count: int = tutorial_state["ships"].size()
+	tutorial_state["getting_started"][1] = {"Metals": true, "Food": true, "habitation": true, "shipyard": true}
+	assert(not ECON.tutorial_advance(tutorial_state))
+	var fighter: Dictionary = tutorial_state["ships"][0].duplicate(true)
+	fighter["kind"] = "fighter"
+	fighter["id"] = 990001
+	tutorial_state["ships"].append(fighter)
+	assert(ECON.tutorial_advance(tutorial_state))
+	assert(not ECON.tutorial_advance(tutorial_state))
+	assert(tutorial_state["map"]["tutorial_active_systems"] == 2 and tutorial_state["map"]["fields"].size() == 2)
+	assert(tutorial_state["map"]["points"][0] == old_home and ECON.station_target_id(tutorial_state, 0) == old_station_id)
+	assert(tutorial_state["ships"].size() == old_hull_count + 1)
+	assert(ECON.discovered(tutorial_state, 1, "planets", 1) and not ECON.discovered(tutorial_state, 1, "planets", 2))
+	assert(ECON.military_graph(tutorial_state)["points"].size() == old_graph["points"].size() + 1)
+	assert(tutorial_state["map"]["edges"] == [[0, 1]])
 	var camera_script = preload("res://scripts/camera_view.gd")
 	var fit: float = 0.015
 	for zoom in [0.91, 1.0, 8.0, 64.0, 512.0]:
