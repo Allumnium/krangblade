@@ -9,6 +9,11 @@ const LIGHT_CELESTIAL = preload("res://scripts/celestial_view.gd")
 func _initialize() -> void:
 	var tutorial_map: Dictionary = MAP.tutorial_opening(827)
 	assert(tutorial_map["points"].size() == 4 and tutorial_map["fields"].size() == 1 and tutorial_map["tutorial_active_systems"] == 1)
+	var initial_extent: Vector2 = tutorial_map["size"]
+	assert((tutorial_map["points"][0] as Vector2).is_equal_approx(initial_extent * 0.5))
+	assert(not Rect2(Vector2.ZERO, initial_extent).has_point(tutorial_map["points"][1]))
+	for rock in tutorial_map["fields"][0]["chunks"]:
+		assert(Rect2(Vector2.ZERO, initial_extent).has_point(rock["position"]))
 	assert(tutorial_map["edges"].is_empty() and tutorial_map["field_edges"].is_empty() and int(tutorial_map["imperial_system"]) == -1)
 	var tutorial_players: Dictionary = {1: {"team": 1, "name": "Tutorial", "color": 1}}
 	var tutorial_order: Array[int] = [1]
@@ -36,6 +41,8 @@ func _initialize() -> void:
 	assert(ECON.tutorial_advance(tutorial_state))
 	assert(not ECON.tutorial_advance(tutorial_state))
 	assert(tutorial_state["map"]["tutorial_active_systems"] == 2 and tutorial_state["map"]["fields"].size() == 2)
+	assert(tutorial_state["map"]["size"] == Vector2(initial_extent.x * 2.0, initial_extent.y))
+	assert(Rect2(Vector2.ZERO, tutorial_state["map"]["size"]).has_point(tutorial_state["map"]["points"][1]))
 	assert(tutorial_state["map"]["points"][0] == old_home and ECON.station_target_id(tutorial_state, 0) == old_station_id)
 	assert(tutorial_state["ships"].size() == old_hull_count + 1)
 	assert(ECON.discovered(tutorial_state, 1, "planets", 1) and not ECON.discovered(tutorial_state, 1, "planets", 2))

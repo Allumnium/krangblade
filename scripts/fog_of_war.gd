@@ -49,6 +49,12 @@ func update(state: Dictionary, player: int, motion_revision: Variant, map_size: 
 		_mask_image = null
 		return false
 	var identity: Array = [player, state["map"].get("seed", 0), map_size, state["map"]["points"]]
+	# A tutorial expansion keeps the existing star and field coordinates;
+	# resize the mask but do not discard previously observed sites or rocks.
+	if identity != _map_identity and state["map"].has("tutorial_active_systems") and _map_identity.size() == 4 and _map_identity[0] == identity[0] and _map_identity[1] == identity[1] and _map_identity[3] == identity[3]:
+		_map_identity = identity
+		_mask_image = null
+		_revision.clear()
 	if identity != _map_identity:
 		_map_identity = identity
 		_mask_image = null

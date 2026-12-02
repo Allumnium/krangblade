@@ -254,10 +254,21 @@ static func tutorial_opening(seed_value: int) -> Dictionary:
 	var source_indices: Array[int] = [0, 4, 2, 1]
 	var points: Array[Vector2] = []
 	var belts: Array = []
+	# A compact square sector, with enough room for the entire orbital belt.
+	# Future sectors extend to the right without shifting existing coordinates.
+	var half: float = 3500.0
+	for source in source_indices:
+		var source_field: Dictionary = generated["fields"][source]
+		var star: Vector2 = generated["points"][source]
+		var center: Vector2 = source_field["position"]
+		half = maxf(half, center.distance_to(star) + float(source_field.get("rock_extent", source_field["radius"])) + 400.0)
+	half = ceilf(half / 500.0) * 500.0
 	for source in source_indices:
 		var slot: int = points.size()
-		points.append(generated["points"][source])
+		var point := Vector2(half + float(slot) * half * 2.0, half)
+		points.append(point)
 		var field: Dictionary = generated["fields"][source].duplicate(true)
+		_translate_tutorial_field(field, point - (generated["points"][source] as Vector2))
 		field["anchor"] = slot
 		field["access"] = [slot]
 		belts.append(field)
@@ -267,6 +278,8 @@ static func tutorial_opening(seed_value: int) -> Dictionary:
 	map_data["fields"] = [belts[0]]
 	map_data["tutorial_belts"] = belts.slice(1)
 	map_data["tutorial_active_systems"] = 1
+	map_data["tutorial_sector_size"] = half * 2.0
+	map_data["size"] = Vector2.ONE * half * 2.0
 	map_data["edges"] = []
 	map_data["field_edges"] = []
 	map_data["planetless"] = []
@@ -285,7 +298,21 @@ static func tutorial_unlock_frontier(map_data: Dictionary) -> Dictionary:
 	expanded["fields"].append(map_data["tutorial_belts"][0].duplicate(true))
 	expanded["edges"] = [[0, 1]]
 	expanded["tutorial_active_systems"] = 2
+	var sector_size: float = float(map_data["tutorial_sector_size"])
+	expanded["size"] = Vector2(sector_size * 2.0, sector_size)
 	return expanded
+
+static func _translate_tutorial_field(field: Dictionary, offset: Vector2) -> void:
+	for key in ["position", "orbit_center"]:
+		if field.has(key):
+			field[key] += offset
+	var outline: Array = field["outline"]
+	for i in range(outline.size()):
+		outline[i] += offset
+	for lobe in field.get("belt_lobes", []):
+		lobe["position"] += offset
+	for rock in field["chunks"]:
+		rock["position"] += offset
 
 static func _scale_generated_field(field: Dictionary, factor: float) -> void:
 	for key in ["position", "radius", "rock_extent", "orbit_center", "orbit_radius"]:
