@@ -1,6 +1,8 @@
 # Solarchy — development TODO
 
-## Active completion milestone — v0.183.15
+## Active completion milestone — v0.184.0
+
+- [ ] Run multi-seed imperial_match probes at 0.1 s for Easy/Normal/Hard (36,000 ticks max); compare winning times, favor sources and fleet/economy viability; targets 40–60 / 20–25 / 15–20 minutes provisional. Verify host/guest setting normalization, readiness, scout/trade/research orders and no human bonuses.
 
 - [ ] Verify rally target destruction for ships, stations and yards, slot remapping, revoked allied vision, local yard launch and in-flight cancellation; preserve fixed points and ENet parity.
 

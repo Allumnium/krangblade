@@ -1,5 +1,7 @@
 # Solarchy — standing project instructions
 
+- v0.184.0: Add host-replicated solo/lobby AI difficulty Easy/Normal(default)/Hard via existing map settings; Normal/Hard favor-oriented scout, trade and science production, Imperial route scoring, funded fleet goals, peace preference and pirate expedition reserve/target priorities; Easy delays expeditions. Existing rules and human/Imperial AI unchanged. Extend opt-in imperial_match probe with --difficulty; target victory pacing unverified. Runtime, balance and ENet pending.
+
 - v0.183.15: Missing or no-longer-permitted tracked rally targets clear the source yard rally (normal local yard launch, no star-center order); in-flight launch rallies cancel and resume normal behavior. Destroyed yard references clear before slot remapping; surviving references remap and fixed points remain unchanged. Codex updated; runtime/ENet pending.
 
 - v0.183.14: Imperial bootstrap obeys Council ship gates; replace locked Destroyers/Railgun Ships with 15 Fighters and 9 Cruisers total at Standard (former AI strength proxy 60, new 60), presets and civilian roster retained. No initial Imperial Crystal Incubators; remove Imperial exemption and legacy production bypass, allow normal funded construction to level 3 after unlock. Retain stocked crystals and non-Council station upgrades. Balance/runtime/ENet pending.
