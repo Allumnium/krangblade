@@ -205,7 +205,8 @@ func _phase_changed() -> void:
 			_fail("Imperial perimeter missing.")
 			return
 		var imperial_patrols: Array = state["ships"].filter(func(craft: Dictionary) -> bool: return int(craft["owner"]) == imperial and ECON.military_hull(str(craft["kind"])))
-		if imperial_patrols.size() != 20 or not imperial_patrols.all(func(craft: Dictionary) -> bool: return craft.get("unit_order", {}).get("kind") == "patrol" and not bool(craft.get("holding", false))):
+		var imperial_strength: float = preload("res://scripts/planet_map.gd").preset_factor(state["map"].get("settings", {}), "empire", 0.65, 1.50)
+		if imperial_patrols.size() != maxi(1, roundi(15.0 * imperial_strength)) + maxi(1, roundi(9.0 * imperial_strength)) or not imperial_patrols.all(func(craft: Dictionary) -> bool: return craft.get("unit_order", {}).get("kind") == "patrol" and not bool(craft.get("holding", false))):
 			_fail("Imperial military patrol roster missing.")
 			return
 		var pirate_bases: Array = state["ships"].filter(func(craft: Dictionary) -> bool: return craft["kind"] == "pirate_base")
@@ -853,9 +854,22 @@ func _send_commands() -> void:
 	session.call("request_operation", (home_index + 1) % expected_players, "economy", "Metals")
 	session.call("request_operation", home_index, "pds", "999")
 	session.call("request_operation", (home_index + 1) % expected_players, "pds", "1")
-	session.call("request_operation", home_index, "pds", "0") # already defended
-	session.call("request_operation", home_index, "pds")
-	session.call("request_operation", home_index, "pds")
+	session.call("request_operation", home_index, "pds") # retired; reject
+	session.call("request_operation", home_index, "shipyard_build", "0:construction_ship") # retired; reject
+	session.call("request_armada", own_fighters, false) # retired; reject
+	var cannon_point: Vector2 = Vector2.INF
+	for slot in range(24):
+		var candidate: Vector2 = graph["points"][home_index] + Vector2.from_angle(TAU * float(slot) / 24.0) * 400.0
+		if ECON.station_site_position_valid(initial, self_id, home_index, candidate):
+			cannon_point = candidate
+			break
+	if not cannon_point.is_finite():
+		_fail("No valid cannon position in fixture territory.")
+		return
+	var cannon_coordinates: String = "%.6f:%.6f" % [cannon_point.x, cannon_point.y]
+	session.call("request_operation", home_index, "station_cannon", cannon_coordinates)
+	session.call("request_operation", home_index, "station_cannon", cannon_coordinates) # duplicate
+	session.call("request_operation", (home_index + 1) % expected_players, "station_cannon", cannon_coordinates) # foreign
 	session.call("request_operation", home_index, "reinforced_plating")
 	session.call("request_operation", home_index, "laser_matrix") # station queue full
 	session.call("request_operation", home_index, "shipyard_build", "0:ship")
@@ -913,8 +927,8 @@ func _send_station_commands(own: Dictionary) -> void:
 			session.call("request_operation", home_index, "yard", "port:3")
 			session.call("request_operation", home_index, "yard", "port:3") # duplicate
 			return
-		var blockers: Array = own["queue"].filter(func(job: Dictionary) -> bool: return job["kind"] in ["reinforced_plating", "pds"])
-		if blockers.size() < 2:
+		var blockers: Array = own["queue"].filter(func(job: Dictionary) -> bool: return job["kind"] in ["reinforced_plating", "laser_matrix"])
+		if blockers.is_empty():
 			return
 		if station_blockers_seen_msec < 0:
 			station_blockers_seen_msec = now
@@ -1100,9 +1114,10 @@ func _check_economy_sync() -> void:
 				if job["kind"] in ["production", "yard_upgrade"]:
 					correct_upgrade_costs = correct_upgrade_costs and job["cost"] == ECON._cost(job["kind"], int(job["level"]))
 			var pds_jobs: Array = system["queue"].filter(func(order: Dictionary) -> bool: return order["kind"] == "pds")
-			var target_slot: int = 1
-			var defense_ok: bool = pds_jobs.size() == 1 and pds_jobs[0]["target"] == str(target_slot) and pds_jobs[0]["cost"] == ECON._cost("pds", 1)
-			defense_ok = defense_ok or (pds_jobs.is_empty() and system.get("pds", {}).has(0) and system["pds"].has(target_slot) and system["pds"].size() == 2)
+			var cannon_sites: Array = state["ships"].filter(func(craft: Dictionary) -> bool: return int(craft["owner"]) == int(owner) and craft["kind"] == "defense_cannon" and int(craft.get("station_builder", -1)) == state["planets"].find(system))
+			var defense_ok: bool = pds_jobs.is_empty() and system.get("pds", {}).is_empty() and cannon_sites.size() == 1 and cannon_sites[0]["build_recipe"] == ECON.static_recipe("defense_cannon")
+			if defense_ok:
+				defense_ok = not state["ships"].any(func(craft: Dictionary) -> bool: return int(craft["owner"]) == int(owner) and (craft["kind"] == "construction_ship" or ECON.armada_id(craft) > 0))
 			# Commands complete at different times on different systems. Record
 			# each replicated condition when observed, rather than requiring
 			# every transient queue state to coexist in one snapshot.

@@ -419,8 +419,7 @@ static func initialize_imperial_core(state: Dictionary) -> bool:
 	for resource in RESOURCES:
 		system["stock"][resource] = storage_capacity(system, resource) * 0.75
 	system["habitable_growth"] = true
-	for slot in range(int(system.get("planet_count", 0))):
-		system["pds"][slot] = _new_pds()
+	_spawn_imperial_cannons(state, index, owner)
 	_spawn_imperial_fleet(state, index, system)
 	_spawn_imperial_perimeter(state, index, owner)
 	state["shared_research"]["revealed"] = []
@@ -439,6 +438,22 @@ static func _spawn_completed_structure(state: Dictionary, owner: int, origin: in
 	state["ships"].append(site)
 	_register_indexed_hull(state, site)
 	return site
+
+# Replace each former planetary battery with a completed static cannon.
+static func _spawn_imperial_cannons(state: Dictionary, index: int, owner: int) -> void:
+	var count: int = maxi(1, int(state["planets"][index].get("planet_count", 0)))
+	var center: Vector2 = state["map"]["points"][index]
+	_refresh_movement_fields(state["map"].get("fields", []))
+	for slot in range(count):
+		for attempt in range(24):
+			var angle: float = TAU * float(slot) / float(count) + float(attempt) * 0.261799
+			var point: Vector2 = center + Vector2.from_angle(angle) * (450.0 + 80.0 * float(attempt % 3))
+			if not station_site_position_valid(state, owner, index, point) or not _point_clear_of_rocks(point, 8.0):
+				continue
+			var cannon: Dictionary = _spawn_completed_structure(state, owner, index, point, "defense_cannon")
+			cannon["structure_level"] = 1
+			cannon["hp"] = hull_max_hp(cannon)
+			break
 
 static func _spawn_imperial_perimeter(state: Dictionary, index: int, owner: int) -> void:
 	var center: Vector2 = state["map"]["points"][index]
@@ -1737,6 +1752,8 @@ static func _pirate_recruit_step(craft: Dictionary, bases: Array) -> bool:
 # Stable faction activation avoids frame-rate-dependent rolls or repeatedly
 # interrupting an established hunt. New ships inherit their faction's phase.
 static func pirate_aggression(state: Dictionary) -> float:
+	if _tutorial_combat_active(state):
+		return 1.0
 	return clampf((float(state.get("elapsed", 0.0)) - PIRATE_GRACE_YEARS) / PIRATE_AGGRESSION_RAMP_YEARS, 0.0, 1.0)
 
 static func _pirate_faction_aggressive(state: Dictionary, faction: int) -> bool:
@@ -1758,7 +1775,7 @@ static func _pirate_decisions(state: Dictionary) -> void:
 	for craft in state["ships"]:
 		if craft.get("kind", "") == "pirate_base" and int(craft["owner"]) == PIRATE_OWNER and float(craft["hp"]) > EPS:
 			bases.append(craft)
-		elif bool(craft.get("rogue", false)):
+		elif bool(craft.get("rogue", false)) and not bool(craft.get("tutorial_target", false)):
 			pirates.append(craft)
 	bases.append_array(_pirate_station_sources(state))
 	if pirates.is_empty():
@@ -1968,6 +1985,8 @@ static func _pirate_pursuit_goal(ship: Dictionary, target: Dictionary, dt: float
 	return live.move_toward(point, LASER_RANGE * 2.0)
 
 static func _work_pirate(state: Dictionary, ship: Dictionary, dt: float, frame: STEP_FRAME = null) -> void:
+	if bool(ship.get("tutorial_target", false)):
+		return # Stationary training opponent still uses normal mounted weapons.
 	var point: Vector2 = ship["position"]
 	var destination: Vector2 = ship.get("pirate_goal", point)
 	var pace: float = float(ship.get("pirate_formation_pace", INF)) if armada_id(ship) > 0 else INF
@@ -7585,7 +7604,7 @@ static func diplomatic_relation(state: Dictionary, a: int, b: int) -> String:
 
 static func empires_hostile(state: Dictionary, a: int, b: int) -> bool:
 	if a == PIRATE_OWNER or b == PIRATE_OWNER:
-		return float(state.get("elapsed", 0.0)) >= PIRATE_GRACE_YEARS and ((a == PIRATE_OWNER and b > 0 and state["teams"].has(b)) or (b == PIRATE_OWNER and a > 0 and state["teams"].has(a)))
+		return (float(state.get("elapsed", 0.0)) >= PIRATE_GRACE_YEARS or _tutorial_combat_active(state)) and ((a == PIRATE_OWNER and b > 0 and state["teams"].has(b)) or (b == PIRATE_OWNER and a > 0 and state["teams"].has(a)))
 	return diplomatic_relation(state, a, b) == DIPLO_WAR
 
 static func empires_allied(state: Dictionary, a: int, b: int) -> bool:
@@ -7729,7 +7748,7 @@ static func _combat_group(state: Dictionary, owner: int) -> int:
 
 static func _combat_groups_hostile(state: Dictionary, a: int, b: int) -> bool:
 	if a == PIRATE_COMBAT_GROUP or b == PIRATE_COMBAT_GROUP:
-		return float(state.get("elapsed", 0.0)) >= PIRATE_GRACE_YEARS and a > 0 and b > 0 and a != b
+		return (float(state.get("elapsed", 0.0)) >= PIRATE_GRACE_YEARS or _tutorial_combat_active(state)) and a > 0 and b > 0 and a != b
 	if state.has("diplomacy"):
 		return empires_hostile(state, a, b)
 	# Preserve historical bucket behavior, including unowned targets.
@@ -9688,7 +9707,7 @@ static func _valid_unit_order(state: Dictionary, graph: Dictionary, ship: Dictio
 	if ship.get("kind", "") in ["warp_gate", "probe"] or is_static_structure(ship):
 		return false
 	if kind == "build_wall":
-		return not append and ship["kind"] == "construction_ship" and order.get("start") is Vector2 and order.get("point") is Vector2 and not _wall_plan(state, graph, owner, order["start"], order["point"]).is_empty()
+		return false
 	if kind in ["build_depot", "build_cannon"]:
 		var structure: String = "resource_depot" if kind == "build_depot" else "defense_cannon"
 		return not append and ship["kind"] == "construction_ship" and order.get("point") is Vector2 and not _site_plan(state, graph, owner, order["point"], structure).is_empty()
@@ -10031,7 +10050,8 @@ static func station_site_position_valid(state: Dictionary, owner: int, index: in
 	for system_index in range(state["planets"].size()):
 		if has_station(state["planets"][system_index]) and point.distance_to(station_position(state, system_index, float(state["elapsed"]))) < 80.0:
 			return false
-	return true
+	_refresh_movement_fields(state["map"].get("fields", []))
+	return _point_clear_of_rocks(point, 8.0)
 
 static func station_perimeter_points(state: Dictionary, index: int) -> PackedVector2Array:
 	var result := PackedVector2Array()
@@ -10064,9 +10084,6 @@ static func _queue_station_site(state: Dictionary, index: int, p: Dictionary, po
 static func station_place_site(state: Dictionary, owner: int, index: int, point: Vector2, kind: String) -> bool:
 	var p: Dictionary = _get_owned(state, owner, index)
 	if p.is_empty() or kind not in ["defense_cannon", "resource_depot"] or p.get("station_sites", []).size() >= STATION_SITE_LIMIT or not station_site_position_valid(state, owner, index, point):
-		return false
-	_refresh_movement_fields(state["map"].get("fields", []))
-	if not _point_clear_of_rocks(point, 8.0):
 		return false
 	_queue_station_site(state, index, p, point, kind)
 	return true
@@ -10601,7 +10618,10 @@ static func _reserve_site_materials(state: Dictionary, site: Dictionary, plan: D
 		var reserved: Dictionary = reservations[source]["cargo"]
 		for resource in plan[source]["cargo"]:
 			var amount: float = float(plan[source]["cargo"][resource])
-			state["planets"][source]["stock"][resource] -= amount
+			if site.has("station_builder"):
+				_spend_material(state["planets"][source], "Construction: " + str(site["kind"]), resource, amount)
+			else:
+				state["planets"][source]["stock"][resource] -= amount
 			reserved[resource] = float(reserved.get(resource, 0.0)) + amount
 
 static func _create_static_site(state: Dictionary, graph: Dictionary, owner: int, point: Vector2, kind: String, plan: Dictionary) -> Dictionary:
@@ -14187,6 +14207,9 @@ static func _resolve_combat_damage(state: Dictionary, graph: Dictionary, frame: 
 				ship["defend_until"] = float(state["elapsed"]) + 18.0
 			_apply_reward_damage(ship, hull_max_hp(ship), float(damage[id]), float(state["elapsed"]))
 			if float(ship["hp"]) <= EPS:
+				if bool(ship.get("tutorial_target", false)) and state.has("tutorial_lesson"):
+					state["tutorial_lesson"]["combat"] = int(killed_by.get(id, {}).get("owner", 0)) == 1
+					state["tutorial_lesson"].erase("combat_target")
 				_stat_destruction(state, int(ship["owner"]), int(killed_by.get(id, {}).get("owner", 0)), is_static_structure(ship))
 				if killed_by.has(id):
 					_award_combat_favor(state, int(killed_by[id]["owner"]), int(ship["owner"]), str(ship["kind"]))
@@ -14496,35 +14519,9 @@ static func armada_mutual_sight(units: Array) -> bool:
 				return false
 	return true
 
-static func authority_armada_for(state: Dictionary, player: int, ids: Array, dissolve: bool) -> bool:
-	if not _authority_active_player(state, player) or ids.is_empty() or ids.size() > ARMADA_LIMIT:
-		return false
-	var units: Array = _owned_units(state, player, ids)
-	if units.is_empty() or units.any(func(craft: Dictionary) -> bool: return not SHIP_KINDS.has(craft["kind"]) or bool(craft.get("rogue", false)) or direct_control_active(craft)):
-		return false
-	var groups: Dictionary = {}
-	var selected: Dictionary = {}
-	for craft in units:
-		selected[int(craft["id"])] = true
-		if armada_id(craft) > 0:
-			groups[armada_id(craft)] = true
-	for craft in state["ships"]:
-		if int(craft["owner"]) == player and groups.has(armada_id(craft)) and not selected.has(int(craft["id"])) and not colony_morphing(craft):
-			units.append(craft)
-			selected[int(craft["id"])] = true
-	if dissolve:
-		if groups.is_empty():
-			return false
-		for craft in units:
-			_leave_armada(craft)
-		return true
-	if units.size() < 2 or units.size() > ARMADA_LIMIT or not armada_mutual_sight(units):
-		return false
-	var id: int = _new_armada_id(state)
-	for craft in units:
-		_leave_armada(craft)
-		_join_armada(craft, id)
-	return true
+static func authority_armada_for(_state: Dictionary, _player: int, _ids: Array, _dissolve: bool) -> bool:
+	# Player groupings are visual only. Retain the RPC for safe rejection.
+	return false
 
 static func _armada_centroid(units: Array) -> Vector2:
 	var center: Vector2 = Vector2.ZERO
@@ -15299,6 +15296,25 @@ static func _ai_favor_goal(state: Dictionary, player: int, index: int, census: D
 		return ["fighter", ""]
 	return []
 
+# Once the opening economy and combat reserve exist, spend spare resources on
+# one local cannon. Use the same placement and queue admission as humans.
+static func _ai_station_cannon(state: Dictionary, player: int, index: int, p: Dictionary) -> void:
+	if not p.get("station_sites", []).is_empty():
+		return
+	for craft in state["ships"]:
+		if craft["kind"] == "defense_cannon" and int(craft["owner"]) == player and int(craft.get("origin", -1)) == index:
+			return
+	var stock: Dictionary = empire_station_stock(state, player)
+	var recipe: Dictionary = static_recipe("defense_cannon")
+	for resource in recipe:
+		if float(stock.get(resource, 0.0)) < float(recipe[resource]) * 3.0:
+			return
+	var center: Vector2 = state["map"]["points"][index]
+	for slot in range(12):
+		var point: Vector2 = center + Vector2.from_angle(TAU * float(slot) / 12.0) * 650.0
+		if station_place_site(state, player, index, point, "defense_cannon"):
+			return
+
 static func _ai_turn(state: Dictionary, graph: Dictionary, player: int) -> void:
 	if player == 2 and state.has("tutorial_lesson") and not bool(state["tutorial_lesson"].get("complete", false)):
 		var ballot: String = str(state["shared_research"].get("ballots", {}).get(1, ""))
@@ -15339,6 +15355,8 @@ static func _ai_turn(state: Dictionary, graph: Dictionary, player: int) -> void:
 		if not has_planets(p) and float(p["population"]) < ORBITAL_HOUSING_POPULATION:
 			enqueue(state, player, index, "economy", "orbital_housing")
 			continue
+		if developed and int(counts["fighter"]) >= maxi(3, owned.size() * 2):
+			_ai_station_cannon(state, player, index, p)
 		var goal: Array = _ai_station_goal(state, player, home, index, census, expansion)
 		# Basic infrastructure and the first expansion remain prerequisites.
 		if operational_shipyards(p) > 0 and production_level(p, "Metals") > 0 and (not has_planets(p) or production_level(p, "Food") > 0) and not (expansion and counts["colony_ship"] == 0 and index == home):
@@ -17241,9 +17259,9 @@ static func authority_continuous_for(_state: Dictionary, _id: int, _index: int, 
 	return false
 
 static func authority_cancel_for(state: Dictionary, id: int, index: int, job_id: int) -> bool:
-	if _authority_active_player(state, id) and cancel(state, id, index, job_id):
-		return true
-	return false
+	if not _authority_active_player(state, id):
+		return false
+	return cancel(state, id, index, job_id) or station_site_order(state, id, index, job_id, false)
 
 static func authority_thresholds_for(state: Dictionary, id: int, index: int, resource: String, minimum: float, maximum: float, importing: bool = true, exporting: bool = true) -> bool:
 	if _authority_active_player(state, id) and set_thresholds(state, id, index, resource, minimum, maximum, importing, exporting):
@@ -17402,6 +17420,33 @@ static func _distribute_defeat_credits(state: Dictionary, player: int, viable: D
 
 # Tutorial transitions are authority mutations, shared by synchronous and
 # threaded solo. The live state and every preexisting entity remain intact.
+static func _tutorial_combat_active(state: Dictionary) -> bool:
+	return int(state.get("map", {}).get("tutorial_active_systems", 0)) == 3 and state.get("tutorial_lesson", {}).has("combat_target")
+
+static func _tutorial_spawn_combat_target(state: Dictionary, lesson: Dictionary) -> bool:
+	var center: Vector2 = state["map"]["points"][1]
+	var bounds := Rect2(Vector2.ZERO, state["map"]["size"])
+	_refresh_movement_fields(state["map"].get("fields", []))
+	for radius in [1900.0, 2400.0, 3000.0]:
+		for slot in range(24):
+			var point: Vector2 = center + Vector2.from_angle(TAU * float(slot) / 24.0) * radius
+			if not bounds.grow(-200.0).has_point(point) or not _point_clear_of_rocks(point, 80.0):
+				continue
+			var safe: bool = true
+			for index in range(state["planets"].size()):
+				if has_station(state["planets"][index]) and point.distance_to(station_position(state, index, float(state["elapsed"]))) < MISSILE_RANGE + 300.0:
+					safe = false
+					break
+			if not safe:
+				continue
+			var base: Dictionary = {"id": int(state["next_id"]), "origin": 1, "at": 1, "position": point - Vector2(120.0, 0.0)}
+			var target: Dictionary = _spawn_pirate_hull(state, base, "fighter", 0)
+			target["tutorial_target"] = true
+			target["hp"] = minf(float(target["hp"]), 10.0)
+			lesson["combat_target"] = int(target["id"])
+			return true
+	return false
+
 static func tutorial_advance(state: Dictionary) -> bool:
 	var map_data: Dictionary = state["map"]
 	var active: int = int(map_data.get("tutorial_active_systems", 0))
@@ -17421,6 +17466,8 @@ static func tutorial_advance(state: Dictionary) -> bool:
 		_tutorial_activate_neighbor(state)
 		return true
 	if active == 3 and bool(lesson.get("neighbor_trade", false)) and bool(lesson.get("patrol", false)):
+		if not bool(lesson.get("combat", false)):
+			return _tutorial_spawn_combat_target(state, lesson) if not lesson.has("combat_target") else false
 		state["map"] = MAP.tutorial_unlock_next(map_data)
 		if not initialize_imperial_core(state):
 			state["map"] = map_data

@@ -14,7 +14,6 @@ const DEFINITIONS = {
 	"fleet_move": ["Fleet", KEY_M, "Move"],
 	"fleet_stance": ["Fleet", KEY_W, "Combat stance"],
 	"fleet_disband": ["Fleet", KEY_DELETE, "Disband"],
-	"fleet_armada": ["Fleet", KEY_N, "Form / dissolve Armada"],
 	"fleet_stop": ["Fleet", KEY_S, "Stop"],
 	"fleet_hold": ["Fleet", KEY_H, "Hold Position"],
 	"fleet_patrol": ["Fleet", KEY_P, "Patrol"],
@@ -35,9 +34,6 @@ const DEFINITIONS = {
 	"fleet_transform": ["Fleet", KEY_J, "Transform into Space Station"],
 	"fleet_auto_explore": ["Fleet", KEY_X, "Explore"],
 	"fleet_scan": ["Fleet", KEY_Q, "Scan · launch a cloaked reconnaissance probe"],
-	"fleet_build": ["Fleet", KEY_B, "Build static structures"],
-	"fleet_cancel_site": ["Fleet", KEY_Y, "Cancel unfinished construction"],
-	"fleet_upgrade_cannon": ["Fleet", KEY_O, "Upgrade completed Defensive Laser"],
 	"yard_ship": ["Shipyard", KEY_D, "Freighter"],
 	"yard_colony_ship": ["Shipyard", KEY_C, "Colony"],
 	"yard_fighter": ["Shipyard", KEY_A, "Fighter"],
@@ -66,10 +62,6 @@ const DEFINITIONS = {
 	"station_dyson": ["Station", KEY_D, "Dyson Sphere"],
 	"station_port_1": ["Station", KEY_Z, "Select Shipyards"],
 	"station_trade": ["Station", KEY_T, "Trade"],
-	"fleet_build_depot": ["Construction Build", KEY_F, "Build Resource Depot"],
-	"fleet_build_cannon": ["Construction Build", KEY_I, "Build Defensive Laser"],
-	"fleet_build_wall": ["Construction Build", KEY_Z, "Build Wall"],
-	"constructor_build_return": ["Construction Build", KEY_ESCAPE, "Return"],
 	"trade_return": ["Station Trade", KEY_ESCAPE, "Return"],
 	"field_enabled": ["Asteroid Field", KEY_G, "Mining"],
 	"field_Metals": ["Asteroid Field", KEY_M, "Metals"],
@@ -123,7 +115,7 @@ static func editor_applies(category: String, id: String) -> bool:
 	if EDITOR_AUTOCAST.has(id):
 		return ECONOMY.supports_autocast(hull, str(EDITOR_AUTOCAST[id]))
 	match id:
-		"fleet_move", "fleet_stop", "fleet_hold", "fleet_armada", "fleet_disband": return true
+		"fleet_move", "fleet_stop", "fleet_hold", "fleet_disband": return true
 		"fleet_stance": return ECONOMY.supports_autocast(hull, "aggressive")
 		"fleet_patrol", "fleet_guard": return kind in ECONOMY.MILITARY_KINDS
 		"fleet_attack": return ECONOMY.armed(hull)
@@ -132,7 +124,6 @@ static func editor_applies(category: String, id: String) -> bool:
 		"fleet_deliver_farm": return kind == "colony_ship"
 		"fleet_transform": return kind in ["colony_ship", "science_ship"]
 		"fleet_scan": return kind == "science_ship"
-		"fleet_build", "fleet_cancel_site", "fleet_upgrade_cannon": return kind == "construction_ship"
 	return false
 
 static func editor_shared_categories(id: String) -> Array[String]:
@@ -156,15 +147,13 @@ static func editor_title(category: String, id: String) -> String:
 
 const GRID_KEYS = [KEY_Q, KEY_W, KEY_E, KEY_R, KEY_A, KEY_S, KEY_D, KEY_F, KEY_Z, KEY_X, KEY_C, KEY_V, KEY_MASK_ALT | KEY_Z, KEY_MASK_ALT | KEY_X, KEY_MASK_ALT | KEY_C, KEY_MASK_ALT | KEY_V]
 
-static func fleet_slots(kind: String, armada: bool, warp_available: bool) -> Dictionary:
+static func fleet_slots(kind: String, _armada: bool, warp_available: bool) -> Dictionary:
 	var slots: Dictionary = {}
 	if kind == "warp_gate":
 		slots["transform"] = 7
 	elif kind in ECONOMY.SHIP_KINDS:
 		slots = {"move": 0, "stop": 1, "hold": 2, "patrol": 3, "attack": 4}
 		var hull: Dictionary = {"kind": kind}
-		if armada:
-			slots["armada"] = 10
 		if (ECONOMY.supports_autocast(hull, "salvage") and kind != "science_ship") or kind == "construction_ship":
 			slots["load"] = 5
 			slots["unload"] = 6
@@ -180,10 +169,6 @@ static func fleet_slots(kind: String, armada: bool, warp_available: bool) -> Dic
 		if ECONOMY.supports_autocast(hull, "explore"):
 			slots["auto_explore"] = 14
 		match kind:
-			"construction_ship":
-				slots["build"] = 12
-				slots["cancel_site"] = 8
-				slots["upgrade_cannon"] = 7
 			"miner":
 				slots["auto_mine_crystal"] = 9
 				slots["auto_mine"] = 13
@@ -219,8 +204,6 @@ static func preview_slots(category: String) -> Dictionary:
 		return {"field_enabled": 12, "field_Metals": 13, "field_Crystals": 14}
 	if kind == "Neutral System":
 		return {"colonize": 0}
-	if kind == "Construction Build":
-		return {"fleet_build_depot": 0, "fleet_build_cannon": 1, "fleet_build_wall": 2, "constructor_build_return": 15}
 	var layout: Dictionary = fleet_slots(kind, true, true)
 	for id in layout:
 		var binding: String = "fleet_" + str(id)

@@ -356,7 +356,7 @@ func _ships() -> void:
 	_body("Select a shipyard to build ships. Upgrade it to unlock larger hulls; some also require research. Fleet upkeep uses Galactic Credits.")
 	_table(["Role", "Purpose"], [["Harvester", "Mine and salvage"], ["Freighter", "Trade and logistics"], ["Scout", "Explore"], ["Science Vessel", "Research and scan"], ["Colony Ship", "Claim systems"], ["Warships", "Protect and attack"]])
 	_body("Use Rally to set a launch destination or follow an allied visible target. Construction commands queue one build per eligible structure. Build replacements manually; ship work can be automated, not construction.")
-	_body("Select nearby ships and press N to form or dissolve an Armada. Click its icon to inspect the group.")
+	_body("At overview zoom, nearby visible ships of the same faction share a numbered icon. Click it to select those ships; they remain independent. Use control groups or drag a formation line to coordinate movement.")
 	_related([3, 4, 5, 8, 9, 11])
 
 func _combat() -> void:
