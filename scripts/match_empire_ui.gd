@@ -117,7 +117,8 @@ func _tab_page(tabs: TabContainer, title: String) -> VBoxContainer:
 	return rows
 
 func _build_trade_controls(parent: VBoxContainer) -> void:
-	var hint := _label("Import below minimum · Export above maximum", 12)
+	var hint := _label("Set stock limits for each resource. Freighters with Auto-Trade buy below the import limit and sell above the export limit. Trade needs a permitted non-hostile partner; trading with the Empire earns favor.", 12)
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hint.modulate = HUD.MUTED
 	parent.add_child(hint)
 	for resource in ECONOMY.RESOURCES:
@@ -208,8 +209,8 @@ func _refresh_trade_controls(state: Dictionary) -> void:
 			entry["import"].set_pressed_no_signal(slider.import_enabled)
 			entry["export"].set_pressed_no_signal(slider.export_enabled)
 			slider.set_range(float(policy["min"]), float(policy["max"]))
-		entry["import"].text = "Import %d%%" % roundi(slider.lower)
-		entry["export"].text = "Export %d%%" % roundi(slider.upper)
+		entry["import"].text = "Buy below %d%%" % roundi(slider.lower)
+		entry["export"].text = "Sell above %d%%" % roundi(slider.upper)
 
 func _diplomacy_action(action: String, other: int, enabled: bool = true) -> void:
 	session.call("request_diplomacy", action, other, enabled)
@@ -413,7 +414,8 @@ func refresh(state: Dictionary) -> void:
 		for child in empire_rows.get_children():
 			empire_rows.remove_child(child)
 			child.queue_free()
-		var hint := _label("Maintain desired ship counts through automatic production.", 12)
+		var hint := _label("Optional automatic ship production. A target replaces missing ships as resources and yards permit; 0 disables replacement. Upkeep shows the ongoing credit cost at the target size.", 12)
+		hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		hint.modulate = HUD.MUTED
 		empire_rows.add_child(hint)
 		var header_panel := PanelContainer.new()

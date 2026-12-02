@@ -354,7 +354,7 @@ func _infrastructure() -> void:
 func _ships() -> void:
 	_body("Select a shipyard to build ships. Upgrade it to unlock larger hulls; some also require research. Fleet upkeep uses Galactic Credits.")
 	_table(["Role", "Purpose"], [["Harvester", "Mine and salvage"], ["Freighter", "Trade and logistics"], ["Scout", "Explore"], ["Science Vessel", "Research and scan"], ["Colony Ship", "Claim systems"], ["Construction Ship", "Build in space"], ["Warships", "Protect and attack"]])
-	_body("Use Rally to set a launch destination or follow an allied visible target. Use Empire → Fleet Targets to maintain ship counts.")
+	_body("Use Rally to set a launch destination or follow an allied visible target. Construction commands queue one build per eligible structure. Optional Empire → Fleet Targets replaces missing ships as funds permit; 0 disables replacement.")
 	_body("Select nearby ships and press N to form or dissolve an Armada. Click its icon to inspect the group.")
 	_related([3, 4, 5, 8, 9, 11])
 
@@ -378,7 +378,7 @@ func _multiplayer() -> void:
 func _council() -> void:
 	_section("Imperial favor")
 	_body("Trade with the Empire, contribute research and destroy pirates to gain favor. Attacking rivals costs favor; attacking Imperial assets costs more. Favor gradually decays toward zero.")
-	_body("Empire → Favor shows standings and contributions. Reach %.0f favor to win." % E.IMPERIAL_FAVOR_MAX)
+	_body("The HUD shows favor standings (leader remains visible when collapsed). Empire → Favor shows contributions. Reach %.0f favor to win." % E.IMPERIAL_FAVOR_MAX)
 	_section("Research")
 	_body("Vote on one of two proposals in Empire → Research. A proposal needs at least half of surviving competing factions to support it. Favor weights competing qualifying votes.")
 	_body("Science Vessels research automatically using Crystals. Completed technologies unlock for everyone; some exclude alternatives.")

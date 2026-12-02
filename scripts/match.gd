@@ -1125,7 +1125,6 @@ func _build_yard_command_card(parent: VBoxContainer) -> void:
 		var art: TextureRect = command_card_ui.set_face(button, caption, hull_art.production_icon(kind, HUD.ACCENT))
 		button.set_meta("portrait", art)
 		button.pressed.connect(_build_at_yard.bind(kind))
-		button.gui_input.connect(_yard_build_input.bind(kind, button))
 		var border := Control.new()
 		border.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		button.add_child(border)
@@ -1256,7 +1255,6 @@ func _build_station_command_card(parent: Container) -> void:
 			button.hide()
 		hotkeys.register(button, "build_" + key)
 		if key in ECONOMY.RESOURCES or key in ["warehouse", "housing", "pds", "yard"]:
-			button.gui_input.connect(_station_repeat_input.bind(key, button))
 			var border := Control.new()
 			border.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			button.add_child(border)
@@ -1559,10 +1557,6 @@ func _refresh_station_build(p: Dictionary, owned: bool) -> void:
 		command_card_ui.set_level_badge(button, current_level)
 		if key != "yard":
 			name_text += " " + UI_TEXT.roman_level(ECONOMY.next_building_level(p, key) if key in ECONOMY.RESOURCES else current_level + (1 if eligible else 0))
-		var repeat_targets: Dictionary = _station_repeat_targets(state, key, indices)
-		var auto: bool = not repeat_targets.is_empty()
-		for index in repeat_targets:
-			auto = auto and bool(state["planets"][index].get("continuous", {}).get(repeat_targets[index], false))
 		available = owned and available and ECONOMY.station_queue_count(p) < ECONOMY.STATION_QUEUE_LIMIT and ECONOMY.construction_affordable(_state(), p, recipe)
 		var grouped: bool = building_selection_kind == "station" and selected_buildings.size() > 1
 		var can_build: bool = owned and (_any_selected_station_buildable(key, p) if grouped else available and eligible)
@@ -1570,11 +1564,9 @@ func _refresh_station_build(p: Dictionary, owned: bool) -> void:
 		var impossible: bool = not indices.is_empty()
 		for index in indices:
 			impossible = impossible and not UI_TEXT.permanent_station_blocker(state["planets"][index], key).is_empty()
-		button.disabled = not owned or (not can_build and repeat_targets.is_empty())
+		button.disabled = not owned or not can_build
 		command_card_ui.set_build_available(button, can_build, impossible)
 		(button.get_meta("portrait") as TextureRect).modulate = Color.WHITE if can_build else (Color(0.78, 0.50, 0.50) if impossible else Color(0.55, 0.55, 0.55))
-		if button.has_meta("auto_border"):
-			(button.get_meta("auto_border") as Control).visible = auto
 		_set_cost_tooltip(button, name_text + (" · %.1f s" % work if not recipe.is_empty() else "") + "\n" + description, recipe, 0.0, _available_cost_resources(p))
 		if not permanent_reason.is_empty():
 			command_card_ui.add_build_blocker(button, permanent_reason)
@@ -1596,8 +1588,6 @@ func _refresh_station_build(p: Dictionary, owned: bool) -> void:
 			command_card_ui.add_build_blocker(button, "No selected station can build this now")
 		if not owned:
 			command_card_ui.add_build_blocker(button, "Requires an owned station")
-		if not repeat_targets.is_empty():
-			command_card_ui.set_hint(button, command_card_ui.hint(button) + "\nRight-click: %s repeat (%d station%s)" % ["Disable" if auto else "Enable", repeat_targets.size(), "" if repeat_targets.size() == 1 else "s"])
 
 func _draw_autobuild_border(border: Control) -> void:
 	var bounds := Rect2(Vector2.ONE * 2.0, border.size - Vector2.ONE * 4.0)
@@ -1693,8 +1683,6 @@ func _refresh_yard_overview(system: Dictionary, owned: bool) -> void:
 		button.disabled = not owned or not ECONOMY.yard_fits(system, selected_yard, kind) or not ECONOMY.council_ship_available(_state(), int(system["owner"]), kind)
 		var available: bool = owned and _yard_build_available(system, selected_yard, kind)
 		command_card_ui.set_build_available(button, available)
-		var auto: bool = yard.get("autobuild", []).has(kind)
-		(button.get_meta("auto_border") as Control).visible = auto
 		var portrait: TextureRect = button.get_meta("portrait")
 		portrait.texture = hull_art.production_icon(kind, _empire_color(int(system["owner"])), 64, int(system["owner"]))
 		portrait.modulate = Color.WHITE if available else Color(0.55, 0.55, 0.55)
@@ -1712,7 +1700,6 @@ func _refresh_yard_overview(system: Dictionary, owned: bool) -> void:
 			command_card_ui.add_build_blocker(button, "Shipyard queue full (%d/%d)" % [ECONOMY.shipyard_queue_count(system, selected_yard), ECONOMY.SHIPYARD_QUEUE_LIMIT])
 		if not owned:
 			command_card_ui.add_build_blocker(button, "Requires an owned shipyard")
-		command_card_ui.set_hint(button, command_card_ui.hint(button) + "\nRight-click: %s autobuild" % ("Disable" if auto else "Enable"))
 	var rally: Dictionary = yard.get("rally", {})
 	var rally_button: Button = yard_commands["rally"]
 	rally_button.disabled = not owned
@@ -4153,7 +4140,6 @@ func _refresh_group_yard_commands(state: Dictionary) -> void:
 	for kind in ECONOMY.SHIP_KINDS:
 		var eligible: bool = false
 		var can_toggle: bool = false
-		var auto: bool = false
 		var population_met: bool = false
 		var crew_available: float = 0.0
 		var operating_fit: bool = false
@@ -4170,15 +4156,13 @@ func _refresh_group_yard_commands(state: Dictionary) -> void:
 					operating_fit = true
 					queue_space = queue_space or ECONOMY.shipyard_queue_count(system, ref.y) < ECONOMY.SHIPYARD_QUEUE_LIMIT
 			can_toggle = can_toggle or ECONOMY.yard_fits(system, ref.y, kind)
-			auto = auto or system["yards"][ref.y].get("autobuild", []).has(kind)
 		var button: Button = yard_commands[kind]
 		button.disabled = not can_toggle
 		command_card_ui.set_build_available(button, eligible)
-		(button.get_meta("auto_border") as Control).visible = auto
 		var portrait: TextureRect = button.get_meta("portrait")
 		portrait.texture = hull_art.production_icon(kind, _empire_color(_me()))
 		portrait.modulate = Color.WHITE if eligible else Color(0.55, 0.55, 0.55)
-		_set_cost_tooltip(button, "%s · Cost per ship\n1 per eligible yard\n%s\nRight-click: toggle autobuild" % [UI_TEXT.ship_kind_name(kind), UI_TEXT.ship_stats(kind)], ECONOMY.construction_cost(state["planets"][refs[0].x] if not refs.is_empty() else {}, kind, 1), float(ECONOMY.CREW_COSTS[kind]), available.merged({"Population": crew_available}, true), kind)
+		_set_cost_tooltip(button, "%s · Cost per ship\n1 per eligible yard\n%s" % [UI_TEXT.ship_kind_name(kind), UI_TEXT.ship_stats(kind)], ECONOMY.construction_cost(state["planets"][refs[0].x] if not refs.is_empty() else {}, kind, 1), float(ECONOMY.CREW_COSTS[kind]), available.merged({"Population": crew_available}, true), kind)
 		if crew_available + ECONOMY.EPS < float(ECONOMY.CREW_COSTS[kind]) and not refs.is_empty():
 			command_card_ui.set_hint(button, command_card_ui.hint(button) + "\nInsufficient unreserved population")
 			(button as CostButton).unmet_requirements.append("Insufficient unreserved population")

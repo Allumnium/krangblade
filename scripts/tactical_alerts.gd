@@ -33,7 +33,7 @@ func sync(state: Dictionary, player: int, now: int, off_camera: Callable, ship_k
 			_last_attack_damage.erase(id)
 			_attack_notified.erase(id)
 	_sync_rogue(state, player, now, ship_kind_name, play_cue)
-	_sync_damage_and_wages(state, player, now, off_camera, play_cue)
+	_sync_damage_and_wages(state, player, now, off_camera, ship_kind_name, play_cue)
 
 func _post(key: String, message: String, point: Vector2, now: int, play_cue: Callable, target_id: int = -1) -> void:
 	var previous: Dictionary = alerts.get(key, {})
@@ -57,7 +57,7 @@ func _sync_rogue(state: Dictionary, player: int, now: int, ship_kind_name: Calla
 		alerts["rogue_defection"] = {"text": message, "point": rogue_event["position"], "born": now, "target": -1}
 		play_cue.call("warning")
 
-func _sync_damage_and_wages(state: Dictionary, player: int, now: int, off_camera: Callable, play_cue: Callable) -> void:
+func _sync_damage_and_wages(state: Dictionary, player: int, now: int, off_camera: Callable, ship_kind_name: Callable, play_cue: Callable) -> void:
 	var current: Dictionary = {}
 	var team: int = ECONOMY._combat_group(state, player)
 	var unpaid_count: int = 0
@@ -96,7 +96,11 @@ func _sync_damage_and_wages(state: Dictionary, player: int, now: int, off_camera
 			continue
 		_last_damage_sequence = sequence
 		var point: Vector2 = event["position"]
-		if _initialized and ECONOMY._combat_group(state, int(event["owner"])) == team:
+		if _initialized and int(event["owner"]) == player:
+			# A loss is distinct from an attack: always notify the owner, even on camera.
+			var message: String = "%s destroyed!  ›" % ship_kind_name.call(str(event.get("kind", "ship")))
+			_post("loss:%d" % sequence, message, point, now, play_cue)
+		elif _initialized and ECONOMY._combat_group(state, int(event["owner"])) == team:
 			_track_attack(int(event["ship"]), "Unit under attack!  ›", point, now, off_camera, play_cue, true)
 	if unpaid_count > 0:
 		_post("unpaid_wages", "Insufficient GC: %d ship(s) unpaid  ›" % unpaid_count, unpaid_example["position"], now, play_cue, int(unpaid_example["id"]))
