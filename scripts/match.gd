@@ -144,6 +144,10 @@ var queue_view := QUEUE_VIEW.new()
 var command_card_ui := COMMAND_CARD_UI.new()
 var station_card: String = "primary"
 var tutorial_hint: Label
+var tutorial_heading: Label
+var tutorial_locate: Button
+var tutorial_highlight: Panel
+var tutorial_target: Control
 var station_selected_index: int = -1
 var station_queue: HFlowContainer
 var station_queue_rows: Dictionary = {}
@@ -354,14 +358,49 @@ func _build_tutorial_opening_hint() -> void:
 	var column := VBoxContainer.new()
 	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel.add_child(column)
-	var heading := _label("TUTORIAL · HOME SYSTEM", 14)
-	heading.add_theme_color_override("font_color", HUD.ACCENT)
-	heading.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	column.add_child(heading)
+	tutorial_heading = _label("TUTORIAL · HOME SYSTEM", 14)
+	tutorial_heading.add_theme_color_override("font_color", HUD.ACCENT)
+	tutorial_heading.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	column.add_child(tutorial_heading)
 	tutorial_hint = _label("", 13)
 	tutorial_hint.custom_minimum_size.x = 270.0
 	tutorial_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	column.add_child(tutorial_hint)
+	tutorial_locate = Button.new()
+	tutorial_locate.text = "Locate frontier"
+	tutorial_locate.focus_mode = Control.FOCUS_NONE
+	tutorial_locate.pressed.connect(_tutorial_locate_frontier)
+	column.add_child(tutorial_locate)
+	tutorial_locate.hide()
+	tutorial_highlight = Panel.new()
+	tutorial_highlight.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tutorial_highlight.z_index = 8
+	tutorial_highlight.add_theme_stylebox_override("panel", HUD.surface(Color.TRANSPARENT, Color("#ffdc82"), 0, 3))
+	add_child(tutorial_highlight)
+	tutorial_highlight.hide()
+
+func _tutorial_locate_frontier() -> void:
+	var state: Dictionary = _state()
+	if int(state.get("map", {}).get("tutorial_active_systems", 0)) < 2:
+		return
+	camera.following = false
+	_center_world(state["map"]["points"][1])
+	_position_territory()
+	map_canvas.queue_redraw()
+
+func _tutorial_mark_button(button: Control, fallback: Control = null) -> void:
+	tutorial_target = button if is_instance_valid(button) and button.is_visible_in_tree() else fallback
+
+func _update_tutorial_highlight() -> void:
+	if not is_instance_valid(tutorial_highlight):
+		return
+	if not is_instance_valid(tutorial_target) or not tutorial_target.is_visible_in_tree() or empire_ui.dialog_visible():
+		tutorial_highlight.hide()
+		return
+	var rect: Rect2 = tutorial_target.get_global_rect().grow(2.0)
+	tutorial_highlight.global_position = rect.position
+	tutorial_highlight.size = rect.size
+	tutorial_highlight.show()
 
 func _refresh_tutorial_opening_hint(state: Dictionary) -> void:
 	if not is_instance_valid(tutorial_hint) or state.is_empty():
@@ -369,18 +408,37 @@ func _refresh_tutorial_opening_hint(state: Dictionary) -> void:
 	var progress: Dictionary = ECONOMY.getting_started_status(state, _me())
 	var buildings: Dictionary = progress.get("buildings", {})
 	var hint: String
-	if not bool(buildings.get("Metals", false)):
-		hint = "1/5 · Build Industry\nYour Harvesters mine automatically. Select your station and choose Industry to produce more Metals. Wait until construction finishes."
+	var active: int = int(state["map"].get("tutorial_active_systems", 1))
+	var stations: Control = global_selection_strip.get_child(0)
+	var yards: Control = global_selection_strip.get_child(2)
+	tutorial_target = null
+	tutorial_locate.visible = active >= 2
+	tutorial_heading.text = "TUTORIAL · FRONTIER" if active >= 2 else "TUTORIAL · HOME SYSTEM"
+	if active >= 2:
+		var owns_frontier: bool = int(state["planets"][1]["owner"]) == _me() and ECONOMY.has_station(state["planets"][1])
+		if owns_frontier:
+			hint = "Frontier secured!\nYour second station has its own production, storage and shipyard. Practice here or return to the main menu. Later chapters are not yet available."
+		elif not state["ships"].any(func(ship: Dictionary) -> bool: return int(ship["owner"]) == _me() and ship["kind"] == "colony_ship"):
+			hint = "6/7 · Build a Colony Ship\nA new star system is available. Select your Medium shipyard and build a Colony Ship. If needed, allow population and resources to recover."
+			_tutorial_mark_button(yard_commands.get("colony_ship"), yards)
+		else:
+			hint = "7/7 · Claim the frontier\nSelect your Colony Ship, click Locate frontier, then right-click the neutral star to colonize it. Wait for the new station to finish."
+			_tutorial_mark_button(tutorial_locate)
+	elif not bool(buildings.get("Metals", false)):
+		hint = "1/7 · Build Industry\nHarvesters mine automatically. Select your station and choose Industry to produce Metals. Wait until construction finishes."
+		_tutorial_mark_button(station_build_buttons.get("Metals"), stations)
 	elif not bool(buildings.get("Food", false)):
-		hint = "2/5 · Build a Farm\nFood supports population growth. Select your station and build a Farm."
+		hint = "2/7 · Build a Farm\nFood supports population growth. Select your station and build a Farm."
+		_tutorial_mark_button(station_build_buttons.get("Food"), stations)
 	elif not bool(buildings.get("habitation", false)):
-		hint = "3/5 · Build Housing\nMore residents provide tax income and ship crews. Build Housing at your station."
+		hint = "3/7 · Build Housing\nMore residents provide tax income and ship crews. Build Housing at your station."
+		_tutorial_mark_button(station_build_buttons.get("housing"), stations)
 	elif not bool(progress.get("shipyard", false)):
-		hint = "4/5 · Upgrade your shipyard\nSelect the shipyard beside your station. Choose Upgrade to Medium to unlock more ships."
-	elif not state["ships"].any(func(ship: Dictionary) -> bool: return int(ship["owner"]) == _me() and str(ship["kind"]) == "fighter"):
-		hint = "5/5 · Construct a Fighter\nSelect your shipyard and queue a Fighter. Ships cost credits to maintain, so build only what you need."
+		hint = "4/7 · Upgrade your shipyard\nSelect the shipyard beside your station. Choose Upgrade to Medium to unlock more ships."
+		_tutorial_mark_button(yard_upgrades.get(2), yards)
 	else:
-		hint = "Home system complete!\nYou can practice here or return to the main menu. Further tutorial chapters are not yet available."
+		hint = "5/7 · Construct a Fighter\nSelect your shipyard and queue a Fighter. Ships cost credits to maintain, so build only what you need."
+		_tutorial_mark_button(yard_commands.get("fighter"), yards)
 	if tutorial_hint.text != hint:
 		tutorial_hint.text = hint
 
@@ -5212,7 +5270,7 @@ func _build_global_selection_strip() -> void:
 		hotkeys.register(button, entry[0])
 	var empire_button: Button = _button("", _toggle_empire, global_selection_strip)
 	command_card_ui.set_face(empire_button, "Empire", _command_icon('<circle cx="16" cy="16" r="6"/><circle cx="5" cy="6" r="3"/><circle cx="27" cy="6" r="3"/><circle cx="16" cy="28" r="2"/><path d="M8 9L12 12M24 9L20 12M16 22V26"/>'))
-	command_card_ui.set_hint(empire_button, "Empire\nFavor, research, diplomacy & fleet management")
+	command_card_ui.set_hint(empire_button, "Empire\nFavor, research, diplomacy & trade")
 	hotkeys.register(empire_button, "empire")
 	empire_ui.build(self, session, _me, _empire_color, hull_art.selection_portrait_icon, _label, conquest_ui, _empire_hotkey)
 	for button in global_selection_strip.get_children():
@@ -5359,6 +5417,9 @@ func _pan_camera(direction: Vector2, delta: float) -> void:
 
 func _process(delta: float) -> void:
 	conquest_ui.pulse(delta)
+	if is_instance_valid(tutorial_hint):
+		_refresh_tutorial_opening_hint(_state())
+		_update_tutorial_highlight()
 	if formation_button != 0 and not Input.is_mouse_button_pressed(formation_button):
 		formation_button = 0
 		map_canvas.queue_redraw()

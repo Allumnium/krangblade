@@ -162,3 +162,7 @@ Enabled by default in project.godot. Disable before starting a match with `godot
 ## Optimization implementation closeout (v0.97.102)
 
 Worker publications may share a detached recursively read-only map snapshot while exact map values match. Ore/geometry changes replace the map; stop clears the cache. Mutable gameplay records remain independent copies, and no live authority container crosses the mailbox. Client territory caches exact spillover by graph identity, visibility, direct region totals and owner order; the authoritative caller remains uncached. Broader architectural proposals are deferred; validation and measured regressions are the only active optimization scope.
+
+### Tutorial topology exception (v0.186.1)
+
+The tutorial reserves four star indices at creation so structure IDs and existing field graph indices stay stable. Only the home station/belt is active initially; `EconomyRules.tutorial_advance` replaces the map dictionary to append the Frontier belt and edge after completed home milestones. Discovery rejects locked star indices, including presentation debug reveal. No regular match or network protocol uses this transition. Future AI/Empire activation must preserve these indices and remain authority-owned. Full rectangular world bounds are still fixed.
