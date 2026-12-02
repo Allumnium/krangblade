@@ -20,6 +20,13 @@ var diplomacy_rows: VBoxContainer
 var diplomacy_signature: String = ""
 var war_confirmation: ConfirmationDialog
 var trade_controls: Dictionary = {}
+var tutorial_message: Label
+var tutorial_overlay: Control
+var tutorial_trade_box: CheckBox
+var tutorial_close: Button
+var tutorial_tab: int = -1
+var tutorial_controls: Array[Control] = []
+var tutorial_pulse: float = 0.0
 
 func dialog_visible() -> bool:
 	return is_instance_valid(empire_dialog) and empire_dialog.visible
@@ -79,6 +86,13 @@ func build(owner_node: Control, session_node: Node, player_query: Callable, colo
 	HUD.action(close)
 	header.add_child(close)
 	close.pressed.connect(empire_dialog.hide)
+	tutorial_close = close
+	if bool(session.get("tutorial_active")):
+		tutorial_message = _label("", 14)
+		tutorial_message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		tutorial_message.modulate = Color("#ffdc82")
+		content.add_child(tutorial_message)
+		tutorial_message.hide()
 
 	# Each page owns a scroll region; the default entry is Favor.
 	tabs = TabContainer.new()
@@ -92,6 +106,13 @@ func build(owner_node: Control, session_node: Node, player_query: Callable, colo
 	diplomacy_rows = _tab_page(tabs, "Diplomacy")
 	var trade_rows: VBoxContainer = _tab_page(tabs, "Trade")
 	_build_trade_controls(trade_rows)
+	if bool(session.get("tutorial_active")):
+		tutorial_overlay = Control.new()
+		tutorial_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		tutorial_overlay.z_index = 20
+		empire_dialog.add_child(tutorial_overlay)
+		tutorial_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		tutorial_overlay.draw.connect(_draw_tutorial_overlay)
 
 
 func _tab_page(tabs: TabContainer, title: String) -> VBoxContainer:
@@ -360,6 +381,8 @@ func _refresh_diplomacy_rows(state: Dictionary) -> void:
 				hint = "Request or accept cooperation; mutual acceptance enables vision and repair."
 				action = _diplomacy_action.bind("alliance", other, true)
 			_stance_checkbox(grid, local_enabled, inactive or hostile or (permission == "vision" and (truce or (not allied and cooperation_offer == me))), hint, action)
+			if permission == "trade" and other == 2:
+				tutorial_trade_box = grid.get_child(grid.get_child_count() - 1)
 
 func _empire_window_input(event: InputEvent) -> void:
 	if war_confirmation_visible():
@@ -417,3 +440,37 @@ func open(index: int = 0) -> void:
 	if not empire_dialog.visible:
 		empire_dialog.popup_centered(target)
 	council_ui.call("refresh", _state())
+
+func tutorial_guide(message: String, tab: int, controls: Array, clock: float) -> void:
+	if not is_instance_valid(tutorial_overlay):
+		return
+	tutorial_tab = tab
+	tutorial_controls.clear()
+	for control in controls:
+		if is_instance_valid(control) and control is Control:
+			tutorial_controls.append(control)
+	tutorial_message.text = message
+	tutorial_message.visible = not message.is_empty()
+	tutorial_pulse = 0.55 + 0.45 * (0.5 + 0.5 * sin(clock * TAU / 1.2))
+	tutorial_overlay.queue_redraw()
+
+func _draw_tutorial_overlay() -> void:
+	if not dialog_visible() or war_confirmation_visible():
+		return
+	var inverse: Transform2D = tutorial_overlay.get_global_transform().affine_inverse()
+	if tutorial_tab >= 0 and tabs.current_tab != tutorial_tab:
+		var bar: TabBar = tabs.get_tab_bar()
+		var rect: Rect2 = bar.get_tab_rect(tutorial_tab)
+		rect.position = inverse * (bar.get_global_transform() * rect.position)
+		_tutorial_glow(rect)
+		return
+	for control in tutorial_controls:
+		if is_instance_valid(control) and control.is_visible_in_tree():
+			var bounds: Rect2 = control.get_global_rect()
+			_tutorial_glow(Rect2(inverse * bounds.position, bounds.size))
+
+func _tutorial_glow(rect: Rect2) -> void:
+	tutorial_overlay.draw_rect(rect, Color(1.0, 0.77, 0.30, 0.10 * tutorial_pulse))
+	for layer in range(6, 0, -1):
+		tutorial_overlay.draw_rect(rect.grow(float(layer) * 1.5), Color(1.0, 0.72, 0.18, 0.045 * tutorial_pulse * float(7 - layer)), false, 2.0, true)
+	tutorial_overlay.draw_rect(rect.grow(2.0), Color(1.0, 0.91, 0.53, tutorial_pulse), false, 2.5, true)

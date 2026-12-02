@@ -48,6 +48,38 @@ func _initialize() -> void:
 	assert(ECON.discovered(tutorial_state, 1, "planets", 1) and not ECON.discovered(tutorial_state, 1, "planets", 2))
 	assert(ECON.military_graph(tutorial_state)["points"].size() == old_graph["points"].size() + 1)
 	assert(tutorial_state["map"]["edges"] == [[0, 1]])
+	# Model completed colony and transaction events at the rule boundary;
+	# live journey/settlement pacing still needs a playthrough.
+	var frontier: Dictionary = tutorial_state["planets"][1]
+	frontier["owner"] = 1
+	frontier["station"] = {"hp": ECON.STATION_HP}
+	assert(ECON.tutorial_advance(tutorial_state))
+	assert(tutorial_state["map"]["tutorial_active_systems"] == 3)
+	assert(tutorial_state["map"]["fields"].size() == 3 and tutorial_state["map"]["size"].x == initial_extent.x * 3.0)
+	assert(tutorial_state["teams"].has(2) and tutorial_state["ai_players"].has(2))
+	assert(int(tutorial_state["planets"][2]["owner"]) == 2 and not tutorial_state.has("imperial_owner"))
+	assert(not ECON.diplomacy_allows(tutorial_state, 1, 2, "trade"))
+	assert(ECON.authority_diplomacy_for(tutorial_state, 1, "trade", 2, true))
+	assert(ECON.diplomacy_allows(tutorial_state, 1, 2, "trade"))
+	assert(not ECON.tutorial_advance(tutorial_state))
+	ECON._award_imperial_trade_favor(tutorial_state, 2, 1, 25.0)
+	assert(tutorial_state["tutorial_lesson"]["neighbor_trade"])
+	assert(not ECON.tutorial_advance(tutorial_state))
+	tutorial_state["tutorial_lesson"]["patrol"] = true
+	assert(ECON.tutorial_advance(tutorial_state))
+	assert(tutorial_state["map"]["tutorial_active_systems"] == 4 and tutorial_state["map"]["fields"].size() == 4)
+	assert(tutorial_state["map"]["size"].x == initial_extent.x * 4.0)
+	assert(tutorial_state.has("imperial_owner") and int(tutorial_state["map"]["imperial_system"]) == 3)
+	assert(ECON.station_target_id(tutorial_state, 0) == old_station_id)
+	assert(not ECON.tutorial_advance(tutorial_state))
+	var proposal: String = str(tutorial_state["shared_research"]["proposals"].keys()[0])
+	assert(ECON.authority_research_vote_for(tutorial_state, 1, proposal))
+	assert(tutorial_state["tutorial_lesson"]["voted"])
+	ECON._record_shared_research_contribution(tutorial_state, 1, 1.0)
+	assert(not ECON.tutorial_advance(tutorial_state))
+	ECON._award_imperial_trade_favor(tutorial_state, int(tutorial_state["imperial_owner"]), 1, 100.0)
+	assert(ECON.tutorial_advance(tutorial_state))
+	assert(tutorial_state["tutorial_lesson"]["complete"] and not ECON.tutorial_advance(tutorial_state))
 	var camera_script = preload("res://scripts/camera_view.gd")
 	var fit: float = 0.015
 	for zoom in [0.91, 1.0, 8.0, 64.0, 512.0]:
