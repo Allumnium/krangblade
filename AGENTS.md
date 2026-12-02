@@ -1,5 +1,7 @@
 # Solarchy — standing project instructions
 
+- v0.190.2: Development-only casting workflow for 13 roles, three available-voice auditions each, shared radio processing and one ZIP manifest. Existing runtime voices unchanged. User confirmed pilot audible.
+
 - v0.190.0: Client-only pilot selection/order voices, persistent Voices volume/mute, 3s global/15s per-unit selection cooldown, one player/no queue. Automatic bounded ten-clip generation workflow reuses successful fighter artifact; asset commit and validation pending. No new RPC.
 
 - v0.189.3: Fix ElevenLabs pilot runner dependency; install FFmpeg before paid generation, export raw MP3 before filtering and radio MP3 separately. Prior retry authenticated and generated 21,358 bytes but failed on missing FFmpeg; new run pending.

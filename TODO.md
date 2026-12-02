@@ -1,5 +1,7 @@
 # Solarchy — development TODO
 
+- [ ] v0.190.2: Review 39 casting auditions, select one distinct voice per role, preserve IDs, then expand runtime dialogue after approval. Pilot clips audible per user.
+
 - [ ] v0.190.0: Verify ten gameplay voice clips generated and imported, explicit single selection/locally validated move and attack, cooldown, volume, fog and multiplayer parity. No auto orders or group selection speech. Asset generation workflow pending.
 
 - [ ] v0.189.3: Verify corrected voice pilot artifact export and audition both previews. Authentication/voice generation passed on prior retry; FFmpeg missing prevented export.
