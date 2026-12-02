@@ -1,6 +1,8 @@
 # Solarchy — development TODO
 
-## Active completion milestone — v0.184.0
+## Active completion milestone — v0.184.1
+
+- [ ] Verify match summary tabs, graph/table synchronization, terminal result and observer/reopen flows, narrow-window layout and ENet.
 
 - [ ] Run multi-seed imperial_match probes at 0.1 s for Easy/Normal/Hard (36,000 ticks max); compare winning times, favor sources and fleet/economy viability; targets 40–60 / 20–25 / 15–20 minutes provisional. Verify host/guest setting normalization, readiness, scout/trade/research orders and no human bonuses.
 

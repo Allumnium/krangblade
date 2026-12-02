@@ -3451,22 +3451,19 @@ func _refresh_match_result(state: Dictionary) -> void:
 		if is_instance_valid(codex):
 			codex.hide()
 		var team: int = int(result["team"])
-		match_result_dialog.title = "Draw" if team == 0 else ("%s wins!" % _empire_name(int(result["winner"])) if result.has("winner") else "Team %d wins!" % team)
+		var winner: int = int(result.get("winner", team))
+		match_result_dialog.title = "Match summary"
+		match_result_dialog.dialog_text = ""
+		var outcome: String = "Draw" if team == 0 else ("%s wins!" % _empire_name(winner) if result.has("winner") else "Team %d wins!" % team)
+		var reason: String = "Conquest"
 		if result.get("reason", "") == "favor":
-			var winner: int = int(result["winner"])
-			match_result_dialog.title = "%s wins!" % _empire_name(winner)
-			match_result_dialog.dialog_text = "%s wins with %.0f Imperial favor." % [_empire_name(winner), ECONOMY.IMPERIAL_FAVOR_MAX]
+			reason = "%.0f Imperial favor" % ECONOMY.IMPERIAL_FAVOR_MAX
 		elif result.get("reason", "") == "imperial_capital":
-			var winner: int = int(result["winner"])
-			match_result_dialog.title = "Draw" if winner == 0 else "%s wins!" % _empire_name(winner)
-			match_result_dialog.dialog_text = "The Imperial capital fell without a competing victor." if winner == 0 else "%s wins by destroying the Imperial capital." % _empire_name(winner)
-		elif result.has("winner"):
-			match_result_dialog.dialog_text = "No surviving empires." if team == 0 else "%s wins by conquest." % _empire_name(team)
-		else:
-			match_result_dialog.dialog_text = "No surviving teams." if team == 0 else "Team %d wins by conquest." % team
-		match_result_dialog.dialog_text = match_result_dialog.title + "\n" + match_result_dialog.dialog_text
+			reason = "Imperial capital destroyed"
+		if team == 0:
+			reason = "No surviving victor"
 		match_result_dialog.ok_button_text = "Review map"
-		_build_result_statistics(state)
+		_build_result_statistics(state, outcome, reason)
 		match_menu.add_button("Match results", true, "results")
 		_open_match_results.call_deferred()
 	elif result.is_empty() and state.get("eliminated", []).has(_me()) and not defeated_shown:
@@ -3482,7 +3479,7 @@ func _refresh_match_result(state: Dictionary) -> void:
 func _open_match_results() -> void:
 	var available: Vector2 = get_viewport_rect().size
 	var target := Vector2i(mini(900, int(available.x) - 32), mini(700, int(available.y) - 32))
-	result_statistics.custom_minimum_size = Vector2(maxi(260, target.x - 50), maxi(160, target.y - 150))
+	result_statistics.custom_minimum_size = Vector2(maxi(200, target.x - 50), maxi(100, target.y - 110))
 	match_result_dialog.popup_centered(target)
 
 func _result_label(parent: Container, value: String, tint: Color = Color.WHITE) -> Label:
@@ -3492,61 +3489,106 @@ func _result_label(parent: Container, value: String, tint: Color = Color.WHITE) 
 	parent.add_child(label)
 	return label
 
-func _build_result_statistics(state: Dictionary) -> void:
+func _build_result_statistics(state: Dictionary, outcome: String, reason: String) -> void:
 	for child in result_content.get_children():
 		result_content.remove_child(child)
 		child.queue_free()
+	result_statistics.show()
+	var banner := _result_label(result_content, outcome, HUD.ACCENT)
+	banner.add_theme_font_size_override("font_size", 24)
+	banner.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_result_label(result_content, "%s  ·  %.1f minutes" % [reason, float(state.get("elapsed", 0.0)) / 60.0], HUD.MUTED)
 	var rows: Dictionary = state.get("match_statistics", {})
 	if rows.is_empty():
-		result_statistics.hide()
 		return
-	result_statistics.show()
 	var ids: Array = rows.keys()
 	ids.sort_custom(func(a: int, b: int) -> bool: return float(ECONOMY.match_performance(rows[a])["total"]) > float(ECONOMY.match_performance(rows[b])["total"]))
-	_result_label(result_content, "PERFORMANCE SCORE  /  %.1f minutes" % (float(state.get("elapsed", 0.0)) / 60.0), HUD.ACCENT)
-	var table := GridContainer.new()
-	table.columns = 5
-	table.add_theme_constant_override("h_separation", 18)
-	result_content.add_child(table)
-	for heading in ["Faction", "Total", "Combat", "Science", "Economy"]:
-		_result_label(table, heading, HUD.MUTED)
-	for id in ids:
-		var scores: Dictionary = ECONOMY.match_performance(rows[id])
-		_result_label(table, _empire_name(int(id)), _empire_color(int(id)))
-		for key in ["total", "combat", "science", "economy"]:
-			_result_label(table, "%.0f" % float(scores[key]))
-	result_content.add_child(HSeparator.new())
-	var selector := OptionButton.new()
+	var tabs := TabBar.new()
 	var metrics: Array[String] = ["total", "combat", "science", "economy", "fleet", "population", "systems", "favor"]
-	for heading in ["Total score", "Combat score", "Science score", "Economy score", "Fleet strength (max HP)", "Population", "Owned systems", "Imperial favor"]:
-		selector.add_item(heading)
-	result_content.add_child(selector)
+	for heading in ["Overview", "Combat", "Science", "Economy", "Fleet", "Population", "Systems", "Favor"]:
+		tabs.add_tab(heading)
+	result_content.add_child(tabs)
+	var graph_heading := _result_label(result_content, "Total score", HUD.MUTED)
 	result_graph = PerformanceGraph.new()
 	result_graph.custom_minimum_size = Vector2(0, 230)
 	result_graph.history = state.get("match_history", [])
 	for id in ids:
 		result_graph.colors[id] = _empire_color(int(id))
 	result_content.add_child(result_graph)
-	selector.item_selected.connect(func(index: int) -> void:
-		result_graph.metric = metrics[index]
-		result_graph.queue_redraw())
-	var legend := HFlowContainer.new()
-	result_content.add_child(legend)
-	for id in ids:
-		_result_label(legend, "● " + _empire_name(int(id)), _empire_color(int(id)))
 	result_content.add_child(HSeparator.new())
 	_result_label(result_content, "FACTION ACCOMPLISHMENTS", HUD.ACCENT)
+	var table := GridContainer.new()
+	table.add_theme_constant_override("h_separation", 14)
+	table.add_theme_constant_override("v_separation", 7)
+	result_content.add_child(table)
+	var note := _result_label(result_content, "Performance scores are informational; they do not determine victory.", HUD.MUTED)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var headings: Array[String] = ["Total score", "Combat score", "Science score", "Economy score", "Fleet strength (max HP)", "Population", "Owned systems", "Imperial favor"]
+	tabs.tab_changed.connect(func(index: int) -> void:
+		result_graph.metric = metrics[index]
+		graph_heading.text = headings[index]
+		result_graph.queue_redraw()
+		_fill_result_table(table, state, rows, ids, metrics[index])
+		note.visible = index < 4)
+	_fill_result_table(table, state, rows, ids, "total")
+
+func _fill_result_table(table: GridContainer, state: Dictionary, rows: Dictionary, ids: Array, metric: String) -> void:
+	for child in table.get_children():
+		table.remove_child(child)
+		child.queue_free()
+	var columns: Array = []
+	match metric:
+		"total":
+			columns = [["Total", "score:total"], ["Combat", "score:combat"], ["Science", "score:science"], ["Economy", "score:economy"]]
+		"combat":
+			columns = [["Score", "score:combat"], ["Ships killed", "ships_destroyed"], ["Structures killed", "structures_destroyed"], ["Ships lost", "ships_lost"], ["Structures lost", "structures_lost"]]
+		"science":
+			columns = [["Score", "score:science"], ["Research (RP)", "research"], ["Projects", "technologies"]]
+		"economy":
+			columns = [["Score", "score:economy"], ["Mined (t)", "mined"], ["Produced (t)", "produced"], ["Trade (GC)", "trade"], ["Income (GC)", "income"]]
+		"fleet":
+			columns = [["Fleet HP", "history:fleet"], ["Ships built", "ships_built"], ["Ships lost", "ships_lost"]]
+		"population":
+			columns = [["Population", "history:population"], ["Colonies founded", "colonies"]]
+		"systems":
+			columns = [["Owned systems", "history:systems"], ["Colonies founded", "colonies"], ["Construction", "construction"]]
+		"favor":
+			columns = [["Final favor", "favor"]]
+			for id in ids:
+				var sources: Dictionary = ECONOMY.imperial_favor_breakdown(state, int(id))
+				for source in sources:
+					var column: Array = [str(source), "favor:" + str(source)]
+					if not columns.has(column):
+						columns.append(column)
+	table.columns = columns.size() + 1
+	_result_label(table, "Faction", HUD.MUTED)
+	for column in columns:
+		var header := _result_label(table, str(column[0]), HUD.MUTED)
+		header.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		header.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var history: Array = state.get("match_history", [])
 	for id in ids:
 		var row: Dictionary = rows[id]
-		_result_label(result_content, _empire_name(int(id)), _empire_color(int(id)))
-		var details := _result_label(result_content, "Combat: %.0f ships and %.0f structures destroyed | %.0f ships and %.0f structures lost\nScience: %.1f RP | %.0f completed projects contributed to\nEconomy: %.1f t mined | %.1f t produced | %.0f GC settled trade | %.0f GC base income and taxes\nExpansion: %.0f ships built | %.0f construction completions | %.0f colonies | %+.1f final favor" % [row["ships_destroyed"], row["structures_destroyed"], row["ships_lost"], row["structures_lost"], row["research"], row["technologies"], row["mined"], row["produced"], row["trade"], row["income"], row["ships_built"], row["construction"], row["colonies"], ECONOMY.imperial_favor(state, int(id))])
-		details.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		var favor_sources: Dictionary = ECONOMY.imperial_favor_breakdown(state, int(id))
-		for source in favor_sources:
-			_result_label(result_content, "  %s: %+.1f favor" % [source, favor_sources[source]], HUD.MUTED)
-		result_content.add_child(HSeparator.new())
-	var note := _result_label(result_content, "Score is informational: 25/50 per ship/structure destroyed; 1 per RP; 0.2 per mined ton, 0.1 per produced ton, 0.01 per GC of trade or base income/taxes, 10 per completed ship/construction, 50 per colony. Victory rules are unchanged.", HUD.MUTED)
-	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		var scores: Dictionary = ECONOMY.match_performance(row)
+		var latest: Dictionary = {} if history.is_empty() else history.back()["players"].get(id, {})
+		var favor_sources: Dictionary = ECONOMY.imperial_favor_breakdown(state, int(id)) if metric == "favor" else {}
+		_result_label(table, "● " + _empire_name(int(id)), _empire_color(int(id)))
+		for column in columns:
+			var key: String = str(column[1])
+			var value: float = 0.0
+			if key.begins_with("score:"):
+				value = float(scores.get(key.trim_prefix("score:"), 0.0))
+			elif key.begins_with("history:"):
+				value = float(latest.get(key.trim_prefix("history:"), 0.0))
+			elif key.begins_with("favor:"):
+				value = float(favor_sources.get(key.trim_prefix("favor:"), 0.0))
+			elif key == "favor":
+				value = ECONOMY.imperial_favor(state, int(id))
+			else:
+				value = float(row.get(key, 0.0))
+			var fractional: bool = metric == "favor" or key in ["research", "mined", "produced"]
+			var label := _result_label(table, ("%.1f" if fractional else "%.0f") % value)
+			label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 
 class PerformanceGraph extends Control:
 	var history: Array = []
