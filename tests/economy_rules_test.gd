@@ -618,6 +618,63 @@ func _cancelled_material(state: Dictionary, job_id: int, resource: String) -> fl
 			result += float(pile["amount"])
 	return result
 
+func _test_station_spatial_construction() -> void:
+	var state: Dictionary = _funded_fixture(_planetary_fixture(827, 2), {1: {"team": 1}, 2: {"team": 2}}, [1, 2], false)
+	var p: Dictionary = state["planets"][0]
+	# Isolate the construction lane from rock collision and the normal economy.
+	for field in state["map"]["fields"]:
+		field["chunks"] = []
+	for resource in ECON.RESOURCES:
+		p["stock"][resource] = 0.0
+	var center: Vector2 = state["map"]["points"][0]
+	var points: Array[Vector2] = []
+	for slot in range(16):
+		var point: Vector2 = center + Vector2.from_angle(float(slot) * TAU / 16.0) * 400.0
+		if ECON.station_site_position_valid(state, 1, 0, point):
+			points.append(point)
+	assert(points.size() >= 2)
+	assert(not ECON.station_place_site(state, 2, 0, points[0], "defense_cannon"))
+	assert(not ECON.station_place_site(state, 1, 0, Vector2.INF, "defense_cannon"))
+	assert(not ECON.authority_operation_for(state, 1, 0, "shipyard_build", "0:construction_ship"))
+	assert(not ECON.authority_operation_for(state, 1, 0, "pds", ""))
+	assert(ECON.authority_operation_for(state, 1, 0, "station_cannon", "%.6f:%.6f" % [points[0].x, points[0].y]))
+	assert(ECON.station_place_site(state, 1, 0, points[1], "resource_depot"))
+	assert(not ECON.station_place_site(state, 1, 0, points[0], "defense_cannon"))
+	var first_id: int = int(p["station_sites"][0])
+	var second_id: int = int(p["station_sites"][1])
+	var first: Dictionary = ECON.service_targets(state, first_id)[first_id]["entity"]
+	var second: Dictionary = ECON.service_targets(state, second_id)[second_id]["entity"]
+	# The second faction's stock cannot fund our work.
+	ECON._work_station_queue(state, 0, p, 1.0)
+	assert(float(first["build_progress"]) == 0.0 and float(second["build_progress"]) == 0.0)
+	p["stock"]["Metals"] = 1000.0
+	p["stock"]["Crystals"] = 100.0
+	ECON._work_station_queue(state, 0, p, 1.0)
+	assert(float(first["build_progress"]) > 0.0 and float(second["build_progress"]) == 0.0)
+	assert(is_equal_approx(float(p["stock"]["Metals"]), 950.0))
+	assert(is_equal_approx(float(p["stock"]["Crystals"]), 95.0))
+	ECON._work_station_queue(state, 0, p, 10.0)
+	assert(ECON.static_complete(first) and ECON.cannon_level(first) == 1 and float(second["build_progress"]) == 0.0)
+	assert(not ECON.station_site_order(state, 2, 0, second_id, false))
+	assert(ECON.station_site_order(state, 1, 0, second_id, false))
+	assert(p["station_sites"].is_empty() and ECON.service_targets(state, second_id).is_empty())
+	assert(ECON.station_site_order(state, 1, 0, first_id, true))
+	assert(ECON.station_site_order(state, 1, 0, first_id, false))
+	assert(ECON.static_complete(first) and ECON.cannon_level(first) == 1)
+	var perimeter: PackedVector2Array = ECON.station_perimeter_points(state, 0)
+	assert(perimeter.size() == ECON.IMPERIAL_WALL_SEGMENTS)
+	assert(ECON.station_place_perimeter(state, 1, 0))
+	assert(p["station_sites"].size() == 2 * ECON.IMPERIAL_WALL_SEGMENTS)
+	assert(not ECON.station_place_perimeter(state, 1, 0))
+	var node_id: int = int(p["station_sites"][0])
+	var node: Dictionary = ECON.service_targets(state, node_id)[node_id]["entity"]
+	assert(node["kind"] == "wall_node" and not ECON.static_complete(node))
+	assert(ECON.station_site_order(state, 1, 0, node_id, false))
+	assert(p["station_sites"].size() == 2 * ECON.IMPERIAL_WALL_SEGMENTS - 3)
+	assert(ECON.station_place_perimeter(state, 1, 0))
+	assert(p["station_sites"].size() == 2 * ECON.IMPERIAL_WALL_SEGMENTS)
+	print("PASS: unfunded station spatial FIFO, cannon funding, cancellation and perimeter rebuild")
+
 func _test_station_construction_queue() -> void:
 	for kind in ["economy_building", "warehouse", "habitation", "production", "yard", "yard_upgrade", "pds", "orbital_housing", "reinforced_plating", "laser_matrix", "dyson_sphere"]:
 		for tier in [1, 2, 3]:
@@ -4322,6 +4379,7 @@ func _initialize() -> void:
 	_test_exact_tick_trajectories()
 	_test_general_angle_windows()
 	_test_station_defense_and_ports()
+	_test_station_spatial_construction()
 	_test_station_construction_queue()
 	_test_ai_timed_orbital_housing()
 	_test_ai_capital_fleets()

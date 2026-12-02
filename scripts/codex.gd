@@ -10,7 +10,7 @@ const TOPICS = [
 	["Economy", "Trade & storage", "freighter logistics import export warehouse thresholds blockade"],
 	["Expansion", "Colonization", "settlement colony neutral systems conquest planetless"],
 	["Expansion", "Infrastructure", "build upgrades housing refinery farms incubator warehouse"],
-	["Fleet", "Ships & building", "fighter miner colony logistics crew build queue costs shipyard constructor depot"],
+	["Fleet", "Ships & building", "fighter miner colony logistics crew build queue costs shipyard cannon wall depot"],
 	["Fleet", "Combat", "laser pds armor plating matrix repair retreat"],
 	["Interface", "Controls", "keyboard hotkeys camera movement patrol rally attack shift ctrl"],
 	["Interface", "Diplomacy", "host guest authority lobby teams ai"],
@@ -348,13 +348,13 @@ func _expansion() -> void:
 
 func _infrastructure() -> void:
 	_body("Select a station or planet to build. Hover commands for costs, requirements and output.")
-	_table(["Building", "Purpose"], [["Industry / Farm", "Metals / Food"], ["Housing", "Population growth"], ["Warehouse", "More storage"], ["Incubator", "Crystals; requires research"], ["Shipyard", "Ship production"], ["PDS", "Planetary defense"]])
-	_body("Construction Ships place depots, walls and defensive lasers in space. Blueprints are built as materials arrive.")
+	_table(["Building", "Purpose"], [["Industry / Farm", "Metals / Food"], ["Housing", "Population growth"], ["Warehouse", "More storage"], ["Incubator", "Crystals; requires research"], ["Shipyard", "Ship production"], ["Defense Cannon", "Static defense"], ["Perimeter Wall", "Asteroid-belt barrier"], ["Depot", "Resource buffer"]])
+	_body("Stations place cannon and depot blueprints within owned territory. Confirm a perimeter to queue missing wall sections. Sites wait for resources and share one construction lane with station upgrades. Right-click cancels placement; use Cancel Site to remove a queued ghost.")
 	_related([1, 5, 7, 8, 11])
 
 func _ships() -> void:
 	_body("Select a shipyard to build ships. Upgrade it to unlock larger hulls; some also require research. Fleet upkeep uses Galactic Credits.")
-	_table(["Role", "Purpose"], [["Harvester", "Mine and salvage"], ["Freighter", "Trade and logistics"], ["Scout", "Explore"], ["Science Vessel", "Research and scan"], ["Colony Ship", "Claim systems"], ["Construction Ship", "Build in space"], ["Warships", "Protect and attack"]])
+	_table(["Role", "Purpose"], [["Harvester", "Mine and salvage"], ["Freighter", "Trade and logistics"], ["Scout", "Explore"], ["Science Vessel", "Research and scan"], ["Colony Ship", "Claim systems"], ["Warships", "Protect and attack"]])
 	_body("Use Rally to set a launch destination or follow an allied visible target. Construction commands queue one build per eligible structure. Build replacements manually; ship work can be automated, not construction.")
 	_body("Select nearby ships and press N to form or dissolve an Armada. Click its icon to inspect the group.")
 	_related([3, 4, 5, 8, 9, 11])

@@ -470,7 +470,7 @@ static func _spawn_imperial_fleet(state: Dictionary, index: int, system: Diction
 	# Match the former opening fleet's approximate AI combat strength (60)
 	# with available hulls: 15 Fighters + 9 Cruisers = 60 at Standard.
 	# Retain preset scaling; all starting hulls respect the Council catalog.
-	for entry in [["fighter", 15], ["cruiser", 9], ["miner", 3], ["ship", 2], ["science_ship", 1], ["construction_ship", 1]]:
+	for entry in [["fighter", 15], ["cruiser", 9], ["miner", 3], ["ship", 2], ["science_ship", 1]]:
 		var kind: String = str(entry[0])
 		if not council_ship_available(state, int(system["owner"]), kind):
 			continue
@@ -3917,8 +3917,11 @@ static func station_construction_job(p: Dictionary) -> Dictionary:
 static func _work_station_queue(state: Dictionary, index: int, p: Dictionary, dt: float) -> void:
 	# Infrastructure shares one FIFO production lane per station, separate
 	# from its shipyards. Spend only unused time on the next job.
-	var remaining: float = dt * _rank_factor(p, "rank_building", 0.10)
+	var factor: float = _rank_factor(p, "rank_building", 0.10)
+	var remaining: float = dt * factor
 	while remaining > EPS:
+		if _work_station_sites(state, index, p, remaining / factor):
+			return
 		var item: Dictionary = station_construction_job(p)
 		if item.is_empty():
 			break
@@ -3952,7 +3955,7 @@ static func _work_planet(state: Dictionary, index: int, dt: float, basis: Dictio
 		p["demographic_rate"] = (float(p["population"]) - before_population) / maxf(EPS, dt)
 	p["farm_factor"] = 1.0
 	_produce_planet_resources(state, p, dt, basis, empire_demographics)
-	if not p["queue"].is_empty():
+	if not p["queue"].is_empty() or not p.get("station_sites", []).is_empty():
 		_work_station_queue(state, index, p, dt)
 	if not state.has("diplomacy") or state.get("ai_players", []).has(int(p["owner"])) or is_imperial_owner(state, int(p["owner"])):
 		_refill_yard_autobuild(state, index, p)
@@ -7961,6 +7964,9 @@ static func _register_indexed_hull(state: Dictionary, ship: Dictionary) -> void:
 		_cooldown_deadlines.schedule(int(ship["id"]), float(ship["auto_cooldown_until"]))
 
 static func _remove_indexed_hull(state: Dictionary, ship: Dictionary) -> void:
+	var builder: int = int(ship.get("station_builder", -1))
+	if builder >= 0 and builder < state["planets"].size():
+		state["planets"][builder].get("station_sites", []).erase(int(ship["id"]))
 	if ship.get("kind", "") == "wall_node":
 		var node_id: int = int(ship["id"])
 		for attached in state["ships"].duplicate():
@@ -9995,6 +10001,233 @@ static func _plan_site_materials(state: Dictionary, point: Vector2, recipe: Dict
 			stocks[index][resource] -= float(plan[index]["cargo"][resource])
 	return plan
 
+# Station spatial construction uses the existing static-site entities and escrow.
+# The planet owns a FIFO of stable site IDs, replicated with its ordinary queue.
+const STATION_SITE_LIMIT: int = 256
+const STATION_SITE_RATE: float = 10.0
+
+static func station_site_position_valid(state: Dictionary, owner: int, index: int, point: Vector2, ignore_id: int = -1) -> bool:
+	if _get_owned(state, owner, index).is_empty() or not point.is_finite() or not Rect2(Vector2.ZERO, state["map"]["size"]).has_point(point):
+		return false
+	var center: Vector2 = state["map"]["points"][index]
+	if center.distance_to(point) > TERRITORY_CLAIM_RADIUS:
+		return false
+	var reach: float = territory_base_radius(state["map"])
+	var scores: Dictionary = {}
+	for claim in _regen_claims(state):
+		var remaining: float = 1.0 - point.distance_squared_to(claim[0]) / (reach * reach)
+		if remaining > 0.0:
+			var claimant: int = int(claim[1])
+			scores[claimant] = mini(255, int(scores.get(claimant, 0)) + roundi(TERRITORY_SCORE_SCALE * remaining * remaining))
+	var score: int = int(scores.get(owner, 0))
+	if score < TERRITORY_CLAIM_THRESHOLD:
+		return false
+	for claimant in scores:
+		if int(claimant) != owner and int(scores[claimant]) >= score:
+			return false
+	for craft in state["ships"]:
+		if is_static_structure(craft) and int(craft["id"]) != ignore_id and (craft["position"] as Vector2).distance_to(point) < 65.0:
+			return false
+	for system_index in range(state["planets"].size()):
+		if has_station(state["planets"][system_index]) and point.distance_to(station_position(state, system_index, float(state["elapsed"]))) < 80.0:
+			return false
+	return true
+
+static func station_perimeter_points(state: Dictionary, index: int) -> PackedVector2Array:
+	var result := PackedVector2Array()
+	if index < 0 or index >= state["planets"].size() or index >= state["map"]["fields"].size():
+		return result
+	var belt: Dictionary = state["map"]["fields"][index]
+	if float(belt.get("orbit_radius", 0.0)) <= 0.0:
+		return result
+	var center: Vector2 = state["map"]["points"][index]
+	var extent: float = float(belt["orbit_radius"]) * 1.13 + MAP.ASTEROID_MAX_RADIUS
+	var radius: float = (extent + IMPERIAL_WALL_CLEARANCE) / cos(PI / float(IMPERIAL_WALL_SEGMENTS))
+	for slot in range(IMPERIAL_WALL_SEGMENTS):
+		var point: Vector2 = center + Vector2.from_angle(TAU * float(slot) / float(IMPERIAL_WALL_SEGMENTS)) * radius
+		if not Rect2(Vector2.ZERO, state["map"]["size"]).has_point(point):
+			return PackedVector2Array()
+		result.append(point)
+	return result
+
+static func _queue_station_site(state: Dictionary, index: int, p: Dictionary, point: Vector2, kind: String) -> Dictionary:
+	var id: int = int(state["next_id"])
+	state["next_id"] = id + 1
+	var site: Dictionary = {"id": id, "kind": kind, "owner": p["owner"], "origin": index, "at": index, "position": point, "navigation_target": point, "heading": Vector2.UP, "route": [], "leg": 0.0, "source": -1, "dest": -1, "crew": 0.0, "cargo": empty_stock(), "hp": ship_max_hp(kind) * 0.1, "build_progress": 0.0, "build_recipe": static_recipe(kind), "build_reservations": {}, "build_delivered": empty_stock(), "station_builder": index}
+	state["ships"].append(site)
+	_register_indexed_hull(state, site)
+	if not p.has("station_sites"):
+		p["station_sites"] = []
+	p["station_sites"].append(id)
+	return site
+
+static func station_place_site(state: Dictionary, owner: int, index: int, point: Vector2, kind: String) -> bool:
+	var p: Dictionary = _get_owned(state, owner, index)
+	if p.is_empty() or kind not in ["defense_cannon", "resource_depot"] or p.get("station_sites", []).size() >= STATION_SITE_LIMIT or not station_site_position_valid(state, owner, index, point):
+		return false
+	_refresh_movement_fields(state["map"].get("fields", []))
+	if not _point_clear_of_rocks(point, 8.0):
+		return false
+	_queue_station_site(state, index, p, point, kind)
+	return true
+
+static func station_place_perimeter(state: Dictionary, owner: int, index: int) -> bool:
+	var p: Dictionary = _get_owned(state, owner, index)
+	if p.is_empty():
+		return false
+	var points: PackedVector2Array = station_perimeter_points(state, index)
+	if points.is_empty():
+		return false
+	# Reuse the exact existing emitter locations and edges, including queued ones.
+	var nodes: Dictionary = {}
+	var edges: Dictionary = {}
+	for craft in state["ships"]:
+		if int(craft["owner"]) != owner:
+			continue
+		if craft["kind"] == "wall_node":
+			nodes[craft["position"]] = craft
+		elif craft["kind"] == "wall_segment":
+			var a: int = int(craft["wall_a_id"])
+			var b: int = int(craft["wall_b_id"])
+			edges[Vector2i(mini(a, b), maxi(a, b))] = true
+	var missing: int = 0
+	for slot in range(points.size()):
+		var first: Dictionary = nodes.get(points[slot], {})
+		var second: Dictionary = nodes.get(points[(slot + 1) % points.size()], {})
+		if first.is_empty():
+			missing += 1
+		if first.is_empty() or second.is_empty() or not edges.has(Vector2i(mini(int(first["id"]), int(second["id"])), maxi(int(first["id"]), int(second["id"])))):
+			missing += 1
+	if missing == 0 or p.get("station_sites", []).size() + missing > STATION_SITE_LIMIT:
+		return false
+	# All placement checks precede mutation. The Imperial ring is a special
+	# template outside the belt, rather than a freely drawn wall chain.
+	_refresh_movement_fields(state["map"].get("fields", []))
+	for slot in range(points.size()):
+		var point: Vector2 = points[slot]
+		var next_point: Vector2 = points[(slot + 1) % points.size()]
+		if not _point_clear_of_rocks(point, 8.0) or not _clip_rock_step(point, next_point).is_equal_approx(next_point):
+			return false
+		for craft in state["ships"]:
+			if is_static_structure(craft) and craft["kind"] != "wall_segment" and (craft["position"] as Vector2).distance_to(point) < WALL_STRUCTURE_CLEARANCE and (nodes.get(point, {}) as Dictionary).get("id", -1) != craft["id"]:
+				return false
+	for point in points:
+		if not nodes.has(point):
+			nodes[point] = _queue_station_site(state, index, p, point, "wall_node")
+	for slot in range(points.size()):
+		var a: Dictionary = nodes[points[slot]]
+		var b: Dictionary = nodes[points[(slot + 1) % points.size()]]
+		var edge := Vector2i(mini(int(a["id"]), int(b["id"])), maxi(int(a["id"]), int(b["id"])))
+		if edges.has(edge):
+			continue
+		var first: Vector2 = a["position"]
+		var second: Vector2 = b["position"]
+		var site: Dictionary = _queue_station_site(state, index, p, (first + second) * 0.5, "wall_segment")
+		site.merge({"wall_a_id": int(a["id"]), "wall_b_id": int(b["id"]), "wall_a": first, "wall_b": second, "heading": first.direction_to(second)}, true)
+	return true
+
+static func _station_site_entity(state: Dictionary, id: int) -> Dictionary:
+	return service_targets(state, id).get(id, {}).get("entity", {})
+
+static func station_site_order(state: Dictionary, owner: int, index: int, id: int, upgrade: bool) -> bool:
+	var p: Dictionary = _get_owned(state, owner, index)
+	var site: Dictionary = _station_site_entity(state, id) if id >= 0 else {}
+	if p.is_empty() or site.is_empty() or not is_static_structure(site) or int(site["owner"]) != owner:
+		return false
+	if upgrade:
+		if site["kind"] != "defense_cannon" or not static_complete(site) or cannon_level(site) >= 3 or p.get("station_sites", []).size() >= STATION_SITE_LIMIT or not station_site_position_valid(state, owner, index, site["position"], id):
+			return false
+		site["build_progress"] = 0.0
+		site["build_recipe"] = static_recipe("defense_cannon", cannon_level(site) + 1)
+		site["build_reservations"] = {}
+		site["build_delivered"] = empty_stock()
+		site["station_builder"] = index
+		site["station_order_id"] = int(state["next_id"])
+		state["next_id"] = int(state["next_id"]) + 1
+		site.erase("station_funded")
+		if not p.has("station_sites"):
+			p["station_sites"] = []
+		p["station_sites"].append(id)
+		return true
+	if int(site.get("station_builder", -1)) != index or static_complete(site):
+		return false
+	_refund_site(state, site, true)
+	site.erase("station_funded")
+	site.erase("station_order_id")
+	p.get("station_sites", []).erase(id)
+	if site["kind"] == "defense_cannon" and cannon_level(site) > 0:
+		site["build_progress"] = 1.0
+		site["build_delivered"] = empty_stock()
+	else:
+		_remove_indexed_hull(state, site)
+	return true
+
+# Read-only view of the active spatial job, if it precedes ordinary work.
+static func station_spatial_active(state: Dictionary, p: Dictionary) -> Dictionary:
+	var ordinary: Dictionary = station_construction_job(p)
+	for id in p.get("station_sites", []):
+		var site: Dictionary = _station_site_entity(state, int(id))
+		if site.is_empty() or static_complete(site) or int(site["owner"]) != int(p["owner"]):
+			continue
+		if not ordinary.is_empty() and int(ordinary["id"]) < int(site.get("station_order_id", id)):
+			return {}
+		return site
+	return {}
+
+static func _work_station_sites(state: Dictionary, index: int, p: Dictionary, dt: float) -> bool:
+	var jobs: Array = p.get("station_sites", [])
+	while not jobs.is_empty():
+		var id: int = int(jobs[0])
+		var site: Dictionary = _station_site_entity(state, id)
+		if site.is_empty() or static_complete(site) or int(site["owner"]) != int(p["owner"]) or int(site.get("station_builder", -1)) != index:
+			jobs.pop_front()
+			continue
+		var ordinary: Dictionary = station_construction_job(p)
+		if not ordinary.is_empty() and int(ordinary["id"]) < int(site.get("station_order_id", id)):
+			return false
+		var recipe: Dictionary = site["build_recipe"]
+		if not bool(site.get("station_funded", false)):
+			var plan: Dictionary = _plan_site_materials(state, site["position"], recipe, _construction_stocks(state, int(p["owner"])))
+			if plan.is_empty():
+				return true
+			_reserve_site_materials(state, site, plan)
+			site["station_funded"] = true
+		var budget: float = STATION_SITE_RATE * maxf(0.0, dt) * _rank_factor(p, "rank_building", 0.10)
+		var delivered: Dictionary = site["build_delivered"]
+		var before: float = hull_max_hp(site)
+		for source in site["build_reservations"].keys():
+			var record: Dictionary = site["build_reservations"][source]
+			for resource in recipe:
+				var amount: float = minf(budget, float(record["cargo"].get(resource, 0.0)))
+				record["cargo"][resource] = float(record["cargo"].get(resource, 0.0)) - amount
+				delivered[resource] = float(delivered.get(resource, 0.0)) + amount
+				budget -= amount
+			if _cargo_total(record) <= EPS:
+				site["build_reservations"].erase(source)
+		var total: float = _cargo_total({"cargo": recipe})
+		var supplied: float = _cargo_total({"cargo": delivered})
+		site["build_progress"] = clampf(supplied / maxf(EPS, total), 0.0, 1.0)
+		site["hp"] = minf(hull_max_hp(site), float(site["hp"]) + hull_max_hp(site) - before)
+		if static_complete(site):
+			if site["kind"] == "defense_cannon":
+				var previous_max: float = hull_max_hp(site)
+				site["structure_level"] = mini(3, cannon_level(site) + 1)
+				site["hp"] = minf(hull_max_hp(site), float(site["hp"]) + hull_max_hp(site) - previous_max)
+			_stat_add(state, int(p["owner"]), "construction")
+			_refund_site(state, site, false)
+			site.erase("station_funded")
+			site.erase("station_order_id")
+			jobs.pop_front()
+		elif _site_reserved_total(site) <= EPS:
+			# A contributing station can be destroyed mid-build; recover only
+			# the undelivered shortfall, never charge the original recipe twice.
+			var shortage: Dictionary = _site_shortfall(state, site)
+			var recovery: Dictionary = _plan_site_materials(state, site["position"], shortage, _construction_stocks(state, int(p["owner"])))
+			if not recovery.is_empty():
+				_reserve_site_materials(state, site, recovery)
+		return true
+	return false
+
 static func _site_plan(state: Dictionary, graph: Dictionary, owner: int, point: Vector2, kind: String, level: int = 1, ignore_id: int = -1) -> Dictionary:
 	if patrol_node(state, graph, owner, point) < 0 or kind not in STATIC_SITE_KINDS:
 		return {}
@@ -10534,7 +10767,7 @@ static func _work_construction(state: Dictionary, graph: Dictionary, ship: Dicti
 	var best_workable: bool = false
 	var active_id: int = int(ship.get("construction_target", -1))
 	for candidate in state["ships"]:
-		if not is_static_structure(candidate) or static_complete(candidate) or int(candidate["owner"]) != int(ship["owner"]):
+		if not is_static_structure(candidate) or candidate.has("station_builder") or static_complete(candidate) or int(candidate["owner"]) != int(ship["owner"]):
 			continue
 		var workable: bool = _construction_site_workable(state, ship, candidate)
 		if workable and int(candidate["id"]) == active_id:
@@ -11734,6 +11967,9 @@ static func _destroy_station(state: Dictionary, graph: Dictionary, index: int) -
 		return
 	var owner: int = int(p["owner"])
 	var point: Vector2 = station_position(state, index, float(state["elapsed"]))
+	for site_id in p.get("station_sites", []).duplicate():
+		station_site_order(state, owner, index, int(site_id), false)
+	p.erase("station_sites")
 	_lose_site_station_escrow(state, index, point)
 	var salvage: Dictionary = empty_stock()
 	var evacuated: Dictionary = p["stock"].duplicate()
@@ -16963,17 +17199,26 @@ static func authority_repair_auto_for(state: Dictionary, id: int, ids: Array, en
 	return false
 
 static func authority_operation_for(state: Dictionary, id: int, index: int, kind: String, target: String) -> bool:
-	if not _authority_active_player(state, id) or kind == "production":
+	if not _authority_active_player(state, id) or kind in ["production", "construction_ship", "pds"]:
 		return false
+	if kind in ["station_cannon", "station_depot"]:
+		var coordinates: PackedStringArray = target.split(":")
+		if coordinates.size() != 2 or not coordinates[0].is_valid_float() or not coordinates[1].is_valid_float():
+			return false
+		return station_place_site(state, id, index, Vector2(float(coordinates[0]), float(coordinates[1])), "defense_cannon" if kind == "station_cannon" else "resource_depot")
+	if kind == "station_perimeter":
+		return target.is_empty() and station_place_perimeter(state, id, index)
+	if kind in ["station_cancel", "station_upgrade_cannon"]:
+		return target.is_valid_int() and station_site_order(state, id, index, int(target), kind == "station_upgrade_cannon")
 	if kind == "planet_build":
 		var parts: PackedStringArray = target.split(":")
 		if parts.size() != 2 or not parts[0].is_valid_int() or int(parts[0]) < 0:
 			return false
 		var slot: int = int(parts[0])
-		return enqueue(state, id, index, "pds" if parts[1] == "pds" else "economy", "" if parts[1] == "pds" else parts[1], -1, slot)
+		return parts[1] != "pds" and enqueue(state, id, index, "economy", parts[1], -1, slot)
 	if kind == "shipyard_build":
 		var parts: PackedStringArray = target.split(":")
-		if parts.size() == 2 and parts[0].is_valid_int() and int(parts[0]) >= 0 and SHIP_KINDS.has(parts[1]) and enqueue(state, id, index, parts[1], "", int(parts[0])):
+		if parts.size() == 2 and parts[0].is_valid_int() and int(parts[0]) >= 0 and parts[1] != "construction_ship" and SHIP_KINDS.has(parts[1]) and enqueue(state, id, index, parts[1], "", int(parts[0])):
 			return true
 		return false
 	if kind == "shipyard_autobuild":
