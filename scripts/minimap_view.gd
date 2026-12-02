@@ -137,7 +137,7 @@ func order_hint(mouse: InputEventMouseButton, state: Dictionary, pending_command
 					hint["wreck"] = int(pile["id"])
 	return hint
 
-func draw(selected: int, selected_units: Array[int], selected_field: int, selected_rock: int = -1, station_selected: bool = false) -> void:
+func draw(selected: int, selected_units: Array[int], selected_field: int, selected_rock: int = -1, station_selected: bool = false, objective_zones: Array = [], clock: float = 0.0) -> void:
 	var surface := Rect2(Vector2.ZERO, minimap.size)
 	minimap.draw_rect(surface, HUD.CONSOLE_BACKGROUND)
 	var state: Dictionary = state_query.call()
@@ -235,3 +235,44 @@ func draw(selected: int, selected_units: Array[int], selected_field: int, select
 	if clipped.has_area():
 		minimap.draw_rect(clipped, Color(HUD.ACCENT, 0.08))
 		minimap.draw_rect(clipped, HUD.ACCENT, false, 1.2)
+	# Objective cues are scenario-supplied and drawn above fog and camera.
+	_draw_objective_zones(objective_zones, area, clock)
+
+static func objective_zone_geometry(zone: Dictionary, area: Rect2, world_size: Vector2) -> Dictionary:
+	var point: Vector2 = zone.get("point", Vector2.INF)
+	var radius: float = float(zone.get("radius", 0.0))
+	if not point.is_finite() or not is_finite(radius) or radius <= 0.0 or not Rect2(Vector2.ZERO, world_size).has_point(point) or not area.has_area():
+		return {}
+	var scale: Vector2 = area.size / world_size.max(Vector2.ONE)
+	return {"center": area.position + point * scale, "radius": maxf(7.0, radius * minf(scale.x, scale.y))}
+
+func _draw_objective_zones(zones: Array, area: Rect2, clock: float) -> void:
+	if zones.is_empty():
+		return
+	var bounds: Vector2 = map_size.call()
+	var pulse: float = 0.5 + 0.5 * sin(clock * TAU / 1.2)
+	var gold := Color("#ffd166")
+	var font: Font = minimap.get_theme_default_font()
+	for zone in zones:
+		if not zone is Dictionary:
+			continue
+		var geometry: Dictionary = objective_zone_geometry(zone, area, bounds)
+		if geometry.is_empty():
+			continue
+		var center: Vector2 = geometry["center"]
+		var radius: float = minf(float(geometry["radius"]), minf(area.size.x, area.size.y) * 0.4)
+		minimap.draw_circle(center, radius, Color(gold, 0.08 + pulse * 0.10), true, -1.0, true)
+		minimap.draw_arc(center, radius + pulse * 2.0, 0.0, TAU, 40, Color(gold, 0.65 + pulse * 0.35), 1.5, true)
+		for axis in [Vector2.UP, Vector2.RIGHT, Vector2.DOWN, Vector2.LEFT]:
+			minimap.draw_line(center + axis * (radius - 3.0), center + axis * (radius + 3.0), gold, 2.0, true)
+		var diamond := PackedVector2Array([center + Vector2.UP * 4.0, center + Vector2.RIGHT * 4.0, center + Vector2.DOWN * 4.0, center + Vector2.LEFT * 4.0, center + Vector2.UP * 4.0])
+		minimap.draw_polyline(diamond, gold, 1.4, true)
+		var caption: String = str(zone.get("label", ""))
+		if caption.is_empty():
+			continue
+		var width: float = font.get_string_size(caption, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
+		var label_at := Vector2(clampf(center.x - width * 0.5, area.position.x, maxf(area.position.x, area.end.x - width)), center.y - radius - 5.0)
+		if label_at.y < area.position.y + 12.0:
+			label_at.y = minf(area.end.y - 2.0, center.y + radius + 13.0)
+		minimap.draw_string_outline(font, label_at, caption, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 11, 3, Color("#090f17"))
+		minimap.draw_string(font, label_at, caption, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 11, gold)

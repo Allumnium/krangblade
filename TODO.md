@@ -1,5 +1,7 @@
 # Solarchy — development TODO
 
+- [ ] v0.189.1: Verify held tutorial buttons, Colony Ship camera focus, minimap Frontier marker/colonization, Empire/pirate focus and completion exit. Added minimap projection assertions in solo smoke. Prior v0.189.0 validation parsed all scripts but failed explicit production line 31 and normal ENet; threaded two/three-peer, drop-loading and host-leave passed.
+
 ## Simplification and tutorial combat (v0.189.0)
 - [ ] Verify player Armada retirement, fog-safe nearby numbered icon clustering, selection/zoom and control groups. Keep private AI grouping until its dependencies are safely reviewed. Validate actual tutorial pirate combat, replacement fighter recovery, tutorial-specific hostility and Council transition; visual and playthrough pending. Live Constructor bindings retired; legacy internals remain. ENet fixture now requests a cannon and rejects former PDS/constructor/Armada commands; AI uses spare resources for one cannon per developed station, spatial queue shows up to eight upcoming tiles. Verify these behaviors and remaining stale fixtures; retire dead internals separately. Prior CI parser passed; explicit production and Imperial roster fixtures failed and their initial expectations have been updated for current opening fleets; rerun to diagnose remaining failures.
 

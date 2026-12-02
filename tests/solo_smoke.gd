@@ -5,8 +5,14 @@ const MOTION_VIEW = preload("res://scripts/ship_motion_view.gd")
 const HULL_ART = preload("res://scripts/hull_art.gd")
 const LIGHT_BATCHES = preload("res://scripts/world_render_batches.gd")
 const LIGHT_CELESTIAL = preload("res://scripts/celestial_view.gd")
+const MINIMAP = preload("res://scripts/minimap_view.gd")
 
 func _initialize() -> void:
+	var goal: Dictionary = {"point": Vector2(750, 250), "radius": 100.0, "label": "Frontier"}
+	var goal_geometry: Dictionary = MINIMAP.objective_zone_geometry(goal, Rect2(10, 20, 200, 100), Vector2(1000, 500))
+	assert(goal_geometry["center"].is_equal_approx(Vector2(160, 70)) and is_equal_approx(float(goal_geometry["radius"]), 20.0))
+	assert(MINIMAP.objective_zone_geometry(goal, Rect2(10, 20, 100, 100), Vector2(500, 500)).is_empty())
+	assert(MINIMAP.objective_zone_geometry({"point": Vector2.INF, "radius": 10.0}, Rect2(0, 0, 100, 100), Vector2(500, 500)).is_empty())
 	var tutorial_map: Dictionary = MAP.tutorial_opening(827)
 	assert(tutorial_map["points"].size() == 4 and tutorial_map["fields"].size() == 1 and tutorial_map["tutorial_active_systems"] == 1)
 	var initial_extent: Vector2 = tutorial_map["size"]
