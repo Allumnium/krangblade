@@ -1,5 +1,7 @@
 # Solarchy — standing project instructions
 
+- v0.189.3: Fix ElevenLabs pilot runner dependency; install FFmpeg before paid generation, export raw MP3 before filtering and radio MP3 separately. Prior retry authenticated and generated 21,358 bytes but failed on missing FFmpeg; new run pending.
+
 - v0.189.2: Add bounded ElevenLabs development-only voice pilot: one fighter line, exact saved-voice lookup, raw and radio preview artifacts, ten-line approved catalog. No runtime or network changes. Authentication and audio acceptance pending.
 
 - v0.189.1: Tutorial buttons apply visibility once per lesson refresh. Camera focus uses an explicit live hull/system target independent of world glow. Colony selection offers Locate Colony Ship; Frontier is a pulsing gold minimap objective zone. Generic client-only renderer accepts world point/radius/label; no simulation or RPC changes. Visual validation pending.

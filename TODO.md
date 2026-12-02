@@ -1,5 +1,7 @@
 # Solarchy — development TODO
 
+- [ ] v0.189.3: Verify corrected voice pilot artifact export and audition both previews. Authentication/voice generation passed on prior retry; FFmpeg missing prevented export.
+
 - [ ] v0.189.2: Voice pilot: verify one generated fighter clip and radio preview, reuse matching user recordings where verified, then integrate ten approved lines with deliberate single selection, explicit move/attack confirmation, 3s global and 15s per-unit selection cooldown, one local voice, no queue, independent volume, no unsolicited faction speech. Godot and ENet validation pending.
 
 - [ ] v0.189.1: Verify held tutorial buttons, Colony Ship camera focus, minimap Frontier marker/colonization, Empire/pirate focus and completion exit. Added minimap projection assertions in solo smoke. Prior v0.189.0 validation parsed all scripts but failed explicit production line 31 and normal ENet; threaded two/three-peer, drop-loading and host-leave passed.

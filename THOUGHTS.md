@@ -1,5 +1,7 @@
 # Solarchy — active thoughts
 
+- v0.189.3: Install FFmpeg explicitly before generating and preserve original as separate artifact before radio conversion. No runtime changes. Prior generated audio was lost when post-processing failed; avoid repeated retries without diagnosing failures.
+
 - v0.189.2: Voice preview is intentionally development-only; model v4 and 0.50/0.75 settings provisional based on sample filenames. Exact saved voice names must resolve or fail closed. Radio preview is an audition only; runtime filter and voice playback follow after approval/validation.
 
 - v0.189.1: Tutorial visibility was toggled every frame, interrupting button release. Derive target/exit state then apply once. Frontier goal above fog and camera bounds uses reusable point/radius/label markers; chosen pulsing gold ring and diamond, zone radius 22% of tutorial sector width. Ship focus increases zoom to at least tactical framing. Visual validation pending.

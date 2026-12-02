@@ -12,22 +12,33 @@ concurrency:
 jobs:
   generate:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Install FFmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          ffmpeg -version
       - name: Generate one approved line
         env:
           ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
         run: python3 tools/audio/generate_voice.py --line fighter_select --output voice-preview/fighter_select.mp3
+      - uses: actions/upload-artifact@v4
+        with:
+          name: elevenlabs-fighter-original
+          path: voice-preview/fighter_select.mp3
+          if-no-files-found: error
+          retention-days: 14
       - name: Validate decoded audio and create radio preview
         run: |
           ffmpeg -v error -i voice-preview/fighter_select.mp3 -f null -
           ffmpeg -v error -i voice-preview/fighter_select.mp3 -af 'highpass=f=300,lowpass=f=3400,acompressor=threshold=0.125:ratio=3' voice-preview/fighter_select_radio.mp3
       - uses: actions/upload-artifact@v4
         with:
-          name: elevenlabs-fighter-preview
-          path: voice-preview/*.mp3
+          name: elevenlabs-fighter-radio
+          path: voice-preview/fighter_select_radio.mp3
           if-no-files-found: error
           retention-days: 14
