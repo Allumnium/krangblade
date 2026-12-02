@@ -56,7 +56,7 @@ var event_actions: HBoxContainer
 var event_approve: Button
 var event_decline: Button
 var objectives_expanded: bool = true
-var favor_expanded: bool = false
+var favor_expanded: bool = true
 var completion_seen: Dictionary = {}
 var completion_clock: int = 0
 var completion_player: int = -1
@@ -71,7 +71,7 @@ func build(owner: Control, session_node: Node, canvas: Control, overlay: Control
 	color_index = color_index_query
 	empire_color = color_query
 	objectives_toggle = _make_toggle("−", "Collapse objectives", _toggle_objectives)
-	favor_toggle = _make_toggle("+", "Expand Empire favor standings", _toggle_favor)
+	favor_toggle = _make_toggle("−", "Collapse Empire favor standings", _toggle_favor)
 	research_icon = icon_query.call("auto_research")
 	favor_icons.assign([HUD.resource_icon("GC", 24), icon_query.call("attack"), research_icon, icon_query.call("hold")])
 	objective_credit_icon = HUD.resource_icon("GC", 14)
@@ -229,8 +229,7 @@ func draw(state: Dictionary) -> void:
 	objectives_overlay.draw_string(font, Vector2(x, y + 21.0), "Your favor", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, HEADER_TINT)
 	objectives_overlay.draw_string(font, Vector2(edge - 112.0, y + 21.0), value_text, HORIZONTAL_ALIGNMENT_RIGHT, 112.0, 13, _favor_color(value))
 	_draw_favor_bar(x, y + 28.0, maxf(1.0, edge - x), value)
-	if favor_expanded:
-		_draw_standings(state, font, x, edge, y + 49.0)
+	_draw_standings(state, font, x, edge, y + 49.0, not favor_expanded)
 
 func _draw_discovery_reward(font: Font, edge: float, y: float, key: String) -> void:
 	var amount: String = str(ECONOMY.DISCOVERY_REWARDS[key])
@@ -279,7 +278,7 @@ func _draw_victory_objectives(font: Font, x: float, edge: float, y: float, _stat
 	objectives_overlay.draw_string(font, Vector2(x, y + 15.0), "Defeat Empire -or- Earn 100 Favor", HORIZONTAL_ALIGNMENT_LEFT, maxf(1.0, edge - x - reward_width - 8.0), 12, HEADER_TINT)
 	objectives_overlay.draw_string(font, Vector2(edge - reward_width, y + 15.0), reward, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, DONE_TINT)
 
-func _draw_standings(state: Dictionary, font: Font, x: float, edge: float, y: float) -> void:
+func _draw_standings(state: Dictionary, font: Font, x: float, edge: float, y: float, leader_only: bool = false) -> void:
 	var roster: Dictionary = session.get("players")
 	var players: Array = state.get("imperial_favor", {}).keys()
 	players.sort_custom(func(a, b) -> bool:
@@ -291,7 +290,11 @@ func _draw_standings(state: Dictionary, font: Font, x: float, edge: float, y: fl
 	var bar_width: float = maxf(1.0, width - name_width - 48.0)
 	for player in players:
 		var id: int = int(player)
+		if state.get("eliminated", []).has(id):
+			continue
 		var name_text: String = str(roster.get(id, {}).get("name", "Player %d" % id))
+		if leader_only:
+			name_text = "Leader: " + name_text
 		var hostile: bool = ECONOMY.empires_hostile(state, int(local_player.call()), id)
 		var suffix: String = " (hostile)" if hostile else ""
 		var suffix_width: float = font.get_string_size(suffix, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
@@ -307,6 +310,8 @@ func _draw_standings(state: Dictionary, font: Font, x: float, edge: float, y: fl
 		_draw_favor_bar(x + name_width + 4.0, y - 7.0, bar_width, value)
 		objectives_overlay.draw_string(font, Vector2(edge - 40.0, y), value_text, HORIZONTAL_ALIGNMENT_RIGHT, 40.0, 12, _favor_color(value))
 		y += 18.0
+		if leader_only:
+			break
 
 func _toggle_objectives() -> void:
 	objectives_expanded = not objectives_expanded
@@ -842,7 +847,7 @@ func _refresh_research(state: Dictionary) -> void:
 	research_name.text = active_title
 	research_progress.max_value = maxf(cost, 1.0)
 	research_progress.value = progress if not active.is_empty() else 0.0
-	research_numbers.text = "%d / %d RP" % [floori(progress), roundi(cost)] if not active.is_empty() else "—"
+	research_numbers.text = "Vote needed · Click to vote" if _local_ballot_pending(state) else ("%d / %d RP" % [floori(progress), roundi(cost)] if not active.is_empty() else "—")
 	research_button.tooltip_text = active_title + "\n" + research_numbers.text + "\nOpen research"
 	if not is_instance_valid(research_rows) or not empire_tab_visible.is_valid() or not empire_tab_visible.call(1):
 		return
