@@ -32,6 +32,9 @@ var hotkey_profile_name: LineEdit
 var hotkey_save: Button
 var draft_keys: Dictionary = {}
 var draft_base: String = "Default"
+var draft_source: String = "Default"
+var draft_source_keys: Dictionary = {}
+const UNDEFINED_PROFILE: String = "Undefined"
 var capture_id: String = ""
 var keyboard_pan_percent: float = 100.0
 var mouse_pan_percent: float = 100.0
@@ -326,6 +329,8 @@ func _open_hotkey_editor() -> void:
 
 func _reload_profile_picker() -> void:
 	hotkey_profile_picker.clear()
+	hotkey_profile_picker.add_item(UNDEFINED_PROFILE)
+	hotkey_profile_picker.set_item_disabled(0, true)
 	for name in ["Default", "Grid"] + hotkeys.profiles.keys():
 		hotkey_profile_picker.add_item(str(name))
 		if name == hotkeys.profile_name:
@@ -334,10 +339,14 @@ func _reload_profile_picker() -> void:
 
 func _choose_hotkey_profile(index: int) -> void:
 	capture_id = ""
+	if index <= 0:
+		return
 	var name: String = hotkey_profile_picker.get_item_text(index)
+	draft_source = name
 	var data: Dictionary = hotkeys.profiles.get(name, {"base": name, "keys": {}})
 	draft_base = str(data["base"])
 	draft_keys = data["keys"].duplicate()
+	draft_source_keys = draft_keys.duplicate()
 	hotkey_profile_caption.text = "Grid · shared position bindings" if draft_base == "Grid" else "Default · individual command bindings"
 	hotkey_profile_name.text = "" if name in ["Default", "Grid"] else name
 	_show_hotkey_category(hotkey_categories.get_selected_items()[0])
@@ -362,7 +371,10 @@ func _hotkey_window_input(event: InputEvent) -> void:
 	if not hotkeys.valid_key(key):
 		hotkey_status.text = "Reserved key. Press another key or Esc to cancel."
 		return
-	draft_keys[capture_id] = key
+	if key == hotkeys.value(capture_id, {}, draft_base):
+		draft_keys.erase(capture_id)
+	else:
+		draft_keys[capture_id] = key
 	capture_id = ""
 	_refresh_hotkey_pickers()
 
@@ -502,9 +514,25 @@ func _add_binding_tile(parent: Container, id: String, title: String, tile: bool,
 		capture_id = id
 		_refresh_hotkey_pickers())
 
+func _sync_draft_profile_picker() -> void:
+	var changed: bool = false
+	for id in hotkeys.binding_ids(draft_base):
+		if hotkeys.value(id, draft_keys, draft_base) != hotkeys.value(id, draft_source_keys, draft_base):
+			changed = true
+			break
+	if changed:
+		hotkey_profile_picker.select(0)
+		return
+	var desired: String = draft_source
+	for index in range(1, hotkey_profile_picker.item_count):
+		if hotkey_profile_picker.get_item_text(index) == desired:
+			hotkey_profile_picker.select(index)
+			break
+
 func _refresh_hotkey_pickers() -> void:
 	if not is_instance_valid(hotkey_save):
 		return
+	_sync_draft_profile_picker()
 	var bad: Array[String] = hotkeys.invalid_ids(draft_keys, draft_base)
 	for id in hotkey_pickers:
 		var button: Button = hotkey_pickers[id]
@@ -539,7 +567,7 @@ func _refresh_hotkey_pickers() -> void:
 				flagged = true
 		hotkey_categories.set_item_custom_fg_color(index, Color("#ff8585") if flagged else Color.WHITE)
 	var name: String = hotkey_profile_name.text.strip_edges()
-	var needs_name: bool = (not draft_keys.is_empty() and name.is_empty()) or name.to_lower() in ["default", "grid"] or name.length() > 48 or name.contains("=") or name.contains("[") or name.contains("]") or name.contains(";")
+	var needs_name: bool = (not draft_keys.is_empty() and name.is_empty()) or name.to_lower() in ["default", "grid", "undefined"] or name.length() > 48 or name.contains("=") or name.contains("[") or name.contains("]") or name.contains(";")
 	hotkey_save.disabled = not bad.is_empty() or not capture_id.is_empty() or needs_name
 	if not capture_id.is_empty():
 		hotkey_status.text = "Press any key · Backspace clears · Esc cancels"
@@ -560,7 +588,7 @@ func _save_hotkey_profile() -> void:
 		if not draft_keys.is_empty():
 			return
 		name = draft_base
-	elif name.to_lower() in ["default", "grid"] or name.length() > 48 or name.contains("=") or name.contains("[") or name.contains("]") or name.contains(";"):
+	elif name.to_lower() in ["default", "grid", "undefined"] or name.length() > 48 or name.contains("=") or name.contains("[") or name.contains("]") or name.contains(";"):
 		return
 	else:
 		hotkeys.profiles[name] = {"base": draft_base, "keys": draft_keys.duplicate()}
