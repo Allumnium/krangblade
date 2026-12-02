@@ -1,6 +1,8 @@
 # Solarchy — development TODO
 
-## Active completion milestone — v0.184.1
+## Active completion milestone — v0.184.2
+
+- [ ] Verify concise Codex overview, topic search, related-topic links including filtered navigation, scroll and dismissal in menu/match; runtime/visual/ENet.
 
 - [ ] Verify match summary tabs, graph/table synchronization, terminal result and observer/reopen flows, narrow-window layout and ENet.
 
