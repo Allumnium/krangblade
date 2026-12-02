@@ -1,5 +1,7 @@
 # Solarchy — standing project instructions
 
+- v0.184.2: Replace encyclopedic Codex articles with a concise player guide, opening Crown of the Sun overview, dedicated Favor & research topic and interactive related-topic links that clear search and synchronize navigation. Remove dormant arena article and detailed stat/recipe tables; preserve search, resource icons and existing window. No gameplay changes. Runtime/visual/ENet pending.
+
 - v0.184.1: Match summary uses a single content winner heading, category tabs, matching faction-colored accomplishment tables and a scrollable layout. Scores and victory rules unchanged; runtime, visual and ENet validation pending.
 
 - v0.184.0: Add host-replicated solo/lobby AI difficulty Easy/Normal(default)/Hard via existing map settings; Normal/Hard favor-oriented scout, trade and science production, Imperial route scoring, funded fleet goals, peace preference and pirate expedition reserve/target priorities; Easy delays expeditions. Existing rules and human/Imperial AI unchanged. Extend opt-in imperial_match probe with --difficulty; target victory pacing unverified. Runtime, balance and ENet pending.
