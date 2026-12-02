@@ -823,6 +823,8 @@ func _activate_match(snapshot: Dictionary, map_seed: int) -> void:
 		ECONOMY.initialize_imperial_core(economy)
 		ECONOMY.initialize_frontier_pirates(economy)
 	ECONOMY.initialize_diplomacy(economy)
+	if tutorial_active:
+		economy["tutorial_lesson"] = {}
 	economy["time_speed"] = 1
 	economy["eliminated"] = []
 	economy["match_result"] = {}
@@ -1804,6 +1806,9 @@ func _exit_tree() -> void:
 func _publish_economy(urgent: bool = true) -> void:
 	# Accepted commands bypass the slow state clock; snapshots never expose worker state.
 	var publish_started: int = Time.get_ticks_usec() if _authority_publishing else 0
+	if tutorial_active and economy.get("teams", {}).has(2) and not players.has(2):
+		players[2] = {"name": "Neighbor", "team": 2, "ready": true, "ai": true, "color": 2}
+		roster_changed.emit()
 	snapshot_revision += 1
 	if urgent:
 		urgent_snapshot_revision = snapshot_revision

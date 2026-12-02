@@ -146,6 +146,8 @@ var station_card: String = "primary"
 var tutorial_hint: Label
 var tutorial_heading: Label
 var tutorial_locate: Button
+var tutorial_exit: Button
+var tutorial_locate_system: int = 1
 var tutorial_panel: PanelContainer
 var tutorial_highlight: Control
 var tutorial_targets: Array[Control] = []
@@ -370,6 +372,7 @@ func _build_tutorial_opening_hint() -> void:
 	tutorial_hint = _label("", 13)
 	tutorial_hint.custom_minimum_size.x = 420.0
 	tutorial_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	tutorial_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	tutorial_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	column.add_child(tutorial_hint)
 	tutorial_locate = Button.new()
@@ -378,6 +381,11 @@ func _build_tutorial_opening_hint() -> void:
 	tutorial_locate.pressed.connect(_tutorial_locate_frontier)
 	column.add_child(tutorial_locate)
 	tutorial_locate.hide()
+	tutorial_exit = Button.new()
+	tutorial_exit.text = "Return to main menu"
+	tutorial_exit.pressed.connect(_leave)
+	column.add_child(tutorial_exit)
+	tutorial_exit.hide()
 	tutorial_highlight = Control.new()
 	tutorial_highlight.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tutorial_highlight.z_index = 8
@@ -391,7 +399,14 @@ func _tutorial_locate_frontier() -> void:
 	if int(state.get("map", {}).get("tutorial_active_systems", 0)) < 2:
 		return
 	camera.following = false
-	_center_world(state["map"]["points"][1])
+	if tutorial_world_kind == "ship" and tutorial_world_ship >= 0:
+		for craft in state["ships"]:
+			if int(craft["id"]) == tutorial_world_ship:
+				_center_world(craft["position"])
+				_position_territory()
+				map_canvas.queue_redraw()
+				return
+	_center_world(state["map"]["points"][tutorial_locate_system])
 	_position_territory()
 	map_canvas.queue_redraw()
 
@@ -440,7 +455,7 @@ func _update_tutorial_highlight(state: Dictionary, poses: Dictionary) -> void:
 					tutorial_world_point = _screen_point(pose["world"])
 					tutorial_world_radius = maxf(14.0, hull_art.ui_radius(str(pose["kind"])) * _ship_scale() * HULL_ART.visual_scale(str(pose["kind"])) + 4.0)
 			"frontier":
-				tutorial_world_point = _screen_point(state["map"]["points"][1])
+				tutorial_world_point = _screen_point(state["map"]["points"][tutorial_locate_system])
 				tutorial_world_radius = maxf(18.0, 44.0 * _fit() * camera.zoom)
 	tutorial_highlight.queue_redraw()
 
@@ -481,11 +496,17 @@ func _refresh_tutorial_opening_hint(state: Dictionary) -> void:
 	tutorial_world_kind = ""
 	tutorial_world_ship = -1
 	tutorial_locate.visible = active >= 2
+	tutorial_locate_system = 1
+	tutorial_locate.text = "Locate frontier"
+	tutorial_exit.hide()
 	tutorial_heading.text = "TUTORIAL · FRONTIER" if active >= 2 else "TUTORIAL · HOME SYSTEM"
+	if active >= 3:
+		_refresh_tutorial_later_hint(state, yards)
+		return
 	if active >= 2:
 		var owns_frontier: bool = int(state["planets"][1]["owner"]) == _me() and ECONOMY.has_station(state["planets"][1])
 		if owns_frontier:
-			hint = "Frontier secured!\nYour second station has its own production, storage and shipyard. Practice here or return to the main menu. Later chapters are not yet available."
+			hint = "Frontier secured!\nYour second station has its own production, storage and shipyard. The next sector is opening."
 		elif not state["ships"].any(func(ship: Dictionary) -> bool: return int(ship["owner"]) == _me() and ship["kind"] == "colony_ship"):
 			hint = "6/7 · Build a Colony Ship\nA new star system is available. Select your Medium shipyard and build a Colony Ship. If needed, allow population and resources to recover."
 			_tutorial_mark_button(yard_commands.get("colony_ship"), yards)
@@ -548,6 +569,126 @@ func _refresh_tutorial_opening_hint(state: Dictionary) -> void:
 			hint = hint.get_slice("\n", 0) + "\nConstruction underway. Wait for the queued job to complete."
 			tutorial_targets.clear()
 			tutorial_world_kind = ""
+	if tutorial_hint.text != hint:
+		tutorial_hint.text = hint
+
+func _tutorial_owned_hull(state: Dictionary, kind: String) -> Dictionary:
+	var first: Dictionary = {}
+	for craft in state["ships"]:
+		if int(craft["owner"]) == _me() and craft["kind"] == kind:
+			if selected_units.has(int(craft["id"])):
+				return craft
+			if first.is_empty():
+				first = craft
+	return first
+
+func _tutorial_ship_cue(craft: Dictionary) -> void:
+	if craft.is_empty():
+		return
+	tutorial_world_kind = "ship"
+	tutorial_world_ship = int(craft["id"])
+	tutorial_locate.text = "Locate " + UI_TEXT.ship_kind_name(str(craft["kind"]))
+	_tutorial_mark_visible(tutorial_locate)
+
+func _tutorial_has_queued_hull(state: Dictionary, kind: String) -> bool:
+	for system in state["planets"]:
+		if int(system["owner"]) == _me() and system["queue"].any(func(job: Dictionary) -> bool: return str(job["kind"]) == kind):
+			return true
+	return false
+
+func _refresh_tutorial_later_hint(state: Dictionary, yards: Control) -> void:
+	var lesson: Dictionary = state.get("tutorial_lesson", {})
+	var active: int = int(state["map"]["tutorial_active_systems"])
+	var empire_button: Control = global_selection_strip.get_child(3)
+	var hint: String = ""
+	var modal_hint: String = ""
+	var modal_tab: int = -1
+	var modal_controls: Array = []
+	tutorial_heading.text = "TUTORIAL · NEIGHBOR" if active == 3 else "TUTORIAL · IMPERIAL COUNCIL"
+	tutorial_locate.visible = false
+	if not state.get("match_result", {}).is_empty() or state.get("eliminated", []).has(_me()):
+		hint = "Tutorial session ended. Return to the menu to replay."
+		tutorial_exit.show()
+	elif bool(lesson.get("complete", false)):
+		tutorial_heading.text = "TUTORIAL COMPLETE"
+		hint = "You have expanded, traded, positioned a fleet, voted and contributed research. In Crown of Suns, reach 100 Imperial favor or defeat the Empire to win. Continue practicing or return to the main menu."
+		tutorial_exit.show()
+		_tutorial_mark_visible(tutorial_exit)
+	elif active == 3:
+		if not ECONOMY.diplomacy_allows(state, _me(), 2, "trade"):
+			hint = "8/12 · Open trade\nOpen Empire → Diplomacy. Enable Trade with Neighbor; both sides must permit it."
+			modal_hint = "Enable Trade in the Neighbor row."
+			modal_tab = 2
+			modal_controls = [empire_ui.tutorial_trade_box]
+			_tutorial_mark_visible(empire_button)
+		elif not bool(lesson.get("neighbor_trade", false)):
+			var freighter: Dictionary = _tutorial_owned_hull(state, "ship")
+			hint = "9/12 · Make a trade\nFreighters buy below import limits and sell above export limits. Neighbor offers Crystals. Check Empire → Trade, then let an Auto-Trade freighter finish a shipment."
+			modal_hint = "Buy Crystals below the import threshold. Raise it if your stock is already above it; close Empire to watch your freighter."
+			modal_tab = 3
+			var controls: Dictionary = empire_ui.trade_controls.get("Crystals", {})
+			modal_controls = [controls.get("slider"), controls.get("import"), empire_ui.tutorial_close]
+			if freighter.is_empty():
+				hint = "9/12 · Make a trade\nBuild a Freighter at a shipyard, then allow it to trade."
+				if not _tutorial_has_queued_hull(state, "ship"):
+					_tutorial_mark_button(yard_commands.get("ship"), yards)
+			else:
+				tutorial_locate.show()
+				_tutorial_ship_cue(freighter)
+				if selected_units.has(int(freighter["id"])):
+					_tutorial_mark_visible(command_buttons.get("auto_trade"))
+				_tutorial_mark_visible(empire_button)
+		elif not bool(lesson.get("patrol", false)):
+			hint = "10/12 · Defend your territory\nSelect a Fighter, choose Patrol or Move, and order it to a point in your territory. Ships engage enemies automatically; watch for attack and loss alerts."
+			var fighter: Dictionary = _tutorial_owned_hull(state, "fighter")
+			if fighter.is_empty():
+				if not _tutorial_has_queued_hull(state, "fighter"):
+					_tutorial_mark_button(yard_commands.get("fighter"), yards)
+			else:
+				tutorial_locate.show()
+				_tutorial_ship_cue(fighter)
+				if selected_units.has(int(fighter["id"])):
+					_tutorial_mark_visible(command_buttons.get("patrol"))
+					_tutorial_mark_visible(command_buttons.get("move"))
+				else:
+					_tutorial_mark_visible(global_selection_strip.get_child(1))
+		else:
+			hint = "The Imperial Core is opening."
+	elif not bool(lesson.get("voted", false)):
+		hint = "11/12 · Vote for research\nClick the research indicator in the resource bar. Vote for either Council proposal; your favor determines voting weight."
+		_tutorial_mark_visible(conquest_ui.research_button)
+		modal_hint = "Choose one of the available proposals and press Vote."
+		modal_tab = 1
+		for entry in conquest_ui.research_live.values():
+			modal_controls.append(entry.get("vote"))
+	elif not bool(lesson.get("research", false)):
+		hint = "12/12 · Earn Imperial favor\nBuild a Science Vessel. It researches automatically when supplied with Crystals; the Council project benefits everyone."
+		var vessel: Dictionary = _tutorial_owned_hull(state, "science_ship")
+		if vessel.is_empty():
+			if not _tutorial_has_queued_hull(state, "science_ship"):
+				_tutorial_mark_button(yard_commands.get("science_ship"), yards)
+			else:
+				hint += "\nConstruction underway."
+		else:
+			tutorial_locate.show()
+			_tutorial_ship_cue(vessel)
+			if selected_units.has(int(vessel["id"])):
+				_tutorial_mark_visible(command_buttons.get("auto_research"))
+			hint += "\nAllow the vessel to obtain Crystals and contribute research."
+	elif not bool(lesson.get("imperial_trade", false)):
+		hint = "12/12 · Earn Imperial favor\nTrade with the Empire for favor. Keep Auto-Trade enabled on a Freighter and allow it to complete an Imperial transaction."
+		tutorial_locate.show()
+		tutorial_locate_system = 3
+		tutorial_locate.text = "Locate Empire"
+		tutorial_world_kind = "frontier"
+		_tutorial_mark_visible(tutorial_locate)
+		_tutorial_mark_visible(empire_button)
+		modal_hint = "Favor tracks Imperial trade, research and combat. In a normal match, 100 favor wins."
+		modal_tab = 0
+		modal_controls = [empire_ui.tutorial_close]
+	else:
+		hint = "Tutorial objectives complete."
+	empire_ui.tutorial_guide(modal_hint, modal_tab, modal_controls, visual_clock)
 	if tutorial_hint.text != hint:
 		tutorial_hint.text = hint
 

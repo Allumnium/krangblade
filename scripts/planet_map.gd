@@ -293,13 +293,22 @@ static func tutorial_opening(seed_value: int) -> Dictionary:
 static func tutorial_unlock_frontier(map_data: Dictionary) -> Dictionary:
 	if int(map_data.get("tutorial_active_systems", 0)) != 1:
 		return map_data
+	return tutorial_unlock_next(map_data)
+
+static func tutorial_unlock_next(map_data: Dictionary) -> Dictionary:
+	var active: int = int(map_data.get("tutorial_active_systems", 0))
+	if active < 1 or active >= 4:
+		return map_data
 	var expanded: Dictionary = map_data.duplicate()
 	expanded["fields"] = map_data["fields"].duplicate()
-	expanded["fields"].append(map_data["tutorial_belts"][0].duplicate(true))
-	expanded["edges"] = [[0, 1]]
-	expanded["tutorial_active_systems"] = 2
+	expanded["fields"].append(map_data["tutorial_belts"][active - 1].duplicate(true))
+	expanded["edges"] = map_data["edges"].duplicate(true)
+	expanded["edges"].append([active - 1, active])
+	expanded["tutorial_active_systems"] = active + 1
 	var sector_size: float = float(map_data["tutorial_sector_size"])
-	expanded["size"] = Vector2(sector_size * 2.0, sector_size)
+	expanded["size"] = Vector2(sector_size * float(active + 1), sector_size)
+	if active == 3:
+		expanded["imperial_system"] = 3
 	return expanded
 
 static func _translate_tutorial_field(field: Dictionary, offset: Vector2) -> void:

@@ -3332,6 +3332,12 @@ static func _award_imperial_trade_favor(state: Dictionary, seller: int, buyer: i
 		return
 	_stat_add(state, seller, "trade", settled_gc)
 	_stat_add(state, buyer, "trade", settled_gc)
+	if state.has("tutorial_lesson") and (seller == 1 or buyer == 1):
+		var other: int = buyer if seller == 1 else seller
+		if other == 2:
+			state["tutorial_lesson"]["neighbor_trade"] = true
+		elif is_imperial_owner(state, other):
+			state["tutorial_lesson"]["imperial_trade"] = true
 	if is_imperial_owner(state, seller):
 		adjust_imperial_favor(state, buyer, settled_gc / IMPERIAL_TRADE_GC_PER_FAVOR, "Imperial trade")
 	elif is_imperial_owner(state, buyer):
@@ -8790,6 +8796,8 @@ static func authority_research_vote_for(state: Dictionary, id: int, project_id: 
 	if not _cast_council_ballot(state, id, project_id):
 		return false
 	_select_council_research(state)
+	if id == 1 and not project_id.is_empty() and state.has("tutorial_lesson"):
+		state["tutorial_lesson"]["voted"] = true
 	return true
 
 static func research_vote_remaining(state: Dictionary, player: int) -> float:
@@ -8916,6 +8924,8 @@ static func _begin_shared_research(state: Dictionary, project_id: String, cost: 
 
 static func _record_shared_research_contribution(state: Dictionary, owner: int, amount: float) -> void:
 	_stat_add(state, owner, "research", amount)
+	if owner == 1 and amount > 0.0 and state.has("tutorial_lesson"):
+		state["tutorial_lesson"]["research"] = true
 	var research: Dictionary = state["shared_research"]
 	var project_id: String = str(research["active"])
 	var all_contributions: Dictionary = research.get("contributions", {})
@@ -14174,6 +14184,8 @@ static func _ai_diplomacy_turn(state: Dictionary, player: int) -> bool:
 	return false
 
 static func _dispatch_ai_diplomacy(state: Dictionary) -> void:
+	if state.has("tutorial_lesson") and not bool(state["tutorial_lesson"].get("complete", false)):
+		return
 	if not state.has("diplomacy") or state.get("ai_players", []).is_empty():
 		return
 	var now: float = float(state["elapsed"])
@@ -15052,6 +15064,11 @@ static func _ai_favor_goal(state: Dictionary, player: int, index: int, census: D
 	return []
 
 static func _ai_turn(state: Dictionary, graph: Dictionary, player: int) -> void:
+	if player == 2 and state.has("tutorial_lesson") and not bool(state["tutorial_lesson"].get("complete", false)):
+		var ballot: String = str(state["shared_research"].get("ballots", {}).get(1, ""))
+		if not ballot.is_empty() and str(state["shared_research"].get("ballots", {}).get(2, "")) != ballot and _cast_council_ballot(state, player, ballot):
+			_select_council_research(state)
+		return
 	_ai_research_policy(state, player)
 	if _ai_favor_tier(state, player) > 0:
 		for craft in state["ships"]:
@@ -16797,6 +16814,8 @@ static func authority_tactical_order_for(state: Dictionary, id: int, ids: Array,
 		"patrol":
 			accepted = command_patrol(state, id, ids, target)
 	if accepted:
+		if id == 1 and kind == "patrol" and int(state["map"].get("tutorial_active_systems", 0)) == 3:
+			state["tutorial_lesson"]["patrol"] = true
 		return true
 	return false
 
@@ -16897,6 +16916,12 @@ static func authority_unit_orders_for(state: Dictionary, id: int, orders: Array,
 		if entry is Dictionary and entry.get("ids") is Array and entry.get("order") is Dictionary:
 			changed = issue_unit_order(state, id, entry["ids"], entry["order"], append) or changed
 	if changed:
+		if id == 1 and int(state["map"].get("tutorial_active_systems", 0)) == 3:
+			for entry in orders:
+				if entry is Dictionary and entry.get("order") is Dictionary and entry.get("ids") is Array and str(entry["order"].get("kind", "")) in ["patrol", "position"]:
+					for craft in state["ships"]:
+						if int(craft["owner"]) == id and craft["kind"] == "fighter" and entry["ids"].has(int(craft["id"])) and str(craft.get("unit_order", {}).get("kind", "")) in ["patrol", "position"]:
+							state["tutorial_lesson"]["patrol"] = true
 		return true
 	return false
 
@@ -17134,16 +17159,78 @@ static func _distribute_defeat_credits(state: Dictionary, player: int, viable: D
 # threaded solo. The live state and every preexisting entity remain intact.
 static func tutorial_advance(state: Dictionary) -> bool:
 	var map_data: Dictionary = state["map"]
-	if int(map_data.get("tutorial_active_systems", 0)) != 1:
-		return false
-	var progress: Dictionary = getting_started_status(state, 1)
-	if int(progress.get("building_count", 0)) != GETTING_STARTED_BUILDINGS.size() or not bool(progress.get("shipyard", false)):
-		return false
-	if not state["ships"].any(func(ship: Dictionary) -> bool: return int(ship["owner"]) == 1 and ship["kind"] == "fighter"):
-		return false
-	state["map"] = MAP.tutorial_unlock_frontier(map_data)
-	_survey(state, _combat_group(state, 1), 1)
-	return true
+	var active: int = int(map_data.get("tutorial_active_systems", 0))
+	var lesson: Dictionary = state.get("tutorial_lesson", {})
+	state["tutorial_lesson"] = lesson
+	if active == 1:
+		var progress: Dictionary = getting_started_status(state, 1)
+		if int(progress.get("building_count", 0)) != GETTING_STARTED_BUILDINGS.size() or not bool(progress.get("shipyard", false)):
+			return false
+		if not state["ships"].any(func(ship: Dictionary) -> bool: return int(ship["owner"]) == 1 and ship["kind"] == "fighter"):
+			return false
+		state["map"] = MAP.tutorial_unlock_frontier(map_data)
+		_survey(state, _combat_group(state, 1), 1)
+		return true
+	if active == 2 and int(state["planets"][1]["owner"]) == 1 and has_station(state["planets"][1]):
+		state["map"] = MAP.tutorial_unlock_next(map_data)
+		_tutorial_activate_neighbor(state)
+		return true
+	if active == 3 and bool(lesson.get("neighbor_trade", false)) and bool(lesson.get("patrol", false)):
+		state["map"] = MAP.tutorial_unlock_next(map_data)
+		if not initialize_imperial_core(state):
+			state["map"] = map_data
+			return false
+		var imperial: int = int(state["imperial_owner"])
+		for player in [1, 2]:
+			_write_diplomacy(state, player, imperial, {"relation": DIPLO_ALLIED, "open_borders": {player: true, imperial: true}})
+			_survey(state, player, 3)
+		_survey(state, imperial, 3)
+		# Training supply only: ensure a local science vessel can obtain Crystals.
+		var home: Dictionary = state["planets"][0]
+		home["stock"]["Crystals"] = maxf(float(home["stock"]["Crystals"]), minf(40.0, storage_capacity(home, "Crystals")))
+		return true
+	if active == 4 and bool(lesson.get("voted", false)) and bool(lesson.get("research", false)) and bool(lesson.get("imperial_trade", false)) and not bool(lesson.get("complete", false)):
+		lesson["complete"] = true
+		return true
+	return false
+
+static func _tutorial_activate_neighbor(state: Dictionary) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(state["map"]["seed"]) + 829
+	var ordered: Array[int] = [0, 0, 2]
+	var system: Dictionary = _generate_system(rng, 2, ordered)
+	system["planetless"] = false
+	system["orbital_housing"] = 0
+	var bodies: Array = system_bodies(system, int(state["map"]["seed"]), 2)
+	system["planet_count"] = bodies.size()
+	system["habitable_growth"] = bodies.any(func(body: Dictionary) -> bool: return body.get("type", "") in ["Habitable", "Rich"])
+	system["buildings"]["Food"] = 2
+	system["buildings"]["Metals"] = 1
+	state["planets"][2] = system
+	state["teams"][2] = 2
+	state["ai_players"].append(2)
+	state["starting_empires"].append(2)
+	state["galactic_credits"][2] = STARTING_GC * 4.0
+	state["imperial_favor"][2] = 0.0
+	state["getting_started"][2] = {}
+	if state.has("match_statistics"):
+		var row: Dictionary = state["match_statistics"].get(1, {}).duplicate()
+		for key in row:
+			row[key] = 0.0
+		state["match_statistics"][2] = row
+	for kind in ["miner", "miner", "ship"]:
+		var id: int = int(state["next_id"])
+		state["next_id"] = id + 1
+		_finish(state, 2, system, {"id": id, "kind": kind, "population_allocated": CREW_COSTS[kind], "starting_fleet": true})
+	# Provide a predictable initial market opportunity. Player still enables
+	# trade and a real freighter must settle a transaction.
+	system["stock"]["Crystals"] = storage_capacity(system, "Crystals")
+	set_thresholds(state, 2, -1, "Crystals", 0.0, 0.0, false, true)
+	set_thresholds(state, 2, -1, "Metals", 100.0, 100.0, true, false)
+	_write_diplomacy(state, 1, 2, {"relation": DIPLO_NEUTRAL, "trade": {1: false, 2: true}})
+	_survey(state, 1, 2)
+	_survey(state, 2, 2)
+	_survey(state, 2, 1)
 
 static func update_match_outcome(state: Dictionary) -> bool:
 	if not state.get("match_result", {}).is_empty():
