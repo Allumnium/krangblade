@@ -1,5 +1,7 @@
 # Solarchy — active thoughts
 
+- v0.191.0: EVA clean unfiltered recordings, 85% default, tutorial priority above tactical notices above crew. Lower-priority simultaneous alerts may be dropped. Generation uses exact saved Eva name; no runtime API.
+
 - v0.190.3: Reuse artifact 46986867619 to preserve exact A/B/C choices. Standalone imageio-ffmpeg 0.6.0 wheel cached via pip; validate restored MP3s before paid requests. Prior 403 cause not established.
 
 - v0.190.2: Cast from available default/professional voices and saved Roderich, not new voice designs; metadata-ranked candidates may recur between roles, but selections should be unique. Identical script and filter within each role. No game changes or automatic voice saves.

@@ -1,5 +1,7 @@
 # Solarchy — standing project instructions
 
+- v0.191.0: EVA local assistant playback, tutorial text catalog, replay, tactical loss/attack, research and income transitions, separate volume, bounded asset workflow. Audio import pending; no RPC changes.
+
 - v0.190.3: Casting resumes fixed manifest and 30 completed clips from prior artifact; cached pinned standalone FFmpeg wheel replaces apt installation. Nine remain after HTTP 403; no gameplay changes.
 
 - v0.190.2: Development-only casting workflow for 13 roles, three available-voice auditions each, shared radio processing and one ZIP manifest. Existing runtime voices unchanged. User confirmed pilot audible.

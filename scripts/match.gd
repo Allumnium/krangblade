@@ -99,6 +99,52 @@ var minimap_view := MINIMAP_VIEW.new()
 var logistics_view := LOGISTICS_VIEW.new()
 var selection_inspector := SELECTION_INSPECTOR.new()
 var sound_mixer: Node
+# EVA speech is client-local and never changes simulation or network state.
+var eva_player: AudioStreamPlayer
+var eva_last: Dictionary = {}
+var eva_tutorial_text: String = ""
+var eva_pending_tutorial: String = ""
+var eva_priority: int = 0
+var eva_research: String = ""
+var eva_completed: Array = []
+var eva_vote: bool = false
+var eva_income_red: bool = false
+var eva_initialized: bool = false
+const EVA_TUTORIAL = {
+	"Frontier secured!\nYour second station has its own production, storage and shipyard. The next sector is opening.": "tutorial_01",
+	"6/7 · Build a Colony Ship\nA new star system is available. Select your Medium shipyard and build a Colony Ship. If needed, allow population and resources to recover.": "tutorial_02",
+	"7/7 · Claim the frontier\nYour Colony Ship is establishing the new station. Wait for it to finish.": "tutorial_03",
+	"7/7 · Claim the frontier\nClick Colonize to send your Colony Ship to the neutral star.": "tutorial_04",
+	"7/7 · Claim the frontier\nThe gold minimap objective marks the Frontier. Right-click the marked star on the minimap, or left-click to pan there and right-click the glowing neutral star.": "tutorial_05",
+	"7/7 · Claim the frontier\nSelect the glowing Colony Ship. Then send it to the neutral star.": "tutorial_06",
+	"1/7 · Build Industry\nHarvesters mine automatically. Select your station and choose Industry to produce Metals. Wait until construction finishes.": "tutorial_07",
+	"2/7 · Build a Farm\nFood supports population growth. Select your station and build a Farm.": "tutorial_08",
+	"3/7 · Build Housing\nMore residents provide tax income and ship crews. Build Housing at your station.": "tutorial_09",
+	"4/7 · Upgrade your shipyard\nSelect the shipyard beside your station. Choose Upgrade to Medium to unlock more ships.": "tutorial_10",
+	"5/7 · Construct a Fighter\nSelect your shipyard and queue a Fighter. Ships cost credits to maintain, so build only what you need.": "tutorial_11",
+	"Tutorial session ended. Return to the menu to replay.": "tutorial_12",
+	"You have expanded, traded, defeated a pirate, voted and contributed research. In Crown of Suns, reach 100 Imperial favor or defeat the Empire to win. Continue practicing or return to the main menu.": "tutorial_13",
+	"8/13 · Open trade\nOpen Empire → Diplomacy. Enable Trade with Neighbor; both sides must permit it.": "tutorial_14",
+	"9/13 · Make a trade\nFreighters buy below import limits and sell above export limits. Neighbor offers Crystals. Check Empire → Trade, then let an Auto-Trade freighter finish a shipment.": "tutorial_15",
+	"9/13 · Make a trade\nBuild a Freighter at a shipyard, then allow it to trade.": "tutorial_16",
+	"10/13 · Defend your territory\nSelect a Fighter, choose Patrol or Move, and order it to a point in your territory. Ships engage enemies automatically; watch for attack and loss alerts.": "tutorial_17",
+	"11/13 · Combat\nSelect your Fighter. Choose Attack, then click the training pirate's location. Ships fire automatically in range. Destroy the pirate to continue.": "tutorial_18",
+	"11/13 · Combat\nBuild a replacement Fighter at your Shipyard.": "tutorial_19",
+	"The Imperial Core is opening.": "tutorial_20",
+	"12/13 · Vote for research\nClick the research indicator in the resource bar. Vote for either Council proposal; your favor determines voting weight.": "tutorial_21",
+	"13/13 · Earn Imperial favor\nBuild a Science Vessel. It researches automatically when supplied with Crystals; the Council project benefits everyone.": "tutorial_22",
+	"13/13 · Earn Imperial favor\nTrade with the Empire for favor. Keep Auto-Trade enabled on a Freighter and allow it to complete an Imperial transaction.": "tutorial_23",
+	"Tutorial objectives complete.": "tutorial_24",
+	"6/7 · Build a Colony Ship\nConstruction underway. Wait for the queued job to complete.": "tutorial_25",
+	"1/7 · Build Industry\nConstruction underway. Wait for the queued job to complete.": "tutorial_26",
+	"2/7 · Build a Farm\nConstruction underway. Wait for the queued job to complete.": "tutorial_27",
+	"3/7 · Build Housing\nConstruction underway. Wait for the queued job to complete.": "tutorial_28",
+	"4/7 · Upgrade your shipyard\nConstruction underway. Wait for the queued job to complete.": "tutorial_29",
+	"5/7 · Construct a Fighter\nConstruction underway. Wait for the queued job to complete.": "tutorial_30",
+	"13/13 · Earn Imperial favor\nBuild a Science Vessel. It researches automatically when supplied with Crystals; the Council project benefits everyone.\nConstruction underway.": "tutorial_31",
+	"13/13 · Earn Imperial favor\nBuild a Science Vessel. It researches automatically when supplied with Crystals; the Council project benefits everyone.\nAllow the vessel to obtain Crystals and contribute research.": "tutorial_32"
+}
+
 var unit_voice: AudioStreamPlayer
 var unit_voice_last_ms: int = -3000
 var unit_voice_selection_ms: Dictionary = {}
@@ -316,6 +362,11 @@ func _ready() -> void:
 	unit_voice.bus = "Voices"
 	unit_voice.volume_db = -8.0
 	add_child(unit_voice)
+	eva_player = AudioStreamPlayer.new()
+	eva_player.bus = "Assistant Voice"
+	add_child(eva_player)
+	eva_player.finished.connect(_eva_finish)
+	alert_tracker.voice_event = _eva_alert
 	get_tree().node_added.connect(_sound_button_added)
 	session.connect("chat_changed", _sound_chat)
 	_build_ui()
@@ -386,6 +437,10 @@ func _build_tutorial_opening_hint() -> void:
 	tutorial_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	tutorial_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	column.add_child(tutorial_hint)
+	var replay := Button.new()
+	replay.text = "Replay instruction"
+	replay.pressed.connect(_eva_replay)
+	column.add_child(replay)
 	tutorial_locate = Button.new()
 	tutorial_locate.text = "Focus camera"
 	tutorial_locate.focus_mode = Control.FOCUS_NONE
@@ -626,6 +681,7 @@ func _refresh_tutorial_opening_hint(state: Dictionary) -> void:
 			tutorial_world_kind = ""
 	if tutorial_hint.text != hint:
 		tutorial_hint.text = hint
+		_eva_tutorial(hint)
 	_tutorial_apply_actions(state)
 
 func _tutorial_owned_hull(state: Dictionary, kind: String) -> Dictionary:
@@ -759,6 +815,7 @@ func _refresh_tutorial_later_hint(state: Dictionary, yards: Control) -> void:
 	empire_ui.tutorial_guide(modal_hint, modal_tab, modal_controls, visual_clock)
 	if tutorial_hint.text != hint:
 		tutorial_hint.text = hint
+		_eva_tutorial(hint)
 
 func _build_map_layers() -> void:
 	space_backdrop = ColorRect.new()
@@ -3523,6 +3580,7 @@ func _refresh() -> void:
 	if match_timer_label.text != clock:
 		match_timer_label.text = clock
 	resource_hud.refresh(state)
+	_eva_sync(state)
 	conquest_ui.refresh(state)
 	_refresh_tutorial_opening_hint(state)
 	_refresh_global_selection_buttons(state)
@@ -5289,8 +5347,79 @@ func _sound_button_added(node: Node) -> void:
 		if not button.pressed.is_connected(_sound_click):
 			button.pressed.connect(_sound_click)
 
+func _eva_play(line: String, priority: int = 1, force: bool = false) -> bool:
+	if not is_instance_valid(eva_player) or match_settings.assistant_muted or match_settings.assistant_volume <= 0.0 or match_settings.master_muted:
+		return false
+	var now: int = Time.get_ticks_msec()
+	if not force and now - int(eva_last.get(line, -60000)) < 12000:
+		return false
+	if eva_player.playing and not force and priority <= eva_priority:
+		return false
+	var path: String = "res://assets/audio/eva/%s.mp3" % line
+	if not ResourceLoader.exists(path):
+		return false
+	var stream: AudioStream = load(path) as AudioStream
+	if stream == null:
+		return false
+	eva_player.stop()
+	if is_instance_valid(unit_voice):
+		unit_voice.stop()
+	eva_player.stream = stream
+	eva_priority = priority
+	eva_last[line] = now
+	eva_player.play()
+	return true
+
+func _eva_tutorial(hint: String) -> void:
+	if hint == eva_tutorial_text:
+		return
+	var first: bool = eva_tutorial_text.is_empty()
+	eva_tutorial_text = hint
+	eva_pending_tutorial = str(EVA_TUTORIAL.get(hint, ""))
+	if first and _eva_play("welcome", 4, true):
+		return
+	_eva_finish()
+
+func _eva_finish() -> void:
+	var line: String = eva_pending_tutorial
+	eva_pending_tutorial = ""
+	if not line.is_empty():
+		_eva_play(line, 4, true)
+
+func _eva_replay() -> void:
+	eva_pending_tutorial = ""
+	_eva_play(str(EVA_TUTORIAL.get(eva_tutorial_text, "")), 4, true)
+
+func _eva_alert(line: String) -> void:
+	_eva_play(line, 3 if line.begins_with("loss") else 2)
+
+func _eva_sync(state: Dictionary) -> void:
+	if state.is_empty() or str(session.get("phase")) != "match":
+		return
+	var research: Dictionary = state.get("shared_research", {})
+	var active: String = str(research.get("active", ""))
+	var completed: Array = research.get("completed", [])
+	var vote: bool = ECONOMY.research_voter_eligible(state, _me()) and not research.get("proposals", {}).is_empty() and not research.get("ballots", {}).has(_me())
+	var red: bool = roundf(float(resource_hud.global_resource_trends.get("credits", 0.0)) * 10.0) < 0.0
+	if eva_initialized:
+		if completed.size() > eva_completed.size():
+			_eva_play("research_complete", 2)
+		elif active != eva_research and not active.is_empty():
+			_eva_play("research_start" if eva_research.is_empty() or completed.has(eva_research) else "research_change", 2)
+		elif vote and not eva_vote:
+			_eva_play("research_vote", 2)
+		if red != eva_income_red:
+			_eva_play("income_red" if red else "income_recovered", 2)
+	elif red:
+		_eva_play("income_red", 2)
+	eva_initialized = true
+	eva_research = active
+	eva_completed = completed.duplicate()
+	eva_vote = vote
+	eva_income_red = red
+
 func _play_unit_voice(line: String, selected_id: int = -1) -> void:
-	if line.is_empty() or not is_instance_valid(unit_voice) or unit_voice.playing or match_settings.voices_muted or match_settings.voices_volume <= 0.0 or match_settings.master_muted:
+	if (is_instance_valid(eva_player) and eva_player.playing) or line.is_empty() or not is_instance_valid(unit_voice) or unit_voice.playing or match_settings.voices_muted or match_settings.voices_volume <= 0.0 or match_settings.master_muted:
 		return
 	var now: int = Time.get_ticks_msec()
 	if now - unit_voice_last_ms < 3000:
