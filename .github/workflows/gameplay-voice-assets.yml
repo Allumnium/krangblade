@@ -1,0 +1,82 @@
+name: Generate gameplay voice assets
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/gameplay-voice-assets.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: gameplay-voice-assets
+  cancel-in-progress: false
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install audio tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+      - name: Reuse successful fighter recording
+        uses: actions/download-artifact@v4
+        with:
+          name: elevenlabs-fighter-radio
+          run-id: 46983925635
+          github-token: ${{ github.token }}
+          path: voice-preview
+      - name: Generate missing catalog recordings
+        env:
+          ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
+        run: |
+          mkdir -p assets/audio/unit_voices
+          if [ ! -f assets/audio/unit_voices/fighter_select.mp3 ]; then
+            cp voice-preview/fighter_select_radio.mp3 assets/audio/unit_voices/fighter_select.mp3
+          fi
+          python3 - <<'PY'
+          import json, pathlib, subprocess
+          for line in json.loads(pathlib.Path("tools/audio/voice_catalog.json").read_text())["lines"]:
+              name = line["id"]
+              out = pathlib.Path("assets/audio/unit_voices") / (name + ".mp3")
+              if out.exists():
+                  continue
+              raw = pathlib.Path("voice-preview") / (name + ".mp3")
+              subprocess.run(["python3", "tools/audio/generate_voice.py", "--line", name, "--output", str(raw)], check=True)
+              subprocess.run(["ffmpeg", "-v", "error", "-i", str(raw), "-af", "highpass=f=300,lowpass=f=3400,acompressor=threshold=0.125:ratio=3", str(out)], check=True)
+          PY
+          for file in assets/audio/unit_voices/*.mp3; do ffmpeg -v error -i "$file" -f null -; done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gameplay-voice-assets
+          path: assets/audio/unit_voices/*.mp3
+          if-no-files-found: warn
+      - name: Commit generated audio and import metadata
+        run: |
+          python3 - <<'PY'
+          import pathlib, hashlib
+          root = pathlib.Path("assets/audio/unit_voices")
+          for p in root.glob("*.mp3"):
+              sidecar = pathlib.Path(str(p) + ".import")
+              if sidecar.exists():
+                  continue
+              source = "res://" + str(p)
+              dest = "res://.godot/imported/" + p.name + "-" + hashlib.md5(source.encode()).hexdigest() + ".mp3str"
+              sidecar.write_text('[remap]\n\nimporter="mp3"\ntype="AudioStreamMP3"\npath="' + dest + '"\n\n[deps]\n\nsource_file="' + source + '"\ndest_files=["' + dest + '"]\n\n[params]\n\nloop=false\nloop_offset=0\nbpm=0\nbeat_count=0\nbar_beats=4\n')
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add assets/audio/unit_voices
+          if git diff --cached --quiet; then exit 0; fi
+          python3 - <<'PY'
+          import pathlib
+          p = pathlib.Path("project.godot")
+          s = p.read_text()
+          if 'config/version="0.190.0"' not in s:
+              raise SystemExit("Main version changed; retain artifact for review")
+          p.write_text(s.replace('config/version="0.190.0"', 'config/version="0.190.1"'))
+          PY
+          git add project.godot
+          git commit -m "v0.190.1: Import ten generated gameplay voice clips"
+          git push origin HEAD:main

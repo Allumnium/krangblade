@@ -1,5 +1,7 @@
 # Solarchy — development TODO
 
+- [ ] v0.190.0: Verify ten gameplay voice clips generated and imported, explicit single selection/locally validated move and attack, cooldown, volume, fog and multiplayer parity. No auto orders or group selection speech. Asset generation workflow pending.
+
 - [ ] v0.189.3: Verify corrected voice pilot artifact export and audition both previews. Authentication/voice generation passed on prior retry; FFmpeg missing prevented export.
 
 - [ ] v0.189.2: Voice pilot: verify one generated fighter clip and radio preview, reuse matching user recordings where verified, then integrate ten approved lines with deliberate single selection, explicit move/attack confirmation, 3s global and 15s per-unit selection cooldown, one local voice, no queue, independent volume, no unsolicited faction speech. Godot and ENet validation pending.

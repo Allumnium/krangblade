@@ -1,5 +1,7 @@
 # Solarchy — active thoughts
 
+- v0.190.0: Voice confirmations use existing read-only order validator prior to dispatch, not server acknowledgment; a race may reject a locally valid order. No simulation change. Radio filter baked into pilot clips for consistent offline audition. Default Voices 70%, player gain -8 dB provisional.
+
 - v0.189.3: Install FFmpeg explicitly before generating and preserve original as separate artifact before radio conversion. No runtime changes. Prior generated audio was lost when post-processing failed; avoid repeated retries without diagnosing failures.
 
 - v0.189.2: Voice preview is intentionally development-only; model v4 and 0.50/0.75 settings provisional based on sample filenames. Exact saved voice names must resolve or fail closed. Radio preview is an audition only; runtime filter and voice playback follow after approval/validation.
