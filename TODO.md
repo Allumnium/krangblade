@@ -1,5 +1,8 @@
 # Solarchy — development TODO
 
+## Station construction consolidation (v0.188.0)
+- [ ] Validate station-only cannon/depot placement, unfunded FIFO ghosts, sequential perimeter, cancellation, resource recovery and destruction; ordinary station upgrades share the lane. Constructor and planetary PDS removed from live player construction; legacy internal rules and Imperial starting batteries retained for now. Focused semantic coverage added to economy_rules_test; verify real ENet and migrate legacy constructor/PDS test fixtures and remaining dormant paths; improve queue tiles/status and AI defense policy after playtest. Review 96-node/96-segment build duration and cost before balance changes.
+
 ## Release sequence and multiplayer architecture (agreed direction, v0.185.3)
 
 **Priority:** Finish and playtest the existing Crown of Suns gameplay and UI before a full multiplayer architecture rework. Steam integration may precede that rework; do not make it contingent on cloud hosting. Keep ordinary network bug fixes and essential validation in the completion milestone. No cloud spend, transport replacement, or campaign implementation is authorized by this plan alone.
