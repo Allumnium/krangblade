@@ -1,5 +1,7 @@
 # Solarchy — development TODO
 
+- [ ] v0.191.0: Verify EVA asset generation, tutorial welcome/variants/replay, alert throttling, research and negative income transitions, audio priority and runtime. Casting retry still HTTP 403.
+
 - [ ] v0.190.3: Verify resumed nine casting clips and combined ZIP. Prior run generated 30/39, HTTP 403 at Imperial A. Check account permissions or quota if repeated; do not regenerate completed recordings.
 
 - [ ] v0.190.2: Review 39 casting auditions, select one distinct voice per role, preserve IDs, then expand runtime dialogue after approval. Pilot clips audible per user.

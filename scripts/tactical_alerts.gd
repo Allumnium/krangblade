@@ -8,6 +8,7 @@ const ENGAGEMENT_QUIET_MS: int = 30000
 
 # Read-only to the presentation layer; this tracker owns all alert mutations.
 var alerts: Dictionary = {}
+var voice_event: Callable
 var _durability: Dictionary = {}
 var _last_attack_damage: Dictionary = {}
 var _attack_notified: Dictionary = {}
@@ -56,6 +57,8 @@ func _sync_rogue(state: Dictionary, player: int, now: int, ship_kind_name: Calla
 		# New batches must not be suppressed by the ordinary warning cooldown.
 		alerts["rogue_defection"] = {"text": message, "point": rogue_event["position"], "born": now, "target": -1}
 		play_cue.call("warning")
+		if voice_event.is_valid():
+			voice_event.call("rogue")
 
 func _sync_damage_and_wages(state: Dictionary, player: int, now: int, off_camera: Callable, ship_kind_name: Callable, play_cue: Callable) -> void:
 	var current: Dictionary = {}
@@ -100,9 +103,14 @@ func _sync_damage_and_wages(state: Dictionary, player: int, now: int, off_camera
 			# A loss is distinct from an attack: always notify the owner, even on camera.
 			var message: String = "%s destroyed!  ›" % ship_kind_name.call(str(event.get("kind", "ship")))
 			_post("loss:%d" % sequence, message, point, now, play_cue)
+			if voice_event.is_valid():
+				var kind: String = str(event.get("kind", ""))
+				voice_event.call("loss_" + kind if kind in ["ship", "fighter", "cruiser", "destroyer", "miner", "scout", "science_ship", "colony_ship", "railgun_ship"] else "loss")
 		elif _initialized and ECONOMY._combat_group(state, int(event["owner"])) == team:
 			_track_attack(int(event["ship"]), "Unit under attack!  ›", point, now, off_camera, play_cue, true)
 	if unpaid_count > 0:
+		if not alerts.has("unpaid_wages") and voice_event.is_valid():
+			voice_event.call("unpaid")
 		_post("unpaid_wages", "Insufficient GC: %d ship(s) unpaid  ›" % unpaid_count, unpaid_example["position"], now, play_cue, int(unpaid_example["id"]))
 	else:
 		alerts.erase("unpaid_wages")
@@ -119,6 +127,8 @@ func _track_structure_damage(id: int, entity: Dictionary, point: Vector2, curren
 # Stable target identity survives movement between regional alert cells.
 # Continuous damage renews the engagement even while the target is on camera.
 func _track_attack(id: int, message: String, point: Vector2, now: int, off_camera: Callable, play_cue: Callable, destroyed: bool = false) -> void:
+	if not _last_attack_damage.has(id) and voice_event.is_valid():
+		voice_event.call("structure_attack" if message.begins_with("Structure") else "attack")
 	_last_attack_damage[id] = now
 	if _attack_notified.has(id) or not off_camera.call(point):
 		return
