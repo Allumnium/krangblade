@@ -1,0 +1,33 @@
+name: ElevenLabs voice pilot
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/elevenlabs-voice-pilot.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: elevenlabs-voice-pilot
+  cancel-in-progress: false
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Generate one approved line
+        env:
+          ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
+        run: python3 tools/audio/generate_voice.py --line fighter_select --output voice-preview/fighter_select.mp3
+      - name: Validate decoded audio and create radio preview
+        run: |
+          ffmpeg -v error -i voice-preview/fighter_select.mp3 -f null -
+          ffmpeg -v error -i voice-preview/fighter_select.mp3 -af 'highpass=f=300,lowpass=f=3400,acompressor=threshold=0.125:ratio=3' voice-preview/fighter_select_radio.mp3
+      - uses: actions/upload-artifact@v4
+        with:
+          name: elevenlabs-fighter-preview
+          path: voice-preview/*.mp3
+          if-no-files-found: error
+          retention-days: 14

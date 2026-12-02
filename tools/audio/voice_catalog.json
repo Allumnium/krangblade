@@ -1,0 +1,63 @@
+{
+  "model_id": "eleven_v4",
+  "voice_settings": {
+    "stability": 0.5,
+    "similarity_boost": 0.75
+  },
+  "voices": {
+    "Roderich": "Roderich - Crude & Ruthless",
+    "Katie": "Katie - Social Media Narrator"
+  },
+  "lines": [
+    {
+      "id": "fighter_select",
+      "voice": "Roderich",
+      "text": "Standing by."
+    },
+    {
+      "id": "cruiser_select",
+      "voice": "Roderich",
+      "text": "Awaiting orders."
+    },
+    {
+      "id": "scout_select",
+      "voice": "Katie",
+      "text": "Ready to explore."
+    },
+    {
+      "id": "harvester_select",
+      "voice": "Katie",
+      "text": "Ready to work."
+    },
+    {
+      "id": "colony_select",
+      "voice": "Katie",
+      "text": "Ready to establish a foothold."
+    },
+    {
+      "id": "pirate_select",
+      "voice": "Roderich",
+      "text": "Keep an eye out for cargo."
+    },
+    {
+      "id": "imperial_select",
+      "voice": "Katie",
+      "text": "Patrol proceeding as ordered."
+    },
+    {
+      "id": "military_move",
+      "voice": "Roderich",
+      "text": "Changing course."
+    },
+    {
+      "id": "military_attack",
+      "voice": "Roderich",
+      "text": "Engaging target."
+    },
+    {
+      "id": "civilian_move",
+      "voice": "Katie",
+      "text": "On our way."
+    }
+  ]
+}
