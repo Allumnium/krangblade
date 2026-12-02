@@ -50,18 +50,37 @@ def rank(role, voices, usage):
     return eligible[:3]
 
 def main():
-    voices = available_voices()
-    # Default and already-saved community voices only; no cloning or account changes.
-    voices = [v for v in voices if v.get("category") in ("premade", "professional") or v["name"].casefold() in {n.casefold() for n in CATALOG["voices"].values()}]
-    usage = {}
-    plan = []
-    for role in ROLES:
-        candidates = rank(role, voices, usage)
-        for index, v in enumerate(candidates):
-            usage[v["voice_id"]] = usage.get(v["voice_id"], 0) + 1
-            letter = "ABC"[index]
-            filename = role["role"] + "/" + letter + "_" + re.sub(r"[^a-zA-Z0-9_-]+", "_", v["name"]).strip("_")[:70] + ".mp3"
-            plan.append(dict(role=role["role"], option=letter, voice_name=v["name"], voice_id=v["voice_id"], text=role["text"], file=filename, status="pending"))
+    saved = OUT / "manifest.json"
+    if saved.exists():
+        plan = json.loads(saved.read_text())
+        expected = {(role["role"], option): role["text"] for role in ROLES for option in "ABC"}
+        actual = {(entry["role"], entry["option"]): entry["text"] for entry in plan}
+        if actual != expected:
+            raise SystemExit("Resume manifest does not match casting catalog")
+        for entry in plan:
+            target = OUT / entry["file"]
+            if target.resolve().parent != (OUT / entry["role"]).resolve() or target.suffix != ".mp3":
+                raise SystemExit("Invalid resume filename")
+            if entry["status"] == "complete":
+                if not target.is_file():
+                    raise SystemExit("Completed recording missing: " + entry["file"])
+                subprocess.run(["ffmpeg", "-v", "error", "-i", str(target), "-f", "null", "-"], check=True)
+            elif target.exists():
+                raise SystemExit("Unverified recording already exists: " + entry["file"])
+        print("Resuming fixed casting manifest; preserving completed recordings", flush=True)
+    else:
+        voices = available_voices()
+        # Default and already-saved community voices only; no cloning or account changes.
+        voices = [v for v in voices if v.get("category") in ("premade", "professional") or v["name"].casefold() in {n.casefold() for n in CATALOG["voices"].values()}]
+        usage = {}
+        plan = []
+        for role in ROLES:
+            candidates = rank(role, voices, usage)
+            for index, v in enumerate(candidates):
+                usage[v["voice_id"]] = usage.get(v["voice_id"], 0) + 1
+                letter = "ABC"[index]
+                filename = role["role"] + "/" + letter + "_" + re.sub(r"[^a-zA-Z0-9_-]+", "_", v["name"]).strip("_")[:70] + ".mp3"
+                plan.append(dict(role=role["role"], option=letter, voice_name=v["name"], voice_id=v["voice_id"], text=role["text"], file=filename, status="pending"))
     if len(plan) != 39:
         raise SystemExit("Unexpected casting count")
     OUT.mkdir(exist_ok=True)
@@ -73,6 +92,9 @@ def main():
             writer.writerows(plan)
     manifest()
     for entry in plan:
+        if entry["status"] == "complete":
+            print("Reusing " + entry["file"], flush=True)
+            continue
         target = OUT / entry["file"]
         target.parent.mkdir(exist_ok=True)
         raw_path = target.with_suffix(".raw")
