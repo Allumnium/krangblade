@@ -365,7 +365,7 @@ func _combat() -> void:
 	_related([6, 7, 9, 10, 11])
 
 func _controls() -> void:
-	_table(["Input", "Action"], [["Left click / drag", "Select / box select"], ["Shift + select / order", "Add selection / queue order"], ["Right click / drag", "Context order / formation"], ["Wheel / middle drag", "Zoom / pan"], ["F", "Focus selection"], ["Tab", "Cycle unit types or stations"], ["Space", "Latest actionable notification"], ["F1 / F2 / F3 / F4", "Stations / army / shipyards / Empire"], ["Ctrl + 0–9 / 0–9", "Assign / recall group"], ["Ctrl+D", "Direct control of one ship"]])
+	_table(["Input", "Action"], [["Left click / drag", "Select / box select"], ["Shift + select / order", "Add selection / queue order"], ["Right click / drag", "Context order / formation"], ["Wheel / middle drag", "Zoom / pan"], ["F", "Focus selection"], ["Tab", "Cycle unit types or stations"], ["Space", "Latest actionable notification"], ["F1 / F2 / F3 / F4", "Stations / army / shipyards / Empire"], ["Ctrl + 0–9 / 0–9", "Assign / recall group"]])
 	_note("Hover commands for details. Change hotkeys in Settings. The match continues while reading the Codex.")
 	_related([7, 8, 10])
 

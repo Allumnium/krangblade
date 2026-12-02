@@ -2165,8 +2165,6 @@ func _build_command_card(parent: VBoxContainer) -> void:
 	build.hide()
 	_command_slot("cancel_site", "Cancel unfinished construction", _arm_command.bind("cancel_site"), command_card.get_child(8)).hide()
 	_command_slot("upgrade_cannon", "Upgrade completed Defensive Laser", _arm_command.bind("upgrade_cannon"), command_card.get_child(7)).hide()
-	var direct: Button = _command_slot("direct_control", "Control · W/S thrust, A/D turn, Q/E strafe, LMB fire, Esc exit", _toggle_direct_control, command_card.get_child(10))
-	command_card_ui.set_face(direct, "Control", command_card_ui.icon("direct_control"))
 	var armada: Button = _command_slot("armada", "Form or dissolve Armada", _toggle_armada, command_card.get_child(10))
 	command_card_ui.set_face(armada, "Armada", command_card_ui.icon("guard"))
 	armada.hide()
@@ -2313,8 +2311,6 @@ func _layout_fleet_card(state: Dictionary) -> void:
 		var hull: Dictionary = {"kind": command_kind}
 		if command_buttons["armada"].visible:
 			slots["armada"] = 10
-		elif command_buttons["direct_control"].visible:
-			slots["direct_control"] = 10
 		if (ECONOMY.supports_autocast(hull, "salvage") and command_kind != "science_ship") or command_kind == "construction_ship":
 			slots["load"] = 5
 			slots["unload"] = 6
@@ -2423,6 +2419,8 @@ func _refresh_command_mode() -> void:
 		yard_commands["rally"].set_pressed_no_signal(pending_command == "rally")
 	map_canvas.mouse_default_cursor_shape = Control.CURSOR_CROSS if not pending_command.is_empty() or direct_control_id >= 0 else Control.CURSOR_ARROW
 
+# Shelved player feature: no command card or hotkey entry point.
+# Retain the client pilot and authority implementation for future use.
 func _toggle_direct_control() -> void:
 	if direct_control_id >= 0:
 		_exit_direct_control()
@@ -3029,11 +3027,6 @@ func _refresh_ship_panels(state: Dictionary, ship: Dictionary) -> void:
 	armada_button.visible = not gate and (_selected_owned_units(state, true).size() >= 2 or group_id > 0)
 	armada_button.disabled = not armada_button.visible
 	(armada_button.get_meta("caption") as Label).text = "Dissolve\nArmada" if group_id > 0 else "Form\nArmada"
-	var can_pilot: bool = not armada_button.visible and not multiple and _is_commandable_ship(ship) and kind in ECONOMY.SHIP_KINDS
-	command_buttons["direct_control"].visible = can_pilot
-	command_buttons["direct_control"].disabled = not can_pilot
-	var direct_caption: Label = command_buttons["direct_control"].get_meta("caption")
-	direct_caption.text = "Exit\nControl" if direct_control_id == int(ship["id"]) else "Control"
 	if direct_control_id == int(ship["id"]):
 		ship_title.text += " · Control"
 	if command_kind.is_empty() or not command_buttons.has(pending_command) or (command_buttons[pending_command] as Button).disabled:
@@ -5194,7 +5187,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		return
 	var key: int = event.physical_keycode
 	if direct_control_id >= 0 and not _dev_console_modal_open():
-		if key == KEY_ESCAPE or (event.ctrl_pressed and not event.shift_pressed and not event.alt_pressed and not event.meta_pressed and (key | KEY_MASK_CTRL) == hotkeys.value("fleet_direct_control", hotkeys.overrides)):
+		if key == KEY_ESCAPE:
 			_exit_direct_control()
 		get_viewport().set_input_as_handled()
 		return
