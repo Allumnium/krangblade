@@ -1,5 +1,7 @@
 # Solarchy — active thoughts
 
+- v0.189.2: Voice preview is intentionally development-only; model v4 and 0.50/0.75 settings provisional based on sample filenames. Exact saved voice names must resolve or fail closed. Radio preview is an audition only; runtime filter and voice playback follow after approval/validation.
+
 - v0.189.1: Tutorial visibility was toggled every frame, interrupting button release. Derive target/exit state then apply once. Frontier goal above fog and camera bounds uses reusable point/radius/label markers; chosen pulsing gold ring and diamond, zone radius 22% of tutorial sector width. Ship focus increases zoom to at least tactical framing. Visual validation pending.
 
 - v0.189.0: Player wants map declutter without persistent Armadas. Screen-proximity clusters are same-faction, anchored to a bounded pixel radius and do not alter orders; clicking selects current members only. AI internal formations remain deliberately separate. Test jitter at merge boundary, selection/zoom, same-owner mixed types and fog. Tutorial target is a stationary weak real pirate, no new combat engine. Check combat pacing, camera cue and station range avoidance. Imperial static cannon replacement may change defense balance. AI cannon rule requires established economy and fleet plus three times the recipe in stock (provisional reserve); no automatic human rebuilding. Queue displays only next eight spatial tiles to bound UI. CI baseline roster mismatches corrected but full validation pending.
