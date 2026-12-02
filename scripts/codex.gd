@@ -312,6 +312,7 @@ func _overview() -> void:
 	_body("Rival factions compete for the favor of a powerful central Empire, initially friendly to everyone. Trade, research and fighting pirates earn favor; aggression can cost it.")
 	_table(["Victory", "How to win"], [["Favor", "Reach %.0f Imperial favor." % E.IMPERIAL_FAVOR_MAX], ["Conquest", "Destroy the Imperial capital or become the last surviving side."]])
 	_section("First steps")
+	_note("Choose Tutorial from the main menu for guided home-system practice.")
 	_table(["Priority", "Action"], [["Economy", "Mine Metals; build Industry, Farm and Housing."], ["Fleet", "Upgrade your shipyard; build escorts and a Scout."], ["Expansion", "Build a Colony Ship and claim a neutral system."]])
 	_note("Follow Discovery objectives for credit rewards. Pirates become hostile after the opening grace period.")
 	_related([1, 5, 7, 11, 9])
@@ -354,7 +355,7 @@ func _infrastructure() -> void:
 func _ships() -> void:
 	_body("Select a shipyard to build ships. Upgrade it to unlock larger hulls; some also require research. Fleet upkeep uses Galactic Credits.")
 	_table(["Role", "Purpose"], [["Harvester", "Mine and salvage"], ["Freighter", "Trade and logistics"], ["Scout", "Explore"], ["Science Vessel", "Research and scan"], ["Colony Ship", "Claim systems"], ["Construction Ship", "Build in space"], ["Warships", "Protect and attack"]])
-	_body("Use Rally to set a launch destination or follow an allied visible target. Construction commands queue one build per eligible structure. Optional Empire → Fleet Targets replaces missing ships as funds permit; 0 disables replacement.")
+	_body("Use Rally to set a launch destination or follow an allied visible target. Construction commands queue one build per eligible structure. Build replacements manually; ship work can be automated, not construction.")
 	_body("Select nearby ships and press N to form or dissolve an Armada. Click its icon to inspect the group.")
 	_related([3, 4, 5, 8, 9, 11])
 

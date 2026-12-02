@@ -143,6 +143,7 @@ var station_build_buttons: Dictionary = {}
 var queue_view := QUEUE_VIEW.new()
 var command_card_ui := COMMAND_CARD_UI.new()
 var station_card: String = "primary"
+var tutorial_hint: Label
 var station_selected_index: int = -1
 var station_queue: HFlowContainer
 var station_queue_rows: Dictionary = {}
@@ -339,6 +340,49 @@ func _build_ui() -> void:
 	_build_station_interaction(console_right_body)
 	_build_trade_controls()
 	_connect_match_ui_layout()
+	if bool(session.get("tutorial_active")):
+		_build_tutorial_opening_hint()
+
+func _build_tutorial_opening_hint() -> void:
+	var panel := PanelContainer.new()
+	panel.z_index = 5
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_theme_stylebox_override("panel", HUD.surface(Color("#0c1928ed"), HUD.ACCENT, 8, 8))
+	add_child(panel)
+	panel.position = Vector2(8.0, HEADER_HEIGHT + 22.0)
+	panel.custom_minimum_size = Vector2(290.0, 0.0)
+	var column := VBoxContainer.new()
+	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(column)
+	var heading := _label("TUTORIAL · HOME SYSTEM", 14)
+	heading.add_theme_color_override("font_color", HUD.ACCENT)
+	heading.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	column.add_child(heading)
+	tutorial_hint = _label("", 13)
+	tutorial_hint.custom_minimum_size.x = 270.0
+	tutorial_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	column.add_child(tutorial_hint)
+
+func _refresh_tutorial_opening_hint(state: Dictionary) -> void:
+	if not is_instance_valid(tutorial_hint) or state.is_empty():
+		return
+	var progress: Dictionary = ECONOMY.getting_started_status(state, _me())
+	var buildings: Dictionary = progress.get("buildings", {})
+	var hint: String
+	if not bool(buildings.get("Metals", false)):
+		hint = "1/5 · Build Industry\nYour Harvesters mine automatically. Select your station and choose Industry to produce more Metals. Wait until construction finishes."
+	elif not bool(buildings.get("Food", false)):
+		hint = "2/5 · Build a Farm\nFood supports population growth. Select your station and build a Farm."
+	elif not bool(buildings.get("habitation", false)):
+		hint = "3/5 · Build Housing\nMore residents provide tax income and ship crews. Build Housing at your station."
+	elif not bool(progress.get("shipyard", false)):
+		hint = "4/5 · Upgrade your shipyard\nSelect the shipyard beside your station. Choose Upgrade to Medium to unlock more ships."
+	elif not state["ships"].any(func(ship: Dictionary) -> bool: return int(ship["owner"]) == _me() and str(ship["kind"]) == "fighter"):
+		hint = "5/5 · Construct a Fighter\nSelect your shipyard and queue a Fighter. Ships cost credits to maintain, so build only what you need."
+	else:
+		hint = "Home system complete!\nYou can practice here or return to the main menu. Further tutorial chapters are not yet available."
+	if tutorial_hint.text != hint:
+		tutorial_hint.text = hint
 
 func _build_map_layers() -> void:
 	space_backdrop = ColorRect.new()
@@ -1125,13 +1169,6 @@ func _build_yard_command_card(parent: VBoxContainer) -> void:
 		var art: TextureRect = command_card_ui.set_face(button, caption, hull_art.production_icon(kind, HUD.ACCENT))
 		button.set_meta("portrait", art)
 		button.pressed.connect(_build_at_yard.bind(kind))
-		var border := Control.new()
-		border.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		button.add_child(border)
-		border.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		border.draw.connect(_draw_autobuild_border.bind(border))
-		border.hide()
-		button.set_meta("auto_border", border)
 		grid.add_child(button)
 		yard_commands[kind] = button
 		hotkeys.register(button, "yard_" + kind)
@@ -1254,14 +1291,6 @@ func _build_station_command_card(parent: Container) -> void:
 			button.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 			button.hide()
 		hotkeys.register(button, "build_" + key)
-		if key in ECONOMY.RESOURCES or key in ["warehouse", "housing", "pds", "yard"]:
-			var border := Control.new()
-			border.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			button.add_child(border)
-			border.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-			border.draw.connect(_draw_autobuild_border.bind(border))
-			border.hide()
-			button.set_meta("auto_border", border)
 	# The first two rows have fixed slots, including the research-locked Incubator.
 	command_card_ui.add_spacer(station_primary_grid)
 	command_card_ui.add_spacer(station_primary_grid)
@@ -1437,36 +1466,6 @@ func _refresh_station_primary(p: Dictionary, owned: bool) -> void:
 			command_card_ui.add_build_blocker(button, "Requires an owned station")
 		(button.get_meta("portrait") as TextureRect).modulate = Color(0.55, 0.55, 0.55) if button.disabled and not installed else Color.WHITE
 
-func _station_repeat_key(p: Dictionary, key: String) -> String:
-	if key in ECONOMY.RESOURCES:
-		return "economy_building:" + key
-	if key in ["warehouse", "pds", "yard"]:
-		return key
-	if key == "housing":
-		return "habitation" if ECONOMY.has_planets(p) else "orbital_housing"
-	return ""
-
-func _station_repeat_targets(state: Dictionary, key: String, indices: Array[int]) -> Dictionary:
-	var targets: Dictionary = {}
-	for index in indices:
-		var p: Dictionary = state["planets"][index]
-		var repeat_key: String = _station_repeat_key(p, key)
-		if not repeat_key.is_empty() and (ECONOMY.station_repeat_available(p, repeat_key, state) or bool(p.get("continuous", {}).get(repeat_key, false))):
-			targets[index] = repeat_key
-	return targets
-
-func _station_repeat_input(event: InputEvent, key: String, button: Button) -> void:
-	if not event is InputEventMouseButton or event.button_index != MOUSE_BUTTON_RIGHT or not event.pressed or station_selected_index != selected:
-		return
-	var state: Dictionary = _state()
-	var targets: Dictionary = _station_repeat_targets(state, key, _owned_station_selection(state))
-	var enable: bool = false
-	for index in targets:
-		enable = enable or not bool(state["planets"][index].get("continuous", {}).get(targets[index], false))
-	for index in targets:
-		session.call("request_continuous", index, targets[index], enable)
-	button.accept_event()
-
 func _refresh_station_build(p: Dictionary, owned: bool) -> void:
 	var state: Dictionary = _state()
 	var indices: Array[int] = _owned_station_selection(state) if owned else []
@@ -1612,23 +1611,6 @@ func _draw_autobuild_border(border: Control) -> void:
 			point = Vector2(0, perimeter - along)
 		path.append(bounds.position + point)
 	border.draw_polyline(path, Color(HUD.ACCENT.lightened(0.65), 0.95), 3.0, true)
-
-func _yard_build_input(event: InputEvent, kind: String, button: Button) -> void:
-	if not event is InputEventMouseButton or event.button_index != MOUSE_BUTTON_RIGHT or not event.pressed:
-		return
-	var state: Dictionary = _state()
-	var refs: Array[Vector2i] = _selected_yards(state, true)
-	var eligible: Array[Vector2i] = []
-	var enable: bool = false
-	for ref in refs:
-		var system: Dictionary = state["planets"][ref.x]
-		if not ECONOMY.yard_fits(system, ref.y, kind) or not ECONOMY.council_ship_available(state, int(system["owner"]), kind):
-			continue
-		eligible.append(ref)
-		enable = enable or not system["yards"][ref.y].get("autobuild", []).has(kind)
-	for ref in eligible:
-		session.call("request_operation", ref.x, "shipyard_autobuild", "%d:%s:%d" % [ref.y, kind, int(enable)])
-	button.accept_event()
 
 func _yard_build_available(system: Dictionary, slot: int, kind: String) -> bool:
 	var state: Dictionary = _state()
@@ -3186,6 +3168,7 @@ func _refresh() -> void:
 		match_timer_label.text = clock
 	resource_hud.refresh(state)
 	conquest_ui.refresh(state)
+	_refresh_tutorial_opening_hint(state)
 	_refresh_global_selection_buttons(state)
 	if empire_ui.dialog_visible():
 		empire_ui.refresh(state)
@@ -5388,16 +5371,6 @@ func _process(delta: float) -> void:
 	command_card_ui.refresh_info(get_viewport())
 	developer_tools.update_perf(delta)
 	visual_clock += delta
-	for kind in ECONOMY.SHIP_KINDS:
-		if yard_commands.has(kind):
-			var border: Control = yard_commands[kind].get_meta("auto_border")
-			if border.is_visible_in_tree():
-				border.queue_redraw()
-	for button in station_build_buttons.values():
-		if button.has_meta("auto_border"):
-			var border: Control = button.get_meta("auto_border")
-			if border.is_visible_in_tree():
-				border.queue_redraw()
 	for id in AUTOCAST_SLOTS:
 		if command_buttons.has(id):
 			var border: Control = command_buttons[id].get_meta("auto_border")

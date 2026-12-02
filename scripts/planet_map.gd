@@ -244,6 +244,23 @@ static func generate(seed_value: int, player_count: int = 3, _layout: String = D
 	var empty: Array[int] = planetless_systems(seed_value, points.size(), edges, player_count)
 	return {"seed": seed_value, "layout": DEFAULT_LAYOUT, "settings": settings, "pirates": pirates if PIRATE_LEVELS.has(pirates) else DEFAULT_PIRATES, "planetless": empty, "neutral_habitable": neutral_habitability(seed_value, points.size(), edges, player_count, empty, habitable_chance), "antimatter_home_clearance": spacing * MAP_LINEAR_SCALE, "names": names, "points": points, "edges": edges, "clusters": clusters, "fields": fields, "field_edges": field_edges, "size": bounds * MAP_LINEAR_SCALE, "cluster_sizes": [], "player_count": player_count, "max_junctions": points.size(), "imperial_system": imperial_system}
 
+## First tutorial chapter: only the player home and its orbital mining field
+## exist in the authoritative topology. No hidden competing factions.
+static func tutorial_opening(seed_value: int) -> Dictionary:
+	var map_data: Dictionary = generate(seed_value, 1)
+	map_data["points"].resize(1)
+	map_data["names"].resize(1)
+	map_data["names"][0] = "Home"
+	map_data["clusters"].resize(1)
+	map_data["fields"].resize(1)
+	map_data["edges"] = []
+	map_data["field_edges"] = []
+	map_data["planetless"] = []
+	map_data["neutral_habitable"] = []
+	map_data["imperial_system"] = -1
+	map_data["max_junctions"] = 1
+	return map_data
+
 static func _scale_generated_field(field: Dictionary, factor: float) -> void:
 	for key in ["position", "radius", "rock_extent", "orbit_center", "orbit_radius"]:
 		if field.has(key):

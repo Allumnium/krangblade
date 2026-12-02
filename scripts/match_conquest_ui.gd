@@ -200,7 +200,7 @@ func _draw_favor_bar(x: float, y: float, width: float, value: float) -> void:
 	objectives_overlay.draw_line(Vector2(x + half, y - 2.0), Vector2(x + half, y + 7.0), HEADER_TINT, 1.0)
 
 func draw(state: Dictionary) -> void:
-	if state.is_empty() or state.get("eliminated", []).has(local_player.call()):
+	if bool(session.get("tutorial_active")) or state.is_empty() or state.get("eliminated", []).has(local_player.call()):
 		return
 	var font: Font = ThemeDB.fallback_font
 	var x: float = maxf(HUD_INSET + 8.0, map_canvas.size.x - HUD_INSET - OBJECTIVES_WIDTH)
@@ -435,7 +435,7 @@ func layout() -> void:
 	var state: Dictionary = session.get("economy")
 	var font: Font = ThemeDB.fallback_font
 	var height: float = ceilf(font.get_height(13))
-	var active: bool = not state.is_empty() and not state.get("eliminated", []).has(local_player.call())
+	var active: bool = not bool(session.get("tutorial_active")) and not state.is_empty() and not state.get("eliminated", []).has(local_player.call())
 	objectives_toggle.visible = active
 	objectives_toggle.position = Vector2(_heading_left(font, "OBJECTIVES") - height - 4.0, roundf(header_height + 24.0 - font.get_ascent(13)))
 	objectives_toggle.size = Vector2(height, height)
@@ -487,6 +487,7 @@ func build_research_header(row: Container) -> void:
 	research_button.focus_mode = Control.FOCUS_NONE
 	HUD.action(research_button)
 	row.add_child(research_button)
+	research_button.visible = not bool(session.get("tutorial_active"))
 	var content := HBoxContainer.new()
 	research_button.add_child(content)
 	content.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
