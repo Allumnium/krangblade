@@ -6,6 +6,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: voice-casting-auditions
   cancel-in-progress: false
@@ -17,11 +18,28 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Install FFmpeg
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/pip
+          key: ffmpeg-wheel-${{ runner.os }}-${{ runner.arch }}-imageio-ffmpeg-0.6.0
+      - name: Set up standalone FFmpeg
         run: |
-          sudo apt-get update
-          sudo apt-get install -y ffmpeg
-      - name: Generate 39 casting auditions
+          python -m pip install --disable-pip-version-check --only-binary=:all: imageio-ffmpeg==0.6.0
+          mkdir -p "$RUNNER_TEMP/audio-bin"
+          ln -s "$(python -c 'import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())')" "$RUNNER_TEMP/audio-bin/ffmpeg"
+          "$RUNNER_TEMP/audio-bin/ffmpeg" -version
+          echo "$RUNNER_TEMP/audio-bin" >> "$GITHUB_PATH"
+      - name: Restore previous 30 auditions and fixed casting manifest
+        uses: actions/download-artifact@v4
+        with:
+          name: solarchy-voice-casting
+          run-id: 46986867619
+          github-token: ${{ github.token }}
+          path: voice-auditions
+      - name: Resume missing casting auditions
         env:
           ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
         run: python3 tools/audio/generate_auditions.py

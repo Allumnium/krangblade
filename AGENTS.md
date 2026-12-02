@@ -1,5 +1,7 @@
 # Solarchy — standing project instructions
 
+- v0.190.3: Casting resumes fixed manifest and 30 completed clips from prior artifact; cached pinned standalone FFmpeg wheel replaces apt installation. Nine remain after HTTP 403; no gameplay changes.
+
 - v0.190.2: Development-only casting workflow for 13 roles, three available-voice auditions each, shared radio processing and one ZIP manifest. Existing runtime voices unchanged. User confirmed pilot audible.
 
 - v0.190.0: Client-only pilot selection/order voices, persistent Voices volume/mute, 3s global/15s per-unit selection cooldown, one player/no queue. Automatic bounded ten-clip generation workflow reuses successful fighter artifact; asset commit and validation pending. No new RPC.
