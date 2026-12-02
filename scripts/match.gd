@@ -1216,6 +1216,8 @@ func _layout_yard_classes(level: int, show_medium_upgrade: bool, show_large_upgr
 	for i in range(ordered.size()):
 		if ordered[i].get_index() != i:
 			yard_command_grid.move_child(ordered[i], i)
+	if hotkeys.mode == "Grid":
+		hotkeys.sync_bindings(command_card_ui)
 
 func _select_yard_station() -> void:
 	# For grouped yards, select the primary yard's parent station.
@@ -1271,6 +1273,7 @@ func _build_station_command_card(parent: Container) -> void:
 	dyson_button.reparent(dyson_slot, false)
 	dyson_button.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	station_upgrade_buttons["dyson_sphere"] = dyson_button
+	hotkeys.register(dyson_button, "station_dyson")
 	command_card_ui.add_spacer(station_primary_grid)
 	# Bottom row: Shipyards, empty, Trade, empty.
 	station_select_yards_button = _station_button(station_primary_grid, "Shipyards", "yard", _station_select_yards)
@@ -2112,7 +2115,7 @@ func _command_slot(id: String, hint: String, action: Callable, existing_slot: Co
 	active_border.draw.connect(_draw_active_command.bind(active_border))
 	active_border.visible = false
 	button.set_meta("active_border", active_border)
-	if id not in ["stance", "warp_build", "disband"]:
+	if id != "warp_build":
 		hotkeys.register(button, "fleet_" + id)
 	return button
 
@@ -2303,53 +2306,7 @@ func _refresh_autocast_cards() -> void:
 # Focus selects a layout only. All availability and dispatch use the full
 # owned selection, independently of the active card.
 func _layout_fleet_card(state: Dictionary) -> void:
-	var slots: Dictionary = {}
-	if command_kind == "warp_gate":
-		slots["transform"] = 7
-	elif command_kind in ECONOMY.SHIP_KINDS:
-		slots = {"move": 0, "stop": 1, "hold": 2, "patrol": 3, "attack": 4}
-		var hull: Dictionary = {"kind": command_kind}
-		if command_buttons["armada"].visible:
-			slots["armada"] = 10
-		if (ECONOMY.supports_autocast(hull, "salvage") and command_kind != "science_ship") or command_kind == "construction_ship":
-			slots["load"] = 5
-			slots["unload"] = 6
-		if ECONOMY.supports_autocast(hull, "repair"):
-			slots["repair"] = 7
-			slots["auto_repair"] = 12
-		if ECONOMY.supports_autocast(hull, "aggressive"):
-			slots["stance"] = 8
-		if command_kind in ECONOMY.MILITARY_KINDS:
-			slots["guard"] = 9
-		if ECONOMY.supports_autocast(hull, "salvage"):
-			slots["auto_salvage"] = 14
-		if ECONOMY.supports_autocast(hull, "explore"):
-			slots["auto_explore"] = 14
-		match command_kind:
-			"construction_ship":
-				slots["build"] = 12
-				slots["cancel_site"] = 8
-				slots["upgrade_cannon"] = 7
-			"miner":
-				slots["auto_mine_crystal"] = 9
-				slots["auto_mine"] = 13
-			"ship":
-				slots["auto_trade"] = 12
-				slots["auto_logistics"] = 13
-			"colony_ship":
-				slots["transform"] = 7
-				slots["deliver_farm"] = 8
-			"science_ship":
-				slots["scan"] = 5
-				slots["collect"] = 13
-				slots["auto_research"] = 6
-				if state.get("objectives", {}).get(_me(), {}).get("rewards", []).has("warp_gate"):
-					slots["transform"] = 11
-		# Use an unused cell without displacing any existing hull ability.
-		for index in [13, 11, 8, 7, 9, 5, 6, 12, 14, 10]:
-			if not slots.values().has(index):
-				slots["disband"] = index
-				break
+	var slots: Dictionary = COMMAND_HOTKEYS.fleet_slots(command_kind, command_buttons["armada"].visible, state.get("objectives", {}).get(_me(), {}).get("rewards", []).has("warp_gate"))
 	for index in range(command_card.get_child_count()):
 		command_card.get_child(index).visible = index < 16
 	for id in command_buttons:
@@ -2411,6 +2368,8 @@ func _refresh_command_mode() -> void:
 		border.queue_redraw()
 	_refresh_autocast_cards()
 	_layout_fleet_card(_state())
+	if hotkeys.mode == "Grid":
+		hotkeys.sync_bindings(command_card_ui)
 	if direct_control_id >= 0:
 		for id in command_buttons:
 			if id != "direct_control":
@@ -3000,7 +2959,7 @@ func _refresh_ship_panels(state: Dictionary, ship: Dictionary) -> void:
 	var scan: Button = command_buttons["scan"]
 	scan.visible = _selected_ship_entries(state).any(func(craft: Dictionary) -> bool: return _command_entry(craft) and craft["kind"] == "science_ship")
 	scan.disabled = not scan.visible or not _selected_ship_entries(state).any(func(craft: Dictionary) -> bool: return _command_entry(craft) and ECONOMY.science_scan_ready(state, craft))
-	command_card_ui.set_hint(scan, "Scan [Q] · %.0f-second cloaked probe · %.0f-second cooldown" % [ECONOMY.PROBE_LIFETIME, ECONOMY.SCAN_COOLDOWN])
+	command_card_ui.set_hint(scan, "Scan · %.0f-second cloaked probe · %.0f-second cooldown" % [ECONOMY.PROBE_LIFETIME, ECONOMY.SCAN_COOLDOWN])
 	var transform: Button = command_buttons["transform"]
 	var graph: Dictionary = ECONOMY.military_graph(state)
 	var science: bool = command_kind == "science_ship" and state.get("objectives", {}).get(_me(), {}).get("rewards", []).has("warp_gate")
@@ -3013,13 +2972,13 @@ func _refresh_ship_panels(state: Dictionary, ship: Dictionary) -> void:
 			button.visible = button == transform
 			button.disabled = button != transform
 		transform.disabled = ECONOMY.warp_gate_choices(state, _me(), int(ship.get("id", -1))).is_empty() or owned_count == 0
-		command_card_ui.set_hint(transform, "Cycle link destination [J] · right-click an owned linked gate with ships to travel")
+		command_card_ui.set_hint(transform, "Cycle link destination · right-click an owned linked gate with ships to travel")
 	elif science:
 		transform.disabled = not _selected_ship_entries(state).any(func(craft: Dictionary) -> bool: return _command_entry(craft) and ECONOMY.can_build_warp_gate(state, graph, craft))
-		command_card_ui.set_hint(transform, "Deploy Warp Gate [J] · 1 antimatter + {credit} %.0f; one gate per owned system" % ECONOMY.WARP_GATE_CREDIT_COST)
+		command_card_ui.set_hint(transform, "Deploy Warp Gate · 1 antimatter + {credit} %.0f; one gate per owned system" % ECONOMY.WARP_GATE_CREDIT_COST)
 	else:
 		transform.disabled = not _selected_ship_entries(state).any(func(craft: Dictionary) -> bool: return _command_entry(craft) and ECONOMY.unit_order_valid(state, graph, craft, {"kind": "transform"}, true))
-		command_card_ui.set_hint(transform, "Transform into Space Station [J] · construction fee prepaid with colony ship")
+		command_card_ui.set_hint(transform, "Transform into Space Station · construction fee prepaid with colony ship")
 	command_buttons["deliver_farm"].visible = has_farm
 	command_buttons["deliver_farm"].disabled = not loaded_farm
 	var group_id: int = _selected_armada(state)
@@ -5217,9 +5176,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	var focus: Control = get_viewport().gui_get_focus_owner()
 	if focus is LineEdit or focus is TextEdit:
 		return
-	if event.alt_pressed or event.meta_pressed:
-		return
-	if key >= KEY_0 and key <= KEY_9:
+	var binding: int = COMMAND_HOTKEYS.chord(event)
+	if key >= KEY_0 and key <= KEY_9 and not event.alt_pressed and not event.meta_pressed:
 		var number: int = key - KEY_0
 		if event.ctrl_pressed:
 			_assign_control_group(number)
@@ -5227,24 +5185,21 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			_assign_control_group(number, true)
 		else:
 			_recall_control_group(number)
-	elif event.ctrl_pressed:
-		if event.shift_pressed or not hotkeys.trigger(key | KEY_MASK_CTRL):
-			return
-	elif key == KEY_SPACE:
+	elif key == KEY_SPACE and not event.ctrl_pressed and not event.alt_pressed and not event.meta_pressed:
 		if conquest_ui.dialog_visible() or not conquest_ui.activate_latest_notification():
 			return
-	elif key == KEY_TAB:
+	elif key == KEY_TAB and not event.ctrl_pressed and not event.alt_pressed and not event.meta_pressed:
 		if conquest_ui.dialog_visible():
 			return
 		if selected_units.size() > 1:
 			_cycle_command_kind(event.shift_pressed)
 		elif not _cycle_owned_station(event.shift_pressed):
 			return
-	elif key == hotkeys.value("focus", hotkeys.overrides):
+	elif binding == hotkeys.value("focus", hotkeys.overrides):
 		_focus_selection()
-	elif key == hotkeys.value("army", hotkeys.overrides):
+	elif binding == hotkeys.value("army", hotkeys.overrides):
 		_select_all_military()
-	elif not hotkeys.trigger(key):
+	elif not hotkeys.trigger(binding):
 		return
 	get_viewport().set_input_as_handled()
 

@@ -1,6 +1,8 @@
 # Solarchy — development TODO
 
-## Active completion milestone — v0.184.3
+## Active completion milestone — v0.185.0
+
+- [ ] Verify Default and Grid profiles, all command card contexts/slot changes, Ctrl+F, conflict pairs, profile migration, capture, cancellation and save, command-card icon previews, tooltip/badge parity, menu/match persistence, Godot/ENet.
 
 - [ ] Verify Control absent from command cards and hotkey settings, Ctrl+D no longer enters piloting, existing saved overrides load, Armada and other commands remain usable; retained direct-control semantic/ENet coverage.
 
