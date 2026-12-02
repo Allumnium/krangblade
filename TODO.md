@@ -1,6 +1,8 @@
 # Solarchy — development TODO
 
-## Active completion milestone — v0.185.1
+## Active completion milestone — v0.185.2
+
+- [ ] Verify Undefined profile selection on edits/reverts/reset, profile save and cancellation; Empire F4/remap toggle, outside click dismissal, nested war confirmation and research/favor deep links in menu/match.
 
 - [ ] Visually verify hotkey editor and live badges at narrow and wide resolutions, long modifier chords, capture/conflict highlights, profile names and scroll/dismissal.
 

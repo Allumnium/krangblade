@@ -1,6 +1,7 @@
 extends RefCounted
 ## Per-match Empire dialog and war confirmation. Authority owns all rule changes.
 const HUD = preload("res://scripts/ui_theme.gd")
+const HOTKEYS = preload("res://scripts/command_hotkeys.gd")
 const UI_TEXT = preload("res://scripts/ui_text.gd")
 const ECONOMY = preload("res://scripts/economy_rules.gd")
 const TradeRange = preload("res://scripts/trade_range.gd")
@@ -11,6 +12,7 @@ var local_player: Callable
 var empire_color: Callable
 var portrait_icon: Callable
 var make_label: Callable
+var empire_hotkey: Callable
 var empire_dialog: Window
 var tabs: TabContainer
 var council_ui: RefCounted
@@ -37,7 +39,7 @@ func _me() -> int:
 func _label(value: String, font_size: int = 14) -> Label:
 	return make_label.call(value, font_size)
 
-func build(owner_node: Control, session_node: Node, player_query: Callable, color_query: Callable, portrait_query: Callable, label_factory: Callable, council: RefCounted) -> void:
+func build(owner_node: Control, session_node: Node, player_query: Callable, color_query: Callable, portrait_query: Callable, label_factory: Callable, council: RefCounted, hotkey_query: Callable) -> void:
 	owner = owner_node
 	session = session_node
 	local_player = player_query
@@ -45,6 +47,7 @@ func build(owner_node: Control, session_node: Node, player_query: Callable, colo
 	portrait_icon = portrait_query
 	make_label = label_factory
 	council_ui = council
+	empire_hotkey = hotkey_query
 	# Size the window from the viewport, never from dynamically added rows.
 	empire_dialog = Window.new()
 	empire_dialog.title = "Empire"
@@ -58,6 +61,7 @@ func build(owner_node: Control, session_node: Node, player_query: Callable, colo
 	empire_dialog.visible = false
 	owner.add_child(empire_dialog)
 	empire_dialog.close_requested.connect(empire_dialog.hide)
+	empire_dialog.focus_exited.connect(_empire_focus_exited)
 	empire_dialog.window_input.connect(_empire_window_input)
 	var background := PanelContainer.new()
 	background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -360,8 +364,35 @@ func _refresh_diplomacy_rows(state: Dictionary) -> void:
 			_stance_checkbox(grid, local_enabled, inactive or hostile or (permission == "vision" and (truce or (not allied and cooperation_offer == me))), hint, action)
 
 func _empire_window_input(event: InputEvent) -> void:
-	if event.is_action_pressed("ui_cancel"):
-		empire_dialog.set_input_as_handled()
+	if war_confirmation_visible():
+		return
+	if event is InputEventKey and event.pressed and not event.echo:
+		if event.is_action_pressed("ui_cancel") or HOTKEYS.chord(event) == int(empire_hotkey.call()):
+			empire_dialog.set_input_as_handled()
+			empire_dialog.hide()
+
+func toggle() -> void:
+	if war_confirmation_visible():
+		return
+	if dialog_visible():
+		empire_dialog.hide()
+	else:
+		open()
+
+func dismiss_outside(point: Vector2) -> bool:
+	if not dialog_visible() or war_confirmation_visible():
+		return false
+	if owner.get_window().gui_embed_subwindows and Rect2(Vector2(empire_dialog.position), Vector2(empire_dialog.size)).has_point(point):
+		return false
+	empire_dialog.hide()
+	return true
+
+func _empire_focus_exited() -> void:
+	# Defer until the focus transfer completes; never dismiss a nested confirmation.
+	_close_if_parent_focused.call_deferred()
+
+func _close_if_parent_focused() -> void:
+	if dialog_visible() and not war_confirmation_visible() and is_instance_valid(owner) and owner.get_window().has_focus():
 		empire_dialog.hide()
 
 func refresh(state: Dictionary) -> void:

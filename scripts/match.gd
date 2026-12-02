@@ -5098,6 +5098,15 @@ func _on_economy_changed() -> void:
 	_profiling_publication = false
 
 func _input(event: InputEvent) -> void:
+	if empire_ui.dialog_visible() and not empire_ui.war_confirmation_visible():
+		if event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT, MOUSE_BUTTON_MIDDLE]:
+			if empire_ui.dismiss_outside(get_viewport().get_mouse_position()):
+				get_viewport().set_input_as_handled()
+				return
+		if event is InputEventKey and event.pressed and not event.echo and COMMAND_HOTKEYS.chord(event) == _empire_hotkey():
+			empire_ui.toggle()
+			get_viewport().set_input_as_handled()
+			return
 	if event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]:
 		if is_instance_valid(map_canvas):
 			conquest_ui.dismiss_notifications_outside(map_canvas.get_global_mouse_position())
@@ -5195,6 +5204,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			_cycle_command_kind(event.shift_pressed)
 		elif not _cycle_owned_station(event.shift_pressed):
 			return
+	elif binding == _empire_hotkey():
+		_toggle_empire()
 	elif binding == hotkeys.value("focus", hotkeys.overrides):
 		_focus_selection()
 	elif binding == hotkeys.value("army", hotkeys.overrides):
@@ -5232,11 +5243,11 @@ func _build_global_selection_strip() -> void:
 		command_card_ui.set_face(button, entry[1], hull_art.selection_portrait_icon(entry[2]))
 		command_card_ui.set_hint(button, "Select all owned military ships except scouts" if entry[0] == "army" else "Select all owned " + str(entry[1]).to_lower())
 		hotkeys.register(button, entry[0])
-	var empire_button: Button = _button("", _open_empire, global_selection_strip)
+	var empire_button: Button = _button("", _toggle_empire, global_selection_strip)
 	command_card_ui.set_face(empire_button, "Empire", _command_icon('<circle cx="16" cy="16" r="6"/><circle cx="5" cy="6" r="3"/><circle cx="27" cy="6" r="3"/><circle cx="16" cy="28" r="2"/><path d="M8 9L12 12M24 9L20 12M16 22V26"/>'))
 	command_card_ui.set_hint(empire_button, "Empire\nFavor, research, diplomacy & fleet management")
 	hotkeys.register(empire_button, "empire")
-	empire_ui.build(self, session, _me, _empire_color, hull_art.selection_portrait_icon, _label, conquest_ui)
+	empire_ui.build(self, session, _me, _empire_color, hull_art.selection_portrait_icon, _label, conquest_ui, _empire_hotkey)
 	for button in global_selection_strip.get_children():
 		button.custom_minimum_size = Vector2(52, 40)
 		var caption: Label = button.get_meta("caption")
@@ -6273,6 +6284,12 @@ func _confirm_war(other: int, ids: Array = [], target: int = -1) -> void:
 
 func _open_empire() -> void:
 	empire_ui.open()
+
+func _toggle_empire() -> void:
+	empire_ui.toggle()
+
+func _empire_hotkey() -> int:
+	return hotkeys.value("empire", hotkeys.overrides)
 
 func _any_selected_station_buildable(key: String, primary: Dictionary) -> bool:
 	if building_selection_kind != "station" or selected_buildings.size() <= 1:

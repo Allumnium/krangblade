@@ -1,5 +1,7 @@
 # Solarchy — active thoughts
 
+- v0.185.2: Hotkey selector shows Undefined when a draft differs from its selected preset/profile, reselects the source if restored, and requires explicit naming/saving for changed bindings. Empire global button and configured shortcut toggle open/closed; root outside mouse presses and parent focus return dismiss Empire while preserving nested war confirmation and explicit tab deep links. Runtime/visual/ENet pending.
+
 - v0.185.1: Refine hotkey editor spacing, profile header and status/footer separation; clipped fixed-height icon cards with bounded key/caption regions, shorter captions and full tooltips, distinct conflict/capture borders, viewport-clamped popup with scroll fallback, and adaptive in-match hotkey badge width/font. No binding behavior changes. Visual/runtime/ENet validation pending.
 
 - v0.185.0: Add Default and positional Grid hotkey presets, Ctrl+F follow, named local profiles and draft-based press-to-bind editor with 4×4 category card previews, conflict highlighting and explicit valid-only save. Grid rows QWER/ASDF/ZXCV/Alt+ZXCV; existing layout preserved, actual dynamic slots drive dispatch. Resolve default focus/F and fleet G/B conflicts; update labels and add stance, Disband and Dyson bindings. Runtime, visual, persistence and ENet pending.
