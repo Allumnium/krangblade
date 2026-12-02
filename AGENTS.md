@@ -1,5 +1,7 @@
 # Solarchy — standing project instructions
 
+- v0.185.4: Treat first-time player comprehension as a release-blocking completion goal after friend playtest feedback (how to play was not intuitive). Record onboarding audit and proposed layered approach in TODO/THOUGHTS: clearer contextual affordances and actionable blockers, optional guided practice using existing authority, and optional narrative campaign reusing that tutorial work. Specific tutorial content, UI design and implementation not yet approved; no runtime change.
+
 - v0.185.3: Document agreed completion-first release sequence: settle gameplay/UI and validation, consider a bounded optional campaign (not yet approved), allow Steam integration before full networking rework, then improve bandwidth-neutral buffered interpolation/replication and support both player-hosted and dedicated authority. Preserve direct-IP/LAN/offline and shared simulation. Official EC2/Docker and later GameLift/Agones are conditional on budget/demand; no infrastructure or SDK selected, no gameplay/runtime changes.
 
 - v0.185.2: Hotkey selector shows Undefined when a draft differs from its selected preset/profile, reselects the source if restored, and requires explicit naming/saving for changed bindings. Empire global button and configured shortcut toggle open/closed; root outside mouse presses and parent focus return dismiss Empire while preserving nested war confirmation and explicit tab deep links. Runtime/visual/ENet pending.
