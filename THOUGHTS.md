@@ -1,5 +1,7 @@
 # Solarchy — active thoughts
 
+- v0.191.2: Preserve 21 EVA notification/welcome recordings; generate descriptive tutorial clips only, share construction-wait clip. Player import defaults off; explicit AI policy calls retained. Locate glow acknowledgment is client-only. No new RPC.
+
 - v0.191.0: EVA clean unfiltered recordings, 85% default, tutorial priority above tactical notices above crew. Lower-priority simultaneous alerts may be dropped. Generation uses exact saved Eva name; no runtime API.
 
 - v0.190.3: Reuse artifact 46986867619 to preserve exact A/B/C choices. Standalone imageio-ffmpeg 0.6.0 wheel cached via pip; validate restored MP3s before paid requests. Prior 403 cause not established.

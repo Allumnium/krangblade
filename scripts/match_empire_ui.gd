@@ -135,7 +135,7 @@ func _tab_page(tabs: TabContainer, title: String) -> VBoxContainer:
 	return rows
 
 func _build_trade_controls(parent: VBoxContainer) -> void:
-	var hint := _label("Set stock limits for each resource. Freighters with Auto-Trade buy below the import limit and sell above the export limit. Trade needs a permitted non-hostile partner; trading with the Empire earns favor.", 12)
+	var hint := _label("Imports start disabled. Enable Buy below and set stock limits for each resource. Freighters with Auto-Trade buy below the import limit and sell above the export limit. Trade needs a permitted non-hostile partner; trading with the Empire earns favor.", 12)
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hint.modulate = HUD.MUTED
 	parent.add_child(hint)

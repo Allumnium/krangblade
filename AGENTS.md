@@ -1,5 +1,7 @@
 # Solarchy — standing project instructions
 
+- v0.191.2: Tutorial unnumbered titles and semantic EVA asset names, concise spoken guidance, left panel, acknowledge locate glow, explicit import opt-in, Large science yard prerequisite and replacement Freighter guidance. Godot-generated voice metadata workflow pending.
+
 - v0.191.0: EVA local assistant playback, tutorial text catalog, replay, tactical loss/attack, research and income transitions, separate volume, bounded asset workflow. Audio import pending; no RPC changes.
 
 - v0.190.3: Casting resumes fixed manifest and 30 completed clips from prior artifact; cached pinned standalone FFmpeg wheel replaces apt installation. Nine remain after HTTP 403; no gameplay changes.

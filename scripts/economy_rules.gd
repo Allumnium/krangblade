@@ -541,7 +541,7 @@ static func _generate_system(rng: RandomNumberGenerator, i: int, ordered: Array[
 			bonuses[resource] = rng.randf_range(1.1, 1.8)
 	var thresholds: Dictionary = {}
 	for resource in RESOURCES:
-		thresholds[resource] = {"min": DEFAULT_IMPORT_PERCENT, "max": DEFAULT_EXPORT_PERCENT}
+		thresholds[resource] = {"min": DEFAULT_IMPORT_PERCENT, "max": DEFAULT_EXPORT_PERCENT, "import": false, "export": true}
 	for resource in EXTRACTED:
 		abundance[resource] = 0.1 if rng.randf() < 0.35 else rng.randf_range(0.5, 4.0)
 	var home: bool = i < ordered.size()
@@ -3287,7 +3287,7 @@ static func cancel(state: Dictionary, player: int, index: int, job_id: int) -> b
 # Empire policy is authoritative. The old station index is accepted only
 # for owned stations during migration; -1 selects the empire itself.
 static func empire_trade_policy(state: Dictionary, player: int, resource: String) -> Dictionary:
-	return state.get("trade_policies", {}).get(player, {}).get(resource, {"min": DEFAULT_IMPORT_PERCENT, "max": DEFAULT_EXPORT_PERCENT, "import": true, "export": true})
+	return state.get("trade_policies", {}).get(player, {}).get(resource, {"min": DEFAULT_IMPORT_PERCENT, "max": DEFAULT_EXPORT_PERCENT, "import": false, "export": true})
 
 static func set_thresholds(state: Dictionary, player: int, index: int, resource: String, minimum: float, maximum: float, importing: bool = true, exporting: bool = true) -> bool:
 	if not state.get("teams", {}).has(player) or (index != -1 and _get_owned(state, player, index).is_empty()) or not RESOURCES.has(resource):
@@ -4185,7 +4185,7 @@ static func cargo_bays(cargo: Dictionary, capacity: float, count: int) -> Array:
 	return bays
 
 static func _need(p: Dictionary, resource: String) -> float:
-	if not bool(p["thresholds"][resource].get("import", true)):
+	if not bool(p["thresholds"][resource].get("import", false)):
 		return 0.0
 	return maxf(0.0, storage_capacity(p, resource) * float(p["thresholds"][resource]["min"]) / 100.0 - float(p["stock"][resource]))
 
@@ -12050,7 +12050,7 @@ static func _destroy_station(state: Dictionary, graph: Dictionary, index: int) -
 	p["flows"] = {}
 	p.erase("capture")
 	for resource in RESOURCES:
-		p["thresholds"][resource] = {"min": DEFAULT_IMPORT_PERCENT, "max": DEFAULT_EXPORT_PERCENT}
+		p["thresholds"][resource] = {"min": DEFAULT_IMPORT_PERCENT, "max": DEFAULT_EXPORT_PERCENT, "import": false, "export": true}
 	_reroute_after_capture(state, index)
 
 static func station_target_id(state: Dictionary, index: int) -> int:
