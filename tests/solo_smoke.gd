@@ -67,6 +67,17 @@ func _initialize() -> void:
 	assert(not ECON.tutorial_advance(tutorial_state))
 	tutorial_state["tutorial_lesson"]["patrol"] = true
 	assert(ECON.tutorial_advance(tutorial_state))
+	assert(tutorial_state["map"]["tutorial_active_systems"] == 3 and not ECON.tutorial_advance(tutorial_state))
+	var training_id: int = int(tutorial_state["tutorial_lesson"]["combat_target"])
+	var training_target: Dictionary = ECON.service_targets(tutorial_state, training_id)[training_id]["entity"]
+	assert(training_target["tutorial_target"] and ECON.empires_hostile(tutorial_state, 1, ECON.PIRATE_OWNER))
+	assert(not ECON.authority_armada_for(tutorial_state, 1, [fighter["id"], tutorial_state["ships"][0]["id"]], false))
+	var combat_frame = preload("res://scripts/combat_frame.gd").new()
+	combat_frame.damage[training_id] = 1000.0
+	combat_frame.killed_by[training_id] = fighter
+	ECON._resolve_combat_damage(tutorial_state, ECON.military_graph(tutorial_state), combat_frame, tutorial_state["ships"])
+	assert(tutorial_state["tutorial_lesson"]["combat"] and ECON.service_targets(tutorial_state, training_id).is_empty())
+	assert(ECON.tutorial_advance(tutorial_state))
 	assert(tutorial_state["map"]["tutorial_active_systems"] == 4 and tutorial_state["map"]["fields"].size() == 4)
 	assert(tutorial_state["map"]["size"].x == initial_extent.x * 4.0)
 	assert(tutorial_state.has("imperial_owner") and int(tutorial_state["map"]["imperial_system"]) == 3)

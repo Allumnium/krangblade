@@ -454,6 +454,12 @@ func _update_tutorial_highlight(state: Dictionary, poses: Dictionary) -> void:
 					var pose: Dictionary = poses[tutorial_world_ship]
 					tutorial_world_point = _screen_point(pose["world"])
 					tutorial_world_radius = maxf(14.0, hull_art.ui_radius(str(pose["kind"])) * _ship_scale() * HULL_ART.visual_scale(str(pose["kind"])) + 4.0)
+				elif tutorial_world_ship == int(state.get("tutorial_lesson", {}).get("combat_target", -1)):
+					for craft in state["ships"]:
+						if int(craft["id"]) == tutorial_world_ship:
+							tutorial_world_point = _screen_point(craft["position"])
+							tutorial_world_radius = 18.0
+							break
 			"frontier":
 				tutorial_world_point = _screen_point(state["map"]["points"][tutorial_locate_system])
 				tutorial_world_radius = maxf(18.0, 44.0 * _fit() * camera.zoom)
@@ -611,25 +617,25 @@ func _refresh_tutorial_later_hint(state: Dictionary, yards: Control) -> void:
 		tutorial_exit.show()
 	elif bool(lesson.get("complete", false)):
 		tutorial_heading.text = "TUTORIAL COMPLETE"
-		hint = "You have expanded, traded, positioned a fleet, voted and contributed research. In Crown of Suns, reach 100 Imperial favor or defeat the Empire to win. Continue practicing or return to the main menu."
+		hint = "You have expanded, traded, defeated a pirate, voted and contributed research. In Crown of Suns, reach 100 Imperial favor or defeat the Empire to win. Continue practicing or return to the main menu."
 		tutorial_exit.show()
 		_tutorial_mark_visible(tutorial_exit)
 	elif active == 3:
 		if not ECONOMY.diplomacy_allows(state, _me(), 2, "trade"):
-			hint = "8/12 · Open trade\nOpen Empire → Diplomacy. Enable Trade with Neighbor; both sides must permit it."
+			hint = "8/13 · Open trade\nOpen Empire → Diplomacy. Enable Trade with Neighbor; both sides must permit it."
 			modal_hint = "Enable Trade in the Neighbor row."
 			modal_tab = 2
 			modal_controls = [empire_ui.tutorial_trade_box]
 			_tutorial_mark_visible(empire_button)
 		elif not bool(lesson.get("neighbor_trade", false)):
 			var freighter: Dictionary = _tutorial_owned_hull(state, "ship")
-			hint = "9/12 · Make a trade\nFreighters buy below import limits and sell above export limits. Neighbor offers Crystals. Check Empire → Trade, then let an Auto-Trade freighter finish a shipment."
+			hint = "9/13 · Make a trade\nFreighters buy below import limits and sell above export limits. Neighbor offers Crystals. Check Empire → Trade, then let an Auto-Trade freighter finish a shipment."
 			modal_hint = "Buy Crystals below the import threshold. Raise it if your stock is already above it; close Empire to watch your freighter."
 			modal_tab = 3
 			var controls: Dictionary = empire_ui.trade_controls.get("Crystals", {})
 			modal_controls = [controls.get("slider"), controls.get("import"), empire_ui.tutorial_close]
 			if freighter.is_empty():
-				hint = "9/12 · Make a trade\nBuild a Freighter at a shipyard, then allow it to trade."
+				hint = "9/13 · Make a trade\nBuild a Freighter at a shipyard, then allow it to trade."
 				if not _tutorial_has_queued_hull(state, "ship"):
 					_tutorial_mark_button(yard_commands.get("ship"), yards)
 			else:
@@ -639,7 +645,7 @@ func _refresh_tutorial_later_hint(state: Dictionary, yards: Control) -> void:
 					_tutorial_mark_visible(command_buttons.get("auto_trade"))
 				_tutorial_mark_visible(empire_button)
 		elif not bool(lesson.get("patrol", false)):
-			hint = "10/12 · Defend your territory\nSelect a Fighter, choose Patrol or Move, and order it to a point in your territory. Ships engage enemies automatically; watch for attack and loss alerts."
+			hint = "10/13 · Defend your territory\nSelect a Fighter, choose Patrol or Move, and order it to a point in your territory. Ships engage enemies automatically; watch for attack and loss alerts."
 			var fighter: Dictionary = _tutorial_owned_hull(state, "fighter")
 			if fighter.is_empty():
 				if not _tutorial_has_queued_hull(state, "fighter"):
@@ -652,17 +658,37 @@ func _refresh_tutorial_later_hint(state: Dictionary, yards: Control) -> void:
 					_tutorial_mark_visible(command_buttons.get("move"))
 				else:
 					_tutorial_mark_visible(global_selection_strip.get_child(1))
+		elif not bool(lesson.get("combat", false)):
+			hint = "11/13 · Combat\nSelect your Fighter. Choose Attack, then click the training pirate's location. Ships fire automatically in range. Destroy the pirate to continue."
+			var fighter: Dictionary = _tutorial_owned_hull(state, "fighter")
+			if fighter.is_empty():
+				hint = "11/13 · Combat\nBuild a replacement Fighter at your Shipyard."
+				if not _tutorial_has_queued_hull(state, "fighter"):
+					_tutorial_mark_button(yard_commands.get("fighter"), yards)
+			elif not selected_units.has(int(fighter["id"])):
+				tutorial_locate.show()
+				_tutorial_ship_cue(fighter)
+				_tutorial_mark_visible(global_selection_strip.get_child(1))
+			else:
+				_tutorial_mark_visible(command_buttons.get("attack"))
+				var target_id: int = int(lesson.get("combat_target", -1))
+				for craft in state["ships"]:
+					if int(craft["id"]) == target_id:
+						tutorial_locate.show()
+						_tutorial_ship_cue(craft)
+						tutorial_locate.text = "Locate pirate"
+						break
 		else:
 			hint = "The Imperial Core is opening."
 	elif not bool(lesson.get("voted", false)):
-		hint = "11/12 · Vote for research\nClick the research indicator in the resource bar. Vote for either Council proposal; your favor determines voting weight."
+		hint = "12/13 · Vote for research\nClick the research indicator in the resource bar. Vote for either Council proposal; your favor determines voting weight."
 		_tutorial_mark_visible(conquest_ui.research_button)
 		modal_hint = "Choose one of the available proposals and press Vote."
 		modal_tab = 1
 		for entry in conquest_ui.research_live.values():
 			modal_controls.append(entry.get("vote"))
 	elif not bool(lesson.get("research", false)):
-		hint = "12/12 · Earn Imperial favor\nBuild a Science Vessel. It researches automatically when supplied with Crystals; the Council project benefits everyone."
+		hint = "13/13 · Earn Imperial favor\nBuild a Science Vessel. It researches automatically when supplied with Crystals; the Council project benefits everyone."
 		var vessel: Dictionary = _tutorial_owned_hull(state, "science_ship")
 		if vessel.is_empty():
 			if not _tutorial_has_queued_hull(state, "science_ship"):
@@ -676,7 +702,7 @@ func _refresh_tutorial_later_hint(state: Dictionary, yards: Control) -> void:
 				_tutorial_mark_visible(command_buttons.get("auto_research"))
 			hint += "\nAllow the vessel to obtain Crystals and contribute research."
 	elif not bool(lesson.get("imperial_trade", false)):
-		hint = "12/12 · Earn Imperial favor\nTrade with the Empire for favor. Keep Auto-Trade enabled on a Freighter and allow it to complete an Imperial transaction."
+		hint = "13/13 · Earn Imperial favor\nTrade with the Empire for favor. Keep Auto-Trade enabled on a Freighter and allow it to complete an Imperial transaction."
 		tutorial_locate.show()
 		tutorial_locate_system = 3
 		tutorial_locate.text = "Locate Empire"
@@ -2042,6 +2068,8 @@ func _refresh_yard_overview(system: Dictionary, owned: bool) -> void:
 
 
 func _job_icon(job: Dictionary, owner: int) -> Texture2D:
+	if bool(job.get("spatial", false)):
+		return command_card_ui.icon({"defense_cannon": "build_cannon", "resource_depot": "build_depot", "wall_node": "build_wall", "wall_segment": "build_wall"}.get(job["kind"], "build"), 44)
 	if ECONOMY.SHIP_KINDS.has(job["kind"]):
 		return hull_art.production_icon(str(job["kind"]), _empire_color(owner), 44, owner)
 	if job["kind"] == "yard":
@@ -2061,9 +2089,14 @@ func _refresh_station_queue(system: Dictionary, owned: bool) -> void:
 	var active_id: int = int(jobs[0]["id"]) if not jobs.is_empty() else -1
 	var active_site: Dictionary = ECONOMY.station_spatial_active(_state(), system)
 	if not active_site.is_empty():
-		active_id = -1
-		var status: String = "%.0f%%" % (float(active_site["build_progress"]) * 100.0) if bool(active_site.get("station_funded", false)) else "Waiting for resources"
-		station_queue_heading.text = "%s · %s · %s" % [station_queue_heading.text, UI_TEXT.ship_kind_name(active_site["kind"]), status]
+		active_id = int(active_site["id"])
+	var spatial_refs: Dictionary = _frame_service_refs(_state()) if not spatial.is_empty() else {}
+	for site_id in spatial.slice(0, 8):
+		var site: Dictionary = spatial_refs.get(site_id, {}).get("entity", {})
+		if site.is_empty() or ECONOMY.static_complete(site):
+			continue
+		jobs.append({"id": site_id, "kind": site["kind"], "spatial": true, "order_id": site.get("station_order_id", site_id), "progress": site["build_progress"], "work": 1.0, "funded": bool(site.get("station_funded", false))})
+	jobs.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a.get("order_id", a["id"])) < int(b.get("order_id", b["id"])))
 	queue_view.refresh(station_queue, station_queue_rows, system, jobs, owned, active_id, _button, _cancel_job, _job_icon, _planet())
 
 func _build_body_overview(parent: Container) -> void:
@@ -2428,7 +2461,7 @@ func _command_slot(id: String, hint: String, action: Callable, existing_slot: Co
 	active_border.draw.connect(_draw_active_command.bind(active_border))
 	active_border.visible = false
 	button.set_meta("active_border", active_border)
-	if id != "warp_build":
+	if COMMAND_HOTKEYS.DEFINITIONS.has("fleet_" + id):
 		hotkeys.register(button, "fleet_" + id)
 	return button
 
@@ -2481,9 +2514,6 @@ func _build_command_card(parent: VBoxContainer) -> void:
 	build.hide()
 	_command_slot("cancel_site", "Cancel unfinished construction", _arm_command.bind("cancel_site"), command_card.get_child(8)).hide()
 	_command_slot("upgrade_cannon", "Upgrade completed Defensive Laser", _arm_command.bind("upgrade_cannon"), command_card.get_child(7)).hide()
-	var armada: Button = _command_slot("armada", "Form or dissolve Armada", _toggle_armada, command_card.get_child(10))
-	command_card_ui.set_face(armada, "Armada", command_card_ui.icon("guard"))
-	armada.hide()
 	var warp: Button = _command_slot("warp_build", "Deploy Warp Gate", _warp_build_selected)
 	command_card_ui.set_face(warp, "Warp\nGate", command_card_ui.icon("transform"))
 	warp.hide()
@@ -2500,11 +2530,11 @@ func _build_command_card(parent: VBoxContainer) -> void:
 		command_card_ui.set_face(button, entry[1], command_card_ui.icon(id))
 	while constructor_build_grid.get_child_count() < 15:
 		command_card_ui.add_spacer(constructor_build_grid)
-	hotkeys.register(_station_button(constructor_build_grid, "Return", "return", _constructor_card_to.bind(false)), "constructor_build_return")
+	_station_button(constructor_build_grid, "Return", "return", _constructor_card_to.bind(false))
 	constructor_build_grid.hide()
 
-func _constructor_card_to(open: bool) -> void:
-	constructor_build_open = open and command_kind == "construction_ship" and _selected_ship_entries(_state()).any(func(craft: Dictionary) -> bool: return _command_entry(craft) and craft["kind"] == "construction_ship")
+func _constructor_card_to(_open: bool) -> void:
+	constructor_build_open = false
 	pending_command = ""
 	wall_drag_start = Vector2.INF
 	wall_drag_end = Vector2.INF
@@ -2619,7 +2649,7 @@ func _refresh_autocast_cards() -> void:
 # Focus selects a layout only. All availability and dispatch use the full
 # owned selection, independently of the active card.
 func _layout_fleet_card(state: Dictionary) -> void:
-	var slots: Dictionary = COMMAND_HOTKEYS.fleet_slots(command_kind, command_buttons["armada"].visible, state.get("objectives", {}).get(_me(), {}).get("rewards", []).has("warp_gate"))
+	var slots: Dictionary = COMMAND_HOTKEYS.fleet_slots(command_kind, false, state.get("objectives", {}).get(_me(), {}).get("rewards", []).has("warp_gate"))
 	for index in range(command_card.get_child_count()):
 		command_card.get_child(index).visible = index < 16
 	for id in command_buttons:
@@ -2768,49 +2798,6 @@ func _update_direct_control(state: Dictionary, poses: Dictionary, delta: float) 
 	var fire: bool = enabled and (direct_fire_pending or (direct_fire_held and Rect2(Vector2.ZERO, map_canvas.size).has_point(cursor)))
 	session.call("request_direct_input", direct_control_id, controls, aim, fire)
 	direct_fire_pending = false
-
-func _selected_armada(state: Dictionary) -> int:
-	var id: int = 0
-	for craft in _selected_ship_entries(state):
-		var group: int = ECONOMY.armada_id(craft)
-		if not _is_commandable_ship(craft) or group <= 0 or (id > 0 and group != id):
-			return 0
-		id = group
-	return id
-
-func _toggle_armada() -> void:
-	var state: Dictionary = _state()
-	var ids: Array[int] = _selected_owned_units(state, true)
-	var dissolve: bool = _selected_armada(state) > 0
-	if ids.size() >= 2 or dissolve:
-		session.call("request_armada", ids, dissolve)
-		sound_mixer.play_cue("order")
-
-# Inspect a foreign group without changing the command eligibility of its hulls.
-func _inspected_armada(state: Dictionary) -> Vector2i:
-	var key := Vector2i.ZERO
-	for craft in _selected_ship_entries(state):
-		var group: int = ECONOMY.armada_id(craft)
-		var next := Vector2i(int(craft["owner"]), group)
-		if group <= 0 or (key.y > 0 and key != next):
-			return Vector2i.ZERO
-		key = next
-	return key
-
-func _expand_armada_selection(state: Dictionary) -> void:
-	var groups: Dictionary = {}
-	var inspection: Vector2i = _inspected_armada(state)
-	for craft in _selected_ship_entries(state):
-		if _is_commandable_ship(craft) and ECONOMY.armada_id(craft) > 0:
-			groups[Vector2i(int(craft["owner"]), ECONOMY.armada_id(craft))] = true
-	if inspection.y > 0:
-		groups[inspection] = true
-	if groups.is_empty():
-		return
-	for craft in state["ships"]:
-		var key := Vector2i(int(craft["owner"]), ECONOMY.armada_id(craft))
-		if groups.has(key) and _ship_visible(state, craft) and not selected_units.has(int(craft["id"])):
-			selected_units.append(int(craft["id"]))
 
 func _disband_selected() -> void:
 	var owned: Array[int] = _selected_owned_units(_state(), true)
@@ -3277,7 +3264,7 @@ func _refresh_ship_panels(state: Dictionary, ship: Dictionary) -> void:
 		var button: Button = command_buttons[id]
 		button.visible = (id != "repair" or has_repairers) and (id not in ["load", "unload"] or has_cargo_hold)
 		button.disabled = command_kind.is_empty() or owned_count == 0 or (id == "attack" and not combat_owned) or (id == "patrol" and not _selected_ship_entries(state).any(func(craft: Dictionary) -> bool: return _command_entry(craft) and craft["kind"] in ECONOMY.MILITARY_KINDS)) or (id == "repair" and not has_repairers) or (id == "load" and not can_load) or (id == "unload" and not loaded_owned)
-	var has_builders: bool = _selected_ship_entries(state).any(func(craft: Dictionary) -> bool: return _command_entry(craft) and craft["kind"] == "construction_ship")
+	var has_builders: bool = false
 	for build_id in ["build", "build_depot", "cancel_site", "build_cannon", "upgrade_cannon", "build_wall"]:
 		command_buttons[build_id].visible = has_builders
 		command_buttons[build_id].disabled = not command_buttons[build_id].visible or owned_count == 0
@@ -3306,27 +3293,20 @@ func _refresh_ship_panels(state: Dictionary, ship: Dictionary) -> void:
 		command_card_ui.set_hint(transform, "Transform into Space Station · construction fee prepaid with colony ship")
 	command_buttons["deliver_farm"].visible = has_farm
 	command_buttons["deliver_farm"].disabled = not loaded_farm
-	var group_id: int = _selected_armada(state)
-	var armada_button: Button = command_buttons["armada"]
-	armada_button.visible = not gate and (_selected_owned_units(state, true).size() >= 2 or group_id > 0)
-	armada_button.disabled = not armada_button.visible
-	(armada_button.get_meta("caption") as Label).text = "Dissolve\nArmada" if group_id > 0 else "Form\nArmada"
 	if direct_control_id == int(ship["id"]):
 		ship_title.text += " · Control"
 	if command_kind.is_empty() or not command_buttons.has(pending_command) or (command_buttons[pending_command] as Button).disabled:
 		pending_command = ""
 	_refresh_command_mode()
-	var inspection: Vector2i = _inspected_armada(state)
-	var is_armada: bool = inspection.y > 0
-	fleet_title.visible = is_armada or _command_kinds(state).size() > 1
-	fleet_title.text = ("%s · %d ships · %s · Tab" % ["Armada" if is_armada else "Fleet", selected_units.size(), UI_TEXT.ship_kind_name(command_kind)]) if _command_kinds(state).size() > 1 else ("Armada · %d%s ships" % [selected_units.size(), " visible" if inspection.x != _me() else ""])
-	fleet_detail.visible = is_armada
-	if is_armada:
-		ship_title.hide()
-		ship_detail.hide()
-		ship_task.hide()
-		ship_velocity.hide()
-		_refresh_armada_details(state, inspection, cargo)
+	var multiple_hulls: bool = selected_units.size() > 1
+	fleet_title.visible = multiple_hulls
+	if multiple_hulls:
+		fleet_title.text = "%d ships · %s" % [selected_units.size(), UI_TEXT.ship_kind_name(command_kind)]
+		if _command_kinds(state).size() > 1:
+			fleet_title.text += " · Tab"
+	fleet_detail.visible = multiple_hulls
+	if multiple_hulls:
+		_refresh_cluster_details(state, cargo)
 	fleet_cargo_footer.visible = ECONOMY.cargo_total({"cargo": cargo}) > ECONOMY.EPS
 	if fleet_cargo_footer.visible:
 		for resource in ECONOMY.RESOURCES + [ECONOMY.ANTIMATTER]:
@@ -3335,46 +3315,23 @@ func _refresh_ship_panels(state: Dictionary, ship: Dictionary) -> void:
 			fleet_cargo_labels[resource].tooltip_text = "%.0f items" % amount if resource == ECONOMY.ANTIMATTER else "%.1f" % amount
 			fleet_cargo_labels[resource].get_parent().visible = amount > ECONOMY.EPS
 
-# Aggregate only selected, visible hulls. Do not disclose foreign destinations,
-# target identities, private orders or the existence of hidden members.
-func _refresh_armada_details(state: Dictionary, key: Vector2i, cargo: Dictionary) -> void:
+# Aggregate the current selection, never a persistent formation.
+func _refresh_cluster_details(state: Dictionary, cargo: Dictionary) -> void:
 	var speed: float = 0.0
 	var capacity: float = 0.0
+	var owners: Dictionary = {}
 	var count: int = 0
-	var tasks: Dictionary = {}
 	for craft in _selected_ship_entries(state):
-		if int(craft["owner"]) != key.x or ECONOMY.armada_id(craft) != key.y or not _ship_visible(state, craft):
+		if not _ship_visible(state, craft):
 			continue
+		owners[int(craft["owner"])] = true
 		var velocity: Vector2 = craft.get("motion_velocity", Vector2.ZERO)
 		speed += velocity.length() if int(state.get("time_speed", 1)) > 0 else 0.0
 		capacity += ECONOMY.cargo_capacity(str(craft["kind"]))
 		count += 1
-		var behavior: String = _armada_member_behavior(state, craft, velocity, key.x == _me())
-		tasks[behavior] = int(tasks.get(behavior, 0)) + 1
-	var descriptions := PackedStringArray()
-	var ordered: Array = tasks.keys()
-	ordered.sort_custom(func(a, b) -> bool: return int(tasks[a]) > int(tasks[b]) if tasks[a] != tasks[b] else str(a) < str(b))
-	for task in ordered:
-		descriptions.append(str(task) if ordered.size() == 1 else "%s (%d)" % [task, int(tasks[task])])
-	var owner_name: String = _empire_name(key.x)
-	var scope: String = "" if key.x == _me() else " · visible members only"
-	var behavior_text: String = ", ".join(descriptions)
-	fleet_detail.text = "%s%s\nAverage speed: %.0f u/s · Cargo: %.1f / %.0f\nBehavior: %s" % [owner_name, scope, speed / float(maxi(1, count)), ECONOMY.cargo_total({"cargo": cargo}), capacity, behavior_text]
+	var owner_name: String = _empire_name(int(owners.keys()[0])) if owners.size() == 1 else "Mixed selection"
+	fleet_detail.text = "%s\nAverage speed: %.0f u/s · Cargo: %.1f / %.0f" % [owner_name, speed / float(maxi(1, count)), ECONOMY.cargo_total({"cargo": cargo}), capacity]
 	fleet_detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-
-func _armada_member_behavior(state: Dictionary, craft: Dictionary, velocity: Vector2, own: bool) -> String:
-	if int(craft.get("combat_target", -1)) != -1 or float(craft.get("laser_until", -1.0)) > float(state.get("elapsed", 0.0)):
-		return "In combat"
-	if not own:
-		return "Moving" if velocity.length_squared() > 1.0 else "Idle"
-	if bool(craft.get("armada_reform_pending", false)):
-		return "Reforming"
-	if bool(craft.get("retreating", false)):
-		return "Retreating"
-	var plan: Dictionary = craft.get("armada_trade_plan", {})
-	if not plan.is_empty():
-		return str({"idle": "Seeking trade", "rally": "Regrouping", "transit": "Trading", "dock": "Docking"}.get(str(plan.get("phase", "")), "Trading"))
-	return _ship_task_text(state, craft)
 
 func _build_territory_layer() -> void:
 	territory_view.build(self)
@@ -3560,8 +3517,6 @@ func _refresh() -> void:
 		if selected_units.has(int(craft["id"])) and _ship_visible(state, craft):
 			living.append(int(craft["id"]))
 	selected_units = living
-	if not global_army_selection and _inspected_armada(state).y > 0:
-		_expand_armada_selection(state)
 	_refresh_control_groups(state)
 	if ship.is_empty():
 		selected_ship_id = selected_units[0] if not selected_units.is_empty() else -1
@@ -4649,16 +4604,12 @@ func _select_at(point: Vector2, additive: bool = false, double_click: bool = fal
 		selected_units.clear()
 	for craft in state["ships"]:
 		if int(craft["id"]) == selected_ship_id:
-			# Foreign Armada inspection is exclusive, never mixed with owned commands.
-			if ECONOMY.armada_id(craft) > 0 and int(craft["owner"]) != _me():
-				selected_units.clear()
-				additive = false
-			if additive and selected_units.has(selected_ship_id):
+			if additive and picked.get("members", []).size() < 2 and selected_units.has(selected_ship_id):
 				selected_units.erase(selected_ship_id)
 				selected_ship_id = selected_units[0] if not selected_units.is_empty() else -1
-			elif not selected_units.has(selected_ship_id):
+			elif picked.get("members", []).size() < 2 and not selected_units.has(selected_ship_id):
 				selected_units.append(selected_ship_id)
-			if double_click and ECONOMY.armada_id(craft) <= 0:
+			if double_click and picked.get("members", []).size() < 2:
 				var kind: String = str(craft["kind"])
 				var team: int = ECONOMY.combat_group(state, _me())
 				if ECONOMY.combat_group(state, int(craft["owner"])) != team:
@@ -4671,7 +4622,18 @@ func _select_at(point: Vector2, additive: bool = false, double_click: bool = fal
 				if not selected_units.is_empty():
 					selected_ship_id = selected_units[0]
 			break
-	_expand_armada_selection(state)
+	# Clicking a count marker selects its currently visible members once.
+	var members: Array = picked.get("members", [])
+	if members.size() >= 2:
+		var remove_group: bool = additive and members.all(func(member: Variant) -> bool: return selected_units.has(int(member)))
+		if not additive:
+			selected_units.clear()
+		for member in members:
+			if remove_group:
+				selected_units.erase(int(member))
+			elif not selected_units.has(int(member)):
+				selected_units.append(int(member))
+		selected_ship_id = selected_units[0] if not selected_units.is_empty() else -1
 	selected_field = -1
 	selected_rock = -1
 	if selected_ship_id < 0:
@@ -4724,11 +4686,13 @@ func _select_box(rect: Rect2, additive: bool) -> void:
 		if poses.has(id) and rect.has_point(poses[id]["point"]) and not selected_units.has(id):
 			selected_units.append(id)
 	if WORLD_RENDER_BATCHES.ship_flag_opacity(_ship_scale()) > 0.001:
-		for marker in _armada_markers(state, poses).values():
-			var id: int = int(marker["id"])
-			if commandable.has(id) and rect.has_point(marker["point"]) and not selected_units.has(id):
-				selected_units.append(id)
-	_expand_armada_selection(state)
+		for marker in _overview_clusters(state, poses).values():
+			if not rect.has_point(marker["point"]):
+				continue
+			for member in marker["members"]:
+				var id: int = int(member)
+				if commandable.has(id) and not selected_units.has(id):
+					selected_units.append(id)
 	selected_ship_id = selected_units[0] if not selected_units.is_empty() else -1
 	camera.following = false
 	selected = -1
@@ -5056,22 +5020,18 @@ func _formation_orders(state: Dictionary) -> Array:
 	for point in formation_path:
 		stroke.append(_world_point(point))
 	var groups: Dictionary = {}
-	var armadas: Dictionary = {}
 	for ship in state["ships"]:
 		if not owned.has(int(ship["id"])) or bool(ship.get("retreating", false)) or (formation_mode == "attack" and not ECONOMY.armed(ship)) or (formation_mode == "patrol" and not ship["kind"] in ECONOMY.MILITARY_KINDS):
 			continue
 		var id: int = int(ship["id"])
-		var armada: int = ECONOMY.armada_id(ship) if formation_mode != "patrol" else 0
-		if armada > 0 and not armadas.has(armada):
-			armadas[armada] = id
-		var element: int = int(armadas.get(armada, id)) if armada > 0 else id
+		var element: int = id
 		if not groups.has(element):
 			groups[element] = []
 		groups[element].append(ship)
 	if groups.is_empty():
 		return entries
 	var dragged: bool = formation_length >= ORDER_VIEW.MIN_FORMATION_DRAG
-	if not dragged and (groups.size() != 1 or armadas.is_empty()):
+	if not dragged:
 		return entries
 	var origins: Dictionary = {}
 	for element in groups:
@@ -6105,58 +6065,78 @@ func _prepare_world_lighting(state: Dictionary, points: Array, poses: Dictionary
 	world_batches.set_world_lights((stars + impacts + mining_lights + flag_lights + lamps).slice(0, 16), blockers, station_blockers)
 
 # Each visible member adds 5% of the standard ship marker radius.
-func _armada_flag_radius(count: int) -> float:
+func _cluster_flag_radius(count: int) -> float:
 	return WORLD_RENDER_BATCHES.SHIP_FLAG_RADIUS * minf(1.5, 1.0 + float(count) * 0.05)
 
-# Only poses already admitted by fog may contribute. Sensor contacts never
-# reveal additional group members or a hidden formation center.
-func _armada_markers(state: Dictionary, poses: Dictionary, overrides: Dictionary = {}) -> Dictionary:
+# Screen-space clusters are rebuilt from visible poses only. An anchored
+# radius prevents long chains of overlapping neighbors becoming one marker.
+func _overview_clusters(state: Dictionary, poses: Dictionary) -> Dictionary:
 	var markers: Dictionary = {}
+	var buckets: Dictionary = {}
+	var merge_radius: float = WORLD_RENDER_BATCHES.SHIP_FLAG_RADIUS * 2.0 + 4.0
 	for ship in state["ships"]:
-		var group: int = ECONOMY.armada_id(ship)
 		var id: int = int(ship["id"])
-		if group <= 0 or not poses.has(id) or not _ship_has_flag(ship) or ECONOMY.colony_morphing(ship):
+		if not poses.has(id) or not _ship_has_flag(ship) or ECONOMY.colony_morphing(ship):
 			continue
-		var pose: Dictionary = overrides.get(id, poses[id])
-		var key := Vector2i(int(ship["owner"]), group)
-		if not markers.has(key):
-			markers[key] = {"point": Vector2.ZERO, "count": 0, "id": id, "owner": ship["owner"], "priority": -1, "role": WORLD_RENDER_BATCHES.FLAG_COLONY}
-		var marker: Dictionary = markers[key]
-		marker["point"] += pose["point"]
+		# Static pirate installations keep their own role icon.
+		if ECONOMY.is_static_structure(ship):
+			continue
+		var owner: int = int(ship["owner"])
+		var point: Vector2 = poses[id]["point"]
+		var cell := Vector2i(floori(point.x / merge_radius), floori(point.y / merge_radius))
+		var chosen: int = -1
+		var best: float = merge_radius * merge_radius
+		for x in range(-1, 2):
+			for y in range(-1, 2):
+				var lookup_bucket := Vector3i(owner, cell.x + x, cell.y + y)
+				for candidate in buckets.get(lookup_bucket, []):
+					var distance: float = point.distance_squared_to(markers[candidate]["anchor"])
+					if distance <= best and (chosen < 0 or distance < best or int(candidate) < chosen):
+						chosen = int(candidate)
+						best = distance
+		if chosen < 0:
+			chosen = id
+			var new_bucket := Vector3i(owner, cell.x, cell.y)
+			if not buckets.has(new_bucket):
+				buckets[new_bucket] = []
+			buckets[new_bucket].append(id)
+			markers[id] = {"anchor": point, "point": Vector2.ZERO, "count": 0, "id": id, "owner": owner, "priority": -1, "role": WORLD_RENDER_BATCHES.FLAG_COLONY, "members": []}
+		var marker: Dictionary = markers[chosen]
+		marker["point"] += point
+		marker["members"].append(id)
+		marker["count"] += 1
 		var priority: int = WORLD_RENDER_BATCHES.armada_flag_priority(str(ship["kind"]))
 		if priority > int(marker["priority"]):
 			marker["priority"] = priority
 			marker["role"] = WORLD_RENDER_BATCHES.ship_flag_role(str(ship["kind"]))
-		marker["count"] += 1
-		marker["id"] = mini(int(marker["id"]), id)
 	for marker in markers.values():
 		marker["point"] /= float(marker["count"])
 	return markers
 
-# Prefer visible overview markers to tiny hulls. Both selection and target
-# commands use this exact hit path; sensor-only contacts never enter poses.
+# The same marker layout serves rendering and picking. Commands that need
+# one physical entity use the stable representative; selection uses members.
 func _ship_click_hit(state: Dictionary, poses: Dictionary, point: Vector2) -> Dictionary:
 	var scale: float = _ship_scale()
 	if WORLD_RENDER_BATCHES.ship_flag_opacity(scale) > 0.001:
-		var markers: Dictionary = _armada_markers(state, poses)
+		var markers: Dictionary = _overview_clusters(state, poses)
 		var nearest: float = INF
 		var result: Dictionary = {}
+		var grouped: Dictionary = {}
 		for marker in markers.values():
 			if int(marker["count"]) < 2:
 				continue
+			for member in marker["members"]:
+				grouped[member] = true
 			var distance: float = point.distance_to(marker["point"])
-			if distance <= _armada_flag_radius(int(marker["count"])) + 5.0 and distance < nearest:
+			if distance <= _cluster_flag_radius(int(marker["count"])) + 5.0 and distance < nearest:
 				nearest = distance
-				result = {"id": marker["id"], "distance": distance, "icon": true}
+				result = {"id": marker["id"], "distance": distance, "icon": true, "members": marker["members"]}
 		for ship in state["ships"]:
 			var id: int = int(ship["id"])
-			if not poses.has(id) or not _ship_has_flag(ship) or ECONOMY.colony_morphing(ship):
+			if grouped.has(id) or not poses.has(id) or not _ship_has_flag(ship) or ECONOMY.colony_morphing(ship):
 				continue
-			var key := Vector2i(int(ship["owner"]), ECONOMY.armada_id(ship))
-			var member: bool = int(markers.get(key, {}).get("count", 0)) >= 2
 			var distance: float = point.distance_to(poses[id]["point"])
-			var radius: float = WORLD_RENDER_BATCHES.ARMADA_MEMBER_RADIUS if member else WORLD_RENDER_BATCHES.SHIP_FLAG_RADIUS
-			if distance <= radius + 5.0 and distance < nearest:
+			if distance <= WORLD_RENDER_BATCHES.SHIP_FLAG_RADIUS + 5.0 and distance < nearest:
 				nearest = distance
 				result = {"id": id, "distance": distance, "icon": true}
 		if not result.is_empty():
@@ -6425,7 +6405,12 @@ func _draw_map_content() -> void:
 					world_batches.queue_beam(muzzle, endpoint, Color("#59e8a4"), 1.4)
 	var ship_scale: float = _ship_scale()
 	var flag_opacity: float = WORLD_RENDER_BATCHES.ship_flag_opacity(ship_scale)
-	var armada_markers: Dictionary = _armada_markers(state, poses, pose_overrides) if flag_opacity > 0.001 else {}
+	var overview_clusters: Dictionary = _overview_clusters(state, poses) if flag_opacity > 0.001 else {}
+	var clustered_hulls: Dictionary = {}
+	for marker in overview_clusters.values():
+		if int(marker["count"]) >= 2:
+			for member in marker["members"]:
+				clustered_hulls[member] = true
 	var ship_metrics_cache: Dictionary = {}
 	var owner_color_cache: Dictionary = {}
 	var hull_texture_cache: Dictionary = {}
@@ -6547,21 +6532,17 @@ func _draw_map_content() -> void:
 		if shield > 0.0 and half_size * scale >= 3.0 and visible_flag_opacity < 0.98:
 			world_batches.queue_overview_hull(hull_art.shield_texture(kind, texture), art_point, art_angle, half_size * scale * HULL_ART.shield_extent_multiplier(), cloaked, draw_order - 0.1 if draw_order >= 0.0 else -1.0, shield, WORLD_RENDER_BATCHES.shield_impact(ship, float(state["elapsed"])))
 		world_batches.queue_overview_hull(texture, art_point, art_angle, half_size * scale, cloaked, draw_order, 0.0 if cloaked else 1.0)
-		var group_key := Vector2i(owner, ECONOMY.armada_id(ship))
-		if visible_flag_opacity > 0.001:
-			var member: bool = int(armada_markers.get(group_key, {}).get("count", 0)) >= 2
-			var flag_radius: float = WORLD_RENDER_BATCHES.ARMADA_MEMBER_RADIUS if member else WORLD_RENDER_BATCHES.SHIP_FLAG_RADIUS
-			var flag_role: int = WORLD_RENDER_BATCHES.FLAG_ARMADA_MEMBER if member else WORLD_RENDER_BATCHES.ship_flag_role(kind)
+		if visible_flag_opacity > 0.001 and not clustered_hulls.has(ship_id):
 			var flag_tint: Color = _overview_flag_color(owner)
-			world_batches.queue_ship_flag(point, flag_radius, Color(flag_tint, visible_flag_opacity), flag_role)
-	for marker in armada_markers.values():
+			world_batches.queue_ship_flag(point, WORLD_RENDER_BATCHES.SHIP_FLAG_RADIUS, Color(flag_tint, visible_flag_opacity), WORLD_RENDER_BATCHES.ship_flag_role(kind))
+	for marker in overview_clusters.values():
 		if int(marker["count"]) < 2:
 			continue
 		var center: Vector2 = marker["point"]
 		if not viewport_bounds.grow(32.0).has_point(center):
 			continue
 		var tint: Color = _overview_flag_color(int(marker["owner"]))
-		var radius: float = _armada_flag_radius(int(marker["count"]))
+		var radius: float = _cluster_flag_radius(int(marker["count"]))
 		world_batches.queue_ship_flag(center, radius, Color(tint, flag_opacity), int(marker["role"]))
 		var count_text: String = str(marker["count"])
 		var text_width: float = font.get_string_size(count_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x

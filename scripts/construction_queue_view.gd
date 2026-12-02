@@ -17,7 +17,10 @@ func build(parent: Container) -> HFlowContainer:
 
 func _style_progress(bar: ProgressBar, p: Dictionary, job: Dictionary) -> void:
 	var blocked: Array[String] = []
-	if not job.is_empty():
+	if bool(job.get("spatial", false)):
+		if not bool(job.get("funded", false)):
+			blocked.append("Waiting for resources")
+	elif not job.is_empty():
 		blocked = ECONOMY.construction_blockers(p, job)
 	bar.set_meta("blocked", not blocked.is_empty())
 	if blocked.is_empty():
@@ -93,5 +96,7 @@ func refresh(queue: HFlowContainer, rows: Dictionary, system: Dictionary, jobs: 
 			tile.remove_theme_stylebox_override("normal")
 		tile.tooltip_text = "%s · %s (%.0f%%)%s%s" % [_job_name(job, selected_system), ("Delivering" if job.has("delivery_slot") else ("Building" if id == active_id else "Queued")), percent, "\n" + widgets["bar"].tooltip_text if blocked else "", "\nCancel: full refund" if owned else ""]
 
+		if bool(job.get("spatial", false)) and owned:
+			tile.tooltip_text = tile.tooltip_text.replace("Cancel: full refund", "Cancel: return unused materials; delivered material becomes salvage")
 		if float(job.get("credit_cost", 0.0)) > 0.0:
 			tile.tooltip_text += "\n{credit} %.0f reserved%s" % [float(job["credit_cost"]), " · refunded on cancellation" if owned else ""]
