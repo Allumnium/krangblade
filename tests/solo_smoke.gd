@@ -7,6 +7,20 @@ const LIGHT_BATCHES = preload("res://scripts/world_render_batches.gd")
 const LIGHT_CELESTIAL = preload("res://scripts/celestial_view.gd")
 
 func _initialize() -> void:
+	var tutorial_map: Dictionary = MAP.tutorial_opening(827)
+	assert(tutorial_map["points"].size() == 1 and tutorial_map["fields"].size() == 1)
+	assert(tutorial_map["edges"].is_empty() and tutorial_map["field_edges"].is_empty() and int(tutorial_map["imperial_system"]) == -1)
+	var tutorial_players: Dictionary = {1: {"team": 1, "name": "Tutorial", "color": 1}}
+	var tutorial_order: Array[int] = [1]
+	var tutorial_state: Dictionary = ECON.create(tutorial_map, tutorial_players, tutorial_order)
+	ECON.initialize_diplomacy(tutorial_state)
+	assert(tutorial_state["planets"].size() == 1 and int(tutorial_state["planets"][0]["owner"]) == 1)
+	assert(tutorial_state["ai_players"].is_empty() and not tutorial_state.has("imperial_owner"))
+	assert(not ECON.authority_operation_for(tutorial_state, 1, 0, "shipyard_autobuild", "0:miner:1"))
+	assert(not ECON.authority_continuous_for(tutorial_state, 1, 0, "economy_building:Food", true))
+	assert(not ECON.authority_maintain_for(tutorial_state, 1, 0, "miner", 20))
+	assert(not ECON.authority_empire_target_for(tutorial_state, 1, "miner", 20))
+	assert(tutorial_state["planets"][0]["queue"].is_empty())
 	var camera_script = preload("res://scripts/camera_view.gd")
 	var fit: float = 0.015
 	for zoom in [0.91, 1.0, 8.0, 64.0, 512.0]:

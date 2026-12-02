@@ -885,6 +885,8 @@ func _send_commands() -> void:
 	session.call("request_autocast", [939000 + home_index], "salvage", true)
 	session.call("request_continuous", home_index, "colony_ship", true)
 	session.call("request_continuous", home_index, "miner", true)
+	session.call("request_maintain", home_index, "miner", 20)
+	session.call("request_empire_target", "miner", 20)
 	session.call("request_continuous", home_index, "production:Food", true)
 	session.call("request_operation", home_index, "production", "Food")
 	session.call("request_continuous", home_index, "yard_upgrade:0", true)
@@ -896,7 +898,7 @@ func _send_commands() -> void:
 # Station infrastructure is capped at STATION_QUEUE_LIMIT entries (v0.96.3) and
 # shares one sequential lane. Checks record queued states once observed, so after
 # plating and PDS have replicated to every peer they are cancelled (refunded) to
-# make room for the shipyard pair; the Food repeat is armed afterwards.
+# make room for the shipyard pair; then request a manual Food upgrade.
 func _send_station_commands(own: Dictionary) -> void:
 	var now: int = Time.get_ticks_msec()
 	if now < station_retry_msec:
@@ -919,8 +921,14 @@ func _send_station_commands(own: Dictionary) -> void:
 		elif now - station_blockers_seen_msec >= 1500:
 			for job in blockers:
 				session.call("request_cancel", home_index, int(job["id"]))
-	elif yard_rebuilt and not bool(own["continuous"].get("economy_building:Food", false)):
-		session.call("request_continuous", home_index, "economy_building:Food", true)
+	elif yard_rebuilt:
+		if not has_meta("manual_food_requested") and room > 0:
+			set_meta("manual_food_requested", true)
+			session.call("request_continuous", home_index, "economy_building:Food", true) # obsolete; reject
+			session.call("request_operation", home_index, "economy", "Food")
+		if not has_meta("manual_yard_upgrade_requested") and ECON.shipyard_queue_count(own, 0) < ECON.SHIPYARD_QUEUE_LIMIT:
+			set_meta("manual_yard_upgrade_requested", true)
+			session.call("request_operation", home_index, "yard_upgrade", "0")
 
 func _check_economy_sync() -> void:
 	if economy_verified or str(session.get("phase")) != "match":
@@ -1179,7 +1187,7 @@ func _check_economy_sync() -> void:
 				"station_plating": ECON._has_job(system, "reinforced_plating", "") or ECON.station_max_hp(system) == ECON.REINFORCED_STATION_HP,
 				"station_matrix": ECON._has_job(system, "laser_matrix", "") or system["station"].get("weapons", []).size() == ECON.STATION_LASER_COUNT,
 				"station_port_three": ECON.shipyard_at_port(system, 3) >= 0 or not ECON.shipyard_port_job(system, 3).is_empty(),
-				"autobuild": system["yards"][0].get("autobuild", []).has("ship"),
+				"autobuild_rejected": not system["yards"][0].get("autobuild", []).has("ship"),
 				"rally": int(system["yards"][0].get("rally", {}).get("entity", -1)) == ECON.station_target_id(state, owner_home) and (system["yards"][0].get("rally", {}).get("point", Vector2.INF) as Vector2).distance_to(ECON.station_position(state, owner_home, float(state["elapsed"]))) <= 20.0,
 				"rally_attack_move": rally_attack_move,
 				"explore_no_cooldown": explore_verified,
@@ -1213,12 +1221,12 @@ func _check_economy_sync() -> void:
 				"8": idle >= 1,
 				"9": is_equal_approx(float(thresholds["min"]), 15.0),
 				"10": is_equal_approx(float(thresholds["max"]), 65.0),
-				"11": flags.get("economy_building:Food", false),
-				"12": flags.get("yard_upgrade:0", false),
-				"13": flags.get("colony_ship", false),
-				"14": flags.get("miner", false),
-				"15": repeat_colony,
-				"16": repeat_miner,
+				"11": not flags.get("economy_building:Food", false),
+				"12": not flags.get("yard_upgrade:0", false),
+				"13": not flags.get("colony_ship", false),
+				"14": not flags.get("miner", false),
+				"15": not repeat_colony,
+				"16": not repeat_miner and int(system.get("maintain", {}).get("miner", 0)) == 0 and int(state.get("empire_targets", {}).get(owner, {}).get("miner", 0)) == 0,
 				"17": upgrade_pending,
 				"18": yard_pending,
 				"19": not fighter_pending,

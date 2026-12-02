@@ -56,6 +56,7 @@ var diagnostic_worker_snapshot_ms: float = 0.0
 var diagnostic_worker_apply_ms: float = 0.0
 var diagnostic_worker_publish_ms: float = 0.0
 var is_solo: bool = false
+var tutorial_active: bool = false
 var game_mode: String = RULES.MODE_RTS
 var council_tournament: bool = false
 var council_loading: bool = false
@@ -134,8 +135,14 @@ func _sanitize_name(value: String) -> String:
 	var clean: String = value.replace("\n", " ").replace("\r", " ").strip_edges().substr(0, 24)
 	return clean if not clean.is_empty() else "Player"
 
+## Tutorial opening uses the ordinary solo authority with a restricted map.
+func start_tutorial() -> bool:
+	return start_solo(1, [], [], 827, MAP.DEFAULT_LAYOUT, RULES.MODE_RTS, MAP.DEFAULT_PIRATES, {}, true)
+
 ## Solo runs the same authoritative match simulation as a host, with no ENet peer.
-func start_solo(team: int = 1, opponent_teams: Array = [], colors: Array = [], map_seed: Variant = null, layout: String = MAP.DEFAULT_LAYOUT, mode: String = RULES.MODE_RTS, pirates: String = MAP.DEFAULT_PIRATES, settings: Dictionary = {}) -> bool:
+func start_solo(team: int = 1, opponent_teams: Array = [], colors: Array = [], map_seed: Variant = null, layout: String = MAP.DEFAULT_LAYOUT, mode: String = RULES.MODE_RTS, pirates: String = MAP.DEFAULT_PIRATES, settings: Dictionary = {}, tutorial: bool = false) -> bool:
+	if tutorial and (not opponent_teams.is_empty() or mode != RULES.MODE_RTS):
+		return false
 	if phase != "offline" or not MAP.valid_layout(layout) or not RULES.valid_mode(mode) or not MAP.PIRATE_LEVELS.has(pirates):
 		return false
 	if not RULES.valid_team(team) or opponent_teams.size() > RULES.MAX_PLAYERS - 1:
@@ -152,6 +159,7 @@ func start_solo(team: int = 1, opponent_teams: Array = [], colors: Array = [], m
 				return false
 			used[choice] = true
 	is_solo = true
+	tutorial_active = tutorial
 	game_mode = mode
 	map_layout = layout
 	pirate_level = pirates
@@ -245,6 +253,7 @@ func _reset_network() -> void:
 	load_timer.stop()
 	economy_timer.stop()
 	is_solo = false
+	tutorial_active = false
 	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
 	players.clear()
 	history.clear()
@@ -808,9 +817,11 @@ func _activate_match(snapshot: Dictionary, map_seed: int) -> void:
 	diagnostic_sent_bytes = 0
 	diagnostic_received_bytes = 0
 	diagnostic_snapshot_bytes = 0
-	economy = ECONOMY.create(MAP.generate(map_seed, players.size(), map_layout, pirate_level, map_settings), players, RULES.ordered_peers(players))
-	ECONOMY.initialize_imperial_core(economy)
-	ECONOMY.initialize_frontier_pirates(economy)
+	var map_data: Dictionary = MAP.tutorial_opening(map_seed) if tutorial_active else MAP.generate(map_seed, players.size(), map_layout, pirate_level, map_settings)
+	economy = ECONOMY.create(map_data, players, RULES.ordered_peers(players))
+	if not tutorial_active:
+		ECONOMY.initialize_imperial_core(economy)
+		ECONOMY.initialize_frontier_pirates(economy)
 	ECONOMY.initialize_diplomacy(economy)
 	economy["time_speed"] = 1
 	economy["eliminated"] = []

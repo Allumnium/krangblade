@@ -188,7 +188,7 @@ func _button(title: String, handler: Callable) -> Button:
 	button.text = title
 	button.custom_minimum_size = Vector2(120, 40)
 	button.pressed.connect(handler)
-	if title in ["SINGLE PLAYER", "MULTIPLAYER", "HOST GAME", "JOIN GAME", "START MATCH"]:
+	if title in ["TUTORIAL", "SINGLE PLAYER", "MULTIPLAYER", "HOST GAME", "JOIN GAME", "START MATCH"]:
 		HUD.action(button)
 	return button
 
@@ -221,6 +221,7 @@ func _show_menu() -> void:
 	var actions := VBoxContainer.new()
 	actions.add_theme_constant_override("separation", 12)
 	center.add_child(actions)
+	actions.add_child(_button("TUTORIAL", _start_tutorial))
 	actions.add_child(_button("SINGLE PLAYER", _show_solo_setup))
 	actions.add_child(_button("MULTIPLAYER", _show_multiplayer))
 	actions.add_child(_button("SETTINGS", _open_settings))
@@ -595,6 +596,9 @@ func _solo_map_settings() -> Dictionary:
 	for key in solo_setting_pickers:
 		settings[key] = MAP.MAP_PRESETS[key][solo_setting_pickers[key].selected]
 	return MAP.normalize_settings(settings)
+
+func _start_tutorial() -> void:
+	network.call("start_tutorial")
 
 func _start_solo_from_setup() -> void:
 	var opponents: Array = []

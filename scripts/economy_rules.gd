@@ -3946,8 +3946,9 @@ static func _work_planet(state: Dictionary, index: int, dt: float, basis: Dictio
 	_produce_planet_resources(state, p, dt, basis, empire_demographics)
 	if not p["queue"].is_empty():
 		_work_station_queue(state, index, p, dt)
-	_refill_yard_autobuild(state, index, p)
-	_refill_continuous(state, index, p, census)
+	if not state.has("diplomacy") or state.get("ai_players", []).has(int(p["owner"])) or is_imperial_owner(state, int(p["owner"])):
+		_refill_yard_autobuild(state, index, p)
+		_refill_continuous(state, index, p, census)
 	for category in p.get("pending_spending", {}):
 		for material in p["pending_spending"][category]:
 			_record_flow(p, str(category), str(material), float(p["pending_spending"][category][material]))
@@ -16949,10 +16950,7 @@ static func authority_operation_for(state: Dictionary, id: int, index: int, kind
 			return true
 		return false
 	if kind == "shipyard_autobuild":
-		var parts: PackedStringArray = target.split(":")
-		if parts.size() == 3 and parts[0].is_valid_int() and parts[2] in ["0", "1"] and set_yard_autobuild(state, id, index, int(parts[0]), parts[1], parts[2] == "1"):
-			return true
-		return false
+		return false # Obsolete player production toggle.
 	if enqueue(state, id, index, kind, target):
 		return true
 	return false
@@ -16962,14 +16960,12 @@ static func authority_shipyard_rally_for(state: Dictionary, id: int, index: int,
 		return true
 	return false
 
-static func authority_maintain_for(state: Dictionary, id: int, index: int, kind: String, amount: int) -> bool:
-	if _authority_active_player(state, id) and set_maintain(state, id, index, kind, amount):
-		return true
+static func authority_maintain_for(_state: Dictionary, _id: int, _index: int, _kind: String, _amount: int) -> bool:
+	# Legacy network entry point: human construction is explicit only.
 	return false
 
-static func authority_continuous_for(state: Dictionary, id: int, index: int, kind: String, enabled: bool) -> bool:
-	if not kind.begins_with("production:") and _authority_active_player(state, id) and set_continuous(state, id, index, kind, enabled):
-		return true
+static func authority_continuous_for(_state: Dictionary, _id: int, _index: int, _kind: String, _enabled: bool) -> bool:
+	# Legacy network entry point: human construction is explicit only.
 	return false
 
 static func authority_cancel_for(state: Dictionary, id: int, index: int, job_id: int) -> bool:
@@ -17005,9 +17001,8 @@ static func authority_conquest_reward_for(_state: Dictionary, _id: int, _key: St
 static func authority_objective_refresh_for(_state: Dictionary, _id: int, _category: String, _expected: String) -> bool:
 	return false
 
-static func authority_empire_target_for(state: Dictionary, id: int, kind: String, amount: int) -> bool:
-	if _authority_active_player(state, id) and set_empire_target(state, id, kind, amount):
-		return true
+static func authority_empire_target_for(_state: Dictionary, _id: int, _kind: String, _amount: int) -> bool:
+	# Legacy network entry point: human construction is explicit only.
 	return false
 
 # Verify independent static storage before enabling a worker.
@@ -19603,6 +19598,8 @@ static func _refill_empire_fleets(state: Dictionary) -> void:
 	state["_next_empire_refill"] = now + 0.5
 	var all_counts: Dictionary = _empire_target_counts(state)
 	for player in state.get("empire_targets", {}):
+		if state.has("diplomacy") and not state.get("ai_players", []).has(int(player)) and not is_imperial_owner(state, int(player)):
+			continue
 		var fleet: Dictionary = state["empire_targets"][player]
 		if fleet.is_empty():
 			continue

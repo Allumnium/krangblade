@@ -16,13 +16,10 @@ var empire_hotkey: Callable
 var empire_dialog: Window
 var tabs: TabContainer
 var council_ui: RefCounted
-var empire_rows: VBoxContainer
 var diplomacy_rows: VBoxContainer
 var diplomacy_signature: String = ""
 var war_confirmation: ConfirmationDialog
-var empire_controls: Dictionary = {}
 var trade_controls: Dictionary = {}
-var empire_signature: String = ""
 
 func dialog_visible() -> bool:
 	return is_instance_valid(empire_dialog) and empire_dialog.visible
@@ -95,7 +92,7 @@ func build(owner_node: Control, session_node: Node, player_query: Callable, colo
 	diplomacy_rows = _tab_page(tabs, "Diplomacy")
 	var trade_rows: VBoxContainer = _tab_page(tabs, "Trade")
 	_build_trade_controls(trade_rows)
-	empire_rows = _tab_page(tabs, "Fleet Targets")
+
 
 func _tab_page(tabs: TabContainer, title: String) -> VBoxContainer:
 	var scroll := ScrollContainer.new()
@@ -401,141 +398,6 @@ func refresh(state: Dictionary) -> void:
 		return
 	_refresh_diplomacy_rows(state)
 	_refresh_trade_controls(state)
-	var counts: Dictionary = ECONOMY.empire_fleet_counts(state, _me())
-	var targets: Dictionary = state.get("empire_targets", {}).get(_me(), {})
-	var visible_kinds: Array = []
-	for kind in ["scout", "fighter", "miner", "construction_ship", "ship", "colony_ship", "science_ship", "cruiser", "destroyer", "railgun_ship"]:
-		if ECONOMY.council_ship_available(state, _me(), kind) and (ECONOMY.empire_ship_available(state, _me(), kind, counts) or targets.has(kind)):
-			visible_kinds.append(kind)
-	var signature: String = str(visible_kinds)
-	if signature != empire_signature:
-		empire_signature = signature
-		empire_controls.clear()
-		for child in empire_rows.get_children():
-			empire_rows.remove_child(child)
-			child.queue_free()
-		var hint := _label("Optional automatic ship production. A target replaces missing ships as resources and yards permit; 0 disables replacement. Upkeep shows the ongoing credit cost at the target size.", 12)
-		hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		hint.modulate = HUD.MUTED
-		empire_rows.add_child(hint)
-		var header_panel := PanelContainer.new()
-		header_panel.add_theme_stylebox_override("panel", HUD.surface(Color.TRANSPARENT, Color.TRANSPARENT, 4, 3))
-		empire_rows.add_child(header_panel)
-		var header := HBoxContainer.new()
-		header.add_theme_constant_override("separation", 6)
-		header_panel.add_child(header)
-		var ship_header := _label("Ship", 12)
-		ship_header.autowrap_mode = TextServer.AUTOWRAP_OFF
-		ship_header.custom_minimum_size.x = 163
-		ship_header.modulate = HUD.MUTED
-		header.add_child(ship_header)
-		var upkeep_header := _label("Upkeep/s", 12)
-		upkeep_header.custom_minimum_size.x = 82
-		upkeep_header.modulate = HUD.MUTED
-		header.add_child(upkeep_header)
-		var slider_header := Control.new()
-		slider_header.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		slider_header.custom_minimum_size.x = 45
-		header.add_child(slider_header)
-		var count_header := _label("Active / queued", 12)
-		count_header.autowrap_mode = TextServer.AUTOWRAP_OFF
-		count_header.custom_minimum_size.x = 100
-		count_header.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		count_header.modulate = HUD.MUTED
-		header.add_child(count_header)
-		var target_header := _label("Target", 12)
-		target_header.autowrap_mode = TextServer.AUTOWRAP_OFF
-		target_header.custom_minimum_size.x = 86
-		target_header.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		target_header.modulate = HUD.MUTED
-		header.add_child(target_header)
-		for kind in visible_kinds:
-			var panel := PanelContainer.new()
-			panel.add_theme_stylebox_override("panel", HUD.surface(Color("#0c1928"), Color("#284661"), 4, 3))
-			empire_rows.add_child(panel)
-			var row := HBoxContainer.new()
-			row.add_theme_constant_override("separation", 6)
-			panel.add_child(row)
-			var portrait := TextureRect.new()
-			portrait.texture = portrait_icon.call(kind)
-			portrait.custom_minimum_size = Vector2(23, 23)
-			portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-			portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-			row.add_child(portrait)
-			var name_label := _label(UI_TEXT.ship_kind_name(kind), 13)
-			name_label.autowrap_mode = TextServer.AUTOWRAP_OFF
-			name_label.clip_text = false
-			name_label.tooltip_text = UI_TEXT.ship_kind_name(kind)
-			name_label.custom_minimum_size.x = 134
-			row.add_child(name_label)
-			var upkeep_cell := HBoxContainer.new()
-			upkeep_cell.custom_minimum_size.x = 82
-			upkeep_cell.add_theme_constant_override("separation", 3)
-			row.add_child(upkeep_cell)
-			var credit_icon := TextureRect.new()
-			HUD.fixed_icon(credit_icon, HUD.resource_icon("GC", 14), 14)
-			upkeep_cell.add_child(credit_icon)
-			var upkeep := _label("", 12)
-			upkeep.autowrap_mode = TextServer.AUTOWRAP_OFF
-			upkeep.modulate = HUD.CREDIT_COLOR
-			upkeep.tooltip_text = "Projected upkeep per second at target fleet size"
-			upkeep_cell.add_child(upkeep)
-			var slider := HSlider.new()
-			slider.max_value = ECONOMY.EMPIRE_TARGET_STEPS.size() - 1
-			slider.step = 0.005
-			slider.tick_count = 0
-			slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			slider.custom_minimum_size.x = 45
-			slider.tooltip_text = "Fleet target: drag from 0 to 500 ships, or enter an exact number."
-			row.add_child(slider)
-			var counter := _label("", 12)
-			counter.autowrap_mode = TextServer.AUTOWRAP_OFF
-			counter.custom_minimum_size.x = 100
-			counter.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-			row.add_child(counter)
-			var target_input := SpinBox.new()
-			target_input.min_value = 0
-			target_input.max_value = 500
-			target_input.step = 1
-			target_input.custom_minimum_size.x = 86
-			target_input.tooltip_text = "Target ships"
-			target_input.get_line_edit().add_theme_font_size_override("font_size", 13)
-			row.add_child(target_input)
-			slider.drag_ended.connect(_empire_slider_released.bind(kind, slider))
-			slider.value_changed.connect(_empire_preview.bind(kind, slider, counter, upkeep))
-			slider.value_changed.connect(func(value: float) -> void: target_input.set_value_no_signal(ECONOMY.empire_target_at_tick(value)))
-			target_input.value_changed.connect(func(value: float) -> void:
-				slider.set_value_no_signal(ECONOMY.empire_target_tick(int(value)))
-				upkeep.text = "%.1f" % (value * ECONOMY.ship_upkeep(kind))
-				session.call("request_empire_target", kind, int(value)))
-			empire_controls[kind] = {"slider": slider, "counter": counter, "target": target_input, "upkeep": upkeep}
-	for kind in empire_controls:
-		var entry: Dictionary = empire_controls[kind]
-		var slider: HSlider = entry["slider"]
-		var desired: int = int(targets.get(kind, 0))
-		var target_input: SpinBox = entry["target"]
-		if not slider.has_focus() and not target_input.get_line_edit().has_focus() and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
-			target_input.set_value_no_signal(desired)
-			slider.set_value_no_signal(ECONOMY.empire_target_tick(desired))
-		var counter: Label = entry["counter"]
-		_empire_preview(slider.value, kind, slider, counter, entry["upkeep"])
-
-func _empire_preview(value: float, kind: String, _slider: HSlider, counter: Label, upkeep: Label) -> void:
-	var counts: Dictionary = ECONOMY.empire_fleet_counts(_state(), _me())
-	var live: int = int(counts["live"].get(kind, 0))
-	var queued: int = int(counts["queued"].get(kind, 0))
-	var desired: int = ECONOMY.empire_target_at_tick(value)
-	upkeep.text = "%.1f" % (float(desired) * ECONOMY.ship_upkeep(kind))
-	counter.text = "%d / %d" % [live, queued]
-	counter.tooltip_text = "%d active · %d queued" % [live, queued]
-	counter.modulate = Color("#8ee2a9") if live + queued >= desired else Color("#e9cb7c")
-
-func _empire_slider_released(changed: bool, kind: String, slider: HSlider) -> void:
-	if changed:
-		session.call("request_empire_target", kind, ECONOMY.empire_target_at_tick(slider.value))
-	slider.release_focus()
-
 func tab_visible(index: int) -> bool:
 	return dialog_visible() and is_instance_valid(tabs) and tabs.current_tab == index
 
