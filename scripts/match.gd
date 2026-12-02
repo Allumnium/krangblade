@@ -99,6 +99,10 @@ var minimap_view := MINIMAP_VIEW.new()
 var logistics_view := LOGISTICS_VIEW.new()
 var selection_inspector := SELECTION_INSPECTOR.new()
 var sound_mixer: Node
+var unit_voice: AudioStreamPlayer
+var unit_voice_last_ms: int = -3000
+var unit_voice_selection_ms: Dictionary = {}
+var unit_voice_streams: Dictionary = {}
 var mining_audio_elapsed: float = 0.0
 var audio_tracker := MATCH_AUDIO_TRACKER.new()
 var alert_tracker := TACTICAL_ALERTS.new()
@@ -308,6 +312,10 @@ func _ready() -> void:
 	match_settings.load_settings()
 	match_settings.apply_settings()
 	add_child(sound_mixer)
+	unit_voice = AudioStreamPlayer.new()
+	unit_voice.bus = "Voices"
+	unit_voice.volume_db = -8.0
+	add_child(unit_voice)
 	get_tree().node_added.connect(_sound_button_added)
 	session.connect("chat_changed", _sound_chat)
 	_build_ui()
@@ -2852,6 +2860,7 @@ func _stop_selected() -> void:
 func _issue_order(ids: Array, order: Dictionary, append: bool = false) -> void:
 	if not ids.is_empty():
 		sound_mixer.play_cue("order")
+		_voice_order([{"ids": ids, "order": order}], append)
 		session.call("request_unit_orders", [{"ids": ids, "order": order}], append)
 
 func _execute_pending_command(point: Vector2, append: bool = false, minimap_hint: Dictionary = {}) -> void:
@@ -4688,6 +4697,8 @@ func _select_at(point: Vector2, additive: bool = false, double_click: bool = fal
 				closest = distance
 				hit = index
 	selected = -1 if selected_ship_id >= 0 or selected_field >= 0 else hit
+	if not additive and not double_click and members.size() < 2:
+		_voice_selected_ship(state)
 	camera.following = false
 	var focused: Control = get_viewport().gui_get_focus_owner()
 	if is_instance_valid(focused):
@@ -4900,6 +4911,7 @@ func _command_at(point: Vector2, force_position: bool = false, patrol: bool = fa
 		entries.append({"ids": salvage_ids, "order": {"kind": "salvage", "target": wreck}})
 	if not entries.is_empty():
 		sound_mixer.play_cue("order")
+		_voice_order(entries, append)
 		session.call("request_unit_orders", entries, append)
 
 func _command_kinds(state: Dictionary) -> Array[String]:
@@ -5139,6 +5151,7 @@ func _finish_formation(point: Vector2) -> void:
 				valid.append(entry["dispatch"])
 		if not valid.is_empty():
 			sound_mixer.play_cue("order")
+			_voice_order(valid, formation_append)
 			session.call("request_unit_orders", valid, formation_append)
 	if not formation_append:
 		pending_command = ""
@@ -5275,6 +5288,73 @@ func _sound_button_added(node: Node) -> void:
 		var button: BaseButton = node
 		if not button.pressed.is_connected(_sound_click):
 			button.pressed.connect(_sound_click)
+
+func _play_unit_voice(line: String, selected_id: int = -1) -> void:
+	if line.is_empty() or not is_instance_valid(unit_voice) or unit_voice.playing or match_settings.voices_muted or match_settings.voices_volume <= 0.0 or match_settings.master_muted:
+		return
+	var now: int = Time.get_ticks_msec()
+	if now - unit_voice_last_ms < 3000:
+		return
+	if selected_id >= 0 and now - int(unit_voice_selection_ms.get(selected_id, -15000)) < 15000:
+		return
+	if not unit_voice_streams.has(line):
+		var path: String = "res://assets/audio/unit_voices/%s.mp3" % line
+		if not ResourceLoader.exists(path):
+			return
+		unit_voice_streams[line] = load(path)
+	var stream: AudioStream = unit_voice_streams[line] as AudioStream
+	if stream == null:
+		return
+	unit_voice.stream = stream
+	unit_voice.play()
+	unit_voice_last_ms = now
+	if selected_id >= 0:
+		unit_voice_selection_ms[selected_id] = now
+		for old_id in unit_voice_selection_ms.keys():
+			if now - int(unit_voice_selection_ms[old_id]) >= 15000:
+				unit_voice_selection_ms.erase(old_id)
+
+func _voice_selected_ship(state: Dictionary) -> void:
+	if selected_units.size() != 1:
+		return
+	var craft: Dictionary = _selected_ship(state)
+	if craft.is_empty() or ECONOMY.is_static_structure(craft) or craft.get("kind", "") in ["probe", "warp_gate"]:
+		return
+	var owner: int = int(craft["owner"])
+	var line: String = ""
+	if owner == ECONOMY.PIRATE_OWNER:
+		line = "pirate_select"
+	elif ECONOMY.is_imperial_owner(state, owner):
+		line = "imperial_select"
+	elif owner == _me():
+		line = str({"fighter": "fighter_select", "cruiser": "cruiser_select", "scout": "scout_select", "miner": "harvester_select", "colony_ship": "colony_select"}.get(str(craft["kind"]), ""))
+	_play_unit_voice(line, int(craft["id"]))
+
+func _voice_order(entries: Array, append: bool) -> void:
+	if not is_instance_valid(unit_voice) or unit_voice.playing or Time.get_ticks_msec() - unit_voice_last_ms < 3000:
+		return
+	var state: Dictionary = _state()
+	if state.is_empty():
+		return
+	var candidates: Dictionary = {}
+	for entry in entries:
+		var order: Dictionary = entry["order"]
+		if str(order.get("kind", "")) in ["position", "attack"]:
+			for id in entry["ids"]:
+				candidates[int(id)] = order
+	if candidates.is_empty():
+		return
+	var graph: Dictionary = ECONOMY.military_graph(state)
+	for craft in state["ships"]:
+		var id: int = int(craft["id"])
+		if not candidates.has(id) or not _is_commandable_ship(craft):
+			continue
+		var order: Dictionary = candidates[id]
+		if not ECONOMY.unit_order_valid(state, graph, craft, order, append):
+			continue
+		var line: String = "military_attack" if order["kind"] == "attack" else "military_move" if craft["kind"] in ECONOMY.MILITARY_KINDS else "civilian_move"
+		_play_unit_voice(line)
+		return
 
 func _sound_click() -> void:
 	sound_mixer.play_cue("click")

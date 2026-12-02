@@ -1,5 +1,7 @@
 # Solarchy — standing project instructions
 
+- v0.190.0: Client-only pilot selection/order voices, persistent Voices volume/mute, 3s global/15s per-unit selection cooldown, one player/no queue. Automatic bounded ten-clip generation workflow reuses successful fighter artifact; asset commit and validation pending. No new RPC.
+
 - v0.189.3: Fix ElevenLabs pilot runner dependency; install FFmpeg before paid generation, export raw MP3 before filtering and radio MP3 separately. Prior retry authenticated and generated 21,358 bytes but failed on missing FFmpeg; new run pending.
 
 - v0.189.2: Add bounded ElevenLabs development-only voice pilot: one fighter line, exact saved-voice lookup, raw and radio preview artifacts, ten-line approved catalog. No runtime or network changes. Authentication and audio acceptance pending.

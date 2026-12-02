@@ -18,6 +18,8 @@ var ui_volume: float = 100.0
 var music_muted: bool = false
 var sfx_muted: bool = false
 var ui_muted: bool = false
+var voices_volume: float = 70.0
+var voices_muted: bool = false
 var hotkey_dialog: Window
 var hotkey_categories: ItemList
 var hotkey_rows: VBoxContainer
@@ -76,12 +78,15 @@ func _read_audio_settings() -> void:
 	# Existing profiles used one channel for both effects; inherit it once.
 	ui_volume = clampf(float(settings.get_value("audio", "ui", sfx_volume)), 0.0, 100.0)
 	ui_muted = bool(settings.get_value("audio", "ui_muted", sfx_muted))
+	voices_volume = clampf(float(settings.get_value("audio", "voices", 70.0)), 0.0, 100.0)
+	voices_muted = bool(settings.get_value("audio", "voices_muted", false))
 
 func _audio_volume(channel: String) -> float:
 	match channel:
 		"Master": return master_volume
 		"Music": return music_volume
 		"UI": return ui_volume
+		"Voices": return voices_volume
 	return sfx_volume
 
 func _audio_muted(channel: String) -> bool:
@@ -89,10 +94,11 @@ func _audio_muted(channel: String) -> bool:
 		"Master": return master_muted
 		"Music": return music_muted
 		"UI": return ui_muted
+		"Voices": return voices_muted
 	return sfx_muted
 
 func apply_settings() -> void:
-	for bus_name in ["Master", "Music", "SFX", "UI"]:
+	for bus_name in ["Master", "Music", "SFX", "UI", "Voices"]:
 		var index: int = AudioServer.get_bus_index(bus_name)
 		if index < 0:
 			AudioServer.add_bus()
@@ -114,6 +120,8 @@ func _save_settings() -> void:
 	settings.set_value("audio", "music_muted", music_muted)
 	settings.set_value("audio", "sfx_muted", sfx_muted)
 	settings.set_value("audio", "ui_muted", ui_muted)
+	settings.set_value("audio", "voices", voices_volume)
+	settings.set_value("audio", "voices_muted", voices_muted)
 	settings.set_value("camera", "keyboard_pan", keyboard_pan_percent)
 	settings.set_value("camera", "edge_pan", mouse_pan_percent)
 	settings.set_value("camera", "wheel_zoom", wheel_zoom_percent)
@@ -146,7 +154,7 @@ func build_menu(menu: AcceptDialog, heading: String = "Menu") -> void:
 	options.custom_minimum_size.x = 340
 	match_menu.add_child(options)
 	options.add_child(make_label.call(heading, 20))
-	for channel in ["Master", "Music", "SFX", "UI"]:
+	for channel in ["Master", "Music", "SFX", "UI", "Voices"]:
 		var row := HBoxContainer.new()
 		options.add_child(row)
 		row.add_theme_constant_override("separation", 10)
@@ -614,6 +622,7 @@ func _audio_volume_changed(value: float, channel: String) -> void:
 		"Music": music_volume = value
 		"SFX": sfx_volume = value
 		"UI": ui_volume = value
+		"Voices": voices_volume = value
 	_save_settings()
 
 func _audio_mute_changed(value: bool, channel: String) -> void:
@@ -622,5 +631,6 @@ func _audio_mute_changed(value: bool, channel: String) -> void:
 		"Music": music_muted = value
 		"SFX": sfx_muted = value
 		"UI": ui_muted = value
+		"Voices": voices_muted = value
 	_save_settings()
 
