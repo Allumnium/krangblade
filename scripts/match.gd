@@ -146,8 +146,14 @@ var station_card: String = "primary"
 var tutorial_hint: Label
 var tutorial_heading: Label
 var tutorial_locate: Button
-var tutorial_highlight: Panel
-var tutorial_target: Control
+var tutorial_panel: PanelContainer
+var tutorial_highlight: Control
+var tutorial_targets: Array[Control] = []
+var tutorial_world_kind: String = ""
+var tutorial_world_ship: int = -1
+var tutorial_map_extent := Vector2.ZERO
+var tutorial_world_point := Vector2.INF
+var tutorial_world_radius: float = 0.0
 var station_selected_index: int = -1
 var station_queue: HFlowContainer
 var station_queue_rows: Dictionary = {}
@@ -348,22 +354,22 @@ func _build_ui() -> void:
 		_build_tutorial_opening_hint()
 
 func _build_tutorial_opening_hint() -> void:
-	var panel := PanelContainer.new()
-	panel.z_index = 5
-	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	panel.add_theme_stylebox_override("panel", HUD.surface(Color("#0c1928ed"), HUD.ACCENT, 8, 8))
-	add_child(panel)
-	panel.position = Vector2(8.0, HEADER_HEIGHT + 22.0)
-	panel.custom_minimum_size = Vector2(290.0, 0.0)
+	tutorial_panel = PanelContainer.new()
+	tutorial_panel.z_index = 5
+	tutorial_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tutorial_panel.add_theme_stylebox_override("panel", HUD.surface(Color("#0c1928ed"), HUD.ACCENT, 8, 8))
+	add_child(tutorial_panel)
 	var column := VBoxContainer.new()
 	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	panel.add_child(column)
+	tutorial_panel.add_child(column)
 	tutorial_heading = _label("TUTORIAL · HOME SYSTEM", 14)
 	tutorial_heading.add_theme_color_override("font_color", HUD.ACCENT)
+	tutorial_heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	tutorial_heading.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	column.add_child(tutorial_heading)
 	tutorial_hint = _label("", 13)
-	tutorial_hint.custom_minimum_size.x = 270.0
+	tutorial_hint.custom_minimum_size.x = 420.0
+	tutorial_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	tutorial_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	column.add_child(tutorial_hint)
 	tutorial_locate = Button.new()
@@ -372,12 +378,13 @@ func _build_tutorial_opening_hint() -> void:
 	tutorial_locate.pressed.connect(_tutorial_locate_frontier)
 	column.add_child(tutorial_locate)
 	tutorial_locate.hide()
-	tutorial_highlight = Panel.new()
+	tutorial_highlight = Control.new()
 	tutorial_highlight.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tutorial_highlight.z_index = 8
-	tutorial_highlight.add_theme_stylebox_override("panel", HUD.surface(Color.TRANSPARENT, Color("#ffdc82"), 0, 3))
 	add_child(tutorial_highlight)
-	tutorial_highlight.hide()
+	tutorial_highlight.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	tutorial_highlight.draw.connect(_draw_tutorial_glows)
+	_layout_tutorial_panel()
 
 func _tutorial_locate_frontier() -> void:
 	var state: Dictionary = _state()
@@ -388,19 +395,78 @@ func _tutorial_locate_frontier() -> void:
 	_position_territory()
 	map_canvas.queue_redraw()
 
-func _tutorial_mark_button(button: Control, fallback: Control = null) -> void:
-	tutorial_target = button if is_instance_valid(button) and button.is_visible_in_tree() else fallback
+func _layout_tutorial_panel() -> void:
+	if not is_instance_valid(tutorial_panel):
+		return
+	var width: float = minf(520.0, maxf(240.0, size.x - 24.0))
+	tutorial_hint.custom_minimum_size.x = width - 16.0
+	tutorial_panel.size = Vector2(width, tutorial_panel.get_combined_minimum_size().y)
+	tutorial_panel.position = Vector2((size.x - tutorial_panel.size.x) * 0.5, header_panel.position.y + header_panel.size.y + 10.0)
 
-func _update_tutorial_highlight() -> void:
+func _tutorial_mark_visible(button: Control) -> void:
+	if is_instance_valid(button) and button.is_visible_in_tree() and not tutorial_targets.has(button):
+		tutorial_targets.append(button)
+
+func _tutorial_mark_button(button: Control, fallback: Control = null) -> void:
+	if is_instance_valid(button) and button.is_visible_in_tree():
+		_tutorial_mark_visible(button)
+	else:
+		_tutorial_mark_visible(fallback)
+		if fallback == global_selection_strip.get_child(2):
+			_tutorial_mark_visible(station_select_yards_button)
+			tutorial_world_kind = "shipyard"
+		elif fallback == global_selection_strip.get_child(0):
+			tutorial_world_kind = "station"
+
+func _update_tutorial_highlight(state: Dictionary, poses: Dictionary) -> void:
 	if not is_instance_valid(tutorial_highlight):
 		return
-	if not is_instance_valid(tutorial_target) or not tutorial_target.is_visible_in_tree() or empire_ui.dialog_visible():
-		tutorial_highlight.hide()
+	_layout_tutorial_panel()
+	tutorial_world_point = Vector2.INF
+	if not state.is_empty():
+		var home: Dictionary = state["planets"][0]
+		match tutorial_world_kind:
+			"station":
+				if ECONOMY.has_station(home):
+					tutorial_world_point = _screen_point(ECONOMY.station_position(state, 0, celestial_view.orbit_time(state)))
+					tutorial_world_radius = maxf(14.0, _station_radius() + 4.0)
+			"shipyard":
+				if not home["yards"].is_empty():
+					tutorial_world_point = _screen_point(ECONOMY.shipyard_position(state, 0, 0, float(state["elapsed"])))
+					tutorial_world_radius = maxf(14.0, HULL_ART.SHIPYARD_HALF_LENGTH * _ship_scale() + 4.0)
+			"ship":
+				if poses.has(tutorial_world_ship):
+					var pose: Dictionary = poses[tutorial_world_ship]
+					tutorial_world_point = _screen_point(pose["world"])
+					tutorial_world_radius = maxf(14.0, hull_art.ui_radius(str(pose["kind"])) * _ship_scale() * HULL_ART.visual_scale(str(pose["kind"])) + 4.0)
+			"frontier":
+				tutorial_world_point = _screen_point(state["map"]["points"][1])
+				tutorial_world_radius = maxf(18.0, 44.0 * _fit() * camera.zoom)
+	tutorial_highlight.queue_redraw()
+
+func _draw_tutorial_glows() -> void:
+	if empire_ui.dialog_visible() or (is_instance_valid(match_menu) and match_menu.visible) or (is_instance_valid(codex) and codex.visible):
 		return
-	var rect: Rect2 = tutorial_target.get_global_rect().grow(2.0)
-	tutorial_highlight.global_position = rect.position
-	tutorial_highlight.size = rect.size
-	tutorial_highlight.show()
+	var pulse: float = 0.55 + 0.45 * (0.5 + 0.5 * sin(visual_clock * TAU / 1.2))
+	var inverse: Transform2D = tutorial_highlight.get_global_transform().affine_inverse()
+	for button in tutorial_targets:
+		if not is_instance_valid(button) or not button.is_visible_in_tree():
+			continue
+		var bounds: Rect2 = button.get_global_rect()
+		var rect := Rect2(inverse * bounds.position, bounds.size)
+		# Layered translucent light, a bright core and an animated outer rim.
+		tutorial_highlight.draw_rect(rect, Color(1.0, 0.77, 0.30, 0.12 * pulse))
+		for layer in range(7, 0, -1):
+			tutorial_highlight.draw_rect(rect.grow(float(layer) * 1.6), Color(1.0, 0.72, 0.18, 0.042 * pulse * float(8 - layer)), false, 2.0, true)
+		tutorial_highlight.draw_rect(rect.grow(2.0), Color(1.0, 0.91, 0.53, pulse), false, 2.5, true)
+	if tutorial_world_point.is_finite() and Rect2(Vector2.ZERO, _projection_size()).has_point(tutorial_world_point):
+		var center: Vector2 = inverse * (map_canvas.get_global_rect().position + tutorial_world_point)
+		var radius: float = tutorial_world_radius
+		# The broad light overlaps the entity itself; the soft outer rings
+		# remain visible when the object is represented by a tiny flag.
+		for layer in range(12, 0, -1):
+			tutorial_highlight.draw_circle(center, radius + float(layer) * 1.8, Color(1.0, 0.76, 0.24, 0.013 * pulse), true, -1.0, true)
+		tutorial_highlight.draw_arc(center, radius + 4.0 + 5.0 * pulse, 0.0, TAU, 64, Color(1.0, 0.91, 0.55, pulse), 2.5, true)
 
 func _refresh_tutorial_opening_hint(state: Dictionary) -> void:
 	if not is_instance_valid(tutorial_hint) or state.is_empty():
@@ -411,7 +477,9 @@ func _refresh_tutorial_opening_hint(state: Dictionary) -> void:
 	var active: int = int(state["map"].get("tutorial_active_systems", 1))
 	var stations: Control = global_selection_strip.get_child(0)
 	var yards: Control = global_selection_strip.get_child(2)
-	tutorial_target = null
+	tutorial_targets.clear()
+	tutorial_world_kind = ""
+	tutorial_world_ship = -1
 	tutorial_locate.visible = active >= 2
 	tutorial_heading.text = "TUTORIAL · FRONTIER" if active >= 2 else "TUTORIAL · HOME SYSTEM"
 	if active >= 2:
@@ -422,8 +490,27 @@ func _refresh_tutorial_opening_hint(state: Dictionary) -> void:
 			hint = "6/7 · Build a Colony Ship\nA new star system is available. Select your Medium shipyard and build a Colony Ship. If needed, allow population and resources to recover."
 			_tutorial_mark_button(yard_commands.get("colony_ship"), yards)
 		else:
-			hint = "7/7 · Claim the frontier\nSelect your Colony Ship, click Locate frontier, then right-click the neutral star to colonize it. Wait for the new station to finish."
-			_tutorial_mark_button(tutorial_locate)
+			var colony: Dictionary = {}
+			for craft in state["ships"]:
+				if int(craft["owner"]) == _me() and craft["kind"] == "colony_ship":
+					colony = craft
+					if selected_units.has(int(craft["id"])):
+						break
+			if ECONOMY.colony_en_route(state, _me(), 1) or ECONOMY.colony_morphing(colony):
+				hint = "7/7 · Claim the frontier\nYour Colony Ship is establishing the new station. Wait for it to finish."
+				tutorial_world_kind = "frontier"
+			elif selected == 1 and send_colony_button.is_visible_in_tree():
+				hint = "7/7 · Claim the frontier\nClick Colonize to send your Colony Ship to the neutral star."
+				_tutorial_mark_visible(send_colony_button)
+				tutorial_world_kind = "frontier"
+			elif selected_units.has(int(colony["id"])):
+				hint = "7/7 · Claim the frontier\nClick Locate frontier, then right-click the glowing neutral star with your Colony Ship selected."
+				_tutorial_mark_visible(tutorial_locate)
+				tutorial_world_kind = "frontier"
+			else:
+				hint = "7/7 · Claim the frontier\nSelect the glowing Colony Ship. Then send it to the neutral star."
+				tutorial_world_kind = "ship"
+				tutorial_world_ship = int(colony["id"])
 	elif not bool(buildings.get("Metals", false)):
 		hint = "1/7 · Build Industry\nHarvesters mine automatically. Select your station and choose Industry to produce Metals. Wait until construction finishes."
 		_tutorial_mark_button(station_build_buttons.get("Metals"), stations)
@@ -439,6 +526,28 @@ func _refresh_tutorial_opening_hint(state: Dictionary) -> void:
 	else:
 		hint = "5/7 · Construct a Fighter\nSelect your shipyard and queue a Fighter. Ships cost credits to maintain, so build only what you need."
 		_tutorial_mark_button(yard_commands.get("fighter"), yards)
+	if active <= 2 and not tutorial_targets.is_empty() and not state["planets"].is_empty():
+		var job_kind: String = ""
+		var job_target: String = ""
+		if active == 1:
+			if not bool(buildings.get("Metals", false)):
+				job_kind = "economy_building"
+				job_target = "Metals"
+			elif not bool(buildings.get("Food", false)):
+				job_kind = "economy_building"
+				job_target = "Food"
+			elif not bool(buildings.get("habitation", false)):
+				job_kind = "habitation"
+			elif not bool(progress.get("shipyard", false)):
+				job_kind = "yard_upgrade"
+			else:
+				job_kind = "fighter"
+		elif not state["ships"].any(func(ship: Dictionary) -> bool: return int(ship["owner"]) == _me() and ship["kind"] == "colony_ship"):
+			job_kind = "colony_ship"
+		if not job_kind.is_empty() and state["planets"][0]["queue"].any(func(job: Dictionary) -> bool: return str(job["kind"]) == job_kind and (job_target.is_empty() or str(job.get("target", "")) == job_target)):
+			hint = hint.get_slice("\n", 0) + "\nConstruction underway. Wait for the queued job to complete."
+			tutorial_targets.clear()
+			tutorial_world_kind = ""
 	if tutorial_hint.text != hint:
 		tutorial_hint.text = hint
 
@@ -540,6 +649,7 @@ func _layout_match_header() -> void:
 	conquest_ui.header_height = 0.0 if alongside else HEADER_HEIGHT
 	conquest_ui.layout()
 	objectives_overlay.queue_redraw()
+	_layout_tutorial_panel()
 
 
 func _build_match_dialogs() -> void:
@@ -5103,6 +5213,13 @@ func _on_economy_changed() -> void:
 	publication_profile.clear()
 	_profiling_publication = true
 	var state: Dictionary = _state()
+	if bool(session.get("tutorial_active")) and not state.is_empty():
+		var next_extent: Vector2 = state["map"]["size"]
+		if tutorial_map_extent != Vector2.ZERO and next_extent != tutorial_map_extent:
+			var center: Vector2 = camera.world_center(tutorial_map_extent)
+			camera.zoom = clampf(camera.zoom * camera.fit(_projection_size(), tutorial_map_extent) / camera.fit(_projection_size(), next_extent), CAMERA_VIEW.MIN_ZOOM, _max_zoom())
+			_center_world(center)
+		tutorial_map_extent = next_extent
 	var started: int = Time.get_ticks_usec()
 	_refresh_territory(state)
 	publication_profile["territory_fog"] = float(Time.get_ticks_usec() - started) / 1000.0
@@ -5417,9 +5534,6 @@ func _pan_camera(direction: Vector2, delta: float) -> void:
 
 func _process(delta: float) -> void:
 	conquest_ui.pulse(delta)
-	if is_instance_valid(tutorial_hint):
-		_refresh_tutorial_opening_hint(_state())
-		_update_tutorial_highlight()
 	if formation_button != 0 and not Input.is_mouse_button_pressed(formation_button):
 		formation_button = 0
 		map_canvas.queue_redraw()
@@ -5455,6 +5569,9 @@ func _process(delta: float) -> void:
 			_update_direct_control(state, poses, delta)
 		else:
 			_follow_selection(state, poses)
+		if is_instance_valid(tutorial_hint):
+			_refresh_tutorial_opening_hint(state)
+			_update_tutorial_highlight(state, poses)
 		mining_audio_elapsed += delta
 		if mining_audio_elapsed >= 0.1:
 			mining_audio_elapsed = 0.0
@@ -5516,6 +5633,12 @@ func _center_world(point: Vector2) -> void:
 func _frame_starting_station(index: int) -> void:
 	var state: Dictionary = _state()
 	if selected != index or index < 0 or index >= state.get("planets", []).size() or selected_ship_id >= 0 or selected_yard >= 0 or selected_body >= 0 or selected_buildings.size() > 1:
+		return
+	if bool(session.get("tutorial_active")):
+		camera.zoom = 1.0
+		_center_world(state["map"]["points"][index])
+		_position_territory()
+		map_canvas.queue_redraw()
 		return
 	# Frame the station, attached yard and starting fleet at tactical scale.
 	var extent := Vector2(500.0, 500.0)
