@@ -3,6 +3,8 @@ extends RefCounted
 const HUD = preload("res://scripts/ui_theme.gd")
 const HOTKEYS = preload("res://scripts/command_hotkeys.gd")
 const CARD_UI = preload("res://scripts/command_card_ui.gd")
+const HULL_ART = preload("res://scripts/hull_art.gd")
+var preview_art := HULL_ART.new()
 
 const MUSIC_MIX_GAIN: float = 0.15
 const SETTINGS_PATH: String = "user://solarchy_settings.cfg"
@@ -23,6 +25,13 @@ var hotkey_heading: Label
 var hotkey_scroll: ScrollContainer
 var hotkey_status: Label
 var hotkey_pickers: Dictionary = {}
+var hotkey_badges: Dictionary = {}
+var hotkey_profile_picker: OptionButton
+var hotkey_profile_name: LineEdit
+var hotkey_save: Button
+var draft_keys: Dictionary = {}
+var draft_base: String = "Default"
+var capture_id: String = ""
 var keyboard_pan_percent: float = 100.0
 var mouse_pan_percent: float = 100.0
 var wheel_zoom_percent: float = 100.0
@@ -104,10 +113,13 @@ func _save_settings() -> void:
 	settings.set_value("camera", "keyboard_pan", keyboard_pan_percent)
 	settings.set_value("camera", "edge_pan", mouse_pan_percent)
 	settings.set_value("camera", "wheel_zoom", wheel_zoom_percent)
+	settings.set_value("hotkey_preferences", "active", hotkeys.profile_name)
+	if settings.has_section("hotkey_profiles"):
+		settings.erase_section("hotkey_profiles")
+	for name in hotkeys.profiles:
+		settings.set_value("hotkey_profiles", name, hotkeys.profiles[name])
 	if settings.has_section("hotkeys"):
 		settings.erase_section("hotkeys")
-	for id in hotkeys.overrides:
-		settings.set_value("hotkeys", id, hotkeys.overrides[id])
 	settings.save(SETTINGS_PATH)
 	apply_settings()
 
@@ -219,10 +231,22 @@ func _open_hotkey_editor() -> void:
 		title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		header.add_child(title_label)
 		var close := Button.new()
-		close.text = "Done"
+		close.text = "Cancel"
 		close.pressed.connect(hotkey_dialog.hide)
 		header.add_child(close)
 		HUD.action(close)
+		var profile_row := HBoxContainer.new()
+		body.add_child(profile_row)
+		profile_row.add_child(make_label.call("Profile", 14))
+		hotkey_profile_picker = OptionButton.new()
+		hotkey_profile_picker.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		profile_row.add_child(hotkey_profile_picker)
+		hotkey_profile_picker.item_selected.connect(_choose_hotkey_profile)
+		hotkey_profile_name = LineEdit.new()
+		hotkey_profile_name.placeholder_text = "Custom profile name"
+		hotkey_profile_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		hotkey_profile_name.text_changed.connect(func(_value: String) -> void: _refresh_hotkey_pickers())
+		profile_row.add_child(hotkey_profile_name)
 		var split := HBoxContainer.new()
 		split.add_theme_constant_override("separation", 12)
 		split.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -258,107 +282,227 @@ func _open_hotkey_editor() -> void:
 		hotkey_status.custom_minimum_size.y = 24
 		footer.add_child(hotkey_status)
 		var reset := Button.new()
-		reset.text = "Reset all"
+		reset.text = "Reset to preset"
 		reset.pressed.connect(_reset_hotkeys)
 		footer.add_child(reset)
+		hotkey_save = Button.new()
+		hotkey_save.text = "Save & use"
+		hotkey_save.pressed.connect(_save_hotkey_profile)
+		footer.add_child(hotkey_save)
+		HUD.action(hotkey_save)
 		hotkey_categories.select(0)
-		_show_hotkey_category(0)
+	_reload_profile_picker()
 	var available: Vector2 = (viewport_rect.call() as Rect2).size
 	hotkey_dialog.popup_centered(Vector2i(maxi(320, mini(850, floori(available.x) - 32)), maxi(240, mini(560, floori(available.y) - 32))))
 	_refresh_hotkey_pickers()
-	hotkey_status.text = "Changes save automatically."
+
+func _reload_profile_picker() -> void:
+	hotkey_profile_picker.clear()
+	for name in ["Default", "Grid"] + hotkeys.profiles.keys():
+		hotkey_profile_picker.add_item(str(name))
+		if name == hotkeys.profile_name:
+			hotkey_profile_picker.select(hotkey_profile_picker.item_count - 1)
+	_choose_hotkey_profile(hotkey_profile_picker.selected)
+
+func _choose_hotkey_profile(index: int) -> void:
+	capture_id = ""
+	var name: String = hotkey_profile_picker.get_item_text(index)
+	var data: Dictionary = hotkeys.profiles.get(name, {"base": name, "keys": {}})
+	draft_base = str(data["base"])
+	draft_keys = data["keys"].duplicate()
+	hotkey_profile_name.text = "" if name in ["Default", "Grid"] else name
+	_show_hotkey_category(hotkey_categories.get_selected_items()[0])
 
 func _hotkey_window_input(event: InputEvent) -> void:
-	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
-		hotkey_dialog.set_input_as_handled()
-		hotkey_dialog.hide()
+	if not event is InputEventKey or not event.pressed or event.echo:
+		return
+	if capture_id.is_empty():
+		if event.keycode == KEY_ESCAPE:
+			hotkey_dialog.set_input_as_handled()
+			hotkey_dialog.hide()
+		return
+	hotkey_dialog.set_input_as_handled()
+	if event.keycode == KEY_ESCAPE:
+		capture_id = ""
+		_refresh_hotkey_pickers()
+		return
+	var plain: int = event.physical_keycode
+	if plain in [KEY_CTRL, KEY_SHIFT, KEY_ALT, KEY_META]:
+		return
+	var key: int = 0 if plain == KEY_BACKSPACE else HOTKEYS.chord(event)
+	if not hotkeys.valid_key(key):
+		hotkey_status.text = "Reserved key. Press another key or Esc to cancel."
+		return
+	draft_keys[capture_id] = key
+	capture_id = ""
+	_refresh_hotkey_pickers()
 
 func _show_hotkey_category(index: int) -> void:
+	capture_id = ""
 	var category: String = str(HOTKEYS.EDITOR_CATEGORIES.keys()[index])
 	hotkey_heading.text = category
 	for child in hotkey_rows.get_children():
 		hotkey_rows.remove_child(child)
 		child.queue_free()
 	hotkey_pickers.clear()
+	hotkey_badges.clear()
 	hotkey_scroll.scroll_vertical = 0
 	if category == "Global":
-		var fixed: Label = make_label.call("Fixed: arrow keys, Esc, 0–9 control groups and mouse gestures.", 12)
-		hotkey_rows.add_child(fixed)
-	var previous_scope: String = ""
-	for id in hotkeys.entries:
-		if not HOTKEYS.editor_applies(category, str(id)):
-			continue
-		var entry: Dictionary = hotkeys.entries[id]
-		var scope: String = str(entry["scope"])
-		if scope != previous_scope and scope in ["Construction Build", "Station Trade"]:
-			var heading: Label = make_label.call(scope, 13)
-			heading.add_theme_color_override("font_color", HUD.ACCENT)
-			hotkey_rows.add_child(heading)
-		previous_scope = scope
-		var row := HBoxContainer.new()
-		hotkey_rows.add_child(row)
-		var caption: Label = make_label.call(HOTKEYS.editor_title(category, str(id)), 13)
-		caption.autowrap_mode = TextServer.AUTOWRAP_OFF
-		caption.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		caption.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		caption.tooltip_text = str(entry["title"])
-		row.add_child(caption)
-		var shared: Array[String] = HOTKEYS.editor_shared_categories(str(id))
-		if shared.size() > 1:
-			var link: Label = make_label.call("Shared · %d" % shared.size(), 11)
-			link.autowrap_mode = TextServer.AUTOWRAP_OFF
-			link.add_theme_color_override("font_color", HUD.ACCENT)
-			link.mouse_filter = Control.MOUSE_FILTER_STOP
-			link.tooltip_text = "Changing this key also affects:\n" + "\n".join(shared)
-			row.add_child(link)
-		var picker := OptionButton.new()
-		picker.custom_minimum_size.x = 86
-		var default_key: int = int(entry["default"])
-		if default_key == (KEY_MASK_CTRL | KEY_D):
-			picker.add_item("Ctrl+D (fixed)", default_key)
-			picker.custom_minimum_size.x = 125
-			picker.disabled = true
-		elif default_key == KEY_ESCAPE:
-			picker.add_item("Esc (fixed)", KEY_ESCAPE)
-			picker.disabled = true
+		hotkey_rows.add_child(make_label.call("Fixed: arrows, Esc, Tab, Space and numbered control groups.", 12))
+		for id in hotkeys.entries:
+			if hotkeys.entries[id]["scope"] == "General":
+				_add_binding_tile(hotkey_rows, str(id), str(hotkeys.entries[id]["title"]), false)
+	else:
+		var preview: Dictionary = HOTKEYS.preview_slots(category)
+		var grid := GridContainer.new()
+		grid.columns = 4
+		grid.add_theme_constant_override("h_separation", 5)
+		grid.add_theme_constant_override("v_separation", 5)
+		hotkey_rows.add_child(grid)
+		for i in range(16):
+			var command: String = ""
+			for id in preview:
+				if int(preview[id]) == i:
+					command = str(id)
+					break
+			var binding: String = "grid_%d" % i if draft_base == "Grid" else command
+			var title: String = HOTKEYS.editor_title(category, command) if not command.is_empty() else "—"
+			_add_binding_tile(grid, binding, title, true, command)
+		if draft_base == "Default":
+			for id in hotkeys.entries:
+				if HOTKEYS.editor_applies(category, str(id)) and not preview.has(id):
+					_add_binding_tile(hotkey_rows, str(id), HOTKEYS.editor_title(category, str(id)), false)
 		else:
-			for key in range(KEY_A, KEY_Z + 1):
-				picker.add_item(hotkeys.key_name(key), key)
-			for key in range(KEY_F1, KEY_F12 + 1):
-				picker.add_item(hotkeys.key_name(key), key)
-		row.add_child(picker)
-		hotkey_pickers[id] = picker
-		picker.item_selected.connect(_hotkey_changed.bind(str(id), picker))
+			hotkey_rows.add_child(make_label.call("Grid keys apply to positions on every command card. Fourth row uses Alt+ZXCV.", 12))
+		hotkey_rows.add_child(make_label.call("Preview includes commands unlocked later; actual availability varies.", 12))
 	_refresh_hotkey_pickers()
+
+func _preview_icon(command: String) -> Texture2D:
+	if command.is_empty():
+		return null
+	var kind: String = command.trim_prefix("yard_")
+	if command.begins_with("yard_") and HOTKEYS.ECONOMY.SHIP_KINDS.has(kind):
+		return preview_art.production_icon(kind, HUD.ACCENT)
+	if command in ["fleet_auto_mine", "field_Metals"]:
+		return HUD.resource_icon("Metals", 32)
+	if command in ["fleet_auto_mine_crystal", "field_Crystals"]:
+		return HUD.resource_icon("Crystals", 32)
+	var icon: String = command.trim_prefix("fleet_").trim_prefix("planet_build_").trim_prefix("build_")
+	var overrides: Dictionary = {"fleet_stance": "hold", "fleet_armada": "guard", "fleet_auto_repair": "repair", "fleet_auto_trade": "trade", "fleet_deliver_farm": "unload", "yard_upgrade": "upgrade", "yard_upgrade_large": "upgrade", "yard_station": "select_station", "yard_clear": "clear_rally", "yard_rally": "rally", "station_dyson": "dyson_sphere", "station_port_1": "yard", "station_trade": "trade", "build_housing": "habitation", "constructor_build_return": "return", "trade_return": "return", "field_enabled": "auto_mine", "colonize": "transform"}
+	return command_card_ui.icon(str(overrides.get(command, icon)), 40)
+
+func _add_binding_tile(parent: Container, id: String, title: String, tile: bool, command: String = "") -> void:
+	var button := Button.new()
+	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	button.custom_minimum_size = Vector2(90, 88) if tile else Vector2(100, 32)
+	if tile:
+		parent.add_child(button)
+		var content := VBoxContainer.new()
+		content.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		content.alignment = BoxContainer.ALIGNMENT_CENTER
+		content.add_theme_constant_override("separation", 1)
+		button.add_child(content)
+		content.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		content.offset_left = 4
+		content.offset_right = -4
+		content.offset_top = 3
+		content.offset_bottom = -3
+		var art := TextureRect.new()
+		art.texture = _preview_icon(command)
+		art.custom_minimum_size = Vector2(0, 28)
+		art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		content.add_child(art)
+		var caption: Label = make_label.call(title, 11)
+		caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		caption.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		caption.custom_minimum_size.y = 24
+		caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		content.add_child(caption)
+		var key_label: Label = make_label.call("—", 12)
+		key_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		key_label.add_theme_color_override("font_color", HUD.ACCENT)
+		key_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		content.add_child(key_label)
+		if not id.is_empty():
+			hotkey_badges[id] = key_label
+	else:
+		var row := HBoxContainer.new()
+		parent.add_child(row)
+		var caption: Label = make_label.call(title, 13)
+		caption.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(caption)
+		button.size_flags_horizontal = Control.SIZE_SHRINK_END
+		row.add_child(button)
+	if id.is_empty():
+		button.disabled = true
+		return
+	hotkey_pickers[id] = button
+	button.disabled = hotkeys.value(id, {}, draft_base) == KEY_ESCAPE
+	button.pressed.connect(func() -> void:
+		capture_id = id
+		_refresh_hotkey_pickers()
+		button.release_focus())
 
 func _refresh_hotkey_pickers() -> void:
-	for id in hotkey_pickers:
-		var picker: OptionButton = hotkey_pickers[id]
-		var index: int = picker.get_item_index(hotkeys.value(id, hotkeys.overrides))
-		if index >= 0:
-			picker.select(index)
-
-func _hotkey_changed(index: int, id: String, picker: OptionButton) -> void:
-	var key: int = picker.get_item_id(index)
-	var conflict: String = hotkeys.conflict(id, key, hotkeys.overrides)
-	if not conflict.is_empty():
-		hotkey_status.text = "%s is already assigned to %s." % [hotkeys.key_name(key), conflict]
-		_refresh_hotkey_pickers()
+	if not is_instance_valid(hotkey_save):
 		return
-	if key == int(hotkeys.entries[id]["default"]):
-		hotkeys.overrides.erase(id)
+	var bad: Array[String] = hotkeys.invalid_ids(draft_keys, draft_base)
+	for id in hotkey_pickers:
+		var button: Button = hotkey_pickers[id]
+		var display: String = "Press key…" if id == capture_id else hotkeys.key_name(hotkeys.value(id, draft_keys, draft_base))
+		if hotkey_badges.has(id):
+			(hotkey_badges[id] as Label).text = display
+		else:
+			button.text = display
+		button.modulate = Color("#ff8585") if bad.has(id) else Color.WHITE
+		var conflicts: Array[String] = hotkeys.conflict_ids(id, draft_keys, draft_base)
+		var titles: PackedStringArray = []
+		for other in conflicts:
+			titles.append(hotkeys.title_for(other))
+		button.tooltip_text = "Conflicts with: " + ", ".join(titles) if not titles.is_empty() else "Click, then press a key. Backspace clears."
+	for index in range(hotkey_categories.item_count):
+		var category: String = str(HOTKEYS.EDITOR_CATEGORIES.keys()[index])
+		var flagged: bool = false
+		for id in bad:
+			if id.begins_with("grid_"):
+				flagged = flagged or category != "Global"
+			elif HOTKEYS.editor_applies(category, id):
+				flagged = true
+		hotkey_categories.set_item_custom_fg_color(index, Color("#ff8585") if flagged else Color.WHITE)
+	var name: String = hotkey_profile_name.text.strip_edges()
+	var needs_name: bool = (not draft_keys.is_empty() and name.is_empty()) or name.to_lower() in ["default", "grid"] or name.length() > 48 or name.contains("=") or name.contains("[") or name.contains("]") or name.contains(";")
+	hotkey_save.disabled = not bad.is_empty() or not capture_id.is_empty() or needs_name
+	if not capture_id.is_empty():
+		hotkey_status.text = "Press any key · Backspace clears · Esc cancels"
+	elif not bad.is_empty():
+		hotkey_status.text = "%d conflicting bindings · resolve before saving" % bad.size()
+	elif needs_name:
+		hotkey_status.text = "Enter a valid custom profile name (up to 48 characters)."
 	else:
-		hotkeys.overrides[id] = key
-	hotkeys.sync_bindings(command_card_ui)
+		hotkey_status.text = "Ready to save and use."
+
+func _save_hotkey_profile() -> void:
+	if not hotkeys.invalid_ids(draft_keys, draft_base).is_empty() or not capture_id.is_empty():
+		return
+	var name: String = hotkey_profile_name.text.strip_edges()
+	if name.is_empty():
+		if not draft_keys.is_empty():
+			return
+		name = draft_base
+	elif name.to_lower() in ["default", "grid"] or name.length() > 48 or name.contains("=") or name.contains("[") or name.contains("]") or name.contains(";"):
+		return
+	else:
+		hotkeys.profiles[name] = {"base": draft_base, "keys": draft_keys.duplicate()}
+	hotkeys.select_profile(name, command_card_ui)
 	_save_settings()
-	hotkey_status.text = "Saved."
+	hotkey_dialog.hide()
 
 func _reset_hotkeys() -> void:
-	hotkeys.overrides.clear()
-	hotkeys.sync_bindings(command_card_ui)
+	capture_id = ""
+	draft_keys.clear()
 	_refresh_hotkey_pickers()
-	_save_settings()
-	hotkey_status.text = "Default hotkeys restored."
 
 func _set_mute_icon(button: Button, muted: bool) -> void:
 	var speaker: String = '<path d="M4 12H10L17 6V26L10 20H4Z"/>'

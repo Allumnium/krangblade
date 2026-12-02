@@ -1,5 +1,7 @@
 # Solarchy — standing project instructions
 
+- v0.185.0: Add Default and positional Grid hotkey presets, Ctrl+F follow, named local profiles and draft-based press-to-bind editor with 4×4 category card previews, conflict highlighting and explicit valid-only save. Grid rows QWER/ASDF/ZXCV/Alt+ZXCV; existing layout preserved, actual dynamic slots drive dispatch. Resolve default focus/F and fleet G/B conflicts; update labels and add stance, Disband and Dyson bindings. Runtime, visual, persistence and ENet pending.
+
 - v0.184.3: Shelve direct ship control by removing its command-card entry and hotkey registration/editor entry, including Codex shortcut. Retain dormant client piloting, authority order/input, RPCs and existing semantic tests for possible reactivation. Armada retains its existing slot; no other controls changed. Runtime/visual/ENet pending.
 
 - v0.184.2: Replace encyclopedic Codex articles with a concise player guide, opening Crown of the Sun overview, dedicated Favor & research topic and interactive related-topic links that clear search and synchronize navigation. Remove dormant arena article and detailed stat/recipe tables; preserve search, resource icons and existing window. No gameplay changes. Runtime/visual/ENet pending.

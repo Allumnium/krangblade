@@ -164,6 +164,9 @@ func refresh_info(viewport: Viewport) -> void:
 		return
 	var title: String = str(control.get_meta("command_title"))
 	var description: String = str(control.get_meta("command_hint", ""))
+	var shortcut: String = str(control.get_meta("hotkey", ""))
+	if not shortcut.is_empty() and shortcut != "Unbound" and not description.contains("[" + shortcut + "]"):
+		description += ("\n" if not description.is_empty() else "") + "[" + shortcut + "]"
 	if description.is_empty() or description.begins_with("["):
 		description = title + ("\n" + description if not description.is_empty() else "")
 	var recipe: Dictionary = {}
