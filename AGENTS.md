@@ -1,5 +1,7 @@
 # Solarchy — standing project instructions
 
+- v0.184.3: Shelve direct ship control by removing its command-card entry and hotkey registration/editor entry, including Codex shortcut. Retain dormant client piloting, authority order/input, RPCs and existing semantic tests for possible reactivation. Armada retains its existing slot; no other controls changed. Runtime/visual/ENet pending.
+
 - v0.184.2: Replace encyclopedic Codex articles with a concise player guide, opening Crown of the Sun overview, dedicated Favor & research topic and interactive related-topic links that clear search and synchronize navigation. Remove dormant arena article and detailed stat/recipe tables; preserve search, resource icons and existing window. No gameplay changes. Runtime/visual/ENet pending.
 
 - v0.184.1: Match summary uses a single content winner heading, category tabs, matching faction-colored accomplishment tables and a scrollable layout. Scores and victory rules unchanged; runtime, visual and ENet validation pending.

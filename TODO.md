@@ -1,6 +1,8 @@
 # Solarchy — development TODO
 
-## Active completion milestone — v0.184.2
+## Active completion milestone — v0.184.3
+
+- [ ] Verify Control absent from command cards and hotkey settings, Ctrl+D no longer enters piloting, existing saved overrides load, Armada and other commands remain usable; retained direct-control semantic/ENet coverage.
 
 - [ ] Verify concise Codex overview, topic search, related-topic links including filtered navigation, scroll and dismissal in menu/match; runtime/visual/ENet.
 
