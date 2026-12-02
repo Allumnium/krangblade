@@ -147,7 +147,10 @@ var tutorial_hint: Label
 var tutorial_heading: Label
 var tutorial_locate: Button
 var tutorial_exit: Button
-var tutorial_locate_system: int = 1
+var tutorial_focus_target: Dictionary = {}
+var tutorial_goal_zones: Array = []
+var tutorial_exit_requested: bool = false
+var tutorial_world_system: int = -1
 var tutorial_panel: PanelContainer
 var tutorial_highlight: Control
 var tutorial_targets: Array[Control] = []
@@ -358,7 +361,7 @@ func _build_ui() -> void:
 func _build_tutorial_opening_hint() -> void:
 	tutorial_panel = PanelContainer.new()
 	tutorial_panel.z_index = 5
-	tutorial_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tutorial_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	tutorial_panel.add_theme_stylebox_override("panel", HUD.surface(Color("#0c1928ed"), HUD.ACCENT, 8, 8))
 	add_child(tutorial_panel)
 	var column := VBoxContainer.new()
@@ -376,9 +379,9 @@ func _build_tutorial_opening_hint() -> void:
 	tutorial_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	column.add_child(tutorial_hint)
 	tutorial_locate = Button.new()
-	tutorial_locate.text = "Locate frontier"
+	tutorial_locate.text = "Focus camera"
 	tutorial_locate.focus_mode = Control.FOCUS_NONE
-	tutorial_locate.pressed.connect(_tutorial_locate_frontier)
+	tutorial_locate.pressed.connect(_tutorial_focus_camera)
 	column.add_child(tutorial_locate)
 	tutorial_locate.hide()
 	tutorial_exit = Button.new()
@@ -394,21 +397,56 @@ func _build_tutorial_opening_hint() -> void:
 	tutorial_highlight.draw.connect(_draw_tutorial_glows)
 	_layout_tutorial_panel()
 
-func _tutorial_locate_frontier() -> void:
-	var state: Dictionary = _state()
-	if int(state.get("map", {}).get("tutorial_active_systems", 0)) < 2:
-		return
-	camera.following = false
-	if tutorial_world_kind == "ship" and tutorial_world_ship >= 0:
+# The action target is independent of the pulsing guidance target.
+func _tutorial_focus_point(state: Dictionary) -> Vector2:
+	if state.is_empty() or tutorial_focus_target.is_empty():
+		return Vector2.INF
+	if tutorial_focus_target.has("ship"):
+		var id: int = int(tutorial_focus_target["ship"])
 		for craft in state["ships"]:
-			if int(craft["id"]) == tutorial_world_ship:
-				_center_world(craft["position"])
-				_position_territory()
-				map_canvas.queue_redraw()
-				return
-	_center_world(state["map"]["points"][tutorial_locate_system])
-	_position_territory()
-	map_canvas.queue_redraw()
+			if int(craft["id"]) != id:
+				continue
+			if int(craft["owner"]) != _me() and id != int(state.get("tutorial_lesson", {}).get("combat_target", -1)):
+				return Vector2.INF
+			return ship_motion.world_position(craft, state["map"]["points"], session)
+	elif tutorial_focus_target.has("system"):
+		var index: int = int(tutorial_focus_target["system"])
+		if index >= 0 and index < int(state["map"].get("tutorial_active_systems", 0)):
+			return state["map"]["points"][index]
+	return Vector2.INF
+
+func _tutorial_focus_camera() -> void:
+	var state: Dictionary = _state()
+	var point: Vector2 = _tutorial_focus_point(state)
+	if not point.is_finite():
+		_refresh_tutorial_opening_hint(state)
+		return
+	if tutorial_focus_target.has("ship"):
+		var extent := Vector2(650.0, 650.0)
+		camera.zoom = maxf(camera.zoom, _bounds_zoom(Rect2(-extent, extent * 2.0)))
+	_minimap_pan_to(point)
+
+# Apply once, never hide/show a held button during per-frame refresh.
+func _tutorial_apply_actions(state: Dictionary) -> void:
+	var available: bool = _tutorial_focus_point(state).is_finite()
+	if available:
+		var caption: String = str(tutorial_focus_target.get("caption", "Focus camera"))
+		if tutorial_locate.text != caption:
+			tutorial_locate.text = caption
+	if tutorial_locate.visible != available:
+		tutorial_locate.visible = available
+	if available:
+		_tutorial_mark_visible(tutorial_locate)
+	if tutorial_exit.visible != tutorial_exit_requested:
+		tutorial_exit.visible = tutorial_exit_requested
+	if tutorial_exit_requested:
+		_tutorial_mark_visible(tutorial_exit)
+
+func _tutorial_goal_zone(state: Dictionary, index: int, caption: String) -> void:
+	if index < 0 or index >= int(state["map"].get("tutorial_active_systems", 0)):
+		return
+	var radius: float = float(state["map"].get("tutorial_sector_size", 7000.0)) * 0.22
+	tutorial_goal_zones.append({"point": state["map"]["points"][index], "radius": radius, "label": caption})
 
 func _layout_tutorial_panel() -> void:
 	if not is_instance_valid(tutorial_panel):
@@ -461,7 +499,8 @@ func _update_tutorial_highlight(state: Dictionary, poses: Dictionary) -> void:
 							tutorial_world_radius = 18.0
 							break
 			"frontier":
-				tutorial_world_point = _screen_point(state["map"]["points"][tutorial_locate_system])
+				if tutorial_world_system >= 0 and tutorial_world_system < int(state["map"].get("tutorial_active_systems", 0)):
+					tutorial_world_point = _screen_point(state["map"]["points"][tutorial_world_system])
 				tutorial_world_radius = maxf(18.0, 44.0 * _fit() * camera.zoom)
 	tutorial_highlight.queue_redraw()
 
@@ -501,16 +540,20 @@ func _refresh_tutorial_opening_hint(state: Dictionary) -> void:
 	tutorial_targets.clear()
 	tutorial_world_kind = ""
 	tutorial_world_ship = -1
-	tutorial_locate.visible = active >= 2
-	tutorial_locate_system = 1
-	tutorial_locate.text = "Locate frontier"
-	tutorial_exit.hide()
+	tutorial_world_system = -1
+	tutorial_focus_target.clear()
+	tutorial_goal_zones.clear()
+	tutorial_exit_requested = false
 	tutorial_heading.text = "TUTORIAL · FRONTIER" if active >= 2 else "TUTORIAL · HOME SYSTEM"
 	if active >= 3:
 		_refresh_tutorial_later_hint(state, yards)
+		_tutorial_apply_actions(state)
 		return
 	if active >= 2:
 		var owns_frontier: bool = int(state["planets"][1]["owner"]) == _me() and ECONOMY.has_station(state["planets"][1])
+		if not owns_frontier:
+			_tutorial_goal_zone(state, 1, "Frontier")
+			tutorial_world_system = 1
 		if owns_frontier:
 			hint = "Frontier secured!\nYour second station has its own production, storage and shipyard. The next sector is opening."
 		elif not state["ships"].any(func(ship: Dictionary) -> bool: return int(ship["owner"]) == _me() and ship["kind"] == "colony_ship"):
@@ -531,13 +574,11 @@ func _refresh_tutorial_opening_hint(state: Dictionary) -> void:
 				_tutorial_mark_visible(send_colony_button)
 				tutorial_world_kind = "frontier"
 			elif selected_units.has(int(colony["id"])):
-				hint = "7/7 · Claim the frontier\nClick Locate frontier, then right-click the glowing neutral star with your Colony Ship selected."
-				_tutorial_mark_visible(tutorial_locate)
+				hint = "7/7 · Claim the frontier\nThe gold minimap objective marks the Frontier. Right-click the marked star on the minimap, or left-click to pan there and right-click the glowing neutral star."
 				tutorial_world_kind = "frontier"
 			else:
 				hint = "7/7 · Claim the frontier\nSelect the glowing Colony Ship. Then send it to the neutral star."
-				tutorial_world_kind = "ship"
-				tutorial_world_ship = int(colony["id"])
+				_tutorial_ship_cue(colony)
 	elif not bool(buildings.get("Metals", false)):
 		hint = "1/7 · Build Industry\nHarvesters mine automatically. Select your station and choose Industry to produce Metals. Wait until construction finishes."
 		_tutorial_mark_button(station_build_buttons.get("Metals"), stations)
@@ -577,6 +618,7 @@ func _refresh_tutorial_opening_hint(state: Dictionary) -> void:
 			tutorial_world_kind = ""
 	if tutorial_hint.text != hint:
 		tutorial_hint.text = hint
+	_tutorial_apply_actions(state)
 
 func _tutorial_owned_hull(state: Dictionary, kind: String) -> Dictionary:
 	var first: Dictionary = {}
@@ -593,8 +635,7 @@ func _tutorial_ship_cue(craft: Dictionary) -> void:
 		return
 	tutorial_world_kind = "ship"
 	tutorial_world_ship = int(craft["id"])
-	tutorial_locate.text = "Locate " + UI_TEXT.ship_kind_name(str(craft["kind"]))
-	_tutorial_mark_visible(tutorial_locate)
+	tutorial_focus_target = {"ship": tutorial_world_ship, "caption": "Locate " + UI_TEXT.ship_kind_name(str(craft["kind"]))}
 
 func _tutorial_has_queued_hull(state: Dictionary, kind: String) -> bool:
 	for system in state["planets"]:
@@ -611,14 +652,13 @@ func _refresh_tutorial_later_hint(state: Dictionary, yards: Control) -> void:
 	var modal_tab: int = -1
 	var modal_controls: Array = []
 	tutorial_heading.text = "TUTORIAL · NEIGHBOR" if active == 3 else "TUTORIAL · IMPERIAL COUNCIL"
-	tutorial_locate.visible = false
 	if not state.get("match_result", {}).is_empty() or state.get("eliminated", []).has(_me()):
 		hint = "Tutorial session ended. Return to the menu to replay."
-		tutorial_exit.show()
+		tutorial_exit_requested = true
 	elif bool(lesson.get("complete", false)):
 		tutorial_heading.text = "TUTORIAL COMPLETE"
 		hint = "You have expanded, traded, defeated a pirate, voted and contributed research. In Crown of Suns, reach 100 Imperial favor or defeat the Empire to win. Continue practicing or return to the main menu."
-		tutorial_exit.show()
+		tutorial_exit_requested = true
 		_tutorial_mark_visible(tutorial_exit)
 	elif active == 3:
 		if not ECONOMY.diplomacy_allows(state, _me(), 2, "trade"):
@@ -639,7 +679,6 @@ func _refresh_tutorial_later_hint(state: Dictionary, yards: Control) -> void:
 				if not _tutorial_has_queued_hull(state, "ship"):
 					_tutorial_mark_button(yard_commands.get("ship"), yards)
 			else:
-				tutorial_locate.show()
 				_tutorial_ship_cue(freighter)
 				if selected_units.has(int(freighter["id"])):
 					_tutorial_mark_visible(command_buttons.get("auto_trade"))
@@ -651,7 +690,6 @@ func _refresh_tutorial_later_hint(state: Dictionary, yards: Control) -> void:
 				if not _tutorial_has_queued_hull(state, "fighter"):
 					_tutorial_mark_button(yard_commands.get("fighter"), yards)
 			else:
-				tutorial_locate.show()
 				_tutorial_ship_cue(fighter)
 				if selected_units.has(int(fighter["id"])):
 					_tutorial_mark_visible(command_buttons.get("patrol"))
@@ -666,7 +704,6 @@ func _refresh_tutorial_later_hint(state: Dictionary, yards: Control) -> void:
 				if not _tutorial_has_queued_hull(state, "fighter"):
 					_tutorial_mark_button(yard_commands.get("fighter"), yards)
 			elif not selected_units.has(int(fighter["id"])):
-				tutorial_locate.show()
 				_tutorial_ship_cue(fighter)
 				_tutorial_mark_visible(global_selection_strip.get_child(1))
 			else:
@@ -674,9 +711,8 @@ func _refresh_tutorial_later_hint(state: Dictionary, yards: Control) -> void:
 				var target_id: int = int(lesson.get("combat_target", -1))
 				for craft in state["ships"]:
 					if int(craft["id"]) == target_id:
-						tutorial_locate.show()
 						_tutorial_ship_cue(craft)
-						tutorial_locate.text = "Locate pirate"
+						tutorial_focus_target["caption"] = "Locate pirate"
 						break
 		else:
 			hint = "The Imperial Core is opening."
@@ -696,18 +732,16 @@ func _refresh_tutorial_later_hint(state: Dictionary, yards: Control) -> void:
 			else:
 				hint += "\nConstruction underway."
 		else:
-			tutorial_locate.show()
 			_tutorial_ship_cue(vessel)
 			if selected_units.has(int(vessel["id"])):
 				_tutorial_mark_visible(command_buttons.get("auto_research"))
 			hint += "\nAllow the vessel to obtain Crystals and contribute research."
 	elif not bool(lesson.get("imperial_trade", false)):
 		hint = "13/13 · Earn Imperial favor\nTrade with the Empire for favor. Keep Auto-Trade enabled on a Freighter and allow it to complete an Imperial transaction."
-		tutorial_locate.show()
-		tutorial_locate_system = 3
-		tutorial_locate.text = "Locate Empire"
+		tutorial_world_system = 3
 		tutorial_world_kind = "frontier"
-		_tutorial_mark_visible(tutorial_locate)
+		_tutorial_goal_zone(state, 3, "Empire")
+		tutorial_focus_target = {"system": 3, "caption": "Locate Empire"}
 		_tutorial_mark_visible(empire_button)
 		modal_hint = "Favor tracks Imperial trade, research and combat. In a normal match, 100 favor wins."
 		modal_tab = 0
@@ -1385,7 +1419,7 @@ func _minimap_order(mouse: InputEventMouseButton) -> void:
 			_refresh_command_mode()
 
 func _draw_minimap() -> void:
-	minimap_view.draw(selected, selected_units, selected_field, selected_rock, building_selection_kind == "station")
+	minimap_view.draw(selected, selected_units, selected_field, selected_rock, building_selection_kind == "station", tutorial_goal_zones, visual_clock)
 
 func _population_texture(pixels: int = 24) -> Texture2D:
 	if not population_icons.has(pixels):
