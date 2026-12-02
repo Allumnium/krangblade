@@ -250,13 +250,26 @@ func register(button: Button, id: String) -> void:
 	label.add_theme_color_override("font_outline_color", Color("#101b29"))
 	label.add_theme_constant_override("outline_size", 3)
 	button.add_child(label)
-	label.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	label.offset_left = -34.0
+	label.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	label.offset_left = 2.0
 	label.offset_right = -2.0
-	label.offset_top = 0.0
-	label.offset_bottom = 18.0
+	label.offset_top = 1.0
+	label.offset_bottom = 15.0
+	label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	label.clip_text = true
+	button.resized.connect(_fit_badge.bind(button, label))
 	entries[id]["button"] = button
 	entries[id]["badge"] = label
+
+func _fit_badge(button: Button, label: Label) -> void:
+	if not is_instance_valid(button) or not is_instance_valid(label):
+		return
+	var font: Font = label.get_theme_font("font")
+	var points: int = 12
+	var width: float = maxf(1.0, button.size.x - 4.0)
+	while points > 8 and font.get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, points).x > width:
+		points -= 1
+	label.add_theme_font_size_override("font_size", points)
 
 func value(id: String, candidate: Dictionary, base: String = "") -> int:
 	if id.begins_with("grid_"):
@@ -418,7 +431,10 @@ func sync_bindings(card_ui: RefCounted) -> void:
 			button.set_meta("hotkey", hint)
 			card_ui.set_hint(button, card_ui.hint(button) + ("\n" if not card_ui.hint(button).is_empty() else "") + "[" + hint + "]")
 		var badge: Label = entry["badge"]
-		badge.text = "" if key == 0 else hint
+		var badge_text: String = "" if key == 0 else hint
+		if badge.text != badge_text:
+			badge.text = badge_text
+			_fit_badge(button, badge)
 		if key == 0:
 			continue
 		var shortcuts: Array = _buttons_by_key.get(key, [])

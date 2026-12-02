@@ -1,6 +1,8 @@
 # Solarchy — development TODO
 
-## Active completion milestone — v0.185.0
+## Active completion milestone — v0.185.1
+
+- [ ] Visually verify hotkey editor and live badges at narrow and wide resolutions, long modifier chords, capture/conflict highlights, profile names and scroll/dismissal.
 
 - [ ] Verify Default and Grid profiles, all command card contexts/slot changes, Ctrl+F, conflict pairs, profile migration, capture, cancellation and save, command-card icon previews, tooltip/badge parity, menu/match persistence, Godot/ENet.
 

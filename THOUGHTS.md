@@ -1,5 +1,7 @@
 # Solarchy — active thoughts
 
+- v0.185.1: Refine hotkey editor spacing, profile header and status/footer separation; clipped fixed-height icon cards with bounded key/caption regions, shorter captions and full tooltips, distinct conflict/capture borders, viewport-clamped popup with scroll fallback, and adaptive in-match hotkey badge width/font. No binding behavior changes. Visual/runtime/ENet validation pending.
+
 - v0.185.0: Add Default and positional Grid hotkey presets, Ctrl+F follow, named local profiles and draft-based press-to-bind editor with 4×4 category card previews, conflict highlighting and explicit valid-only save. Grid rows QWER/ASDF/ZXCV/Alt+ZXCV; existing layout preserved, actual dynamic slots drive dispatch. Resolve default focus/F and fleet G/B conflicts; update labels and add stance, Disband and Dyson bindings. Runtime, visual, persistence and ENet pending.
 
 - v0.184.3: Shelve direct ship control by removing its command-card entry and hotkey registration/editor entry, including Codex shortcut. Retain dormant client piloting, authority order/input, RPCs and existing semantic tests for possible reactivation. Armada retains its existing slot; no other controls changed. Runtime/visual/ENet pending.
