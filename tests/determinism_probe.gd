@@ -11,6 +11,7 @@ func _initialize() -> void:
 	var ticks: int = 3000
 	var seed_value: int = 827
 	var every: int = 500
+	var difficulty: String = "Normal"
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--scenario="):
 			scenario = arg.get_slice("=", 1)
@@ -18,9 +19,11 @@ func _initialize() -> void:
 			ticks = int(arg.get_slice("=", 1))
 		elif arg.begins_with("--seed="):
 			seed_value = int(arg.get_slice("=", 1))
+		elif arg.begins_with("--difficulty="):
+			difficulty = arg.get_slice("=", 1)
 		elif arg.begins_with("--every="):
 			every = maxi(1, int(arg.get_slice("=", 1)))
-	var state: Dictionary = _create(scenario, seed_value)
+	var state: Dictionary = _create(scenario, seed_value, difficulty)
 	if state.is_empty():
 		push_error("Unknown scenario")
 		quit(2)
@@ -47,7 +50,7 @@ func _initialize() -> void:
 		ECON.end_authority_hull_scope()
 	quit()
 
-func _create(scenario: String, seed_value: int) -> Dictionary:
+func _create(scenario: String, seed_value: int, difficulty: String = "Normal") -> Dictionary:
 	var roster: Dictionary = {}
 	var players: Array[int] = []
 	var count: int = 4 if scenario in ["ai_match", "imperial_match"] else 2
@@ -55,7 +58,7 @@ func _create(scenario: String, seed_value: int) -> Dictionary:
 		players.append(owner)
 		roster[owner] = {"team": owner, "ai": true, "color": owner}
 	if scenario in ["ai_match", "imperial_match"]:
-		var state: Dictionary = ECON.create(MAP.generate(seed_value, count, "Radial"), roster, players)
+		var state: Dictionary = ECON.create(MAP.generate(seed_value, count, "Radial", MAP.DEFAULT_PIRATES, {"ai_difficulty": difficulty}), roster, players)
 		if scenario == "imperial_match":
 			if not ECON.initialize_imperial_core(state):
 				push_error("Imperial match bootstrap failed")
@@ -113,4 +116,4 @@ func _report_imperial(tick: int, state: Dictionary) -> void:
 		var key: String = str(system["owner"])
 		if factions.has(key) and ECON.has_station(system):
 			factions[key]["stations"] += 1
-	print("IMPERIAL_MATCH " + JSON.stringify({"tick": tick, "elapsed": state["elapsed"], "imperial_collapsed": state.get("imperial_collapsed", false), "result": state["match_result"], "factions": factions}))
+	print("IMPERIAL_MATCH " + JSON.stringify({"tick": tick, "elapsed": state["elapsed"], "difficulty": state["map"]["settings"]["ai_difficulty"], "imperial_collapsed": state.get("imperial_collapsed", false), "result": state["match_result"], "factions": factions}))

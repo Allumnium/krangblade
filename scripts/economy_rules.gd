@@ -5457,6 +5457,7 @@ static func _choose_international_delivery(state: Dictionary, ship: Dictionary, 
 				if a == int(ship["at"]) and (ship["position"] as Vector2).distance_to(pickup) <= STATION_DOCK_RANGE + EPS:
 					score *= 0.5
 				score *= 0.75 if int(convoy_routes.get(Vector2i(a, b), 0)) > 0 else 1.0
+				score /= _ai_imperial_trade_weight(state, owner, partner)
 				if score < best:
 					best = score
 					source = a
@@ -6203,7 +6204,7 @@ static func _choose_carried_export(state: Dictionary, ship: Dictionary, teams: A
 		if path.is_empty() and int(ship["at"]) != node:
 			continue
 		var distance: float = (ship["position"] as Vector2).distance_to(station_position(state, node, float(state["elapsed"])))
-		var score: float = value / (100.0 + distance)
+		var score: float = value / (100.0 + distance) * _ai_imperial_trade_weight(state, owner, buyer)
 		if score > best:
 			best = score
 			target = node
@@ -14113,6 +14114,12 @@ static func _ai_diplomacy_choice(state: Dictionary, player: int, estimates: Dict
 			var advantage: float = fleet / maxf(1.0, expected_cost)
 			if choice.is_empty() and now >= AI_DIPLOMACY_OPENING and wars < 2 and int(own["stations"]) > 0 and int(rival["stations"]) > 0 and proximity > 0.0 and fleet >= 6.0 and advantage > 1.35:
 				choice = {"action": "declare_war", "score": minf(4.0, advantage) + proximity - 0.5 * wars}
+		if _ai_favor_tier(state, player) > 0:
+			# Preserve access to Imperial markets; avoid costly elective wars.
+			if choice.get("action", "") == "declare_war" and (is_imperial_owner(state, other) or _ai_favor_urgent(state, player) or fleet / maxf(1.0, rival_power + enemy_burden) < 3.0):
+				choice = {}
+			if relation == DIPLO_WAR and int(entry.get("peace_offer", 0)) != player and (is_imperial_owner(state, other) or _ai_favor_urgent(state, player)):
+				choice = {"action": "peace", "score": 5.0}
 		var action: String = str(choice.get("action", ""))
 		var score: float = float(choice.get("score", 0.0))
 		if not action.is_empty() and score > best_score:
@@ -14978,8 +14985,75 @@ static func _ai_research_policy(state: Dictionary, player: int) -> void:
 		if int(ship["owner"]) == player and ship.get("kind", "") == "science_ship" and not autocast_enabled(ship, "research"):
 			set_autocast(state, player, [ship["id"]], "research", true)
 
+# Difficulty changes decisions only, not simulation prices, income or favor.
+static func _ai_favor_tier(state: Dictionary, player: int) -> int:
+	if not state.has("imperial_owner") or not state.get("ai_players", []).has(player) or is_imperial_owner(state, player):
+		return -1
+	return maxi(0, ["Easy", "Normal", "Hard"].find(str(state["map"].get("settings", {}).get("ai_difficulty", "Normal"))))
+
+static func _ai_favor_urgent(state: Dictionary, player: int) -> bool:
+	if imperial_favor(state, player) >= 70.0:
+		return true
+	for other in state.get("imperial_favor", {}):
+		if int(other) != player and not state.get("eliminated", []).has(other) and imperial_favor(state, int(other)) >= 80.0:
+			return true
+	return false
+
+static func _ai_imperial_trade_weight(state: Dictionary, player: int, partner: int) -> float:
+	var tier: int = _ai_favor_tier(state, player)
+	if tier <= 0 or not is_imperial_owner(state, partner):
+		return 1.0
+	return (2.5 if tier == 2 else 1.8) * (1.5 if _ai_favor_urgent(state, player) else 1.0)
+
+static func _ai_favor_goal(state: Dictionary, player: int, index: int, census: Dictionary) -> Array:
+	var tier: int = _ai_favor_tier(state, player)
+	if tier <= 0:
+		return []
+	var p: Dictionary = state["planets"][index]
+	var counts: Dictionary = census["counts"]
+	var sectors: int = census["owned"].size()
+	var empire: int = int(state.get("imperial_owner", 0))
+	var urgent: bool = _ai_favor_urgent(state, player)
+	var capital: int = int(state["map"].get("imperial_system", -1))
+	var known: bool = _trade_sector_known(state, player, capital)
+	# Early scouts reveal routes without granting hidden map information.
+	if counts["scout"] < (2 if tier == 2 else 1):
+		return ["scout", ""]
+	if counts["fighter"] < 3:
+		return ["fighter", ""]
+	var stock: Dictionary = empire_station_stock(state, player)
+	var crystal_supply: bool = float(stock.get("Crystals", 0.0)) >= 20.0
+	if building_available(p, "Crystals", state) and production_level(p, "Crystals") == 0 and has_planets(p):
+		return ["economy", "Crystals"]
+	# Spend actual supplies; reserve enough income for the fleet.
+	var wages: float = 0.0
+	for kind in counts:
+		wages += float(counts[kind]) * ship_upkeep(kind) * _council_upkeep_multiplier(state, player, kind)
+	var spare: float = base_galactic_income(state, player) + resident_tax_income(state, player) - wages
+	if spare < 12.0:
+		return []
+	var science_target: int = mini(5 if tier == 2 else 3, sectors + (2 if urgent else 1))
+	if _ai_research_active(state) and crystal_supply and counts["science_ship"] < science_target:
+		return ["science_ship", ""]
+	if known and diplomacy_allows(state, player, empire, "trade"):
+		var opportunity: bool = false
+		for resource in RESOURCES:
+			if market_trade_quantity(state, player, empire, resource) > 5.0 or market_trade_quantity(state, empire, player, resource) > 5.0:
+				opportunity = true
+				break
+		var freight_target: int = mini(12 if tier == 2 else 8, sectors * 2 + (2 if urgent else 0))
+		if opportunity and counts["ship"] < freight_target:
+			return ["ship", ""]
+	if counts["fighter"] < mini(18 if tier == 2 else 12, sectors * 3 + (5 if tier == 2 else 3)):
+		return ["fighter", ""]
+	return []
+
 static func _ai_turn(state: Dictionary, graph: Dictionary, player: int) -> void:
 	_ai_research_policy(state, player)
+	if _ai_favor_tier(state, player) > 0:
+		for craft in state["ships"]:
+			if int(craft["owner"]) == player and craft["kind"] == "scout" and not autocast_enabled(craft, "explore"):
+				set_autocast(state, player, [craft["id"]], "explore", true)
 	var home: int = military_home(state, player)
 	if home < 0:
 		_ai_resettle(state, player)
@@ -15010,6 +15084,11 @@ static func _ai_turn(state: Dictionary, graph: Dictionary, player: int) -> void:
 			enqueue(state, player, index, "economy", "orbital_housing")
 			continue
 		var goal: Array = _ai_station_goal(state, player, home, index, census, expansion)
+		# Basic infrastructure and the first expansion remain prerequisites.
+		if operational_shipyards(p) > 0 and production_level(p, "Metals") > 0 and (not has_planets(p) or production_level(p, "Food") > 0) and not (expansion and counts["colony_ship"] == 0 and index == home):
+			var favor_goal: Array = _ai_favor_goal(state, player, index, census)
+			if not favor_goal.is_empty():
+				goal = favor_goal
 		if not (goal[0] as String).is_empty():
 			_ai_pursue_station_goal(state, player, index, goal[0], goal[1], counts)
 	var available: Array = _ai_trade_escorts(state, player, census["fighters"])
@@ -15053,6 +15132,9 @@ static func _ai_trade_escorts(state: Dictionary, player: int, fighters: Array) -
 		var key := Vector2i(int(freight.get("source", -1)), int(freight.get("dest", -1)))
 		for kind in ["fighter", "cruiser"]:
 			if (kind == "fighter" and guarded.has(target)) or (kind == "cruiser" and (cruiser_guarded.has(target) or int(groups.get(key, 0)) < 3 or key.y < 0)):
+				continue
+			# Keep a combat reserve for favor expeditions instead of escorting every idle trader.
+			if _ai_favor_tier(state, player) > 0 and (key.y < 0 or available.size() <= 4):
 				continue
 			var nearest: Dictionary = {}
 			var distance: float = INF
@@ -15134,7 +15216,8 @@ static func _sync_ai_convoy_armadas(state: Dictionary, player: int, freighters: 
 # Prefer visible pirate installations and ships over ordinary offensive
 # objectives. Existing command validation and withdrawal stay authoritative.
 static func _ai_hunt_pirates(state: Dictionary, player: int, ready: Array) -> bool:
-	if ready.is_empty() or not empires_hostile(state, player, PIRATE_OWNER):
+	var tier: int = _ai_favor_tier(state, player)
+	if ready.is_empty() or not empires_hostile(state, player, PIRATE_OWNER) or (tier == 0 and float(state["elapsed"]) < 300.0):
 		return false
 	var center: Vector2 = Vector2.ZERO
 	for craft in ready:
@@ -15149,21 +15232,22 @@ static func _ai_hunt_pirates(state: Dictionary, player: int, ready: Array) -> bo
 			continue
 		var distance: float = center.distance_to(craft["position"])
 		if craft["kind"] == "pirate_base":
-			distance *= 0.75
+			distance *= 0.40 if tier > 0 else 0.75
 		if distance < best:
 			best = distance
 			victim = int(craft["id"])
 	for source in _pirate_station_sources(state):
 		if not vision.has(vision_cell(source["position"])):
 			continue
-		var distance: float = center.distance_to(source["position"]) * 0.75
+		var distance: float = center.distance_to(source["position"]) * (0.40 if tier > 0 else 0.75)
 		if distance < best:
 			best = distance
 			victim = int(source["id"])
 	if victim == -1:
 		return false
 	var home: int = military_home(state, player)
-	_ai_task_forces(state, military_graph(state), player, home, -1, victim, ready, home, ceili(float(ready.size()) * 0.25))
+	var reserve: float = 0.50 if tier == 0 else (0.15 if tier == 2 or (tier > 0 and _ai_favor_urgent(state, player)) else 0.25)
+	_ai_task_forces(state, military_graph(state), player, home, -1, victim, ready, home, ceili(float(ready.size()) * reserve))
 	return true
 
 
