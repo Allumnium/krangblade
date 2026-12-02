@@ -1,0 +1,176 @@
+[
+  {
+    "role": "fighter",
+    "gender": "male",
+    "text": "Standing by. Changing vector. Going in hot.",
+    "terms": [
+      "young",
+      "confident",
+      "energetic",
+      "crisp",
+      "american",
+      "casual",
+      "game"
+    ]
+  },
+  {
+    "role": "cruiser",
+    "gender": "male",
+    "text": "Awaiting orders. Helm, bring us around. All batteries, engage.",
+    "terms": [
+      "deep",
+      "husky",
+      "rough",
+      "gravel",
+      "raspy",
+      "veteran",
+      "mature"
+    ]
+  },
+  {
+    "role": "destroyer",
+    "gender": "male",
+    "text": "You have the bridge. Set our heading. Open fire.",
+    "terms": [
+      "authoritative",
+      "command",
+      "deep",
+      "mature",
+      "old",
+      "formal",
+      "measured"
+    ]
+  },
+  {
+    "role": "railgun_ship",
+    "gender": "female",
+    "text": "Fire control standing by. Repositioning. Firing solution acquired.",
+    "terms": [
+      "precise",
+      "clear",
+      "calm",
+      "professional",
+      "focused",
+      "articulate"
+    ]
+  },
+  {
+    "role": "scout",
+    "gender": "female",
+    "text": "Ready to explore. Let's take a look. On my way.",
+    "terms": [
+      "young",
+      "bright",
+      "energetic",
+      "friendly",
+      "casual",
+      "adventurous"
+    ]
+  },
+  {
+    "role": "harvester",
+    "gender": "male",
+    "text": "Ready for another shift. Moving the rig. You got it, boss.",
+    "terms": [
+      "rough",
+      "gravel",
+      "raspy",
+      "casual",
+      "working",
+      "middle aged",
+      "warm"
+    ]
+  },
+  {
+    "role": "freighter",
+    "gender": "male",
+    "text": "Cargo captain here. Setting course. Whatever pays the bills.",
+    "terms": [
+      "conversational",
+      "warm",
+      "mature",
+      "relaxed",
+      "friendly",
+      "natural"
+    ]
+  },
+  {
+    "role": "science_ship",
+    "gender": "female",
+    "text": "Research team online. An interesting destination. We'll investigate.",
+    "terms": [
+      "articulate",
+      "intelligent",
+      "clear",
+      "professional",
+      "calm",
+      "educated"
+    ]
+  },
+  {
+    "role": "colony_ship",
+    "gender": "female",
+    "text": "Expedition standing by. Onward, then. A new home awaits.",
+    "terms": [
+      "warm",
+      "reassuring",
+      "mature",
+      "gentle",
+      "friendly",
+      "soft"
+    ]
+  },
+  {
+    "role": "pirate",
+    "gender": "male",
+    "text": "Anything worth taking? Keep those guns loaded. Easy pickings.",
+    "terms": [
+      "rough",
+      "raspy",
+      "gravel",
+      "mischievous",
+      "casual",
+      "character",
+      "game"
+    ]
+  },
+  {
+    "role": "imperial_ship",
+    "gender": "male",
+    "text": "Patrol proceeding as ordered. Maintain formation. For the Crown.",
+    "terms": [
+      "british",
+      "formal",
+      "refined",
+      "authoritative",
+      "precise",
+      "clear"
+    ]
+  },
+  {
+    "role": "station",
+    "gender": "female",
+    "text": "Operations standing by. All systems nominal. Ready for your instructions.",
+    "terms": [
+      "calm",
+      "clear",
+      "professional",
+      "measured",
+      "neutral",
+      "articulate"
+    ]
+  },
+  {
+    "role": "shipyard",
+    "gender": "male",
+    "text": "Shipyard ready. Production systems online. We'll get to work.",
+    "terms": [
+      "pragmatic",
+      "mature",
+      "clear",
+      "conversational",
+      "professional",
+      "rough"
+    ]
+  }
+]

@@ -1,0 +1,38 @@
+name: Voice casting auditions
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/voice-casting-auditions.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: voice-casting-auditions
+  cancel-in-progress: false
+jobs:
+  auditions:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install FFmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+      - name: Generate 39 casting auditions
+        env:
+          ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
+        run: python3 tools/audio/generate_auditions.py
+      - name: Upload single casting ZIP
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: solarchy-voice-casting
+          path: |
+            voice-auditions/**/*.mp3
+            voice-auditions/manifest.json
+            voice-auditions/choices.csv
+          if-no-files-found: warn
+          retention-days: 30
