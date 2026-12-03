@@ -1,5 +1,7 @@
 # Solarchy — standing project instructions
 
+- v0.198.1: Hide entire tutorial panel during three-second real-time lesson transitions; retain suppressed world/modal/minimap cues and replay; contextual within-lesson waits unchanged. Runtime/visual/ENet pending.
+
 - v0.198.0: Replace Lab Scan with host-authoritative targeted Hack, five-second stationary cast and 60-second activation cooldown; visible beam/progress; transfer ownership and reset orders; tutorial technology gates apply before Imperial contact. Runtime/ENet pending.
 
 - v0.197.7: Trade buy green/sell orange, price beside resource name, stable numeric widths, optimistic latest-policy display until authority acknowledgment or five-second timeout. Tutorial Favor abilities hidden and authority rejected. Emergency Funding 30 simulation-second cooldown; all buyers get replicated purchase notices. Runtime/ENet pending.
