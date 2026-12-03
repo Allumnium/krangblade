@@ -1,5 +1,7 @@
 # Solarchy — development TODO
 
+- [ ] v0.199.1: Validate rejected empty ballots, vote switching/cooldown, fixed favor heading and toggle across expansion and viewport sizes, GC-only yard upgrades, affordability, cancellation/refunds, AI and tutorial progression; runtime/visual/ENet pending.
+
 - [ ] v0.199.0: Validate Guard circle drag/cancel/bounds, formation spacing and continuous patrol, hostile acquisition inside/near area, return after combat, replacement orders, shared outline, escort clicks and ENet snapshots; runtime/visual pending.
 
 - [ ] v0.198.1: Verify tutorial panel fully hidden for three-second transitions, immediate first and terminal lessons, restored panel and EVA on next lesson, no hidden input interception. Runtime/visual/ENet pending.

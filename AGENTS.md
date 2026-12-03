@@ -1,5 +1,7 @@
 # Solarchy — standing project instructions
 
+- v0.199.1: Research ballots cannot be withdrawn; current proposal Vote button disabled, switching retains cooldown. Empire Favor heading and toggle fixed below standings; expand upward. Shipyard upgrades cost GC only: Small to Medium 500, Medium to Large 1000. Runtime/visual/ENet pending.
+
 - v0.199.0: Guard click defends point or escorts friendly ship; drag center-to-edge for persistent circular patrol with shared selection outline, bounded hostile acquisition and return to perimeter. Codex overview excludes favor purchase/spending details; strengthen minimal-guide policy. Runtime/visual/ENet pending.
 
 - v0.198.1: Hide entire tutorial panel during three-second real-time lesson transitions; retain suppressed world/modal/minimap cues and replay; contextual within-lesson waits unchanged. Runtime/visual/ENet pending.

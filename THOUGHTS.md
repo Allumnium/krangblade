@@ -1,5 +1,7 @@
 # Solarchy — active thoughts
 
+- v0.199.1: Discovery currently displays three introductory objectives for 250/500/750 GC; retain existing objectives pending discussion. Yard upgrades use existing explicit GC recipe, reservation and refund path; no change to new yard construction, timing or staffing. Codex remains accurate without adding incidental costs.
+
 - v0.199.0: Guard circle reuses existing guard order with optional radius and per-hull phase; center-to-edge drag, minimum radius 40, 600 world-unit near margin, clockwise polygonal approximation, no shift queue for circle itself. Keep Codex overview minimal; favor spending remains in contextual UI. Runtime and balance unverified.
 
 - v0.198.1: Remove transition countdown panel entirely rather than leaving blank UI; restore panel when presenting next lesson. Three seconds per user request. Contextual construction and repair instructions retained.
