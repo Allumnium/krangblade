@@ -1,5 +1,7 @@
 # Solarchy — active thoughts
 
+- v0.200.1: Individual research network smoke checks run as separate CI scenarios for two and three peers; existing Shared checks are not weakened. Local completion audio reads the local faction's research record. CI and visual verification pending.
+
 - v0.200.0: Individual research uses `individual_research[owner]` in EconomyRules, initialized from the map preset and extended to the Imperial faction at bootstrap; shared state remains unchanged. Existing vote RPC selects a project directly in Individual. Faction-specific escort unlock provisionally reuses the bounded escort mechanic for owned Freighters. Test semantic fixture added; Godot/ENet and visual validation pending. Shared-without-Empire support remains part of the future game-mode bootstrap.
 
 - v0.199.5: All 14 roadmap questions answered. Individual research needs per-faction exclusion enforcement and saved progress for inactive projects; apply half base RP only in Individual. Keep Shared global even in hostile matches and decouple it from Empire presence. Conquest and King of the Star use individual standings despite alliances; Ribbon topology must support T/plus map silhouettes, fair starts and deterministic previews. Remaining implementation details: Conquest elimination handling, exact control-zone geometry and simultaneous allied occupation scoring without pooling. No gameplay changes yet; see TODO.

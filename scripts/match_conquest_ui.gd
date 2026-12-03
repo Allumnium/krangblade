@@ -882,6 +882,8 @@ func _open_research() -> void:
 	_refresh_events(session.get("economy"))
 
 func _research_title(project: String) -> String:
+	if project == "autonomous_peacekeepers" and ECONOMY.individual_research_enabled(session.get("economy")):
+		return "Deploy Trade Escorts"
 	return str(COUNCIL_DETAILS.get(project, ["No active research"])[0])
 
 func _refresh_research(state: Dictionary) -> void:
@@ -989,7 +991,8 @@ func _build_research_rows(active: String, proposals: Dictionary, completed: Arra
 		tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tile.clip_text = true
 		tile.mouse_filter = Control.MOUSE_FILTER_STOP
-		tile.tooltip_text = "%s · %s\n%s" % [_research_title(project), status, str(COUNCIL_DETAILS[project][1])] if known else "Undiscovered technology"
+		var detail: String = "Deploys autonomous escorts for your own freighters." if individual and project == "autonomous_peacekeepers" else str(COUNCIL_DETAILS[project][1])
+		tile.tooltip_text = "%s · %s\n%s" % [_research_title(project), status, detail] if known else "Undiscovered technology"
 		tile.modulate = DONE_TINT if completed.has(project) else HUD.MUTED
 		history.add_child(tile)
 
@@ -1002,7 +1005,7 @@ func _research_card(project: String, status: String, candidate: bool, eligible: 
 	stack.add_theme_constant_override("separation", 2)
 	var header := HBoxContainer.new()
 	stack.add_child(header)
-	var title: String = "Deploy Trade Escorts" if individual and project == "autonomous_peacekeepers" else _research_title(project)
+	var title: String = _research_title(project)
 	var heading := _research_label("%s · %s" % [title, status], 14)
 	heading.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
