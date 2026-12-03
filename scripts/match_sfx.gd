@@ -1,5 +1,5 @@
 extends Node
-## Client-only, bounded one-shot mixer and one continuous mining loop. Replace assets/sfx/<cue>.wav to
+## Client-only, bounded one-shot mixer and one continuous mining loop. Replace assets/sfx/<cue>.wav or .mp3 to
 ## override the original synthesized fallback without touching gameplay.
 const SAMPLE_RATE: int = 22050
 const WORLD_VOICES: int = 20
@@ -118,8 +118,27 @@ var arena_down_count: int = 0
 func _ready() -> void:
 	rng.randomize()
 	for kind in CUES:
-		var path: String = "res://assets/sfx/%s.wav" % kind
 		var variants: Array[AudioStream] = []
+		for extension in ["wav", "mp3"]:
+			var path: String = "res://assets/sfx/%s.%s" % [kind, extension]
+			if not ResourceLoader.exists(path, "AudioStream"):
+				continue
+			var replacement := load(path) as AudioStream
+			if replacement == null or replacement.get_length() <= 0.0:
+				continue
+			if replacement is AudioStreamMP3:
+				var mp3 := replacement.duplicate() as AudioStreamMP3
+				mp3.loop = false
+				replacement = mp3
+			elif replacement is AudioStreamWAV:
+				var wav := replacement.duplicate() as AudioStreamWAV
+				wav.loop_mode = AudioStreamWAV.LOOP_DISABLED
+				replacement = wav
+			variants.append(replacement)
+			break
+		if not variants.is_empty():
+			streams[kind] = variants
+			continue
 		if kind == "blaster":
 			var blaster: AudioStreamMP3 = BLASTER_SOUND.duplicate() as AudioStreamMP3
 			blaster.loop = false
@@ -132,10 +151,6 @@ func _ready() -> void:
 			var explosion: AudioStreamMP3 = EXPLOSION_SOUNDS[kind].duplicate() as AudioStreamMP3
 			explosion.loop = false
 			variants.append(explosion)
-		elif ResourceLoader.exists(path, "AudioStream"):
-			var replacement := load(path) as AudioStream
-			if replacement != null:
-				variants.append(replacement)
 		if variants.is_empty():
 			for variant in range(5 if kind in ["laser", "blaster", "missile"] else (3 if kind in ["repair", "tractor", "click", "select"] else 1)):
 				variants.append(_synthesize(kind, variant))

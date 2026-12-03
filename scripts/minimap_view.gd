@@ -7,6 +7,7 @@ const TERRITORY_VIEW = preload("res://scripts/territory_view.gd")
 const FOG_OF_WAR = preload("res://scripts/fog_of_war.gd")
 const CELESTIAL = preload("res://scripts/celestial_view.gd")
 const SHIP_MOTION_VIEW = preload("res://scripts/ship_motion_view.gd")
+const ALERTS = preload("res://scripts/tactical_alerts.gd")
 const MINIMAP_HULL_SIDES: int = 10
 const MINIMAP_HULL_RADIUS: float = 2.0
 static var _hull_rim: PackedVector2Array = _make_hull_rim()
@@ -137,7 +138,7 @@ func order_hint(mouse: InputEventMouseButton, state: Dictionary, pending_command
 					hint["wreck"] = int(pile["id"])
 	return hint
 
-func draw(selected: int, selected_units: Array[int], selected_field: int, selected_rock: int = -1, station_selected: bool = false, objective_zones: Array = [], clock: float = 0.0) -> void:
+func draw(selected: int, selected_units: Array[int], selected_field: int, selected_rock: int = -1, station_selected: bool = false, objective_zones: Array = [], clock: float = 0.0, alerts: Dictionary = {}) -> void:
 	var surface := Rect2(Vector2.ZERO, minimap.size)
 	minimap.draw_rect(surface, HUD.CONSOLE_BACKGROUND)
 	var state: Dictionary = state_query.call()
@@ -237,6 +238,25 @@ func draw(selected: int, selected_units: Array[int], selected_field: int, select
 		minimap.draw_rect(clipped, HUD.ACCENT, false, 1.2)
 	# Objective cues are scenario-supplied and drawn above fog and camera.
 	_draw_objective_zones(objective_zones, area, clock)
+	_draw_alerts(alerts, area, Time.get_ticks_msec())
+
+func _draw_alerts(alerts: Dictionary, area: Rect2, now: int) -> void:
+	for key in alerts:
+		var alert: Dictionary = alerts[key]
+		var age: int = now - int(alert.get("born", now))
+		if age < 0 or age >= ALERTS.LIFETIME_MS:
+			continue
+		var world: Vector2 = alert.get("point", Vector2.INF)
+		if not world.is_finite():
+			continue
+		var center: Vector2 = _minimap_point(world, area)
+		if not area.has_point(center):
+			continue
+		var phase: float = fposmod(float(age) / 900.0, 1.0)
+		var fade: float = 1.0 - smoothstep(7500.0, float(ALERTS.LIFETIME_MS), float(age))
+		var tint := Color(1.0, 0.28, 0.25, fade)
+		minimap.draw_circle(center, 2.5, tint, true, -1.0, true)
+		minimap.draw_arc(center, 4.0 + phase * 8.0, 0.0, TAU, 24, Color(tint, fade * (1.0 - phase)), 1.5, true)
 
 static func objective_zone_geometry(zone: Dictionary, area: Rect2, world_size: Vector2) -> Dictionary:
 	var point: Vector2 = zone.get("point", Vector2.INF)

@@ -1542,7 +1542,7 @@ func _minimap_order(mouse: InputEventMouseButton) -> void:
 			_refresh_command_mode()
 
 func _draw_minimap() -> void:
-	minimap_view.draw(selected, selected_units, selected_field, selected_rock, building_selection_kind == "station", tutorial_goal_zones, visual_clock)
+	minimap_view.draw(selected, selected_units, selected_field, selected_rock, building_selection_kind == "station", tutorial_goal_zones, visual_clock, alert_tracker.alerts)
 
 func _population_texture(pixels: int = 24) -> Texture2D:
 	if not population_icons.has(pixels):
@@ -6723,6 +6723,16 @@ func _draw_map_content() -> void:
 	var selected_lookup: Dictionary = {}
 	for id in selected_units:
 		selected_lookup[id] = true
+	# Sensor boundaries use live owned poses, independent of hull culling.
+	if selected_units.size() <= 32:
+		for ship in state["ships"]:
+			var id: int = int(ship["id"])
+			if int(ship["owner"]) != _me() or not poses.has(id) or (id != selected_ship_id and not selected_lookup.has(id)):
+				continue
+			var sensing: float = ECONOMY.hull_sensor_radius(state, ship) * _fit() * camera.zoom
+			var center: Vector2 = poses[id]["point"]
+			if sensing >= 3.0 and viewport_bounds.grow(sensing).has_point(center):
+				map_canvas.draw_arc(center, sensing, 0.0, TAU, clampi(ceili(sensing * TAU / 20.0), 32, 256), Color(0.30, 0.85, 0.90, 0.50), 1.5, true)
 	for ship in state["ships"]:
 		if not poses.has(int(ship["id"])):
 			continue

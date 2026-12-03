@@ -1,5 +1,8 @@
 # Solarchy — development TODO
 
+- [ ] v0.192.3: Validate selected owned hull sensor boundary (rank-adjusted, client-only, no fog reveal), existing tactical alerts pulsing on minimap for their existing lifetime, and optional semantic WAV/MP3 one-shot overrides with loop disabled. Visual and Godot/ENet validation pending.
+- [ ] SFX generation: prioritize laser, missile, tractor, warning, ship_ready, complete, select, order, queue, notice, click, objective_complete and objective_first. Use dry isolated short cues matching mixer durations, no voice/music/background bed; preserve existing blaster, repair, explosions, mining and thrust until auditioned improvements. Store generated files in assets/sfx by cue name with import metadata, level-match and audition in dense combat. Retain synthesis fallback and offline playback. Arena effects deferred. No paid generation performed in v0.192.3.
+
 ## Active handoff — v0.192.2 (2026-12-02)
 
 - [ ] Finish previously approved work first: verify station construction (unfunded ghosts, cannon and walls), overview icon clustering without player Armadas, tutorial combat, reliable guidance buttons, Colony Ship focus and reusable minimap objective marker. Implemented in v0.188–0.189; do not duplicate. Complete remaining sensor circle, minimap alerts and discovery audit noted in v0.192.0. Run real solo and two-/three-peer validation; do not mark complete on static inspection.
