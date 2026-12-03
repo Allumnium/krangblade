@@ -344,6 +344,9 @@ func configure_empire_tabs(opener: Callable, visibility: Callable) -> void:
 	empire_tab_visible = visibility
 
 var favor_escort_button: Button
+var favor_funding_button: Button
+var favor_bounty_rows: VBoxContainer
+var favor_bounty_signature: String = ""
 
 func build_favor_tab(stack: VBoxContainer) -> void:
 	favor_summary = _research_label("", 13)
@@ -360,6 +363,13 @@ func build_favor_tab(stack: VBoxContainer) -> void:
 	favor_escort_button.tooltip_text = "Imperial fighters automatically guard your freighters. One active wing per faction."
 	favor_escort_button.pressed.connect(func() -> void: session.call("request_operation", -1, "favor_escorts", ""))
 	stack.add_child(favor_escort_button)
+	favor_funding_button = Button.new()
+	favor_funding_button.text = "Emergency Funding: 500 GC — 5 Favor"
+	favor_funding_button.pressed.connect(func() -> void: session.call("request_operation", -1, "favor_funding", ""))
+	stack.add_child(favor_funding_button)
+	favor_bounty_rows = VBoxContainer.new()
+	stack.add_child(favor_bounty_rows)
+	favor_bounty_signature = ""
 
 func tutorial_trade_cells() -> Array:
 	var controls: Array = []
@@ -407,6 +417,7 @@ func _favor_cell(value: String, tint: Color, heading: bool = false, symbol: Text
 func _refresh_favor(state: Dictionary) -> void:
 	if not is_instance_valid(favor_grid) or not empire_tab_visible.is_valid() or not empire_tab_visible.call(0):
 		return
+	_refresh_favor_services(state)
 	var roster: Dictionary = session.get("players")
 	var players: Array = state.get("imperial_favor", {}).keys()
 	players.sort_custom(func(a, b) -> bool:
@@ -1176,3 +1187,36 @@ func _draw_vote_cooldown(mask: Control) -> void:
 
 func _vote_research(project: String) -> void:
 	session.call("request_research_vote", project)
+
+func _refresh_favor_services(state: Dictionary) -> void:
+	var me: int = int(local_player.call())
+	favor_escort_button.disabled = not ECONOMY.favor_escorts_available(state, me)
+	favor_funding_button.disabled = not ECONOMY.favor_service_available(state, me, 5.0)
+	var roster: Dictionary = session.get("players")
+	var rows: Array = []
+	for target in state.get("imperial_favor", {}):
+		var id: int = int(target)
+		var remaining: int = ceili(ECONOMY.bounty_remaining(state, id))
+		if remaining <= 0 and (id == me or not ECONOMY.empires_hostile(state, me, id) or state.get("eliminated", []).has(id)):
+			continue
+		rows.append([id, str(roster.get(id, {}).get("name", "Player %d" % id)), remaining, int(state.get("imperial_bounties", {}).get(id, {}).get("budget", 0)), ECONOMY.bounty_available(state, me, id)])
+	var signature: String = str(rows)
+	if signature == favor_bounty_signature:
+		return
+	favor_bounty_signature = signature
+	for child in favor_bounty_rows.get_children():
+		favor_bounty_rows.remove_child(child)
+		child.queue_free()
+	favor_bounty_rows.add_child(_research_label("Imperial Bounty — 20 Favor", 13))
+	if rows.is_empty():
+		favor_bounty_rows.add_child(_research_label("No hostile rivals eligible", 12))
+	for row in rows:
+		if int(row[2]) > 0:
+			favor_bounty_rows.add_child(_research_label("%s · %ds · %d GC remaining" % [row[1], row[2], row[3]], 12))
+			continue
+		var button := Button.new()
+		button.text = "Place bounty on " + str(row[1])
+		button.disabled = not bool(row[4])
+		button.tooltip_text = "180 seconds; up to 2,000 GC paid for destroying the target's assets."
+		button.pressed.connect(Callable(session, "request_operation").bind(-1, "favor_bounty", str(row[0])))
+		favor_bounty_rows.add_child(button)
