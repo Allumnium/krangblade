@@ -6,7 +6,7 @@ const CARD_UI = preload("res://scripts/command_card_ui.gd")
 const HULL_ART = preload("res://scripts/hull_art.gd")
 var preview_art := HULL_ART.new()
 
-const MUSIC_MIX_GAIN: float = 0.15
+const MUSIC_MIX_GAIN: float = 0.075
 const SETTINGS_PATH: String = "user://solarchy_settings.cfg"
 
 var settings := ConfigFile.new()

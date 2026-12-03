@@ -1,5 +1,7 @@
 # Solarchy — active thoughts
 
+- v0.196.1: Repeat waits for funds and cooldown; disables when ineligible, only non-hostile factions can buy Imperial favor. Existing production modifiers preserved; x10 crystal materials only, not research consumption. Static structure recipes included. Music mix gain 0.15→0.075 preserves user slider.
+
 - v0.196.0: Interpret player inventory as shared warehouse ledger (allows zero-cargo combat hulls), 36 world-unit swept pickup radius provisional, ordinary resources only; preserve special Antimatter physical handling. Legacy salvage data keys and explicit cargo unloading retained. Generic military_attack catalog uses Roderich (pirate voice); same-role fallback avoids wrong speaker. Visual and audio unverified.
 
 - v0.195.4: User observed repeated delivery/seeking transitions near station. Static inspection found positive-but-tiny storage sufficient to start trips, stale delivery destinations after storage fills, and salvage fallback to full warehouses. Provisional 3t threshold on new automatic mining/delivery searches only; retain ongoing extraction/transfer and manual commands. Actual root cause and pacing unverified.

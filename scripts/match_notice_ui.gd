@@ -226,6 +226,13 @@ func sync_history(state: Dictionary, alerts: Dictionary) -> void:
 			var tint := Color("#ffb16b") if str(key).begins_with("approach:") else Color("#ff7777")
 			incoming.append({"text": str(alert["text"]), "tint": tint, "born": int(alert["born"]), "alert": alert.duplicate(true), "notification": true})
 	var roster: Dictionary = session.get("players")
+	for event in state.get("favor_purchase_events", []):
+		var identity: String = "favor_purchase:" + str(event["id"])
+		current[identity] = true
+		if notice_seen.has(identity) or int(event["player"]) == int(local_player.call()):
+			continue
+		var buyer: String = str(roster.get(event["player"], {}).get("name", "Empire %d" % int(event["player"])))
+		incoming.append({"text": "%s purchased 5 Imperial Favor for 10,000 GC" % buyer, "tint": Color("#e9cb7c"), "born": now, "notification": true, "action": "favor"})
 	var milestones: Dictionary = state.get("favor_milestones", {})
 	for player in milestones:
 		for threshold in milestones[player]:

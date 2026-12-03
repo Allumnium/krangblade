@@ -347,6 +347,8 @@ func configure_empire_tabs(opener: Callable, visibility: Callable) -> void:
 
 var favor_escort_button: Button
 var favor_funding_button: Button
+var favor_purchase_button: Button
+var favor_repeat_button: Button
 var favor_bounty_rows: VBoxContainer
 var favor_bounty_signature: String = ""
 
@@ -369,6 +371,21 @@ func build_favor_tab(stack: VBoxContainer) -> void:
 	favor_funding_button.text = "Emergency Funding: 500 GC — 5 Favor"
 	favor_funding_button.pressed.connect(func() -> void: session.call("request_operation", -1, "favor_funding", ""))
 	stack.add_child(favor_funding_button)
+	var purchase_row := HBoxContainer.new()
+	stack.add_child(purchase_row)
+	favor_purchase_button = Button.new()
+	favor_purchase_button.text = "Buy 5 Favor — 10,000 GC"
+	favor_purchase_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	favor_purchase_button.pressed.connect(func() -> void: session.call("request_operation", -1, "favor_purchase", ""))
+	purchase_row.add_child(favor_purchase_button)
+	favor_repeat_button = Button.new()
+	favor_repeat_button.text = "Repeat: Off"
+	favor_repeat_button.tooltip_text = "Automatically buy favor whenever affordable and the cooldown expires."
+	favor_repeat_button.pressed.connect(func() -> void:
+		var state: Dictionary = session.get("economy")
+		var enabled: bool = bool(state.get("favor_purchase_repeat", {}).get(int(local_player.call()), false))
+		session.call("request_operation", -1, "favor_purchase_repeat", "off" if enabled else "on"))
+	purchase_row.add_child(favor_repeat_button)
 	favor_bounty_rows = VBoxContainer.new()
 	stack.add_child(favor_bounty_rows)
 	favor_bounty_signature = ""
@@ -1174,6 +1191,12 @@ func _refresh_favor_services(state: Dictionary) -> void:
 	var me: int = int(local_player.call())
 	favor_escort_button.disabled = not ECONOMY.favor_escorts_available(state, me)
 	favor_funding_button.disabled = not ECONOMY.favor_service_available(state, me, 5.0)
+	var cooldown: float = ECONOMY.favor_purchase_remaining(state, me)
+	var repeating: bool = bool(state.get("favor_purchase_repeat", {}).get(me, false))
+	favor_purchase_button.disabled = not ECONOMY.favor_purchase_available(state, me)
+	favor_purchase_button.text = "Buy 5 Favor — 10,000 GC" + (" · %ds" % ceili(cooldown) if cooldown > 0.0 else "")
+	favor_repeat_button.text = "Repeat: On" if repeating else "Repeat: Off"
+	favor_repeat_button.disabled = not repeating and not ECONOMY.favor_purchase_eligible(state, me)
 	var roster: Dictionary = session.get("players")
 	var rows: Array = []
 	for target in state.get("imperial_favor", {}):

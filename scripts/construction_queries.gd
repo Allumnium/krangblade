@@ -29,19 +29,19 @@ static func base_cost(kind: String, level: int, _crystal_multiplier: float, upgr
 		"miner": return {"Metals": 50.0}
 		"science_ship": return {"Metals": 100.0}
 		"scout": return {"Metals": 25.0}
-		"cruiser": return {"Metals": 200.0, "Crystals": 25.0}
-		"destroyer": return {"Metals": 300.0, "Crystals": 75.0}
-		"railgun_ship": return {"Metals": 200.0, "Crystals": 50.0}
+		"cruiser": return {"Metals": 200.0, "Crystals": 250.0}
+		"destroyer": return {"Metals": 300.0, "Crystals": 750.0}
+		"railgun_ship": return {"Metals": 200.0, "Crystals": 500.0}
 		"construction_ship": return {"Metals": 40.0}
 		"yard":
 			match level:
 				1: return {"Metals": 50.0}
-				2: return {"Metals": 200.0, "Crystals": 10.0}
-				3: return {"Metals": 600.0, "Crystals": 40.0}
-		"pds": return {"Metals": 50.0, "Crystals": 25.0}
-		"dyson_sphere": return {"Metals": 2000.0, "Crystals": 1000.0}
+				2: return {"Metals": 200.0, "Crystals": 100.0}
+				3: return {"Metals": 600.0, "Crystals": 400.0}
+		"pds": return {"Metals": 50.0, "Crystals": 250.0}
+		"dyson_sphere": return {"Metals": 2000.0, "Crystals": 10000.0}
 		"reinforced_plating": return {"Metals": 400.0}
-		"laser_matrix": return {"Metals": 250.0, "Crystals": 300.0}
+		"laser_matrix": return {"Metals": 250.0, "Crystals": 3000.0}
 		"yard_upgrade": return {"Metals": 25.0 * pow(upgrade_factor, float(maxi(0, level - 1)))}
 		"production": return {"Metals": 25.0 * pow(upgrade_factor, float(maxi(0, level - 1)))}
 		"warehouse": return warehouse_costs[level - 1].duplicate()
