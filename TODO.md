@@ -1,5 +1,7 @@
 # Solarchy — development TODO
 
+- [ ] v0.193.0: Verify above-fog dotted sensor circles and anonymous faction-colored contacts, explicit hostile station picking, pirate defense after explicit provocation (grace raids remain suppressed), autonomous Harvester escape to own station when visible pirate approaches, center choice notifications for incoming/outgoing diplomacy and Council vote, authority explicit accept/decline preserving relation with 30s same-direction retry delay; focused rule and actual peer fixture additions, narrow fixed favor width and neutral reward labels. Check actual Godot/ENet and visual behavior; reported AI station failure not reproduced. Pending earlier requests retained.
+
 - [ ] v0.192.5: Selected unit voice generation: exact A/B/C manifest IDs, 23 isolated selection/move/attack recordings (approved fallbacks for Fighter, Destroyer and Scout), heavy bandpass/compression, complete-batch import workflow, existing playback cooldowns and EVA untouched. Verify generated assets and v0.192.6 publication, audition and Godot/ENet. SFX auditions rejected; user will procure replacements, preserve existing tractor/mining.
 
 - [ ] v0.192.3: Validate selected owned hull sensor boundary (rank-adjusted, client-only, no fog reveal), existing tactical alerts pulsing on minimap for their existing lifetime, and optional semantic WAV/MP3 one-shot overrides with loop disabled. Visual and Godot/ENet validation pending.

@@ -3768,6 +3768,14 @@ func _test_pirate_aggression_ramp() -> void:
 		assert(ECON.empires_hostile(state, 1, 2))
 		for faction in range(1, 25):
 			assert(not ECON._pirate_faction_aggressive(state, faction))
+	state["diplomacy"] = {}
+	state["pirate_provocations"] = {1: true}
+	assert(ECON.empires_hostile(state, 1, ECON.PIRATE_OWNER))
+	assert(ECON._combat_groups_hostile(state, ECON.PIRATE_COMBAT_GROUP, 1))
+	assert(not ECON.empires_hostile(state, 2, ECON.PIRATE_OWNER))
+	assert(ECON._pirate_can_defend(state, 1) and not ECON._pirate_faction_aggressive(state, 1))
+	state.erase("pirate_provocations")
+	state.erase("diplomacy")
 	state["elapsed"] = 120.0
 	assert(ECON.empires_hostile(state, 1, ECON.PIRATE_OWNER))
 	assert(ECON._combat_groups_hostile(state, 1, ECON.PIRATE_COMBAT_GROUP))
@@ -4357,6 +4365,7 @@ func _initialize() -> void:
 	_test_ship_activity()
 	_test_combat_sector_presence()
 	_test_bilateral_diplomacy()
+	_test_diplomacy_choice_actions()
 	_test_bilateral_services()
 	_test_bilateral_transit_and_confirmation()
 	_test_bilateral_conquest()
@@ -8858,6 +8867,29 @@ func _test_opening_pacing() -> void:
 		assert(first_colony > 0 and first_colony <= 240)
 		assert(owned >= 3 and fighters >= 6 and freighters >= 1)
 		print("PASS pacing seed %d: first colony %d years, %d worlds, %d fighters, %d freighters at year 360" % [seed_value, first_colony, owned, fighters, freighters])
+
+func _test_diplomacy_choice_actions() -> void:
+	var state: Dictionary = _funded_fixture(_planetary_fixture(827, 3), {1: {"team": 1}, 2: {"team": 2}, 3: {"team": 3}}, [1, 2, 3], false)
+	ECON.initialize_diplomacy(state)
+	assert(ECON.diplomacy_declare_war(state, 1, 2))
+	assert(not ECON.authority_diplomacy_for(state, 2, "accept_peace", 1, true))
+	assert(ECON.diplomacy_offer_peace(state, 1, 2))
+	var station: Dictionary = ECON.service_targets(state, ECON.station_target_id(state, 1))[ECON.station_target_id(state, 1)]
+	assert(ECON.hostile_hull(state, 1, station))
+	assert(not ECON.authority_diplomacy_for(state, 1, "decline_peace", 2, true))
+	assert(ECON.authority_diplomacy_for(state, 2, "decline_peace", 1, true))
+	assert(ECON.empires_hostile(state, 1, 2) and ECON.hostile_hull(state, 1, station))
+	assert(not ECON.diplomacy_offer_peace(state, 1, 2))
+	state["elapsed"] = 30.0
+	assert(ECON.diplomacy_offer_peace(state, 1, 2))
+	assert(ECON.authority_diplomacy_for(state, 2, "accept_peace", 1, true))
+	assert(ECON.diplomatic_relation(state, 1, 2) == ECON.DIPLO_TRUCE)
+	assert(not ECON.hostile_hull(state, 1, station))
+	assert(ECON.diplomacy_offer_alliance(state, 1, 3))
+	assert(ECON.authority_diplomacy_for(state, 3, "decline_alliance", 1, true))
+	assert(ECON.diplomatic_relation(state, 1, 3) == ECON.DIPLO_NEUTRAL)
+	assert(not ECON.authority_diplomacy_for(state, 3, "accept_alliance", 1, true))
+	print("PASS: explicit accept/decline preserves hostility until mutual consent")
 
 func _test_bilateral_diplomacy() -> void:
 	var state: Dictionary = _funded_fixture(_planetary_fixture(827, 3), {1: {"team": 1}, 2: {"team": 1}, 3: {"team": 2}}, [1, 2, 3], false)
