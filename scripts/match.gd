@@ -2449,6 +2449,20 @@ func _draw_command_overlay_content(state: Dictionary) -> void:
 			if own or visible:
 				service_refs[id] = ref
 	_draw_construction_preview(state)
+	var hack_poses: Dictionary = _ship_poses(state)
+	for lab in state["ships"]:
+		if not lab.has("hack_target") or not hack_poses.has(int(lab["id"])):
+			continue
+		var origin: Vector2 = hack_poses[int(lab["id"])]["point"]
+		var target_id: int = int(lab["hack_target"])
+		var progress: float = clampf((float(state["elapsed"]) - float(lab["hack_started"])) / ECONOMY.HACK_DURATION, 0.0, 1.0)
+		if hack_poses.has(target_id):
+			var endpoint: Vector2 = hack_poses[target_id]["point"]
+			queued_order_overlay.draw_line(origin, endpoint, Color(0.4, 0.9, 1.0, 0.45 + 0.35 * sin(visual_clock * 12.0)), 3.0, true)
+			queued_order_overlay.draw_line(origin, endpoint, Color("#d7faff"), 1.0, true)
+		var bar := Rect2(origin + Vector2(-18.0, -28.0), Vector2(36.0, 4.0))
+		queued_order_overlay.draw_rect(bar, Color("#18262c"))
+		queued_order_overlay.draw_rect(Rect2(bar.position, Vector2(bar.size.x * progress, bar.size.y)), Color("#65e6ff"))
 	for site in state["ships"]:
 		if int(site.get("owner", 0)) != _me() or not ECONOMY.is_static_structure(site) or ECONOMY.static_complete(site):
 			continue
@@ -2753,7 +2767,7 @@ func _build_command_card(parent: VBoxContainer) -> void:
 		button.set_meta("auto_border", border)
 
 	# Science vessels cannot load cargo; Scan shares that existing slot.
-	_command_slot("scan", "Scan · launch a cloaked reconnaissance probe", _arm_command.bind("scan"), command_card.get_child(5)).hide()
+	_command_slot("scan", "Hack · take control of a hostile ship", _arm_command.bind("scan"), command_card.get_child(5)).hide()
 	var build: Button = _command_slot("build", "Build static structures", _constructor_card_to.bind(true), command_card.get_child(12))
 	command_card_ui.set_face(build, "Build", command_card_ui.icon("build"))
 	build.hide()
@@ -3127,12 +3141,12 @@ func _execute_pending_command(point: Vector2, append: bool = false, minimap_hint
 			_issue_order(_selected_builders(), {"kind": mode, "target": target}, false)
 	elif mode == "scan":
 		var scan_state: Dictionary = _state()
-		var world: Vector2 = minimap_hint.get("world", _world_point(point))
+		var target: int = _entity_hit(scan_state, point) if minimap_hint.is_empty() else int(minimap_hint.get("entity", -1))
 		var ready: Array[int] = []
 		for craft in _selected_ship_entries(scan_state):
-			if _command_entry(craft) and ECONOMY.science_scan_ready(scan_state, craft):
+			if _command_entry(craft) and ECONOMY.science_scan_ready(scan_state, craft) and ECONOMY.hack_target_valid(scan_state, craft, target):
 				ready.append(int(craft["id"]))
-		_issue_order(ready, {"kind": "scan", "point": world}, false)
+		_issue_order(ready, {"kind": "scan", "target": target}, false)
 	elif mode == "repair":
 		var target: int = _entity_hit(_state(), point) if minimap_hint.is_empty() else int(minimap_hint["entity"])
 		if target != -1:
@@ -3528,7 +3542,7 @@ func _refresh_ship_panels(state: Dictionary, ship: Dictionary) -> void:
 	var scan: Button = command_buttons["scan"]
 	scan.visible = _selected_ship_entries(state).any(func(craft: Dictionary) -> bool: return _command_entry(craft) and craft["kind"] == "science_ship")
 	scan.disabled = not scan.visible or not _selected_ship_entries(state).any(func(craft: Dictionary) -> bool: return _command_entry(craft) and ECONOMY.science_scan_ready(state, craft))
-	command_card_ui.set_hint(scan, "Scan · %.0f-second cloaked probe · %.0f-second cooldown" % [ECONOMY.PROBE_LIFETIME, ECONOMY.SCAN_COOLDOWN])
+	command_card_ui.set_hint(scan, "Hack · %.0f-second takeover · %.0f-second cooldown" % [ECONOMY.HACK_DURATION, ECONOMY.SCAN_COOLDOWN])
 	var transform: Button = command_buttons["transform"]
 	var graph: Dictionary = ECONOMY.military_graph(state)
 	var science: bool = command_kind == "science_ship" and state.get("objectives", {}).get(_me(), {}).get("rewards", []).has("warp_gate")

@@ -196,7 +196,8 @@ const MINER_LASER_DAMAGE: float = 0.2
 const MINER_ASTEROID_MULTIPLIER: float = 1.5
 const MINER_REPAIR_RATE: float = 1.0
 const SCIENCE_REPAIR_RATE: float = 2.0
-const SCAN_COOLDOWN: float = 30.0
+const SCAN_COOLDOWN: float = 60.0
+const HACK_DURATION: float = 5.0
 const PROBE_LIFETIME: float = 30.0
 const PROBE_HP: float = 5.0
 const MINER_REPAIR_SEARCH: float = LASER_RANGE * 2.0
@@ -2767,7 +2768,7 @@ static func building_available(p: Dictionary, resource: String, state: Dictionar
 
 # Keep sandbox fixtures without an Imperial Council intact; all live factions share unlocks.
 static func council_building_available(state: Dictionary, _owner: int, resource: String) -> bool:
-	return resource != "Crystals" or not state.has("imperial_owner") or state.get("shared_research", {}).get("completed", []).has("crystal_incubation")
+	return resource != "Crystals" or (not state.has("imperial_owner") and not state.get("map", {}).has("tutorial_active_systems")) or state.get("shared_research", {}).get("completed", []).has("crystal_incubation")
 
 static func building_blocker(p: Dictionary, resource: String) -> String:
 	if not ECONOMY_BUILDINGS.has(resource):
@@ -9794,6 +9795,8 @@ static func _valid_unit_order(state: Dictionary, graph: Dictionary, ship: Dictio
 	if colony_morphing(ship):
 		return false
 	var kind: String = str(order.get("kind", ""))
+	if ship.has("hack_target"):
+		return false
 	var owner: int = int(ship["owner"])
 	var fighter: bool = ship["kind"] in MILITARY_KINDS
 	if kind == "direct_control":
@@ -9821,7 +9824,7 @@ static func _valid_unit_order(state: Dictionary, graph: Dictionary, ship: Dictio
 		var depot: Dictionary = service_targets(state, int(order.get("target", -1))).get(int(order.get("target", -1)), {}).get("entity", {}) if order.get("target") is int else {}
 		return not append and ship["kind"] in ["ship", "construction_ship"] and depot.get("kind", "") == "resource_depot" and static_complete(depot) and int(depot.get("owner", 0)) == owner and cargo_free(ship) > EPS
 	if kind == "scan":
-		return not append and science_scan_ready(state, ship) and order.get("point") is Vector2 and patrol_node(state, graph, owner, order["point"]) >= 0
+		return not append and science_scan_ready(state, ship) and order.get("target") is int and hack_target_valid(state, ship, int(order["target"]))
 	if kind in ["stop", "hold"]:
 		return true
 	if ship["kind"] == "science_ship" and kind in ["unload", "drop", "deposit", "salvage"]:
@@ -9920,7 +9923,7 @@ static func _execute_unit_order(state: Dictionary, player: int, ids: Array, orde
 				ship["depot_pickup"] = target
 			return true
 		"scan":
-			return _launch_scan_probes(state, player, ids, order["point"])
+			return _start_hacks(state, player, ids, target)
 		"warp_build":
 			var graph: Dictionary = military_graph(state)
 			var changed: bool = false
@@ -9996,32 +9999,53 @@ static func _reset_unit_for_order(ship: Dictionary) -> void:
 	_clear_local_hold(ship)
 	_interrupt_work(ship)
 
-# Scan is an immediate ability, not a movement order. Probes use normal
-# authoritative hull snapshots but cannot receive unit commands.
+# Hack uses the existing targeted unit-order transport and hull snapshots.
 static func science_scan_ready(state: Dictionary, ship: Dictionary) -> bool:
-	return ship.get("kind", "") == "science_ship" and not bool(ship.get("rogue", false)) and not bool(ship.get("retreating", false)) and float(state.get("elapsed", 0.0)) + EPS >= float(ship.get("scan_ready_at", 0.0))
+	return ship.get("kind", "") == "science_ship" and not ship.has("hack_target") and not bool(ship.get("rogue", false)) and not bool(ship.get("retreating", false)) and not direct_control_active(ship) and float(state.get("elapsed", 0.0)) + EPS >= float(ship.get("scan_ready_at", 0.0))
 
-static func _launch_scan_probes(state: Dictionary, player: int, ids: Array, point: Vector2) -> bool:
+static func hack_target_valid(state: Dictionary, ship: Dictionary, target_id: int) -> bool:
+	if target_id <= 0:
+		return false
+	var target: Dictionary = service_targets(state, target_id).get(target_id, {}).get("entity", {})
+	return not target.is_empty() and SHIP_KINDS.has(target.get("kind", "")) and not colony_morphing(target) and float(target.get("hp", 0.0)) > EPS and _hostile_hull(state, int(ship["owner"]), target) and (ship["position"] as Vector2).distance_squared_to(target["position"]) <= pow(sight_radius("science_ship"), 2.0)
+
+static func _start_hacks(state: Dictionary, player: int, ids: Array, target: int) -> bool:
 	var units: Array = _owned_units(state, player, ids)
-	var graph: Dictionary = military_graph(state)
-	var anchor: int = patrol_node(state, graph, player, point)
-	if units.is_empty() or anchor < 0 or units.any(func(ship: Dictionary) -> bool: return not science_scan_ready(state, ship)):
+	if units.is_empty() or units.any(func(ship: Dictionary) -> bool: return not science_scan_ready(state, ship) or not hack_target_valid(state, ship, target)):
 		return false
 	for vessel in units:
-		var id: int = int(state["next_id"])
-		state["next_id"] = id + 1
-		var origin: Vector2 = vessel["position"]
-		var start_node: int = patrol_node(state, graph, player, origin)
-		if start_node < 0:
-			start_node = anchor
-		var heading: Vector2 = origin.direction_to(point)
-		if heading.is_zero_approx():
-			heading = Vector2.UP
-		var probe: Dictionary = {"id": id, "kind": "probe", "owner": player, "origin": start_node, "at": start_node, "position": origin, "heading": heading, "navigation_target": point, "route": [], "leg": 0.0, "source": -1, "dest": -1, "hp": PROBE_HP, "crew": 0.0, "cargo": empty_stock(), "cloaked": true, "probe_destination": point, "probe_anchor": anchor}
-		state["ships"].append(probe)
-		_register_indexed_hull(state, probe)
+		_reset_unit_for_order(vessel)
+		_finish_manual(vessel)
+		_leave_armada(vessel)
+		vessel.erase("unit_order")
+		vessel.erase("order_queue")
+		vessel["hack_target"] = target
+		vessel["hack_started"] = float(state["elapsed"])
 		vessel["scan_ready_at"] = float(state["elapsed"]) + SCAN_COOLDOWN
 	return true
+
+static func _finish_hacks(state: Dictionary) -> void:
+	for vessel in state["ships"]:
+		if not vessel.has("hack_target"):
+			continue
+		var target_id: int = int(vessel["hack_target"])
+		var valid: bool = not bool(vessel.get("rogue", false)) and not bool(vessel.get("retreating", false)) and hack_target_valid(state, vessel, target_id)
+		if valid and float(state["elapsed"]) - float(vessel["hack_started"]) + EPS < HACK_DURATION:
+			continue
+		vessel.erase("hack_target")
+		vessel.erase("hack_started")
+		if not valid:
+			continue
+		var captured: Dictionary = service_targets(state, target_id).get(target_id, {}).get("entity", {})
+		_reset_unit_for_order(captured)
+		_finish_manual(captured)
+		_leave_armada(captured)
+		for key in ["unit_order", "order_queue", "operation_id", "rogue", "pirate_faction", "pirate_target", "peacekeeper", "unpaid_since", "wage_miss_history", "retreating", "hack_target", "hack_started", "combat_target", "assigned_field", "direct_control", "cloak_detected"]:
+			captured.erase(key)
+		captured["owner"] = int(vessel["owner"])
+		captured["origin"] = military_home(state, int(vessel["owner"]))
+		captured["navigation_target"] = captured["position"]
+		_motion_sleep_modes.erase(target_id)
 
 # Static construction shares the authoritative entity IDs, combat damage, snapshots
 # and ship movement. Reserved stock is held at its origin, never teleported to a site.
@@ -13715,6 +13739,8 @@ static func _pirate_retaliation_target(state: Dictionary, frame: COMBAT_FRAME, s
 	return -1
 
 static func _combat_hull(state: Dictionary, frame: COMBAT_FRAME, ship: Dictionary, dt: float, peaceful: bool = false) -> void:
+	if ship.has("hack_target"):
+		return
 	if ship.get("kind", "") == "pirate_base":
 		if not peaceful and static_complete(ship) and frame.positions.has(int(ship["id"])):
 			var pos: Vector2 = frame.positions[int(ship["id"])]
@@ -18255,6 +18281,7 @@ static func step(state: Dictionary, dt: float, profile: Dictionary = {}, motion_
 	for ship in (state["ships"] as Array).duplicate():
 		_step_hull(state, frame, ship, dt)
 	_step_settle_movement(state, frame, dt)
+	_finish_hacks(state)
 	_collect_resource_drops(state, frame, dt)
 	_locomotion_dt = 0.0
 	_locomotion_used.clear()
@@ -18870,6 +18897,10 @@ static func _try_direct_order_dispatch(state: Dictionary, frame: STEP_FRAME, shi
 	return _work_local_move(frame.graph, ship, dt, state, frame.armada_transit.get(int(ship["id"]), Vector2.INF))
 
 static func _step_hull(state: Dictionary, frame: STEP_FRAME, ship: Dictionary, dt: float) -> void:
+	if ship.has("hack_target"):
+		frame.repair_parked[int(ship["id"])] = true
+		ship["navigation_target"] = ship["position"]
+		return
 	if ship.has("research_supply_status"):
 		ship.erase("research_supply_status")
 	if is_static_structure(ship):
@@ -20487,7 +20518,7 @@ static func _lock_excluded_council_technology(state: Dictionary, completed_id: S
 		state["shield_contest"]["phase"] = "expired"
 
 static func council_ship_available(state: Dictionary, owner: int, kind: String) -> bool:
-	if not state.has("imperial_owner"):
+	if not state.has("imperial_owner") and not state.get("map", {}).has("tutorial_active_systems"):
 		return true
 	if kind == "railgun_ship":
 		return faction_has_shared_technology(state, owner, "railgun_technology")

@@ -32,7 +32,7 @@ const DEFINITIONS = {
 	"fleet_guard": ["Fleet", KEY_U, "Guard sector · return to the chosen point after combat"],
 	"fleet_transform": ["Fleet", KEY_J, "Transform into Space Station"],
 	"fleet_auto_explore": ["Fleet", KEY_X, "Explore"],
-	"fleet_scan": ["Fleet", KEY_Q, "Scan · launch a cloaked reconnaissance probe"],
+	"fleet_scan": ["Fleet", KEY_Q, "Hack · take control of a hostile ship"],
 	"yard_ship": ["Shipyard", KEY_D, "Freighter"],
 	"yard_colony_ship": ["Shipyard", KEY_C, "Colony"],
 	"yard_fighter": ["Shipyard", KEY_A, "Fighter"],
@@ -135,7 +135,7 @@ static func editor_title(category: String, id: String) -> String:
 			return "Cycle link destination"
 	match id:
 		"fleet_guard": return "Guard sector"
-		"fleet_scan": return "Scan"
+		"fleet_scan": return "Hack"
 		"fleet_deliver_farm": return "Deliver Food"
 	return str(DEFINITIONS[id][2])
 
