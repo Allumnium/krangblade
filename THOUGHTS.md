@@ -1,5 +1,7 @@
 # Solarchy — active thoughts
 
+- v0.192.0: Reserve gold for Empire; six player colors. Retain AI/static simulation construction and existing RPCs, remove only station card commands. Tutorial hides generic victory objectives; favor trade column is highlighted in final lesson.
+
 - v0.191.2: Preserve 21 EVA notification/welcome recordings; generate descriptive tutorial clips only, share construction-wait clip. Player import defaults off; explicit AI policy calls retained. Locate glow acknowledgment is client-only. No new RPC.
 
 - v0.191.0: EVA clean unfiltered recordings, 85% default, tutorial priority above tactical notices above crew. Lower-priority simultaneous alerts may be dropped. Generation uses exact saved Eva name; no runtime API.

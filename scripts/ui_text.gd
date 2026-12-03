@@ -7,7 +7,7 @@ static func ship_kind_name(kind: String) -> String:
 	if kind == "warp_gate":
 		return "Warp Gate"
 	if kind == "science_ship":
-		return "Science vessel"
+		return "Lab"
 	if kind == "railgun_ship":
 		return "Railgun Ship"
 	if kind == "construction_ship":

@@ -18,7 +18,9 @@ jobs:
       - name: Generate EVA recordings
         env:
           ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
-        run: python3 tools/audio/generate_eva.py
+        run: |
+          rm -f assets/audio/eva/{loss_ship,loss_science_ship,tutorial_build_fighter,tutorial_enable_crystal_imports,tutorial_attack_pirate,tutorial_build_science_vessel,tutorial_upgrade_shipyard_large,tutorial_science_research,tutorial_imperial_trade}.mp3
+          python3 tools/audio/generate_eva.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -48,10 +50,10 @@ jobs:
           import pathlib
           p = pathlib.Path("project.godot")
           s = p.read_text()
-          if 'config/version="0.191.2"' not in s:
+          if 'config/version="0.192.0"' not in s:
               raise SystemExit("Main version changed; retain artifact for review")
-          p.write_text(s.replace('config/version="0.191.2"', 'config/version="0.191.3"'))
+          p.write_text(s.replace('config/version="0.192.0"', 'config/version="0.192.1"'))
           PY
           git add project.godot
-          git commit -m "v0.191.3: Import concise semantic EVA tutorial narration"
+          git commit -m "v0.192.1: Refresh EVA tutorial and unit terminology"
           git push origin HEAD:main

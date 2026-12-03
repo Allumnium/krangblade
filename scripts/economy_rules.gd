@@ -3346,7 +3346,7 @@ static func trade_price(state: Dictionary, seller: int, buyer: int, resource: St
 		return base * (1.0 + IMPERIAL_TRADE_MAX_MODIFIER * imperial_favor(state, seller) / IMPERIAL_FAVOR_MAX)
 	return base
 
-static func _award_imperial_trade_favor(state: Dictionary, seller: int, buyer: int, settled_gc: float) -> void:
+static func _award_imperial_trade_favor(state: Dictionary, seller: int, buyer: int, settled_gc: float, resource: String = "") -> void:
 	if seller == buyer or settled_gc <= 0.0:
 		return
 	_stat_add(state, seller, "trade", settled_gc)
@@ -3355,7 +3355,7 @@ static func _award_imperial_trade_favor(state: Dictionary, seller: int, buyer: i
 		var other: int = buyer if seller == 1 else seller
 		if other == 2:
 			state["tutorial_lesson"]["neighbor_trade"] = true
-		elif is_imperial_owner(state, other):
+		elif seller == 1 and is_imperial_owner(state, buyer) and resource == "Metals":
 			state["tutorial_lesson"]["imperial_trade"] = true
 	if is_imperial_owner(state, seller):
 		adjust_imperial_favor(state, buyer, settled_gc / IMPERIAL_TRADE_GC_PER_FAVOR, "Imperial trade")
@@ -6197,7 +6197,7 @@ static func _load_international_trade(state: Dictionary, ship: Dictionary, sourc
 		_record_transfer(state, station_target_id(state, source), seller, int(ship["id"]), ship, resource, quantity)
 		if not exporting:
 			_refund_credits(state, seller_id, quantity * price)
-			_award_imperial_trade_favor(state, seller_id, buyer_id, quantity * price)
+			_award_imperial_trade_favor(state, seller_id, buyer_id, quantity * price, resource)
 			_move_market_price(state, resource, quantity, true)
 		loaded += quantity
 	if exporting and loaded > EPS:
@@ -6277,7 +6277,7 @@ static func _sell_international_cargo(state: Dictionary, ship: Dictionary, dest:
 		_record_transfer(state, int(ship["id"]), ship, station_target_id(state, dest), buyer, resource, accepted)
 		ship["cargo"][resource] -= accepted
 		_refund_credits(state, owner, accepted * price * (1.0 + TRADE_EXPORT_BONUS))
-		_award_imperial_trade_favor(state, owner, buyer_id, accepted * price)
+		_award_imperial_trade_favor(state, owner, buyer_id, accepted * price, resource)
 		_move_market_price(state, resource, accepted, false)
 		_record_flow(buyer, "Trade imports", resource, accepted)
 		sold += accepted
@@ -17477,6 +17477,7 @@ static func tutorial_advance(state: Dictionary) -> bool:
 			_write_diplomacy(state, player, imperial, {"relation": DIPLO_ALLIED, "open_borders": {player: true, imperial: true}})
 			_survey(state, player, 3)
 		_survey(state, imperial, 3)
+		set_thresholds(state, imperial, -1, "Metals", 100.0, 100.0, true, false)
 		# Training supply only: ensure a local science vessel can obtain Crystals.
 		var home: Dictionary = state["planets"][0]
 		home["stock"]["Crystals"] = maxf(float(home["stock"]["Crystals"]), minf(40.0, storage_capacity(home, "Crystals")))

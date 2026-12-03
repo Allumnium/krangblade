@@ -7,11 +7,11 @@ const GAME_MODES: Array[String] = [MODE_RTS, MODE_ARENA]
 static func valid_mode(mode: String) -> bool:
 	return GAME_MODES.has(mode)
 
-const MAX_PLAYERS: int = 8
+const MAX_PLAYERS: int = 6
 const FIRST_AI_ID: int = 2147483648
-const EMPIRE_COLORS = [Color("#607286"), Color("#67d4a9"), Color("#e8944b"), Color("#77aafe"),
-	Color("#ce91ed"), Color("#eed16b"), Color("#f084a6"), Color("#6bcbd4"), Color("#ed7577")]
-const COLOR_NAMES = ["Neutral", "Jade", "Orange", "Blue", "Violet", "Gold", "Rose", "Cyan", "Red"]
+const EMPIRE_COLORS = [Color("#607286"), Color("#50d17a"), Color("#527bff"), Color("#bb80ed"),
+	Color("#f58ebd"), Color("#53dce9"), Color("#ef505b")]
+const COLOR_NAMES = ["Neutral", "Green", "Blue", "Violet", "Rose", "Cyan", "Red"]
 
 static func color_available(players: Dictionary, id: int, choice: int) -> bool:
 	if choice < 1 or choice > MAX_PLAYERS:

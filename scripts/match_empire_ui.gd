@@ -432,7 +432,7 @@ func open(index: int = 0) -> void:
 	if str(session.get("phase")) != "match":
 		return
 	var viewport: Vector2 = owner.get_viewport_rect().size
-	var target := Vector2i(maxi(1, mini(780, int(viewport.x) - 32)), maxi(1, mini(520, int(viewport.y) - 32)))
+	var target := Vector2i(maxi(1, mini(680 if index == 0 else 780, int(viewport.x) - 32)), maxi(1, mini(520, int(viewport.y) - 32)))
 	tabs.current_tab = index
 	# Set the outer dimensions before populating the scroll content.
 	empire_dialog.size = target

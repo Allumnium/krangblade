@@ -38,7 +38,7 @@ const DEFINITIONS = {
 	"yard_colony_ship": ["Shipyard", KEY_C, "Colony"],
 	"yard_fighter": ["Shipyard", KEY_A, "Fighter"],
 	"yard_miner": ["Shipyard", KEY_S, "Harvester"],
-	"yard_science_ship": ["Shipyard", KEY_V, "Science vessel"],
+	"yard_science_ship": ["Shipyard", KEY_V, "Lab"],
 	"yard_scout": ["Shipyard", KEY_Q, "Scout"],
 	"yard_cruiser": ["Shipyard", KEY_E, "Cruiser"],
 	"yard_destroyer": ["Shipyard", KEY_F, "Destroyer"],
@@ -53,11 +53,6 @@ const DEFINITIONS = {
 	"build_Crystals": ["Station", KEY_C, "Incubator"],
 	"build_warehouse": ["Station", KEY_W, "Warehouse"],
 	"build_housing": ["Station", KEY_H, "Housing"],
-	"build_build_cannon": ["Station", KEY_P, "Build Defense Cannon"],
-	"build_build_wall": ["Station", KEY_B, "Build Perimeter Wall"],
-	"build_build_depot": ["Station", KEY_F, "Build Resource Depot"],
-	"build_cancel_site": ["Station", KEY_Y, "Cancel Site"],
-	"build_upgrade_cannon": ["Station", KEY_O, "Upgrade Cannon"],
 	"build_yard": ["Station", KEY_X, "Shipyard"],
 	"station_dyson": ["Station", KEY_D, "Dyson Sphere"],
 	"station_port_1": ["Station", KEY_Z, "Select Shipyards"],
@@ -83,7 +78,7 @@ const EDITOR_CATEGORIES = {
 	"Harvester": "miner",
 	"Freighter": "ship",
 	"Colony Ship": "colony_ship",
-	"Science Vessel": "science_ship",
+	"Lab": "science_ship",
 	"Space Station": "Station",
 	"Shipyard": "Shipyard",
 	"Planet": "Planet",
@@ -135,7 +130,7 @@ static func editor_shared_categories(id: String) -> Array[String]:
 
 static func editor_title(category: String, id: String) -> String:
 	if id == "fleet_transform":
-		if category == "Science Vessel":
+		if category == "Lab":
 			return "Deploy Warp Gate"
 		if category == "Warp Gate":
 			return "Cycle link destination"
@@ -197,7 +192,7 @@ static func preview_slots(category: String) -> Dictionary:
 	if kind == "Shipyard":
 		return {"yard_scout": 0, "yard_fighter": 1, "yard_miner": 2, "yard_ship": 4, "yard_colony_ship": 5, "yard_cruiser": 6, "yard_upgrade": 7, "yard_science_ship": 8, "yard_destroyer": 9, "yard_railgun_ship": 10, "yard_upgrade_large": 11, "yard_station": 12, "yard_clear": 14, "yard_rally": 15}
 	if kind == "Station":
-		return {"build_Metals": 0, "build_Food": 1, "build_housing": 2, "build_warehouse": 3, "build_build_wall": 4, "build_build_cannon": 5, "build_build_depot": 8, "build_cancel_site": 9, "build_upgrade_cannon": 11, "build_yard": 6, "build_Crystals": 7, "station_dyson": 10, "station_port_1": 12, "station_trade": 14}
+		return {"build_Metals": 0, "build_Food": 1, "build_housing": 2, "build_warehouse": 3, "build_yard": 6, "build_Crystals": 7, "station_dyson": 10, "station_port_1": 12, "station_trade": 14}
 	if kind == "Planet":
 		return {"planet_build_Metals": 0, "planet_build_Food": 1, "planet_build_habitation": 2, "planet_build_Crystals": 7}
 	if kind == "Asteroid Field":
