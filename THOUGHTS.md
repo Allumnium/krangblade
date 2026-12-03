@@ -1,5 +1,7 @@
 # Solarchy — active thoughts
 
+- v0.195.4: User observed repeated delivery/seeking transitions near station. Static inspection found positive-but-tiny storage sufficient to start trips, stale delivery destinations after storage fills, and salvage fallback to full warehouses. Provisional 3t threshold on new automatic mining/delivery searches only; retain ongoing extraction/transfer and manual commands. Actual root cause and pacing unverified.
+
 - v0.195.3: Remove bell affordance rather than shared notification storage; existing latest-alert navigation and expiry depend on those records. Dormant contest remains reachable via Research if activated by a development fixture.
 
 - v0.195.2: Static inspection identified pirate hunting bypassing local defense, defenders holding the star rather than pursuing raiders, and Harvester escape requiring precise docking after quiet expiry. Automatic repair chase could also starve mining. Prioritize visible local enemy military hulls and expire escape regardless of docking; preserve mining policy/storage limits. Exact user-reported idle case remains unverified.

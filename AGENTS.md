@@ -1,5 +1,7 @@
 # Solarchy — standing project instructions
 
+- v0.195.4: Automatic Harvester trips require up to 3t useful storage headroom, clear empty/stale or blocked delivery destinations, and resume ordinary mining/delivery after autonomous salvage cannot unload. Explicit mine/unload preserved. Inspector distinguishes disabled mining and storage wait. User-reported oscillation not reproduced; runtime/ENet pending.
+
 - v0.195.3: Remove top-bar notification-history bell from live HUD; preserve research transition alerts, notification expiry, Space latest-alert shortcut and live choice panels. Retain internal history and dormant event modal via Research tab if a contest exists. Codex reviewed; visual/runtime/ENet pending.
 
 - v0.195.2: Scout/Fighter base Metals 25/50. Competing AI prioritizes visible armed raiders in owned sectors over escort/pirate assignments using normal attack orders. Harvester pirate escape expires after ten quiet seconds without requiring exact station docking; automatic mining-enabled Harvester repair no longer chases distant hulls, manual and in-range repair retained. Reported mining stall not reproduced; runtime, balance and ENet pending.

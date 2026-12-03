@@ -167,6 +167,8 @@ const FIELD_RESOURCES = ["Metals", "Crystals", ANTIMATTER]
 # Provisional per-resource ceilings, independent of unlimited upgrade levels.
 const FIELD_MINING_LIMIT: float = 20.0
 const MINER_CAPACITY: float = 15.0
+# Avoid repeated tiny automatic trips into nearly full warehouses.
+const MINER_AUTO_TRIP_ROOM: float = 3.0
 const FIGHTER_CAPACITY: float = 0.0
 const COLONY_CAPACITY: float = 25.0
 const COLONY_DROPOFF_RATE: float = 10.0
@@ -6722,8 +6724,10 @@ static func _best_mining_chunk(state: Dictionary, ship: Dictionary, teams: Array
 	var depot_usec: int = 0
 	var scoring_usec: int = 0
 	var storage_room: Dictionary = {}
+	var minimum_room: float = EPS if bool(ship.get("manual_mine", false)) else minf(MINER_AUTO_TRIP_ROOM, cargo_free(ship))
 	for resource in MINED_RESOURCES:
-		storage_room[resource] = _mining_storage_room(state, ship, resource)
+		var room: float = _mining_storage_room(state, ship, resource)
+		storage_room[resource] = room if room + EPS >= minimum_room else 0.0
 	var best_priority: int = 2
 	for i in range(fields.size()):
 		if assigned >= 0 and i != assigned:
@@ -6969,6 +6973,15 @@ static func _miner_idle(state: Dictionary, ship: Dictionary, teams: Array[int], 
 		ship["next_mining_search"] = _next_search_slot(float(state["elapsed"]), int(ship["id"]), 0.5)
 
 static func _miner_delivery(state: Dictionary, ship: Dictionary, teams: Array[int], cache: Dictionary, dt: float) -> void:
+	# An empty hull with a stale docking destination must stop following it.
+	if _cargo_total(ship) <= EPS and ship["route"].is_empty() and _civilian_transit_allowed(state, _combat_group(state, int(ship["owner"])), teams[int(ship["at"])]):
+		ship["dest"] = -1
+		ship["source"] = -1
+		ship["field"] = -1
+		ship["mining_mode"] = "idle"
+		ship["next_mining_search"] = 0.0
+		ship["navigation_target"] = ship["position"]
+		return
 	var arrived: bool = false
 	if _cargo_total(ship) <= EPS and not ship["route"].is_empty() and not _unit_order_running(ship):
 		# Finish the current legal lane before selecting new work.
@@ -6997,7 +7010,7 @@ static func _miner_delivery(state: Dictionary, ship: Dictionary, teams: Array[in
 				if float(ship["cargo"].get(resource, 0.0)) <= EPS:
 					continue
 				var depot: int = _mining_depot(state, ship, teams, team, here, resource, cache)
-				if depot >= 0:
+				if depot >= 0 and (bool(ship.get("manual_mine", false)) or empire_storage_free(state, state["planets"][depot], resource) + EPS >= minf(MINER_AUTO_TRIP_ROOM, float(ship["cargo"][resource]))):
 					ship["dest"] = depot
 					_set_route(ship, _mining_path(state, teams, team, here, depot, cache))
 					return
@@ -7005,6 +7018,25 @@ static func _miner_delivery(state: Dictionary, ship: Dictionary, teams: Array[in
 			if cargo_free(ship) > 0.1 and (bool(ship.get("manual_mine", false)) or autocast_ready(state, ship, "mine")):
 				_choose_field(state, ship, teams, cache)
 		return
+	# Stop chasing a moving berth when none of the held resources can unload.
+	var destination: int = int(ship.get("dest", -1))
+	if _cargo_total(ship) > EPS and destination >= 0:
+		var useful: bool = false
+		if destination < state["planets"].size():
+			var station: Dictionary = state["planets"][destination]
+			if int(station["owner"]) == int(ship["owner"]) and has_station(station):
+				for resource in RESOURCES + [ANTIMATTER]:
+					if float(ship["cargo"].get(resource, 0.0)) > EPS and empire_storage_free(state, station, resource) > EPS:
+						useful = true
+						break
+		if not useful:
+			ship["route"] = []
+			ship["leg"] = 0.0
+			ship["dest"] = -1
+			ship["source"] = -1
+			ship["next_unload_search"] = _next_search_slot(float(state["elapsed"]), int(ship["id"]), 0.5)
+			ship["navigation_target"] = ship["position"]
+			return
 	# The arrival above already spent this tick's movement budget.
 	if arrived or _move(state, ship, dt, Vector2.INF, -1, STATION_DOCK_RANGE):
 		_unload_miner(state, ship, teams, cache, dt)
@@ -12773,6 +12805,10 @@ static func _salvage_delivery(state: Dictionary, graph: Dictionary, ship: Dictio
 			return true
 	var depot: int = _salvage_depot(state, graph, ship)
 	if depot < 0:
+		if ship["kind"] == "miner" and ship.get("unit_order", {}).get("kind", "") != "unload":
+			_cancel_salvage_order(ship)
+			ship["next_unload_search"] = _next_search_slot(float(state["elapsed"]), int(ship["id"]), 0.5)
+			return false
 		return true
 	var military: bool = ship["kind"] in MILITARY_KINDS
 	var nav: Dictionary = graph if military else state["map"]
@@ -12812,7 +12848,7 @@ static func _salvage_depot(state: Dictionary, graph: Dictionary, ship: Dictionar
 		return -1
 	ship["next_salvage_search"] = _next_search_slot(float(state["elapsed"]), int(ship["id"]), 0.5)
 	if not _salvage_depot_route(state, graph, ship):
-		if ship.get("kind", "") not in ["ship", "colony_ship", "miner"] or not _salvage_depot_route(state, graph, ship, true):
+		if (ship.get("kind", "") not in ["ship", "colony_ship", "miner"] or (ship["kind"] == "miner" and ship.get("unit_order", {}).get("kind", "") != "unload")) or not _salvage_depot_route(state, graph, ship, true):
 			return -1
 	return int(ship["salvage_depot"])
 

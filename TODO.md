@@ -1,5 +1,7 @@
 # Solarchy — development TODO
 
+- [ ] v0.195.4: Reproduce reported Harvester station-follow oscillation; verify 3t automatic trip threshold, full/marginal warehouse, handoff-empty stale destination, partial mixed loads, depleted rocks, explicit mine/unload and recovery when space opens. Verify storage status and cargo conservation in Godot/ENet.
+
 - [ ] v0.195.3: Verify notification bell absent, live tactical/research/favor alerts and Space shortcut unchanged, choice actions and minimap pulses; supersedes earlier bell-specific acceptance items. Visual/runtime/ENet pending.
 
 - [ ] v0.195.2: Validate Scout/Fighter recipe and dependent production fixtures; early same-sector civilian raid response, retreat and escort resumption; Harvester escape expiry, repair chase suppression, mining with nearby discovered ore and storage room, idle reason diagnostics and remaining reported stalls. Godot and ENet pending.
