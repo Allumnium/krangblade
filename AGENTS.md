@@ -1,5 +1,7 @@
 # Solarchy — standing project instructions
 
+- v0.193.0: Client above-fog dotted selected-hull sensor radius and anonymous faction-colored contacts; compact fixed-width favor standings and neutral reward labels; top-center diplomacy/research choice panel using existing authority RPC with explicit accept/decline actions and 30-second same-direction reoffer cooldown. War remains until mutual acceptance; hostile station click priority improved. Grace-period explicit pirate attacks provoke local-player hostility without enabling raid decisions; inactive pirates can retaliate against recent attackers. Autonomous harvesters flee approaching visible hostile pirates to nearest own station and resume after a 10-second quiet period. Runtime/visual and ENet validation pending; AI station destruction symptom not reproduced.
+
 - v0.192.0: Tutorial trade/logistics, sensor/repair guidance, metal-export milestone, Lab terminology, six colors, station card simplification and foreign Trade shortcut. Audio workflow refreshes changed clips; simulation IDs retained.
 
 - v0.191.2: Tutorial unnumbered titles and semantic EVA asset names, concise spoken guidance, left panel, acknowledge locate glow, explicit import opt-in, Large science yard prerequisite and replacement Freighter guidance. Godot-generated voice metadata workflow pending.

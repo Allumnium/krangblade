@@ -3,6 +3,7 @@ extends RefCounted
 const ECONOMY = preload("res://scripts/economy_rules.gd")
 const HUD = preload("res://scripts/ui_theme.gd")
 const OBJECTIVES_WIDTH: float = 370.0
+const FAVOR_WIDTH: float = 250.0
 const HUD_INSET: float = 8.0
 const CONTENT_RIGHT_MARGIN: float = HUD_INSET + 12.0
 const COUNCIL_HEADING: String = "EMPIRE FAVOR"
@@ -60,6 +61,9 @@ var favor_expanded: bool = true
 var completion_seen: Dictionary = {}
 var completion_clock: int = 0
 var completion_player: int = -1
+var choice_panel: PanelContainer
+var choice_rows: VBoxContainer
+var choice_signature: String = ""
 
 func build(owner: Control, session_node: Node, canvas: Control, overlay: Control, header: float, player_query: Callable, color_index_query: Callable, color_query: Callable, icon_query: Callable, _population_query: Callable, notice_history_source: RefCounted) -> void:
 	session = session_node
@@ -76,6 +80,13 @@ func build(owner: Control, session_node: Node, canvas: Control, overlay: Control
 	favor_icons.assign([HUD.resource_icon("GC", 24), icon_query.call("attack"), research_icon, icon_query.call("hold")])
 	objective_credit_icon = HUD.resource_icon("GC", 14)
 	_build_event_window(owner)
+	choice_panel = PanelContainer.new()
+	choice_panel.z_index = 6
+	choice_panel.add_theme_stylebox_override("panel", HUD.surface(Color("#102337"), Color("#6c9bb7"), 8, 4))
+	map_canvas.add_child(choice_panel)
+	choice_rows = VBoxContainer.new()
+	choice_panel.add_child(choice_rows)
+	choice_panel.hide()
 	layout()
 
 func _make_toggle(label: String, hint: String, action: Callable) -> Button:
@@ -99,6 +110,7 @@ func pulse(_delta: float) -> void:
 	if now - last_notification_tick >= 1000:
 		last_notification_tick = now
 		_refresh_events(state)
+		_refresh_choices(state)
 	if is_instance_valid(research_button):
 		var pending: bool = _local_ballot_pending(state)
 		var pulse_amount: float = (0.5 + 0.5 * sin(float(Time.get_ticks_msec()) * TAU / 1100.0)) if pending else 0.0
@@ -107,7 +119,7 @@ func pulse(_delta: float) -> void:
 func _local_ballot_pending(state: Dictionary) -> bool:
 	var player: int = int(local_player.call())
 	var research: Dictionary = state.get("shared_research", {})
-	return ECONOMY.research_voter_eligible(state, player) and state.get("match_result", {}).is_empty() and not research.get("proposals", {}).is_empty() and not research.get("ballots", {}).has(player)
+	return not state.is_empty() and ECONOMY.research_voter_eligible(state, player) and state.get("match_result", {}).is_empty() and not research.get("proposals", {}).is_empty() and not research.get("ballots", {}).has(player)
 
 func _update_completion(state: Dictionary) -> void:
 	var now: int = Time.get_ticks_msec()
@@ -223,6 +235,7 @@ func draw(state: Dictionary) -> void:
 				_draw_victory_objectives(font, x + 8.0, edge, y, state)
 			y += _category_height(category, intro)
 	y = _favor_heading_y(state)
+	x = maxf(HUD_INSET + 8.0, edge - FAVOR_WIDTH)
 	_draw_heading(font, COUNCIL_HEADING, y)
 	if bool(state.get("imperial_collapsed", false)):
 		objectives_overlay.draw_string(font, Vector2(x, y + 21.0), "Empire collapsed · Council dissolved", HORIZONTAL_ALIGNMENT_LEFT, edge - x, 12, HEADER_TINT)
@@ -242,7 +255,7 @@ func _draw_discovery_reward(font: Font, edge: float, y: float, key: String) -> v
 	objectives_overlay.draw_string(font, Vector2(icon_x - prefix_width, y), "Reward: ", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, HEADER_TINT)
 	if is_instance_valid(objective_credit_icon):
 		objectives_overlay.draw_texture_rect(objective_credit_icon, Rect2(icon_x, y - 12.0, 14.0, 14.0), false)
-	objectives_overlay.draw_string(font, Vector2(edge - amount_width, y), amount, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, HUD.CREDIT_COLOR)
+	objectives_overlay.draw_string(font, Vector2(edge - amount_width, y), amount, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, HEADER_TINT)
 
 func _draw_getting_started(font: Font, x: float, edge: float, y: float, status: Dictionary) -> void:
 	var total: int = ECONOMY.GETTING_STARTED_BUILDINGS.size()
@@ -279,7 +292,7 @@ func _draw_victory_objectives(font: Font, x: float, edge: float, y: float, _stat
 	var reward: String = "Reward: Win"
 	var reward_width: float = font.get_string_size(reward, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
 	objectives_overlay.draw_string(font, Vector2(x, y + 15.0), "Defeat Empire -or- Earn 100 Favor", HORIZONTAL_ALIGNMENT_LEFT, maxf(1.0, edge - x - reward_width - 8.0), 12, HEADER_TINT)
-	objectives_overlay.draw_string(font, Vector2(edge - reward_width, y + 15.0), reward, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, DONE_TINT)
+	objectives_overlay.draw_string(font, Vector2(edge - reward_width, y + 15.0), reward, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, HEADER_TINT)
 
 func _draw_standings(state: Dictionary, font: Font, x: float, edge: float, y: float, leader_only: bool = false) -> void:
 	var roster: Dictionary = session.get("players")
@@ -456,6 +469,85 @@ func layout() -> void:
 	favor_toggle.position = Vector2(_heading_left(font, COUNCIL_HEADING) - height - 4.0, roundf(_favor_heading_y(state) - font.get_ascent(13)))
 	favor_toggle.size = Vector2(height, height)
 	_layout_notifications()
+	_layout_choice_panel()
+
+func _layout_choice_panel() -> void:
+	if not is_instance_valid(choice_panel) or not choice_panel.visible:
+		return
+	var extent: Vector2 = choice_panel.get_combined_minimum_size()
+	choice_panel.size = extent
+	choice_panel.position = Vector2(maxf(8.0, (map_canvas.size.x - extent.x) * 0.5), 60.0)
+
+func _choice_button(row: HBoxContainer, label: String, action: Callable, disabled: bool = false) -> void:
+	var button := Button.new()
+	button.text = label
+	button.disabled = disabled
+	button.focus_mode = Control.FOCUS_NONE
+	HUD.action(button)
+	row.add_child(button)
+	button.pressed.connect(action)
+
+func _choice_row(message: String) -> HBoxContainer:
+	var stack := VBoxContainer.new()
+	choice_rows.add_child(stack)
+	var label := Label.new()
+	label.text = message
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.custom_minimum_size.x = minf(310.0, maxf(160.0, map_canvas.size.x - 32.0))
+	stack.add_child(label)
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	stack.add_child(row)
+	return row
+
+func _refresh_choices(state: Dictionary) -> void:
+	if not is_instance_valid(choice_panel):
+		return
+	var me: int = int(local_player.call())
+	var offers: Array = []
+	var roster: Dictionary = session.get("players")
+	if not state.is_empty() and state.get("match_result", {}).is_empty() and not state.get("eliminated", []).has(me):
+		for pair in state.get("diplomacy", {}):
+			if pair.x != me and pair.y != me:
+				continue
+			var other: int = pair.y if pair.x == me else pair.x
+			if state.get("eliminated", []).has(other):
+				continue
+			var entry: Dictionary = state["diplomacy"][pair]
+			for action in ["peace", "alliance"]:
+				var proposer: int = int(entry.get(action + "_offer", 0))
+				if proposer == other or proposer == me:
+					offers.append([other, action, proposer == other, str(roster.get(other, {}).get("name", "Empire" if ECONOMY.is_imperial_owner(state, other) else "Player %d" % other))])
+	var projects: Array = state.get("shared_research", {}).get("proposals", {}).keys() if _local_ballot_pending(state) else []
+	var cooldown: bool = not projects.is_empty() and ECONOMY.research_vote_remaining(state, me) > 0.0
+	var signature: String = str([offers, projects, cooldown])
+	if signature == choice_signature:
+		return
+	choice_signature = signature
+	for child in choice_rows.get_children():
+		choice_rows.remove_child(child)
+		child.queue_free()
+	# Incoming choices precede outgoing status and research; each remains until resolved.
+	for incoming in [true, false]:
+		for offer in offers:
+			if bool(offer[2]) != incoming:
+				continue
+			var other: int = int(offer[0])
+			var action: String = str(offer[1])
+			var name: String = "Truce" if action == "peace" else "Cooperation"
+			var row: HBoxContainer = _choice_row("%s offer from %s" % [name, offer[3]] if incoming else "%s offer sent to %s · Pending" % [name, offer[3]])
+			if incoming:
+				_choice_button(row, "Accept", Callable(session, "request_diplomacy").bind("accept_" + action, other, true))
+				_choice_button(row, "Decline", Callable(session, "request_diplomacy").bind("decline_" + action, other, true))
+			_choice_button(row, "Details", open_empire_tab.bind(2))
+	if not projects.is_empty():
+		var row: HBoxContainer = _choice_row("Council research vote")
+		for project in projects:
+			_choice_button(row, _research_title(str(project)), _vote_research.bind(str(project)), cooldown)
+		_choice_button(row, "Details", _open_research)
+	choice_panel.visible = choice_rows.get_child_count() > 0
+	_layout_choice_panel()
 
 func refresh(state: Dictionary) -> void:
 	_update_completion(state)
@@ -463,6 +555,7 @@ func refresh(state: Dictionary) -> void:
 	_refresh_research(state)
 	_refresh_events(state)
 	_refresh_favor(state)
+	_refresh_choices(state)
 
 const COUNCIL_DETAILS = {
 	"crystal_incubation": ["Crystal Incubation", "Unlocks construction of planetary Crystal Incubators for all factions."],

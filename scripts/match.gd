@@ -2493,12 +2493,36 @@ func _draw_fog() -> void:
 	_draw_projection_active = false
 
 func _draw_fog_content() -> void:
-	if fog_state.texture == null:
-		return
-	var offset: Vector2 = _screen_point(Vector2.ZERO)
 	var scale: float = _fit() * camera.zoom
 	var bounds := Rect2(Vector2.ZERO, map_canvas.size)
-	fog_state.draw(fog_overlay, bounds, Rect2(offset, _map_size() * scale), _map_size())
+	if fog_state.texture != null:
+		fog_state.draw(fog_overlay, bounds, Rect2(_screen_point(Vector2.ZERO), _map_size() * scale), _map_size())
+	var state: Dictionary = _state()
+	if state.is_empty():
+		return
+	var poses: Dictionary = _ship_poses(state)
+	var selected_ids: Dictionary = {}
+	for id in selected_units:
+		selected_ids[id] = true
+	if selected_ship_id >= 0:
+		selected_ids[selected_ship_id] = true
+	for ship in state["ships"]:
+		var id: int = int(ship["id"])
+		var owner: int = int(ship["owner"])
+		if selected_ids.size() <= 32 and selected_ids.has(id) and owner == _me() and poses.has(id):
+			var radius: float = ECONOMY.hull_sensor_radius(state, ship) * scale
+			var center: Vector2 = poses[id]["point"]
+			if radius >= 3.0 and bounds.grow(radius).has_point(center):
+				# Sample at fixed screen-space spacing; bound work at extreme zoom.
+				var dots: int = clampi(ceili(TAU * radius / 9.0), 12, 2048)
+				for i in range(dots):
+					var dot: Vector2 = center + Vector2.from_angle(TAU * float(i) / float(dots)) * radius
+					if bounds.grow(2.0).has_point(dot):
+						fog_overlay.draw_circle(dot, 1.25, Color(0.30, 0.85, 0.90, 0.82), true, -1.0, true)
+		if not fog_state.observing and not poses.has(id) and fog_state.is_sensor_contact(id):
+			var point: Vector2 = _screen_point(ship_motion.world_position(ship, state["map"]["points"], session))
+			if bounds.has_point(point):
+				fog_overlay.draw_circle(point, 3.0, _overview_flag_color(owner), true, -1.0, true)
 
 func _draw_rock_selection(canvas: Control, rock: Dictionary, scale: float, position: Vector2) -> void:
 	var fraction: float = float(rock["remaining"]) / maxf(ECONOMY.EPS, float(rock["initial"]))
@@ -4863,13 +4887,13 @@ func _select_box(rect: Rect2, additive: bool) -> void:
 	selected_rock = -1
 	_refresh()
 
-func _entity_hit(state: Dictionary, point: Vector2) -> int:
+func _entity_hit(state: Dictionary, point: Vector2, prefer_hostile_station: bool = false) -> int:
 	# Docked ships can overlap the station; its central face must remain a
 	# usable deposit/attack/repair target even when a hull is docked there.
 	var station: int = _station_hit(point, state)
 	if station >= 0:
 		var center: Vector2 = _screen_point(ECONOMY.station_position(state, station, celestial_view.orbit_time(state)))
-		if point.distance_to(center) <= maxf(5.0, _station_radius() * 0.55):
+		if (prefer_hostile_station and ECONOMY.empires_hostile(state, _me(), int(state["planets"][station]["owner"]))) or point.distance_to(center) <= maxf(5.0, _station_radius() * 0.55):
 			return ECONOMY.station_target_id(state, station)
 	var picked: Dictionary = _ship_click_hit(state, _ship_poses(state), point)
 	var target: int = int(picked.get("id", -1))
@@ -4936,7 +4960,7 @@ func _command_at(point: Vector2, force_position: bool = false, patrol: bool = fa
 		return
 	var target: int = -1
 	if not force_position and (contextual or explicit_attack):
-		target = _entity_hit(state, point) if minimap_hint.is_empty() else int(minimap_hint["entity"])
+		target = _entity_hit(state, point, explicit_attack) if minimap_hint.is_empty() else int(minimap_hint["entity"])
 	var ref: Dictionary = ECONOMY.service_targets(state).get(target, {})
 	if state.has("diplomacy") and explicit_attack and not ref.is_empty():
 		var other: int = int(ref.get("owner", 0))
@@ -4990,7 +5014,7 @@ func _command_at(point: Vector2, force_position: bool = false, patrol: bool = fa
 		var armed: bool = ECONOMY.armed(craft)
 		if explicit_attack and not armed:
 			continue
-		if not ref.is_empty() and armed and ECONOMY.hostile_hull(state, _me(), ref):
+		if not ref.is_empty() and armed and (ECONOMY.hostile_hull(state, _me(), ref) or (explicit_attack and int(ref.get("owner", 0)) == ECONOMY.PIRATE_OWNER and ECONOMY.can_provoke_pirates(state, _me(), ref))):
 			order = {"kind": "attack", "target": target}
 		elif contextual and ref.get("entity", {}).get("kind", "") == "warp_gate" and int(ref.get("owner", -1)) == _me() and ECONOMY.warp_order_valid(state, craft, target):
 			order = {"kind": "warp_travel", "target": target}
@@ -6731,16 +6755,6 @@ func _draw_map_content() -> void:
 	var selected_lookup: Dictionary = {}
 	for id in selected_units:
 		selected_lookup[id] = true
-	# Sensor boundaries use live owned poses, independent of hull culling.
-	if selected_units.size() <= 32:
-		for ship in state["ships"]:
-			var id: int = int(ship["id"])
-			if int(ship["owner"]) != _me() or not poses.has(id) or (id != selected_ship_id and not selected_lookup.has(id)):
-				continue
-			var sensing: float = ECONOMY.hull_sensor_radius(state, ship) * _fit() * camera.zoom
-			var center: Vector2 = poses[id]["point"]
-			if sensing >= 3.0 and viewport_bounds.grow(sensing).has_point(center):
-				map_canvas.draw_arc(center, sensing, 0.0, TAU, clampi(ceili(sensing * TAU / 20.0), 32, 256), Color(0.30, 0.85, 0.90, 0.50), 1.5, true)
 	for ship in state["ships"]:
 		if not poses.has(int(ship["id"])):
 			continue
@@ -6870,24 +6884,12 @@ func _draw_map_content() -> void:
 		var count_text: String = str(marker["count"])
 		var text_width: float = font.get_string_size(count_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
 		map_canvas.draw_string(font, center + Vector2(-text_width * 0.5, -radius - 4.0), count_text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 13, Color(tint.lightened(0.3), flag_opacity))
-	# Sensor-only contacts never enter hull poses, picking, effects or lighting.
-	if not fog_state.observing:
-		for ship in state["ships"]:
-			var id: int = int(ship["id"])
-			if poses.has(id) or not fog_state.is_sensor_contact(id) or not _ship_has_flag(ship):
-				continue
-			var point: Vector2 = _screen_point(ship_motion.world_position(ship, points, session))
-			if not viewport_bounds.grow(32.0).has_point(point):
-				continue
-			var owner: int = int(ship["owner"])
-			var tint: Color = _overview_flag_color(owner)
-			world_batches.queue_ship_flag(point, WORLD_RENDER_BATCHES.SHIP_FLAG_RADIUS, tint, WORLD_RENDER_BATCHES.ship_flag_role(str(ship["kind"])), true)
 	# Council intelligence is an icon-only contact, never a fog reveal.
 	if not fog_state.observing and ECONOMY.faction_has_shared_technology(state, _me(), "pirate_early_warning"):
 		for ship in state["ships"]:
 			if int(ship["owner"]) != ECONOMY.PIRATE_OWNER or poses.has(int(ship["id"])):
 				continue
-			if fog_state.is_sensor_contact(int(ship["id"])) and _ship_has_flag(ship):
+			if fog_state.is_sensor_contact(int(ship["id"])):
 				continue
 			var point: Vector2 = _screen_point(ship_motion.world_position(ship, points, session))
 			if viewport_bounds.grow(32.0).has_point(point):

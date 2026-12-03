@@ -1437,6 +1437,12 @@ func _check_diplomacy_peer() -> void:
 				_fail("Diplomacy propagated across independent empire pairs.")
 				return
 		if diplomacy_stage == 0 and int(state["diplomacy"].get(ECON._diplomacy_pair(me, 1), {}).get("alliance_offer", 0)) == 1:
+			session.call("request_diplomacy", "decline_alliance", 1)
+			diplomacy_stage = 10
+		elif diplomacy_stage == 10 and int(state["diplomacy"].get(ECON._diplomacy_pair(me, 1), {}).get("alliance_declined_by", 0)) == me:
+			if relation != ECON.DIPLO_NEUTRAL:
+				_fail("Declining cooperation changed diplomatic relation.")
+				return
 			session.call("request_diplomacy", "alliance", 1)
 			diplomacy_stage = 1
 		elif diplomacy_stage == 1 and relation == ECON.DIPLO_ALLIED:
@@ -1465,6 +1471,9 @@ func _check_diplomacy_host() -> void:
 	if diplomacy_stage == 1:
 		var all_ready: bool = true
 		for peer in guests:
+			var entry: Dictionary = state["diplomacy"].get(ECON._diplomacy_pair(1, peer), {})
+			if int(entry.get("alliance_offer", 0)) == peer:
+				session.call("request_diplomacy", "accept_alliance", peer)
 			if not ECON.empires_allied(state, 1, peer) or ECON.diplomacy_allows(state, 1, peer, "vision"):
 				all_ready = false
 		if all_ready:
@@ -1480,9 +1489,12 @@ func _check_diplomacy_host() -> void:
 			var entry: Dictionary = state["diplomacy"].get(ECON._diplomacy_pair(1, peer), {})
 			if int(entry.get("peace_offer", 0)) != peer:
 				all_offered = false
+			elif not ECON.empires_hostile(state, 1, peer):
+				_fail("Pending truce ended hostilities without acceptance.")
+				return
 		if all_offered:
 			for peer in guests:
-				session.call("request_diplomacy", "hostile", peer, false)
+				session.call("request_diplomacy", "accept_peace", peer)
 			diplomacy_stage = 3
 	elif diplomacy_stage == 3:
 		var acknowledged: int = 0
