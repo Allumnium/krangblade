@@ -1,5 +1,7 @@
 # Solarchy — development TODO
 
+- [ ] v0.199.3: Verify Imperial imports and exports grant one favor per 200 eligible settled GC; monitor victory pacing and runtime/ENet.
+
 - [ ] v0.199.2: Verify normal games no longer grant introductory milestone credits, HUD shows only victory objective, tutorial progression/rewards remain intact; runtime/ENet pending. Discovery replacement deferred until explicitly approved.
 
 - [ ] v0.199.1: Validate rejected empty ballots, vote switching/cooldown, fixed favor heading and toggle across expansion and viewport sizes, GC-only yard upgrades, affordability, cancellation/refunds, AI and tutorial progression; runtime/visual/ENet pending.

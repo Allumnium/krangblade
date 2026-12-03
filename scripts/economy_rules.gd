@@ -3348,7 +3348,7 @@ static func market_price(state: Dictionary, resource: String) -> float:
 	return float(state.get("market_prices", {}).get(resource, CONSTRUCTION_REFERENCE_VALUES.get(resource, 0.0)))
 
 const IMPERIAL_TRADE_MAX_MODIFIER: float = 0.25
-const IMPERIAL_TRADE_GC_PER_FAVOR: float = 100.0
+const IMPERIAL_TRADE_GC_PER_FAVOR: float = 200.0
 
 # The shared market price is unchanged; the actual bilateral quote depends on
 # the non-Imperial counterparty. Domestic and ordinary foreign trade stay unchanged.
