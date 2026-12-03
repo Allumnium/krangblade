@@ -9913,12 +9913,10 @@ static func _valid_unit_order(state: Dictionary, graph: Dictionary, ship: Dictio
 		return false
 	if kind == "build_wall":
 		return false
-	if kind in ["build_depot", "build_cannon"]:
-		var structure: String = "resource_depot" if kind == "build_depot" else "defense_cannon"
-		return not append and ship["kind"] == "construction_ship" and order.get("point") is Vector2 and not _site_plan(state, graph, owner, order["point"], structure).is_empty()
-	if kind == "upgrade_cannon":
-		var cannon: Dictionary = service_targets(state, int(order.get("target", -1))).get(int(order.get("target", -1)), {}).get("entity", {}) if order.get("target") is int else {}
-		return not append and ship["kind"] == "construction_ship" and cannon.get("kind", "") == "defense_cannon" and int(cannon.get("owner", 0)) == owner and static_complete(cannon) and cannon_level(cannon) < 3 and not _site_plan(state, graph, owner, cannon["position"], "defense_cannon", cannon_level(cannon) + 1, int(cannon["id"])).is_empty()
+	if kind in ["build_cannon", "upgrade_cannon"]:
+		return false
+	if kind == "build_depot":
+		return not append and ship["kind"] == "construction_ship" and order.get("point") is Vector2 and not _site_plan(state, graph, owner, order["point"], "resource_depot").is_empty()
 	if kind == "cancel_site":
 		var site: Dictionary = service_targets(state, int(order.get("target", -1))).get(int(order.get("target", -1)), {}).get("entity", {}) if order.get("target") is int else {}
 		return not append and ship["kind"] == "construction_ship" and is_static_structure(site) and int(site.get("owner", 0)) == owner and not static_complete(site)
@@ -10003,10 +10001,10 @@ static func _execute_unit_order(state: Dictionary, player: int, ids: Array, orde
 			return _begin_direct_control(state, player, ids)
 		"build_wall":
 			return _place_wall_chain(state, player, order["start"], order["point"])
-		"build_depot", "build_cannon":
-			return _place_static_site(state, player, order["point"], "resource_depot" if order["kind"] == "build_depot" else "defense_cannon")
-		"upgrade_cannon":
-			return _upgrade_cannon(state, player, target)
+		"build_depot":
+			return _place_static_site(state, player, order["point"], "resource_depot")
+		"build_cannon", "upgrade_cannon":
+			return false
 		"cancel_site":
 			var site: Dictionary = service_targets(state, target).get(target, {}).get("entity", {})
 			if not is_static_structure(site) or static_complete(site) or int(site["owner"]) != player:
@@ -10372,7 +10370,7 @@ static func _queue_station_site(state: Dictionary, index: int, p: Dictionary, po
 
 static func station_place_site(state: Dictionary, owner: int, index: int, point: Vector2, kind: String) -> bool:
 	var p: Dictionary = _get_owned(state, owner, index)
-	if p.is_empty() or kind not in ["defense_cannon", "resource_depot"] or p.get("station_sites", []).size() >= STATION_SITE_LIMIT or not station_site_position_valid(state, owner, index, point):
+	if p.is_empty() or kind != "resource_depot" or p.get("station_sites", []).size() >= STATION_SITE_LIMIT or not station_site_position_valid(state, owner, index, point):
 		return false
 	_queue_station_site(state, index, p, point, kind)
 	return true
@@ -10441,20 +10439,7 @@ static func station_site_order(state: Dictionary, owner: int, index: int, id: in
 	if p.is_empty() or site.is_empty() or not is_static_structure(site) or int(site["owner"]) != owner:
 		return false
 	if upgrade:
-		if site["kind"] != "defense_cannon" or not static_complete(site) or cannon_level(site) >= 3 or p.get("station_sites", []).size() >= STATION_SITE_LIMIT or not station_site_position_valid(state, owner, index, site["position"], id):
-			return false
-		site["build_progress"] = 0.0
-		site["build_recipe"] = static_recipe("defense_cannon", cannon_level(site) + 1)
-		site["build_reservations"] = {}
-		site["build_delivered"] = empty_stock()
-		site["station_builder"] = index
-		site["station_order_id"] = int(state["next_id"])
-		state["next_id"] = int(state["next_id"]) + 1
-		site.erase("station_funded")
-		if not p.has("station_sites"):
-			p["station_sites"] = []
-		p["station_sites"].append(id)
-		return true
+		return false # Cannon construction and upgrades are retired.
 	if int(site.get("station_builder", -1)) != index or static_complete(site):
 		return false
 	_refund_site(state, site, true)
@@ -15707,25 +15692,6 @@ static func _ai_favor_goal(state: Dictionary, player: int, index: int, census: D
 		return ["fighter", ""]
 	return []
 
-# Once the opening economy and combat reserve exist, spend spare resources on
-# one local cannon. Use the same placement and queue admission as humans.
-static func _ai_station_cannon(state: Dictionary, player: int, index: int, p: Dictionary) -> void:
-	if not p.get("station_sites", []).is_empty():
-		return
-	for craft in state["ships"]:
-		if craft["kind"] == "defense_cannon" and int(craft["owner"]) == player and int(craft.get("origin", -1)) == index:
-			return
-	var stock: Dictionary = empire_station_stock(state, player)
-	var recipe: Dictionary = static_recipe("defense_cannon")
-	for resource in recipe:
-		if float(stock.get(resource, 0.0)) < float(recipe[resource]) * 3.0:
-			return
-	var center: Vector2 = state["map"]["points"][index]
-	for slot in range(12):
-		var point: Vector2 = center + Vector2.from_angle(TAU * float(slot) / 12.0) * 650.0
-		if station_place_site(state, player, index, point, "defense_cannon"):
-			return
-
 static func _ai_turn(state: Dictionary, graph: Dictionary, player: int) -> void:
 	if player == 2 and state.has("tutorial_lesson") and not bool(state["tutorial_lesson"].get("complete", false)):
 		var ballot: String = str(state["shared_research"].get("ballots", {}).get(1, ""))
@@ -15767,8 +15733,6 @@ static func _ai_turn(state: Dictionary, graph: Dictionary, player: int) -> void:
 		if not has_planets(p) and float(p["population"]) < ORBITAL_HOUSING_POPULATION:
 			enqueue(state, player, index, "economy", "orbital_housing")
 			continue
-		if developed and int(counts["fighter"]) >= maxi(3, owned.size() * 2):
-			_ai_station_cannon(state, player, index, p)
 		var goal: Array = _ai_station_goal(state, player, home, index, census, expansion)
 		# Basic infrastructure remains a prerequisite.
 		if operational_shipyards(p) > 0 and (production_level(p, "Metals") > 0 or (conquest and not has_planets(p))) and (not has_planets(p) or production_level(p, "Food") > 0):
@@ -17754,15 +17718,17 @@ static func authority_operation_for(state: Dictionary, id: int, index: int, kind
 		return target.is_valid_int() and purchase_imperial_bounty(state, id, int(target))
 	if kind == "favor_escorts":
 		return target.is_empty() and purchase_favor_escorts(state, id)
-	if kind in ["station_cannon", "station_depot"]:
+	if kind in ["station_cannon", "station_upgrade_cannon"]:
+		return false # Retired station commands.
+	if kind == "station_depot":
 		var coordinates: PackedStringArray = target.split(":")
 		if coordinates.size() != 2 or not coordinates[0].is_valid_float() or not coordinates[1].is_valid_float():
 			return false
-		return station_place_site(state, id, index, Vector2(float(coordinates[0]), float(coordinates[1])), "defense_cannon" if kind == "station_cannon" else "resource_depot")
+		return station_place_site(state, id, index, Vector2(float(coordinates[0]), float(coordinates[1])), "resource_depot")
 	if kind == "station_perimeter":
 		return target.is_empty() and station_place_perimeter(state, id, index)
-	if kind in ["station_cancel", "station_upgrade_cannon"]:
-		return target.is_valid_int() and station_site_order(state, id, index, int(target), kind == "station_upgrade_cannon")
+	if kind == "station_cancel":
+		return target.is_valid_int() and station_site_order(state, id, index, int(target), false)
 	if kind == "planet_build":
 		var parts: PackedStringArray = target.split(":")
 		if parts.size() != 2 or not parts[0].is_valid_int() or int(parts[0]) < 0:
