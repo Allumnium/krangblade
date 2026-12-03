@@ -1,5 +1,12 @@
 # Solarchy — development TODO
 
+## Active handoff — v0.192.2 (2026-12-02)
+
+- [ ] Finish previously approved work first: verify station construction (unfunded ghosts, cannon and walls), overview icon clustering without player Armadas, tutorial combat, reliable guidance buttons, Colony Ship focus and reusable minimap objective marker. Implemented in v0.188–0.189; do not duplicate. Complete remaining sensor circle, minimap alerts and discovery audit noted in v0.192.0. Run real solo and two-/three-peer validation; do not mark complete on static inspection.
+- [ ] Empire Favor services: allow spending favor from the Favor tab on goods/services. First approved example: five fighter escorts for 10 favor. Reuse existing guard behavior and authority command paths, validate affordability and eligibility on host, deduct only for successful purchase, replicate result, prevent duplicate purchase and add Codex and ENet tests. Exact escort target selection, duration, ownership and delivery policy are not established in the available handoff; reconcile prior design before inventing defaults.
+- [ ] Finalize casting: Colony A; Fighter B fallback (prefer authentic pilot); Cruiser B; Destroyer C fallback (prefer older admiral); Railgun A; Scout A fallback (prefer goofy, uncertain male scientist personality); Harvester C; Freighter A; Lab B; Pirate A. Preserve exact selected voice IDs from casting manifest. All non-EVA lines require heavy radio or telephone effect; EVA remains clean. Reprocess existing raw clips where available, avoid needless paid regeneration, audition replacements before retiring fallback, integrate selected voices and validate offline audio/imports and local-only playback. Prior HTTP 403 and artifact recovery remain to be checked.
+- [ ] Reconcile latest main and CI after EVA v0.192.1 asset refresh. No main-push workflow run was returned at handoff; validation is not established.
+
 - [ ] v0.192.0: Validate tutorial metal export, logistics and repair, six-player lobby, command-card visibility and EVA. Pending sensor circle, minimap alerts, discovery audit and Imperial escort service.
 
 - [ ] v0.191.2: Verify concise semantic tutorial audio import and generated sidecars, left panel and focus cue, default import opt-in, trade and science yard progression, disband replacement recovery. Previous CI stopped on generated audio metadata.
