@@ -17,6 +17,7 @@ var session: Node
 var map_canvas: Control
 var objectives_overlay: Control
 var header_height: float
+var world_bottom: float = 0.0
 var local_player: Callable
 var color_index: Callable
 var empire_color: Callable
@@ -183,14 +184,15 @@ func _heading_left(font: Font, heading: String) -> float:
 	return map_canvas.size.x - CONTENT_RIGHT_MARGIN - font.get_string_size(heading, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
 
 func _favor_heading_y(state: Dictionary) -> float:
-	if bool(session.get("tutorial_active")):
-		return header_height + 24.0
-	var height: float = header_height + 54.0
-	if objectives_expanded:
-		var intro: Dictionary = ECONOMY.getting_started_status(state, int(local_player.call()))
-		for category in ECONOMY.MISSION_CATEGORIES:
-			height += _category_height(category, intro)
-	return height
+	var count: int = 0
+	for player in state.get("imperial_favor", {}):
+		if not state.get("eliminated", []).has(player):
+			count += 1
+	if not favor_expanded:
+		count = mini(count, 1)
+	var bottom: float = world_bottom if world_bottom > 0.0 else map_canvas.size.y
+	var extent: float = 32.0 if bool(state.get("imperial_collapsed", false)) else 53.0 + 18.0 * maxi(0, count - 1)
+	return maxf(header_height + 24.0, bottom - extent - 8.0)
 
 func _draw_heading(font: Font, label: String, y: float) -> void:
 	var x: float = _heading_left(font, label)

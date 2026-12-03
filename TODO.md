@@ -1,5 +1,7 @@
 # Solarchy — development TODO
 
+- [ ] v0.196.0: Validate dropped resource sweep, zero-cargo Scout/Fighter pickup, full/partial shared storage, simultaneous contenders, no active salvage UI/orders, special Antimatter and legacy fixtures, HUD favor placement and tooltip stacking, Scout attack voice assets. Runtime/ENet pending; legacy salvage internals remain for compatibility.
+
 - [ ] v0.195.4: Reproduce reported Harvester station-follow oscillation; verify 3t automatic trip threshold, full/marginal warehouse, handoff-empty stale destination, partial mixed loads, depleted rocks, explicit mine/unload and recovery when space opens. Verify storage status and cargo conservation in Godot/ENet.
 
 - [ ] v0.195.3: Verify notification bell absent, live tactical/research/favor alerts and Space shortcut unchanged, choice actions and minimap pulses; supersedes earlier bell-specific acceptance items. Visual/runtime/ENet pending.

@@ -29,7 +29,6 @@ const DEFINITIONS = {
 	"fleet_auto_repair": ["Fleet", KEY_K, "Auto-Repair"],
 	"fleet_auto_mine": ["Fleet", KEY_G, "Auto-Mine Metal"],
 	"fleet_auto_mine_crystal": ["Fleet", KEY_I, "Auto-Mine Crystal"],
-	"fleet_auto_salvage": ["Fleet", KEY_V, "Auto-Salvage"],
 	"fleet_guard": ["Fleet", KEY_U, "Guard sector · return to the chosen point after combat"],
 	"fleet_transform": ["Fleet", KEY_J, "Transform into Space Station"],
 	"fleet_auto_explore": ["Fleet", KEY_X, "Explore"],
@@ -88,7 +87,7 @@ const EDITOR_CATEGORIES = {
 }
 const EDITOR_AUTOCAST = {
 	"fleet_auto_explore": "explore",
-	"fleet_auto_mine": "mine_metal", "fleet_auto_mine_crystal": "mine_crystal", "fleet_auto_salvage": "salvage",
+	"fleet_auto_mine": "mine_metal", "fleet_auto_mine_crystal": "mine_crystal",
 	"fleet_auto_repair": "repair", "fleet_auto_trade": "trade", "fleet_auto_logistics": "logistics",
 	"fleet_collect": "collect", "fleet_auto_research": "research",
 }
@@ -149,8 +148,9 @@ static func fleet_slots(kind: String, _armada: bool, warp_available: bool) -> Di
 	elif kind in ECONOMY.SHIP_KINDS:
 		slots = {"move": 0, "stop": 1, "hold": 2, "patrol": 3, "attack": 4}
 		var hull: Dictionary = {"kind": kind}
-		if kind in ["ship", "miner", "construction_ship"]:
+		if kind in ["ship", "construction_ship"]:
 			slots["load"] = 5
+		if kind in ["ship", "miner", "construction_ship"]:
 			slots["unload"] = 6
 		if ECONOMY.supports_autocast(hull, "repair"):
 			slots["repair"] = 7
@@ -159,8 +159,6 @@ static func fleet_slots(kind: String, _armada: bool, warp_available: bool) -> Di
 			slots["stance"] = 8
 		if kind in ECONOMY.MILITARY_KINDS:
 			slots["guard"] = 9
-		if ECONOMY.supports_autocast(hull, "salvage"):
-			slots["auto_salvage"] = 14
 		if ECONOMY.supports_autocast(hull, "explore"):
 			slots["auto_explore"] = 14
 		match kind:

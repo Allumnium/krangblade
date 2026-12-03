@@ -6,7 +6,7 @@ const TOPICS = [
 	["Getting started", "Overview", "opening start strategy time victory basics crown of the sun quick start"],
 	["Economy", "Resources", "metals food crystals antimatter mining stock production galactic credits currency taxes treasury gc"],
 	["Economy", "Population", "growth doubling reserve farming starvation settlements habitat"],
-	["Economy", "Mining & salvage", "miner asteroid crystals cargo repair debris"],
+	["Economy", "Mining & resource drops", "miner asteroid crystals cargo repair debris"],
 	["Economy", "Trade & storage", "freighter logistics import export warehouse thresholds blockade"],
 	["Expansion", "Colonization", "settlement colony neutral systems conquest planetless"],
 	["Expansion", "Infrastructure", "build upgrades housing refinery farms incubator warehouse"],
@@ -332,7 +332,7 @@ func _population() -> void:
 
 func _mining() -> void:
 	_body("Harvesters automatically mine permitted ores when storage is available. They wait for useful storage space rather than making tiny repeated trips. Right-click an asteroid to choose a target. Freighters with Auto-Logistics support distant miners.")
-	_body("Only Harvesters can collect wreckage, manually or through Auto-Salvage. They prioritize salvage over mining. Freighters can still transport resources received from Harvesters.")
+	_body("Fly any ship over dropped Metals, Food or Crystals to collect them directly into shared storage. Uncollected amounts remain if storage is full.")
 	_related([1, 4, 7])
 
 func _trade() -> void:
@@ -354,7 +354,7 @@ func _infrastructure() -> void:
 
 func _ships() -> void:
 	_body("Select a shipyard to build ships. Upgrade it to unlock larger hulls; some also require research. Fleet upkeep uses Galactic Credits.")
-	_table(["Role", "Purpose"], [["Harvester", "Mine and salvage"], ["Freighter", "Trade and logistics"], ["Scout", "Explore"], ["Lab", "Research and scan"], ["Colony Ship", "Claim systems"], ["Warships", "Protect and attack"]])
+	_table(["Role", "Purpose"], [["Harvester", "Mine and repair"], ["Freighter", "Trade and logistics"], ["Scout", "Explore"], ["Lab", "Research and scan"], ["Colony Ship", "Claim systems"], ["Warships", "Protect and attack"]])
 	_body("Use Rally to set a launch destination or follow an allied visible target. Construction commands queue one build per eligible structure. Build replacements manually; ship work can be automated, not construction.")
 	_body("At overview zoom, nearby visible ships of the same faction share a numbered icon. Click it to select those ships; they remain independent. Use control groups or drag a formation line to coordinate movement. Assigning ships or structures to a group removes them from their previous group. Selected owned ships show individual command lines.")
 	_related([3, 4, 5, 8, 9, 11])

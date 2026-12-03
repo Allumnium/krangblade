@@ -8260,7 +8260,7 @@ static func supports_autocast(ship: Dictionary, mode: String) -> bool:
 		"wander": return SHIP_KINDS.has(ship.get("kind", "")) and armada_id(ship) <= 0
 		"mine", "mine_metal", "mine_crystal": return ship.get("kind", "") == "miner"
 		"repair": return ship.get("kind", "") in ["miner", "science_ship"]
-		"salvage": return ship.get("kind", "") == "miner"
+		"salvage": return false
 		"trade", "logistics": return ship.get("kind", "") == "ship"
 		"collect", "research": return ship.get("kind", "") == "science_ship"
 		"retreat": return false
@@ -9878,7 +9878,7 @@ static func _valid_targeted_unit_order(state: Dictionary, graph: Dictionary, shi
 		"deposit":
 			return can_deposit(state, ship, target)
 		"salvage":
-			return supports_autocast(ship, "salvage") and state.get("salvage", {}).has(target)
+			return false
 		"colonize":
 			return not colony_path(state, owner, ship, target).is_empty()
 		"collect":
@@ -18231,6 +18231,7 @@ static func step(state: Dictionary, dt: float, profile: Dictionary = {}, motion_
 	for ship in (state["ships"] as Array).duplicate():
 		_step_hull(state, frame, ship, dt)
 	_step_settle_movement(state, frame, dt)
+	_collect_resource_drops(state, frame, dt)
 	_locomotion_dt = 0.0
 	_locomotion_used.clear()
 	_locomotion_speed_caps.clear()
@@ -19070,8 +19071,6 @@ static func _step_hull_services(state: Dictionary, frame: STEP_FRAME, ship: Dict
 		return true
 	if not frame.coordinated.has(salvage_ship_id) and _work_science_supply(state, combat_graph, ship, dt):
 		return true
-	if _work_opportunistic_salvage(state, combat_graph, ship, dt, frame.salvage_busy, frame.salvage_cells, frame.coordinated.has(salvage_ship_id), frame.salvage_threats):
-		return true
 	if bool(ship.get("holding", false)) and not bool(ship.get("retreating", false)):
 		_work_local_hold(combat_graph, ship, dt)
 		return true
@@ -19217,6 +19216,45 @@ static func _step_military_motion(state: Dictionary, frame: STEP_FRAME, ship: Di
 				ship["at"] = int(ship["patrol_from"] if ship["patrol_returning"] else ship["patrol_to"])
 		elif not (ship["route"] as Array).is_empty():
 			_move_formation(combat_graph, ship, dt)
+
+# Drops go straight into the collecting player's shared warehouse ledger.
+# Sweep the actual movement segment to avoid missing drops at cruise speed.
+const RESOURCE_DROP_PICKUP_RADIUS: float = 36.0
+
+static func _collect_resource_drops(state: Dictionary, frame: STEP_FRAME, dt: float) -> void:
+	var piles: Dictionary = state.get("salvage", {})
+	if dt <= EPS or piles.is_empty():
+		return
+	var stations: Dictionary = {}
+	for station in state["planets"]:
+		var owner: int = int(station["owner"])
+		if owner > 0 and has_station(station) and not stations.has(owner):
+			stations[owner] = station
+	for ship in state["ships"]:
+		var owner: int = int(ship["owner"])
+		if not stations.has(owner) or not SHIP_KINDS.has(ship.get("kind", "")) or bool(ship.get("rogue", false)) or colony_morphing(ship):
+			continue
+		var finish: Vector2 = ship["position"]
+		var start: Vector2 = frame.combat_positions.get(int(ship["id"]), finish)
+		if start.distance_squared_to(finish) <= EPS * EPS:
+			continue
+		var station: Dictionary = stations[owner]
+		for id in piles.keys():
+			var pile: Dictionary = piles[id]
+			var resource: String = str(pile["resource"])
+			if pile.has("construction_job") or not RESOURCES.has(resource):
+				continue
+			var point: Vector2 = pile["position"]
+			var closest: Vector2 = Geometry2D.get_closest_point_to_segment(point, start, finish)
+			if closest.distance_squared_to(point) > RESOURCE_DROP_PICKUP_RADIUS * RESOURCE_DROP_PICKUP_RADIUS:
+				continue
+			var amount: float = deposit_station_stock(state, station, resource, float(pile["amount"]))
+			if amount <= 0.0:
+				continue
+			_record_flow(station, "Resource pickups", resource, amount)
+			pile["amount"] = maxf(0.0, float(pile["amount"]) - amount)
+			if float(pile["amount"]) <= EPS:
+				piles.erase(id)
 
 static func _step_settle_movement(state: Dictionary, frame: STEP_FRAME, dt: float) -> void:
 	var repair_parked: Dictionary = frame.repair_parked

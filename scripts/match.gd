@@ -20,7 +20,7 @@ const UI_COMMAND_DETAILS = {
 	"hold": "Hold position; weapons remain active.",
 	"patrol": "Patrol a route. Shift adds waypoints.",
 	"attack": "Attack or attack-move. Neutral targets require war confirmation.",
-	"load": "Collect floating salvage.",
+	"load": "Load cargo from a resource depot.",
 	"unload": "Deliver cargo or drop in space.",
 	"repair": "Repair a friendly ship or structure.",
 	"deliver_farm": "Unload carried cargo at a nearby station.",
@@ -30,7 +30,6 @@ const UI_COMMAND_DETAILS = {
 	"stance": "Defensive: engage nearby enemies, briefly chase and protect visible allies when idle. Aggressive: seek sensed enemies when idle.",
 	"auto_mine": "Automatically mine Metals and deliver cargo.",
 	"auto_mine_crystal": "Automatically mine Crystals and deliver cargo.",
-	"auto_salvage": "Collect nearby floating resources when safe and cargo space is available.",
 	"auto_repair": "Automatically repair nearby eligible damaged friendly units and structures.",
 	"auto_trade": "Buy and sell cargo across teams at discovered foreign stations.",
 	"auto_logistics": "Support team miners, supply construction and depots, and redistribute cargo within your team. Briefly pause autonomous travel when receiving cargo.",
@@ -969,6 +968,7 @@ func _layout_match_header() -> void:
 	var alongside: bool = header_panel.get_combined_minimum_size().x <= maxf(0.0, size.x - 16.0 - reserved)
 	header_panel.offset_right = -8.0 - (reserved if alongside else 0.0)
 	conquest_ui.header_height = 0.0 if alongside else HEADER_HEIGHT
+	conquest_ui.world_bottom = map_canvas.size.y - (console_panel.size.y + 8.0 if is_instance_valid(console_panel) else 0.0)
 	conquest_ui.layout()
 	objectives_overlay.queue_redraw()
 	_layout_tutorial_panel()
@@ -3020,7 +3020,6 @@ func _execute_pending_command(point: Vector2, append: bool = false, minimap_hint
 		_set_rally_at(point, minimap_hint, Input.is_key_pressed(KEY_ALT))
 	elif mode == "load":
 		var state: Dictionary = _state()
-		var wreck: int = _salvage_hit(state, point) if minimap_hint.is_empty() else int(minimap_hint["wreck"])
 		var target: int = _entity_hit(state, point) if minimap_hint.is_empty() else int(minimap_hint["entity"])
 		var depot: Dictionary = ECONOMY.service_targets(state, target).get(target, {}).get("entity", {})
 		if depot.get("kind", "") == "resource_depot" and ECONOMY.static_complete(depot):
@@ -3029,12 +3028,6 @@ func _execute_pending_command(point: Vector2, append: bool = false, minimap_hint
 				if _command_entry(craft) and craft["kind"] in ["ship", "construction_ship"] and ECONOMY.cargo_free(craft) > ECONOMY.EPS:
 					loaders.append(int(craft["id"]))
 			_issue_order(loaders, {"kind": "load_depot", "target": target}, false)
-		elif wreck >= 0:
-			var eligible: Array[int] = []
-			for craft in _selected_ship_entries(state):
-				if _command_entry(craft) and ECONOMY.supports_autocast(craft, "salvage") and ECONOMY.cargo_free(craft) > ECONOMY.EPS:
-					eligible.append(int(craft["id"]))
-			_issue_order(eligible, {"kind": "salvage", "target": wreck}, append)
 	elif mode == "guard":
 		var state: Dictionary = _state()
 		var graph: Dictionary = ECONOMY.military_graph(state)
@@ -5022,7 +5015,6 @@ func _command_at(point: Vector2, force_position: bool = false, patrol: bool = fa
 			if system.is_empty() or int(system.get("owner", -1)) != 0 or ECONOMY.has_station(system):
 				colony_target = -1
 	var entries: Array = []
-	var salvage_ids: Array[int] = []
 	for craft in state["ships"]:
 		var id: int = int(craft["id"])
 		if not owned.has(id):
@@ -5045,9 +5037,12 @@ func _command_at(point: Vector2, force_position: bool = false, patrol: bool = fa
 			order = {"kind": "colonize", "target": colony_target}
 		elif field >= 0 and bool(state["map"]["fields"][field].get("antimatter", false)) and craft["kind"] == "science_ship" and ECONOMY.cargo_total(craft) <= ECONOMY.EPS:
 			order = {"kind": "collect", "target": field}
-		elif wreck >= 0 and ECONOMY.supports_autocast(craft, "salvage") and ECONOMY.cargo_free(craft) > ECONOMY.EPS:
-			salvage_ids.append(id)
-			continue
+		elif wreck >= 0:
+			var drop_point: Vector2 = state["salvage"][wreck]["position"]
+			var destination: int = ECONOMY.patrol_node(state, graph, _me(), drop_point)
+			if destination < 0:
+				continue
+			order = {"kind": "position", "target": destination, "point": drop_point, "move_only": move_only}
 		elif field >= 0 and rock_id >= 0 and craft["kind"] == "miner" and not bool(state["map"]["fields"][field].get("antimatter", false)):
 			order = {"kind": "mine", "target": field, "chunk": rock_id}
 		else:
@@ -5064,8 +5059,6 @@ func _command_at(point: Vector2, force_position: bool = false, patrol: bool = fa
 				continue
 			order = {"kind": "position", "target": destination, "point": endpoint, "move_only": move_only}
 		entries.append({"ids": [id], "order": order})
-	if not salvage_ids.is_empty():
-		entries.append({"ids": salvage_ids, "order": {"kind": "salvage", "target": wreck}})
 	if not entries.is_empty():
 		sound_mixer.play_cue("order")
 		_voice_order(entries, append)
@@ -5599,16 +5592,21 @@ func _voice_order(entries: Array, append: bool) -> void:
 		var action: String = "attack" if order["kind"] == "attack" else "move"
 		var line: String = role + "_" + action
 		if role.is_empty() or not ResourceLoader.exists("res://assets/audio/unit_voices/%s.mp3" % line):
-			line = "military_attack" if action == "attack" else "military_move" if craft["kind"] in ECONOMY.MILITARY_KINDS else "civilian_move"
+			# Never fall back to a different crew (legacy military line uses pirate voice).
+			line = role + "_move"
+			if role.is_empty() or not ResourceLoader.exists("res://assets/audio/unit_voices/%s.mp3" % line):
+				line = ""
 		var command: String = str(order["kind"])
 		var options: Array[String] = []
-		if command in ["position", "attack"]:
+		if command in ["position", "attack"] and not line.is_empty():
 			options.append(line)
 		for i in range(1, 6):
 			var variant: String = "%s_command_%d" % [role, i]
 			if ResourceLoader.exists("res://assets/audio/unit_voices/%s.mp3" % variant):
 				options.append(variant)
 		if options.is_empty():
+			if line.is_empty():
+				continue
 			options.append(line)
 		if options.size() > 1:
 			options.erase(unit_voice_last_line)
