@@ -1,5 +1,7 @@
 # Solarchy — active thoughts
 
+- v0.201.5: User requests combat pressure to interrupt territory repair; damage resolution now owns a per-entity timestamp, erases displayed regeneration immediately, and gates territorial regeneration and withdrawal fallback. Blasters buffed fivefold per shot; monitor tutorial and early fighter combat balance. Existing passive non-territorial regeneration and active repair ships retained. Runtime/ENet pending.
+
 - v0.201.4: Reported Lab group hack wasting cooldowns confirmed in authority loop. Nearest eligible Lab now casts, target reserved across manual and opt-in auto casts. Removed obsolete collection card/hotkey, not underlying legacy collection. Truce notification adds match-long directional Always Decline; manual outgoing peace remains possible. Replaced obsolete probe test with hack behavior and extended peer diplomacy fixture; validation pending.
 
 - v0.201.3: Conquest playtest reports passive AI. Verified Crown-only scout activation, highly restrictive generic war decision (visible station within 8,000 world units and fleet advantage >1.35), and potential crystal-dependent capital production stall. Conquest now has distinct scouting, fleet and diplomatic priorities with neutral starts and no new resource bonuses. No actual match pacing evidence yet; balance after playtesting.
