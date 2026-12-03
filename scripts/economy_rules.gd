@@ -124,7 +124,7 @@ const CONSTRUCTION_CREDIT_FRACTION: float = 0.5
 const CONSTRUCTION_REFERENCE_VALUES = {"Metals": 2.0, "Food": 1.0, "Crystals": 8.0}
 const WARP_GATE_CREDIT_COST: float = 100.0
 const UPGRADE_COST_FACTOR: float = 3.0
-const ECONOMY_UPGRADE_CREDIT_COSTS = [10.0, 25.0, 75.0, 150.0, 300.0, 500.0]
+const ECONOMY_UPGRADE_CREDIT_COSTS = [100.0, 150.0, 200.0, 300.0, 400.0, 500.0, 600.0, 700.0]
 # Provisional repeatable local production infrastructure; no self-input recipes.
 const ECONOMY_BUILDINGS = {
 	"Metals": {"name": "Industry", "population": 300, "cost": {"Food": 10.0}},
@@ -2613,7 +2613,7 @@ static func station_credit_recipe(materials: Dictionary) -> Dictionary:
 	return {"GC": rounded_price(value + construction_credit_cost(materials))}
 
 static func economy_upgrade_credit_cost(level: int) -> float:
-	return float(ECONOMY_UPGRADE_CREDIT_COSTS[clampi(level, 1, ECONOMY_UPGRADE_CREDIT_COSTS.size()) - 1])
+	return 100.0 + 50.0 * mini(maxi(level - 1, 0), 2) + 100.0 * maxi(level - 3, 0)
 
 static func _cost(kind: String, level: int) -> Dictionary:
 	if kind in ["warehouse", "habitation", "orbital_housing", "production", "economy_building"]:
@@ -8737,6 +8737,7 @@ const COUNCIL_EXCLUSIONS = {"fleet_standardization": "harvester_standardization"
 const SHIELD_PROJECT_ID: String = "shield"
 const RESEARCH_CRYSTALS_PER_FAVOR: float = 10.0
 const RESEARCH_VOTE_COOLDOWN: float = 30.0
+const RESEARCH_PROPOSAL_DELAY: float = 10.0
 
 static func shared_research_status(state: Dictionary) -> Dictionary:
 	return (state.get("shared_research", {}) as Dictionary).duplicate(true)
@@ -8918,12 +8919,20 @@ static func shared_research_tally(state: Dictionary) -> Dictionary:
 		total["voters"] += 1
 	return {"projects": totals, "required": research_votes_required(state)}
 
+static func research_proposal_remaining(state: Dictionary) -> float:
+	return maxf(0.0, float(state.get("shared_research", {}).get("next_proposal_at", 0.0)) - float(state.get("elapsed", 0.0)))
+
 static func _select_council_research(state: Dictionary) -> void:
 	if int(state.get("imperial_owner", 0)) <= 0 or bool(state.get("imperial_collapsed", false)):
 		return
 	var research: Dictionary = state.get("shared_research", {})
 	if research.is_empty():
 		return
+	if research.has("next_proposal_at"):
+		if research_proposal_remaining(state) > EPS:
+			return
+		research.erase("next_proposal_at")
+		_refill_council_proposals(state)
 	var tally: Dictionary = shared_research_tally(state)
 	var projects: Dictionary = tally["projects"]
 	var required: int = int(tally["required"])
@@ -9042,8 +9051,10 @@ static func _contribute_shared_research(state: Dictionary, ship: Dictionary, dt:
 		if research.has("revealed"):
 			research["cost"] = 0.0
 			research["progress"] = 0.0
-			_refill_council_proposals(state)
-			_select_council_research(state)
+			research["proposals"].clear()
+			research["ballots"].clear()
+			research["vote_ready"] = {}
+			research["next_proposal_at"] = float(state.get("elapsed", 0.0)) + RESEARCH_PROPOSAL_DELAY
 	ship["research_supply_status"] = "researching"
 	return amount
 
