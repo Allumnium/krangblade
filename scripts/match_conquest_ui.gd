@@ -597,17 +597,17 @@ func refresh(state: Dictionary) -> void:
 	_refresh_choices(state)
 
 const COUNCIL_DETAILS = {
-	"crystal_incubation": ["Crystal Incubation", "Unlocks construction of planetary Crystal Incubators for all factions."],
-	"fleet_standardization": ["Fleet Standardization", "Fighter upkeep reduced by 50%."],
-	"harvester_standardization": ["Harvester Standardization", "Harvester upkeep reduced by 50%."],
-	"railgun_technology": ["Railgun Technology", "Unlocks railgun ships."],
-	"destroyer_doctrine": ["Destroyer Doctrine", "Unlocks destroyers."],
-	"planetary_engineering": ["Planetary Engineering", "Raises the habitation upgrade cap by five."],
-	"planetary_enrichment": ["Planetary Enrichment", "Converts Habitable worlds to Rich worlds."],
-	"reinforced_hulls": ["Reinforced Hulls", "Medium and large hulls gain one point of armor."],
-	"shield": ["Energy Shields", "Unlocks ship energy shields."],
-	"pirate_early_warning": ["Pirate Early Warning Network", "Reveals pirate positions through fog of war."],
-	"autonomous_peacekeepers": ["Autonomous Peacekeepers", "Deploys autonomous Imperial trade escorts."]
+	"crystal_incubation": ["Unlock Crystal Incubators","Build planetary Crystal Incubators."],
+	"fleet_standardization": ["Halve Fighter Upkeep","Fighter upkeep reduced by 50%."],
+	"harvester_standardization": ["Halve Harvester Upkeep","Harvester upkeep reduced by 50%."],
+	"railgun_technology": ["Unlock Railgun Ship","Build Railgun Ships."],
+	"destroyer_doctrine": ["Unlock Destroyer","Build Destroyers."],
+	"planetary_engineering": ["Housing Cap +5 Levels","Raises the Housing upgrade cap from 3 to 8."],
+	"planetary_enrichment": ["Upgrade Habitable Worlds to Rich","Converts Habitable worlds to Rich worlds."],
+	"reinforced_hulls": ["Medium & Large Ship Armor +1","Medium and large ships gain one armor point."],
+	"shield": ["Unlock Energy Shields","Ships gain shields equal to 30% of maximum HP; stations gain 50%."],
+	"pirate_early_warning": ["Reveal Pirates Through Fog","Reveals pirate positions through fog of war."],
+	"autonomous_peacekeepers": ["Deploy Imperial Trade Escorts","Deploys autonomous Imperial trade escorts."]
 }
 
 
@@ -993,11 +993,16 @@ func _refresh_research(state: Dictionary) -> void:
 	var collapsed: bool = bool(state.get("imperial_collapsed", false))
 	var cost: float = float(research.get("cost", 0.0))
 	var progress: float = float(research.get("progress", 0.0))
+	var proposal_wait: float = ECONOMY.research_proposal_remaining(state)
 	var active_title: String = "Council dissolved" if collapsed else ("Vote for research" if active.is_empty() and not research.get("proposals", {}).is_empty() else _research_title(active))
+	if proposal_wait > 0.0 and not collapsed:
+		active_title = "Next proposals"
 	research_name.text = active_title
 	research_progress.max_value = maxf(cost, 1.0)
 	research_progress.value = progress if not active.is_empty() else 0.0
 	research_numbers.text = "Vote needed · Click to vote" if _local_ballot_pending(state) else ("%d / %d RP" % [floori(progress), roundi(cost)] if not active.is_empty() else "—")
+	if proposal_wait > 0.0 and not collapsed:
+		research_numbers.text = "%ds" % ceili(proposal_wait)
 	research_button.tooltip_text = active_title + "\n" + research_numbers.text + "\nOpen research"
 	if not is_instance_valid(research_rows) or not empire_tab_visible.is_valid() or not empire_tab_visible.call(1):
 		return
@@ -1008,10 +1013,10 @@ func _refresh_research(state: Dictionary) -> void:
 	var ballot: String = str(research.get("ballots", {}).get(player, ""))
 	var contest: Dictionary = state.get("shield_contest", {})
 	var eligible: bool = ECONOMY.research_voter_eligible(state, player) and not collapsed and state.get("match_result", {}).is_empty()
-	var signature: String = str([active, proposals, completed, revealed, ballot, eligible, collapsed, contest])
+	var signature: String = str([active, proposals, completed, revealed, ballot, eligible, collapsed, contest, ceili(proposal_wait)])
 	if signature != research_signature:
 		research_signature = signature
-		_build_research_rows(active, proposals, completed, revealed, ballot, eligible, collapsed, contest)
+		_build_research_rows(active, proposals, completed, revealed, ballot, eligible, collapsed, contest, proposal_wait)
 	var cooldown: float = ECONOMY.research_vote_remaining(state, player)
 	var tally: Dictionary = ECONOMY.shared_research_tally(state).get("projects", {})
 	var required: int = ECONOMY.research_votes_required(state)
@@ -1046,7 +1051,7 @@ func _refresh_research(state: Dictionary) -> void:
 		lead.text = "Lead: " + (", ".join(leaders) + " (%.1f RP)" % best if not leaders.is_empty() else "—")
 		line.tooltip_text = "Your contribution: %.1f RP\n%s" % [float(contributions.get(player, 0.0)), lead.text]
 
-func _build_research_rows(active: String, proposals: Dictionary, completed: Array, revealed: Array, ballot: String, eligible: bool, collapsed: bool, contest: Dictionary) -> void:
+func _build_research_rows(active: String, proposals: Dictionary, completed: Array, revealed: Array, ballot: String, eligible: bool, collapsed: bool, contest: Dictionary, proposal_wait: float = 0.0) -> void:
 	research_live.clear()
 	for child in research_rows.get_children():
 		research_rows.remove_child(child)
@@ -1059,7 +1064,7 @@ func _build_research_rows(active: String, proposals: Dictionary, completed: Arra
 			if not completed.has(project):
 				_research_card(str(project), "Researching" if project == active else "Candidate", true, eligible, ballot)
 		if proposals.is_empty():
-			research_rows.add_child(_research_label("No remaining proposals"))
+			research_rows.add_child(_research_label("Next proposals in %ds" % ceili(proposal_wait) if proposal_wait > 0.0 else "No remaining proposals"))
 	if not collapsed and contest.get("phase", "") == "voting":
 		var invitation := _research_label("Shield Contest invitation available — open the notification bell in the top bar.")
 		invitation.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -1098,12 +1103,13 @@ func _research_card(project: String, status: String, candidate: bool, eligible: 
 	heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(heading)
 	var detail: Array = COUNCIL_DETAILS.get(project, ["", ""])
-	var description := _research_label(str(detail[1]))
+	heading.mouse_filter = Control.MOUSE_FILTER_STOP
+	heading.tooltip_text = str(detail[1])
 	var excluded: String = str(ECONOMY.COUNCIL_EXCLUSIONS.get(project, ""))
 	if not excluded.is_empty():
-		description.text += " · Disables " + _research_title(excluded)
-	description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	stack.add_child(description)
+		var description := _research_label("Disables " + _research_title(excluded), 12)
+		description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		stack.add_child(description)
 	if not candidate:
 		return
 	var bar := _research_bar()
