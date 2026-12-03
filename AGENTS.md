@@ -1,5 +1,7 @@
 # Solarchy — standing project instructions
 
+- v0.201.2: Guarantee initial crystal ore even when no standalone ordinary field fits: deterministic nearest distinct neutral orbital belts per home carry 8% crystals by tonnage as a fallback, with total ore, topology and home metal-only belts preserved. If standalone patches exist, keep crystals there. Group station upgrade previews choose lowest applicable queued-aware next tier, favoring stations with queue space; show per-station costs and preserve group dispatch. Separate shipyard upgrade buttons already have distinct fixed tiers. Runtime/visual/ENet pending.
+
 - v0.201.1: Default Conquest layout to Scramble in solo and host lobby; explicit alternate layouts remain selectable. Allow manual planetary Housing tiers to queue up to the faction's existing cap, including deliveries; preview next-tier costs/work, compact and refund canceled tiers, retain existing AI/repeat admission policy. Runtime, visual and ENet validation pending.
 
 - v0.201.0: Conquest mode first implementation: neutral starts, no Empire or pirates, individual research default, shared ballots without Empire, pirate technology excluded, per-faction 60%/60s territory hold and immediate last-survivor victory, restored layout options and mode-specific standings. Ribbon topology supports up to four factions; playable-region clipping, AI balance, runtime, visuals and real ENet validation pending.

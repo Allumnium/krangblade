@@ -1,5 +1,7 @@
 # Solarchy — active thoughts
 
+- v0.201.2: Conquest playtest found maps without crystal deposits and grouped station cards using the primary station instead of the cheapest tier. Verified generator suppresses all orbital crystal and only guaranteed a patch when one existed; neutral belt fallback preserves progression without adding ore or changing geometry. Frontier-only rule is relaxed only if no standalone ordinary patches fit. Group cards now derive previews from an applicable low-tier selected station; commands still apply individually to selected stations. Runtime and visual acceptance pending.
+
 - v0.201.1: Conquest playtest reported a duplicate Housing queue blocker, verified in authoritative habitation availability. Queue counts now include paid and delivering tiers; existing faction cap and cancellation pricing apply. Scramble selected by default when entering Conquest. Manual playtest and real ENet pending.
 
 - v0.201.0: Conquest rules approved and implemented in the first pass. Score denominator includes all colonizable stars (including planetless); control requires an owned station. Equal voting weight without Imperial favor. Ribbon splits four-way junction to preserve three-port cap. Rectangular bounds still encompass the T/plus topology; nonrectangular playable clipping and AI balance remain open. Verify real solo and ENet before completion.

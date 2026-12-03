@@ -322,7 +322,7 @@ func _overview() -> void:
 func _resources() -> void:
 	_resource_card("Metals", "Construction. Mine asteroids or build Industry.")
 	_resource_card("Food", "Supports population growth and construction. Build Farms.")
-	_resource_card("Crystals", "Advanced construction and research. Mine frontier deposits or research Incubators.")
+	_resource_card("Crystals", "Advanced construction and research. Mine frontier deposits (neutral belts if no standalone fields) or research Incubators.")
 	_resource_card("GC", "Galactic Credits pay for construction and fleet upkeep. Earn them through taxes and trade.", "Galactic Credits")
 	_note("The top bar shows shared spendable stock, not cargo aboard ships or depots. Unpaid ships may defect.")
 	_related([2, 3, 4, 6])
