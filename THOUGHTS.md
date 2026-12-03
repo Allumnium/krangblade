@@ -1,5 +1,7 @@
 # Solarchy — active thoughts
 
+- v0.195.3: Remove bell affordance rather than shared notification storage; existing latest-alert navigation and expiry depend on those records. Dormant contest remains reachable via Research if activated by a development fixture.
+
 - v0.195.2: Static inspection identified pirate hunting bypassing local defense, defenders holding the star rather than pursuing raiders, and Harvester escape requiring precise docking after quiet expiry. Automatic repair chase could also starve mining. Prioritize visible local enemy military hulls and expire escape regardless of docking; preserve mining policy/storage limits. Exact user-reported idle case remains unverified.
 
 - v0.195.1: Reuse replicated research proposal deadline rather than a client timer. Explicit normal match bootstrap opt-in preserves scripted tutorial and low-level fixtures; verify real match startup separately.

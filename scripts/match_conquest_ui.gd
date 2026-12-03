@@ -904,7 +904,7 @@ func _vote_event(approve: bool) -> void:
 	session.call("request_shield_contest_vote", approve)
 
 func _refresh_events(state: Dictionary) -> void:
-	if not is_instance_valid(event_button):
+	if not is_instance_valid(event_window):
 		return
 	var player: int = int(local_player.call())
 	var contest: Dictionary = state.get("shield_contest", {})
@@ -939,32 +939,10 @@ func _refresh_events(state: Dictionary) -> void:
 		observed_research = active
 		if (empire_tab_visible.is_valid() and empire_tab_visible.call(1)) or now - research_notice_born >= 60000:
 			unread_research_start = ""
-	var start_pending: bool = not unread_research_start.is_empty()
-	var invitation_pending: bool = eligible and not votes.has(player)
-	var notice_serial: int = int(notice_source.get("notification_serial"))
-	notification_seen_serial = maxi(notification_seen_serial, int(notice_source.get("notification_floor")))
-	if is_instance_valid(notification_panel) and notification_panel.visible:
-		notification_seen_serial = notice_serial
-	var unread_notices: int = int(notice_source.call("unread_notification_count", notification_seen_serial))
-	var pending: int = int(invitation_pending) + int(ballot_pending) + int(start_pending) + unread_notices
-	_refresh_notification_rows(ballot_pending, invitation_pending)
-	event_button.visible = not state.is_empty()
-	event_badge.visible = pending > 0
-	event_badge.text = "99+" if pending > 99 else str(pending)
-	var notices := PackedStringArray()
-	if start_pending:
-		notices.append(unread_research_start + ". Click to view research.")
-	if ballot_pending:
-		notices.append("Research vote available")
-	if invitation_pending:
-		notices.append("Imperial event awaiting response")
-	if unread_notices > 0:
-		notices.append("%d unread notifications" % unread_notices)
-	event_button.tooltip_text = "\n".join(notices) if not notices.is_empty() else "Open notifications"
 	event_actions.visible = eligible
 	if not voting:
 		event_title.text = "No active invitations"
-		event_description.text = "New Imperial events will appear here. A red badge indicates an invitation awaiting your response."
+		event_description.text = "New Imperial events will appear here."
 		event_status.text = ""
 		return
 	var yes: int = 0
@@ -1077,8 +1055,10 @@ func _build_research_rows(active: String, proposals: Dictionary, completed: Arra
 		if proposals.is_empty():
 			research_rows.add_child(_research_label("Next proposals in %ds" % ceili(proposal_wait) if proposal_wait > 0.0 else "No remaining proposals"))
 	if not collapsed and contest.get("phase", "") == "voting":
-		var invitation := _research_label("Shield Contest invitation available — open the notification bell in the top bar.")
-		invitation.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		var invitation := Button.new()
+		invitation.text = "Shield Contest invitation"
+		HUD.action(invitation)
+		invitation.pressed.connect(_open_contest_event)
 		research_rows.add_child(invitation)
 	research_rows.add_child(HSeparator.new())
 	var history := GridContainer.new()
