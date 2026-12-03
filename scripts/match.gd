@@ -208,6 +208,10 @@ var station_build_buttons: Dictionary = {}
 var queue_view := QUEUE_VIEW.new()
 var command_card_ui := COMMAND_CARD_UI.new()
 var station_card: String = "primary"
+const TUTORIAL_TRANSITION_MS: int = 5000
+var tutorial_presented_step: String = ""
+var tutorial_transition_until_ms: int = 0
+var tutorial_replay: Button
 var tutorial_hint: Label
 var tutorial_heading: Label
 var tutorial_locate: Button
@@ -453,10 +457,10 @@ func _build_tutorial_opening_hint() -> void:
 	tutorial_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	tutorial_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	column.add_child(tutorial_hint)
-	var replay := Button.new()
-	replay.text = "Replay instruction"
-	replay.pressed.connect(_eva_replay)
-	column.add_child(replay)
+	tutorial_replay = Button.new()
+	tutorial_replay.text = "Replay instruction"
+	tutorial_replay.pressed.connect(_eva_replay)
+	column.add_child(tutorial_replay)
 	tutorial_locate = Button.new()
 	tutorial_locate.text = "Focus camera"
 	tutorial_locate.focus_mode = Control.FOCUS_NONE
@@ -608,6 +612,56 @@ func _draw_tutorial_glows() -> void:
 			tutorial_highlight.draw_circle(center, radius + float(layer) * 1.8, Color(1.0, 0.76, 0.24, 0.013 * pulse), true, -1.0, true)
 		tutorial_highlight.draw_arc(center, radius + 4.0 + 5.0 * pulse, 0.0, TAU, 64, Color(1.0, 0.91, 0.55, pulse), 2.5, true)
 
+# Group changing selection, repair and construction-wait cues into the
+# same lesson; a new actionable lesson gets one real-time transition.
+func _tutorial_step_key(hint: String) -> String:
+	var heading: String = hint.get_slice("\n", 0)
+	if heading in ["Repair your Fighter", "Combat"]:
+		return "Combat"
+	if heading in ["Prepare a shipyard", "Earn Imperial favor"]:
+		return "Earn Imperial favor"
+	if heading in ["Imperial trade", "Export Metals"]:
+		return "Export Metals"
+	if heading == "Make a trade":
+		return "Build Freighter" if str(EVA_TUTORIAL.get(hint, "")) == "tutorial_build_freighter" else "Make a trade"
+	if heading == "Claim the frontier" and str(EVA_TUTORIAL.get(hint, "")) == "tutorial_select_colony_ship":
+		return "Select Colony Ship"
+	return heading
+
+func _tutorial_present_hint(hint: String) -> bool:
+	var step: String = _tutorial_step_key(hint)
+	var now: int = Time.get_ticks_msec()
+	var ended: bool = str(EVA_TUTORIAL.get(hint, "")) == "tutorial_session_ended"
+	if not tutorial_presented_step.is_empty() and step != tutorial_presented_step and not ended:
+		if tutorial_transition_until_ms == 0:
+			tutorial_transition_until_ms = now + TUTORIAL_TRANSITION_MS
+		if now < tutorial_transition_until_ms:
+			# Do not expose the next world, command, modal or minimap cue early.
+			tutorial_targets.clear()
+			tutorial_world_kind = ""
+			tutorial_world_ship = -1
+			tutorial_world_system = -1
+			tutorial_world_point = Vector2.INF
+			tutorial_focus_target.clear()
+			tutorial_goal_zones.clear()
+			tutorial_exit_requested = false
+			tutorial_heading.text = "TUTORIAL"
+			var seconds_left: int = ceili(float(tutorial_transition_until_ms - now) / 1000.0)
+			var waiting: String = "Next instruction in %d s" % seconds_left
+			if tutorial_hint.text != waiting:
+				tutorial_hint.text = waiting
+			tutorial_replay.disabled = true
+			eva_pending_tutorial = ""
+			empire_ui.tutorial_guide("", -1, [], visual_clock)
+			return false
+	tutorial_transition_until_ms = 0
+	tutorial_presented_step = step
+	tutorial_replay.disabled = false
+	if tutorial_hint.text != hint:
+		tutorial_hint.text = hint
+		_eva_tutorial(hint)
+	return true
+
 func _refresh_tutorial_opening_hint(state: Dictionary) -> void:
 	if not is_instance_valid(tutorial_hint) or state.is_empty():
 		return
@@ -670,9 +724,7 @@ func _refresh_tutorial_opening_hint(state: Dictionary) -> void:
 		else:
 			hint = "Select your Scout\nScouts reveal unknown space and detect distant ships. Select the glowing Scout."
 			_tutorial_ship_cue(scout)
-		if tutorial_hint.text != hint:
-			tutorial_hint.text = hint
-			_eva_tutorial(hint)
+		_tutorial_present_hint(hint)
 		_tutorial_apply_actions(state)
 		return
 	elif not bool(buildings.get("Metals", false)):
@@ -712,9 +764,7 @@ func _refresh_tutorial_opening_hint(state: Dictionary) -> void:
 			hint = hint.get_slice("\n", 0) + "\nConstruction underway. Wait for the queued job to complete."
 			tutorial_targets.clear()
 			tutorial_world_kind = ""
-	if tutorial_hint.text != hint:
-		tutorial_hint.text = hint
-		_eva_tutorial(hint)
+	_tutorial_present_hint(hint)
 	_tutorial_apply_actions(state)
 
 func _tutorial_owned_hull(state: Dictionary, kind: String) -> Dictionary:
@@ -887,10 +937,8 @@ func _refresh_tutorial_later_hint(state: Dictionary, yards: Control) -> void:
 				_tutorial_mark_visible(command_buttons.get("auto_logistics"))
 	else:
 		hint = "Tutorial objectives complete."
-	empire_ui.tutorial_guide(modal_hint, modal_tab, modal_controls, visual_clock)
-	if tutorial_hint.text != hint:
-		tutorial_hint.text = hint
-		_eva_tutorial(hint)
+	if _tutorial_present_hint(hint):
+		empire_ui.tutorial_guide(modal_hint, modal_tab, modal_controls, visual_clock)
 
 func _build_map_layers() -> void:
 	space_backdrop = ColorRect.new()
@@ -5502,6 +5550,8 @@ func _eva_finish() -> void:
 		_eva_play(line, 4, true)
 
 func _eva_replay() -> void:
+	if tutorial_transition_until_ms > 0:
+		return
 	eva_pending_tutorial = ""
 	_eva_play(str(EVA_TUTORIAL.get(eva_tutorial_text, "")), 4, true)
 

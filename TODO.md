@@ -1,5 +1,7 @@
 # Solarchy — development TODO
 
+- [ ] v0.197.5: Verify five-second tutorial lesson transitions, first instruction immediate, no early next cue or replay, construction/repair context immediate, skipped milestones and terminal session handling; visual, EVA playback and Godot/ENet pending.
+
 - [ ] v0.197.3: Verify western fog exploration and stable map growth, initial home framing, Scout/Harvester/Fighter/Colony/Freighter/Lab introductions and updated research vote audio; confirm ElevenLabs asset publication and Godot/ENet.
 
 - [ ] v0.197.2: Verify match.gd parses and Harvester idle/storage status remains accurate; Godot and ENet pending.
