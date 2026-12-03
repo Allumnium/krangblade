@@ -1,5 +1,7 @@
 # Solarchy — standing project instructions
 
+- v0.201.6: Adaptive RTS music starts at intensity 0 and stays silent with no visible threat, combat hold, scenario override or declared war. Preserve existing rise/fall/dwell timings; fade to an empty player and stop the outgoing stream, fade in from silence, never select fallback music at zero. Menu, arena and result music unchanged. Solo regression added; runtime/audio/ENet pending.
+
 - v0.201.5: Friendly-territory regeneration stops for three simulation seconds after actual hull or shield damage, with immediate buff removal and repeat damage restarting the entity deadline. Prevent withdrawal repair fallback bypass; preserve weak non-territorial passive regen and separate active repair abilities. Blaster damage 0.5 per shot; other weapon timings unchanged. Regression fixture and Codex updated; runtime/ENet pending.
 
 - v0.201.4: Hide Lab Collect Antimatter card/hotkey; retain legacy collection internals. Hack selects nearest eligible selected Lab, one active cast per target; right-click toggles opt-in automatic nearest hostile target acquisition for idle Labs, with independent cooldowns and no interruption of explicit orders. Always Decline truce is a directional match-long pair preference, persisted through diplomacy transitions; recipient may still initiate peace. Authority and regression coverage updated; runtime/visual/ENet pending.
