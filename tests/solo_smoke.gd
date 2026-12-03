@@ -96,6 +96,14 @@ func _initialize() -> void:
 	assert(tutorial_state["map"]["tutorial_active_systems"] == 4 and tutorial_state["map"]["fields"].size() == 4)
 	assert(tutorial_state["map"]["size"].x == initial_extent.x + sector_size * 3.0)
 	assert(tutorial_state.has("imperial_owner") and int(tutorial_state["map"]["imperial_system"]) == 3)
+	var tutorial_imperial: int = int(tutorial_state["imperial_owner"])
+	assert(ECON.diplomacy_grants(tutorial_state, 1, tutorial_imperial, "trade"))
+	assert(ECON.diplomacy_allows(tutorial_state, 1, tutorial_imperial, "trade"))
+	assert(not ECON.diplomacy_grants(tutorial_state, tutorial_imperial, 1, "vision"))
+	var market_core: Dictionary = tutorial_state["planets"][3]
+	market_core["stock"]["Metals"] = ECON.storage_capacity(market_core, "Metals")
+	ECON._service_imperial_market(tutorial_state, 1.0)
+	assert(ECON.empire_import_need(tutorial_state, tutorial_imperial, "Metals") > ECON.EPS)
 	assert(ECON.station_target_id(tutorial_state, 0) == old_station_id)
 	assert(not ECON.tutorial_advance(tutorial_state))
 	var proposal: String = str(tutorial_state["shared_research"]["proposals"].keys()[0])
@@ -103,7 +111,7 @@ func _initialize() -> void:
 	assert(tutorial_state["tutorial_lesson"]["voted"])
 	ECON._record_shared_research_contribution(tutorial_state, 1, 1.0)
 	assert(not ECON.tutorial_advance(tutorial_state))
-	ECON._award_imperial_trade_favor(tutorial_state, int(tutorial_state["imperial_owner"]), 1, 100.0)
+	ECON._award_imperial_trade_favor(tutorial_state, 1, int(tutorial_state["imperial_owner"]), 100.0, "Metals")
 	assert(ECON.tutorial_advance(tutorial_state))
 	assert(tutorial_state["tutorial_lesson"]["complete"] and not ECON.tutorial_advance(tutorial_state))
 	var camera_script = preload("res://scripts/camera_view.gd")
@@ -614,7 +622,8 @@ func _run() -> void:
 		assert(initial_state["ships"].filter(func(craft: Dictionary) -> bool: return bool(craft.get("rogue", false)) and int(craft.get("pirate_faction", -1)) == int(base["id"])).size() == 5)
 	assert(not initial_state["starting_empires"].has(imperial) and not initial_state["ai_players"].has(imperial))
 	for player in roster:
-		assert(ECON.empires_allied(initial_state, imperial, int(player)) and ECON.open_borders(initial_state, imperial, int(player)))
+		assert(ECON.diplomacy_allows(initial_state, imperial, int(player), "trade") and ECON.open_borders(initial_state, imperial, int(player)))
+		assert(ECON.diplomacy_grants(initial_state, int(player), imperial, "trade"))
 	assert(not ECON.empires_allied(initial_state, 1, 2))
 	for id in range(1, 5):
 		if int(roster[id]["color"]) != (7 if id == 1 else id) or int(roster[id]["team"]) != id:

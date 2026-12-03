@@ -421,6 +421,9 @@ static func initialize_imperial_core(state: Dictionary, opening_research_delay: 
 	for resource in RESOURCES:
 		system["stock"][resource] = storage_capacity(system, resource) * 0.75
 	system["habitable_growth"] = true
+	# The central market buys and sells all ordinary resources by default.
+	for resource in RESOURCES:
+		set_thresholds(state, owner, -1, resource, 0.0, 100.0, true, true)
 	_spawn_imperial_cannons(state, index, owner)
 	_spawn_imperial_fleet(state, index, system)
 	_spawn_imperial_perimeter(state, index, owner)
@@ -7619,7 +7622,7 @@ static func initialize_diplomacy(state: Dictionary) -> bool:
 	var imperial: int = int(state.get("imperial_owner", 0))
 	if imperial > 0:
 		for player in state.get("starting_empires", []):
-			state["diplomacy"][_diplomacy_pair(imperial, int(player))] = {"relation": DIPLO_NEUTRAL, "vision": {imperial: true, int(player): false}, "trade": {imperial: true, int(player): false}}
+			state["diplomacy"][_diplomacy_pair(imperial, int(player))] = {"relation": DIPLO_NEUTRAL, "vision": {imperial: false, int(player): false}, "trade": {imperial: true, int(player): true}}
 	# Legacy team exploration cannot be attributed to individual empires.
 	# Rebuild from their own stations rather than leaking former team data.
 	state["explored"] = {}
@@ -7770,7 +7773,8 @@ static func diplomacy_allows(state: Dictionary, a: int, b: int, permission: Stri
 			return empires_allied(state, a, b)
 		var trade_entry: Dictionary = state["diplomacy"].get(_diplomacy_pair(a, b), {})
 		var trade_preferences: Dictionary = trade_entry.get("trade", {})
-		return bool(trade_preferences.get(a, is_imperial_owner(state, a))) or bool(trade_preferences.get(b, is_imperial_owner(state, b)))
+		var imperial_pair: bool = is_imperial_owner(state, a) or is_imperial_owner(state, b)
+		return bool(trade_preferences.get(a, imperial_pair)) and bool(trade_preferences.get(b, imperial_pair))
 	if permission == "vision" and state.has("diplomacy"):
 		return diplomacy_grants(state, b, a, "vision")
 	if permission not in ["vision", "repair"] or not empires_allied(state, a, b):
@@ -7791,7 +7795,7 @@ static func diplomacy_grants(state: Dictionary, a: int, b: int, permission: Stri
 	if not state.has("diplomacy"):
 		return empires_allied(state, a, b)
 	var entry: Dictionary = state["diplomacy"].get(_diplomacy_pair(a, b), {})
-	return bool(entry.get(permission, {}).get(a, is_imperial_owner(state, a) if permission == "trade" else empires_allied(state, a, b)))
+	return bool(entry.get(permission, {}).get(a, (is_imperial_owner(state, a) or is_imperial_owner(state, b)) if permission == "trade" else empires_allied(state, a, b)))
 
 static func diplomacy_set_permission(state: Dictionary, a: int, b: int, permission: String, enabled: bool) -> bool:
 	if permission == "open_borders":
@@ -17669,7 +17673,7 @@ static func tutorial_advance(state: Dictionary) -> bool:
 			return false
 		var imperial: int = int(state["imperial_owner"])
 		for player in [1, 2]:
-			_write_diplomacy(state, player, imperial, {"relation": DIPLO_NEUTRAL, "vision": {player: false, imperial: true}, "trade": {player: false, imperial: true}})
+			_write_diplomacy(state, player, imperial, {"relation": DIPLO_NEUTRAL, "vision": {player: false, imperial: false}, "trade": {player: true, imperial: true}})
 			_survey(state, player, 3)
 		_survey(state, imperial, 3)
 		set_thresholds(state, imperial, -1, "Metals", 100.0, 100.0, true, false)
@@ -18463,6 +18467,25 @@ static func _finish_empire_food(owners: Dictionary) -> void:
 		var info: Dictionary = owners[owner]
 		_empire_food_draw(info["stations"], float(info["remaining_food"]))
 
+# The Imperial capital consumes materials for its off-map administration.
+# Keep real warehouse headroom available even after a long research lesson.
+# Only excess above half capacity is consumed; no credits or favor are created.
+static func _service_imperial_market(state: Dictionary, dt: float) -> void:
+	var imperial: int = int(state.get("imperial_owner", 0))
+	if imperial <= 0 or dt <= EPS:
+		return
+	for station in state["planets"]:
+		if int(station["owner"]) != imperial or not has_station(station):
+			continue
+		for resource in ["Metals", "Crystals"]:
+			if not bool(empire_trade_policy(state, imperial, resource)["import"]):
+				continue
+			var excess: float = maxf(0.0, float(station["stock"][resource]) - storage_capacity(station, resource) * 0.5)
+			var used: float = minf(excess, (rate(station, resource) + storage_capacity(station, resource) / 60.0) * dt)
+			if used > EPS:
+				station["stock"][resource] -= used
+				_record_flow(station, "Imperial administration", resource, used)
+
 static func _step_economy(state: Dictionary, frame: STEP_FRAME, dt: float, economy_rates_enabled: bool = true) -> void:
 	var bases: Dictionary = _prepare_economy_rates(state, economy_rates_enabled)
 	var wage_tables: Dictionary = _prepare_wage_tables(state, economy_rates_enabled)
@@ -18494,6 +18517,7 @@ static func _step_economy(state: Dictionary, frame: STEP_FRAME, dt: float, econo
 	for i in range((state["planets"] as Array).size()):
 		_work_planet(state, i, dt, bases.get(i, {}), census, true)
 	_finish_empire_food(demographics)
+	_service_imperial_market(state, dt)
 	_refill_empire_fleets(state)
 	_begin_hull_index(state)
 	if dt > 0.0:

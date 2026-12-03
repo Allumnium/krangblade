@@ -1,5 +1,7 @@
 # Solarchy — active thoughts
 
+- v0.197.6: Static inspection found Imperial local trade checkbox false, OR-based permissions inconsistent with tutorial, normal Imperial imports disabled and tutorial metal capacity can fill during research. Provisional administrative consumption above 50% storage at production plus capacity/60 per simulation unit; preserve physical docking, stock and credit settlement. Reported stall not reproduced. Pending user-approved Lab Hack and removal of Collect Antimatter remain separate implementation work.
+
 - v0.197.5: Presentation-only real-time delay; no authority gating or simulation pause. Current lesson changes during delay do not restart the clock; latest applicable lesson is shown after expiry. Contextual wait/repair/yard-preparation prompts share lesson keys. EVA asset publication confirmed v0.197.4.
 
 - v0.197.3: Western strip is at least one sector width or 10000 units to leave room beyond initial Scout vision. Existing tutorial indices and eastward activation preserved. Harvester introduction shares Industry lesson and Fighter introduction shares construction lesson; no extra gates. Bounded nine-recording workflow uses exact saved Eva voice and existing secret.

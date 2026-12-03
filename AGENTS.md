@@ -1,5 +1,7 @@
 # Solarchy — standing project instructions
 
+- v0.197.6: Imperial trade permission defaults on both directions; ordinary pairs require reciprocal permission, vision off. Central market imports enabled and consumes excess Metals/Crystals to maintain real storage headroom. Tutorial export completion fixture corrected. Runtime/ENet pending.
+
 - v0.197.5: Five-second real-time tutorial lesson transitions suppress next text, EVA, world/command/modal/minimap cues and replay until expiry; contextual wait and repair prompts remain within lessons. EVA generation workflow succeeded in v0.197.4. Godot and ENet pending.
 
 - v0.197.3: Tutorial western exploration strip (at least 10000 units), stable reserved eastward sectors, home-centered initial framing, concise EVA ship introductions and targeted nine-clip ElevenLabs generation workflow. Audio publication separately versioned; runtime/ENet pending.
