@@ -383,5 +383,5 @@ func _council() -> void:
 	_section("Research")
 	_body("Vote on one of two proposals in Empire → Research. A proposal needs at least half of surviving competing factions to support it. Favor weights competing qualifying votes.")
 	_body("Labs research automatically using Crystals. Completed technologies unlock for everyone; some exclude alternatives.")
-	_note("The top-bar research indicator opens the ballot. A vote may be changed or withdrawn after its cooldown.")
+	_note("The first Council proposals appear after 60 seconds of match time. Later proposals wait 10 seconds after completion. The top-bar research indicator opens the ballot.")
 	_related([0, 1, 4, 7, 10])

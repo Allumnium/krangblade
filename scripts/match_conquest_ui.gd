@@ -1007,7 +1007,7 @@ func _refresh_research(state: Dictionary) -> void:
 	var proposal_wait: float = ECONOMY.research_proposal_remaining(state)
 	var active_title: String = "Council dissolved" if collapsed else ("Vote for research" if active.is_empty() and not research.get("proposals", {}).is_empty() else _research_title(active))
 	if proposal_wait > 0.0 and not collapsed:
-		active_title = "Next proposals"
+		active_title = "First proposals" if research.get("revealed", []).is_empty() else "Next proposals"
 	research_name.text = active_title
 	research_progress.max_value = maxf(cost, 1.0)
 	research_progress.value = progress if not active.is_empty() else 0.0

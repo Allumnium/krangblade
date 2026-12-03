@@ -820,7 +820,7 @@ func _activate_match(snapshot: Dictionary, map_seed: int) -> void:
 	var map_data: Dictionary = MAP.tutorial_opening(map_seed) if tutorial_active else MAP.generate(map_seed, players.size(), map_layout, pirate_level, map_settings)
 	economy = ECONOMY.create(map_data, players, RULES.ordered_peers(players))
 	if not tutorial_active:
-		ECONOMY.initialize_imperial_core(economy)
+		ECONOMY.initialize_imperial_core(economy, ECONOMY.RESEARCH_OPENING_DELAY)
 		ECONOMY.initialize_frontier_pirates(economy)
 	ECONOMY.initialize_diplomacy(economy)
 	if tutorial_active:
