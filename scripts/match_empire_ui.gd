@@ -237,7 +237,7 @@ func empire_name(id: int) -> String:
 	if id == ECONOMY.PIRATE_OWNER:
 		return "Pirates"
 	if ECONOMY.is_imperial_owner(session.get("economy"), id):
-		return "The Empire"
+		return "Empire"
 	var roster: Dictionary = session.get("players")
 	return str(roster.get(id, {}).get("name", "Empire %d" % id))
 
@@ -314,7 +314,7 @@ func _refresh_diplomacy_rows(state: Dictionary) -> void:
 	for child in diplomacy_rows.get_children():
 		diplomacy_rows.remove_child(child)
 		child.queue_free()
-	var intro_label := _label("Manage relations and permissions with other factions.", 12)
+	var intro_label := _label("Checkboxes control your policies. Policies below each faction name are their grants to you.", 12)
 	intro_label.modulate = HUD.MUTED
 	diplomacy_rows.add_child(intro_label)
 	var grid := GridContainer.new()
@@ -333,10 +333,8 @@ func _refresh_diplomacy_rows(state: Dictionary) -> void:
 		var entry: Dictionary = data[3]
 		var inactive: bool = bool(data[4]) or state.get("eliminated", []).has(me) or not state.get("match_result", {}).is_empty()
 		var hostile: bool = relation == ECONOMY.DIPLO_WAR
-		var allied: bool = relation == ECONOMY.DIPLO_ALLIED
 		var truce: bool = relation == ECONOMY.DIPLO_TRUCE
 		var peace_offer: int = int(entry.get("peace_offer", 0))
-		var cooperation_offer: int = int(entry.get("alliance_offer", 0))
 		var name_cell := VBoxContainer.new()
 		name_cell.add_theme_constant_override("separation", 0)
 		name_cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -347,20 +345,22 @@ func _refresh_diplomacy_rows(state: Dictionary) -> void:
 		name_label.tooltip_text = str(data[1])
 		name_label.modulate = empire_color.call(other)
 		name_cell.add_child(name_label)
-		var status: String = "Hostile" if hostile else ("Cooperating" if allied else "Neutral")
+		var grants: PackedStringArray = []
+		for policy in ["open_borders", "vision", "trade"]:
+			if ECONOMY.diplomacy_grants(state, other, me, policy):
+				grants.append("Open Borders" if policy == "open_borders" else policy.capitalize())
+		var status: String = ", ".join(grants) if not grants.is_empty() else "No permissions"
 		if bool(data[4]):
 			status = "Eliminated"
+		elif hostile:
+			status = "Hostile" if peace_offer == 0 else "Hostile · Truce pending"
 		elif truce:
-			status = "Truce · %ds left" % maxi(0, ceili(float(entry.get("until", 0.0)) - float(state.get("elapsed", 0.0))))
-		elif hostile and peace_offer != 0:
-			status = "Peace offered" if peace_offer == me else "Peace requested"
-		elif not hostile and not allied and cooperation_offer != 0:
-			status = "Offer sent" if cooperation_offer == me else "Offer received"
+			status = "Truce · " + status
 		var status_label := _label(status, 11)
 		status_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 		status_label.clip_text = true
-		status_label.tooltip_text = status + (" · Repair shared" if allied else "")
-		status_label.modulate = Color("#e48a8a") if hostile else (Color("#8ee2a9") if allied else HUD.MUTED)
+		status_label.tooltip_text = status
+		status_label.modulate = Color("#e48a8a") if hostile else HUD.MUTED
 		name_cell.add_child(status_label)
 		var hostile_action: Callable = _diplomacy_action.bind("hostile", other, false) if hostile else confirm_war.bind(other, [], -1)
 		var hostile_hint: String = "Request or accept peace (requires mutual consent)." if hostile else "Declare war (confirmation required)."
@@ -371,16 +371,9 @@ func _refresh_diplomacy_rows(state: Dictionary) -> void:
 		var incoming: bool = ECONOMY.open_borders(state, other, me)
 		_stance_checkbox(grid, grant, inactive or hostile, "Allow their ships through your walls. Their permission: " + ("Open" if incoming else "Closed"), _diplomacy_action.bind("open_borders", other, not grant))
 		for permission in ["vision", "trade"]:
-			var local_enabled: bool = (allied or permission == "trade") and not hostile and bool(entry.get(permission, {}).get(me, true))
-			var effective: bool = ECONOMY.diplomacy_allows(state, me, other, permission)
-			var hint: String = "%s: %s" % [permission.capitalize(), "Mutually enabled" if effective else "Not mutually enabled"]
-			var action: Callable = _diplomacy_action.bind(permission, other, not local_enabled)
-			if permission == "trade":
-				hint = "Trade with non-hostile forces. Either side can close trade. " + ("Open" if effective else "Closed")
-			elif not allied:
-				hint = "Request or accept cooperation; mutual acceptance enables vision and repair."
-				action = _diplomacy_action.bind("alliance", other, true)
-			_stance_checkbox(grid, local_enabled, inactive or hostile or (permission == "vision" and (truce or (not allied and cooperation_offer == me))), hint, action)
+			var local_enabled: bool = ECONOMY.diplomacy_grants(state, me, other, permission)
+			var hint: String = "Share your vision with this faction." if permission == "vision" else "Permit trade with this faction; transactions require both sides to permit trade."
+			_stance_checkbox(grid, local_enabled, inactive or hostile, hint, _diplomacy_action.bind(permission, other, not local_enabled))
 			if permission == "trade" and other == 2:
 				tutorial_trade_box = grid.get_child(grid.get_child_count() - 1)
 

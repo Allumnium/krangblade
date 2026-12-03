@@ -63,3 +63,8 @@ static func all_loaded(players: Dictionary, loaded: Dictionary) -> bool:
 			return false
 	return true
 
+
+# Stable distinct names for the maximum lobby roster.
+static func ai_name(slot: int) -> String:
+	var names: Array[String] = ["Orion", "Vesper", "Aster", "Cygnus", "Lyra", "Altair", "Solis", "Vega"]
+	return names[posmod(slot, names.size())] + " (AI)"

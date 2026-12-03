@@ -166,7 +166,7 @@ func start_solo(team: int = 1, opponent_teams: Array = [], colors: Array = [], m
 	map_settings = MAP.normalize_settings(settings)
 	players = {1: {"name": _sanitize_name(display_name), "team": team, "ready": true, "color": 1 if colors.is_empty() else int(colors[0])}}
 	for i in range(opponent_teams.size()):
-		players[i + 2] = {"name": "AI %d" % (i + 1), "team": int(opponent_teams[i]), "ready": true, "ai": true, "color": i + 2 if colors.is_empty() else int(colors[i + 1])}
+		players[i + 2] = {"name": RULES.ai_name(i), "team": int(opponent_teams[i]), "ready": true, "ai": true, "color": i + 2 if colors.is_empty() else int(colors[i + 1])}
 	history.clear()
 	last_message.clear()
 	round_id = 1
@@ -682,7 +682,7 @@ func add_lobby_ai() -> void:
 		used[int(entry.get("team", 1))] = true
 	while used.has(team) and team < RULES.MAX_PLAYERS:
 		team += 1
-	players[id] = {"name": "AI %d" % (id - RULES.FIRST_AI_ID + 1), "team": team, "ready": true, "ai": true, "color": RULES.free_color(players)}
+	players[id] = {"name": RULES.ai_name(id - RULES.FIRST_AI_ID), "team": team, "ready": true, "ai": true, "color": RULES.free_color(players)}
 	_send_roster()
 
 func remove_lobby_ai(id: int) -> void:
@@ -1803,12 +1803,45 @@ func _stop_authority_worker() -> void:
 func _exit_tree() -> void:
 	_stop_authority_worker()
 
+var ai_policy_chat_seen: Dictionary = {}
+var ai_policy_chat_round: int = -1
+
+func _publish_ai_policy_chat() -> void:
+	if not is_solo and not multiplayer.is_server():
+		return
+	if ai_policy_chat_round != round_id:
+		ai_policy_chat_round = round_id
+		ai_policy_chat_seen.clear()
+	for pair in economy.get("diplomacy", {}):
+		for sender in [pair.x, pair.y]:
+			if not bool(players.get(sender, {}).get("ai", false)):
+				continue
+			var recipient: int = pair.y if sender == pair.x else pair.x
+			if not players.has(recipient) or bool(players[recipient].get("ai", false)):
+				continue
+			for policy in ["vision", "open_borders", "trade"]:
+				var key: Array = [sender, recipient, policy]
+				var enabled: bool = ECONOMY.diplomacy_grants(economy, sender, recipient, policy)
+				var prior: bool = bool(ai_policy_chat_seen.get(key, enabled))
+				ai_policy_chat_seen[key] = enabled
+				if not enabled or prior:
+					continue
+				var name: String = str(players[sender]["name"])
+				var target: String = str(players[recipient]["name"])
+				var message: String = "%s, we have enabled %s for you. We would welcome reciprocal access." % [target, "open borders" if policy == "open_borders" else policy]
+				var item: Dictionary = {"round": round_id, "sender": sender, "sender_name": name, "sender_color": int(players[sender].get("color", 0)), "message": message, "text": "%s: %s" % [name, message]}
+				_store_chat(item)
+				if not is_solo:
+					for id in _connected_guests():
+						_rpc_chat_item.rpc_id(id, item)
+
 func _publish_economy(urgent: bool = true) -> void:
 	# Accepted commands bypass the slow state clock; snapshots never expose worker state.
 	var publish_started: int = Time.get_ticks_usec() if _authority_publishing else 0
 	if tutorial_active and economy.get("teams", {}).has(2) and not players.has(2):
-		players[2] = {"name": "Neighbor", "team": 2, "ready": true, "ai": true, "color": 2}
+		players[2] = {"name": "Neighbor (AI)", "team": 2, "ready": true, "ai": true, "color": 2}
 		roster_changed.emit()
+	_publish_ai_policy_chat()
 	snapshot_revision += 1
 	if urgent:
 		urgent_snapshot_revision = snapshot_revision

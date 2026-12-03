@@ -7581,7 +7581,7 @@ static func initialize_diplomacy(state: Dictionary) -> bool:
 	var imperial: int = int(state.get("imperial_owner", 0))
 	if imperial > 0:
 		for player in state.get("starting_empires", []):
-			state["diplomacy"][_diplomacy_pair(imperial, int(player))] = {"relation": DIPLO_ALLIED, "open_borders": {imperial: true, int(player): true}}
+			state["diplomacy"][_diplomacy_pair(imperial, int(player))] = {"relation": DIPLO_NEUTRAL, "open_borders": {imperial: false, int(player): false}, "vision": {imperial: false, int(player): false}, "trade": {imperial: true, int(player): true}}
 	# Legacy team exploration cannot be attributed to individual empires.
 	# Rebuild from their own stations rather than leaking former team data.
 	state["explored"] = {}
@@ -7739,6 +7739,8 @@ static func diplomacy_allows(state: Dictionary, a: int, b: int, permission: Stri
 		var trade_entry: Dictionary = state["diplomacy"].get(_diplomacy_pair(a, b), {})
 		var trade_preferences: Dictionary = trade_entry.get("trade", {})
 		return bool(trade_preferences.get(a, true)) and bool(trade_preferences.get(b, true))
+	if permission == "vision" and state.has("diplomacy"):
+		return diplomacy_grants(state, b, a, "vision")
 	if permission not in ["vision", "repair"] or not empires_allied(state, a, b):
 		return false
 	if a == b or permission == "repair" or not state.has("diplomacy"):
@@ -7746,6 +7748,18 @@ static func diplomacy_allows(state: Dictionary, a: int, b: int, permission: Stri
 	var entry: Dictionary = state["diplomacy"].get(_diplomacy_pair(a, b), {})
 	var preferences: Dictionary = entry.get(permission, {})
 	return bool(preferences.get(a, true)) and bool(preferences.get(b, true))
+
+static func diplomacy_grants(state: Dictionary, a: int, b: int, permission: String) -> bool:
+	if a == b:
+		return a > 0
+	if not _valid_diplomacy_pair(state, a, b) or empires_hostile(state, a, b):
+		return false
+	if permission == "open_borders":
+		return open_borders(state, a, b)
+	if not state.has("diplomacy"):
+		return empires_allied(state, a, b)
+	var entry: Dictionary = state["diplomacy"].get(_diplomacy_pair(a, b), {})
+	return bool(entry.get(permission, {}).get(a, permission == "trade" or empires_allied(state, a, b)))
 
 static func diplomacy_set_permission(state: Dictionary, a: int, b: int, permission: String, enabled: bool) -> bool:
 	if permission == "open_borders":
@@ -7759,11 +7773,11 @@ static func diplomacy_set_permission(state: Dictionary, a: int, b: int, permissi
 		return true
 	if permission not in ["vision", "trade"] or not _can_change_diplomacy(state, a, b):
 		return false
-	if (permission == "vision" and not empires_allied(state, a, b)) or (permission == "trade" and (empires_hostile(state, a, b) or empires_hostile(state, b, a))):
+	if empires_hostile(state, a, b) or empires_hostile(state, b, a):
 		return false
 	var entry: Dictionary = state["diplomacy"].get(_diplomacy_pair(a, b), {}).duplicate(true)
 	var preferences: Dictionary = entry.get(permission, {})
-	if bool(preferences.get(a, true)) == enabled:
+	if diplomacy_grants(state, a, b, permission) == enabled:
 		return false
 	preferences[a] = enabled
 	entry[permission] = preferences
@@ -14432,8 +14446,8 @@ static func _ai_diplomacy_choice(state: Dictionary, player: int, estimates: Dict
 			choice = _ai_peace_choice(entry, player, other, rival, rival_power, proximity, own_power, enemy_burden, wars, fleet)
 		elif relation == DIPLO_NEUTRAL:
 			var third: Dictionary = _ai_third_party_pressure(state, estimates, rivals, player, other, own_power, rival_power)
-			var incoming: bool = int(entry.get("alliance_offer", 0)) == other
-			if allies < AI_DIPLOMACY_MAX_ALLIES and not bool(third["ally_conflict"]) and int(entry.get("alliance_offer", 0)) != player:
+			var incoming: bool = diplomacy_grants(state, other, player, "vision")
+			if allies < AI_DIPLOMACY_MAX_ALLIES and not bool(third["ally_conflict"]) and not diplomacy_grants(state, player, other, "vision"):
 				var coalition_value: float = float(third["common_threat"]) / own_power
 				# Accept useful cooperation even before a common enemy fires.
 				if coalition_value > 0.65 or (incoming and wars > 0 and rival_power >= own_power * 0.65) or (incoming and proximity > 0.25 and rival_power >= own_power * 0.75):
@@ -14497,7 +14511,10 @@ static func _ai_diplomacy_turn(state: Dictionary, player: int) -> bool:
 	match decision.get("action", ""):
 		"declare_war": return diplomacy_declare_war(state, player, other)
 		"peace": return diplomacy_offer_peace(state, player, other)
-		"alliance": return diplomacy_offer_alliance(state, player, other)
+		"alliance":
+			var changed: bool = diplomacy_set_permission(state, player, other, "vision", true)
+			changed = diplomacy_set_permission(state, player, other, "open_borders", true) or changed
+			return changed
 	return false
 
 static func _dispatch_ai_diplomacy(state: Dictionary) -> void:
@@ -17536,7 +17553,7 @@ static func tutorial_advance(state: Dictionary) -> bool:
 			return false
 		var imperial: int = int(state["imperial_owner"])
 		for player in [1, 2]:
-			_write_diplomacy(state, player, imperial, {"relation": DIPLO_ALLIED, "open_borders": {player: true, imperial: true}})
+			_write_diplomacy(state, player, imperial, {"relation": DIPLO_NEUTRAL, "open_borders": {player: false, imperial: false}, "vision": {player: false, imperial: false}, "trade": {player: true, imperial: true}})
 			_survey(state, player, 3)
 		_survey(state, imperial, 3)
 		set_thresholds(state, imperial, -1, "Metals", 100.0, 100.0, true, false)

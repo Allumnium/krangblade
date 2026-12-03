@@ -1,5 +1,7 @@
 # Solarchy — development TODO
 
+- [ ] v0.194.0: Verify Empire starts neutral with trade only (including tutorial), unilateral directional vision and incoming policy labels, AI concrete policy grants/chat, colored truce sender and stable AI names. Legacy alliance/repair internals remain for compatibility; reconcile old alliance fixtures and validate tutorial trade through Imperial walls, actual peers and visual layout. No runtime verification yet.
+
 - [ ] v0.193.1: Verify choice notifications use equal-width primary buttons and separate small bottom-right Details link, including outgoing-only status and narrow viewports.
 
 - [ ] v0.193.0: Verify above-fog dotted sensor circles and anonymous faction-colored contacts, explicit hostile station picking, pirate defense after explicit provocation (grace raids remain suppressed), autonomous Harvester escape to own station when visible pirate approaches, center choice notifications for incoming/outgoing diplomacy and Council vote, authority explicit accept/decline preserving relation with 30s same-direction retry delay; focused rule and actual peer fixture additions, narrow fixed favor width and neutral reward labels. Check actual Godot/ENet and visual behavior; reported AI station failure not reproduced. Pending earlier requests retained.
