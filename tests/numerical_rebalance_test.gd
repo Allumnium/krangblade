@@ -10,6 +10,12 @@ func _initialize() -> void:
 	assert(home["population"] == 150.0 and E.credit_balance(state, 1) == 500.0)
 	assert(home["stock"] == {"Metals": 165.0, "Food": 30.0, "Crystals": 0.0})
 	assert(E.storage_capacity(home, "Metals") == 400.0 and E.storage_capacity(home, "Food") == 200.0)
+	var cruiser: Dictionary = E.construction_cost({}, "cruiser", 1)
+	assert(cruiser == {"Metals": 200.0, "Crystals": 100.0, "GC": 1000.0})
+	assert(E.construction_credit_cost(cruiser, "cruiser") == 1000.0)
+	var destroyer: Dictionary = E.construction_cost({}, "destroyer", 1)
+	assert(destroyer == {"Metals": 300.0, "Crystals": 750.0})
+	assert(E.construction_credit_cost(destroyer, "destroyer") == 13200.0)
 	var metals: Dictionary = {"scout": 10, "fighter": 25, "ship": 50, "construction_ship": 40, "miner": 50, "science_ship": 100, "colony_ship": 150, "cruiser": 200, "railgun_ship": 200, "destroyer": 300}
 	for kind in metals:
 		var price: Dictionary = E.construction_cost(home, kind, 1)

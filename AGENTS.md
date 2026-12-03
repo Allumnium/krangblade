@@ -1,5 +1,7 @@
 # Solarchy — standing project instructions
 
+- v0.201.7: Cruiser base recipe 200 Metals (unchanged), 100 Crystals and explicit 1,000 GC; standard modifiers and queue escrow retained. Destroyer unchanged (300 Metals, 750 Crystals, 13,200 calculated GC before modifiers). Regression assertions added; runtime/ENet pending.
+
 - v0.201.6: Adaptive RTS music starts at intensity 0 and stays silent with no visible threat, combat hold, scenario override or declared war. Preserve existing rise/fall/dwell timings; fade to an empty player and stop the outgoing stream, fade in from silence, never select fallback music at zero. Menu, arena and result music unchanged. Solo regression added; runtime/audio/ENet pending.
 
 - v0.201.5: Friendly-territory regeneration stops for three simulation seconds after actual hull or shield damage, with immediate buff removal and repeat damage restarting the entity deadline. Prevent withdrawal repair fallback bypass; preserve weak non-territorial passive regen and separate active repair abilities. Blaster damage 0.5 per shot; other weapon timings unchanged. Regression fixture and Codex updated; runtime/ENet pending.

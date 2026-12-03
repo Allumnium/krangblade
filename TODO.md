@@ -2,6 +2,8 @@
 
 ## Next development priorities — game modes and research
 
+- [ ] v0.201.7: Validate Cruiser exact base price, explicit credit escrow and cancellation, discounted prices, card display, AI production and ENet; verify Destroyer unchanged. Review capital hull pricing and playtest balance.
+
 - [ ] v0.201.6: Verify adaptive music zero at peaceful startup and after sustained calm, no repeated playback or missing-track warning, rise/fall confirmation, six-second fades, war floor, menu/arena/result isolation, actual audio and real ENet. Solo smoke covers zero selection and transitions; execution pending.
 
 - [ ] v0.201.5: Verify three-second damage-free territory repair delay for ships, stations, yards and static defenses, shield hits, repeated damage, withdrawal fallback, UI and real ENet. Verify blaster damage/balance and tutorial combat pacing. Previous CI economy and ENet failures remain outstanding.
