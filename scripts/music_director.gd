@@ -13,11 +13,12 @@ const SHIPPED_TRACKS: Array[String] = [
 ]
 const ARENA_LEVEL: int = 5
 const SAMPLE_SECONDS: float = 1.0
-const RISE_SECONDS: float = 1.0
-const FALL_SECONDS: float = 60.0
-const COMBAT_HOLD_SECONDS: float = 15.0
-const CRISIS_HOLD_SECONDS: float = 25.0
-const FADE_SECONDS: float = 4.0
+const RISE_SECONDS: float = 12.0
+const FALL_SECONDS: float = 90.0
+const COMBAT_HOLD_SECONDS: float = 35.0
+const CRISIS_HOLD_SECONDS: float = 60.0
+const FADE_SECONDS: float = 6.0
+const MIN_TRACK_SECONDS: float = 60.0
 const SILENT_DB: float = -80.0
 const STATION_THREAT_RADIUS: float = 1800.0
 
@@ -41,6 +42,7 @@ var _health: Dictionary = {}
 var _last_destruction: int = -1
 var _combat_hold: float = 0.0
 var _crisis_hold: float = 0.0
+var _track_seconds: float = 0.0
 
 static func track_level(filename: String) -> int:
 	if filename.get_extension().to_lower() != "mp3":
@@ -194,6 +196,7 @@ func _play_level(wanted: int, crossfade: bool) -> void:
 	player.play()
 	_current = next
 	playing_level = level
+	_track_seconds = 0.0
 	_last_track = path
 	_fade = 0.0 if crossfade else -1.0
 	if _arena_mode:
@@ -219,6 +222,7 @@ func advance(delta: float, state: Dictionary, player: int, fog: RefCounted) -> v
 	_advance_playback(delta)
 
 func _advance_playback(delta: float) -> void:
+	_track_seconds += delta
 	if _fade >= 0.0:
 		_fade += delta
 		var fraction: float = clampf(_fade / FADE_SECONDS, 0.0, 1.0)
@@ -230,7 +234,7 @@ func _advance_playback(delta: float) -> void:
 		return
 	if not _players[_current].playing:
 		_play_level(intensity, false)
-	elif should_switch(playing_level, intensity) and _available_level(intensity) not in [0, playing_level]:
+	elif _track_seconds >= MIN_TRACK_SECONDS and should_switch(playing_level, intensity) and _available_level(intensity) not in [0, playing_level]:
 		_play_level(intensity, true)
 
 # Pirates are always hostile, but do not constitute a declared war.
