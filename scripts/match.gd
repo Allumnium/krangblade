@@ -3361,7 +3361,7 @@ func _ship_task_text(state: Dictionary, ship: Dictionary) -> String:
 			if not ECONOMY.mining_resource_enabled(ship, resource):
 				continue
 			enabled = true
-			for station in planets:
+			for station in state["planets"]:
 				if int(station["owner"]) == int(ship["owner"]) and ECONOMY.has_station(station) and ECONOMY.empire_storage_free(state, station, resource) - float(ship["cargo"].get(resource, 0.0)) + ECONOMY.EPS >= minf(ECONOMY.MINER_AUTO_TRIP_ROOM, ECONOMY.cargo_free(ship)):
 					room = true
 					break

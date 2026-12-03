@@ -1,5 +1,7 @@
 # Solarchy — standing project instructions
 
+- v0.197.2: Fix Harvester status inspector referencing the Freighter branch's local planets variable. Read the current snapshot directly. Parser and ENet pending.
+
 - v0.197.1: Silence pirate selection voices; successful ordinary dropped-resource pickup increments a replicated hull counter, locally owned hulls trigger a spatial, rate-limited synthesized two-note pickup cue. Runtime/audio/ENet pending.
 
 - v0.197.0: Tutorial starts with Scout and gates home progression on accepted Explore activation; simplified ship cards, zero Colony Ship upkeep, ship sight 3000/Scout 6000 and double base sensors. EVA catalog updates; audio generation and Godot/ENet pending.
