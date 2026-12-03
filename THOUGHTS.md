@@ -1,5 +1,7 @@
 # Solarchy — active thoughts
 
+- v0.197.3: Western strip is at least one sector width or 10000 units to leave room beyond initial Scout vision. Existing tutorial indices and eastward activation preserved. Harvester introduction shares Industry lesson and Fighter introduction shares construction lesson; no extra gates. Bounded nine-recording workflow uses exact saved Eva voice and existing secret.
+
 - v0.197.2: User-reported match.gd:3364 parse error was a sibling-branch local variable reference; use state["planets"] directly, no gameplay change.
 
 - v0.197.1: Pickup placeholder uses existing SFX synthesizer and replaceable resource_pickup.wav/mp3 cue; only local owner hears nearby pickups, 180ms batch gap. Counter is replicated with existing hull dictionaries; no new RPC. Audio audition pending.

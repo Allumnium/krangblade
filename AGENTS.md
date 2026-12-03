@@ -1,5 +1,7 @@
 # Solarchy — standing project instructions
 
+- v0.197.3: Tutorial western exploration strip (at least 10000 units), stable reserved eastward sectors, home-centered initial framing, concise EVA ship introductions and targeted nine-clip ElevenLabs generation workflow. Audio publication separately versioned; runtime/ENet pending.
+
 - v0.197.2: Fix Harvester status inspector referencing the Freighter branch's local planets variable. Read the current snapshot directly. Parser and ENet pending.
 
 - v0.197.1: Silence pirate selection voices; successful ordinary dropped-resource pickup increments a replicated hull counter, locally owned hulls trigger a spatial, rate-limited synthesized two-note pickup cue. Runtime/audio/ENet pending.

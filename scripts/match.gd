@@ -111,24 +111,24 @@ var eva_income_red: bool = false
 var eva_initialized: bool = false
 const EVA_TUTORIAL = {
 	"Build a Scout\nConstruct a replacement Scout at your shipyard.": "tutorial_build_scout",
-	"Select your Scout\nSelect the glowing Scout.": "tutorial_select_scout",
-	"Explore the sector\nClick Explore to automatically scout unknown space.": "tutorial_explore_scout",
+	"Select your Scout\nScouts reveal unknown space and detect distant ships. Select the glowing Scout.": "tutorial_select_scout",
+	"Explore the sector\nClick Explore to automatically scout unknown space to the west.": "tutorial_explore_scout",
 	"Frontier secured!\nYour second station has its own production, storage and shipyard. The next sector is opening.": "tutorial_frontier_secured",
-	"Build a Colony Ship\nA new star system is available. Select your Medium shipyard and build a Colony Ship. If needed, allow population and resources to recover.": "tutorial_build_colony_ship",
+	"Build a Colony Ship\nColony Ships establish stations in neutral systems. Select your Medium shipyard and build one. If needed, allow population and resources to recover.": "tutorial_build_colony_ship",
 	"Claim the frontier\nYour Colony Ship is establishing the new station. Wait for it to finish.": "tutorial_colonization_wait",
 	"Claim the frontier\nClick Colonize to send your Colony Ship to the neutral star.": "tutorial_send_colony_ship",
 	"Claim the frontier\nThe gold minimap objective marks the Frontier. Right-click the marked star on the minimap, or left-click to pan there and right-click the glowing neutral star.": "tutorial_frontier_minimap",
 	"Claim the frontier\nSelect the glowing Colony Ship. Then send it to the neutral star.": "tutorial_select_colony_ship",
-	"Build Industry\nHarvesters mine automatically. Select your station and choose Industry to produce Metals. Wait until construction finishes.": "tutorial_build_industry",
+	"Build Industry\nHarvesters mine asteroids and deliver resources automatically. Select your station and choose Industry to produce Metals. Wait until construction finishes.": "tutorial_build_industry",
 	"Build a Farm\nFood supports population growth. Select your station and build a Farm.": "tutorial_build_farm",
 	"Build Housing\nMore residents provide tax income and ship crews. Build Housing at your station.": "tutorial_build_housing",
 	"Upgrade your shipyard\nSelect the shipyard beside your station. Choose Upgrade to Medium to unlock more ships.": "tutorial_upgrade_shipyard_medium",
-	"Construct a Fighter\nSelect your shipyard and queue a Fighter. Ships cost credits to maintain. Disband releases a ship with its crew and cargo, without a refund; it will become a pirate.": "tutorial_build_fighter",
+	"Construct a Fighter\nFighters defend your territory and engage hostile ships. Select your shipyard and queue a Fighter. Ships cost credits to maintain. Disband releases a ship with its crew and cargo, without a refund; it will become a pirate.": "tutorial_build_fighter",
 	"Tutorial session ended. Return to the menu to replay.": "tutorial_session_ended",
 	"You have expanded, traded, defeated a pirate, voted and contributed research. In Crown of Suns, reach 100 Imperial favor or defeat the Empire to win. Continue practicing or return to the main menu.": "tutorial_training_complete",
 	"Open trade\nOpen Empire → Diplomacy. Enable Trade with Neighbor; both sides must permit it.": "tutorial_enable_neighbor_trade",
 	"Make a trade\nEnable Buy below for Crystals in Empire → Trade. Set the import limit above current stock. Select your Freighter and disable Logistics so it prioritizes Trade.": "tutorial_enable_crystal_imports",
-	"Make a trade\nBuild a Freighter at a shipyard, then allow it to trade.": "tutorial_build_freighter",
+	"Make a trade\nFreighters transport resources and trade between empires. Build one at a shipyard, then allow it to trade.": "tutorial_build_freighter",
 	"Defend your territory\nSelect a Fighter, choose Patrol or Move, and order it to a point in your territory. Ships engage enemies automatically; watch for attack and loss alerts.": "tutorial_patrol_territory",
 	"Combat\nSensors detect ships beyond vision without revealing the surrounding space. Select your Fighter to see its sensing radius. Attack the training pirate. If health runs low, move back into allied territory to repair.": "tutorial_attack_pirate",
 	"Combat\nBuild a replacement Fighter at your Shipyard.": "tutorial_replace_fighter",
@@ -637,7 +637,7 @@ func _refresh_tutorial_opening_hint(state: Dictionary) -> void:
 		if owns_frontier:
 			hint = "Frontier secured!\nYour second station has its own production, storage and shipyard. The next sector is opening."
 		elif not state["ships"].any(func(ship: Dictionary) -> bool: return int(ship["owner"]) == _me() and ship["kind"] == "colony_ship"):
-			hint = "Build a Colony Ship\nA new star system is available. Select your Medium shipyard and build a Colony Ship. If needed, allow population and resources to recover."
+			hint = "Build a Colony Ship\nColony Ships establish stations in neutral systems. Select your Medium shipyard and build one. If needed, allow population and resources to recover."
 			_tutorial_mark_button(yard_commands.get("colony_ship"), yards)
 		else:
 			var colony: Dictionary = {}
@@ -665,10 +665,10 @@ func _refresh_tutorial_opening_hint(state: Dictionary) -> void:
 			hint = "Build a Scout\nConstruct a replacement Scout at your shipyard."
 			_tutorial_mark_button(yard_commands.get("scout"), yards)
 		elif selected_units.has(int(scout["id"])) and is_instance_valid(command_buttons.get("auto_explore")) and command_buttons.get("auto_explore").is_visible_in_tree():
-			hint = "Explore the sector\nClick Explore to automatically scout unknown space."
+			hint = "Explore the sector\nClick Explore to automatically scout unknown space to the west."
 			_tutorial_mark_visible(command_buttons.get("auto_explore"))
 		else:
-			hint = "Select your Scout\nSelect the glowing Scout."
+			hint = "Select your Scout\nScouts reveal unknown space and detect distant ships. Select the glowing Scout."
 			_tutorial_ship_cue(scout)
 		if tutorial_hint.text != hint:
 			tutorial_hint.text = hint
@@ -676,7 +676,7 @@ func _refresh_tutorial_opening_hint(state: Dictionary) -> void:
 		_tutorial_apply_actions(state)
 		return
 	elif not bool(buildings.get("Metals", false)):
-		hint = "Build Industry\nHarvesters mine automatically. Select your station and choose Industry to produce Metals. Wait until construction finishes."
+		hint = "Build Industry\nHarvesters mine asteroids and deliver resources automatically. Select your station and choose Industry to produce Metals. Wait until construction finishes."
 		_tutorial_mark_button(station_build_buttons.get("Metals"), stations)
 	elif not bool(buildings.get("Food", false)):
 		hint = "Build a Farm\nFood supports population growth. Select your station and build a Farm."
@@ -688,7 +688,7 @@ func _refresh_tutorial_opening_hint(state: Dictionary) -> void:
 		hint = "Upgrade your shipyard\nSelect the shipyard beside your station. Choose Upgrade to Medium to unlock more ships."
 		_tutorial_mark_button(yard_upgrades.get(2), yards)
 	else:
-		hint = "Construct a Fighter\nSelect your shipyard and queue a Fighter. Ships cost credits to maintain. Disband releases a ship with its crew and cargo, without a refund; it will become a pirate."
+		hint = "Construct a Fighter\nFighters defend your territory and engage hostile ships. Select your shipyard and queue a Fighter. Ships cost credits to maintain. Disband releases a ship with its crew and cargo, without a refund; it will become a pirate."
 		_tutorial_mark_button(yard_commands.get("fighter"), yards)
 	if active <= 2 and not tutorial_targets.is_empty() and not state["planets"].is_empty():
 		var job_kind: String = ""
@@ -773,7 +773,7 @@ func _refresh_tutorial_later_hint(state: Dictionary, yards: Control) -> void:
 			var controls: Dictionary = empire_ui.trade_controls.get("Crystals", {})
 			modal_controls = [controls.get("slider"), empire_ui.tutorial_close] if crystal_import else [controls.get("import")]
 			if freighter.is_empty():
-				hint = "Make a trade\nBuild a Freighter at a shipyard, then allow it to trade."
+				hint = "Make a trade\nFreighters transport resources and trade between empires. Build one at a shipyard, then allow it to trade."
 				if not _tutorial_has_queued_hull(state, "ship"):
 					_tutorial_mark_button(yard_commands.get("ship"), yards)
 			else:
@@ -6196,7 +6196,7 @@ func _frame_starting_station(index: int) -> void:
 	if selected != index or index < 0 or index >= state.get("planets", []).size() or selected_ship_id >= 0 or selected_yard >= 0 or selected_body >= 0 or selected_buildings.size() > 1:
 		return
 	if bool(session.get("tutorial_active")):
-		camera.zoom = 1.0
+		camera.zoom = clampf(camera.fit(_projection_size(), Vector2.ONE * float(state["map"]["tutorial_sector_size"])) / maxf(0.0001, _fit()), CAMERA_VIEW.MIN_ZOOM, _max_zoom())
 		_center_world(state["map"]["points"][index])
 		_position_territory()
 		map_canvas.queue_redraw()

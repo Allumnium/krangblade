@@ -9,10 +9,10 @@ from generate_voice import request, ROOT, CATALOG
 def main():
     lines = json.loads((ROOT / "eva_catalog.json").read_text())
     parser = argparse.ArgumentParser()
-    parser.add_argument("--replace", choices=sorted(lines))
+    parser.add_argument("--replace", choices=sorted(lines), action="append")
     args = parser.parse_args()
     if args.replace:
-        lines = {args.replace: lines[args.replace]}
+        lines = {name: lines[name] for name in args.replace}
     if len(lines) > 60:
         raise SystemExit("EVA catalog exceeds approved batch limit")
     raw, _ = request("/v2/voices?" + urllib.parse.urlencode({"search": "Eva", "page_size": 100}))
