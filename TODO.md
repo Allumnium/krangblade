@@ -1,5 +1,7 @@
 # Solarchy — development TODO
 
+- [ ] v0.194.2: Validate paid Imperial escort wing (5 fighters, 10 favor, one surviving wing per player, reassignment among owned freighters), authority and worker replication, and initial Empire-only permissions. Runtime, solo and ENet checks pending.
+
 - [ ] v0.194.1: Generate 60 approved extra radio clips using existing manifest/settings, verify workflow asset commit, command-specific six-second cooldown, interruption, disband, selection cooldown and Godot/ENet. Audio and runtime acceptance pending.
 
 - [ ] v0.194.0: Verify Empire starts neutral with trade only (including tutorial), unilateral directional vision and incoming policy labels, AI concrete policy grants/chat, colored truce sender and stable AI names. Legacy alliance/repair internals remain for compatibility; reconcile old alliance fixtures and validate tutorial trade through Imperial walls, actual peers and visual layout. No runtime verification yet.
