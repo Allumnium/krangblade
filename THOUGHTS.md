@@ -1,5 +1,7 @@
 # Solarchy — active thoughts
 
+- v0.197.5: Presentation-only real-time delay; no authority gating or simulation pause. Current lesson changes during delay do not restart the clock; latest applicable lesson is shown after expiry. Contextual wait/repair/yard-preparation prompts share lesson keys. EVA asset publication confirmed v0.197.4.
+
 - v0.197.3: Western strip is at least one sector width or 10000 units to leave room beyond initial Scout vision. Existing tutorial indices and eastward activation preserved. Harvester introduction shares Industry lesson and Fighter introduction shares construction lesson; no extra gates. Bounded nine-recording workflow uses exact saved Eva voice and existing secret.
 
 - v0.197.2: User-reported match.gd:3364 parse error was a sibling-branch local variable reference; use state["planets"] directly, no gameplay change.
