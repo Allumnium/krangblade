@@ -69,6 +69,7 @@ const CUES: Dictionary = {
 	"explosion_large": [1.0, 5.76, 2, 6],
 	"repair": [0.25, 0.085, 2, 0],
 	"tractor": [0.22, 0.075, 2, 0],
+	"resource_pickup": [0.20, 0.30, 2, 2],
 	"select": [0.075, 0.21, 2, 1],
 	"click": [0.07, 0.18, 2, 1],
 	"order": [0.13, 0.23, 2, 2],
@@ -436,14 +437,14 @@ func offer(kind: String, gain: float, point: Variant = null) -> void:
 	candidates[kind] = values
 
 func flush() -> void:
-	for kind in ["explosion_large", "explosion_medium", "explosion_small", "explosion_tiny", "missile", "laser", "blaster", "repair", "tractor"]:
+	for kind in ["explosion_large", "explosion_medium", "explosion_small", "explosion_tiny", "missile", "laser", "blaster", "repair", "tractor", "resource_pickup"]:
 		var values: Array = candidates.get(kind, [])
 		if values.is_empty():
 			continue
 		# Real time, not simulation speed. Collapse dense volleys into a few
 		# voices and leave room for explosions / UI even at 5x.
 		var now: int = Time.get_ticks_msec()
-		var gap: int = 350 if kind in ["repair", "tractor"] else 85
+		var gap: int = 180 if kind == "resource_pickup" else (350 if kind in ["repair", "tractor"] else 85)
 		if now - int(last_played.get(kind, -100000)) < gap:
 			continue
 		last_played[kind] = now
@@ -601,6 +602,12 @@ func _synthesize(kind: String, variant: int) -> AudioStreamWAV:
 			"click", "select":
 				frequency = 850.0 if kind == "click" else 1200.0
 				sample = (sin(phase) * 0.47 + sin(phase * 1.92) * 0.16 + grit * 0.35 + noise * 0.13 * exp(-25.0 * u)) * exp(-6.0 * u)
+			"resource_pickup":
+				# Short ascending two-note glass pluck, with a rounded attack.
+				var age: float = t if t < 0.065 else t - 0.065
+				var pitch: float = 740.0 if t < 0.065 else 1108.73
+				var angle: float = TAU * pitch * age
+				sample = (sin(angle) * 0.66 + sin(angle * 2.0) * 0.12) * minf(1.0, age / 0.006) * exp(-26.0 * age)
 			"ship_ready":
 				# Soft three-note glassy confirmation, distinct from upgrades.
 				frequency = 392.0 if u < 0.27 else (523.25 if u < 0.54 else 783.99)

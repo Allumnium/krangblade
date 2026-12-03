@@ -19271,6 +19271,7 @@ static func _collect_resource_drops(state: Dictionary, frame: STEP_FRAME, dt: fl
 			var amount: float = deposit_station_stock(state, station, resource, float(pile["amount"]))
 			if amount <= 0.0:
 				continue
+			ship["resource_pickup_count"] = int(ship.get("resource_pickup_count", 0)) + 1
 			_record_flow(station, "Resource pickups", resource, amount)
 			pile["amount"] = maxf(0.0, float(pile["amount"]) - amount)
 			if float(pile["amount"]) <= EPS:

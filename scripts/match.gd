@@ -5574,11 +5574,11 @@ func _voice_selected_ship(state: Dictionary) -> void:
 	var craft: Dictionary = _selected_ship(state)
 	if craft.is_empty() or ECONOMY.is_static_structure(craft) or craft.get("kind", "") in ["probe", "warp_gate"]:
 		return
+	if int(craft["owner"]) == ECONOMY.PIRATE_OWNER or bool(craft.get("rogue", false)):
+		return
 	var owner: int = int(craft["owner"])
 	var line: String = ""
-	if owner == ECONOMY.PIRATE_OWNER:
-		line = "pirate_select"
-	elif ECONOMY.is_imperial_owner(state, owner):
+	if ECONOMY.is_imperial_owner(state, owner):
 		line = "imperial_select"
 	elif owner == _me():
 		var role: String = _unit_voice_role(craft)

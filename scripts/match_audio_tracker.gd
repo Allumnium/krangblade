@@ -8,6 +8,7 @@ var sound_elapsed: float = -1.0
 var mining_points := PackedVector2Array()
 var mining_snapshot_ms: int = -100000
 var weapon_stamps: Dictionary = {}
+var resource_pickup_counts: Dictionary = {}
 var sound_destruction_sequence: int = 0
 var sound_objectives: Dictionary = {}
 var sound_hulls: Dictionary = {}
@@ -96,6 +97,20 @@ func sync_world_audio(state: Dictionary, local_player: int, center: Vector2, rad
 	var now: float = float(state["elapsed"])
 	var initial: bool = sound_elapsed < 0.0
 	var advanced: bool = not initial and now > sound_elapsed
+	# Replicated success counter, not pile disappearance (which may be expiry).
+	# Baseline on initial snapshots and record only locally owned hulls.
+	var pickups: Dictionary = {}
+	for ship in state["ships"]:
+		if int(ship["owner"]) != local_player:
+			continue
+		var id: int = int(ship["id"])
+		var count: int = int(ship.get("resource_pickup_count", 0))
+		if not initial and count > int(resource_pickup_counts.get(id, 0)):
+			var point: Vector2 = ship["position"]
+			sound_mixer.offer("resource_pickup", _sound_gain(point, center, radius, zoom_level), point)
+		if count > 0:
+			pickups[id] = count
+	resource_pickup_counts = pickups
 	for event in state.get("ship_destructions", []):
 		var sequence: int = int(event["sequence"])
 		if sequence <= sound_destruction_sequence:
