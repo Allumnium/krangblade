@@ -7581,7 +7581,7 @@ static func initialize_diplomacy(state: Dictionary) -> bool:
 	var imperial: int = int(state.get("imperial_owner", 0))
 	if imperial > 0:
 		for player in state.get("starting_empires", []):
-			state["diplomacy"][_diplomacy_pair(imperial, int(player))] = {"relation": DIPLO_NEUTRAL, "open_borders": {imperial: false, int(player): false}, "vision": {imperial: false, int(player): false}, "trade": {imperial: true, int(player): true}}
+			state["diplomacy"][_diplomacy_pair(imperial, int(player))] = {"relation": DIPLO_NEUTRAL, "open_borders": {imperial: true, int(player): false}, "vision": {imperial: true, int(player): false}, "trade": {imperial: true, int(player): false}}
 	# Legacy team exploration cannot be attributed to individual empires.
 	# Rebuild from their own stations rather than leaking former team data.
 	state["explored"] = {}
@@ -7738,7 +7738,7 @@ static func diplomacy_allows(state: Dictionary, a: int, b: int, permission: Stri
 			return empires_allied(state, a, b)
 		var trade_entry: Dictionary = state["diplomacy"].get(_diplomacy_pair(a, b), {})
 		var trade_preferences: Dictionary = trade_entry.get("trade", {})
-		return bool(trade_preferences.get(a, true)) and bool(trade_preferences.get(b, true))
+		return bool(trade_preferences.get(a, is_imperial_owner(state, a))) or bool(trade_preferences.get(b, is_imperial_owner(state, b)))
 	if permission == "vision" and state.has("diplomacy"):
 		return diplomacy_grants(state, b, a, "vision")
 	if permission not in ["vision", "repair"] or not empires_allied(state, a, b):
@@ -7759,7 +7759,7 @@ static func diplomacy_grants(state: Dictionary, a: int, b: int, permission: Stri
 	if not state.has("diplomacy"):
 		return empires_allied(state, a, b)
 	var entry: Dictionary = state["diplomacy"].get(_diplomacy_pair(a, b), {})
-	return bool(entry.get(permission, {}).get(a, permission == "trade" or empires_allied(state, a, b)))
+	return bool(entry.get(permission, {}).get(a, is_imperial_owner(state, a) if permission == "trade" else empires_allied(state, a, b)))
 
 static func diplomacy_set_permission(state: Dictionary, a: int, b: int, permission: String, enabled: bool) -> bool:
 	if permission == "open_borders":
@@ -8579,7 +8579,7 @@ static func _manual_nav(state: Dictionary, graph: Dictionary, ship: Dictionary, 
 # self-follow, hostile targets and cycles (including queued-order activation).
 static func _valid_follow_target(state: Dictionary, ship: Dictionary, target: int, refs: Dictionary) -> bool:
 	var ref: Dictionary = refs.get(target, {})
-	if ref.get("kind", "") != "ship" or (not _friendly_target(state, int(ship["owner"]), ref) and not (bool(ship.get("peacekeeper", false)) and ref.get("entity", {}).get("kind", "") == "ship" and not empires_hostile(state, int(ship["owner"]), int(ref.get("entity", {}).get("owner", 0))))):
+	if ref.get("kind", "") != "ship" or (not _friendly_target(state, int(ship["owner"]), ref) and not ((bool(ship.get("peacekeeper", false)) or int(ship.get("paid_escort_for", 0)) == int(ref.get("entity", {}).get("owner", -1))) and ref.get("entity", {}).get("kind", "") == "ship" and not empires_hostile(state, int(ship["owner"]), int(ref.get("entity", {}).get("owner", 0))))):
 		return false
 	var seen: Dictionary = {int(ship["id"]): true}
 	var current: int = target
@@ -17298,6 +17298,8 @@ static func authority_repair_auto_for(state: Dictionary, id: int, ids: Array, en
 static func authority_operation_for(state: Dictionary, id: int, index: int, kind: String, target: String) -> bool:
 	if not _authority_active_player(state, id) or kind in ["production", "construction_ship", "pds"]:
 		return false
+	if kind == "favor_escorts":
+		return target.is_empty() and purchase_favor_escorts(state, id)
 	if kind in ["station_cannon", "station_depot"]:
 		var coordinates: PackedStringArray = target.split(":")
 		if coordinates.size() != 2 or not coordinates[0].is_valid_float() or not coordinates[1].is_valid_float():
@@ -17553,7 +17555,7 @@ static func tutorial_advance(state: Dictionary) -> bool:
 			return false
 		var imperial: int = int(state["imperial_owner"])
 		for player in [1, 2]:
-			_write_diplomacy(state, player, imperial, {"relation": DIPLO_NEUTRAL, "open_borders": {player: false, imperial: false}, "vision": {player: false, imperial: false}, "trade": {player: true, imperial: true}})
+			_write_diplomacy(state, player, imperial, {"relation": DIPLO_NEUTRAL, "open_borders": {player: false, imperial: true}, "vision": {player: false, imperial: true}, "trade": {player: false, imperial: true}})
 			_survey(state, player, 3)
 		_survey(state, imperial, 3)
 		set_thresholds(state, imperial, -1, "Metals", 100.0, 100.0, true, false)
@@ -18408,13 +18410,14 @@ static func _step_ai(state: Dictionary, frame: STEP_FRAME, dt: float) -> void:
 			var system: Dictionary = state["planets"][capital]
 			if int(system["owner"]) == empire and building_available(system, "Crystals", state) and production_level(system, "Crystals") < 3 and not _has_job(system, "economy_building", "Crystals"):
 				enqueue(state, empire, capital, "economy", "Crystals")
-		var imperial_fleet: Array = state["ships"].filter(func(craft: Dictionary) -> bool: return int(craft["owner"]) == empire and craft["kind"] in MILITARY_KINDS and not bool(craft.get("peacekeeper", false)))
+		var imperial_fleet: Array = state["ships"].filter(func(craft: Dictionary) -> bool: return int(craft["owner"]) == empire and craft["kind"] in MILITARY_KINDS and not bool(craft.get("peacekeeper", false)) and int(craft.get("paid_escort_for", 0)) == 0)
 		var imperial_ready: Array = _ai_trade_escorts(state, empire, imperial_fleet)
 		if not _ai_hunt_pirates(state, empire, imperial_ready):
 			var home: int = military_home(state, empire)
 			_ai_task_forces(state, frame.graph, empire, home, -1, -1, imperial_ready, home, imperial_ready.size())
 		ai_schedule[empire] = _next_ai_slot(ai_now, empire)
 	state["_ai_schedule"] = ai_schedule
+	_step_paid_escorts(state)
 	_step_autonomous_peacekeepers(state)
 
 # Position initialization, passive HP and loading reward touch independent
@@ -20360,3 +20363,66 @@ static func _step_autonomous_peacekeepers(state: Dictionary) -> void:
 		if _order_follow(state, empire, [int(escort["id"])], {"kind": "follow", "target": target, "guard": true}, target):
 			assigned[target] = true
 		break
+
+# Paid Imperial service: one active wing per buyer, no research prerequisite.
+static func favor_escorts_available(state: Dictionary, player: int) -> bool:
+	if not _authority_active_player(state, player) or imperial_favor(state, player) < 10.0 or bool(state.get("imperial_collapsed", false)):
+		return false
+	var empire: int = int(state.get("imperial_owner", 0))
+	var home: int = int(state.get("map", {}).get("imperial_system", -1))
+	if empire <= 0 or home < 0 or home >= state.get("planets", []).size() or int(state["planets"][home]["owner"]) != empire or empires_hostile(state, empire, player):
+		return false
+	return not state["ships"].any(func(craft: Dictionary) -> bool: return int(craft.get("paid_escort_for", 0)) == player)
+
+static func purchase_favor_escorts(state: Dictionary, player: int) -> bool:
+	if not favor_escorts_available(state, player):
+		return false
+	if not adjust_imperial_favor(state, player, -10.0, "Escort services"):
+		return false
+	var home: int = int(state["map"]["imperial_system"])
+	for i in range(5):
+		var id: int = int(state["next_id"])
+		state["next_id"] = id + 1
+		_launch_finished_hull(state, home, state["planets"][home], {"id": id, "kind": "fighter", "population_allocated": 0.0})
+		state["ships"].back()["paid_escort_for"] = player
+	return true
+
+static func _step_paid_escorts(state: Dictionary) -> void:
+	var now: float = float(state["elapsed"])
+	if now < float(state.get("paid_escort_next", 0.0)):
+		return
+	state["paid_escort_next"] = now + 10.0
+	var empire: int = int(state.get("imperial_owner", 0))
+	var freighters: Dictionary = {}
+	var wings: Dictionary = {}
+	for craft in state["ships"]:
+		var buyer: int = int(craft.get("paid_escort_for", 0))
+		if buyer > 0:
+			if int(craft["owner"]) != empire or empires_hostile(state, empire, buyer) or state.get("eliminated", []).has(buyer):
+				craft.erase("paid_escort_for")
+				craft.erase("unit_order")
+				continue
+			if not wings.has(buyer):
+				wings[buyer] = []
+			wings[buyer].append(craft)
+		elif craft.get("kind", "") == "ship":
+			var owner: int = int(craft["owner"])
+			if not freighters.has(owner):
+				freighters[owner] = []
+			freighters[owner].append(craft)
+	for buyer in wings:
+		var targets: Array = freighters.get(buyer, [])
+		if targets.is_empty():
+			continue
+		var counts: Dictionary = {}
+		for escort in wings[buyer]:
+			var order: Dictionary = escort.get("unit_order", {})
+			var current: int = int(order.get("target", -1))
+			var chosen: Dictionary = {}
+			for freight in targets:
+				if chosen.is_empty() or int(counts.get(int(freight["id"]), 0)) < int(counts.get(int(chosen["id"]), 0)) or (int(counts.get(int(freight["id"]), 0)) == int(counts.get(int(chosen["id"]), 0)) and int(freight["id"]) == current):
+					chosen = freight
+			var target: int = int(chosen["id"])
+			if current != target or order.get("kind", "") != "follow":
+				_order_follow(state, empire, [int(escort["id"])], {"kind": "follow", "target": target, "guard": true}, target)
+			counts[target] = int(counts.get(target, 0)) + 1

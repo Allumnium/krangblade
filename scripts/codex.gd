@@ -309,7 +309,7 @@ func _follow_topic(index: int) -> void:
 func _overview() -> void:
 	_body("Solarchy is a real-time space strategy game. Build an economy, expand into new systems and lead fleets of autonomous ships.")
 	_section("Crown of the Sun")
-	_body("Rival factions compete for the favor of a powerful central Empire, initially friendly to everyone. Trade, research and fighting pirates earn favor; aggression can cost it.")
+	_body("Rival factions compete for the favor of a powerful central Empire, initially friendly to everyone. Trade, research and fighting pirates earn favor; aggression can cost it. Spend 10 favor in the Favor tab for five Imperial fighters that guard your freighters.")
 	_table(["Victory", "How to win"], [["Favor", "Reach %.0f Imperial favor." % E.IMPERIAL_FAVOR_MAX], ["Conquest", "Destroy the Imperial capital or become the last surviving side."]])
 	_section("First steps")
 	_note("Choose Tutorial for guided construction, colonization, trade, fleet orders, research and Imperial favor. Follow glowing controls and objects.")

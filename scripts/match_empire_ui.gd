@@ -372,7 +372,7 @@ func _refresh_diplomacy_rows(state: Dictionary) -> void:
 		_stance_checkbox(grid, grant, inactive or hostile, "Allow their ships through your walls. Their permission: " + ("Open" if incoming else "Closed"), _diplomacy_action.bind("open_borders", other, not grant))
 		for permission in ["vision", "trade"]:
 			var local_enabled: bool = ECONOMY.diplomacy_grants(state, me, other, permission)
-			var hint: String = "Share your vision with this faction." if permission == "vision" else "Permit trade with this faction; transactions require both sides to permit trade."
+			var hint: String = "Share your vision with this faction." if permission == "vision" else "Permit trade with this faction; either side may grant access."
 			_stance_checkbox(grid, local_enabled, inactive or hostile, hint, _diplomacy_action.bind(permission, other, not local_enabled))
 			if permission == "trade" and other == 2:
 				tutorial_trade_box = grid.get_child(grid.get_child_count() - 1)
