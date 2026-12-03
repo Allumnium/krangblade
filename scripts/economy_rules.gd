@@ -8512,6 +8512,10 @@ static func _work_miner_repair(state: Dictionary, graph: Dictionary, ship: Dicti
 		return false
 	ship.erase("_next_repair_search")
 	var point: Vector2 = ref.get("repair_position", ref["position"])
+	# Harvesters with mining enabled must not endlessly chase moving repair targets.
+	# Manual repair and automatic repairs already within beam range remain available.
+	if not explicit and ship["kind"] == "miner" and autocast_enabled(ship, "mine") and pos.distance_to(point) > LASER_RANGE:
+		return false
 	if pos.distance_to(point) > LASER_RANGE:
 		if explicit:
 			var node: int = patrol_node(state, graph, int(ship["owner"]), point)
@@ -15453,6 +15457,9 @@ static func _ai_turn(state: Dictionary, graph: Dictionary, player: int) -> void:
 				goal = favor_goal
 		if not (goal[0] as String).is_empty():
 			_ai_pursue_station_goal(state, player, index, goal[0], goal[1], counts)
+	# Local defense takes priority over trade escorts and pirate expeditions.
+	if _ai_respond_to_local_raid(state, graph, player, owned, census["fighters"]):
+		return
 	var available: Array = _ai_trade_escorts(state, player, census["fighters"])
 	if not _ai_hunt_pirates(state, player, available):
 		_ai_military_orders(state, graph, player, home, owned, available)
@@ -15862,6 +15869,42 @@ static func _ai_pursue_station_goal(state: Dictionary, player: int, index: int, 
 # Choose strategic objectives on the AI clock, not every movement tick.
 # Local hostile fighters determine defensive urgency; friendly systems and
 # allied ships never count as invasion targets or threats.
+static func _ai_respond_to_local_raid(state: Dictionary, graph: Dictionary, player: int, owned: Array[int], fighters: Array) -> bool:
+	var team: int = _combat_group(state, player)
+	var fog: bool = bool(state.get("fog_of_war", DEFAULT_FOG_OF_WAR))
+	var vision: Dictionary = team_vision(state, team) if fog else {}
+	var targets: Array = []
+	for enemy in state["ships"]:
+		if not enemy.get("kind", "") in MILITARY_KINDS or not empires_hostile(state, player, int(enemy["owner"])) or bool(enemy.get("retreating", false)):
+			continue
+		var point: Vector2 = enemy["position"]
+		if (fog and not vision.has(vision_cell(point))) or not ship_visible_to_team(state, enemy, team):
+			continue
+		for node in owned:
+			if sector_contains(graph, node, point):
+				targets.append(enemy)
+				break
+	if targets.is_empty():
+		return false
+	var responded: bool = false
+	for craft in fighters:
+		if not armed(craft) or bool(craft.get("retreating", false)):
+			continue
+		var best: Dictionary = {}
+		var distance: float = INF
+		for enemy in targets:
+			var d: float = (craft["position"] as Vector2).distance_squared_to(enemy["position"])
+			if d < distance:
+				distance = d
+				best = enemy
+		if not best.is_empty():
+			var target: int = int(best["id"])
+			if int(craft.get("attack_order", -1)) == target and _unit_order_running(craft):
+				responded = true
+			elif command_attack(state, player, [int(craft["id"])], target):
+				responded = true
+	return responded
+
 static func _ai_military_orders(state: Dictionary, graph: Dictionary, player: int, home: int, owned: Array[int], fighters: Array) -> void:
 	var pois: Array[int] = military_pois(state, player)
 	# Repairing hulls cannot defend or form an attack cohort yet. Count
@@ -18933,9 +18976,12 @@ static func _work_miner_pirate_escape(state: Dictionary, frame: STEP_FRAME, ship
 		ship.erase("repair_target")
 		ship["pirate_escape_home"] = home
 	var dock: Vector2 = station_position(state, home, now)
-	if point.distance_to(dock) <= STATION_DOCK_RANGE + 0.01 and now >= float(ship.get("pirate_escape_until", -1.0)):
+	if now >= float(ship.get("pirate_escape_until", -1.0)):
 		ship.erase("pirate_escape_until")
 		ship.erase("pirate_escape_home")
+		_interrupt_work(ship)
+		ship["route"] = []
+		ship["leg"] = 0.0
 		return false
 	ship["mining_active"] = false
 	ship["mining_mode"] = "delivery"

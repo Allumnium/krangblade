@@ -1,5 +1,7 @@
 # Solarchy — standing project instructions
 
+- v0.195.2: Scout/Fighter base Metals 25/50. Competing AI prioritizes visible armed raiders in owned sectors over escort/pirate assignments using normal attack orders. Harvester pirate escape expires after ten quiet seconds without requiring exact station docking; automatic mining-enabled Harvester repair no longer chases distant hulls, manual and in-range repair retained. Reported mining stall not reproduced; runtime, balance and ENet pending.
+
 - v0.195.1: Normal Crown solo/ENet bootstrap waits 60 simulation seconds before revealing first Council proposals; reuse authoritative next_proposal_at deadline and countdown. Preserve ten-second subsequent intermission and immediate scripted tutorial/fixture bootstrap. Runtime and ENet pending.
 
 - v0.195.0: Individual selected owned command lines, exclusive local control groups (station/system aliases included), compact setup with dedicated side map preview and no outer/roster scroll, Normal/Hard opportunistic rival wars and larger favor production goals. Provisional AI tuning; Godot, layout, balance and ENet pending.
