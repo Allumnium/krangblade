@@ -44,6 +44,10 @@ func _initialize() -> void:
 	fighter["kind"] = "fighter"
 	fighter["id"] = 990001
 	tutorial_state["ships"].append(fighter)
+	assert(not ECON.tutorial_advance(tutorial_state))
+	var scout: Dictionary = tutorial_state["ships"].filter(func(craft: Dictionary) -> bool: return craft["kind"] == "scout")[0]
+	assert(not ECON.autocast_enabled(scout, "explore"))
+	assert(ECON.authority_autocast_for(tutorial_state, 1, [scout["id"]], "explore", true))
 	assert(ECON.tutorial_advance(tutorial_state))
 	assert(not ECON.tutorial_advance(tutorial_state))
 	assert(tutorial_state["map"]["tutorial_active_systems"] == 2 and tutorial_state["map"]["fields"].size() == 2)
@@ -157,19 +161,20 @@ func _initialize() -> void:
 	assert(ECON._scout_route_safe(Vector2.ZERO, Vector2(0, 8000), scout_threats))
 	assert(ECON._scout_route_safe(Vector2(3000, 0), Vector2(-1000, 0), scout_threats))
 	assert(not ECON._scout_route_safe(Vector2(3000, 0), Vector2(8000, 0), scout_threats))
-	assert(ECON.sight_radius("scout") == 10800.0 and ECON.sight_radius("fighter") == 4000.0)
-	assert(ECON.sight_radius("cruiser") == 6000.0 and ECON.sight_radius("miner") == 3400.0)
-	assert(ECON.sight_radius("probe") == 1700.0 and ECON.sensor_radius("probe") == 3400.0)
+	assert(ECON.sight_radius("scout") == 6000.0 and ECON.sight_radius("fighter") == 3000.0)
+	assert(ECON.ship_upkeep("colony_ship") == 0.0)
+	assert(ECON.sight_radius("cruiser") == 3000.0 and ECON.sight_radius("miner") == 3000.0)
+	assert(ECON.sight_radius("probe") == 1700.0 and ECON.sensor_radius("probe") == 0.0)
 	assert(ECON.sight_radius("warp_gate") == 1200.0 and ECON.sensor_radius("warp_gate") == 0.0)
 	for kind in ECON.SHIP_KINDS:
 		assert(ECON.sensor_radius(kind) == ECON.sight_radius(kind) * 2.0)
 	var sensor_fixture: Dictionary = {"teams": {1: 1, 2: 2}, "ships": [
 		{"id": 1, "kind": "fighter", "owner": 1, "position": Vector2(1000, 1000)},
 		{"id": 2, "kind": "miner", "owner": 2, "position": Vector2(2000, 1000)},
-		{"id": 3, "kind": "miner", "owner": 2, "position": Vector2(8000, 1000)},
+		{"id": 3, "kind": "miner", "owner": 2, "position": Vector2(6500, 1000)},
 		{"id": 4, "kind": "miner", "owner": 2, "position": Vector2(9100, 1000)},
-		{"id": 5, "kind": "miner", "owner": 2, "position": Vector2(8000, 1000), "cloaked": true},
-		{"id": 6, "kind": "warp_gate", "owner": 2, "position": Vector2(8000, 1000)}]}
+		{"id": 5, "kind": "miner", "owner": 2, "position": Vector2(6500, 1000), "cloaked": true},
+		{"id": 6, "kind": "warp_gate", "owner": 2, "position": Vector2(6500, 1000)}]}
 	var sensor_live: Dictionary = {}
 	sensor_live[ECON.vision_cell(Vector2(2000, 1000))] = true
 	var sensor_contacts: Dictionary = ECON.team_sensor_contacts(sensor_fixture, 1, sensor_live)

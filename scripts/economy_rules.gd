@@ -118,7 +118,7 @@ const PIRATE_ADVANTAGE: float = 1.15
 const PIRATE_MAX_BASES: int = 24
 const PIRATE_DEFENSE_RANGE: float = 1600.0
 # Annual operating wages for completed mobile hulls; structures are exempt.
-const SHIP_UPKEEP_GC = {"scout": 1.0, "miner": 2.0, "fighter": 3.0, "ship": 5.0, "colony_ship": 6.0, "science_ship": 6.0, "cruiser": 9.0, "destroyer": 20.0, "railgun_ship": 12.0, "construction_ship": 4.0}
+const SHIP_UPKEEP_GC = {"scout": 1.0, "miner": 2.0, "fighter": 3.0, "ship": 5.0, "colony_ship": 0.0, "science_ship": 6.0, "cruiser": 9.0, "destroyer": 20.0, "railgun_ship": 12.0, "construction_ship": 4.0}
 # Fixed labor fee, independent of future fluctuating market prices.
 const CONSTRUCTION_CREDIT_FRACTION: float = 0.5
 const CONSTRUCTION_REFERENCE_VALUES = {"Metals": 2.0, "Food": 1.0, "Crystals": 8.0}
@@ -581,10 +581,13 @@ static func _starting_shipyard() -> Dictionary:
 static func _spawn_starting_fleets(state: Dictionary, planets: Array, ordered: Array[int]) -> void:
 	for index in range(ordered.size()):
 		var slot: int = 0
-		for kind in ["miner", "miner", "miner", "ship"]:
+		var kinds: Array = ["miner", "miner", "miner", "ship"]
+		if state["map"].has("tutorial_active_systems") and ordered[index] == 1:
+			kinds.append("scout")
+		for kind in kinds:
 			var id: int = int(state["next_id"])
 			state["next_id"] = id + 1
-			var offset: Vector2 = Vector2.from_angle(float(index) * 2.399963 + float(slot) * TAU / 4.0) * (SHIP_CLEARANCE * 1.8)
+			var offset: Vector2 = Vector2.from_angle(float(index) * 2.399963 + float(slot) * TAU / float(kinds.size())) * (SHIP_CLEARANCE * 1.8)
 			_finish(state, index, planets[index], {"id": id, "kind": kind, "population_allocated": CREW_COSTS[kind], "spawn_offset": offset, "starting_fleet": true})
 			slot += 1
 
@@ -615,16 +618,13 @@ const PDS_SIGHT: float = 1000.0
 
 static func sight_radius(kind: String) -> float:
 	match kind:
-		"scout": return 10800.0
-		"science_ship": return 6800.0
-		"cruiser", "destroyer", "railgun_ship": return 6000.0
-		"fighter": return 4000.0
+		"scout": return 6000.0
 		"warp_gate": return 1200.0
 		"probe": return 1700.0
-		_: return 3400.0 if SHIP_KINDS.has(kind) else 850.0
+		_: return 3000.0 if SHIP_KINDS.has(kind) else 850.0
 
 static func sensor_radius(kind: String) -> float:
-	return sight_radius(kind) * (1.0 if kind == "scout" else 2.0) if SHIP_KINDS.has(kind) else 0.0
+	return sight_radius(kind) * 2.0 if SHIP_KINDS.has(kind) else 0.0
 
 static func hull_sensor_radius(state: Dictionary, ship: Dictionary) -> float:
 	var kind: String = str(ship["kind"])
@@ -17379,6 +17379,8 @@ static func authority_confirmed_attack_for(state: Dictionary, id: int, other: in
 
 static func authority_autocast_for(state: Dictionary, id: int, ids: Array, mode: String, enabled: bool) -> bool:
 	if _authority_active_player(state, id) and set_autocast(state, id, ids, mode, enabled):
+		if id == 1 and mode == "explore" and enabled and state.has("tutorial_lesson"):
+			state["tutorial_lesson"]["explored"] = true
 		return true
 	return false
 
@@ -17644,6 +17646,8 @@ static func tutorial_advance(state: Dictionary) -> bool:
 	var lesson: Dictionary = state.get("tutorial_lesson", {})
 	state["tutorial_lesson"] = lesson
 	if active == 1:
+		if not bool(lesson.get("explored", false)):
+			return false
 		var progress: Dictionary = getting_started_status(state, 1)
 		if int(progress.get("building_count", 0)) != GETTING_STARTED_BUILDINGS.size() or not bool(progress.get("shipyard", false)):
 			return false

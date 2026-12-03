@@ -1,5 +1,7 @@
 # Solarchy — development TODO
 
+- [ ] v0.197.0: Verify Scout opening, Explore command and recovery, updated visibility/contact boundaries, zero Colony Ship upkeep, simplified cards, regenerated EVA tutorial and research vote audio, Godot and ENet.
+
 - [ ] v0.196.1: Validate favor purchase atomicity, cooldown, repeat with insufficient credits, notification dedupe, win crossing, worker/ENet snapshots; production modifiers and all crystal recipe/UI fixtures, music gain. Runtime pending.
 
 - [ ] v0.196.0: Validate dropped resource sweep, zero-cargo Scout/Fighter pickup, full/partial shared storage, simultaneous contenders, no active salvage UI/orders, special Antimatter and legacy fixtures, HUD favor placement and tooltip stacking, Scout attack voice assets. Runtime/ENet pending; legacy salvage internals remain for compatibility.
