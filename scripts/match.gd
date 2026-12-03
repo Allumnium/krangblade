@@ -156,6 +156,9 @@ const EVA_TUTORIAL = {
 
 var unit_voice: AudioStreamPlayer
 var unit_voice_last_ms: int = -3000
+var unit_voice_command_ms: int = -6000
+var unit_voice_last_command: String = ""
+var unit_voice_last_line: String = ""
 var unit_voice_selection_ms: Dictionary = {}
 var unit_voice_streams: Dictionary = {}
 var mining_audio_elapsed: float = 0.0
@@ -2984,6 +2987,7 @@ func _disband_selected() -> void:
 		return
 	pending_command = ""
 	sound_mixer.play_cue("order")
+	_voice_disband(owned)
 	session.call("request_disband", owned)
 	_refresh_command_mode()
 
@@ -5504,11 +5508,13 @@ func _eva_sync(state: Dictionary) -> void:
 	eva_vote = vote
 	eva_income_red = red
 
-func _play_unit_voice(line: String, selected_id: int = -1) -> void:
-	if (is_instance_valid(eva_player) and eva_player.playing) or line.is_empty() or not is_instance_valid(unit_voice) or unit_voice.playing or match_settings.voices_muted or match_settings.voices_volume <= 0.0 or match_settings.master_muted:
+func _play_unit_voice(line: String, selected_id: int = -1, command: String = "") -> void:
+	if (is_instance_valid(eva_player) and eva_player.playing) or line.is_empty() or not is_instance_valid(unit_voice) or (command.is_empty() and unit_voice.playing) or match_settings.voices_muted or match_settings.voices_volume <= 0.0 or match_settings.master_muted:
 		return
 	var now: int = Time.get_ticks_msec()
-	if now - unit_voice_last_ms < 3000:
+	if command.is_empty() and now - unit_voice_last_ms < 3000:
+		return
+	if not command.is_empty() and command == unit_voice_last_command and now - unit_voice_command_ms < 6000:
 		return
 	if selected_id >= 0 and now - int(unit_voice_selection_ms.get(selected_id, -15000)) < 15000:
 		return
@@ -5520,8 +5526,13 @@ func _play_unit_voice(line: String, selected_id: int = -1) -> void:
 	var stream: AudioStream = unit_voice_streams[line] as AudioStream
 	if stream == null:
 		return
+	unit_voice.stop()
 	unit_voice.stream = stream
 	unit_voice.play()
+	unit_voice_last_line = line
+	if not command.is_empty():
+		unit_voice_last_command = command
+		unit_voice_command_ms = now
 	unit_voice_last_ms = now
 	if selected_id >= 0:
 		unit_voice_selection_ms[selected_id] = now
@@ -5550,7 +5561,7 @@ func _voice_selected_ship(state: Dictionary) -> void:
 	_play_unit_voice(line, int(craft["id"]))
 
 func _voice_order(entries: Array, append: bool) -> void:
-	if not is_instance_valid(unit_voice) or unit_voice.playing or Time.get_ticks_msec() - unit_voice_last_ms < 3000:
+	if not is_instance_valid(unit_voice):
 		return
 	var state: Dictionary = _state()
 	if state.is_empty():
@@ -5558,7 +5569,7 @@ func _voice_order(entries: Array, append: bool) -> void:
 	var candidates: Dictionary = {}
 	for entry in entries:
 		var order: Dictionary = entry["order"]
-		if str(order.get("kind", "")) in ["position", "attack"]:
+		if not str(order.get("kind", "")).is_empty():
 			for id in entry["ids"]:
 				candidates[int(id)] = order
 	if candidates.is_empty():
@@ -5576,7 +5587,27 @@ func _voice_order(entries: Array, append: bool) -> void:
 		var line: String = role + "_" + action
 		if role.is_empty() or not ResourceLoader.exists("res://assets/audio/unit_voices/%s.mp3" % line):
 			line = "military_attack" if action == "attack" else "military_move" if craft["kind"] in ECONOMY.MILITARY_KINDS else "civilian_move"
-		_play_unit_voice(line)
+		var command: String = str(order["kind"])
+		var options: Array[String] = []
+		if command in ["position", "attack"]:
+			options.append(line)
+		for i in range(1, 6):
+			var variant: String = "%s_command_%d" % [role, i]
+			if ResourceLoader.exists("res://assets/audio/unit_voices/%s.mp3" % variant):
+				options.append(variant)
+		if options.is_empty():
+			options.append(line)
+		if options.size() > 1:
+			options.erase(unit_voice_last_line)
+		_play_unit_voice(str(options.pick_random()), -1, command)
+		return
+
+func _voice_disband(ids: Array) -> void:
+	for craft in _state().get("ships", []):
+		if not ids.has(int(craft["id"])) or not _is_commandable_ship(craft):
+			continue
+		var role: String = _unit_voice_role(craft)
+		_play_unit_voice(role + "_disband", -1, "disband")
 		return
 
 func _sound_click() -> void:
