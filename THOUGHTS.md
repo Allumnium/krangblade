@@ -1,5 +1,7 @@
 # Solarchy — active thoughts
 
+- v0.199.3: User reports trade victories too easy; halve trade favor globally, without changing prices, trade income or other favor sources. Balance/playtest pending.
+
 - v0.199.2: Discovery objectives shelved per user; no replacement implemented. Retain tutorial-only milestone credits to avoid changing guided scenario economy. Normal match opening loses 1500 GC in former one-time rewards; watch pacing.
 
 - v0.199.1: Discovery currently displays three introductory objectives for 250/500/750 GC; retain existing objectives pending discussion. Yard upgrades use existing explicit GC recipe, reservation and refund path; no change to new yard construction, timing or staffing. Codex remains accurate without adding incidental costs.

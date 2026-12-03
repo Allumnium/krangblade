@@ -1,5 +1,7 @@
 # Solarchy — standing project instructions
 
+- v0.199.3: Halve Imperial trade favor rewards by increasing settled GC per favor from 100 to 200. Buy/sell settlement, prices and other favor sources unchanged. Runtime/ENet pending.
+
 - v0.199.2: Remove Discovery objectives and category headings from main-game HUD; retain victory objective directly under Objectives. No introductory credit rewards in normal games; preserve local tutorial milestone tracking and rewards. Remove obsolete Codex guidance. Runtime/ENet pending.
 
 - v0.199.1: Research ballots cannot be withdrawn; current proposal Vote button disabled, switching retains cooldown. Empire Favor heading and toggle fixed below standings; expand upward. Shipyard upgrades cost GC only: Small to Medium 500, Medium to Large 1000. Runtime/visual/ENet pending.
