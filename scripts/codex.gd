@@ -309,7 +309,7 @@ func _follow_topic(index: int) -> void:
 func _overview() -> void:
 	_body("Solarchy is a real-time space strategy game. Build an economy, expand into new systems and lead fleets of autonomous ships.")
 	_section("Crown of the Sun")
-	_body("Rival factions compete for the favor of a powerful central Empire, initially friendly to everyone. Trade, research and fighting pirates earn favor; aggression can cost it. Buy 5 favor for 10,000 GC every 30 seconds, once or on repeat. Spend favor in the Favor tab: 10 for five freighter escorts, 5 for 500 GC (30-second cooldown), or 20 for a three-minute bounty on a hostile rival (up to 2,000 GC in rewards).")
+	_body("Rival factions compete for the favor of a powerful central Empire, initially friendly to everyone. Trade, research and fighting pirates earn favor; aggression can cost it.")
 	_table(["Victory", "How to win"], [["Favor", "Reach %.0f Imperial favor." % E.IMPERIAL_FAVOR_MAX], ["Conquest", "Destroy the Imperial capital or become the last surviving side."]])
 	_section("First steps")
 	_note("Choose Tutorial for guided exploration, construction, colonization, trade, fleet orders, research and Imperial favor. Follow glowing controls and objects.")
@@ -360,7 +360,7 @@ func _ships() -> void:
 	_related([3, 4, 5, 8, 9, 11])
 
 func _combat() -> void:
-	_table(["Order", "Purpose"], [["Attack Move", "Engage along the route"], ["Move", "Prioritize destination"], ["Guard", "Defend a point or escort a ship"], ["Hold", "Stay in position"]])
+	_table(["Order", "Purpose"], [["Attack Move", "Engage along the route"], ["Move", "Prioritize destination"], ["Guard", "Defend a point, escort a ship or drag a patrol circle"], ["Hold", "Stay in position"]])
 	_body("Defensive ships protect nearby allies; aggressive ships actively seek enemies. Damaged ships automatically seek safe repairs unless overridden. Friendly territory repairs ships and structures.")
 	_body("Pirates are peaceful for two minutes, then become increasingly aggressive until minute four. Destroy outposts to stop their reinforcements.")
 	_related([6, 7, 9, 10, 11])

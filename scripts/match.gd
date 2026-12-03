@@ -24,7 +24,7 @@ const UI_COMMAND_DETAILS = {
 	"unload": "Deliver cargo or drop in space.",
 	"repair": "Repair a friendly ship or structure.",
 	"deliver_farm": "Unload carried cargo at a nearby station.",
-	"guard": "Choose a sector position to defend.",
+	"guard": "Click to defend a point or friendly ship; drag from the center to patrol a circle.",
 	"transform": "Establish a station in an eligible neutral system.",
 	"auto_explore": "Start exploring immediately; seek unexplored fog, then refresh vision. Avoid sensor-detected hostiles.",
 	"stance": "Defensive: engage nearby enemies, briefly chase and protect visible allies when idle. Aggressive: seek sensed enemies when idle.",
@@ -289,6 +289,10 @@ var selection_start: Vector2 = Vector2.ZERO
 var selection_end: Vector2 = Vector2.ZERO
 var selecting_units: bool = false
 var formation_button: int = 0
+var circle_drag_button: int = 0
+var circle_drag_center: Vector2 = Vector2.INF
+var circle_drag_edge: Vector2 = Vector2.INF
+var circle_drag_screen: Vector2 = Vector2.ZERO
 var formation_path := PackedVector2Array()
 var formation_length: float = 0.0
 var formation_mode: String = ""
@@ -2534,11 +2538,57 @@ func _draw_command_overlay_content(state: Dictionary) -> void:
 	if not selected_units.is_empty():
 		# The queue renderer cheaply skips ships without queued/patrol legs.
 		order_view.draw_queued_chains(queued_order_overlay, state, poses, service_refs, selected_units, viewport_bounds, _fog_visible)
-	order_view.draw_formation_preview(state, formation_button, formation_length, formation_mode, formation_path, _formation_orders, _selected_owned_units)
+	if formation_mode != "guard":
+		order_view.draw_formation_preview(state, formation_button, formation_length, formation_mode, formation_path, _formation_orders, _selected_owned_units)
+	_draw_guard_circle_overlay(state)
 	if selecting_units and selection_start.distance_to(selection_end) > 5.0:
 		var rect: Rect2 = Rect2(selection_start, selection_end - selection_start).abs()
 		queued_order_overlay.draw_rect(rect, Color(HUD.ACCENT, 0.12))
 		queued_order_overlay.draw_rect(rect, HUD.ACCENT, false, 1.0)
+
+func _draw_guard_circle_overlay(state: Dictionary) -> void:
+	if pending_command == "guard" and circle_drag_button != 0:
+		var radius: float = circle_drag_center.distance_to(circle_drag_edge)
+		var tint: Color = HUD.ACCENT if ECONOMY.guard_circle_valid(state, circle_drag_center, radius) else Color("#ff6666")
+		_draw_world_circle(circle_drag_center, radius, tint, true)
+	var entries: Array = _selected_ship_entries(state)
+	if entries.is_empty() or entries.size() != selected_units.size():
+		return
+	var common: Dictionary = entries[0].get("unit_order", {})
+	if common.get("kind", "") != "guard" or not common.has("radius"):
+		return
+	for ship in entries:
+		var order: Dictionary = ship.get("unit_order", {})
+		if int(ship["owner"]) != _me() or order.get("kind", "") != "guard" or order.get("point") != common["point"] or order.get("radius") != common["radius"]:
+			return
+	_draw_world_circle(common["point"], float(common["radius"]), HUD.ACCENT, false)
+
+func _draw_world_circle(center: Vector2, radius: float, tint: Color, preview: bool) -> void:
+	var point: Vector2 = _screen_point(center)
+	var screen_radius: float = radius * _fit() * camera.zoom
+	if screen_radius < 1.0:
+		return
+	if preview:
+		queued_order_overlay.draw_circle(point, screen_radius, Color(tint, 0.07), true, -1.0, true)
+	queued_order_overlay.draw_arc(point, screen_radius, 0.0, TAU, 128, Color(tint, 0.85), 1.5, true)
+
+func _finish_guard_circle(point: Vector2, append: bool) -> void:
+	circle_drag_button = 0
+	var state: Dictionary = _state()
+	var radius: float = circle_drag_center.distance_to(_world_point(point))
+	if circle_drag_screen.distance_to(point) < 5.0:
+		_execute_pending_command(point, append)
+		return
+	var graph: Dictionary = ECONOMY.military_graph(state)
+	var node: int = ECONOMY.patrol_node(state, graph, _me(), circle_drag_center)
+	var ids: Array[int] = []
+	for craft in _selected_ship_entries(state):
+		if _command_entry(craft) and craft["kind"] in ECONOMY.MILITARY_KINDS:
+			ids.append(int(craft["id"]))
+	if node >= 0 and ECONOMY.guard_circle_valid(state, circle_drag_center, radius):
+		_issue_order(ids, {"kind": "guard", "target": node, "point": circle_drag_center, "radius": radius}, false)
+		pending_command = ""
+		_refresh_command_mode()
 
 func _draw_construction_preview(state: Dictionary) -> void:
 	if pending_command not in ["build_depot", "build_cannon", "build_wall", "station_cannon", "station_depot", "station_perimeter"] or match_menu.visible or (is_instance_valid(codex) and codex.visible):
@@ -2741,7 +2791,7 @@ func _build_command_card(parent: VBoxContainer) -> void:
 			continue
 		if id == "auto_explore":
 			command_card_ui.fill_grid(command_card)
-			_command_slot("guard", "Guard sector · return to the chosen point after combat", _arm_command.bind("guard"))
+			_command_slot("guard", "Guard · defend a point, escort a ship or patrol a circle", _arm_command.bind("guard"))
 			_command_slot("transform", "Transform into Space Station", _transform_selected)
 		var mode: String = AUTOCAST_SLOTS[id]
 		var title_text: String = _autocast_title(mode)
@@ -2920,6 +2970,7 @@ func _layout_fleet_card(state: Dictionary) -> void:
 				button.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 func _arm_command(mode: String) -> void:
+	circle_drag_button = 0
 	wall_drag_start = Vector2.INF
 	wall_drag_end = Vector2.INF
 	pending_command = mode if pending_command != mode else ""
@@ -3115,7 +3166,12 @@ func _execute_pending_command(point: Vector2, append: bool = false, minimap_hint
 		for craft in _selected_ship_entries(state):
 			if _command_entry(craft) and craft["kind"] in ECONOMY.MILITARY_KINDS:
 				ids.append(int(craft["id"]))
-		if node >= 0:
+		var entity: int = _entity_hit(state, point) if minimap_hint.is_empty() else int(minimap_hint.get("entity", -1))
+		var ref: Dictionary = ECONOMY.service_targets(state, entity).get(entity, {}) if entity > 0 else {}
+		if ref.get("kind", "") == "ship" and ECONOMY.friendly_service_target(state, _me(), ref):
+			ids.erase(entity)
+			_issue_order(ids, {"kind": "follow", "target": entity, "guard": true}, append)
+		elif node >= 0:
 			_issue_order(ids, {"kind": "guard", "target": node, "point": world}, append)
 	elif mode == "collect":
 		var state: Dictionary = _state()
@@ -3376,6 +3432,7 @@ func _ship_task_text(state: Dictionary, ship: Dictionary) -> String:
 	match task:
 		"attack": return "Attacking %s" % _task_target(state, target)
 		"follow": return ("Escorting %s" if bool(order.get("guard", false)) else "Following %s") % _task_target(state, target)
+		"guard": return "Patrolling guard circle" if order.has("radius") else "Guarding position"
 		"patrol": return "Patrolling"
 		"colonize": return "Colonizing %s" % _system_name(dest)
 		"collect": return "Collecting antimatter"
@@ -5408,6 +5465,18 @@ func _map_input(event: InputEvent) -> void:
 		if mouse.button_index == MOUSE_BUTTON_LEFT and mouse.pressed and notice_ui.jump_tactical_alert(mouse.position):
 			map_canvas.accept_event()
 			return
+		if mouse.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT] and pending_command == "guard":
+			if mouse.pressed and circle_drag_button == 0:
+				circle_drag_button = mouse.button_index
+				circle_drag_screen = mouse.position
+				circle_drag_center = _world_point(mouse.position)
+				circle_drag_edge = circle_drag_center
+				camera.following = false
+			elif not mouse.pressed and circle_drag_button == mouse.button_index:
+				_finish_guard_circle(mouse.position, mouse.shift_pressed)
+			map_canvas.queue_redraw()
+			map_canvas.accept_event()
+			return
 		if mouse.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]:
 			# Either button can confirm an armed order; ordinary right drag
 			# still forms a move line and ordinary left drag selects.
@@ -5481,7 +5550,9 @@ func _map_input(event: InputEvent) -> void:
 					_zoom_at(mouse.position, -match_settings.wheel_zoom_percent / 100.0)
 	elif event is InputEventMouseMotion:
 		var motion: InputEventMouseMotion = event
-		if pending_command == "build_wall" and wall_drag_start.is_finite():
+		if pending_command == "guard" and circle_drag_button != 0:
+			circle_drag_edge = _world_point(motion.position)
+		elif pending_command == "build_wall" and wall_drag_start.is_finite():
 			wall_drag_end = _world_point(motion.position)
 		elif formation_button != 0:
 			_append_formation_point(motion.position)
@@ -6156,6 +6227,9 @@ func _pan_camera(direction: Vector2, delta: float) -> void:
 
 func _process(delta: float) -> void:
 	conquest_ui.pulse(delta)
+	if circle_drag_button != 0 and (pending_command != "guard" or not Input.is_mouse_button_pressed(circle_drag_button)):
+		circle_drag_button = 0
+		map_canvas.queue_redraw()
 	if formation_button != 0 and not Input.is_mouse_button_pressed(formation_button):
 		formation_button = 0
 		map_canvas.queue_redraw()
