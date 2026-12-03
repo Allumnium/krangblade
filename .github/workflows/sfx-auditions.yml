@@ -1,0 +1,30 @@
+name: SFX auditions
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/sfx-auditions.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: sfx-auditions
+  cancel-in-progress: false
+jobs:
+  auditions:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Generate exactly twelve approved SFX clips
+        env:
+          ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
+        run: python3 tools/audio/generate_sfx_auditions.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: solarchy-sfx-auditions
+          path: sfx-auditions/
+          if-no-files-found: warn
+          retention-days: 30
