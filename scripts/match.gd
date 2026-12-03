@@ -3340,7 +3340,24 @@ func _ship_task_text(state: Dictionary, ship: Dictionary) -> String:
 		if mode in ["mining", "outbound", "approach"]:
 			return "Mining %s" % str(ship.get("mining_resource", "asteroids"))
 		if mode in ["return", "delivery"]:
+			if mode == "delivery" and dest < 0:
+				return "Waiting for storage"
 			return "Delivering %s%s" % [cargo, " to " + _system_name(dest) if dest >= 0 else ""]
+		var room: bool = false
+		var enabled: bool = false
+		for resource in ["Metals", "Crystals"]:
+			if not ECONOMY.mining_resource_enabled(ship, resource):
+				continue
+			enabled = true
+			for station in planets:
+				if int(station["owner"]) == int(ship["owner"]) and ECONOMY.has_station(station) and ECONOMY.empire_storage_free(state, station, resource) - float(ship["cargo"].get(resource, 0.0)) + ECONOMY.EPS >= minf(ECONOMY.MINER_AUTO_TRIP_ROOM, ECONOMY.cargo_free(ship)):
+					room = true
+					break
+		if not bool(ship.get("manual_mine", false)):
+			if not enabled:
+				return "Mining disabled"
+			if not room:
+				return "Waiting for storage"
 		return "Seeking asteroids"
 	if bool(ship.get("explore_auto", false)) or task == "explore":
 		return "Exploring"
