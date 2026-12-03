@@ -318,13 +318,12 @@ func _refresh_diplomacy_rows(state: Dictionary) -> void:
 	intro_label.modulate = HUD.MUTED
 	diplomacy_rows.add_child(intro_label)
 	var grid := GridContainer.new()
-	grid.columns = 5
+	grid.columns = 4
 	grid.add_theme_constant_override("h_separation", 6)
 	grid.add_theme_constant_override("v_separation", 8)
 	diplomacy_rows.add_child(grid)
 	_diplomacy_heading(grid, "Faction", 145, false)
 	_diplomacy_heading(grid, "Hostile", 53)
-	_diplomacy_heading(grid, "Open\nBorders", 61)
 	_diplomacy_heading(grid, "Vision", 48)
 	_diplomacy_heading(grid, "Trade", 48)
 	for data in rows:
@@ -346,9 +345,9 @@ func _refresh_diplomacy_rows(state: Dictionary) -> void:
 		name_label.modulate = empire_color.call(other)
 		name_cell.add_child(name_label)
 		var grants: PackedStringArray = []
-		for policy in ["open_borders", "vision", "trade"]:
+		for policy in ["vision", "trade"]:
 			if ECONOMY.diplomacy_grants(state, other, me, policy):
-				grants.append("Open Borders" if policy == "open_borders" else policy.capitalize())
+				grants.append(policy.capitalize())
 		var status: String = ", ".join(grants) if not grants.is_empty() else "No permissions"
 		if bool(data[4]):
 			status = "Eliminated"
@@ -367,9 +366,6 @@ func _refresh_diplomacy_rows(state: Dictionary) -> void:
 		if truce:
 			hostile_hint = status
 		_stance_checkbox(grid, hostile, inactive or truce or (hostile and peace_offer == me), hostile_hint, hostile_action)
-		var grant: bool = ECONOMY.open_borders(state, me, other)
-		var incoming: bool = ECONOMY.open_borders(state, other, me)
-		_stance_checkbox(grid, grant, inactive or hostile, "Allow their ships through your walls. Their permission: " + ("Open" if incoming else "Closed"), _diplomacy_action.bind("open_borders", other, not grant))
 		for permission in ["vision", "trade"]:
 			var local_enabled: bool = ECONOMY.diplomacy_grants(state, me, other, permission)
 			var hint: String = "Share your vision with this faction." if permission == "vision" else "Permit trade with this faction; either side may grant access."

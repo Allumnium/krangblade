@@ -619,7 +619,7 @@ static func sight_radius(kind: String) -> float:
 		_: return 3400.0 if SHIP_KINDS.has(kind) else 850.0
 
 static func sensor_radius(kind: String) -> float:
-	return sight_radius(kind) * 2.0 if SHIP_KINDS.has(kind) or kind == "probe" else 0.0
+	return sight_radius(kind) * (1.0 if kind == "scout" else 2.0) if SHIP_KINDS.has(kind) else 0.0
 
 static func hull_sensor_radius(state: Dictionary, ship: Dictionary) -> float:
 	var kind: String = str(ship["kind"])
@@ -7581,7 +7581,7 @@ static func initialize_diplomacy(state: Dictionary) -> bool:
 	var imperial: int = int(state.get("imperial_owner", 0))
 	if imperial > 0:
 		for player in state.get("starting_empires", []):
-			state["diplomacy"][_diplomacy_pair(imperial, int(player))] = {"relation": DIPLO_NEUTRAL, "open_borders": {imperial: true, int(player): false}, "vision": {imperial: true, int(player): false}, "trade": {imperial: true, int(player): false}}
+			state["diplomacy"][_diplomacy_pair(imperial, int(player))] = {"relation": DIPLO_NEUTRAL, "vision": {imperial: true, int(player): false}, "trade": {imperial: true, int(player): false}}
 	# Legacy team exploration cannot be attributed to individual empires.
 	# Rebuild from their own stations rather than leaking former team data.
 	state["explored"] = {}
@@ -7718,15 +7718,9 @@ static func diplomacy_break_alliance(state: Dictionary, a: int, b: int) -> bool:
 # Directional permission: the wall owner grants a particular empire passage.
 # This never changes hostility, vision, trade, repair or weapons authorization.
 static func open_borders(state: Dictionary, wall_owner: int, visitor: int) -> bool:
-	if wall_owner > 0 and wall_owner == visitor:
-		return true
-	if not _valid_diplomacy_pair(state, wall_owner, visitor) or empires_hostile(state, wall_owner, visitor):
-		return false
-	var allied: bool = empires_allied(state, wall_owner, visitor)
-	if not state.has("diplomacy"):
-		return allied
-	var entry: Dictionary = state["diplomacy"].get(_diplomacy_pair(wall_owner, visitor), {})
-	return bool(entry.get("open_borders", {}).get(wall_owner, allied))
+	# Compatibility query for wall routing; no configurable permission.
+	return not empires_hostile(state, wall_owner, visitor)
+
 
 static func diplomacy_allows(state: Dictionary, a: int, b: int, permission: String) -> bool:
 	if permission == "open_borders":
@@ -7763,14 +7757,7 @@ static func diplomacy_grants(state: Dictionary, a: int, b: int, permission: Stri
 
 static func diplomacy_set_permission(state: Dictionary, a: int, b: int, permission: String, enabled: bool) -> bool:
 	if permission == "open_borders":
-		if not _can_change_diplomacy(state, a, b) or empires_hostile(state, a, b) or open_borders(state, a, b) == enabled:
-			return false
-		var border_entry: Dictionary = state["diplomacy"].get(_diplomacy_pair(a, b), {}).duplicate(true)
-		var border_grants: Dictionary = border_entry.get("open_borders", {})
-		border_grants[a] = enabled
-		border_entry["open_borders"] = border_grants
-		_write_diplomacy(state, a, b, border_entry)
-		return true
+		return false
 	if permission not in ["vision", "trade"] or not _can_change_diplomacy(state, a, b):
 		return false
 	if empires_hostile(state, a, b) or empires_hostile(state, b, a):
@@ -10372,7 +10359,7 @@ static func wall_first_hit(state: Dictionary, grid: Dictionary, owner: int, a: V
 					continue
 				visited[id] = true
 				var wall_owner: int = int(wall["owner"])
-				if owner == wall_owner or (open_borders(state, wall_owner, owner) if movement else empires_allied(state, owner, wall_owner)):
+				if owner == wall_owner or (open_borders(state, wall_owner, owner)):
 					continue
 				var intersection: Variant = Geometry2D.segment_intersects_segment(a, b, wall["wall_a"], wall["wall_b"])
 				if intersection == null:
@@ -14447,10 +14434,10 @@ static func _ai_diplomacy_choice(state: Dictionary, player: int, estimates: Dict
 		elif relation == DIPLO_NEUTRAL:
 			var third: Dictionary = _ai_third_party_pressure(state, estimates, rivals, player, other, own_power, rival_power)
 			var incoming: bool = diplomacy_grants(state, other, player, "vision")
-			if allies < AI_DIPLOMACY_MAX_ALLIES and not bool(third["ally_conflict"]) and not diplomacy_grants(state, player, other, "vision"):
+			if now >= AI_DIPLOMACY_OPENING * 3.0 and wars > 0 and allies < AI_DIPLOMACY_MAX_ALLIES and not bool(third["ally_conflict"]) and not diplomacy_grants(state, player, other, "vision"):
 				var coalition_value: float = float(third["common_threat"]) / own_power
 				# Accept useful cooperation even before a common enemy fires.
-				if coalition_value > 0.65 or (incoming and wars > 0 and rival_power >= own_power * 0.65) or (incoming and proximity > 0.25 and rival_power >= own_power * 0.75):
+				if coalition_value > 1.25 or (incoming and coalition_value > 0.75 and rival_power >= own_power * 0.85):
 					choice = {"action": "alliance", "score": 2.0 + minf(3.0, coalition_value) + (0.5 if incoming else 0.0)}
 			# Require a real, reachable visible station and a substantial
 			# offensive advantage; never declare due to ordinary movement.
@@ -14512,9 +14499,7 @@ static func _ai_diplomacy_turn(state: Dictionary, player: int) -> bool:
 		"declare_war": return diplomacy_declare_war(state, player, other)
 		"peace": return diplomacy_offer_peace(state, player, other)
 		"alliance":
-			var changed: bool = diplomacy_set_permission(state, player, other, "vision", true)
-			changed = diplomacy_set_permission(state, player, other, "open_borders", true) or changed
-			return changed
+			return diplomacy_set_permission(state, player, other, "vision", true)
 	return false
 
 static func _dispatch_ai_diplomacy(state: Dictionary) -> void:
@@ -15324,9 +15309,9 @@ static func _ai_favor_urgent(state: Dictionary, player: int) -> bool:
 
 static func _ai_imperial_trade_weight(state: Dictionary, player: int, partner: int) -> float:
 	var tier: int = _ai_favor_tier(state, player)
-	if tier <= 0 or not is_imperial_owner(state, partner):
+	if not state.get("ai_players", []).has(player) or not is_imperial_owner(state, partner):
 		return 1.0
-	return (2.5 if tier == 2 else 1.8) * (1.5 if _ai_favor_urgent(state, player) else 1.0)
+	return (3.5 if tier == 2 else 2.5) * (1.5 if _ai_favor_urgent(state, player) else 1.0)
 
 static func _ai_favor_goal(state: Dictionary, player: int, index: int, census: Dictionary) -> Array:
 	var tier: int = _ai_favor_tier(state, player)
@@ -17555,7 +17540,7 @@ static func tutorial_advance(state: Dictionary) -> bool:
 			return false
 		var imperial: int = int(state["imperial_owner"])
 		for player in [1, 2]:
-			_write_diplomacy(state, player, imperial, {"relation": DIPLO_NEUTRAL, "open_borders": {player: false, imperial: true}, "vision": {player: false, imperial: true}, "trade": {player: false, imperial: true}})
+			_write_diplomacy(state, player, imperial, {"relation": DIPLO_NEUTRAL, "vision": {player: false, imperial: true}, "trade": {player: false, imperial: true}})
 			_survey(state, player, 3)
 		_survey(state, imperial, 3)
 		set_thresholds(state, imperial, -1, "Metals", 100.0, 100.0, true, false)

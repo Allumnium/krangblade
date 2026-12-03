@@ -15,6 +15,7 @@ var _attack_notified: Dictionary = {}
 var _last_damage_sequence: int = 0
 var _rogue_notice_total: int = 0
 var _initialized: bool = false
+var _selected_ids: Array = []
 
 func reset() -> void:
 	alerts.clear()
@@ -25,7 +26,8 @@ func reset() -> void:
 	_rogue_notice_total = 0
 	_initialized = false
 
-func sync(state: Dictionary, player: int, now: int, off_camera: Callable, ship_kind_name: Callable, play_cue: Callable) -> void:
+func sync(state: Dictionary, player: int, now: int, off_camera: Callable, ship_kind_name: Callable, play_cue: Callable, selected_ids: Array = []) -> void:
+	_selected_ids = selected_ids
 	for key in alerts.keys():
 		if now - int(alerts[key]["born"]) >= REPEAT_MS:
 			alerts.erase(key)
@@ -98,6 +100,8 @@ func _sync_damage_and_wages(state: Dictionary, player: int, now: int, off_camera
 		if sequence <= _last_damage_sequence:
 			continue
 		_last_damage_sequence = sequence
+		if _selected_ids.has(int(event["ship"])):
+			continue
 		var point: Vector2 = event["position"]
 		if _initialized and int(event["owner"]) == player:
 			# A loss is distinct from an attack: always notify the owner, even on camera.
@@ -127,6 +131,8 @@ func _track_structure_damage(id: int, entity: Dictionary, point: Vector2, curren
 # Stable target identity survives movement between regional alert cells.
 # Continuous damage renews the engagement even while the target is on camera.
 func _track_attack(id: int, message: String, point: Vector2, now: int, off_camera: Callable, play_cue: Callable, destroyed: bool = false) -> void:
+	if _selected_ids.has(id):
+		return
 	if not _last_attack_damage.has(id) and voice_event.is_valid():
 		voice_event.call("structure_attack" if message.begins_with("Structure") else "attack")
 	_last_attack_damage[id] = now

@@ -2512,7 +2512,7 @@ func _draw_fog_content() -> void:
 	for ship in state["ships"]:
 		var id: int = int(ship["id"])
 		var owner: int = int(ship["owner"])
-		if selected_ids.size() <= 32 and selected_ids.has(id) and owner == _me() and poses.has(id):
+		if selected_ids.size() == 1 and selected_ids.has(id) and owner == _me() and ship["kind"] in ECONOMY.SHIP_KINDS and poses.has(id):
 			var radius: float = ECONOMY.hull_sensor_radius(state, ship) * scale
 			var center: Vector2 = poses[id]["point"]
 			if radius >= 3.0 and bounds.grow(radius).has_point(center):
@@ -5722,7 +5722,20 @@ func _sync_tactical_alerts(state: Dictionary) -> void:
 		alert_tracker.reset()
 		notice_ui.clear_hit_rects()
 		return
-	alert_tracker.sync(state, _me(), Time.get_ticks_msec(), _alert_off_camera, _ship_kind_name, Callable(sound_mixer, "play_cue"))
+	var muted_ids: Array = selected_units.duplicate()
+	if selected_ship_id >= 0 and not muted_ids.has(selected_ship_id):
+		muted_ids.append(selected_ship_id)
+	if building_selection_kind == "station":
+		for ref in selected_buildings:
+			muted_ids.append(ECONOMY.station_target_id(state, ref.x))
+		if selected >= 0:
+			muted_ids.append(ECONOMY.station_target_id(state, selected))
+	elif building_selection_kind == "shipyard":
+		for ref in selected_buildings:
+			muted_ids.append(-2 - ref.x * 3 - ref.y)
+		if selected >= 0 and selected_yard >= 0:
+			muted_ids.append(-2 - selected * 3 - selected_yard)
+	alert_tracker.sync(state, _me(), Time.get_ticks_msec(), _alert_off_camera, _ship_kind_name, Callable(sound_mixer, "play_cue"), muted_ids)
 
 var publication_profile: Dictionary = {}
 var _profiling_publication: bool = false
