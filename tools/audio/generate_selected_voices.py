@@ -1,5 +1,6 @@
 """Generate isolated unit lines from the exact user-approved casting manifest."""
 import json
+import sys
 import subprocess
 import urllib.parse
 from pathlib import Path
@@ -100,6 +101,88 @@ SELECTIONS = [
     ]
   ]
 ]
+EXTRA = {
+  "fighter": [
+    "I'm on it.",
+    "Copy, command.",
+    "Let's move.",
+    "Loud and clear.",
+    "Flight path confirmed.",
+    "Checking out. Clear skies."
+  ],
+  "cruiser": [
+    "Orders received.",
+    "Helm, execute.",
+    "Understood, command.",
+    "We'll handle it.",
+    "Proceeding as ordered.",
+    "Standing down."
+  ],
+  "destroyer": [
+    "Make it so.",
+    "All hands, ready.",
+    "The order is given.",
+    "You have my word.",
+    "Helm, carry on.",
+    "Our watch has ended."
+  ],
+  "railgun": [
+    "Coordinates received.",
+    "Systems ready.",
+    "Confirmed.",
+    "Calculations complete.",
+    "Executing orders.",
+    "Powering down."
+  ],
+  "scout": [
+    "Oh, over there?",
+    "Sure, why not?",
+    "This looks interesting.",
+    "Probably safe!",
+    "Yep, I see it.",
+    "Guess I'm going home!"
+  ],
+  "harvester": [
+    "Right away, boss.",
+    "Let's get to work.",
+    "Engines running.",
+    "On the clock.",
+    "We've got it covered.",
+    "That's my last shift."
+  ],
+  "freighter": [
+    "Route confirmed.",
+    "Rolling out.",
+    "Cargo secure.",
+    "Dispatch received.",
+    "On schedule.",
+    "Final delivery complete."
+  ],
+  "lab": [
+    "An interesting proposition.",
+    "Understood.",
+    "Adjusting our course.",
+    "Let's investigate.",
+    "Parameters accepted.",
+    "Concluding operations."
+  ],
+  "colony": [
+    "Course confirmed.",
+    "We'll get there safely.",
+    "Navigation plotted.",
+    "We're on our way.",
+    "For a new beginning.",
+    "It's been an honor."
+  ],
+  "pirate": [
+    "You got it.",
+    "Fine by me.",
+    "Let's get moving.",
+    "Whatever pays.",
+    "Aye, boss.",
+    "I'm taking my cut and leaving."
+  ]
+}
 RADIO = "highpass=f=450,lowpass=f=2700,equalizer=f=1500:t=q:w=1.2:g=4,acompressor=threshold=0.08:ratio=6:attack=5:release=60,alimiter=limit=0.8"
 OUT = Path("selected-unit-voices")
 
@@ -111,7 +194,11 @@ def main():
         selected = entries[(role, option)]
         if not selected.get("voice_id"):
             raise SystemExit("Missing selected voice ID: " + role)
-        for action, line in zip(("select", "move", "attack"), lines):
+        actions = ("select", "move", "attack")
+        if "--extra" in sys.argv:
+            lines = EXTRA[prefix]
+            actions = tuple("command_%d" % i for i in range(1, 6)) + ("disband",)
+        for action, line in zip(actions, lines):
             plan.append({"file": prefix + "_" + action + ".mp3", "role": role,
                          "option": option, "voice_id": selected["voice_id"],
                          "voice_name": selected["voice_name"], "text": line})
