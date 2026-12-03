@@ -40,6 +40,7 @@ var unread_research_start: String = "" # exact displayed message
 var research_notice_born: int = 0
 var last_notification_tick: int = 0
 var previous_research: String = ""
+var observed_research_projects: Dictionary = {}
 var research_icon: Texture2D
 var objective_credit_icon: Texture2D
 var event_button: Button
@@ -889,15 +890,18 @@ func _refresh_events(state: Dictionary) -> void:
 	if not can_notify:
 		observed_research = ""
 		previous_research = ""
+		observed_research_projects.clear()
 		unread_research_start = ""
 	else:
 		if not active.is_empty() and active != observed_research:
-			var verb: String = "Research started"
+			var title: String = _research_title(active)
 			if not previous_research.is_empty() and previous_research != active and not research.get("completed", []).has(previous_research):
-				verb = "Research switched to"
-			elif float(research.get("progress", 0.0)) > ECONOMY.EPS:
-				verb = "Research resumed"
-			unread_research_start = "%s: %s" % [verb, _research_title(active)]
+				unread_research_start = "Vote passed, research switching to %s" % title
+			elif observed_research_projects.has(active):
+				unread_research_start = "Vote passed, research resuming on %s" % title
+			else:
+				unread_research_start = "Vote passed, research starting on %s" % title
+			observed_research_projects[active] = true
 			research_notice_born = now
 			notice_source.call("post_research_start", unread_research_start)
 			previous_research = active
