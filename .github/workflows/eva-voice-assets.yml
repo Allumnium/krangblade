@@ -19,8 +19,7 @@ jobs:
         env:
           ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
         run: |
-          rm -f assets/audio/eva/{loss_ship,loss_science_ship,tutorial_build_fighter,tutorial_enable_crystal_imports,tutorial_attack_pirate,tutorial_build_science_vessel,tutorial_upgrade_shipyard_large,tutorial_science_research,tutorial_imperial_trade}.mp3
-          python3 tools/audio/generate_eva.py
+          python3 tools/audio/generate_eva.py --replace income_red
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -34,26 +33,20 @@ jobs:
           include-templates: false
       - name: Commit generated audio and import metadata
         run: |
-          python3 - <<'PY'
-          import pathlib
-          root = pathlib.Path("assets/audio/eva")
-          for p in root.glob("tutorial_[0-9][0-9].mp3"):
-              p.unlink()
-              pathlib.Path(str(p) + ".import").unlink(missing_ok=True)
-          PY
           godot --headless --path . --import
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add assets/audio/eva assets/audio/unit_voices
+          git add assets/audio/eva/income_red.mp3 assets/audio/eva/income_red.mp3.import
           if git diff --cached --quiet; then exit 0; fi
           python3 - <<'PY'
           import pathlib
           p = pathlib.Path("project.godot")
           s = p.read_text()
-          if 'config/version="0.192.0"' not in s:
+          if 'config/version="0.194.6"' not in s:
               raise SystemExit("Main version changed; retain artifact for review")
-          p.write_text(s.replace('config/version="0.192.0"', 'config/version="0.192.1"'))
+          p.write_text(s.replace('config/version="0.194.6"', 'config/version="0.194.7"'))
           PY
           git add project.godot
-          git commit -m "v0.192.1: Refresh EVA tutorial and unit terminology"
+          git commit -m "v0.194.7: Publish EVA deficit warning"
+          git pull --rebase origin main
           git push origin HEAD:main

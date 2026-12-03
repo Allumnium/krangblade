@@ -16,7 +16,7 @@
   "research_change": "Research priority updated.",
   "research_complete": "Research complete.",
   "research_vote": "Research vote required.",
-  "income_red": "Negative income detected.",
+  "income_red": "Warning, we are operating at a deficit.",
   "income_recovered": "Income stabilized.",
   "unpaid": "Insufficient credits.",
   "rogue": "Crew defection detected.",

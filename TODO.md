@@ -1,5 +1,7 @@
 # Solarchy — development TODO
 
+- [ ] v0.194.6: Replace only EVA income_red with approved deficit warning, preserve saved voice and unfiltered settings; verify generation asset commit and in-game playback. Runtime and ENet pending.
+
 - [ ] v0.194.5: Validate emergency funding (5 favor/500 GC), Imperial bounty (20 favor, 180s, 2000 GC total cap, lethal attribution), and Lab 50t capacity/5x crystal consumption. Check snapshot/worker parity, UI and ENet; provisional balance.
 
 - [ ] v0.194.4: Verify effect-first Council labels, exclusion hints and ten-second simulation-time proposal intermission; station economy upgrade GC tiers 100/150/200/300/400/500/600/700 and uncapped progression, queued pricing/refunds. Runtime, visuals and ENet pending.
