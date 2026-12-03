@@ -1,5 +1,7 @@
 # Solarchy — standing project instructions
 
+- v0.199.5: Record approved research and game-mode decisions: individual exclusions retained per faction, progress retained on switching, half base RP, one project per faction/all Labs; Shared also available without Empire and across hostile factions. Conquest 60% for 60s, no pooled control, restore Ribbon (up to four players; T/plus map shapes), Grid/Hex Grid/Scramble. King of the Star 1 point/2s to 100, combat ships excluding Scouts, hostile contest pauses, no pooled score or construction in zone, no Empire/pirates. Documentation/version only; gameplay not implemented.
+
 - v0.199.4: Record approved game-mode roadmap; individual research first, then Conquest and King of the Star. Pirate Lords remains discussion-only. Documentation and version change only; no gameplay implementation or runtime validation.
 
 - v0.199.3: Halve Imperial trade favor rewards by increasing settled GC per favor from 100 to 200. Buy/sell settlement, prices and other favor sources unchanged. Runtime/ENet pending.

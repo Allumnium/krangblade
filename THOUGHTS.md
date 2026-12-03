@@ -1,5 +1,7 @@
 # Solarchy — active thoughts
 
+- v0.199.5: All 14 roadmap questions answered. Individual research needs per-faction exclusion enforcement and saved progress for inactive projects; apply half base RP only in Individual. Keep Shared global even in hostile matches and decouple it from Empire presence. Conquest and King of the Star use individual standings despite alliances; Ribbon topology must support T/plus map silhouettes, fair starts and deterministic previews. Remaining implementation details: Conquest elimination handling, exact control-zone geometry and simultaneous allied occupation scoring without pooling. No gameplay changes yet; see TODO.
+
 - v0.199.4: Research currently uses global Council state and owner-independent unlock checks in economy_rules.gd; the lobby preset dictionary and existing authenticated research command provide integration points. Individual research must isolate progress, completed technologies, effects and AI decisions, including worker/snapshot paths; no implementation yet. Conquest and King of the Star follow; Pirate Lords requires design discussion. See prioritized TODO.
 
 - v0.199.3: User reports trade victories too easy; halve trade favor globally, without changing prices, trade income or other favor sources. Balance/playtest pending.
