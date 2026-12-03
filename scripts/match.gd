@@ -5505,6 +5505,9 @@ func _play_unit_voice(line: String, selected_id: int = -1) -> void:
 			if now - int(unit_voice_selection_ms[old_id]) >= 15000:
 				unit_voice_selection_ms.erase(old_id)
 
+func _unit_voice_role(craft: Dictionary) -> String:
+	return str({"fighter": "fighter", "cruiser": "cruiser", "destroyer": "destroyer", "railgun_ship": "railgun", "scout": "scout", "miner": "harvester", "colony_ship": "colony", "ship": "freighter", "science_ship": "lab"}.get(str(craft.get("kind", "")), ""))
+
 func _voice_selected_ship(state: Dictionary) -> void:
 	if selected_units.size() != 1:
 		return
@@ -5518,7 +5521,8 @@ func _voice_selected_ship(state: Dictionary) -> void:
 	elif ECONOMY.is_imperial_owner(state, owner):
 		line = "imperial_select"
 	elif owner == _me():
-		line = str({"fighter": "fighter_select", "cruiser": "cruiser_select", "scout": "scout_select", "miner": "harvester_select", "colony_ship": "colony_select"}.get(str(craft["kind"]), ""))
+		var role: String = _unit_voice_role(craft)
+		line = role + "_select" if not role.is_empty() else ""
 	_play_unit_voice(line, int(craft["id"]))
 
 func _voice_order(entries: Array, append: bool) -> void:
@@ -5543,7 +5547,11 @@ func _voice_order(entries: Array, append: bool) -> void:
 		var order: Dictionary = candidates[id]
 		if not ECONOMY.unit_order_valid(state, graph, craft, order, append):
 			continue
-		var line: String = "military_attack" if order["kind"] == "attack" else "military_move" if craft["kind"] in ECONOMY.MILITARY_KINDS else "civilian_move"
+		var role: String = _unit_voice_role(craft)
+		var action: String = "attack" if order["kind"] == "attack" else "move"
+		var line: String = role + "_" + action
+		if role.is_empty() or not ResourceLoader.exists("res://assets/audio/unit_voices/%s.mp3" % line):
+			line = "military_attack" if action == "attack" else "military_move" if craft["kind"] in ECONOMY.MILITARY_KINDS else "civilian_move"
 		_play_unit_voice(line)
 		return
 

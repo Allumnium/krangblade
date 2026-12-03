@@ -1,0 +1,66 @@
+name: Integrate selected unit voices
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/selected-unit-voices.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: selected-unit-voices
+  cancel-in-progress: false
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install pinned standalone FFmpeg
+        run: |
+          python -m pip install --disable-pip-version-check --only-binary=:all: imageio-ffmpeg==0.6.0
+          mkdir -p "$RUNNER_TEMP/audio-bin"
+          ln -s "$(python -c 'import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())')" "$RUNNER_TEMP/audio-bin/ffmpeg"
+          echo "$RUNNER_TEMP/audio-bin" >> "$GITHUB_PATH"
+      - uses: actions/download-artifact@v4
+        with:
+          name: solarchy-voice-casting
+          run-id: 46986867619
+          github-token: ${{ github.token }}
+          path: voice-auditions
+      - name: Generate selected cast with radio processing
+        env:
+          ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
+        run: python3 tools/audio/generate_selected_voices.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: selected-unit-voices
+          path: selected-unit-voices/
+          if-no-files-found: warn
+      - uses: chickensoft-games/setup-godot@v2
+        with:
+          version: 4.7.2
+          use-dotnet: false
+          include-templates: false
+      - name: Import and publish complete batch
+        run: |
+          test "$(find selected-unit-voices -name '*.mp3' | wc -l)" -eq 23
+          cp selected-unit-voices/*.mp3 assets/audio/unit_voices/
+          godot --headless --path . --import
+          python3 - <<'PY'
+          import pathlib
+          p = pathlib.Path("project.godot")
+          s = p.read_text()
+          if 'config/version="0.192.5"' not in s:
+              raise SystemExit("Main version changed; retain artifact")
+          p.write_text(s.replace('config/version="0.192.5"', 'config/version="0.192.6"'))
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add assets/audio/unit_voices project.godot
+          git commit -m "v0.192.6: Import selected radio unit voices"
+          git push origin HEAD:main

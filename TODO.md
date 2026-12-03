@@ -1,5 +1,7 @@
 # Solarchy — development TODO
 
+- [ ] v0.192.5: Selected unit voice generation: exact A/B/C manifest IDs, 23 isolated selection/move/attack recordings (approved fallbacks for Fighter, Destroyer and Scout), heavy bandpass/compression, complete-batch import workflow, existing playback cooldowns and EVA untouched. Verify generated assets and v0.192.6 publication, audition and Godot/ENet. SFX auditions rejected; user will procure replacements, preserve existing tractor/mining.
+
 - [ ] v0.192.3: Validate selected owned hull sensor boundary (rank-adjusted, client-only, no fog reveal), existing tactical alerts pulsing on minimap for their existing lifetime, and optional semantic WAV/MP3 one-shot overrides with loop disabled. Visual and Godot/ENet validation pending.
 - [ ] SFX audition batch (approved 2026-12-02): two distinct options each for warning, ship_ready, complete, order, objective_complete and click; preserve existing tractor and mining sounds explicitly, defer other cues. Generate exactly 12 isolated MP3 clips using ElevenLabs SFX v3, publish one ZIP artifact with manifest and choices CSV; no runtime integration until user selects winners. Level-match and validate chosen assets later. No automatic retry on API failure; preserve partial artifact.
 
