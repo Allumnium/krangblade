@@ -14466,9 +14466,14 @@ static func _ai_diplomacy_choice(state: Dictionary, player: int, estimates: Dict
 				choice = {"action": "declare_war", "score": minf(4.0, advantage) + proximity - 0.5 * wars}
 		if _ai_favor_tier(state, player) > 0:
 			# Preserve access to Imperial markets; avoid costly elective wars.
-			if choice.get("action", "") == "declare_war" and (is_imperial_owner(state, other) or _ai_favor_urgent(state, player) or fleet / maxf(1.0, rival_power + enemy_burden) < 3.0):
-				choice = {}
-			if relation == DIPLO_WAR and int(entry.get("peace_offer", 0)) != player and (is_imperial_owner(state, other) or _ai_favor_urgent(state, player)):
+			if choice.get("action", "") == "declare_war":
+				var leading_rival: bool = imperial_favor(state, other) >= 65.0 and imperial_favor(state, other) > imperial_favor(state, player) + 15.0
+				var required_advantage: float = 1.5 if leading_rival else (1.8 if _ai_favor_tier(state, player) == 2 else 2.0)
+				if is_imperial_owner(state, other) or imperial_favor(state, player) >= 85.0 or fleet / maxf(1.0, rival_power + enemy_burden) < required_advantage:
+					choice = {}
+				elif leading_rival:
+					choice["score"] += 2.0
+			if relation == DIPLO_WAR and int(entry.get("peace_offer", 0)) != player and (is_imperial_owner(state, other) or imperial_favor(state, player) >= 85.0):
 				choice = {"action": "peace", "score": 5.0}
 		var action: String = str(choice.get("action", ""))
 		var score: float = float(choice.get("score", 0.0))
@@ -15349,7 +15354,7 @@ static func _ai_favor_goal(state: Dictionary, player: int, index: int, census: D
 	if counts["fighter"] < 3:
 		return ["fighter", ""]
 	var stock: Dictionary = empire_station_stock(state, player)
-	var crystal_supply: bool = float(stock.get("Crystals", 0.0)) >= 20.0
+	var crystal_supply: bool = float(stock.get("Crystals", 0.0)) >= 50.0
 	if building_available(p, "Crystals", state) and production_level(p, "Crystals") == 0 and has_planets(p):
 		return ["economy", "Crystals"]
 	# Spend actual supplies; reserve enough income for the fleet.
@@ -15359,7 +15364,7 @@ static func _ai_favor_goal(state: Dictionary, player: int, index: int, census: D
 	var spare: float = base_galactic_income(state, player) + resident_tax_income(state, player) - wages
 	if spare < 12.0:
 		return []
-	var science_target: int = mini(5 if tier == 2 else 3, sectors + (2 if urgent else 1))
+	var science_target: int = mini(7 if tier == 2 else 5, sectors * 2 + (2 if urgent else 1))
 	if _ai_research_active(state) and crystal_supply and counts["science_ship"] < science_target:
 		return ["science_ship", ""]
 	if known and diplomacy_allows(state, player, empire, "trade"):
@@ -15368,7 +15373,7 @@ static func _ai_favor_goal(state: Dictionary, player: int, index: int, census: D
 			if market_trade_quantity(state, player, empire, resource) > 5.0 or market_trade_quantity(state, empire, player, resource) > 5.0:
 				opportunity = true
 				break
-		var freight_target: int = mini(12 if tier == 2 else 8, sectors * 2 + (2 if urgent else 0))
+		var freight_target: int = mini(16 if tier == 2 else 12, sectors * 3 + (3 if urgent else 1))
 		if opportunity and counts["ship"] < freight_target:
 			return ["ship", ""]
 	if counts["fighter"] < mini(18 if tier == 2 else 12, sectors * 3 + (5 if tier == 2 else 3)):

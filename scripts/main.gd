@@ -351,38 +351,30 @@ func _build_match_setup(solo: bool) -> void:
 	if not solo:
 		status_label = _text("", 13, MUTED)
 		col.add_child(status_label)
-	var scroll := ScrollContainer.new()
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	col.add_child(scroll)
 	var content := HBoxContainer.new()
 	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	content.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	content.add_theme_constant_override("separation", 12)
-	scroll.add_child(content)
+	col.add_child(content)
 	var left := _panel()
-	left.custom_minimum_size.x = 420
+	left.custom_minimum_size.x = 300
 	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	content.add_child(left)
 	var left_col := VBoxContainer.new()
 	left_col.add_theme_constant_override("separation", 8)
 	left.add_child(left_col)
 	left_col.add_child(_text("Players", 20))
-	var roster_scroll := ScrollContainer.new()
-	roster_scroll.custom_minimum_size.y = 300
-	roster_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	roster_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	left_col.add_child(roster_scroll)
 	var rows := VBoxContainer.new()
 	rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	rows.add_theme_constant_override("separation", 4)
-	roster_scroll.add_child(rows)
+	left_col.add_child(rows)
 	if solo:
 		solo_roster = rows
 	else:
 		roster = rows
 		_build_lobby_chat(left_col)
 	var right := _panel()
-	right.custom_minimum_size.x = 380
+	right.custom_minimum_size.x = 290
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	right.size_flags_stretch_ratio = 1.25
 	content.add_child(right)
@@ -390,17 +382,21 @@ func _build_match_setup(solo: bool) -> void:
 	settings.add_theme_constant_override("separation", 8)
 	right.add_child(settings)
 	settings.add_child(_text("Game settings", 20))
-	settings.add_child(_text("Game mode", 13, MUTED))
 	var mode_picker := OptionButton.new()
 	# Arena is retained for development fixtures but not offered in normal setup.
 	mode_picker.add_item(RULES.MODE_RTS)
 	settings.add_child(mode_picker)
+	mode_picker.hide()
 	var guide := _text("The Crown of the Solarchy is seeking an heir. Either take it by force or earn it through Favor. Grow your faction, then earn Favor through trade with the Empire, combating pirates, or contributing to galactic research projects.", 12, MUTED)
 	guide.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	settings.add_child(guide)
-	settings.add_child(_text("Map layout", 13, MUTED))
+	guide.hide()
+	var layout_row := HBoxContainer.new()
+	settings.add_child(layout_row)
+	layout_row.add_child(_text("Map layout", 13, MUTED))
 	var picker := _map_layout_picker()
-	settings.add_child(picker)
+	picker.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	layout_row.add_child(picker)
 	var pirate_row := HBoxContainer.new()
 	settings.add_child(pirate_row)
 	pirate_row.add_child(_text("Pirates", 13, MUTED))
@@ -429,15 +425,18 @@ func _build_match_setup(solo: bool) -> void:
 			choice.item_selected.connect(func(_index: int) -> void: _refresh_solo_preview())
 		else:
 			choice.item_selected.connect(_choose_lobby_setting.bind(str(key)))
-	settings.add_child(_text("Map seed", 13, MUTED))
 	var seed_row := HBoxContainer.new()
 	settings.add_child(seed_row)
+	seed_row.add_child(_text("Map seed", 13, MUTED))
 	var seed_edit := LineEdit.new()
 	seed_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	seed_row.add_child(seed_edit)
 	var reroll := _button("Reroll", _reroll_solo_map if solo else func() -> void: network.call("reroll_lobby_map"))
 	seed_row.add_child(reroll)
-	var preview := _new_map_preview(settings)
+	var preview := _new_map_preview(content)
+	preview.custom_minimum_size = Vector2(300, 180)
+	preview.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	preview.size_flags_stretch_ratio = 1.5
 	var footer := HBoxContainer.new()
 	col.add_child(footer)
 	footer.add_spacer(false)
@@ -488,7 +487,8 @@ func _apply_lobby_seed() -> void:
 func _build_lobby_chat(parent: Container) -> void:
 	parent.add_child(_text("Chat", 20))
 	chat_log = RichTextLabel.new()
-	chat_log.custom_minimum_size.y = 120
+	chat_log.custom_minimum_size.y = 64
+	chat_log.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	chat_log.scroll_following = true
 	parent.add_child(chat_log)
 	var chat_row := HBoxContainer.new()

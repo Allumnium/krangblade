@@ -1,5 +1,7 @@
 # Solarchy — development TODO
 
+- [ ] v0.195.0: Verify individual orders and queued lines for mixed selections, exclusive group transfer and empty slots, full lobby/solo roster and controls at supported resolutions, AI war decisions against human/AI rivals and favor race pacing across difficulty tiers; runtime, visual and ENet pending.
+
 - [ ] v0.194.8: Harvester-only manual and automatic wreck salvage; verify Freighter mining logistics, cargo loading/unloading and Lab research supply remain available. Update legacy salvage fixtures and validate solo/ENet.
 
 - [ ] v0.194.6: Replace only EVA income_red with approved deficit warning, preserve saved voice and unfiltered settings; verify generation asset commit and in-game playback. Runtime and ENet pending.
