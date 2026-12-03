@@ -1,5 +1,7 @@
 # Solarchy — active thoughts
 
+- v0.198.0: Hack uses existing Scan command key/transport for compatibility; target remains mobile, cooldown starts on activation, cancellation on range/hostility loss. Voice recording not generated; suggested line Initiating hostile takeover. Collect Antimatter unchanged in this slice. Runtime and balance pending.
+
 - v0.197.7: Static inspection found release-to-authority snapshot gap overwriting local trade handles. Optimistic per-resource policy overlay avoids rollback until ack, five-second rejection fallback; no RPC change. Green buy/orange sell chosen for distinction. Funding uses same simulation clock as favor purchases. Reported flicker not reproduced in actual multiplayer. Lab Hack/Antimatter work remains outstanding.
 
 - v0.197.6: Static inspection found Imperial local trade checkbox false, OR-based permissions inconsistent with tutorial, normal Imperial imports disabled and tutorial metal capacity can fill during research. Provisional administrative consumption above 50% storage at production plus capacity/60 per simulation unit; preserve physical docking, stock and credit settlement. Reported stall not reproduced. Pending user-approved Lab Hack and removal of Collect Antimatter remain separate implementation work.
