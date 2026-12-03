@@ -29,7 +29,7 @@ const DEFINITIONS = {
 	"fleet_auto_repair": ["Fleet", KEY_K, "Auto-Repair"],
 	"fleet_auto_mine": ["Fleet", KEY_G, "Auto-Mine Metal"],
 	"fleet_auto_mine_crystal": ["Fleet", KEY_I, "Auto-Mine Crystal"],
-	"fleet_guard": ["Fleet", KEY_U, "Guard sector · return to the chosen point after combat"],
+	"fleet_guard": ["Fleet", KEY_U, "Guard · defend a point, escort a ship or patrol a circle"],
 	"fleet_transform": ["Fleet", KEY_J, "Transform into Space Station"],
 	"fleet_auto_explore": ["Fleet", KEY_X, "Explore"],
 	"fleet_scan": ["Fleet", KEY_Q, "Hack · take control of a hostile ship"],
@@ -134,7 +134,7 @@ static func editor_title(category: String, id: String) -> String:
 		if category == "Warp Gate":
 			return "Cycle link destination"
 	match id:
-		"fleet_guard": return "Guard sector"
+		"fleet_guard": return "Guard"
 		"fleet_scan": return "Hack"
 		"fleet_deliver_farm": return "Deliver Food"
 	return str(DEFINITIONS[id][2])
