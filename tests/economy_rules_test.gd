@@ -9305,8 +9305,32 @@ func _test_crystal_fallback() -> void:
 		if anchor >= 2:
 			assert(ECON.field_limit(fields[anchor], "Crystals") > 0.0)
 
+func _test_conquest_ai_policy() -> void:
+	var graph: Dictionary = MAP.generate(827, 2, "Scramble", MAP.DEFAULT_PIRATES, {"ai_difficulty": "Normal"}, MAP.MODE_CONQUEST)
+	var roster: Dictionary = {1: {"team": 1, "ai": true}, 2: {"team": 2}}
+	var state: Dictionary = _funded_fixture(graph, roster, [1, 2], false)
+	ECON.initialize_conquest(state)
+	ECON.initialize_diplomacy(state)
+	var estimates: Dictionary = {1: {"fleet": 8.0, "defense": 5.0, "stations": 1, "distance": 0.0}, 2: {"fleet": 5.0, "defense": 5.0, "stations": 1, "distance": 18000.0}}
+	assert(ECON._ai_diplomacy_choice(state, 1, estimates).is_empty())
+	state["elapsed"] = 60.0
+	assert(ECON._ai_diplomacy_choice(state, 1, estimates) == {"action": "declare_war", "other": 2})
+	estimates[2]["stations"] = 0
+	assert(ECON._ai_diplomacy_choice(state, 1, estimates).is_empty())
+	estimates[2]["stations"] = 1
+	assert(ECON.diplomacy_declare_war(state, 1, 2))
+	assert(ECON._ai_diplomacy_choice(state, 1, estimates).is_empty())
+	var home: Dictionary = state["planets"][0]
+	var census: Dictionary = ECON._ai_census(state, 1, 0)
+	assert(ECON._ai_conquest_station_goal(state, 1, home, census, ["science_ship", ""], false) == ["scout", ""])
+	census["counts"]["scout"] = 1
+	assert(ECON._ai_conquest_station_goal(state, 1, home, census, ["science_ship", ""], false) == ["fighter", ""])
+	census["counts"]["fighter"] = 3
+	assert(ECON._ai_conquest_station_goal(state, 1, home, census, ["colony_ship", ""], true) == ["colony_ship", ""])
+
 func _test_conquest_mode() -> void:
 	_test_crystal_fallback()
+	_test_conquest_ai_policy()
 	assert(MAP.default_layout_for_mode(MAP.MODE_CONQUEST) == "Scramble")
 	assert(MAP.layout_for_mode("Radial", MAP.MODE_CONQUEST, 2) == "Radial")
 	assert(MAP.generate(827, 2, "", MAP.DEFAULT_PIRATES, {}, MAP.MODE_CONQUEST)["layout"] == "Scramble")

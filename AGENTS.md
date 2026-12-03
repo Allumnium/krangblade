@@ -1,5 +1,7 @@
 # Solarchy — standing project instructions
 
+- v0.201.3: Conquest AI now prioritizes scouting, fighter production and offensive deployments; difficulty-specific early war decisions target visible rivals without the Crown distance/overwhelming-advantage gates. Neutral starts, one elective front, truces, local defense and ordinary economy remain. Scouts stay on exploration and combat hulls are not diverted to ordinary trade escorts. Capital goals without crystal supplies fall back to productive economy/fleet goals. Provisional AI thresholds require seeded solo and real ENet/playtest validation.
+
 - v0.201.2: Guarantee initial crystal ore even when no standalone ordinary field fits: deterministic nearest distinct neutral orbital belts per home carry 8% crystals by tonnage as a fallback, with total ore, topology and home metal-only belts preserved. If standalone patches exist, keep crystals there. Group station upgrade previews choose lowest applicable queued-aware next tier, favoring stations with queue space; show per-station costs and preserve group dispatch. Separate shipyard upgrade buttons already have distinct fixed tiers. Runtime/visual/ENet pending.
 
 - v0.201.1: Default Conquest layout to Scramble in solo and host lobby; explicit alternate layouts remain selectable. Allow manual planetary Housing tiers to queue up to the faction's existing cap, including deliveries; preview next-tier costs/work, compact and refund canceled tiers, retain existing AI/repeat admission policy. Runtime, visual and ENet validation pending.

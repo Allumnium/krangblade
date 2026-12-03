@@ -1,5 +1,7 @@
 # Solarchy — active thoughts
 
+- v0.201.3: Conquest playtest reports passive AI. Verified Crown-only scout activation, highly restrictive generic war decision (visible station within 8,000 world units and fleet advantage >1.35), and potential crystal-dependent capital production stall. Conquest now has distinct scouting, fleet and diplomatic priorities with neutral starts and no new resource bonuses. No actual match pacing evidence yet; balance after playtesting.
+
 - v0.201.2: Conquest playtest found maps without crystal deposits and grouped station cards using the primary station instead of the cheapest tier. Verified generator suppresses all orbital crystal and only guaranteed a patch when one existed; neutral belt fallback preserves progression without adding ore or changing geometry. Frontier-only rule is relaxed only if no standalone ordinary patches fit. Group cards now derive previews from an applicable low-tier selected station; commands still apply individually to selected stations. Runtime and visual acceptance pending.
 
 - v0.201.1: Conquest playtest reported a duplicate Housing queue blocker, verified in authoritative habitation availability. Queue counts now include paid and delivering tiers; existing faction cap and cancellation pricing apply. Scramble selected by default when entering Conquest. Manual playtest and real ENet pending.

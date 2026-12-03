@@ -14621,6 +14621,8 @@ static func _ai_diplomacy_choice(state: Dictionary, player: int, estimates: Dict
 			enemy_burden += _ai_rival_power(estimates[other])
 		elif empires_allied(state, player, other):
 			allies += 1
+	if conquest_enabled(state):
+		return _ai_conquest_diplomacy(state, player, estimates, rivals, wars, fleet, own_power)
 	var best: Dictionary = {}
 	var best_score: float = 0.0
 	var now: float = float(state["elapsed"])
@@ -14669,6 +14671,49 @@ static func _ai_diplomacy_choice(state: Dictionary, player: int, estimates: Dict
 		if not action.is_empty() and score > best_score:
 			best_score = score
 			best = {"action": action, "other": other}
+	return best
+
+# Conquest starts neutral, but a prepared AI seeks one active opponent
+# rather than requiring the overwhelming advantage of a favor-focused war.
+static func _ai_conquest_tier(state: Dictionary) -> int:
+	return maxi(0, ["Easy", "Normal", "Hard"].find(str(state["map"].get("settings", {}).get("ai_difficulty", "Normal"))))
+
+static func _ai_conquest_diplomacy(state: Dictionary, player: int, estimates: Dictionary, rivals: Array, wars: int, fleet: float, own_power: float) -> Dictionary:
+	var tier: int = _ai_conquest_tier(state)
+	var best: Dictionary = {}
+	var best_score: float = -INF
+	for id in rivals:
+		var other: int = int(id)
+		if other == player or not _can_change_diplomacy(state, player, other):
+			continue
+		var relation: String = diplomatic_relation(state, player, other)
+		var rival: Dictionary = estimates[other]
+		var rival_power: float = _ai_rival_power(rival)
+		if relation == DIPLO_WAR:
+			var entry: Dictionary = state["diplomacy"].get(_diplomacy_pair(player, other), {})
+			# Do not abandon the only front just because a scout leaves sight.
+			# Accept/seek peace when seriously outmatched, especially on multiple fronts.
+			var pressure: float = rival_power / own_power
+			if int(entry.get("peace_offer", 0)) != player and (pressure > 2.0 or (wars > 1 and pressure > 1.15)):
+				var score: float = pressure + (1.0 if int(entry.get("peace_offer", 0)) == other else 0.0)
+				if score > best_score:
+					best_score = score
+					best = {"action": "peace", "other": other}
+			continue
+		if relation != DIPLO_NEUTRAL or wars > 0 or float(state["elapsed"]) < [120.0, 60.0, 45.0][tier]:
+			continue
+		if int(estimates[player]["stations"]) <= 0 or int(rival["stations"]) <= 0 or fleet < [7.0, 5.0, 4.0][tier]:
+			continue
+		var distance: float = float(rival["distance"])
+		if not is_finite(distance):
+			continue
+		var advantage: float = fleet / maxf(1.0, rival_power)
+		if advantage < [1.0, 0.65, 0.45][tier]:
+			continue
+		var score: float = advantage + 1.0 / (1.0 + distance / AI_DIPLOMACY_DISTANCE)
+		if score > best_score:
+			best_score = score
+			best = {"action": "declare_war", "other": other}
 	return best
 
 static func _ai_peace_choice(entry: Dictionary, player: int, other: int, rival: Dictionary, rival_power: float, proximity: float, own_power: float, enemy_burden: float, wars: int, fleet: float) -> Dictionary:
@@ -15612,7 +15657,8 @@ static func _ai_turn(state: Dictionary, graph: Dictionary, player: int) -> void:
 			_select_council_research(state)
 		return
 	_ai_research_policy(state, player)
-	if _ai_favor_tier(state, player) > 0:
+	var conquest: bool = conquest_enabled(state)
+	if conquest or _ai_favor_tier(state, player) > 0:
 		for craft in state["ships"]:
 			if int(craft["owner"]) == player and craft["kind"] == "scout" and not autocast_enabled(craft, "explore"):
 				set_autocast(state, player, [craft["id"]], "explore", true)
@@ -15648,19 +15694,72 @@ static func _ai_turn(state: Dictionary, graph: Dictionary, player: int) -> void:
 		if developed and int(counts["fighter"]) >= maxi(3, owned.size() * 2):
 			_ai_station_cannon(state, player, index, p)
 		var goal: Array = _ai_station_goal(state, player, home, index, census, expansion)
-		# Basic infrastructure and the first expansion remain prerequisites.
-		if operational_shipyards(p) > 0 and production_level(p, "Metals") > 0 and (not has_planets(p) or production_level(p, "Food") > 0) and not (expansion and counts["colony_ship"] == 0 and index == home):
-			var favor_goal: Array = _ai_favor_goal(state, player, index, census)
-			if not favor_goal.is_empty():
-				goal = favor_goal
+		# Basic infrastructure remains a prerequisite.
+		if operational_shipyards(p) > 0 and (production_level(p, "Metals") > 0 or (conquest and not has_planets(p))) and (not has_planets(p) or production_level(p, "Food") > 0):
+			if conquest:
+				goal = _ai_conquest_station_goal(state, player, p, census, goal, expansion and counts["colony_ship"] == 0 and index == home)
+			elif not (expansion and counts["colony_ship"] == 0 and index == home):
+				var favor_goal: Array = _ai_favor_goal(state, player, index, census)
+				if not favor_goal.is_empty():
+					goal = favor_goal
 		if not (goal[0] as String).is_empty():
 			_ai_pursue_station_goal(state, player, index, goal[0], goal[1], counts)
 	# Local defense takes priority over trade escorts and pirate expeditions.
 	if _ai_respond_to_local_raid(state, graph, player, owned, census["fighters"]):
 		return
-	var available: Array = _ai_trade_escorts(state, player, census["fighters"])
-	if not _ai_hunt_pirates(state, player, available):
-		_ai_military_orders(state, graph, player, home, owned, available)
+	if conquest:
+		# Ordinary combat hulls are the offensive reserve in Conquest.
+		# Research-owned autonomous escorts retain their separate behavior.
+		var combat_fleet: Array = census["fighters"]
+		for craft in combat_fleet:
+			if bool(craft.get("ai_convoy_armada", false)):
+				_leave_armada(craft)
+		_ai_military_orders(state, graph, player, home, owned, combat_fleet)
+	else:
+		var available: Array = _ai_trade_escorts(state, player, census["fighters"])
+		if not _ai_hunt_pirates(state, player, available):
+			_ai_military_orders(state, graph, player, home, owned, available)
+
+# Build a scouting capability, preserve expansion, and maintain an affordable
+# fighter core before saving for expensive crystal-dependent capital ships.
+static func _ai_conquest_station_goal(state: Dictionary, player: int, p: Dictionary, census: Dictionary, ordinary_goal: Array, expanding: bool) -> Array:
+	var counts: Dictionary = census["counts"]
+	var tier: int = _ai_conquest_tier(state)
+	var sectors: int = census["owned"].size()
+	if counts["scout"] < (2 if tier == 2 else 1):
+		return ["scout", ""]
+	if counts["fighter"] < maxi(3, sectors * 2):
+		return ["fighter", ""]
+	if expanding or (counts["miner"] == 0 and int(census["useful_fields"]) > 0):
+		return ordinary_goal
+	var target: int = mini(32, [6, 9, 12][tier] + 2 * (sectors - 1))
+	var wages: float = 0.0
+	for kind in counts:
+		wages += float(counts[kind]) * ship_upkeep(kind) * _council_upkeep_multiplier(state, player, kind)
+	var spare: float = base_galactic_income(state, player) + resident_tax_income(state, player) - wages
+	if counts["fighter"] < target:
+		if spare >= ship_upkeep("fighter"):
+			return ["fighter", ""]
+		if has_planets(p) and next_habitation_level(p) <= habitation_level_cap(p, state):
+			return ["economy", "habitation"]
+		if not has_planets(p):
+			return ["economy", "orbital_housing"]
+	if ordinary_goal[0] in ["cruiser", "destroyer", "railgun_ship"]:
+		var stock: Dictionary = empire_station_stock(state, player)
+		var price: Dictionary = construction_cost(p, ordinary_goal[0], 1)
+		if float(stock.get("Crystals", 0.0)) + EPS < float(price.get("Crystals", 0.0)):
+			if building_available(p, "Crystals", state) and production_level(p, "Crystals") == 0:
+				return ["economy", "Crystals"]
+			if counts["miner"] < mini(6, maxi(1, int(census["useful_fields"]) * 2)):
+				return ["miner", ""]
+			if spare >= ship_upkeep("fighter") and counts["fighter"] < mini(32, target * 2):
+				return ["fighter", ""]
+			if production_available(p, "Metals") and production_level(p, "Metals") < 4:
+				return ["economy", "Metals"]
+			if has_planets(p) and next_habitation_level(p) <= habitation_level_cap(p, state):
+				return ["economy", "habitation"]
+			return ["", ""]
+	return ordinary_goal
 
 # Keep escort assignments stable across strategic ticks; reserve a fighter
 # for each active trade freighter when available, plus a cruiser for large
@@ -15849,7 +15948,7 @@ static func _ai_census(state: Dictionary, player: int, home: int) -> Dictionary:
 		if not SHIP_KINDS.has(kind):
 			continue
 		counts[kind] += 1
-		if kind in MILITARY_KINDS:
+		if kind in MILITARY_KINDS and (not conquest_enabled(state) or kind != "scout"):
 			fighters.append(ship)
 		elif kind == "colony_ship":
 			if (ship["route"] as Array).is_empty() and not colony_morphing(ship):
@@ -16126,6 +16225,8 @@ static func _ai_military_orders(state: Dictionary, graph: Dictionary, player: in
 	if goal >= 0:
 		if danger > 0:
 			defense_weight = 100 if ready.size() < 7 else 60
+		elif conquest_enabled(state):
+			defense_weight = 20 if ready.size() >= 5 else 0
 		elif ready.size() >= 4:
 			defense_weight = 25
 	if not state.has("ai_objectives"):

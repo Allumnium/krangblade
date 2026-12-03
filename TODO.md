@@ -2,6 +2,8 @@
 
 ## Next development priorities — game modes and research
 
+- [ ] v0.201.3: Validate Conquest AI scouting, expansion, fighter production/replacement, first war and hostile station attack across Scramble and other layouts at each difficulty; measure time to combat, income and fleet sizes; confirm diplomacy/truce and Crown regressions, real ENet and solo playtests. Aggression thresholds are provisional.
+
 - [ ] v0.201.2: Validate crystal availability for Scramble and other layouts across seeds/rosters, including no standalone patches, crystal metadata, ore total, home metal-only belts, fair frontier access, deterministic previews and ENet. Playtest mixed-level grouped station economy/upgrade cards (including queued tiers, capped stations, full queues, mixed planetary/orbital Housing and insufficient GC); verify per-station tooltip and unchanged group dispatch.
 
 - [ ] v0.201.1: Verify Scramble defaults on switching to Conquest in solo and host lobby, explicit Radial/Grid/Hex/Ribbon overrides, synchronized previews and readiness. Verify Housing manual stacked orders, cap including in-flight deliveries, tier pricing/work and cancellation refunds, station and planet controls, solo and ENet.
