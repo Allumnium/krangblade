@@ -1819,7 +1819,7 @@ func _publish_ai_policy_chat() -> void:
 			var recipient: int = pair.y if sender == pair.x else pair.x
 			if not players.has(recipient) or bool(players[recipient].get("ai", false)):
 				continue
-			for policy in ["vision", "open_borders", "trade"]:
+			for policy in ["vision", "trade"]:
 				var key: Array = [sender, recipient, policy]
 				var enabled: bool = ECONOMY.diplomacy_grants(economy, sender, recipient, policy)
 				var prior: bool = bool(ai_policy_chat_seen.get(key, enabled))
