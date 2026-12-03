@@ -1,5 +1,7 @@
 # Solarchy — standing project instructions
 
+- v0.199.4: Record approved game-mode roadmap; individual research first, then Conquest and King of the Star. Pirate Lords remains discussion-only. Documentation and version change only; no gameplay implementation or runtime validation.
+
 - v0.199.3: Halve Imperial trade favor rewards by increasing settled GC per favor from 100 to 200. Buy/sell settlement, prices and other favor sources unchanged. Runtime/ENet pending.
 
 - v0.199.2: Remove Discovery objectives and category headings from main-game HUD; retain victory objective directly under Objectives. No introductory credit rewards in normal games; preserve local tutorial milestone tracking and rewards. Remove obsolete Codex guidance. Runtime/ENet pending.

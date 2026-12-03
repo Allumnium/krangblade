@@ -1,5 +1,7 @@
 # Solarchy — active thoughts
 
+- v0.199.4: Research currently uses global Council state and owner-independent unlock checks in economy_rules.gd; the lobby preset dictionary and existing authenticated research command provide integration points. Individual research must isolate progress, completed technologies, effects and AI decisions, including worker/snapshot paths; no implementation yet. Conquest and King of the Star follow; Pirate Lords requires design discussion. See prioritized TODO.
+
 - v0.199.3: User reports trade victories too easy; halve trade favor globally, without changing prices, trade income or other favor sources. Balance/playtest pending.
 
 - v0.199.2: Discovery objectives shelved per user; no replacement implemented. Retain tutorial-only milestone credits to avoid changing guided scenario economy. Normal match opening loses 1500 GC in former one-time rewards; watch pacing.
