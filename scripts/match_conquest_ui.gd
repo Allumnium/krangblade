@@ -505,7 +505,7 @@ func _choice_details(row: HBoxContainer, action: Callable) -> void:
 	button.pressed.connect(action)
 	footer.add_child(button)
 
-func _choice_row(message: String) -> HBoxContainer:
+func _choice_row(message: String, sender: String = "", sender_id: int = 0, suffix: String = "") -> HBoxContainer:
 	var stack := VBoxContainer.new()
 	choice_rows.add_child(stack)
 	var label := Label.new()
@@ -514,6 +514,17 @@ func _choice_row(message: String) -> HBoxContainer:
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	label.custom_minimum_size.x = minf(310.0, maxf(160.0, map_canvas.size.x - 32.0))
 	stack.add_child(label)
+	if not sender.is_empty():
+		var name_label := Label.new()
+		name_label.text = sender
+		name_label.modulate = empire_color.call(sender_id)
+		name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		stack.add_child(name_label)
+		if not suffix.is_empty():
+			var status := Label.new()
+			status.text = suffix
+			status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			stack.add_child(status)
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 8)
@@ -534,7 +545,7 @@ func _refresh_choices(state: Dictionary) -> void:
 			if state.get("eliminated", []).has(other):
 				continue
 			var entry: Dictionary = state["diplomacy"][pair]
-			for action in ["peace", "alliance"]:
+			for action in ["peace"]:
 				var proposer: int = int(entry.get(action + "_offer", 0))
 				if proposer == other or proposer == me:
 					offers.append([other, action, proposer == other, str(roster.get(other, {}).get("name", "Empire" if ECONOMY.is_imperial_owner(state, other) else "Player %d" % other))])
@@ -555,7 +566,7 @@ func _refresh_choices(state: Dictionary) -> void:
 			var other: int = int(offer[0])
 			var action: String = str(offer[1])
 			var name: String = "Truce" if action == "peace" else "Cooperation"
-			var row: HBoxContainer = _choice_row("%s offer from %s" % [name, offer[3]] if incoming else "%s offer sent to %s · Pending" % [name, offer[3]])
+			var row: HBoxContainer = _choice_row("%s offer from" % name if incoming else "%s offer sent to" % name, str(offer[3]), other, "" if incoming else "Pending")
 			if incoming:
 				_choice_button(row, "Accept", Callable(session, "request_diplomacy").bind("accept_" + action, other, true))
 				_choice_button(row, "Decline", Callable(session, "request_diplomacy").bind("decline_" + action, other, true))
