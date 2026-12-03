@@ -25,10 +25,10 @@ static func base_cost(kind: String, level: int, _crystal_multiplier: float, upgr
 	match kind:
 		"ship": return {"Metals": 50.0}
 		"colony_ship": return {"Metals": 150.0, "Food": 10.0}
-		"fighter": return {"Metals": 25.0}
+		"fighter": return {"Metals": 50.0}
 		"miner": return {"Metals": 50.0}
 		"science_ship": return {"Metals": 100.0}
-		"scout": return {"Metals": 10.0}
+		"scout": return {"Metals": 25.0}
 		"cruiser": return {"Metals": 200.0, "Crystals": 25.0}
 		"destroyer": return {"Metals": 300.0, "Crystals": 75.0}
 		"railgun_ship": return {"Metals": 200.0, "Crystals": 50.0}

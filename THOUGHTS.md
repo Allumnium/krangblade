@@ -1,5 +1,7 @@
 # Solarchy — active thoughts
 
+- v0.195.2: Static inspection identified pirate hunting bypassing local defense, defenders holding the star rather than pursuing raiders, and Harvester escape requiring precise docking after quiet expiry. Automatic repair chase could also starve mining. Prioritize visible local enemy military hulls and expire escape regardless of docking; preserve mining policy/storage limits. Exact user-reported idle case remains unverified.
+
 - v0.195.1: Reuse replicated research proposal deadline rather than a client timer. Explicit normal match bootstrap opt-in preserves scripted tutorial and low-level fixtures; verify real match startup separately.
 
 - v0.195.0: War remains subject to visible target, strength and opening gates; reduce Normal/Hard veto and prioritize leading rivals, preserve Imperial trade and near-win peace preference. Larger funded Lab/Freighter targets are provisional; measure actual favor throughput before further tuning. Compact setup dedicates a third column to the map; check narrow screens and full roster. No RPC changes.
