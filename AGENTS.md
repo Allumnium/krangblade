@@ -1,5 +1,7 @@
 # Solarchy — standing project instructions
 
+- v0.201.0: Conquest mode first implementation: neutral starts, no Empire or pirates, individual research default, shared ballots without Empire, pirate technology excluded, per-faction 60%/60s territory hold and immediate last-survivor victory, restored layout options and mode-specific standings. Ribbon topology supports up to four factions; playable-region clipping, AI balance, runtime, visuals and real ENet validation pending.
+
 - v0.200.1: Add dedicated two-/three-peer Individual research ENet scenarios using the host worker, verify settings, half costs, authenticated independent project selections, invalid-ID rejection, repeated synchronized project switching and return to lobby. Scope completion audio and escort technology labels to the local faction. Validation pending.
 
 - v0.200.0: Add Individual / Shared research setup preset, default Shared. Individual research records per faction, half base RP, direct selection, retained progress and per-faction exclusions; adapt Labs, AI, technology eligibility, effects, UI and Codex. Individual trade escorts are faction-owned and escort own Freighters. No new RPC; existing authenticated project command and snapshot carry the state. Runtime, real ENet and visual validation pending.

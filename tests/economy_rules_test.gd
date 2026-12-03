@@ -4436,6 +4436,7 @@ func _initialize() -> void:
 	_test_research_locked_yard_hulls()
 	_test_shared_research_completion_only()
 	_test_individual_research()
+	_test_conquest_mode()
 	_test_imperial_collapse()
 	_test_ai_research_policy()
 	_test_shared_shield_effects()
@@ -9270,3 +9271,53 @@ func _test_orbital_asteroids() -> void:
 	MAP.update_asteroid_orbits(restored, 80.0)
 	assert(restored == map_data)
 	print("PASS: deterministic orbit movement and compact ore replication")
+
+func _test_conquest_mode() -> void:
+	var roster: Dictionary = {1: {"team": 1}, 2: {"team": 2}}
+	for layout in MAP.LAYOUTS:
+		var graph: Dictionary = MAP.generate(827, 2, layout, MAP.DEFAULT_PIRATES, {}, MAP.MODE_CONQUEST)
+		assert(graph["layout"] == layout and graph["imperial_system"] == -1)
+		assert(graph["settings"]["research_mode"] == "Individual")
+		var repeated: Dictionary = MAP.generate(827, 2, layout, MAP.DEFAULT_PIRATES, {}, MAP.MODE_CONQUEST)
+		assert(graph["points"] == repeated["points"] and graph["edges"] == repeated["edges"])
+	var map_data: Dictionary = MAP.generate(827, 2, "Ribbon", MAP.DEFAULT_PIRATES, {}, MAP.MODE_CONQUEST)
+	var state: Dictionary = ECON.create(map_data, roster, [1, 2], false)
+	ECON.initialize_conquest(state)
+	ECON.initialize_diplomacy(state)
+	assert(ECON.diplomatic_relation(state, 1, 2) == ECON.DIPLO_NEUTRAL)
+	assert(not state.has("imperial_owner"))
+	assert(not ECON.research_state_for(state, 1)["proposals"].has("pirate_early_warning"))
+	assert(not ECON.adjust_imperial_favor(state, 1, 100.0))
+	var home: Dictionary = state["planets"][0]
+	for index in range(2, state["planets"].size()):
+		state["planets"][index]["owner"] = 1
+		state["planets"][index]["station"] = home["station"].duplicate(true)
+	assert(not ECON.update_match_outcome(state))
+	state["elapsed"] = 59.0
+	assert(not ECON.update_match_outcome(state))
+	for index in range(2, state["planets"].size()):
+		state["planets"][index]["owner"] = 0
+		state["planets"][index]["station"] = {}
+	assert(not ECON.update_match_outcome(state))
+	assert(state["conquest_since"].is_empty())
+	for index in range(2, state["planets"].size()):
+		state["planets"][index]["owner"] = 1
+		state["planets"][index]["station"] = home["station"].duplicate(true)
+	assert(not ECON.update_match_outcome(state))
+	state["elapsed"] = 119.0
+	assert(ECON.update_match_outcome(state))
+	assert(state["match_result"]["winner"] == 1 and state["match_result"]["reason"] == "territory")
+	var shared_map: Dictionary = MAP.generate(827, 2, "Grid", MAP.DEFAULT_PIRATES, {"research_mode": "Shared"}, MAP.MODE_CONQUEST)
+	var shared: Dictionary = ECON.create(shared_map, roster, [1, 2], false)
+	ECON.initialize_conquest(shared)
+	ECON.initialize_diplomacy(shared)
+	shared["elapsed"] = ECON.RESEARCH_OPENING_DELAY
+	ECON._select_council_research(shared)
+	var project: String = str(shared["shared_research"]["proposals"].keys()[0])
+	assert(ECON.authority_research_vote_for(shared, 1, project))
+	assert(ECON.authority_research_vote_for(shared, 2, project))
+	assert(shared["shared_research"]["active"] == project)
+	shared["planets"][1]["owner"] = 0
+	shared["planets"][1]["station"] = {}
+	assert(ECON.update_match_outcome(shared) and shared["match_result"]["winner"] == 1)
+	print("PASS: Conquest mode research, neutral diplomacy, hold reset and elimination")

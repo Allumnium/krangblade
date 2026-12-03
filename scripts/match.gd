@@ -4019,6 +4019,8 @@ func _refresh_match_result(state: Dictionary) -> void:
 		var reason: String = "Conquest"
 		if result.get("reason", "") == "favor":
 			reason = "%.0f Imperial favor" % ECONOMY.IMPERIAL_FAVOR_MAX
+		elif result.get("reason", "") == "territory":
+			reason = "Held 60% of star systems for 60 seconds"
 		elif result.get("reason", "") == "imperial_capital":
 			reason = "Imperial capital destroyed"
 		if team == 0:

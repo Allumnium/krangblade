@@ -170,6 +170,10 @@ func draw(state: Dictionary) -> void:
 		_draw_victory_objectives(font, x + 8.0, edge, y + 9.0, state)
 	y = _favor_heading_y(state)
 	x = maxf(HUD_INSET + 8.0, edge - FAVOR_WIDTH)
+	if ECONOMY.conquest_enabled(state):
+		_draw_heading(font, "TERRITORY CONTROL", y)
+		_draw_conquest_standings(state, font, x, edge, _favor_content_top(state) + 18.0)
+		return
 	_draw_heading(font, COUNCIL_HEADING, y)
 	if bool(state.get("imperial_collapsed", false)):
 		objectives_overlay.draw_string(font, Vector2(x, y - 21.0), "Empire collapsed · Council dissolved", HORIZONTAL_ALIGNMENT_LEFT, edge - x, 12, HEADER_TINT)
@@ -183,10 +187,34 @@ func draw(state: Dictionary) -> void:
 	_draw_standings(state, font, x, edge, y + 25.0, not favor_expanded)
 
 func _draw_victory_objectives(font: Font, x: float, edge: float, y: float, _state: Dictionary) -> void:
+	if ECONOMY.conquest_enabled(_state):
+		objectives_overlay.draw_string(font, Vector2(x, y + 15.0), "Hold 60% of systems for 60s", HORIZONTAL_ALIGNMENT_LEFT, edge - x, 12, HEADER_TINT)
+		objectives_overlay.draw_string(font, Vector2(x, y + 31.0), "or be the last surviving faction", HORIZONTAL_ALIGNMENT_LEFT, edge - x, 12, HEADER_TINT)
+		return
 	var reward: String = "Reward: Win"
 	var reward_width: float = font.get_string_size(reward, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
 	objectives_overlay.draw_string(font, Vector2(x, y + 15.0), "Defeat Empire -or- Earn 100 Favor", HORIZONTAL_ALIGNMENT_LEFT, maxf(1.0, edge - x - reward_width - 8.0), 12, HEADER_TINT)
 	objectives_overlay.draw_string(font, Vector2(edge - reward_width, y + 15.0), reward, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, HEADER_TINT)
+
+func _draw_conquest_standings(state: Dictionary, font: Font, x: float, edge: float, y: float) -> void:
+	var scores: Dictionary = ECONOMY.conquest_control(state)
+	var players: Array = scores.keys()
+	players.sort_custom(func(a, b) -> bool: return int(a) < int(b) if scores[a] == scores[b] else float(scores[a]) > float(scores[b]))
+	var roster: Dictionary = session.get("players")
+	for player in players:
+		if state.get("eliminated", []).has(player):
+			continue
+		var value: float = float(scores[player])
+		var caption: String = str(roster.get(player, {}).get("name", "Player %d" % int(player)))
+		var amount: String = "%.1f%%" % value
+		if state.get("conquest_since", {}).has(player):
+			amount += " · %ds" % ceili(ECONOMY.conquest_hold_remaining(state, int(player)))
+		objectives_overlay.draw_string_outline(font, Vector2(x, y), caption, HORIZONTAL_ALIGNMENT_LEFT, edge - x - 100.0, 12, 4, OUTLINE)
+		objectives_overlay.draw_string(font, Vector2(x, y), caption, HORIZONTAL_ALIGNMENT_LEFT, edge - x - 100.0, 12, empire_color.call(int(player)))
+		objectives_overlay.draw_string(font, Vector2(edge - 100.0, y), amount, HORIZONTAL_ALIGNMENT_RIGHT, 100.0, 12, HEADER_TINT)
+		y += 18.0
+		if not favor_expanded:
+			break
 
 func _draw_standings(state: Dictionary, font: Font, x: float, edge: float, y: float, leader_only: bool = false) -> void:
 	if is_instance_valid(favor_escort_button):
@@ -399,7 +427,7 @@ func layout() -> void:
 	objectives_toggle.position = Vector2(_heading_left(font, "OBJECTIVES") - height - 4.0, roundf(header_height + 24.0 - font.get_ascent(13)))
 	objectives_toggle.size = Vector2(height, height)
 	favor_toggle.visible = active and not bool(state.get("imperial_collapsed", false))
-	favor_toggle.position = Vector2(_heading_left(font, COUNCIL_HEADING) - height - 4.0, roundf(_favor_heading_y(state) - font.get_ascent(13)))
+	favor_toggle.position = Vector2(_heading_left(font, "TERRITORY CONTROL" if ECONOMY.conquest_enabled(state) else COUNCIL_HEADING) - height - 4.0, roundf(_favor_heading_y(state) - font.get_ascent(13)))
 	favor_toggle.size = Vector2(height, height)
 	_layout_notifications()
 	_layout_choice_panel()
@@ -515,7 +543,8 @@ func refresh(state: Dictionary) -> void:
 	layout()
 	_refresh_research(state)
 	_refresh_events(state)
-	_refresh_favor(state)
+	if not ECONOMY.conquest_enabled(state):
+		_refresh_favor(state)
 	_refresh_choices(state)
 
 const COUNCIL_DETAILS = {
@@ -882,7 +911,7 @@ func _open_research() -> void:
 	_refresh_events(session.get("economy"))
 
 func _research_title(project: String) -> String:
-	if project == "autonomous_peacekeepers" and ECONOMY.individual_research_enabled(session.get("economy")):
+	if project == "autonomous_peacekeepers" and (ECONOMY.individual_research_enabled(session.get("economy")) or ECONOMY.conquest_enabled(session.get("economy"))):
 		return "Deploy Trade Escorts"
 	return str(COUNCIL_DETAILS.get(project, ["No active research"])[0])
 
@@ -981,7 +1010,7 @@ func _build_research_rows(active: String, proposals: Dictionary, completed: Arra
 	history.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	research_rows.add_child(_research_label("Completed / excluded" if individual else "Completed / undiscovered", 13))
 	research_rows.add_child(history)
-	for project in ECONOMY.COUNCIL_TECHNOLOGIES:
+	for project in ECONOMY.research_catalog(session.get("economy")):
 		if proposals.has(project) and not collapsed and not completed.has(project):
 			continue
 		var locked: bool = completed.has(ECONOMY.COUNCIL_EXCLUSIONS.get(project, ""))
@@ -991,7 +1020,7 @@ func _build_research_rows(active: String, proposals: Dictionary, completed: Arra
 		tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tile.clip_text = true
 		tile.mouse_filter = Control.MOUSE_FILTER_STOP
-		var detail: String = "Deploys autonomous escorts for your own freighters." if individual and project == "autonomous_peacekeepers" else str(COUNCIL_DETAILS[project][1])
+		var detail: String = "Deploys autonomous escorts for your own freighters." if (individual or ECONOMY.conquest_enabled(session.get("economy"))) and project == "autonomous_peacekeepers" else str(COUNCIL_DETAILS[project][1])
 		tile.tooltip_text = "%s · %s\n%s" % [_research_title(project), status, detail] if known else "Undiscovered technology"
 		tile.modulate = DONE_TINT if completed.has(project) else HUD.MUTED
 		history.add_child(tile)
@@ -1012,7 +1041,7 @@ func _research_card(project: String, status: String, candidate: bool, eligible: 
 	header.add_child(heading)
 	var detail: Array = COUNCIL_DETAILS.get(project, ["", ""])
 	heading.mouse_filter = Control.MOUSE_FILTER_STOP
-	heading.tooltip_text = "Deploys autonomous escorts for your own freighters." if individual and project == "autonomous_peacekeepers" else str(detail[1])
+	heading.tooltip_text = "Deploys autonomous escorts for your own freighters." if (individual or ECONOMY.conquest_enabled(session.get("economy"))) and project == "autonomous_peacekeepers" else str(detail[1])
 	var excluded: String = str(ECONOMY.COUNCIL_EXCLUSIONS.get(project, ""))
 	if not excluded.is_empty():
 		var description := _research_label("Disables " + _research_title(excluded), 12)

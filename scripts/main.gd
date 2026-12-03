@@ -82,7 +82,7 @@ class MapPreview:
 		draw_string(font, Vector2(10, 33), "%d systems  |  %d planetless  |  %d habitable neutral" % [points.size(), graph.get("planetless", []).size(), graph.get("neutral_habitable", []).size()], HORIZONTAL_ALIGNMENT_LEFT, size.x - 20, 12, Color("#aebccd"))
 		var settings: Dictionary = MAP.normalize_settings(graph.get("settings", {}))
 		draw_string(font, Vector2(10, 49), "%s galaxy | %s resources | %s habitability" % [settings["size"], settings["resources"], settings["habitability"]], HORIZONTAL_ALIGNMENT_LEFT, size.x - 20, 12, Color("#aebccd"))
-		draw_string(font, Vector2(10, 65), "%s Empire | %s starting economy" % [settings["empire"], settings["economy"]], HORIZONTAL_ALIGNMENT_LEFT, size.x - 20, 12, Color("#aebccd"))
+		draw_string(font, Vector2(10, 65), ("%s starting economy" % settings["economy"] if graph.get("mode", "") == RULES.MODE_CONQUEST else "%s Empire | %s starting economy" % [settings["empire"], settings["economy"]]), HORIZONTAL_ALIGNMENT_LEFT, size.x - 20, 12, Color("#aebccd"))
 		draw_string(font, Vector2(10, size.y - 9), "Gold: Empire  |  Green: habitable  |  Hollow: planetless", HORIZONTAL_ALIGNMENT_LEFT, size.x - 20, 11, Color("#aebccd"))
 
 const MENU_THEME = preload("res://assets/music/Orbital Cadence-menu.mp3")
@@ -384,9 +384,9 @@ func _build_match_setup(solo: bool) -> void:
 	settings.add_child(_text("Game settings", 20))
 	var mode_picker := OptionButton.new()
 	# Arena is retained for development fixtures but not offered in normal setup.
-	mode_picker.add_item(RULES.MODE_RTS)
+	for mode in RULES.PLAYABLE_MODES:
+		mode_picker.add_item(mode)
 	settings.add_child(mode_picker)
-	mode_picker.hide()
 	var guide := _text("The Crown of the Solarchy is seeking an heir. Either take it by force or earn it through Favor. Grow your faction, then earn Favor through trade with the Empire, combating pirates, or contributing to galactic research projects.", 12, MUTED)
 	guide.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	settings.add_child(guide)
@@ -443,7 +443,9 @@ func _build_match_setup(solo: bool) -> void:
 	if solo:
 		solo_reroll = reroll
 		solo_mode_picker = mode_picker
-		mode_picker.item_selected.connect(func(_index: int) -> void: _refresh_solo_preview())
+		mode_picker.item_selected.connect(func(index: int) -> void:
+			solo_setting_pickers["research_mode"].select(0 if RULES.PLAYABLE_MODES[index] == RULES.MODE_CONQUEST else 1)
+			_refresh_solo_preview())
 		solo_layout_picker = picker
 		solo_pirate_picker = pirate_picker
 		pirate_picker.item_selected.connect(func(_index: int) -> void: _refresh_solo_preview())
@@ -458,7 +460,7 @@ func _build_match_setup(solo: bool) -> void:
 		_refresh_solo_roster()
 	else:
 		lobby_mode_picker = mode_picker
-		mode_picker.item_selected.connect(func(index: int) -> void: network.call("choose_game_mode", RULES.GAME_MODES[index]))
+		mode_picker.item_selected.connect(func(index: int) -> void: network.call("choose_game_mode", RULES.PLAYABLE_MODES[index]))
 		lobby_layout_picker = picker
 		lobby_pirate_picker = pirate_picker
 		pirate_picker.item_selected.connect(func(index: int) -> void: network.call("choose_pirate_level", MAP.PIRATE_LEVELS[index]))
@@ -608,11 +610,11 @@ func _start_solo_from_setup() -> void:
 		if id != 1:
 			opponents.append(int(id))
 	var seed_text: String = solo_seed_edit.text.strip_edges()
-	if solo_mode_picker.selected == 0 and not seed_text.is_empty() and not seed_text.is_valid_int():
+	if not seed_text.is_empty() and not seed_text.is_valid_int():
 		solo_seed_edit.grab_focus()
 		return
 	var map_seed: int = solo_random_seed if seed_text.is_empty() else seed_text.to_int()
-	network.call("start_solo", 1, opponents, colors, map_seed, MAP.LAYOUTS[solo_layout_picker.selected], RULES.GAME_MODES[solo_mode_picker.selected], MAP.PIRATE_LEVELS[solo_pirate_picker.selected], _solo_map_settings())
+	network.call("start_solo", 1, opponents, colors, map_seed, MAP.LAYOUTS[solo_layout_picker.selected], RULES.PLAYABLE_MODES[solo_mode_picker.selected], MAP.PIRATE_LEVELS[solo_pirate_picker.selected], _solo_map_settings())
 
 func _show_multiplayer() -> void:
 	screen = "multiplayer"
@@ -718,7 +720,15 @@ func _reroll_solo_map() -> void:
 func _refresh_solo_preview() -> void:
 	if not is_instance_valid(solo_preview) or not is_instance_valid(solo_seed_edit):
 		return
-	var is_arena: bool = solo_mode_picker.selected == 1
+	var is_arena: bool = false
+	var conquest: bool = RULES.PLAYABLE_MODES[solo_mode_picker.selected] == RULES.MODE_CONQUEST
+	solo_layout_picker.disabled = not conquest
+	solo_pirate_picker.disabled = conquest
+	solo_setting_pickers["empire"].disabled = conquest
+	for index in range(MAP.LAYOUTS.size()):
+		solo_layout_picker.set_item_disabled(index, MAP.layout_for_mode(MAP.LAYOUTS[index], RULES.PLAYABLE_MODES[solo_mode_picker.selected], solo_players.size()) != MAP.LAYOUTS[index])
+	if solo_layout_picker.is_item_disabled(solo_layout_picker.selected):
+		solo_layout_picker.select(0)
 	solo_seed_edit.editable = not is_arena
 	solo_reroll.visible = not is_arena
 	solo_preview.set_meta("arena", is_arena)
@@ -732,7 +742,7 @@ func _refresh_solo_preview() -> void:
 		solo_preview.queue_redraw()
 		return
 	var seed_value: int = solo_random_seed if value.is_empty() else value.to_int()
-	_update_map_preview(solo_preview, solo_players, seed_value, MAP.LAYOUTS[solo_layout_picker.selected], MAP.PIRATE_LEVELS[solo_pirate_picker.selected], _solo_map_settings())
+	_update_map_preview(solo_preview, solo_players, seed_value, MAP.LAYOUTS[solo_layout_picker.selected], MAP.PIRATE_LEVELS[solo_pirate_picker.selected], _solo_map_settings(), RULES.PLAYABLE_MODES[solo_mode_picker.selected])
 
 func _new_map_preview(parent: Container) -> Control:
 	var preview := MapPreview.new()
@@ -744,18 +754,18 @@ func _new_map_preview(parent: Container) -> Control:
 	preview.resized.connect(preview.queue_redraw)
 	return preview
 
-func _update_map_preview(preview: Control, entries: Dictionary, seed_value: int, layout: String, pirates: String = MAP.DEFAULT_PIRATES, settings: Dictionary = {}) -> void:
+func _update_map_preview(preview: Control, entries: Dictionary, seed_value: int, layout: String, pirates: String = MAP.DEFAULT_PIRATES, settings: Dictionary = {}, mode: String = RULES.MODE_RTS) -> void:
 	settings = MAP.normalize_settings(settings)
 	if entries.is_empty():
 		preview.set_meta("map", {})
 		preview.set_meta("signature", [])
 		preview.queue_redraw()
 		return
-	var signature: Array = [seed_value, entries.size(), layout, pirates, settings]
+	var signature: Array = [seed_value, entries.size(), layout, pirates, settings, mode]
 	if preview.get_meta("signature", []) != signature:
-		preview.set_meta("map", MAP.generate(seed_value, entries.size(), layout, pirates, settings))
+		preview.set_meta("map", MAP.generate(seed_value, entries.size(), layout, pirates, settings, mode))
 		preview.set_meta("signature", signature)
-	preview.set_meta("pirates", pirates)
+	preview.set_meta("pirates", "Disabled" if mode == RULES.MODE_CONQUEST else pirates)
 	var colors: Array[Color] = []
 	var ordered: Array[int] = []
 	ordered.assign(RULES.ordered_peers(entries))
@@ -770,7 +780,7 @@ func _map_layout_picker() -> OptionButton:
 	for layout in MAP.LAYOUTS:
 		picker.add_item(layout)
 	picker.select(0)
-	picker.tooltip_text = "Radial galaxy layout"
+	picker.tooltip_text = "Choose a Conquest galaxy layout"
 	picker.disabled = true
 	return picker
 
@@ -781,19 +791,22 @@ func _refresh_roster() -> void:
 	var is_host: bool = multiplayer.is_server()
 	var is_lobby: bool = str(network.get("phase")) == "lobby"
 	_build_roster_rows(roster, roster_data, false)
-	lobby_mode_picker.select(maxi(0, RULES.GAME_MODES.find(str(network.get("game_mode")))))
+	lobby_mode_picker.select(maxi(0, RULES.PLAYABLE_MODES.find(str(network.get("game_mode")))))
 	lobby_mode_picker.disabled = not is_host or not is_lobby
-	var is_arena: bool = lobby_mode_picker.selected == 1
+	var is_arena: bool = str(network.get("game_mode")) == RULES.MODE_ARENA
+	var conquest: bool = str(network.get("game_mode")) == RULES.MODE_CONQUEST
 	lobby_preview.set_meta("arena", is_arena)
 	lobby_layout_picker.select(maxi(0, MAP.LAYOUTS.find(str(network.get("map_layout")))))
-	lobby_layout_picker.disabled = true
+	lobby_layout_picker.disabled = not conquest or not is_host or not is_lobby
+	for index in range(MAP.LAYOUTS.size()):
+		lobby_layout_picker.set_item_disabled(index, MAP.layout_for_mode(MAP.LAYOUTS[index], str(network.get("game_mode")), roster_data.size()) != MAP.LAYOUTS[index])
 	lobby_pirate_picker.select(maxi(0, MAP.PIRATE_LEVELS.find(str(network.get("pirate_level")))))
-	lobby_pirate_picker.disabled = not is_lobby or not is_host or is_arena
+	lobby_pirate_picker.disabled = not is_lobby or not is_host or is_arena or conquest
 	var settings: Dictionary = MAP.normalize_settings(network.get("map_settings"))
 	for key in lobby_setting_pickers:
 		var choice: OptionButton = lobby_setting_pickers[key]
 		choice.select(MAP.MAP_PRESETS[key].find(settings[key]))
-		choice.disabled = not is_lobby or not is_host or is_arena
+		choice.disabled = not is_lobby or not is_host or is_arena or (conquest and key == "empire")
 	var seed_value: int = int(network.get("lobby_map_seed"))
 	if not lobby_seed_edit.has_focus():
 		lobby_seed_edit.text = str(seed_value)
@@ -803,7 +816,7 @@ func _refresh_roster() -> void:
 	if is_arena:
 		lobby_preview.queue_redraw()
 	else:
-		_update_map_preview(lobby_preview, roster_data, seed_value, str(network.get("map_layout")), str(network.get("pirate_level")), settings)
+		_update_map_preview(lobby_preview, roster_data, seed_value, str(network.get("map_layout")), str(network.get("pirate_level")), settings, str(network.get("game_mode")))
 	ready_button.visible = not is_host
 	ready_button.disabled = not is_lobby or not roster_data.has(multiplayer.get_unique_id())
 	var my_entry: Dictionary = roster_data.get(multiplayer.get_unique_id(), {})

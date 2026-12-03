@@ -2,7 +2,9 @@ extends RefCounted
 ## Pure logic for lobby readiness, team assignments, and load barrier.
 const MODE_RTS: String = "Crown of the Sun"
 const MODE_ARENA: String = "Shield Contest"
-const GAME_MODES: Array[String] = [MODE_RTS, MODE_ARENA]
+const MODE_CONQUEST: String = "Conquest"
+const GAME_MODES: Array[String] = [MODE_RTS, MODE_ARENA, MODE_CONQUEST]
+const PLAYABLE_MODES: Array[String] = [MODE_RTS, MODE_CONQUEST]
 
 static func valid_mode(mode: String) -> bool:
 	return GAME_MODES.has(mode)
