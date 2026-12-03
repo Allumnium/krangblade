@@ -145,10 +145,10 @@ const HABITATION_POPULATION_GROWTH: float = 1.0
 const HABITABLE_GROWTH_BONUS: float = 0.25
 const FOOD_GROWTH_BONUS: float = 0.20
 const FOOD_GROWTH_THRESHOLD: float = 0.5
-const PRODUCTION_PER_LEVEL: float = 0.4
-const CRYSTALS_PER_LEVEL: float = 0.20
-const CRYSTAL_COST_MULTIPLIER: float = 4.0
-const FOOD_PER_LEVEL: float = 0.4
+const PRODUCTION_PER_LEVEL: float = 1.0
+const CRYSTALS_PER_LEVEL: float = 1.0
+const CRYSTAL_COST_MULTIPLIER: float = 40.0
+const FOOD_PER_LEVEL: float = 1.0
 # Every 2,500 resident Pop consume one Food per simulation second.
 const POPULATION_PER_FOOD_RATE: float = 2500.0
 const FARM_VARIATION: float = 0.05
@@ -10068,11 +10068,11 @@ static func cannon_damage(site: Dictionary) -> float:
 
 static func static_recipe(kind: String, level: int = 1) -> Dictionary:
 	match kind:
-		"resource_depot": return {"Metals": 75.0, "Crystals": 5.0}
+		"resource_depot": return {"Metals": 75.0, "Crystals": 50.0}
 		"wall_node": return {"Metals": 20.0}
 		"wall_segment": return {"Metals": 25.0}
 		"defense_cannon":
-			return [{"Metals": 50.0, "Crystals": 5.0}, {"Metals": 75.0, "Crystals": 10.0}, {"Metals": 125.0, "Crystals": 20.0}][clampi(level - 1, 0, 2)]
+			return [{"Metals": 50.0, "Crystals": 50.0}, {"Metals": 75.0, "Crystals": 100.0}, {"Metals": 125.0, "Crystals": 200.0}][clampi(level - 1, 0, 2)]
 	return {}
 
 static func hull_max_hp(ship: Dictionary) -> float:
@@ -17390,6 +17390,20 @@ static func authority_repair_auto_for(state: Dictionary, id: int, ids: Array, en
 static func authority_operation_for(state: Dictionary, id: int, index: int, kind: String, target: String) -> bool:
 	if not _authority_active_player(state, id) or kind in ["production", "construction_ship", "pds"]:
 		return false
+	if kind == "favor_purchase":
+		return target.is_empty() and purchase_imperial_favor(state, id)
+	if kind == "favor_purchase_repeat":
+		if target not in ["on", "off"]:
+			return false
+		var repeats: Dictionary = state.get("favor_purchase_repeat", {})
+		if target == "on":
+			if not favor_purchase_eligible(state, id):
+				return false
+			repeats[id] = true
+		else:
+			repeats.erase(id)
+		state["favor_purchase_repeat"] = repeats
+		return true
 	if kind == "favor_funding":
 		return target.is_empty() and purchase_emergency_funding(state, id)
 	if kind == "favor_bounty":
@@ -18457,6 +18471,8 @@ static func _step_economy(state: Dictionary, frame: STEP_FRAME, dt: float, econo
 	_pay_fleet_upkeep(state, dt, wage_tables)
 	var previous_elapsed: float = float(state["elapsed"])
 	state["elapsed"] = previous_elapsed + dt
+	if dt > 0.0:
+		_repeat_favor_purchases(state)
 	if floori(previous_elapsed / MAP.ASTEROID_ORBIT_STEP + 0.00001) != floori(float(state["elapsed"]) / MAP.ASTEROID_ORBIT_STEP + 0.00001):
 		MAP.update_asteroid_orbits(state["map"], float(state["elapsed"]))
 	if dt > 0.0:
@@ -19587,7 +19603,7 @@ const CONQUEST_REWARDS = {
 	"armor": ["Reinforced Armor", "Military ships take 15% less hull damage", "Military ships cost 15% more Metals", "military", "reinforced_plating"],
 	"dyson_sphere": ["Dyson Sphere", "Unlock Dyson Sphere\nShips built in that system cost 50% fewer materials", "Build cost: 20,000t Metals\n10,000t Crystals", "tech", "dyson_sphere"],
 	"warp_gate": ["Warp Gates", "Turn a Science Ship into a Warp Gate\nTravel quickly between linked gates", "1 antimatter per gate", "tech", "transform"],
-	"cloak": ["Cloaking Field", "Scouts invisible beyond 250 range\nVisible for 5s after firing", "Replaces Scout shields and armor\nExtra Crystals: 60% of base Metals cost", "military", "auto_wander"],
+	"cloak": ["Cloaking Field", "Scouts invisible beyond 250 range\nVisible for 5s after firing", "Replaces Scout shields and armor\nExtra Crystals: 600% of base Metals cost", "military", "auto_wander"],
 	"rank_metals": ["Precision Refining", "Planet Metals production +5% of base", "", "economic", "Metals"],
 	"rank_food": ["Cultivation", "Planet Food production +5% of base", "", "economic", "Food"],
 	"rank_growth": ["Medical Research", "Maximum planet population growth +5% of base", "", "economic", "habitation"],
@@ -20570,6 +20586,48 @@ const IMPERIAL_BOUNTY_REWARDS = {"scout": 25.0, "fighter": 25.0, "miner": 40.0, 
 static func favor_service_available(state: Dictionary, player: int, cost: float) -> bool:
 	var empire: int = int(state.get("imperial_owner", 0))
 	return empire > 0 and _authority_active_player(state, player) and not bool(state.get("imperial_collapsed", false)) and not empires_hostile(state, empire, player) and imperial_favor(state, player) >= cost
+
+const FAVOR_PURCHASE_COST: float = 10000.0
+const FAVOR_PURCHASE_AMOUNT: float = 5.0
+const FAVOR_PURCHASE_COOLDOWN: float = 30.0
+
+static func favor_purchase_eligible(state: Dictionary, player: int) -> bool:
+	var empire: int = int(state.get("imperial_owner", 0))
+	return empire > 0 and _authority_active_player(state, player) and not is_imperial_owner(state, player) and not bool(state.get("imperial_collapsed", false)) and state.get("match_result", {}).is_empty() and not empires_hostile(state, empire, player) and imperial_favor(state, player) < IMPERIAL_FAVOR_MAX
+
+static func favor_purchase_remaining(state: Dictionary, player: int) -> float:
+	return maxf(0.0, float(state.get("favor_purchase_ready", {}).get(player, 0.0)) - float(state.get("elapsed", 0.0)))
+
+static func favor_purchase_available(state: Dictionary, player: int) -> bool:
+	return favor_purchase_eligible(state, player) and favor_purchase_remaining(state, player) <= EPS and can_pay_credits(state, player, FAVOR_PURCHASE_COST)
+
+static func purchase_imperial_favor(state: Dictionary, player: int) -> bool:
+	if not favor_purchase_available(state, player) or not _pay_credits(state, player, FAVOR_PURCHASE_COST):
+		return false
+	if not adjust_imperial_favor(state, player, FAVOR_PURCHASE_AMOUNT, "Favor purchases"):
+		_refund_credits(state, player, FAVOR_PURCHASE_COST)
+		return false
+	var deadlines: Dictionary = state.get("favor_purchase_ready", {})
+	deadlines[player] = float(state["elapsed"]) + FAVOR_PURCHASE_COOLDOWN
+	state["favor_purchase_ready"] = deadlines
+	var events: Array = state.get("favor_purchase_events", [])
+	var serial: int = int(state.get("favor_purchase_serial", 0)) + 1
+	state["favor_purchase_serial"] = serial
+	events.append({"id": serial, "player": player, "elapsed": float(state["elapsed"])})
+	if events.size() > 64:
+		events.pop_front()
+	state["favor_purchase_events"] = events
+	return true
+
+static func _repeat_favor_purchases(state: Dictionary) -> void:
+	var repeats: Dictionary = state.get("favor_purchase_repeat", {})
+	var players: Array = repeats.keys()
+	players.sort()
+	for player in players:
+		if not favor_purchase_eligible(state, int(player)):
+			repeats.erase(player)
+		elif not state.has("_favor_first"):
+			purchase_imperial_favor(state, int(player))
 
 static func purchase_emergency_funding(state: Dictionary, player: int) -> bool:
 	if not favor_service_available(state, player, 5.0) or not state.get("galactic_credits", {}).has(player):

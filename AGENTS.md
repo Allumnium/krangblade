@@ -1,5 +1,7 @@
 # Solarchy — standing project instructions
 
+- v0.196.1: Music mix gain halved; base Industry/Farm/Incubator rates 1/s each; crystal construction recipes and cloak surcharge x10, including static structures. Favor purchase 10k GC/5 favor with authority 30s cooldown, repeat toggle and replicated notices. Godot and ENet pending.
+
 - v0.196.0: Favor standings bottom-right above console, objectives remain top-right. Replace active salvage orders with swept ship pickup of ordinary drops into shared warehouse ledger; preserve capacity and remaining amounts, special Antimatter and legacy wire keys. Remove Auto-Salvage hotkey/card and Harvester Load (depot Load retained). Crew voice fallback stays within commanded role; no generic pirate-voiced attack fallback. Runtime/ENet and layering pending.
 
 - v0.195.4: Automatic Harvester trips require up to 3t useful storage headroom, clear empty/stale or blocked delivery destinations, and resume ordinary mining/delivery after autonomous salvage cannot unload. Explicit mine/unload preserved. Inspector distinguishes disabled mining and storage wait. User-reported oscillation not reproduced; runtime/ENet pending.

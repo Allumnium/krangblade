@@ -309,7 +309,7 @@ func _follow_topic(index: int) -> void:
 func _overview() -> void:
 	_body("Solarchy is a real-time space strategy game. Build an economy, expand into new systems and lead fleets of autonomous ships.")
 	_section("Crown of the Sun")
-	_body("Rival factions compete for the favor of a powerful central Empire, initially friendly to everyone. Trade, research and fighting pirates earn favor; aggression can cost it. Spend favor in the Favor tab: 10 for five freighter escorts, 5 for 500 GC, or 20 for a three-minute bounty on a hostile rival (up to 2,000 GC in rewards).")
+	_body("Rival factions compete for the favor of a powerful central Empire, initially friendly to everyone. Trade, research and fighting pirates earn favor; aggression can cost it. Buy 5 favor for 10,000 GC every 30 seconds, once or on repeat. Spend favor in the Favor tab: 10 for five freighter escorts, 5 for 500 GC, or 20 for a three-minute bounty on a hostile rival (up to 2,000 GC in rewards).")
 	_table(["Victory", "How to win"], [["Favor", "Reach %.0f Imperial favor." % E.IMPERIAL_FAVOR_MAX], ["Conquest", "Destroy the Imperial capital or become the last surviving side."]])
 	_section("First steps")
 	_note("Choose Tutorial for guided construction, colonization, trade, fleet orders, research and Imperial favor. Follow glowing controls and objects.")
@@ -348,7 +348,7 @@ func _expansion() -> void:
 
 func _infrastructure() -> void:
 	_body("Select a station or planet to build. Hover commands for costs, requirements and output.")
-	_table(["Building", "Purpose"], [["Industry / Farm", "Metals / Food"], ["Housing", "Population growth"], ["Warehouse", "More storage"], ["Incubator", "Crystals; requires research"], ["Shipyard", "Ship production"], ["Defense Cannon", "Static defense"], ["Perimeter Wall", "Asteroid-belt barrier"], ["Depot", "Resource buffer"]])
+	_table(["Building", "Purpose"], [["Industry / Farm", "1 Metal / Food per second each (base)"], ["Housing", "Population growth"], ["Warehouse", "More storage"], ["Incubator", "1 Crystal per second (base); requires research"], ["Shipyard", "Ship production"], ["Defense Cannon", "Static defense"], ["Perimeter Wall", "Asteroid-belt barrier"], ["Depot", "Resource buffer"]])
 	_body("Stations place cannon and depot blueprints within owned territory. Confirm a perimeter to queue missing wall sections. Sites wait for resources and share one construction lane with station upgrades. Right-click cancels placement; use Cancel Site to remove a queued ghost.")
 	_related([1, 5, 7, 8, 11])
 
