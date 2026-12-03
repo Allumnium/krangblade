@@ -1,5 +1,7 @@
 # Solarchy — development TODO
 
+- [ ] v0.197.7: Verify trade slider dragging and rapid edits under latency, lost/rejected policy timeout, stable widths, tutorial Favor controls absent, funding cooldown and same-player purchase notice deduplication; Godot/ENet pending.
+
 - [ ] v0.197.6: Reproduce tutorial Seeking trade, verify actual Freighter export to Imperial Core after long research lesson, reciprocal trade toggles, default Imperial-only permissions, storage/GC conservation and balance; Godot/ENet pending.
 
 - [ ] v0.197.5: Verify five-second tutorial lesson transitions, first instruction immediate, no early next cue or replay, construction/repair context immediate, skipped milestones and terminal session handling; visual, EVA playback and Godot/ENet pending.

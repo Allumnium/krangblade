@@ -1,5 +1,7 @@
 # Solarchy — active thoughts
 
+- v0.197.7: Static inspection found release-to-authority snapshot gap overwriting local trade handles. Optimistic per-resource policy overlay avoids rollback until ack, five-second rejection fallback; no RPC change. Green buy/orange sell chosen for distinction. Funding uses same simulation clock as favor purchases. Reported flicker not reproduced in actual multiplayer. Lab Hack/Antimatter work remains outstanding.
+
 - v0.197.6: Static inspection found Imperial local trade checkbox false, OR-based permissions inconsistent with tutorial, normal Imperial imports disabled and tutorial metal capacity can fill during research. Provisional administrative consumption above 50% storage at production plus capacity/60 per simulation unit; preserve physical docking, stock and credit settlement. Reported stall not reproduced. Pending user-approved Lab Hack and removal of Collect Antimatter remain separate implementation work.
 
 - v0.197.5: Presentation-only real-time delay; no authority gating or simulation pause. Current lesson changes during delay do not restart the clock; latest applicable lesson is shown after expiry. Contextual wait/repair/yard-preparation prompts share lesson keys. EVA asset publication confirmed v0.197.4.

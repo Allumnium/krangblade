@@ -362,6 +362,8 @@ func build_favor_tab(stack: VBoxContainer) -> void:
 	favor_grid.add_theme_constant_override("h_separation", 4)
 	favor_grid.add_theme_constant_override("v_separation", 6)
 	stack.add_child(favor_grid)
+	if bool(session.get("tutorial_active")):
+		return
 	favor_escort_button = Button.new()
 	favor_escort_button.text = "5 Fighter Escorts — 10 Favor"
 	favor_escort_button.tooltip_text = "Imperial fighters automatically guard your freighters. One active wing per faction."
@@ -1188,9 +1190,13 @@ func _vote_research(project: String) -> void:
 	session.call("request_research_vote", project)
 
 func _refresh_favor_services(state: Dictionary) -> void:
+	if not is_instance_valid(favor_funding_button):
+		return
 	var me: int = int(local_player.call())
 	favor_escort_button.disabled = not ECONOMY.favor_escorts_available(state, me)
-	favor_funding_button.disabled = not ECONOMY.favor_service_available(state, me, 5.0)
+	var funding_cooldown: float = ECONOMY.emergency_funding_remaining(state, me)
+	favor_funding_button.disabled = not ECONOMY.emergency_funding_available(state, me)
+	favor_funding_button.text = "Emergency Funding: 500 GC — 5 Favor" + (" · %ds" % ceili(funding_cooldown) if funding_cooldown > 0.0 else "")
 	var cooldown: float = ECONOMY.favor_purchase_remaining(state, me)
 	var repeating: bool = bool(state.get("favor_purchase_repeat", {}).get(me, false))
 	favor_purchase_button.disabled = not ECONOMY.favor_purchase_available(state, me)

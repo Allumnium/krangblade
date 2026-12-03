@@ -229,7 +229,7 @@ func sync_history(state: Dictionary, alerts: Dictionary) -> void:
 	for event in state.get("favor_purchase_events", []):
 		var identity: String = "favor_purchase:" + str(event["id"])
 		current[identity] = true
-		if notice_seen.has(identity) or int(event["player"]) == int(local_player.call()):
+		if notice_seen.has(identity):
 			continue
 		var buyer: String = str(roster.get(event["player"], {}).get("name", "Empire %d" % int(event["player"])))
 		incoming.append({"text": "%s purchased 5 Imperial Favor for 10,000 GC" % buyer, "tint": Color("#e9cb7c"), "born": now, "notification": true, "action": "favor"})

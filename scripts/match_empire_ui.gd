@@ -20,6 +20,10 @@ var diplomacy_rows: VBoxContainer
 var diplomacy_signature: String = ""
 var war_confirmation: ConfirmationDialog
 var trade_controls: Dictionary = {}
+var pending_trade_policies: Dictionary = {}
+const TRADE_ACK_TIMEOUT_MS: int = 5000
+const BUY_COLOR := Color("#79d9ad")
+const SELL_COLOR := Color("#f3b36f")
 var tutorial_message: Label
 var tutorial_overlay: Control
 var tutorial_trade_box: CheckBox
@@ -153,17 +157,16 @@ func _build_trade_controls(parent: VBoxContainer) -> void:
 		row.add_child(resource_icon)
 		var name_label := _label(HUD.resource_name(resource), 13)
 		name_label.modulate = HUD.COLORS[resource]
-		name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(name_label)
 		name_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 		var stock := _label("", 12)
 		stock.autowrap_mode = TextServer.AUTOWRAP_OFF
-		stock.custom_minimum_size.x = 112.0
+		stock.custom_minimum_size.x = 160.0
+		stock.clip_text = true
 		stock.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		row.add_child(stock)
 		var price_row := HBoxContainer.new()
 		price_row.custom_minimum_size.x = 78.0
-		price_row.alignment = BoxContainer.ALIGNMENT_END
+		price_row.alignment = BoxContainer.ALIGNMENT_BEGIN
 		price_row.add_theme_constant_override("separation", 2)
 		row.add_child(price_row)
 		var credit_icon := TextureRect.new()
@@ -171,8 +174,14 @@ func _build_trade_controls(parent: VBoxContainer) -> void:
 		price_row.add_child(credit_icon)
 		var price := _label("", 12)
 		price.autowrap_mode = TextServer.AUTOWRAP_OFF
+		price.custom_minimum_size.x = 84.0
+		price.clip_text = true
 		price.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		price_row.add_child(price)
+		var spacer := Control.new()
+		spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(spacer)
+		row.add_child(stock)
 		var slider := TradeRange.new()
 		slider.custom_minimum_size.y = 26
 		group.add_child(slider)
@@ -180,9 +189,17 @@ func _build_trade_controls(parent: VBoxContainer) -> void:
 		group.add_child(switches)
 		var incoming := CheckBox.new()
 		incoming.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		incoming.custom_minimum_size.x = 150.0
+		incoming.add_theme_color_override("font_color", BUY_COLOR)
+		incoming.add_theme_color_override("font_pressed_color", BUY_COLOR)
+		incoming.add_theme_color_override("font_hover_color", BUY_COLOR)
 		switches.add_child(incoming)
 		var outgoing := CheckBox.new()
 		outgoing.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		outgoing.custom_minimum_size.x = 150.0
+		outgoing.add_theme_color_override("font_color", SELL_COLOR)
+		outgoing.add_theme_color_override("font_pressed_color", SELL_COLOR)
+		outgoing.add_theme_color_override("font_hover_color", SELL_COLOR)
 		switches.add_child(outgoing)
 		trade_controls[resource] = {"stock": stock, "price": price, "slider": slider, "import": incoming, "export": outgoing}
 		slider.committed.connect(_commit_trade_policy.bind(resource))
@@ -191,7 +208,10 @@ func _build_trade_controls(parent: VBoxContainer) -> void:
 
 func _commit_trade_policy(minimum: float, maximum: float, resource: String) -> void:
 	var entry: Dictionary = trade_controls[resource]
-	session.call("request_thresholds", -1, resource, minimum, maximum, entry["import"].button_pressed, entry["export"].button_pressed)
+	# Keep the committed UI values until the authority echoes the latest edit.
+	var policy: Dictionary = {"min": minimum, "max": maximum, "import": entry["import"].button_pressed, "export": entry["export"].button_pressed}
+	pending_trade_policies[resource] = {"policy": policy, "until": Time.get_ticks_msec() + TRADE_ACK_TIMEOUT_MS}
+	session.call("request_thresholds", -1, resource, minimum, maximum, policy["import"], policy["export"])
 
 func _toggle_trade_policy(_enabled: bool, resource: String) -> void:
 	var entry: Dictionary = trade_controls[resource]
@@ -210,6 +230,14 @@ func _refresh_trade_controls(state: Dictionary) -> void:
 		var entry: Dictionary = trade_controls[resource]
 		var slider: TradeRange = entry["slider"]
 		var policy: Dictionary = ECONOMY.empire_trade_policy(state, _me(), resource)
+		if pending_trade_policies.has(resource):
+			var pending: Dictionary = pending_trade_policies[resource]
+			var expected: Dictionary = pending["policy"]
+			var acknowledged: bool = is_equal_approx(float(policy["min"]), float(expected["min"])) and is_equal_approx(float(policy["max"]), float(expected["max"])) and bool(policy["import"]) == bool(expected["import"]) and bool(policy["export"]) == bool(expected["export"])
+			if inactive or acknowledged or Time.get_ticks_msec() >= int(pending["until"]):
+				pending_trade_policies.erase(resource)
+			else:
+				policy = expected
 		var capacity: float = ECONOMY.empire_storage_capacity(state, _me(), resource)
 		entry["stock"].text = "%s / %s" % [UI_TEXT.resource_amount(float(stock[resource]), 0, true), UI_TEXT.resource_amount(capacity, 0, true)]
 		entry["price"].text = "%.2f/t" % ECONOMY.market_price(state, resource)

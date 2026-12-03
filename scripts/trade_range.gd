@@ -13,9 +13,13 @@ const PAD: float = 10.0
 const TRACK_Y: float = 13.0
 
 func set_range(minimum: float, maximum: float) -> void:
-	active_handle = -1
-	lower = clampf(minimum, 0.0, 100.0)
-	upper = clampf(maximum, 0.0, 100.0)
+	if active_handle >= 0:
+		return
+	var next_lower: float = clampf(minimum, 0.0, 100.0)
+	var next_upper: float = clampf(maximum, 0.0, 100.0)
+	if lower != next_lower or upper != next_upper:
+		lower = next_lower
+		upper = next_upper
 	queue_redraw()
 
 func set_stock(amount: float, maximum: float, tint: Color) -> void:
@@ -30,17 +34,18 @@ func _value(x: float) -> float:
 	return roundf(clampf((x - PAD) / maxf(1.0, size.x - PAD * 2.0) * 100.0, 0.0, 100.0))
 
 func _draw() -> void:
-	var font: Font = ThemeDB.fallback_font
-	var low_color := Color("#c9d6e2") if enabled else Color("#667687")
-	var high_color := Color("#c9d6e2") if enabled else Color("#667687")
-	var left: String = "Import < %d%%" % roundi(lower)
-	var right: String = "Export > %d%%" % roundi(upper)
+	var low_color := Color("#79d9ad") if enabled else Color("#667687")
+	var high_color := Color("#f3b36f") if enabled else Color("#667687")
 
 	var lo := Vector2(_x(lower), TRACK_Y)
 	var hi := Vector2(_x(upper), TRACK_Y)
 	draw_line(Vector2(PAD, TRACK_Y), Vector2(size.x - PAD, TRACK_Y), Color("#344960"), 5.0, true)
 	if stock_percent > 0.0:
 		draw_line(Vector2(PAD, TRACK_Y), Vector2(_x(stock_percent), TRACK_Y), stock_color, 7.0, true)
+	if import_enabled:
+		draw_line(Vector2(PAD, TRACK_Y - 5.0), Vector2(lo.x, TRACK_Y - 5.0), Color(low_color, 0.65), 2.0, true)
+	if export_enabled:
+		draw_line(Vector2(hi.x, TRACK_Y + 5.0), Vector2(size.x - PAD, TRACK_Y + 5.0), Color(high_color, 0.65), 2.0, true)
 	# Offset the handles vertically when their values meet, keeping both visible.
 	var overlap: bool = absf(lo.x - hi.x) < 13.0
 	if overlap:
