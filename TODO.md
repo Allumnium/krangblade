@@ -2,6 +2,8 @@
 
 ## Next development priorities — game modes and research
 
+- [ ] v0.201.5: Verify three-second damage-free territory repair delay for ships, stations, yards and static defenses, shield hits, repeated damage, withdrawal fallback, UI and real ENet. Verify blaster damage/balance and tutorial combat pacing. Previous CI economy and ENet failures remain outstanding.
+
 - [ ] v0.201.4: Verify no Lab collection control or hotkey; manual multi-Lab hack picks one ready caster, duplicates and invalid targets rejected, distinct auto targets, cooldown UI/right-click while cooling, ownership transfer, research/repair interaction and real ENet. Verify Always Decline truce notification and directional block throughout match, outgoing peace still works, snapshot replication and new-round reset.
 
 - [ ] v0.201.3: Validate Conquest AI scouting, expansion, fighter production/replacement, first war and hostile station attack across Scramble and other layouts at each difficulty; measure time to combat, income and fleet sizes; confirm diplomacy/truce and Crown regressions, real ENet and solo playtests. Aggression thresholds are provisional.

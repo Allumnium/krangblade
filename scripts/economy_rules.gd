@@ -274,6 +274,7 @@ const YARD_HP: float = 75.0
 const FREIGHTER_HP: float = SHIP_HP * 2.0
 const PASSIVE_REGEN: float = 1.0 / 30.0
 const FRIENDLY_REGEN_FRACTION: float = 0.015
+const FRIENDLY_REGEN_DAMAGE_DELAY: float = 3.0
 const STATION_HP: float = 250.0
 const REINFORCED_STATION_HP: float = STATION_HP + 75.0
 const STATION_LASER_COUNT: int = 2
@@ -7884,7 +7885,7 @@ const RAILGUN_DAMAGE: float = 48.0 # Independent of missile balance.
 const RAILGUN_COOLDOWN: float = MISSILE_COOLDOWN * 1.25
 const RAILGUN_EFFECT_YEARS: float = 0.35
 
-const BLASTER_DAMAGE: float = 0.1
+const BLASTER_DAMAGE: float = 0.5
 const BLASTER_SHOTS: int = 4
 const BLASTER_BURST: float = 1.0
 const BLASTER_PAUSE: float = 0.5
@@ -7956,13 +7957,25 @@ static func _regenerate_hull(entity: Dictionary, maximum: float, dt: float, frie
 	elif entity.has("territory_regen"):
 		entity.erase("territory_regen")
 
+# Damage timestamps live on the authoritative entity and replicate with it.
+static func _record_repair_damage(entity: Dictionary, now: float) -> void:
+	entity["last_repair_damage_at"] = now
+	entity.erase("territory_regen")
+
+static func _territory_repair_ready(entity: Dictionary, now: float) -> bool:
+	return now - float(entity.get("last_repair_damage_at", -INF)) + EPS >= FRIENDLY_REGEN_DAMAGE_DELAY
+
 static func _regenerate_at(state: Dictionary, claims: Array, entity: Dictionary, maximum: float, dt: float, owner: int, point: Vector2) -> void:
 	var hp: float = float(entity.get("hp", maximum))
 	if hp <= 0.0 or hp >= maximum:
 		if entity.has("territory_regen"):
 			entity.erase("territory_regen")
 		return
-	_regenerate_hull(entity, maximum, dt, _friendly_regen_at(state, claims, owner, point))
+	var friendly: bool = _friendly_regen_at(state, claims, owner, point)
+	if friendly and not _territory_repair_ready(entity, float(state.get("elapsed", 0.0))):
+		entity.erase("territory_regen")
+		return
+	_regenerate_hull(entity, maximum, dt, friendly)
 
 static func _passive_regeneration(state: Dictionary, dt: float) -> void:
 	var claims: Array = _regen_claims(state)
@@ -14576,7 +14589,10 @@ static func _resolve_shipyard_damage(state: Dictionary, graph: Dictionary, yard_
 			continue
 		var location: Vector2i = yard_targets[id]
 		var yard: Dictionary = state["planets"][location.x]["yards"][location.y]
-		yard["hp"] = maxf(0.0, float(yard.get("hp", YARD_HP * int(yard["level"]))) - float(damage[id]))
+		var prior_hp: float = float(yard.get("hp", YARD_HP * int(yard["level"])))
+		yard["hp"] = maxf(0.0, prior_hp - float(damage[id]))
+		if float(yard["hp"]) < prior_hp:
+			_record_repair_damage(yard, float(state["elapsed"]))
 		if float(yard["hp"]) <= EPS:
 			destroyed.append(id)
 	destroyed.sort()
@@ -16918,7 +16934,7 @@ static func _work_withdrawal(state: Dictionary, graph: Dictionary, ship: Diction
 	var repair_time: float = maxf(0.0, dt - distance / base_ship_speed(str(ship.get("kind", "ship"))))
 	var maximum: float = hull_max_hp(ship)
 	# Territorial regeneration already ran in the combat preparation pass.
-	if not ship.has("territory_regen"):
+	if not ship.has("territory_regen") and _territory_repair_ready(ship, float(state["elapsed"])):
 		ship["hp"] = minf(maximum, float(ship.get("hp", maximum)) + REPAIR_PER_YEAR * repair_time * _player_factor(state, int(ship["owner"]), "rank_repair", 0.15))
 	if float(ship["hp"]) >= maximum - EPS:
 		ship["hp"] = maximum
@@ -20459,12 +20475,16 @@ static func _effective_health(entity: Dictionary, maximum: float) -> float:
 	return float(entity.get("shield", 0.0)) + float(entity.get("hp", maximum)) / (1.0 - float(entity.get("armor", 0.0)))
 
 static func _apply_reward_damage(entity: Dictionary, maximum: float, amount: float, now: float) -> void:
+	var prior_hp: float = float(entity.get("hp", maximum))
+	var prior_shield: float = float(entity.get("shield", 0.0))
 	if entity.has("shield_max"):
 		var absorbed: float = minf(amount, float(entity.get("shield", 0.0)))
 		entity["shield"] = float(entity.get("shield", 0.0)) - absorbed
 		entity["shield_hit"] = now
 		amount -= absorbed
-	entity["hp"] = maxf(0.0, float(entity.get("hp", maximum)) - maxf(0.0, amount - float(entity.get("flat_armor", 0.0))) * (1.0 - float(entity.get("armor", 0.0))))
+	entity["hp"] = maxf(0.0, prior_hp - maxf(0.0, amount - float(entity.get("flat_armor", 0.0))) * (1.0 - float(entity.get("armor", 0.0))))
+	if float(entity["hp"]) < prior_hp or float(entity.get("shield", 0.0)) < prior_shield:
+		_record_repair_damage(entity, now)
 
 const OBJECTIVE_REFRESH_SECONDS: float = 60.0
 const OBJECTIVE_COMPLETE_SECONDS: float = 10.0

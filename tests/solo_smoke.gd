@@ -147,6 +147,29 @@ func _initialize() -> void:
 	assert(is_equal_approx(float(wall["hp"]), 102.0) and wall["territory_regen"] == 4.0)
 	ECON._regenerate_at(regen_state, claims, wall, 201.0, 0.5, 1, Vector2(5000.0, 0.0))
 	assert(not wall.has("territory_regen") and is_equal_approx(float(wall["hp"]), 102.0 + ECON.PASSIVE_REGEN * 0.5))
+	# Combat damage immediately removes the buff, repeated hits restart the
+	# deadline, and shield-only damage also interrupts territory repair.
+	for kind in ["fighter", "wall_node", "station", "shipyard"]:
+		var entity: Dictionary = {"kind": kind, "hp": 100.0, "territory_regen": 4.0}
+		regen_state["elapsed"] = 10.0
+		ECON._apply_reward_damage(entity, 201.0, 5.0, 10.0)
+		assert(not entity.has("territory_regen") and entity["hp"] == 95.0)
+		regen_state["elapsed"] = 12.0
+		ECON._regenerate_at(regen_state, claims, entity, 201.0, 0.5, 1, Vector2.ZERO)
+		assert(entity["hp"] == 95.0 and not entity.has("territory_regen"))
+		ECON._apply_reward_damage(entity, 201.0, 5.0, 12.0)
+		regen_state["elapsed"] = 14.9
+		ECON._regenerate_at(regen_state, claims, entity, 201.0, 0.1, 1, Vector2.ZERO)
+		assert(entity["hp"] == 90.0 and not entity.has("territory_regen"))
+		regen_state["elapsed"] = 15.0
+		ECON._regenerate_at(regen_state, claims, entity, 201.0, 0.5, 1, Vector2.ZERO)
+		assert(entity["hp"] == 92.0 and entity["territory_regen"] == 4.0)
+	var shielded: Dictionary = {"hp": 100.0, "shield": 20.0, "shield_max": 20.0, "territory_regen": 4.0}
+	ECON._apply_reward_damage(shielded, 201.0, 5.0, 15.0)
+	assert(shielded["hp"] == 100.0 and shielded["shield"] == 15.0 and not shielded.has("territory_regen"))
+	ECON._regenerate_at(regen_state, claims, shielded, 201.0, 1.0, 1, Vector2.ZERO)
+	assert(shielded["hp"] == 100.0)
+	assert(ECON.BLASTER_DAMAGE == 0.5)
 	var destroyed: Dictionary = {"hp": 0.0}
 	ECON._regenerate_at(regen_state, claims, destroyed, 201.0, 1.0, 1, Vector2.ZERO)
 	assert(destroyed["hp"] == 0.0)
