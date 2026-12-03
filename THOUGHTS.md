@@ -1,5 +1,7 @@
 # Solarchy — active thoughts
 
+- v0.195.0: War remains subject to visible target, strength and opening gates; reduce Normal/Hard veto and prioritize leading rivals, preserve Imperial trade and near-win peace preference. Larger funded Lab/Freighter targets are provisional; measure actual favor throughput before further tuning. Compact setup dedicates a third column to the map; check narrow screens and full roster. No RPC changes.
+
 - v0.192.0: Reserve gold for Empire; six player colors. Retain AI/static simulation construction and existing RPCs, remove only station card commands. Tutorial hides generic victory objectives; favor trade column is highlighted in final lesson.
 
 - v0.191.2: Preserve 21 EVA notification/welcome recordings; generate descriptive tutorial clips only, share construction-wait clip. Player import defaults off; explicit AI policy calls retained. Locate glow acknowledgment is client-only. No new RPC.

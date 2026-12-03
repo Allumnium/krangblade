@@ -52,6 +52,29 @@ func assign(state: Dictionary, number: int, group: Dictionary, additive: bool, p
 					group["refs"] = refs
 				else:
 					return
+		# Assignment moves members out of all other groups, including station aliases.
+		for other_number in control_groups.keys():
+			if other_number == number:
+				continue
+			var other: Dictionary = prune(state, control_groups[other_number], player, building_valid)
+			if not other.is_empty():
+				var kind: String = group["kind"]
+				var other_kind: String = other["kind"]
+				if kind == "units" and other_kind == "units":
+					for id in group["ids"]:
+						other["ids"].erase(id)
+				elif kind != "units" and other_kind != "units":
+					if kind == other_kind or (kind in ["system", "station"] and other_kind in ["system", "station"]):
+						for ref in other["refs"].keys():
+							for assigned in group["refs"]:
+								if ref == assigned or (kind in ["system", "station"] and ref.x == assigned.x):
+									other["refs"].erase(ref)
+									break
+				other = prune(state, other, player, building_valid)
+			if other.is_empty():
+				control_groups.erase(other_number)
+			else:
+				control_groups[other_number] = other
 		control_groups[number] = group
 
 func refresh(state: Dictionary, player: int, building_valid: Callable, hull_art: RefCounted, command_card_ui: RefCounted) -> void:

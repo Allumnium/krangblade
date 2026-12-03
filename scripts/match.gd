@@ -2414,7 +2414,7 @@ func _draw_command_overlay_content(state: Dictionary) -> void:
 		order_view.draw_ship_target_rings(state, poses, service_refs, selected_units, selected_ship_id)
 	if selected_units.size() > 1:
 		order_view.draw_group_formation_ghosts(state, viewport_bounds, selected_units)
-	if selected_units.size() == 1:
+	if not selected_units.is_empty():
 		var order_graph: Dictionary = ECONOMY.military_graph(state)
 		var drawn_sectors: Dictionary = {}
 		for craft in state["ships"]:
@@ -2422,8 +2422,7 @@ func _draw_command_overlay_content(state: Dictionary) -> void:
 			if not selected_units.has(id) or not poses.has(id) or int(craft["owner"]) != _me():
 				continue
 			var start: Vector2 = poses[id]["point"]
-			if selected_units.size() == 1:
-				order_view.draw_single_command_line(state, order_graph, craft, start, poses, service_refs)
+			order_view.draw_single_command_line(state, order_graph, craft, start, poses, service_refs)
 			var active_order: Dictionary = craft.get("unit_order", {})
 			var order_tint: Color = order_view.order_color(craft, active_order)
 			if craft.has("patrol_from"):
@@ -2455,8 +2454,6 @@ func _draw_command_overlay_content(state: Dictionary) -> void:
 			elif craft.has("local_move_target") and not bool(craft.get("retreating", false)) and active_order.get("kind", "") not in ["attack", "follow", "repair", "deposit", "salvage", "mine", "warp_travel"]:
 				var destination: Vector2 = _screen_point(craft["local_move_target"])
 				order_view.draw_destination_ghost(craft["kind"], destination, active_order.get("heading", destination - start), order_tint)
-	if selected_units.size() > 1:
-		order_view.draw_group_command_line(state, poses, service_refs, selected_units, queued_order_overlay)
 	if not selected_units.is_empty():
 		# The queue renderer cheaply skips ships without queued/patrol legs.
 		order_view.draw_queued_chains(queued_order_overlay, state, poses, service_refs, selected_units, viewport_bounds, _fog_visible)
