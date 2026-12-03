@@ -208,7 +208,7 @@ var station_build_buttons: Dictionary = {}
 var queue_view := QUEUE_VIEW.new()
 var command_card_ui := COMMAND_CARD_UI.new()
 var station_card: String = "primary"
-const TUTORIAL_TRANSITION_MS: int = 5000
+const TUTORIAL_TRANSITION_MS: int = 3000
 var tutorial_presented_step: String = ""
 var tutorial_transition_until_ms: int = 0
 var tutorial_replay: Button
@@ -645,16 +645,13 @@ func _tutorial_present_hint(hint: String) -> bool:
 			tutorial_focus_target.clear()
 			tutorial_goal_zones.clear()
 			tutorial_exit_requested = false
-			tutorial_heading.text = "TUTORIAL"
-			var seconds_left: int = ceili(float(tutorial_transition_until_ms - now) / 1000.0)
-			var waiting: String = "Next instruction in %d s" % seconds_left
-			if tutorial_hint.text != waiting:
-				tutorial_hint.text = waiting
+			tutorial_panel.hide()
 			tutorial_replay.disabled = true
 			eva_pending_tutorial = ""
 			empire_ui.tutorial_guide("", -1, [], visual_clock)
 			return false
 	tutorial_transition_until_ms = 0
+	tutorial_panel.show()
 	tutorial_presented_step = step
 	tutorial_replay.disabled = false
 	if tutorial_hint.text != hint:

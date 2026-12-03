@@ -1,5 +1,7 @@
 # Solarchy — active thoughts
 
+- v0.198.1: Remove transition countdown panel entirely rather than leaving blank UI; restore panel when presenting next lesson. Three seconds per user request. Contextual construction and repair instructions retained.
+
 - v0.198.0: Hack uses existing Scan command key/transport for compatibility; target remains mobile, cooldown starts on activation, cancellation on range/hostility loss. Voice recording not generated; suggested line Initiating hostile takeover. Collect Antimatter unchanged in this slice. Runtime and balance pending.
 
 - v0.197.7: Static inspection found release-to-authority snapshot gap overwriting local trade handles. Optimistic per-resource policy overlay avoids rollback until ack, five-second rejection fallback; no RPC change. Green buy/orange sell chosen for distinction. Funding uses same simulation clock as favor purchases. Reported flicker not reproduced in actual multiplayer. Lab Hack/Antimatter work remains outstanding.

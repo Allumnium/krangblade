@@ -1,5 +1,7 @@
 # Solarchy — development TODO
 
+- [ ] v0.198.1: Verify tutorial panel fully hidden for three-second transitions, immediate first and terminal lessons, restored panel and EVA on next lesson, no hidden input interception. Runtime/visual/ENet pending.
+
 - [ ] v0.198.0: Validate Hack cast, range loss, ownership/order reset, upkeep, competing casts, snapshots and real ENet; tutorial locked technologies before Imperial contact; visual and voice acceptance pending.
 
 - [ ] v0.197.7: Verify trade slider dragging and rapid edits under latency, lost/rejected policy timeout, stable widths, tutorial Favor controls absent, funding cooldown and same-player purchase notice deduplication; Godot/ENet pending.
