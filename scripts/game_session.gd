@@ -140,10 +140,10 @@ func start_tutorial() -> bool:
 	return start_solo(1, [], [], 827, MAP.DEFAULT_LAYOUT, RULES.MODE_RTS, MAP.DEFAULT_PIRATES, {}, true)
 
 ## Solo runs the same authoritative match simulation as a host, with no ENet peer.
-func start_solo(team: int = 1, opponent_teams: Array = [], colors: Array = [], map_seed: Variant = null, layout: String = MAP.DEFAULT_LAYOUT, mode: String = RULES.MODE_RTS, pirates: String = MAP.DEFAULT_PIRATES, settings: Dictionary = {}, tutorial: bool = false) -> bool:
+func start_solo(team: int = 1, opponent_teams: Array = [], colors: Array = [], map_seed: Variant = null, layout: String = "", mode: String = RULES.MODE_RTS, pirates: String = MAP.DEFAULT_PIRATES, settings: Dictionary = {}, tutorial: bool = false) -> bool:
 	if tutorial and (not opponent_teams.is_empty() or mode != RULES.MODE_RTS):
 		return false
-	if phase != "offline" or not MAP.valid_layout(layout) or not RULES.valid_mode(mode) or not MAP.PIRATE_LEVELS.has(pirates):
+	if phase != "offline" or (not layout.is_empty() and not MAP.valid_layout(layout)) or not RULES.valid_mode(mode) or not MAP.PIRATE_LEVELS.has(pirates):
 		return false
 	if not RULES.valid_team(team) or opponent_teams.size() > RULES.MAX_PLAYERS - 1:
 		return false
@@ -399,7 +399,7 @@ func choose_game_mode(mode: String) -> void:
 	if phase != "lobby" or not multiplayer.is_server() or not RULES.valid_mode(mode) or mode == game_mode:
 		return
 	game_mode = mode
-	map_layout = MAP.layout_for_mode(map_layout, mode, players.size())
+	map_layout = MAP.default_layout_for_mode(mode)
 	map_settings["research_mode"] = "Individual" if mode == RULES.MODE_CONQUEST else "Shared"
 	RULES.reset_guest_ready(players)
 	_send_roster()

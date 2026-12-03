@@ -1,5 +1,7 @@
 # Solarchy — standing project instructions
 
+- v0.201.1: Default Conquest layout to Scramble in solo and host lobby; explicit alternate layouts remain selectable. Allow manual planetary Housing tiers to queue up to the faction's existing cap, including deliveries; preview next-tier costs/work, compact and refund canceled tiers, retain existing AI/repeat admission policy. Runtime, visual and ENet validation pending.
+
 - v0.201.0: Conquest mode first implementation: neutral starts, no Empire or pirates, individual research default, shared ballots without Empire, pirate technology excluded, per-faction 60%/60s territory hold and immediate last-survivor victory, restored layout options and mode-specific standings. Ribbon topology supports up to four factions; playable-region clipping, AI balance, runtime, visuals and real ENet validation pending.
 
 - v0.200.1: Add dedicated two-/three-peer Individual research ENet scenarios using the host worker, verify settings, half costs, authenticated independent project selections, invalid-ID rejection, repeated synchronized project switching and return to lobby. Scope completion audio and escort technology labels to the local faction. Validation pending.

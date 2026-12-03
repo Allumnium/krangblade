@@ -2800,11 +2800,18 @@ static func warehouse_available(p: Dictionary, state: Dictionary = {}) -> bool:
 	var level: int = next_warehouse_level(p)
 	return level <= WAREHOUSE_COSTS.size() and affordable(p, _cost("warehouse", level), state)
 
+static func next_habitation_level(p: Dictionary) -> int:
+	var level: int = int(p.get("habitation_level", 0)) + 1
+	for item in p.get("queue", []):
+		if item["kind"] == "habitation":
+			level += 1
+	return level
+
 static func habitation_cost(p: Dictionary) -> Dictionary:
-	return _cost("habitation", int(p.get("habitation_level", 0)) + 1)
+	return _cost("habitation", next_habitation_level(p))
 
 static func habitation_available(p: Dictionary, state: Dictionary = {}) -> bool:
-	return has_planets(p) and int(p.get("habitation_level", 0)) < habitation_level_cap(p, state) and not _has_job(p, "habitation", "") and affordable(p, habitation_cost(p), state)
+	return has_planets(p) and next_habitation_level(p) <= habitation_level_cap(p, state) and affordable(p, habitation_cost(p), state)
 
 static func building_tier_cost(resource: String, level: int) -> Dictionary:
 	return _cost("economy_building", level) if ECONOMY_BUILDINGS.has(resource) else {}
@@ -2949,7 +2956,7 @@ static func _resolve_enqueue(p: Dictionary, kind: String, target: String, planet
 					if not (habitation_available(p, state) if target == "habitation" else warehouse_available(p, state)):
 						return {}
 					kind = target
-					level = next_warehouse_level(p) if kind == "warehouse" else int(p.get(kind + "_level", 0)) + 1
+					level = next_warehouse_level(p) if kind == "warehouse" else next_habitation_level(p)
 					target = ""
 				_:
 					if not building_available(p, target, state):
@@ -3285,9 +3292,9 @@ static func cancel(state: Dictionary, player: int, index: int, job_id: int) -> b
 		_refund_credits(state, player, float(item.get("credit_cost", 0.0)))
 		if item["kind"] == "yard":
 			_compact_shipyard_orders(state, p, int(item["level"]))
-		elif item["kind"] in ["economy_building", "orbital_housing", "warehouse"]:
+		elif item["kind"] in ["economy_building", "orbital_housing", "warehouse", "habitation"]:
 			var kind: String = str(item["kind"])
-			var level: int = int(p["buildings"].get(item["target"], 0)) if kind == "economy_building" else int(p.get("warehouse_level" if kind == "warehouse" else "orbital_housing", 0))
+			var level: int = int(p["buildings"].get(item["target"], 0)) if kind == "economy_building" else int(p.get("orbital_housing" if kind == "orbital_housing" else kind + "_level", 0))
 			for queued in p["queue"]:
 				if queued["kind"] == kind and queued["target"] == item["target"]:
 					level += 1
@@ -3696,7 +3703,7 @@ static func _finish(state: Dictionary, index: int, p: Dictionary, item: Dictiona
 			p[kind + "_level"] = int(item["level"])
 			if kind == "habitation":
 				_record_planet_building(p, item, kind)
-			if int(item["level"]) >= 3:
+			if int(item["level"]) >= (habitation_level_cap(p, state) if kind == "habitation" else WAREHOUSE_COSTS.size()):
 				p["continuous"][kind] = false
 		"orbital_housing":
 			p["orbital_housing"] = int(p.get("orbital_housing", 0)) + 1

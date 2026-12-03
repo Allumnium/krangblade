@@ -62,9 +62,12 @@ const MAX_CRYSTAL_SHARE: float = 0.2
 static func valid_layout(layout: String) -> bool:
 	return LAYOUTS.has(layout)
 
+static func default_layout_for_mode(mode: String) -> String:
+	return "Scramble" if mode == MODE_CONQUEST else DEFAULT_LAYOUT
+
 static func layout_for_mode(layout: String, mode: String, player_count: int) -> String:
 	if mode != MODE_CONQUEST or not valid_layout(layout) or (layout == "Ribbon" and player_count > 4):
-		return DEFAULT_LAYOUT
+		return default_layout_for_mode(mode)
 	return layout
 
 const SYSTEMS_PER_PLAYER: int = 8 # Historical approximate star budget.
@@ -112,7 +115,7 @@ static func neutral_habitability(seed_value: int, count: int, edges: Array, home
 			habitable.append(index)
 	return habitable
 
-static func generate(seed_value: int, player_count: int = 3, _layout: String = DEFAULT_LAYOUT, pirates: String = DEFAULT_PIRATES, settings: Dictionary = {}, mode: String = "Crown of the Sun") -> Dictionary:
+static func generate(seed_value: int, player_count: int = 3, _layout: String = "", pirates: String = DEFAULT_PIRATES, settings: Dictionary = {}, mode: String = "Crown of the Sun") -> Dictionary:
 	if mode == MODE_CONQUEST and not settings.has("research_mode"):
 		settings = settings.duplicate()
 		settings["research_mode"] = "Individual"

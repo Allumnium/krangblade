@@ -690,7 +690,19 @@ func _test_station_construction_queue() -> void:
 	assert(ECON.enqueue(state, 1, 0, "economy", "habitation"))
 	var job: Dictionary = p["queue"].back()
 	assert(job["kind"] == "habitation" and int(job["size"]) == 0 and int(p.get("habitation_level", 0)) == 0)
+	var housing_credit_before: float = ECON.credit_balance(state, 1)
+	assert(ECON.enqueue(state, 1, 0, "economy", "habitation"))
+	var second_housing: Dictionary = p["queue"].back()
+	assert(int(second_housing["level"]) == 2)
+	assert(ECON.enqueue(state, 1, 0, "economy", "habitation"))
+	var third_housing: Dictionary = p["queue"].back()
+	assert(int(third_housing["level"]) == 3 and ECON.next_habitation_level(p) == 4)
 	assert(not ECON.enqueue(state, 1, 0, "economy", "habitation"))
+	assert(ECON.cancel(state, 1, 0, int(second_housing["id"])))
+	assert(int(third_housing["level"]) == 2 and is_equal_approx(float(third_housing["work"]), ECON.nominal_work("habitation", 2)))
+	assert(is_equal_approx(float(third_housing["credit_cost"]), ECON.construction_credit_cost(ECON.construction_cost(p, "habitation", 2), "habitation")))
+	assert(ECON.cancel(state, 1, 0, int(third_housing["id"])))
+	assert(is_equal_approx(ECON.credit_balance(state, 1), housing_credit_before))
 	assert(not ECON.cancel(state, 2, 0, int(job["id"])))
 	assert(ECON.cancel(state, 1, 0, int(job["id"])))
 	for resource in ECON.RESOURCES:
@@ -712,7 +724,9 @@ func _test_station_construction_queue() -> void:
 	assert(ECON._has_job(p, "economy_building", "Metals") and ECON.shipyard_queue_count(p, 0) == 1)
 	ECON._work_planet(state, 0, duration - 0.1)
 	assert(int(p.get("habitation_level", 0)) == 0 and active.has("delivery_slot"))
-	assert(not ECON.enqueue(state, 1, 0, "economy", "habitation"))
+	assert(ECON.enqueue(state, 1, 0, "economy", "habitation"))
+	assert(int(p["queue"].back()["level"]) == 2)
+	assert(ECON.cancel(state, 1, 0, int(p["queue"].back()["id"])))
 	ECON._work_upgrade_deliveries(state, 0, p, ECON.PLANET_UPGRADE_DELIVERY_TIME - 0.1)
 	assert(int(p.get("habitation_level", 0)) == 0)
 	ECON._work_upgrade_deliveries(state, 0, p, 0.1)
@@ -9273,6 +9287,10 @@ func _test_orbital_asteroids() -> void:
 	print("PASS: deterministic orbit movement and compact ore replication")
 
 func _test_conquest_mode() -> void:
+	assert(MAP.default_layout_for_mode(MAP.MODE_CONQUEST) == "Scramble")
+	assert(MAP.layout_for_mode("Radial", MAP.MODE_CONQUEST, 2) == "Radial")
+	assert(MAP.generate(827, 2, "", MAP.DEFAULT_PIRATES, {}, MAP.MODE_CONQUEST)["layout"] == "Scramble")
+	assert(MAP.generate(827, 2)["layout"] == MAP.DEFAULT_LAYOUT)
 	var roster: Dictionary = {1: {"team": 1}, 2: {"team": 2}}
 	for layout in MAP.LAYOUTS:
 		var graph: Dictionary = MAP.generate(827, 2, layout, MAP.DEFAULT_PIRATES, {}, MAP.MODE_CONQUEST)
