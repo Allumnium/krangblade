@@ -1,5 +1,9 @@
 # Solarchy — standing project instructions
 
+- v0.200.1: Add dedicated two-/three-peer Individual research ENet scenarios using the host worker, verify settings, half costs, authenticated independent project selections, invalid-ID rejection, repeated synchronized project switching and return to lobby. Scope completion audio and escort technology labels to the local faction. Validation pending.
+
+- v0.200.0: Add Individual / Shared research setup preset, default Shared. Individual research records per faction, half base RP, direct selection, retained progress and per-faction exclusions; adapt Labs, AI, technology eligibility, effects, UI and Codex. Individual trade escorts are faction-owned and escort own Freighters. No new RPC; existing authenticated project command and snapshot carry the state. Runtime, real ENet and visual validation pending.
+
 - v0.199.5: Record approved research and game-mode decisions: individual exclusions retained per faction, progress retained on switching, half base RP, one project per faction/all Labs; Shared also available without Empire and across hostile factions. Conquest 60% for 60s, no pooled control, restore Ribbon (up to four players; T/plus map shapes), Grid/Hex Grid/Scramble. King of the Star 1 point/2s to 100, combat ships excluding Scouts, hostile contest pauses, no pooled score or construction in zone, no Empire/pirates. Documentation/version only; gameplay not implemented.
 
 - v0.199.4: Record approved game-mode roadmap; individual research first, then Conquest and King of the Star. Pirate Lords remains discussion-only. Documentation and version change only; no gameplay implementation or runtime validation.

@@ -45,6 +45,7 @@ var threaded_start_elapsed: float = 0.0
 var threaded_guest_ids: Array[int] = []
 var threaded_client_stage: int = 0
 var threaded_host_stage: int = 0
+var individual_stage: int = 0
 const MAP = preload("res://scripts/planet_map.gd")
 const RULES = preload("res://scripts/lobby_rules.gd")
 
@@ -68,7 +69,7 @@ func _begin() -> void:
 		return
 	# The detailed fixture mutates canonical state; the threaded mode exercises
 	# only public ENet commands and detached snapshots.
-	session.set("threaded_authority_requested", mode == "threaded")
+	session.set("threaded_authority_requested", mode in ["threaded", "individual"])
 	session.connect("phase_changed", _phase_changed)
 	session.connect("roster_changed", _roster_changed)
 	# Multi-peer stress has much less CPU per Godot process on CI runners.
@@ -99,6 +100,24 @@ func _roster_changed() -> void:
 	if session == null or str(session.get("phase")) != "lobby" or saw_match:
 		return
 	var roster: Dictionary = session.get("players")
+	if mode == "individual":
+		if role == "host":
+			if not color_requested:
+				color_requested = true
+				session.call("choose_map_setting", "research_mode", "Individual")
+			if roster.size() == expected_players and not started and bool(session.call("can_start")):
+				started = true
+				session.call_deferred("start_match")
+		else:
+			var peer_id: int = session.multiplayer.get_unique_id()
+			if roster.has(peer_id) and session.get("map_settings").get("research_mode") == "Individual" and not ready_sent:
+				session.call("choose_map_setting", "research_mode", "Shared")
+				if session.get("map_settings").get("research_mode") != "Individual":
+					_fail("Guest changed host-owned research mode.")
+					return
+				ready_sent = true
+				session.call_deferred("toggle_ready")
+		return
 	if role == "host":
 		if not color_requested:
 			color_requested = true
@@ -144,6 +163,9 @@ func _phase_changed() -> void:
 			session.call_deferred("leave_session")
 	elif phase == "match" and not saw_match:
 		saw_match = true
+		if mode == "individual":
+			_begin_individual_network_check()
+			return
 		if mode == "drop-loading":
 			_fail("Match started despite loading guest departing.")
 			return
@@ -449,7 +471,10 @@ func _phase_changed() -> void:
 			elif mode == "normal":
 				create_timer(0.25).timeout.connect(_return_after_all_verified)
 	elif phase == "lobby" and saw_loading and not finishing:
-		if mode == "threaded" and saw_match:
+		if mode in ["threaded", "individual"] and saw_match:
+			if mode == "individual" and individual_stage != (3 if role == "host" else 2):
+				_fail("Returned before individual research round trip was verified.")
+				return
 			if bool(session.get("threaded_authority_active")) or not (session.get("economy") as Dictionary).is_empty():
 				_fail("Threaded authority or match state survived lobby return.")
 				return
@@ -482,6 +507,64 @@ func _phase_changed() -> void:
 			create_timer(0.8 if role == "host" else 0.2).timeout.connect(_pass)
 		else:
 			_fail("Connection closed before expected transition.")
+
+# Dedicated real ENet scenario: distinct project requests, authenticated guest
+# selection, invalid IDs, and multiple detached worker/snapshot round trips.
+func _individual_initial_project(peer: int, ordered: Array[int]) -> String:
+	return ["fleet_standardization", "railgun_technology", "destroyer_doctrine"][ordered.find(peer)]
+
+func _begin_individual_network_check() -> void:
+	var state: Dictionary = session.get("economy")
+	var ordered: Array[int] = RULES.ordered_peers(session.get("players"))
+	if ordered.size() != expected_players or not ECON.individual_research_enabled(state) or state["map"]["settings"].get("research_mode") != "Individual":
+		_fail("Individual research setting did not replicate into match.")
+		return
+	if bool(session.get("threaded_authority_active")) != (role == "host"):
+		_fail("Individual research scenario did not activate host worker.")
+		return
+	for peer in ordered:
+		var own: Dictionary = ECON.research_state_for(state, peer)
+		if own.get("proposals", {}).size() != ECON.COUNCIL_TECHNOLOGIES.size() or own.get("proposals", {}).get("fleet_standardization") != 50.0:
+			_fail("Independent research catalog or RP cost did not replicate.")
+			return
+	var self_id: int = session.multiplayer.get_unique_id()
+	session.call_deferred("request_research_vote", _individual_initial_project(self_id, ordered))
+	session.call_deferred("request_research_vote", "invalid_project")
+	create_timer(0.1).timeout.connect(_check_individual_network)
+
+func _check_individual_network() -> void:
+	if str(session.get("phase")) != "match":
+		return
+	var state: Dictionary = session.get("economy")
+	var ordered: Array[int] = RULES.ordered_peers(session.get("players"))
+	var self_id: int = session.multiplayer.get_unique_id()
+	var host_project: String = str(ECON.research_state_for(state, 1).get("active", ""))
+	if not str(state.get("shared_research", {}).get("active", "")).is_empty():
+		_fail("Individual requests modified shared research.")
+		return
+	if role == "host":
+		var guests: Array[int] = ordered.duplicate()
+		guests.erase(1)
+		if individual_stage == 0 and host_project == "fleet_standardization" and guests.all(func(peer: int) -> bool: return ECON.research_state_for(state, peer).get("active") == _individual_initial_project(peer, ordered)):
+			individual_stage = 1
+			session.call("request_research_vote", "shield")
+		elif individual_stage == 1 and host_project == "shield" and guests.all(func(peer: int) -> bool: return ECON.research_state_for(state, peer).get("active") == "crystal_incubation"):
+			individual_stage = 2
+			session.call("request_research_vote", "harvester_standardization")
+		elif individual_stage == 2 and host_project == "harvester_standardization" and guests.all(func(peer: int) -> bool: return ECON.research_state_for(state, peer).get("active") == "planetary_engineering"):
+			individual_stage = 3
+			print("PASS: independent research selection and worker snapshots over ENet")
+			session.call("return_to_lobby")
+			return
+	else:
+		var own_project: String = str(ECON.research_state_for(state, self_id).get("active", ""))
+		if individual_stage == 0 and host_project == "shield" and own_project == _individual_initial_project(self_id, ordered):
+			individual_stage = 1
+			session.call("request_research_vote", "crystal_incubation")
+		elif individual_stage == 1 and host_project == "harvester_standardization" and own_project == "crystal_incubation":
+			individual_stage = 2
+			session.call("request_research_vote", "planetary_engineering")
+	create_timer(0.1).timeout.connect(_check_individual_network)
 
 func _begin_threaded_network_check(state: Dictionary) -> void:
 	var expected_active: bool = role == "host"

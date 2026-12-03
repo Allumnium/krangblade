@@ -48,7 +48,7 @@ func sync_upgrade_audio(state: Dictionary, local_player: int, sound_mixer: Node)
 			hulls[id] = true
 			if not sound_hulls.has(id):
 				ship_ready = true
-	var completed: Array = state.get("shared_research", {}).get("completed", [])
+	var completed: Array = ECONOMY.research_state_for(state, local_player).get("completed", [])
 	if upgrade_audio_initialized:
 		for project in completed:
 			if not known_research_completed.has(project):

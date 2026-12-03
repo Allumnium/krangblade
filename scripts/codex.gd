@@ -382,6 +382,6 @@ func _council() -> void:
 	_body("The HUD shows favor standings (leader remains visible when collapsed). Empire → Favor shows contributions. Reach %.0f favor to win." % E.IMPERIAL_FAVOR_MAX)
 	_section("Research")
 	_body("Vote on one of two proposals in Empire → Research. A proposal needs at least half of surviving competing factions to support it. Favor weights competing qualifying votes.")
-	_body("Scouts cost 25 Metals; Fighters cost 50 Metals before modifiers. Labs research automatically using Crystals. Completed technologies unlock for everyone; some exclude alternatives.")
-	_note("The first Council proposals appear after 60 seconds of match time. Later proposals wait 10 seconds after completion. The top-bar research indicator opens the ballot.")
+	_body("Scouts cost 25 Metals; Fighters cost 50 Metals before modifiers. Labs research automatically using Crystals. Shared research unlocks completed technologies for everyone; some exclude alternatives. In Individual research, each faction selects its own project, unlocks and exclusions, pays half the base RP, and retains progress when switching.")
+	_note("Shared research: first Council proposals appear after 60 seconds; later proposals wait 10 seconds after completion. Individual research: all projects are initially available. The top-bar research indicator opens project selection.")
 	_related([0, 1, 4, 7, 10])

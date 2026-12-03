@@ -5643,15 +5643,15 @@ func _eva_alert(line: String) -> void:
 func _eva_sync(state: Dictionary) -> void:
 	if state.is_empty() or str(session.get("phase")) != "match":
 		return
-	var research: Dictionary = state.get("shared_research", {})
+	var research: Dictionary = ECONOMY.research_state_for(state, _me())
 	var active: String = str(research.get("active", ""))
 	var completed: Array = research.get("completed", [])
-	var vote: bool = ECONOMY.research_voter_eligible(state, _me()) and not research.get("proposals", {}).is_empty() and not research.get("ballots", {}).has(_me())
+	var vote: bool = not ECONOMY.individual_research_enabled(state) and ECONOMY.research_selection_pending(state, _me())
 	var red: bool = roundf(float(resource_hud.global_resource_trends.get("credits", 0.0)) * 10.0) < 0.0
 	if eva_initialized:
 		if completed.size() > eva_completed.size():
 			_eva_play("research_complete", 2)
-		elif active != eva_research and not active.is_empty():
+		elif active != eva_research and not active.is_empty() and not ECONOMY.individual_research_enabled(state):
 			_eva_play("research_start" if eva_research.is_empty() or completed.has(eva_research) else "research_change", 2)
 		elif vote and not eva_vote:
 			_eva_play("research_vote", 2)
