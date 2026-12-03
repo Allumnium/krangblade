@@ -1,5 +1,7 @@
 # Solarchy — development TODO
 
+- [ ] v0.194.5: Validate emergency funding (5 favor/500 GC), Imperial bounty (20 favor, 180s, 2000 GC total cap, lethal attribution), and Lab 50t capacity/5x crystal consumption. Check snapshot/worker parity, UI and ENet; provisional balance.
+
 - [ ] v0.194.4: Verify effect-first Council labels, exclusion hints and ten-second simulation-time proposal intermission; station economy upgrade GC tiers 100/150/200/300/400/500/600/700 and uncapped progression, queued pricing/refunds. Runtime, visuals and ENet pending.
 
 - [ ] v0.194.3: Validate single selected ship sensor overlay, ship-only sensors and Scout sight parity; suppress selected-unit tactical attack/loss alerts; hostility-only wall passage, cautious AI vision and stronger Imperial trade preference; music rise 12s, fall 90s, minimum track dwell 60s, 6s fade. Runtime, visual, audio and ENet pending.
