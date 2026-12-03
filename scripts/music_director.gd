@@ -22,10 +22,10 @@ const MIN_TRACK_SECONDS: float = 60.0
 const SILENT_DB: float = -80.0
 const STATION_THREAT_RADIUS: float = 1800.0
 
-var intensity: int = 1
+var intensity: int = 0
 var scenario_intensity: int = 0
 var playing_level: int = 0
-var _pending: int = 1
+var _pending: int = 0
 var _pending_seconds: float = 0.0
 var _sample_elapsed: float = 0.0
 var _active: bool = false
@@ -91,7 +91,7 @@ func start() -> void:
 	_current = 0
 	if _arena_mode:
 		intensity = ARENA_LEVEL
-	_play_level(intensity, false)
+		_play_level(intensity, false)
 
 func stop() -> void:
 	_result_played = false
@@ -101,10 +101,10 @@ func stop() -> void:
 	for player in _players:
 		if is_instance_valid(player):
 			player.stop()
-	intensity = 1
+	intensity = 0
 	scenario_intensity = 0
 	playing_level = 0
-	_pending = 1
+	_pending = 0
 	_pending_seconds = 0.0
 	_sample_elapsed = 0.0
 	_fade = -1.0
@@ -113,6 +113,7 @@ func stop() -> void:
 	_combat_hold = 0.0
 	_crisis_hold = 0.0
 	_last_track = ""
+	_track_seconds = 0.0
 
 func play_result() -> void:
 	if _result_played or _players.is_empty():
@@ -136,7 +137,7 @@ func play_result() -> void:
 	player.play()
 
 func observe_level(raw: int, seconds: float) -> void:
-	raw = clampi(raw, 1, 5)
+	raw = clampi(raw, 0, 5)
 	if raw == intensity:
 		_pending = raw
 		_pending_seconds = 0.0
@@ -153,6 +154,9 @@ func _available_level(wanted: int) -> int:
 	# Arena never falls back to quieter or menu tracks.
 	if _arena_mode:
 		return ARENA_LEVEL if not _tracks.get(ARENA_LEVEL, []).is_empty() else 0
+	# Zero is intentional silence, never a missing playlist fallback.
+	if wanted <= 0:
+		return 0
 	if _tracks.has(wanted) and not _tracks[wanted].is_empty():
 		return wanted
 	for distance in range(1, 5):
@@ -162,6 +166,8 @@ func _available_level(wanted: int) -> int:
 	return 0
 
 func _play_level(wanted: int, crossfade: bool) -> void:
+	if wanted <= 0 and not _arena_mode:
+		return
 	var level: int = _available_level(wanted)
 	var path: String = ""
 	var stream: AudioStreamMP3
@@ -232,8 +238,19 @@ func _advance_playback(delta: float) -> void:
 			_players[1 - _current].stop()
 			_fade = -1.0
 		return
+	if intensity == 0:
+		if not _players[_current].playing:
+			playing_level = 0
+		elif _track_seconds >= MIN_TRACK_SECONDS:
+			# Crossfade to an empty player, then stop the outgoing stream.
+			_current = 1 - _current
+			_players[_current].stop()
+			playing_level = 0
+			_fade = 0.0
+		return
 	if not _players[_current].playing:
-		_play_level(intensity, false)
+		# From intentional silence, fade in without waiting for track dwell.
+		_play_level(intensity, playing_level == 0)
 	elif _track_seconds >= MIN_TRACK_SECONDS and should_switch(playing_level, intensity) and _available_level(intensity) not in [0, playing_level]:
 		_play_level(intensity, true)
 
@@ -327,7 +344,7 @@ func _sample(state: Dictionary, player: int, fog: RefCounted, seconds: float) ->
 		_combat_hold = COMBAT_HOLD_SECONDS
 	if station_hit or engagements >= 3 or losses >= 2:
 		_crisis_hold = CRISIS_HOLD_SECONDS
-	var raw: int = 1
+	var raw: int = 0
 	if threats > 0:
 		raw = 2
 	if _combat_hold > 0.0:
@@ -335,4 +352,4 @@ func _sample(state: Dictionary, player: int, fog: RefCounted, seconds: float) ->
 	if _crisis_hold > 0.0 or station_threat:
 		raw = 4
 	# War adds a persistent intensity floor and can push active battles to 5.
-	return clampi(maxi(raw + war_intensity_bonus(state, player), scenario_intensity), 1, 5)
+	return clampi(maxi(raw + war_intensity_bonus(state, player), scenario_intensity), 0, 5)
