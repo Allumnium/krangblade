@@ -1537,7 +1537,13 @@ func _check_diplomacy_peer() -> void:
 		elif diplomacy_stage == 2 and relation == ECON.DIPLO_WAR:
 			session.call("request_diplomacy", "hostile", 1, false)
 			diplomacy_stage = 3
-		elif diplomacy_stage == 3 and relation == ECON.DIPLO_TRUCE:
+		elif diplomacy_stage == 3 and relation == ECON.DIPLO_WAR and int(state["diplomacy"].get(ECON._diplomacy_pair(me, 1), {}).get("peace_offer", 0)) == 1:
+			if not state["diplomacy"][ECON._diplomacy_pair(me, 1)].get("peace_blocked_by", []).has(1):
+				_fail("Always Decline preference missing from replica.")
+				return
+			session.call("request_diplomacy", "accept_peace", 1)
+			diplomacy_stage = 11
+		elif diplomacy_stage == 11 and relation == ECON.DIPLO_TRUCE:
 			session.call("request_diplomacy", "hostile", 1, true)
 			# Reliable requests share a channel; ack follows the denied war.
 			session.call("request_thresholds", home_index, "Crystals", 12.0, 23.0)
@@ -1577,7 +1583,17 @@ func _check_diplomacy_host() -> void:
 				return
 		if all_offered:
 			for peer in guests:
-				session.call("request_diplomacy", "accept_peace", peer)
+				session.call("request_diplomacy", "always_decline_peace", peer)
+			diplomacy_stage = 12
+	elif diplomacy_stage == 12:
+		var all_blocked: bool = true
+		for peer in guests:
+			var entry: Dictionary = state["diplomacy"].get(ECON._diplomacy_pair(1, peer), {})
+			if not entry.get("peace_blocked_by", []).has(1) or int(entry.get("peace_offer", 0)) != 0:
+				all_blocked = false
+		if all_blocked:
+			for peer in guests:
+				session.call("request_diplomacy", "peace", peer)
 			diplomacy_stage = 3
 	elif diplomacy_stage == 3:
 		var acknowledged: int = 0

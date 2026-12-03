@@ -2,6 +2,8 @@
 
 ## Next development priorities — game modes and research
 
+- [ ] v0.201.4: Verify no Lab collection control or hotkey; manual multi-Lab hack picks one ready caster, duplicates and invalid targets rejected, distinct auto targets, cooldown UI/right-click while cooling, ownership transfer, research/repair interaction and real ENet. Verify Always Decline truce notification and directional block throughout match, outgoing peace still works, snapshot replication and new-round reset.
+
 - [ ] v0.201.3: Validate Conquest AI scouting, expansion, fighter production/replacement, first war and hostile station attack across Scramble and other layouts at each difficulty; measure time to combat, income and fleet sizes; confirm diplomacy/truce and Crown regressions, real ENet and solo playtests. Aggression thresholds are provisional.
 
 - [ ] v0.201.2: Validate crystal availability for Scramble and other layouts across seeds/rosters, including no standalone patches, crystal metadata, ore total, home metal-only belts, fair frontier access, deterministic previews and ENet. Playtest mixed-level grouped station economy/upgrade cards (including queued tiers, capped stations, full queues, mixed planetary/orbital Housing and insufficient GC); verify per-station tooltip and unchanged group dispatch.

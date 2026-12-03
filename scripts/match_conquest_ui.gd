@@ -530,6 +530,8 @@ func _refresh_choices(state: Dictionary) -> void:
 			if incoming:
 				_choice_button(row, "Accept", Callable(session, "request_diplomacy").bind("accept_" + action, other, true))
 				_choice_button(row, "Decline", Callable(session, "request_diplomacy").bind("decline_" + action, other, true))
+				if action == "peace":
+					_choice_button(row, "Always Decline", Callable(session, "request_diplomacy").bind("always_decline_peace", other, true))
 			_choice_details(row, open_empire_tab.bind(2))
 	if not projects.is_empty():
 		var row: HBoxContainer = _choice_row("Council research vote")

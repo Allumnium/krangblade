@@ -22,7 +22,6 @@ const DEFINITIONS = {
 	"fleet_unload": ["Fleet", KEY_D, "Drop Cargo"],
 	"fleet_repair": ["Fleet", KEY_R, "Repair target"],
 	"fleet_deliver_farm": ["Fleet", KEY_E, "Deliver Food to nearest station"],
-	"fleet_collect": ["Fleet", KEY_C, "Collect Antimatter"],
 	"fleet_auto_research": ["Fleet", KEY_Z, "Auto-Research"],
 	"fleet_auto_trade": ["Fleet", KEY_T, "Auto-Trade"],
 	"fleet_auto_logistics": ["Fleet", KEY_F, "Auto-Logistics"],
@@ -89,7 +88,7 @@ const EDITOR_AUTOCAST = {
 	"fleet_auto_explore": "explore",
 	"fleet_auto_mine": "mine_metal", "fleet_auto_mine_crystal": "mine_crystal",
 	"fleet_auto_repair": "repair", "fleet_auto_trade": "trade", "fleet_auto_logistics": "logistics",
-	"fleet_collect": "collect", "fleet_auto_research": "research",
+	"fleet_auto_research": "research",
 }
 
 static func editor_applies(category: String, id: String) -> bool:
@@ -173,7 +172,6 @@ static func fleet_slots(kind: String, _armada: bool, warp_available: bool) -> Di
 				slots["deliver_farm"] = 8
 			"science_ship":
 				slots["scan"] = 5
-				slots["collect"] = 13
 				slots["auto_research"] = 6
 				if warp_available:
 					slots["transform"] = 11

@@ -65,7 +65,7 @@ const OVERVIEW_WIDTH: float = 286.0
 const YARD_WIDTH: float = 252.0
 const HEADER_HEIGHT: float = 42.0
 const LENS_STRIP_WIDTH: float = 32.0
-const AUTOCAST_SLOTS = {"auto_explore": "explore", "auto_mine": "mine_metal", "auto_mine_crystal": "mine_crystal", "auto_salvage": "salvage", "auto_repair": "repair", "auto_trade": "trade", "auto_logistics": "logistics", "collect": "collect", "auto_research": "research"}
+const AUTOCAST_SLOTS = {"auto_explore": "explore", "auto_mine": "mine_metal", "auto_mine_crystal": "mine_crystal", "auto_salvage": "salvage", "auto_repair": "repair", "auto_trade": "trade", "auto_logistics": "logistics", "auto_research": "research", "scan": "scan"}
 const TRADE_MAX_EXTRA_HEIGHT: float = 48.0
 # Projected system radius in logical screen pixels, independent of selection.
 
@@ -2844,7 +2844,7 @@ func _build_command_card(parent: VBoxContainer) -> void:
 	stance.set_meta("stance_art", command_card_ui.set_face(stance, "Defensive", command_card_ui.icon("hold")))
 	stance.hide()
 	for id in ["collect", "auto_farm", "auto_trade", "auto_repair", "auto_mine", "auto_salvage", "reserved", "auto_explore", "auto_mine_crystal", "auto_research", "auto_logistics"]:
-		if id in ["auto_farm", "reserved"]:
+		if id in ["collect", "auto_farm", "reserved"]:
 			command_card_ui.add_spacer(command_card)
 			continue
 		if id == "auto_explore":
@@ -2872,7 +2872,21 @@ func _build_command_card(parent: VBoxContainer) -> void:
 		button.set_meta("auto_border", border)
 
 	# Science vessels cannot load cargo; Scan shares that existing slot.
-	_command_slot("scan", "Hack · take control of a hostile ship", _arm_command.bind("scan"), command_card.get_child(5)).hide()
+	var hack: Button = _command_slot("scan", "Hack · take control of a hostile ship", _arm_command.bind("scan"), command_card.get_child(5))
+	hack.gui_input.connect(_autocast_input.bind("scan", hack))
+	var hack_mask := Control.new()
+	hack_mask.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hack.add_child(hack_mask)
+	hack_mask.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	hack_mask.draw.connect(_draw_autocast_cooldown.bind(hack_mask))
+	hack.set_meta("cooldown_mask", hack_mask)
+	var hack_border := Control.new()
+	hack_border.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hack.add_child(hack_border)
+	hack_border.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	hack_border.draw.connect(_draw_autobuild_border.bind(hack_border))
+	hack.set_meta("auto_border", hack_border)
+	hack.hide()
 	var build: Button = _command_slot("build", "Build static structures", _constructor_card_to.bind(true), command_card.get_child(12))
 	command_card_ui.set_face(build, "Build", command_card_ui.icon("build"))
 	build.hide()
@@ -2910,7 +2924,7 @@ func _autocast_title(mode: String) -> String:
 	match mode:
 		"mine_metal": return "Auto-Mine Metal"
 		"mine_crystal": return "Auto-Mine Crystal"
-		"collect": return "Collect Antimatter"
+		"scan": return "Hack"
 		"explore": return mode.capitalize()
 	return "Auto-" + mode.capitalize()
 
@@ -2979,14 +2993,17 @@ func _refresh_autocast_cards() -> void:
 		var mode: String = AUTOCAST_SLOTS[id]
 		var units: Array = _autocast_units(state, mode)
 		var enabled_count: int = 0
-		var remaining: float = 0.0
+		var remaining: float = ECONOMY.SCAN_COOLDOWN if mode == "scan" and not units.is_empty() else 0.0
 		for ship in units:
 			if ECONOMY.autocast_enabled(ship, mode):
 				enabled_count += 1
-				remaining = maxf(remaining, ECONOMY.autocast_remaining(state, ship, mode))
+				if mode != "scan":
+					remaining = maxf(remaining, ECONOMY.autocast_remaining(state, ship, mode))
+			if mode == "scan":
+				remaining = minf(remaining, ECONOMY.autocast_remaining(state, ship, mode))
 		button.visible = not units.is_empty()
 		button.disabled = units.is_empty()
-		button.set_pressed_no_signal(enabled_count > 0 or (mode == "collect" and pending_command == "collect"))
+		button.set_pressed_no_signal(enabled_count > 0 or (mode == "scan" and pending_command == "scan"))
 		var border: Control = button.get_meta("auto_border")
 		border.visible = enabled_count > 0
 		border.queue_redraw()
@@ -3005,8 +3022,8 @@ func _refresh_autocast_cards() -> void:
 			command_card_ui.set_hint(button, command_card_ui.hint(button) + "\nCooldown: %.1f s" % duration)
 		if mode in ["mine_metal", "mine_crystal", "salvage", "repair", "trade", "logistics", "explore", "research"]:
 			command_card_ui.set_hint(button, command_card_ui.hint(button) + "\n" + UI_COMMAND_DETAILS.get(id, ""))
-		if mode == "collect":
-			command_card_ui.set_hint(button, "%s · Auto: %s\n[%s] Select Pulsar · Right-click: Auto\n1 antimatter / %.0f s · Cooldown %.0f s" % [title_text, status, shortcut, ECONOMY.SCIENCE_COLLECTION_YEARS, duration])
+		if mode == "scan":
+			command_card_ui.set_hint(button, "Hack · Auto: %s\n[%s] Select hostile ship · Right-click: Auto\n%.0f s takeover · %.0f s cooldown · One Lab per target" % [status, shortcut, ECONOMY.HACK_DURATION, duration])
 		elif mode == "retreat":
 			command_card_ui.set_hint(button, command_card_ui.hint(button) + "\nRetreat at %.0f%% HP; resume after repair." % (100.0 * ECONOMY.AUTO_REPAIR_HP_FRACTION))
 
@@ -3028,6 +3045,8 @@ func _layout_fleet_card(state: Dictionary) -> void:
 				button.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 func _arm_command(mode: String) -> void:
+	if mode == "scan" and not _autocast_units(_state(), "scan").any(func(craft: Dictionary) -> bool: return ECONOMY.science_scan_ready(_state(), craft)):
+		return
 	circle_drag_button = 0
 	wall_drag_start = Vector2.INF
 	wall_drag_end = Vector2.INF
@@ -3255,7 +3274,7 @@ func _execute_pending_command(point: Vector2, append: bool = false, minimap_hint
 		var target: int = _entity_hit(scan_state, point) if minimap_hint.is_empty() else int(minimap_hint.get("entity", -1))
 		var ready: Array[int] = []
 		for craft in _selected_ship_entries(scan_state):
-			if _command_entry(craft) and ECONOMY.science_scan_ready(scan_state, craft) and ECONOMY.hack_target_valid(scan_state, craft, target):
+			if _command_entry(craft) and ECONOMY.science_scan_ready(scan_state, craft) and ECONOMY.hack_target_valid(scan_state, craft, target) and not ECONOMY.hack_target_reserved(scan_state, target):
 				ready.append(int(craft["id"]))
 		_issue_order(ready, {"kind": "scan", "target": target}, false)
 	elif mode == "repair":
@@ -3653,8 +3672,7 @@ func _refresh_ship_panels(state: Dictionary, ship: Dictionary) -> void:
 		command_buttons[build_id].disabled = not command_buttons[build_id].visible or owned_count == 0
 	var scan: Button = command_buttons["scan"]
 	scan.visible = _selected_ship_entries(state).any(func(craft: Dictionary) -> bool: return _command_entry(craft) and craft["kind"] == "science_ship")
-	scan.disabled = not scan.visible or not _selected_ship_entries(state).any(func(craft: Dictionary) -> bool: return _command_entry(craft) and ECONOMY.science_scan_ready(state, craft))
-	command_card_ui.set_hint(scan, "Hack · %.0f-second takeover · %.0f-second cooldown" % [ECONOMY.HACK_DURATION, ECONOMY.SCAN_COOLDOWN])
+	scan.disabled = not scan.visible # Right-click can change autocast during cooldown.
 	var transform: Button = command_buttons["transform"]
 	var graph: Dictionary = ECONOMY.military_graph(state)
 	var science: bool = command_kind == "science_ship" and state.get("objectives", {}).get(_me(), {}).get("rewards", []).has("warp_gate")
