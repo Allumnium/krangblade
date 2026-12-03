@@ -8912,7 +8912,7 @@ static func research_voter_eligible(state: Dictionary, player: int) -> bool:
 static func _research_voter_eligible(state: Dictionary, player: int) -> bool:
 	return not bool(state.get("imperial_collapsed", false)) and player > 0 and state.get("teams", {}).has(player) and not state.get("eliminated", []).has(player) and not is_imperial_owner(state, player) and state.get("imperial_favor", {}).has(player)
 
-# Replace one existing ballot rather than accumulating votes. Empty is abstain.
+# Replace one existing ballot rather than accumulating votes. Cast ballots cannot be withdrawn.
 # The eventual session dispatcher must supply the authenticated sender ID.
 static func authority_research_vote_for(state: Dictionary, id: int, project_id: String) -> bool:
 	if not _authority_active_player(state, id) or int(state.get("imperial_owner", 0)) <= 0:
@@ -8945,8 +8945,7 @@ static func set_shared_research_vote(state: Dictionary, player: int, project_id:
 		return false
 	var ballots: Dictionary = research["ballots"]
 	if project_id.is_empty():
-		ballots.erase(player)
-		return true
+		return false
 	if not research["proposals"].has(project_id) or research["completed"].has(project_id):
 		return false
 	ballots[player] = project_id

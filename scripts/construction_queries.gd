@@ -42,7 +42,7 @@ static func base_cost(kind: String, level: int, _crystal_multiplier: float, upgr
 		"dyson_sphere": return {"Metals": 2000.0, "Crystals": 10000.0}
 		"reinforced_plating": return {"Metals": 400.0}
 		"laser_matrix": return {"Metals": 250.0, "Crystals": 3000.0}
-		"yard_upgrade": return {"Metals": 25.0 * pow(upgrade_factor, float(maxi(0, level - 1)))}
+		"yard_upgrade": return {"GC": 500.0 if level == 2 else 1000.0}
 		"production": return {"Metals": 25.0 * pow(upgrade_factor, float(maxi(0, level - 1)))}
 		"warehouse": return warehouse_costs[level - 1].duplicate()
 		"habitation":

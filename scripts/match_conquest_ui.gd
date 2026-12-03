@@ -183,16 +183,18 @@ func dialog_visible() -> bool:
 func _heading_left(font: Font, heading: String) -> float:
 	return map_canvas.size.x - CONTENT_RIGHT_MARGIN - font.get_string_size(heading, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
 
-func _favor_heading_y(state: Dictionary) -> float:
+func _favor_heading_y(_state: Dictionary) -> float:
+	var bottom: float = world_bottom if world_bottom > 0.0 else map_canvas.size.y
+	return bottom - 12.0
+
+func _favor_content_top(state: Dictionary) -> float:
 	var count: int = 0
 	for player in state.get("imperial_favor", {}):
 		if not state.get("eliminated", []).has(player):
 			count += 1
 	if not favor_expanded:
 		count = mini(count, 1)
-	var bottom: float = world_bottom if world_bottom > 0.0 else map_canvas.size.y
-	var extent: float = 32.0 if bool(state.get("imperial_collapsed", false)) else 53.0 + 18.0 * maxi(0, count - 1)
-	return maxf(header_height + 24.0, bottom - extent - 8.0)
+	return _favor_heading_y(state) - 42.0 - 18.0 * maxi(0, count - 1)
 
 func _draw_heading(font: Font, label: String, y: float) -> void:
 	var x: float = _heading_left(font, label)
@@ -241,14 +243,15 @@ func draw(state: Dictionary) -> void:
 	x = maxf(HUD_INSET + 8.0, edge - FAVOR_WIDTH)
 	_draw_heading(font, COUNCIL_HEADING, y)
 	if bool(state.get("imperial_collapsed", false)):
-		objectives_overlay.draw_string(font, Vector2(x, y + 21.0), "Empire collapsed · Council dissolved", HORIZONTAL_ALIGNMENT_LEFT, edge - x, 12, HEADER_TINT)
+		objectives_overlay.draw_string(font, Vector2(x, y - 21.0), "Empire collapsed · Council dissolved", HORIZONTAL_ALIGNMENT_LEFT, edge - x, 12, HEADER_TINT)
 		return
+	y = _favor_content_top(state)
 	var value: float = ECONOMY.imperial_favor(state, int(local_player.call()))
 	var value_text: String = "%+.1f / %.0f" % [value, ECONOMY.IMPERIAL_FAVOR_MAX]
-	objectives_overlay.draw_string(font, Vector2(x, y + 21.0), "Your favor", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, HEADER_TINT)
-	objectives_overlay.draw_string(font, Vector2(edge - 112.0, y + 21.0), value_text, HORIZONTAL_ALIGNMENT_RIGHT, 112.0, 13, _favor_color(value))
-	_draw_favor_bar(x, y + 28.0, maxf(1.0, edge - x), value)
-	_draw_standings(state, font, x, edge, y + 49.0, not favor_expanded)
+	objectives_overlay.draw_string(font, Vector2(x, y), "Your favor", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, HEADER_TINT)
+	objectives_overlay.draw_string(font, Vector2(edge - 112.0, y), value_text, HORIZONTAL_ALIGNMENT_RIGHT, 112.0, 13, _favor_color(value))
+	_draw_favor_bar(x, y + 7.0, maxf(1.0, edge - x), value)
+	_draw_standings(state, font, x, edge, y + 25.0, not favor_expanded)
 
 func _draw_discovery_reward(font: Font, edge: float, y: float, key: String) -> void:
 	var amount: String = str(ECONOMY.DISCOVERY_REWARDS[key])
@@ -1033,9 +1036,9 @@ func _refresh_research(state: Dictionary) -> void:
 	for project in research_live:
 		var item: Dictionary = research_live[project]
 		var vote: Button = item["vote"]
-		var vote_label: String = "Abstain" if ballot == project else "Vote"
+		var vote_label: String = "Vote"
 		vote.text = "%s  %ds" % [vote_label, ceili(cooldown)] if cooldown > 0.0 else vote_label
-		vote.disabled = not eligible or cooldown > 0.0
+		vote.disabled = not eligible or ballot == project or cooldown > 0.0
 		var mask: Control = item["mask"]
 		mask.set_meta("fraction", clampf(cooldown / ECONOMY.RESEARCH_VOTE_COOLDOWN, 0.0, 1.0))
 		mask.queue_redraw()
@@ -1140,9 +1143,9 @@ func _research_card(project: String, status: String, candidate: bool, eligible: 
 	header.add_child(voters)
 	research_live[project]["voters"] = voters
 	var vote := Button.new()
-	vote.text = "Abstain" if ballot == project else "Vote"
-	vote.disabled = not eligible
-	vote.tooltip_text = "Withdraw your vote for this proposal" if ballot == project else "Support this proposal"
+	vote.text = "Vote"
+	vote.disabled = not eligible or ballot == project
+	vote.tooltip_text = "Your current vote" if ballot == project else "Support this proposal"
 	HUD.action(vote)
 	header.add_child(vote)
 	vote.custom_minimum_size.x = 108
@@ -1153,7 +1156,7 @@ func _research_card(project: String, status: String, candidate: bool, eligible: 
 	mask.draw.connect(_draw_vote_cooldown.bind(mask))
 	research_live[project]["vote"] = vote
 	research_live[project]["mask"] = mask
-	vote.pressed.connect(_vote_research.bind("" if ballot == project else project))
+	vote.pressed.connect(_vote_research.bind(project))
 
 func _refresh_voter_dots(container: HBoxContainer, project: String, state: Dictionary, ballots: Dictionary) -> void:
 	var voters: Array = []
