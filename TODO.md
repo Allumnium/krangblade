@@ -1,5 +1,7 @@
 # Solarchy — development TODO
 
+- [ ] v0.194.8: Harvester-only manual and automatic wreck salvage; verify Freighter mining logistics, cargo loading/unloading and Lab research supply remain available. Update legacy salvage fixtures and validate solo/ENet.
+
 - [ ] v0.194.6: Replace only EVA income_red with approved deficit warning, preserve saved voice and unfiltered settings; verify generation asset commit and in-game playback. Runtime and ENet pending.
 
 - [ ] v0.194.5: Validate emergency funding (5 favor/500 GC), Imperial bounty (20 favor, 180s, 2000 GC total cap, lethal attribution), and Lab 50t capacity/5x crystal consumption. Check snapshot/worker parity, UI and ENet; provisional balance.
