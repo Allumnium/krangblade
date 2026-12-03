@@ -19467,12 +19467,11 @@ const IMPERIAL_COMBAT_FAVOR = {
 	"station": [10.0, 15.0], "shipyard": [3.0, 5.0],
 	"defense_cannon": [1.0, 1.0], "pirate_base": [10.0, 0.0]
 }
-const MISSION_CATEGORIES = ["Discovery", "Empire"]
+const MISSION_CATEGORIES = ["Empire"]
 const GETTING_STARTED_BUILDINGS = {"Metals": "Industry", "Food": "Farm", "habitation": "Housing"}
 const DISCOVERY_REWARDS = {"buildings": 250, "shipyard": 500, "colonized": 750}
 
-# Introductory missions are personal, permanent completion records, not
-# legacy Conquest Point objectives. Only actual construction grants credit.
+# Tutorial-only milestone credit rewards and progression records. Normal matches do not award introductory objective credits.
 static func _record_getting_started_upgrade(state: Dictionary, player: int, item: Dictionary) -> void:
 	var all_progress: Dictionary = state.get("getting_started", {})
 	if not all_progress.has(player) or state.get("eliminated", []).has(player) or is_imperial_owner(state, player):
@@ -19497,6 +19496,8 @@ static func _record_getting_started_colony(state: Dictionary, player: int) -> vo
 
 # One reward per objective, even if a later station is destroyed or rebuilt.
 static func _award_discovery_rewards(state: Dictionary, player: int, progress: Dictionary) -> void:
+	if not state.get("map", {}).has("tutorial_active_systems") or player != 1:
+		return
 	var buildings_done: bool = GETTING_STARTED_BUILDINGS.keys().all(func(key) -> bool: return bool(progress.get(key, false)))
 	for key in DISCOVERY_REWARDS:
 		var done: bool = buildings_done if key == "buildings" else bool(progress.get(key, false))
