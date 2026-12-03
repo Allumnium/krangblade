@@ -312,7 +312,7 @@ func _overview() -> void:
 	_body("Rival factions compete for the favor of a powerful central Empire, initially friendly to everyone. Trade, research and fighting pirates earn favor; aggression can cost it. Buy 5 favor for 10,000 GC every 30 seconds, once or on repeat. Spend favor in the Favor tab: 10 for five freighter escorts, 5 for 500 GC, or 20 for a three-minute bounty on a hostile rival (up to 2,000 GC in rewards).")
 	_table(["Victory", "How to win"], [["Favor", "Reach %.0f Imperial favor." % E.IMPERIAL_FAVOR_MAX], ["Conquest", "Destroy the Imperial capital or become the last surviving side."]])
 	_section("First steps")
-	_note("Choose Tutorial for guided construction, colonization, trade, fleet orders, research and Imperial favor. Follow glowing controls and objects.")
+	_note("Choose Tutorial for guided exploration, construction, colonization, trade, fleet orders, research and Imperial favor. Follow glowing controls and objects.")
 	_table(["Priority", "Action"], [["Economy", "Mine Metals; build Industry, Farm and Housing."], ["Fleet", "Upgrade your shipyard; build escorts and a Scout."], ["Expansion", "Build a Colony Ship and claim a neutral system."]])
 	_note("Follow Discovery objectives for credit rewards. Pirates become hostile after the opening grace period.")
 	_related([1, 5, 7, 11, 9])
@@ -354,7 +354,7 @@ func _infrastructure() -> void:
 
 func _ships() -> void:
 	_body("Select a shipyard to build ships. Upgrade it to unlock larger hulls; some also require research. Fleet upkeep uses Galactic Credits.")
-	_table(["Role", "Purpose"], [["Harvester", "Mine and repair"], ["Freighter", "Trade and logistics"], ["Scout", "Explore"], ["Lab", "Research and scan"], ["Colony Ship", "Claim systems"], ["Warships", "Protect and attack"]])
+	_table(["Role", "Purpose"], [["Harvester", "Mine and repair"], ["Freighter", "Trade and logistics"], ["Scout", "Explore"], ["Lab", "Research and scan"], ["Colony Ship", "Claim systems; no upkeep"], ["Warships", "Protect and attack"]])
 	_body("Use Rally to set a launch destination or follow an allied visible target. Construction commands queue one build per eligible structure. Build replacements manually; ship work can be automated, not construction.")
 	_body("At overview zoom, nearby visible ships of the same faction share a numbered icon. Click it to select those ships; they remain independent. Use control groups or drag a formation line to coordinate movement. Assigning ships or structures to a group removes them from their previous group. Selected owned ships show individual command lines.")
 	_related([3, 4, 5, 8, 9, 11])

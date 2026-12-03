@@ -1,5 +1,7 @@
 # Solarchy — standing project instructions
 
+- v0.197.0: Tutorial starts with Scout and gates home progression on accepted Explore activation; simplified ship cards, zero Colony Ship upkeep, ship sight 3000/Scout 6000 and double base sensors. EVA catalog updates; audio generation and Godot/ENet pending.
+
 - v0.196.1: Music mix gain halved; base Industry/Farm/Incubator rates 1/s each; crystal construction recipes and cloak surcharge x10, including static structures. Favor purchase 10k GC/5 favor with authority 30s cooldown, repeat toggle and replicated notices. Godot and ENet pending.
 
 - v0.196.0: Favor standings bottom-right above console, objectives remain top-right. Replace active salvage orders with swept ship pickup of ordinary drops into shared warehouse ledger; preserve capacity and remaining amounts, special Antimatter and legacy wire keys. Remove Auto-Salvage hotkey/card and Harvester Load (depot Load retained). Crew voice fallback stays within commanded role; no generic pirate-voiced attack fallback. Runtime/ENet and layering pending.

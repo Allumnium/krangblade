@@ -69,23 +69,12 @@ static func ship_stats(kind: String) -> String:
 	match kind:
 		"ship": details = "Transports resources · Cargo %.0f" % ECONOMY.CARGO_CAPACITY
 		"colony_ship": details = "%s\nSettles a neutral system · %.0f settlers\nCargo %.0f" % [colony_population_requirement(), ECONOMY.COLONY_POPULATION, ECONOMY.COLONY_CAPACITY]
-		"scout": details = "Fast reconnaissance · " + blaster_summary(kind)
-		"cruiser", "destroyer": details = capital_weapon_summary(kind)
-		"railgun_ship": details = railgun_summary(kind)
+		"scout": details = "Reconnaissance and exploration"
+		"cruiser", "destroyer", "railgun_ship", "fighter": details = "Combat ship"
 		"construction_ship": details = "Builds static structures by physical delivery · Cargo %.0f" % ECONOMY.CONSTRUCTION_SHIP_CAPACITY
-		"fighter": details = blaster_summary(kind)
-		"miner": details = "Damage %.1f · Range %.0f · Mining %.1f/s · Cargo %.0f" % [ECONOMY.MINER_LASER_DAMAGE, ECONOMY.LASER_RANGE, ECONOMY.MINER_RATE, ECONOMY.MINER_CAPACITY]
-		"science_ship": details = "Pulsar collector · 1 antimatter · %.0f s collection\nRepair %.0f HP/s · Cloak detection R%.0f\nScan: %.0f s lifetime / %.0f s cooldown" % [ECONOMY.SCIENCE_COLLECTION_YEARS, ECONOMY.SCIENCE_REPAIR_RATE, ECONOMY.sight_radius(kind), ECONOMY.PROBE_LIFETIME, ECONOMY.SCAN_COOLDOWN]
-	var motion: Dictionary = ECONOMY.locomotion_profile(kind)
-	var arcs: PackedStringArray = []
-	for mount in ECONOMY.weapon_mounts(kind):
-		var caption: String = "%s %.0f°" % [str(mount["type"]).capitalize(), float(mount["arc"])]
-		if not arcs.has(caption):
-			arcs.append(caption)
-	var result: String = "%s\nHP %.0f · %s\nForward %.0f · Reverse %.0f · Strafe %.0f/s\nAccel %.0f · Brake %.0f/s²\nTurn %.0f°/s · %.0f°/s²\nVision %.0f · Sensors %.0f\nUpkeep: {credit} %.1f/s" % [details, ECONOMY.ship_max_hp(kind), ECONOMY.size_name(ECONOMY.ship_size(kind)), motion["forward"], motion["reverse"], motion["strafe"], motion["acceleration"], motion["braking"], rad_to_deg(motion["turn_speed"]), rad_to_deg(motion["turn_acceleration"]), ECONOMY.sight_radius(kind), ECONOMY.sensor_radius(kind), ECONOMY.ship_upkeep(kind)]
-	if not arcs.is_empty():
-		result += "\nArcs: " + " · ".join(arcs) + " · Preferred R%.0f" % ECONOMY.preferred_engagement_range(kind)
-	return result
+		"miner": details = "Mining %.1f/s · Cargo %.0f" % [ECONOMY.MINER_RATE, ECONOMY.MINER_CAPACITY]
+		"science_ship": details = "Research and scanning\nPulsar collector · 1 antimatter · %.0f s collection\nRepair %.0f HP/s\nScan: %.0f s lifetime / %.0f s cooldown" % [ECONOMY.SCIENCE_COLLECTION_YEARS, ECONOMY.SCIENCE_REPAIR_RATE, ECONOMY.PROBE_LIFETIME, ECONOMY.SCAN_COOLDOWN]
+	return "%s\nHP %.0f · %s\nUpkeep: {credit} %.1f/s" % [details, ECONOMY.ship_max_hp(kind), ECONOMY.size_name(ECONOMY.ship_size(kind)), ECONOMY.ship_upkeep(kind)]
 
 static func system_bonus_text(p: Dictionary) -> String:
 	var lines: PackedStringArray = []

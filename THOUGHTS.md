@@ -1,5 +1,7 @@
 # Solarchy — active thoughts
 
+- v0.197.0: Tutorial Scout uses starting fleet launch and existing authority autocast; lesson completes on accepted Explore activation rather than requiring a fog discovery in the compact opening map. Preserve probe and structure sight and military rank sensor modifiers. Audio generation and runtime pending.
+
 - v0.196.1: Repeat waits for funds and cooldown; disables when ineligible, only non-hostile factions can buy Imperial favor. Existing production modifiers preserved; x10 crystal materials only, not research consumption. Static structure recipes included. Music mix gain 0.15→0.075 preserves user slider.
 
 - v0.196.0: Interpret player inventory as shared warehouse ledger (allows zero-cargo combat hulls), 36 world-unit swept pickup radius provisional, ordinary resources only; preserve special Antimatter physical handling. Legacy salvage data keys and explicit cargo unloading retained. Generic military_attack catalog uses Roderich (pirate voice); same-role fallback avoids wrong speaker. Visual and audio unverified.

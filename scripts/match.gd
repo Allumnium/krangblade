@@ -110,6 +110,9 @@ var eva_vote: bool = false
 var eva_income_red: bool = false
 var eva_initialized: bool = false
 const EVA_TUTORIAL = {
+	"Build a Scout\nConstruct a replacement Scout at your shipyard.": "tutorial_build_scout",
+	"Select your Scout\nSelect the glowing Scout.": "tutorial_select_scout",
+	"Explore the sector\nClick Explore to automatically scout unknown space.": "tutorial_explore_scout",
 	"Frontier secured!\nYour second station has its own production, storage and shipyard. The next sector is opening.": "tutorial_frontier_secured",
 	"Build a Colony Ship\nA new star system is available. Select your Medium shipyard and build a Colony Ship. If needed, allow population and resources to recover.": "tutorial_build_colony_ship",
 	"Claim the frontier\nYour Colony Ship is establishing the new station. Wait for it to finish.": "tutorial_colonization_wait",
@@ -656,6 +659,22 @@ func _refresh_tutorial_opening_hint(state: Dictionary) -> void:
 			else:
 				hint = "Claim the frontier\nSelect the glowing Colony Ship. Then send it to the neutral star."
 				_tutorial_ship_cue(colony)
+	elif not bool(state.get("tutorial_lesson", {}).get("explored", false)):
+		var scout: Dictionary = _tutorial_owned_hull(state, "scout")
+		if scout.is_empty():
+			hint = "Build a Scout\nConstruct a replacement Scout at your shipyard."
+			_tutorial_mark_button(yard_commands.get("scout"), yards)
+		elif selected_units.has(int(scout["id"])) and is_instance_valid(command_buttons.get("auto_explore")) and command_buttons.get("auto_explore").is_visible_in_tree():
+			hint = "Explore the sector\nClick Explore to automatically scout unknown space."
+			_tutorial_mark_visible(command_buttons.get("auto_explore"))
+		else:
+			hint = "Select your Scout\nSelect the glowing Scout."
+			_tutorial_ship_cue(scout)
+		if tutorial_hint.text != hint:
+			tutorial_hint.text = hint
+			_eva_tutorial(hint)
+		_tutorial_apply_actions(state)
+		return
 	elif not bool(buildings.get("Metals", false)):
 		hint = "Build Industry\nHarvesters mine automatically. Select your station and choose Industry to produce Metals. Wait until construction finishes."
 		_tutorial_mark_button(station_build_buttons.get("Metals"), stations)
