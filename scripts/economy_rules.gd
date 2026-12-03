@@ -621,6 +621,13 @@ static func sight_radius(kind: String) -> float:
 static func sensor_radius(kind: String) -> float:
 	return sight_radius(kind) * 2.0 if SHIP_KINDS.has(kind) or kind == "probe" else 0.0
 
+static func hull_sensor_radius(state: Dictionary, ship: Dictionary) -> float:
+	var kind: String = str(ship["kind"])
+	var radius: float = sensor_radius(kind)
+	if military_hull(kind):
+		radius *= _player_factor(state, int(ship["owner"]), "rank_sensor", 0.10)
+	return radius
+
 # Separate presentation query: sensor contacts never stamp fog or admit orders.
 # Bucket sources by maximum reach; each target checks at most nine buckets.
 static func team_sensor_contacts(state: Dictionary, team: int, live: Dictionary, row_mode: bool = false) -> Dictionary:
@@ -646,7 +653,7 @@ static func team_sensor_contacts(state: Dictionary, team: int, live: Dictionary,
 		if bool(shares[owner]):
 			if military_hull(kind):
 				if not factors.has(owner):
-					factors[owner] = _player_factor(state, owner, "rank_sensor", 0.10)
+					factors[owner] = hull_sensor_radius(state, ship) / radius
 				radius *= float(factors[owner])
 			sources.append([position, radius * radius])
 			bucket_size = maxf(bucket_size, radius)
