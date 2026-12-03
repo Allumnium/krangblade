@@ -1,5 +1,7 @@
 # Solarchy — development TODO
 
+- [ ] v0.195.3: Verify notification bell absent, live tactical/research/favor alerts and Space shortcut unchanged, choice actions and minimap pulses; supersedes earlier bell-specific acceptance items. Visual/runtime/ENet pending.
+
 - [ ] v0.195.2: Validate Scout/Fighter recipe and dependent production fixtures; early same-sector civilian raid response, retreat and escort resumption; Harvester escape expiry, repair chase suppression, mining with nearby discovered ore and storage room, idle reason diagnostics and remaining reported stalls. Godot and ENet pending.
 
 - [ ] v0.195.1: Verify no Council nominations, ballots or active research before 60 simulation seconds in Crown matches, first proposals/countdown on host and peers, pause behavior, existing ten-second subsequent delay and unchanged tutorial. Godot and ENet pending.
