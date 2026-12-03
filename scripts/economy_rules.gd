@@ -255,7 +255,7 @@ const CANNON_TURN_SPEED: float = PI / 2.0
 const CANNON_AIM_TOLERANCE: float = PI / 18.0
 const CANNON_COOLDOWN: float = 2.0
 const DEPOT_HP: float = 62.5
-const SCIENCE_CAPACITY: float = 10.0
+const SCIENCE_CAPACITY: float = 50.0
 const SCIENCE_COLLECTION_YEARS: float = 30.0
 const SHIPYARD_QUEUE_LIMIT = 5
 const STATION_QUEUE_LIMIT = 5
@@ -8728,7 +8728,7 @@ static func _research_supply_handoff(state: Dictionary, supplier: Dictionary, ve
 
 # Shared project accounting is authority-owned, with no player/RPC activation
 # until the project catalog and binding vote policy are defined.
-const RESEARCH_CRYSTALS_PER_SECOND: float = 0.2
+const RESEARCH_CRYSTALS_PER_SECOND: float = 1.0
 const RESEARCH_POINTS_PER_SECOND: float = 1.0
 const SHIELD_RESEARCH_POINTS: float = 800.0
 const COUNCIL_RESEARCH_COSTS = {"fleet_standardization": 100.0, "harvester_standardization": 100.0, "crystal_incubation": 300.0, "railgun_technology": 700.0, "destroyer_doctrine": 650.0, "planetary_engineering": 500.0, "planetary_enrichment": 900.0, "reinforced_hulls": 750.0, "shield": SHIELD_RESEARCH_POINTS, "pirate_early_warning": 250.0, "autonomous_peacekeepers": 1000.0}
@@ -17294,6 +17294,10 @@ static func authority_repair_auto_for(state: Dictionary, id: int, ids: Array, en
 static func authority_operation_for(state: Dictionary, id: int, index: int, kind: String, target: String) -> bool:
 	if not _authority_active_player(state, id) or kind in ["production", "construction_ship", "pds"]:
 		return false
+	if kind == "favor_funding":
+		return target.is_empty() and purchase_emergency_funding(state, id)
+	if kind == "favor_bounty":
+		return target.is_valid_int() and purchase_imperial_bounty(state, id, int(target))
 	if kind == "favor_escorts":
 		return target.is_empty() and purchase_favor_escorts(state, id)
 	if kind in ["station_cannon", "station_depot"]:
@@ -19319,6 +19323,7 @@ static func _award_combat_favor(state: Dictionary, attacker: int, victim: int, k
 		return adjust_imperial_favor(state, attacker, float(values[0]), "Pirate destruction")
 	if not state.get("teams", {}).has(victim) or not empires_hostile(state, attacker, victim):
 		return false
+	_pay_imperial_bounty(state, attacker, victim, kind)
 	var penalty: float = float(values[1])
 	var relation: Dictionary = state.get("diplomacy", {}).get(_diplomacy_pair(attacker, victim), {})
 	if int(relation.get("aggressor", 0)) == victim:
@@ -20422,3 +20427,43 @@ static func _step_paid_escorts(state: Dictionary) -> void:
 			if current != target or order.get("kind", "") != "follow":
 				_order_follow(state, empire, [int(escort["id"])], {"kind": "follow", "target": target, "guard": true}, target)
 			counts[target] = int(counts.get(target, 0)) + 1
+
+const IMPERIAL_BOUNTY_REWARDS = {"scout": 25.0, "fighter": 25.0, "miner": 40.0, "ship": 40.0, "science_ship": 75.0, "cruiser": 100.0, "destroyer": 150.0, "railgun_ship": 150.0, "shipyard": 200.0, "station": 500.0}
+
+static func favor_service_available(state: Dictionary, player: int, cost: float) -> bool:
+	var empire: int = int(state.get("imperial_owner", 0))
+	return empire > 0 and _authority_active_player(state, player) and not bool(state.get("imperial_collapsed", false)) and not empires_hostile(state, empire, player) and imperial_favor(state, player) >= cost
+
+static func purchase_emergency_funding(state: Dictionary, player: int) -> bool:
+	if not favor_service_available(state, player, 5.0) or not state.get("galactic_credits", {}).has(player):
+		return false
+	if not adjust_imperial_favor(state, player, -5.0, "Emergency funding"):
+		return false
+	_refund_credits(state, player, 500.0)
+	return true
+
+static func bounty_remaining(state: Dictionary, target: int) -> float:
+	var entry: Dictionary = state.get("imperial_bounties", {}).get(target, {})
+	if float(entry.get("budget", 0.0)) <= 0.0:
+		return 0.0
+	return maxf(0.0, float(entry.get("until", 0.0)) - float(state.get("elapsed", 0.0)))
+
+static func bounty_available(state: Dictionary, player: int, target: int) -> bool:
+	return favor_service_available(state, player, 20.0) and _authority_active_player(state, target) and target != player and empires_hostile(state, player, target) and bounty_remaining(state, target) <= 0.0
+
+static func purchase_imperial_bounty(state: Dictionary, player: int, target: int) -> bool:
+	if not bounty_available(state, player, target) or not adjust_imperial_favor(state, player, -20.0, "Imperial bounty"):
+		return false
+	var entries: Dictionary = state.get("imperial_bounties", {})
+	entries[target] = {"buyer": player, "until": float(state["elapsed"]) + 180.0, "budget": 2000.0}
+	state["imperial_bounties"] = entries
+	return true
+
+static func _pay_imperial_bounty(state: Dictionary, attacker: int, victim: int, kind: String) -> void:
+	if not _authority_active_player(state, attacker) or not state.get("galactic_credits", {}).has(attacker) or bounty_remaining(state, victim) <= 0.0:
+		return
+	var entry: Dictionary = state["imperial_bounties"][victim]
+	var reward: float = minf(float(entry["budget"]), float(IMPERIAL_BOUNTY_REWARDS.get(kind, 0.0)))
+	if reward > 0.0:
+		entry["budget"] = float(entry["budget"]) - reward
+		_refund_credits(state, attacker, reward)
