@@ -1,5 +1,7 @@
 # Solarchy — active thoughts
 
+- v0.199.2: Discovery objectives shelved per user; no replacement implemented. Retain tutorial-only milestone credits to avoid changing guided scenario economy. Normal match opening loses 1500 GC in former one-time rewards; watch pacing.
+
 - v0.199.1: Discovery currently displays three introductory objectives for 250/500/750 GC; retain existing objectives pending discussion. Yard upgrades use existing explicit GC recipe, reservation and refund path; no change to new yard construction, timing or staffing. Codex remains accurate without adding incidental costs.
 
 - v0.199.0: Guard circle reuses existing guard order with optional radius and per-hull phase; center-to-edge drag, minimum radius 40, 600 world-unit near margin, clockwise polygonal approximation, no shift queue for circle itself. Keep Codex overview minimal; favor spending remains in contextual UI. Runtime and balance unverified.

@@ -314,7 +314,7 @@ func _overview() -> void:
 	_section("First steps")
 	_note("Choose Tutorial for guided exploration, construction, colonization, trade, fleet orders, research and Imperial favor. Follow glowing controls and objects.")
 	_table(["Priority", "Action"], [["Economy", "Mine Metals; build Industry, Farm and Housing."], ["Fleet", "Upgrade your shipyard; build escorts and a Scout."], ["Expansion", "Build a Colony Ship and claim a neutral system."]])
-	_note("Follow Discovery objectives for credit rewards. Pirates become hostile after the opening grace period.")
+	_note("Pirates become hostile after the opening grace period.")
 	_related([1, 5, 7, 11, 9])
 
 func _resources() -> void:

@@ -1,5 +1,7 @@
 # Solarchy — development TODO
 
+- [ ] v0.199.2: Verify normal games no longer grant introductory milestone credits, HUD shows only victory objective, tutorial progression/rewards remain intact; runtime/ENet pending. Discovery replacement deferred until explicitly approved.
+
 - [ ] v0.199.1: Validate rejected empty ballots, vote switching/cooldown, fixed favor heading and toggle across expansion and viewport sizes, GC-only yard upgrades, affordability, cancellation/refunds, AI and tutorial progression; runtime/visual/ENet pending.
 
 - [ ] v0.199.0: Validate Guard circle drag/cancel/bounds, formation spacing and continuous patrol, hostile acquisition inside/near area, return after combat, replacement orders, shared outline, escort clicks and ENet snapshots; runtime/visual pending.

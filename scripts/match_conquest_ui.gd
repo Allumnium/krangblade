@@ -9,8 +9,6 @@ const CONTENT_RIGHT_MARGIN: float = HUD_INSET + 12.0
 const COUNCIL_HEADING: String = "EMPIRE FAVOR"
 const HEADER_TINT = Color("#b8d9ef")
 const OUTLINE = Color("#101824")
-const CATEGORY_HEIGHT: float = 31.0
-const COMPLETION_DISPLAY_MS: int = 5000
 const DONE_TINT = Color("#8ee2a9")
 
 var session: Node
@@ -43,7 +41,6 @@ var last_notification_tick: int = 0
 var previous_research: String = ""
 var observed_research_projects: Dictionary = {}
 var research_icon: Texture2D
-var objective_credit_icon: Texture2D
 var event_button: Button
 var event_badge: Label
 var notification_panel: PanelContainer
@@ -60,9 +57,6 @@ var event_approve: Button
 var event_decline: Button
 var objectives_expanded: bool = true
 var favor_expanded: bool = true
-var completion_seen: Dictionary = {}
-var completion_clock: int = 0
-var completion_player: int = -1
 var choice_panel: PanelContainer
 var choice_rows: VBoxContainer
 var choice_signature: String = ""
@@ -80,7 +74,6 @@ func build(owner: Control, session_node: Node, canvas: Control, overlay: Control
 	favor_toggle = _make_toggle("−", "Collapse Empire favor standings", _toggle_favor)
 	research_icon = icon_query.call("auto_research")
 	favor_icons.assign([HUD.resource_icon("GC", 24), icon_query.call("attack"), research_icon, icon_query.call("hold")])
-	objective_credit_icon = HUD.resource_icon("GC", 14)
 	_build_event_window(owner)
 	choice_panel = PanelContainer.new()
 	choice_panel.z_index = 6
@@ -107,7 +100,8 @@ func _make_toggle(label: String, hint: String, action: Callable) -> Button:
 
 func pulse(_delta: float) -> void:
 	var state: Dictionary = session.get("economy")
-	_update_completion(state)
+	if is_instance_valid(notification_panel) and notification_panel.visible:
+		_layout_notifications()
 	var now: int = Time.get_ticks_msec()
 	if now - last_notification_tick >= 1000:
 		last_notification_tick = now
@@ -122,60 +116,6 @@ func _local_ballot_pending(state: Dictionary) -> bool:
 	var player: int = int(local_player.call())
 	var research: Dictionary = state.get("shared_research", {})
 	return not state.is_empty() and ECONOMY.research_voter_eligible(state, player) and state.get("match_result", {}).is_empty() and not research.get("proposals", {}).is_empty() and not research.get("ballots", {}).has(player)
-
-func _update_completion(state: Dictionary) -> void:
-	var now: int = Time.get_ticks_msec()
-	var player: int = int(local_player.call())
-	if player != completion_player or state.is_empty():
-		completion_seen.clear()
-		completion_player = player
-	var intro: Dictionary = ECONOMY.getting_started_status(state, player)
-	if intro.is_empty():
-		completion_seen.clear()
-	else:
-		for key in ECONOMY.DISCOVERY_REWARDS:
-			var done: bool = int(intro["building_count"]) == ECONOMY.GETTING_STARTED_BUILDINGS.size() if key == "buildings" else bool(intro[key])
-			if done and not completion_seen.has(key):
-				completion_seen[key] = now
-			elif not done:
-				completion_seen.erase(key)
-	var old_height: float = _intro_height(intro)
-	completion_clock = now
-	if old_height != _intro_height(intro):
-		layout()
-		objectives_overlay.queue_redraw()
-	if is_instance_valid(notification_panel) and notification_panel.visible:
-		_layout_notifications()
-
-func _show_intro(key: String) -> bool:
-	for stage in ECONOMY.DISCOVERY_REWARDS:
-		if not completion_seen.has(stage):
-			return key == stage
-	return key == "colonized" and completion_clock - int(completion_seen.get("colonized", 0)) < COMPLETION_DISPLAY_MS
-
-func _intro_height(status: Dictionary) -> float:
-	if status.is_empty():
-		return CATEGORY_HEIGHT
-	var height: float = 0.0
-	if _show_intro("buildings"):
-		height += 46.0
-	if _show_intro("shipyard"):
-		height += 18.0
-	if _show_intro("colonized"):
-		height += 18.0
-	return maxf(CATEGORY_HEIGHT, height + 14.0)
-
-func _category_height(category: String, status: Dictionary) -> float:
-	if category == "Discovery":
-		return _intro_height(status)
-	if category == "Empire":
-		return 38.0
-	return CATEGORY_HEIGHT
-
-func _strike(font: Font, point: Vector2, value: String, font_size: int, max_width: float) -> void:
-	var length: float = minf(max_width, font.get_string_size(value, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x)
-	objectives_overlay.draw_line(point + Vector2(0, -4), point + Vector2(length, -4), DONE_TINT, 1.0)
-
 
 func dialog_visible() -> bool:
 	return is_instance_valid(event_window) and event_window.visible
@@ -228,17 +168,7 @@ func draw(state: Dictionary) -> void:
 	if not bool(session.get("tutorial_active")):
 		_draw_heading(font, "OBJECTIVES", y)
 	if objectives_expanded and not bool(session.get("tutorial_active")):
-		y += 24.0
-		var intro: Dictionary = ECONOMY.getting_started_status(state, int(local_player.call()))
-		for category in ECONOMY.MISSION_CATEGORIES:
-			objectives_overlay.draw_string(font, Vector2(x, y), category, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, HEADER_TINT)
-			var category_width: float = font.get_string_size(category, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
-			objectives_overlay.draw_line(Vector2(x, y + 3.0), Vector2(x + category_width, y + 3.0), HEADER_TINT, 1.0)
-			if category == "Discovery" and not intro.is_empty():
-				_draw_getting_started(font, x + 8.0, edge, y, intro)
-			elif category == "Empire":
-				_draw_victory_objectives(font, x + 8.0, edge, y, state)
-			y += _category_height(category, intro)
+		_draw_victory_objectives(font, x + 8.0, edge, y + 9.0, state)
 	y = _favor_heading_y(state)
 	x = maxf(HUD_INSET + 8.0, edge - FAVOR_WIDTH)
 	_draw_heading(font, COUNCIL_HEADING, y)
@@ -252,47 +182,6 @@ func draw(state: Dictionary) -> void:
 	objectives_overlay.draw_string(font, Vector2(edge - 112.0, y), value_text, HORIZONTAL_ALIGNMENT_RIGHT, 112.0, 13, _favor_color(value))
 	_draw_favor_bar(x, y + 7.0, maxf(1.0, edge - x), value)
 	_draw_standings(state, font, x, edge, y + 25.0, not favor_expanded)
-
-func _draw_discovery_reward(font: Font, edge: float, y: float, key: String) -> void:
-	var amount: String = str(ECONOMY.DISCOVERY_REWARDS[key])
-	var amount_width: float = font.get_string_size(amount, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
-	var icon_x: float = edge - amount_width - 18.0
-	var prefix_width: float = font.get_string_size("Reward: ", HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
-	objectives_overlay.draw_string(font, Vector2(icon_x - prefix_width, y), "Reward: ", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, HEADER_TINT)
-	if is_instance_valid(objective_credit_icon):
-		objectives_overlay.draw_texture_rect(objective_credit_icon, Rect2(icon_x, y - 12.0, 14.0, 14.0), false)
-	objectives_overlay.draw_string(font, Vector2(edge - amount_width, y), amount, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, HEADER_TINT)
-
-func _draw_getting_started(font: Font, x: float, edge: float, y: float, status: Dictionary) -> void:
-	var total: int = ECONOMY.GETTING_STARTED_BUILDINGS.size()
-	var count: int = int(status["building_count"])
-	var width: float = maxf(1.0, edge - x)
-	var line_y: float = y + 15.0
-	if _show_intro("buildings"):
-		var title_color: Color = DONE_TINT if count == total else HEADER_TINT
-		var title_text: String = "Getting Started (%d/%d)" % [count, total]
-		objectives_overlay.draw_string(font, Vector2(x, line_y), title_text, HORIZONTAL_ALIGNMENT_LEFT, maxf(1.0, width - 114.0), 12, title_color)
-		_draw_discovery_reward(font, edge, line_y, "buildings")
-		var i: int = 0
-		for key in ECONOMY.GETTING_STARTED_BUILDINGS:
-			var done: bool = bool(status["buildings"][key])
-			var point := Vector2(x + float(i % 2) * width * 0.5, line_y + 14.0 + float(i / 2) * 14.0)
-			objectives_overlay.draw_rect(Rect2(point + Vector2(0, -8), Vector2(7, 7)), DONE_TINT if done else Color("#8296a8"), done)
-			objectives_overlay.draw_string(font, point + Vector2(12, 0), str(ECONOMY.GETTING_STARTED_BUILDINGS[key]), HORIZONTAL_ALIGNMENT_LEFT, maxf(1.0, width * 0.5 - 12.0), 11, DONE_TINT if done else Color("#b8c5d2"))
-			i += 1
-		if count == total:
-			_strike(font, Vector2(x, line_y), title_text, 12, width - 114.0)
-		line_y += 46.0
-	for key in ["shipyard", "colonized"]:
-		if not _show_intro(key):
-			continue
-		var label: String = "Upgrade a shipyard to Medium" if key == "shipyard" else "Colonize another system"
-		var done: bool = bool(status[key])
-		objectives_overlay.draw_string(font, Vector2(x, line_y), label, HORIZONTAL_ALIGNMENT_LEFT, maxf(1.0, width - 114.0), 12, DONE_TINT if done else HEADER_TINT)
-		_draw_discovery_reward(font, edge, line_y, key)
-		if done:
-			_strike(font, Vector2(x, line_y), label, 12, width - 114.0)
-		line_y += 18.0
 
 func _draw_victory_objectives(font: Font, x: float, edge: float, y: float, _state: Dictionary) -> void:
 	var reward: String = "Reward: Win"
@@ -624,7 +513,6 @@ func _refresh_choices(state: Dictionary) -> void:
 	_layout_choice_panel()
 
 func refresh(state: Dictionary) -> void:
-	_update_completion(state)
 	layout()
 	_refresh_research(state)
 	_refresh_events(state)
