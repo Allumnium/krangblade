@@ -1,5 +1,7 @@
 # Solarchy — development TODO
 
+- [ ] v0.197.1: Verify silent pirate selection, owned voice preservation, pickup sound on successful partial/full collection only, snapshot deduplication, SFX mute and dense pickups; Godot/ENet pending.
+
 - [ ] v0.197.0: Verify Scout opening, Explore command and recovery, updated visibility/contact boundaries, zero Colony Ship upkeep, simplified cards, regenerated EVA tutorial and research vote audio, Godot and ENet.
 
 - [ ] v0.196.1: Validate favor purchase atomicity, cooldown, repeat with insufficient credits, notification dedupe, win crossing, worker/ENet snapshots; production modifiers and all crystal recipe/UI fixtures, music gain. Runtime pending.
