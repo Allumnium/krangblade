@@ -10,7 +10,8 @@ const SYSTEM_SPACING_MULTIPLIER: float = 2.0
 const MAX_CONNECTIONS: int = 3
 const EXTRA_LINK_CHANCE: float = 0.35
 const ANTIMATTER := "Raw antimatter"
-const LAYOUTS: Array[String] = ["Radial"]
+const LAYOUTS: Array[String] = ["Radial", "Grid", "Hex Grid", "Scramble", "Ribbon"]
+const MODE_CONQUEST: String = "Conquest"
 ## Uniform output scale; generate at the original dimensions to preserve seeded topology and inventory.
 const MAP_LINEAR_SCALE: float = 0.70
 const RADIAL_STAR_SPACING: float = 13500.0
@@ -61,6 +62,11 @@ const MAX_CRYSTAL_SHARE: float = 0.2
 static func valid_layout(layout: String) -> bool:
 	return LAYOUTS.has(layout)
 
+static func layout_for_mode(layout: String, mode: String, player_count: int) -> String:
+	if mode != MODE_CONQUEST or not valid_layout(layout) or (layout == "Ribbon" and player_count > 4):
+		return DEFAULT_LAYOUT
+	return layout
+
 const SYSTEMS_PER_PLAYER: int = 8 # Historical approximate star budget.
 const PATTERN_SITES_PER_PLAYER: int = 24
 
@@ -106,13 +112,17 @@ static func neutral_habitability(seed_value: int, count: int, edges: Array, home
 			habitable.append(index)
 	return habitable
 
-static func generate(seed_value: int, player_count: int = 3, _layout: String = DEFAULT_LAYOUT, pirates: String = DEFAULT_PIRATES, settings: Dictionary = {}) -> Dictionary:
+static func generate(seed_value: int, player_count: int = 3, _layout: String = DEFAULT_LAYOUT, pirates: String = DEFAULT_PIRATES, settings: Dictionary = {}, mode: String = "Crown of the Sun") -> Dictionary:
+	if mode == MODE_CONQUEST and not settings.has("research_mode"):
+		settings = settings.duplicate()
+		settings["research_mode"] = "Individual"
 	settings = normalize_settings(settings)
 	var spacing_factor: float = preset_factor(settings, "size", 0.85, 1.30)
 	var spacing: float = RADIAL_STAR_SPACING * spacing_factor
 	var ore_factor: float = preset_factor(settings, "resources", 0.65, 1.50)
 	var habitable_chance: float = 0.25 if settings["habitability"] == "Sparse" else (0.85 if settings["habitability"] == "Rich" else 0.55)
 	player_count = clampi(player_count, 1, 8)
+	var layout: String = layout_for_mode(_layout, mode, player_count)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
 	var rotation: float = rng.randf_range(0.0, TAU)
@@ -155,12 +165,21 @@ static func generate(seed_value: int, player_count: int = 3, _layout: String = D
 	_add_edge(edges, degrees, [inner_start + ring_count - 1, outer_start + ring_count - 1])
 	for player in range(player_count):
 		_add_edge(edges, degrees, [player, outer_start + player * 2])
+	if layout != DEFAULT_LAYOUT:
+		var pattern: Dictionary = _conquest_pattern(layout, player_count, spacing, rng)
+		points.assign(pattern["points"])
+		edges = pattern["edges"]
+		degrees.assign(pattern["degrees"])
+		bounds = pattern["size"]
+		center = bounds * 0.5
+		clusters.resize(points.size())
+		clusters.fill(-1)
 	# Pulsars temporarily disabled in generated matches. Legacy/synthetic fields remain supported.
 	var fields: Array = []
 	var field_edges: Array = []
 	# Larger outer patches still fit the compact frontier, clear of stars,
 	# their orbital belts, each other, and protected graph links.
-	for player in range(player_count):
+	for player in range(player_count if layout == DEFAULT_LAYOUT else 0):
 		for slot in range(2):
 			if degrees[player] >= MAX_CONNECTIONS:
 				break
@@ -185,6 +204,27 @@ static func generate(seed_value: int, player_count: int = 3, _layout: String = D
 				field.merge({"Metals": rng.randf_range(1.0, 2.0), "Crystals": rng.randf_range(1.0, 2.0), "pattern_cluster": true})
 				fields.append(field)
 				break
+	# Nonradial layouts keep the orbital pools and attempt a large extra home patch.
+	if layout != DEFAULT_LAYOUT:
+		for player in range(player_count):
+			for attempt in range(24):
+				var angle: float = rng.randf_range(0.0, TAU)
+				var radius: float = rng.randf_range(1100.0, 1800.0) * sqrt(RANDOM_FIELD_AREA_MULTIPLIER)
+				var location: Vector2 = points[player] + Vector2.from_angle(angle) * spacing * 0.75
+				if not Rect2(Vector2.ONE * radius, bounds - Vector2.ONE * radius * 2.0).has_point(location):
+					continue
+				var clear: bool = true
+				for star in points:
+					if location.distance_to(star) < radius + ORBIT_WORLD_RADIUS * 1.3:
+						clear = false
+						break
+				if not clear:
+					continue
+				var patch: Dictionary = _field_at(location, radius, points, edges, fields, degrees, 0, player)
+				if not patch.is_empty():
+					patch.merge({"Metals": rng.randf_range(1.0, 2.0), "Crystals": rng.randf_range(1.0, 2.0), "pattern_cluster": true})
+					fields.append(patch)
+					break
 	# Preserve one orbital resource pool per star and existing rock identity.
 	var rings: Array = []
 	for anchor in range(points.size()):
@@ -240,9 +280,97 @@ static func generate(seed_value: int, player_count: int = 3, _layout: String = D
 			for i in range(maxi(1, floori(float(field["chunks"].size()) * 0.08))):
 				field["chunks"][i]["resource"] = "Crystals"
 	var names: Array[String] = system_names(seed_value, points.size())
-	names[imperial_system] += " (Empire)"
+	if mode != MODE_CONQUEST:
+		names[imperial_system] += " (Empire)"
 	var empty: Array[int] = planetless_systems(seed_value, points.size(), edges, player_count)
-	return {"seed": seed_value, "layout": DEFAULT_LAYOUT, "settings": settings, "pirates": pirates if PIRATE_LEVELS.has(pirates) else DEFAULT_PIRATES, "planetless": empty, "neutral_habitable": neutral_habitability(seed_value, points.size(), edges, player_count, empty, habitable_chance), "antimatter_home_clearance": spacing * MAP_LINEAR_SCALE, "names": names, "points": points, "edges": edges, "clusters": clusters, "fields": fields, "field_edges": field_edges, "size": bounds * MAP_LINEAR_SCALE, "cluster_sizes": [], "player_count": player_count, "max_junctions": points.size(), "imperial_system": imperial_system}
+	return {"seed": seed_value, "layout": layout, "mode": mode, "settings": settings, "pirates": "Disabled" if mode == MODE_CONQUEST else (pirates if PIRATE_LEVELS.has(pirates) else DEFAULT_PIRATES), "planetless": empty, "neutral_habitable": neutral_habitability(seed_value, points.size(), edges, player_count, empty, habitable_chance), "antimatter_home_clearance": spacing * MAP_LINEAR_SCALE, "names": names, "points": points, "edges": edges, "clusters": clusters, "fields": fields, "field_edges": field_edges, "size": bounds * MAP_LINEAR_SCALE, "cluster_sizes": [], "player_count": player_count, "max_junctions": points.size(), "imperial_system": -1 if mode == MODE_CONQUEST else imperial_system}
+
+# Preserve homes first and the common orbit/resource generation path. Ribbon
+# uses one arm per faction; the four-way junction is split to keep three ports.
+static func _conquest_pattern(layout: String, players: int, spacing: float, rng: RandomNumberGenerator) -> Dictionary:
+	var points: Array[Vector2] = []
+	var edges: Array = []
+	var degrees: Array[int] = []
+	if layout == "Ribbon":
+		var directions: Array[Vector2] = [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN]
+		for player in range(players):
+			points.append(directions[player] * spacing * 5.0)
+		var junction: int = points.size()
+		points.append(Vector2(-0.3, 0.0) * spacing if players == 4 else Vector2.ZERO)
+		if players == 4:
+			points.append(Vector2(0.3, 0.0) * spacing)
+			edges.append([junction, junction + 1])
+		for player in range(players):
+			var previous: int = player
+			for segment in range(4, 0, -1):
+				var node: int = points.size()
+				points.append(directions[player] * spacing * float(segment))
+				edges.append([previous, node])
+				previous = node
+			edges.append([previous, junction + 1 if players == 4 and player in [1, 3] else junction])
+	else:
+		var cols: int = maxi(3, ceili(sqrt(float(players * 5 + 1))))
+		var rows: int = maxi(2, ceili(float(players * 5 + 1) / float(cols)))
+		var raw: Array[Vector2] = []
+		for row in range(rows):
+			for col in range(cols):
+				var point := Vector2(float(col), float(row))
+				if layout == "Hex Grid":
+					point = Vector2(float(col) + 0.5 * float(row % 2), float(row) * sqrt(3.0) * 0.5)
+				elif layout == "Scramble":
+					point += Vector2(rng.randf_range(-0.28, 0.28), rng.randf_range(-0.28, 0.28))
+				raw.append(point * spacing)
+		var perimeter: Array[int] = []
+		for col in range(cols):
+			perimeter.append(col)
+		for row in range(1, rows):
+			perimeter.append(row * cols + cols - 1)
+		for col in range(cols - 2, -1, -1):
+			perimeter.append((rows - 1) * cols + col)
+		for row in range(rows - 2, 0, -1):
+			perimeter.append(row * cols)
+		var ordered: Array[int] = []
+		var phase: int = rng.randi_range(0, perimeter.size() - 1)
+		for player in range(players):
+			ordered.append(perimeter[(phase + floori(float(player * perimeter.size()) / float(players))) % perimeter.size()])
+		for index in range(raw.size()):
+			if not ordered.has(index):
+				ordered.append(index)
+		for index in ordered:
+			points.append(raw[index])
+		var previous: int = -1
+		for row in range(rows):
+			for offset in range(cols):
+				var col: int = offset if row % 2 == 0 else cols - 1 - offset
+				var node: int = ordered.find(row * cols + col)
+				if previous >= 0:
+					edges.append([previous, node])
+				previous = node
+		degrees.resize(points.size())
+		degrees.fill(0)
+		for edge in edges:
+			degrees[edge[0]] += 1
+			degrees[edge[1]] += 1
+		for a in range(points.size()):
+			for b in range(a + 1, points.size()):
+				if degrees[a] >= MAX_CONNECTIONS or degrees[b] >= MAX_CONNECTIONS or edges.has([a, b]) or edges.has([b, a]):
+					continue
+				if points[a].distance_to(points[b]) <= spacing * 1.13:
+					_add_edge(edges, degrees, [a, b])
+	degrees.resize(points.size())
+	degrees.fill(0)
+	for edge in edges:
+		degrees[edge[0]] += 1
+		degrees[edge[1]] += 1
+	var low: Vector2 = points[0]
+	var high: Vector2 = points[0]
+	for point in points:
+		low = low.min(point)
+		high = high.max(point)
+	var margin: Vector2 = Vector2.ONE * spacing * 1.25
+	for index in range(points.size()):
+		points[index] += margin - low
+	return {"points": points, "edges": edges, "degrees": degrees, "size": high - low + margin * 2.0}
 
 ## First tutorial chapter: only the player home and its orbital mining field
 ## exist in the authoritative topology. No hidden competing factions.

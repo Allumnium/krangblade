@@ -161,8 +161,11 @@ func start_solo(team: int = 1, opponent_teams: Array = [], colors: Array = [], m
 	is_solo = true
 	tutorial_active = tutorial
 	game_mode = mode
-	map_layout = layout
+	map_layout = MAP.layout_for_mode(layout, mode, opponent_teams.size() + 1)
 	pirate_level = pirates
+	if mode == RULES.MODE_CONQUEST and not settings.has("research_mode"):
+		settings = settings.duplicate()
+		settings["research_mode"] = "Individual"
 	map_settings = MAP.normalize_settings(settings)
 	players = {1: {"name": _sanitize_name(display_name), "team": team, "ready": true, "color": 1 if colors.is_empty() else int(colors[0])}}
 	for i in range(opponent_teams.size()):
@@ -396,6 +399,8 @@ func choose_game_mode(mode: String) -> void:
 	if phase != "lobby" or not multiplayer.is_server() or not RULES.valid_mode(mode) or mode == game_mode:
 		return
 	game_mode = mode
+	map_layout = MAP.layout_for_mode(map_layout, mode, players.size())
+	map_settings["research_mode"] = "Individual" if mode == RULES.MODE_CONQUEST else "Shared"
 	RULES.reset_guest_ready(players)
 	_send_roster()
 	_status("Game mode changed; guests must ready up again.")
@@ -404,7 +409,7 @@ func _match_scene_path() -> String:
 	return "res://scenes/arena.tscn" if game_mode == RULES.MODE_ARENA else "res://scenes/match.tscn"
 
 func choose_map_layout(layout: String) -> void:
-	if phase != "lobby" or not multiplayer.is_server() or not MAP.valid_layout(layout) or layout == map_layout:
+	if phase != "lobby" or not multiplayer.is_server() or MAP.layout_for_mode(layout, game_mode, players.size()) != layout or layout == map_layout:
 		return
 	map_layout = layout
 	RULES.reset_guest_ready(players)
@@ -694,7 +699,7 @@ func remove_lobby_ai(id: int) -> void:
 	_send_roster()
 
 func can_start() -> bool:
-	return phase == "lobby" and multiplayer.is_server() and RULES.can_start(players)
+	return phase == "lobby" and multiplayer.is_server() and RULES.can_start(players) and MAP.layout_for_mode(map_layout, game_mode, players.size()) == map_layout
 
 func start_match() -> void:
 	if not can_start():
@@ -817,11 +822,14 @@ func _activate_match(snapshot: Dictionary, map_seed: int) -> void:
 	diagnostic_sent_bytes = 0
 	diagnostic_received_bytes = 0
 	diagnostic_snapshot_bytes = 0
-	var map_data: Dictionary = MAP.tutorial_opening(map_seed) if tutorial_active else MAP.generate(map_seed, players.size(), map_layout, pirate_level, map_settings)
+	var map_data: Dictionary = MAP.tutorial_opening(map_seed) if tutorial_active else MAP.generate(map_seed, players.size(), map_layout, pirate_level, map_settings, game_mode)
 	economy = ECONOMY.create(map_data, players, RULES.ordered_peers(players))
 	if not tutorial_active:
-		ECONOMY.initialize_imperial_core(economy, ECONOMY.RESEARCH_OPENING_DELAY)
-		ECONOMY.initialize_frontier_pirates(economy)
+		if game_mode == RULES.MODE_CONQUEST:
+			ECONOMY.initialize_conquest(economy)
+		else:
+			ECONOMY.initialize_imperial_core(economy, ECONOMY.RESEARCH_OPENING_DELAY)
+			ECONOMY.initialize_frontier_pirates(economy)
 	ECONOMY.initialize_diplomacy(economy)
 	if tutorial_active:
 		economy["tutorial_lesson"] = {}
@@ -1315,7 +1323,7 @@ func _connected_match_player(id: int) -> bool:
 	return phase == "match" and players.has(id) and not bool(players[id].get("ai", false)) and (id == 1 or multiplayer.get_peers().has(id))
 
 func _match_peer(id: int) -> bool:
-	return game_mode == RULES.MODE_RTS and _connected_match_player(id)
+	return game_mode != RULES.MODE_ARENA and _connected_match_player(id)
 
 # Small arena stays on main-thread authority; no economy jobs or RTS wire state.
 func _clear_arena() -> void:
@@ -1692,7 +1700,7 @@ func network_diagnostics() -> Dictionary:
 	return {"ping": ping, "loss": loss}
 
 func _economy_tick() -> void:
-	if game_mode != RULES.MODE_RTS or phase != "match" or not (is_solo or multiplayer.is_server()):
+	if game_mode == RULES.MODE_ARENA or phase != "match" or not (is_solo or multiplayer.is_server()):
 		return
 	if threaded_authority_active:
 		# Never accumulate an unbounded catch-up queue. At overload the
@@ -1903,7 +1911,7 @@ func _public_reward_snapshot(state: Dictionary) -> Dictionary:
 
 @rpc("authority", "call_remote", "reliable", 1)
 func _rpc_economy(update_round: int, revision: int, pose_revision: int, compressed: PackedByteArray, own_offers: Dictionary) -> void:
-	if game_mode != RULES.MODE_RTS or phase != "match" or update_round != round_id:
+	if game_mode == RULES.MODE_ARENA or phase != "match" or update_round != round_id:
 		return
 	diagnostic_received_bytes += compressed.size()
 	diagnostic_snapshot_bytes = compressed.size()
@@ -2021,7 +2029,7 @@ func _send_motion_batch(guests: Array[int], packet: PackedByteArray) -> void:
 # A per-ship revision discards late packets without stalling other ships.
 @rpc("authority", "call_remote", "unreliable", 2)
 func _rpc_motion(update_round: int, revision: int, packet: PackedByteArray) -> void:
-	if game_mode != RULES.MODE_RTS or phase != "match" or update_round != round_id or revision <= motion_base_revision:
+	if game_mode == RULES.MODE_ARENA or phase != "match" or update_round != round_id or revision <= motion_base_revision:
 		return
 	if packet.is_empty() or packet.size() > MOTION_BATCH * MOTION_RECORD_BYTES or packet.size() % MOTION_RECORD_BYTES != 0:
 		return

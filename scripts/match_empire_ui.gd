@@ -110,6 +110,9 @@ func build(owner_node: Control, session_node: Node, player_query: Callable, colo
 	diplomacy_rows = _tab_page(tabs, "Diplomacy")
 	var trade_rows: VBoxContainer = _tab_page(tabs, "Trade")
 	_build_trade_controls(trade_rows)
+	if ECONOMY.conquest_enabled(_state()):
+		tabs.set_tab_hidden(0, true)
+		tabs.current_tab = 1
 	if bool(session.get("tutorial_active")):
 		tutorial_overlay = Control.new()
 		tutorial_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -139,7 +142,7 @@ func _tab_page(tabs: TabContainer, title: String) -> VBoxContainer:
 	return rows
 
 func _build_trade_controls(parent: VBoxContainer) -> void:
-	var hint := _label("Imports start disabled. Enable Buy below and set stock limits for each resource. Freighters with Auto-Trade buy below the import limit and sell above the export limit. Trade needs a permitted non-hostile partner; trading with the Empire earns favor.", 12)
+	var hint := _label("Imports start disabled. Enable Buy below and set stock limits for each resource. Freighters with Auto-Trade buy below the import limit and sell above the export limit. Trade needs a permitted non-hostile partner." if ECONOMY.conquest_enabled(_state()) else "Imports start disabled. Enable Buy below and set stock limits for each resource. Freighters with Auto-Trade buy below the import limit and sell above the export limit. Trade needs a permitted non-hostile partner; trading with the Empire earns favor.", 12)
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hint.modulate = HUD.MUTED
 	parent.add_child(hint)
@@ -450,6 +453,8 @@ func open(index: int = 0) -> void:
 		return
 	var viewport: Vector2 = owner.get_viewport_rect().size
 	var target := Vector2i(maxi(1, mini(680 if index == 0 else 780, int(viewport.x) - 32)), maxi(1, mini(520, int(viewport.y) - 32)))
+	if index == 0 and ECONOMY.conquest_enabled(_state()):
+		index = 1
 	tabs.current_tab = index
 	# Set the outer dimensions before populating the scroll content.
 	empire_dialog.size = target
