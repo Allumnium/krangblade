@@ -1,5 +1,7 @@
 # Solarchy — development TODO
 
+- [ ] v0.195.1: Verify no Council nominations, ballots or active research before 60 simulation seconds in Crown matches, first proposals/countdown on host and peers, pause behavior, existing ten-second subsequent delay and unchanged tutorial. Godot and ENet pending.
+
 - [ ] v0.195.0: Verify individual orders and queued lines for mixed selections, exclusive group transfer and empty slots, full lobby/solo roster and controls at supported resolutions, AI war decisions against human/AI rivals and favor race pacing across difficulty tiers; runtime, visual and ENet pending.
 
 - [ ] v0.194.8: Harvester-only manual and automatic wreck salvage; verify Freighter mining logistics, cargo loading/unloading and Lab research supply remain available. Update legacy salvage fixtures and validate solo/ENet.

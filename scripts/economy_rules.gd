@@ -385,7 +385,7 @@ static func create(map_data: Dictionary, players: Dictionary, ordered: Array[int
 # Match bootstrap only: keep ordinary player slots and legacy rule fixtures intact.
 # The Imperial faction participates in the shared economy and combat but not
 # the competing-player AI, objective race or victory census.
-static func initialize_imperial_core(state: Dictionary) -> bool:
+static func initialize_imperial_core(state: Dictionary, opening_research_delay: float = 0.0) -> bool:
 	if state.has("imperial_owner"):
 		return false
 	var index: int = int(state["map"].get("imperial_system", -1))
@@ -423,7 +423,10 @@ static func initialize_imperial_core(state: Dictionary) -> bool:
 	_spawn_imperial_fleet(state, index, system)
 	_spawn_imperial_perimeter(state, index, owner)
 	state["shared_research"]["revealed"] = []
-	_refill_council_proposals(state)
+	if opening_research_delay > 0.0:
+		state["shared_research"]["next_proposal_at"] = float(state.get("elapsed", 0.0)) + opening_research_delay
+	else:
+		_refill_council_proposals(state)
 	return true
 
 static func is_imperial_owner(state: Dictionary, owner: int) -> bool:
@@ -8741,6 +8744,7 @@ const SHIELD_PROJECT_ID: String = "shield"
 const RESEARCH_CRYSTALS_PER_FAVOR: float = 10.0
 const RESEARCH_VOTE_COOLDOWN: float = 30.0
 const RESEARCH_PROPOSAL_DELAY: float = 10.0
+const RESEARCH_OPENING_DELAY: float = 60.0
 
 static func shared_research_status(state: Dictionary) -> Dictionary:
 	return (state.get("shared_research", {}) as Dictionary).duplicate(true)

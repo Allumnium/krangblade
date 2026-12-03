@@ -1,5 +1,7 @@
 # Solarchy — standing project instructions
 
+- v0.195.1: Normal Crown solo/ENet bootstrap waits 60 simulation seconds before revealing first Council proposals; reuse authoritative next_proposal_at deadline and countdown. Preserve ten-second subsequent intermission and immediate scripted tutorial/fixture bootstrap. Runtime and ENet pending.
+
 - v0.195.0: Individual selected owned command lines, exclusive local control groups (station/system aliases included), compact setup with dedicated side map preview and no outer/roster scroll, Normal/Hard opportunistic rival wars and larger favor production goals. Provisional AI tuning; Godot, layout, balance and ENet pending.
 
 - v0.193.0: Client above-fog dotted selected-hull sensor radius and anonymous faction-colored contacts; compact fixed-width favor standings and neutral reward labels; top-center diplomacy/research choice panel using existing authority RPC with explicit accept/decline actions and 30-second same-direction reoffer cooldown. War remains until mutual acceptance; hostile station click priority improved. Grace-period explicit pirate attacks provoke local-player hostility without enabling raid decisions; inactive pirates can retaliate against recent attackers. Autonomous harvesters flee approaching visible hostile pirates to nearest own station and resume after a 10-second quiet period. Runtime/visual and ENet validation pending; AI station destruction symptom not reproduced.
