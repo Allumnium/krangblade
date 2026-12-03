@@ -484,8 +484,25 @@ func _choice_button(row: HBoxContainer, label: String, action: Callable, disable
 	button.disabled = disabled
 	button.focus_mode = Control.FOCUS_NONE
 	HUD.action(button)
+	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	button.custom_minimum_size.y = 36.0
 	row.add_child(button)
 	button.pressed.connect(action)
+
+func _choice_details(row: HBoxContainer, action: Callable) -> void:
+	var stack: VBoxContainer = row.get_parent() as VBoxContainer
+	if row.get_child_count() == 0:
+		row.hide()
+	var footer := HBoxContainer.new()
+	footer.alignment = BoxContainer.ALIGNMENT_END
+	stack.add_child(footer)
+	var button := Button.new()
+	button.text = "Details"
+	button.flat = true
+	button.focus_mode = Control.FOCUS_NONE
+	button.add_theme_font_size_override("font_size", 11)
+	button.pressed.connect(action)
+	footer.add_child(button)
 
 func _choice_row(message: String) -> HBoxContainer:
 	var stack := VBoxContainer.new()
@@ -498,6 +515,7 @@ func _choice_row(message: String) -> HBoxContainer:
 	stack.add_child(label)
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 8)
 	stack.add_child(row)
 	return row
 
@@ -540,12 +558,12 @@ func _refresh_choices(state: Dictionary) -> void:
 			if incoming:
 				_choice_button(row, "Accept", Callable(session, "request_diplomacy").bind("accept_" + action, other, true))
 				_choice_button(row, "Decline", Callable(session, "request_diplomacy").bind("decline_" + action, other, true))
-			_choice_button(row, "Details", open_empire_tab.bind(2))
+			_choice_details(row, open_empire_tab.bind(2))
 	if not projects.is_empty():
 		var row: HBoxContainer = _choice_row("Council research vote")
 		for project in projects:
 			_choice_button(row, _research_title(str(project)), _vote_research.bind(str(project)), cooldown)
-		_choice_button(row, "Details", _open_research)
+		_choice_details(row, _open_research)
 	choice_panel.visible = choice_rows.get_child_count() > 0
 	_layout_choice_panel()
 
