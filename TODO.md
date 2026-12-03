@@ -2,6 +2,8 @@
 
 ## Next development priorities — game modes and research
 
+- [ ] v0.201.2: Validate crystal availability for Scramble and other layouts across seeds/rosters, including no standalone patches, crystal metadata, ore total, home metal-only belts, fair frontier access, deterministic previews and ENet. Playtest mixed-level grouped station economy/upgrade cards (including queued tiers, capped stations, full queues, mixed planetary/orbital Housing and insufficient GC); verify per-station tooltip and unchanged group dispatch.
+
 - [ ] v0.201.1: Verify Scramble defaults on switching to Conquest in solo and host lobby, explicit Radial/Grid/Hex/Ribbon overrides, synchronized previews and readiness. Verify Housing manual stacked orders, cap including in-flight deliveries, tier pricing/work and cancellation refunds, station and planet controls, solo and ENet.
 
 - [ ] **1. Individual research (implementation v0.200.1; validation pending).** Add Shared / Individual research selection to solo and multiplayer setup, host-owned and synchronized. Default Shared for the existing Crown mode and tutorial; default Individual for other modes. Shared retains Council ballots and collective progress across factions, including hostile factions. Individual exposes all choices initially, retains mutually exclusive technology branches per faction, preserves accumulated project progress when switching, and costs 50% of base RP. Each faction chooses one active project at a time; all its Labs contribute using its own crystal supply. Unlocks, effects, exclusions, stored progress and AI choices remain faction-specific. Verify authority permissions, independent progress and unlocks, shared-mode regressions, worker/snapshot parity, solo and real ENet.

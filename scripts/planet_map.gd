@@ -271,22 +271,66 @@ static func generate(seed_value: int, player_count: int = 3, _layout: String = "
 		points[i] *= MAP_LINEAR_SCALE
 	for field in fields:
 		_scale_generated_field(field, MAP_LINEAR_SCALE)
-	# Ensure at least one crystal-bearing ordinary patch if any exist.
-	var crystal_field: bool = false
-	for i in range(points.size(), fields.size()):
-		if float(fields[i].get("Crystals", 0.0)) > 0.0:
-			crystal_field = true
-	if not crystal_field and fields.size() > points.size():
-		var field: Dictionary = fields[points.size()]
-		if not bool(field.get("antimatter", false)):
-			field["Crystals"] = 1.0
-			for i in range(maxi(1, floori(float(field["chunks"].size()) * 0.08))):
-				field["chunks"][i]["resource"] = "Crystals"
+	_ensure_crystal_deposits(fields, points, player_count)
 	var names: Array[String] = system_names(seed_value, points.size())
 	if mode != MODE_CONQUEST:
 		names[imperial_system] += " (Empire)"
 	var empty: Array[int] = planetless_systems(seed_value, points.size(), edges, player_count)
 	return {"seed": seed_value, "layout": layout, "mode": mode, "settings": settings, "pirates": "Disabled" if mode == MODE_CONQUEST else (pirates if PIRATE_LEVELS.has(pirates) else DEFAULT_PIRATES), "planetless": empty, "neutral_habitable": neutral_habitability(seed_value, points.size(), edges, player_count, empty, habitable_chance), "antimatter_home_clearance": spacing * MAP_LINEAR_SCALE, "names": names, "points": points, "edges": edges, "clusters": clusters, "fields": fields, "field_edges": field_edges, "size": bounds * MAP_LINEAR_SCALE, "cluster_sizes": [], "player_count": player_count, "max_junctions": points.size(), "imperial_system": -1 if mode == MODE_CONQUEST else imperial_system}
+
+# Preserve the usual frontier-only crystal distribution whenever possible.
+# If placement produced no standalone ordinary fields, give each home a
+# nearby neutral orbital deposit instead (distinct belts where possible).
+# No extra RNG draws, topology changes or added ore tonnage.
+static func _ensure_crystal_deposits(fields: Array, points: Array[Vector2], player_count: int) -> void:
+	var ordinary_patch: Dictionary = {}
+	for index in range(points.size(), fields.size()):
+		var field: Dictionary = fields[index]
+		if bool(field.get("antimatter", false)) or field.get("chunks", []).is_empty():
+			continue
+		if ordinary_patch.is_empty():
+			ordinary_patch = field
+		for chunk in field["chunks"]:
+			if chunk["resource"] == "Crystals" and float(chunk["initial"]) > 0.0:
+				return
+	if not ordinary_patch.is_empty():
+		_seed_crystal_deposit(ordinary_patch)
+		return
+	var chosen: Dictionary = {}
+	for player in range(player_count):
+		var nearest: int = -1
+		var distance: float = INF
+		for anchor in range(player_count, points.size()):
+			if chosen.has(anchor) or anchor >= fields.size() or fields[anchor].get("chunks", []).is_empty():
+				continue
+			var candidate_distance: float = points[player].distance_squared_to(points[anchor])
+			if candidate_distance < distance:
+				distance = candidate_distance
+				nearest = anchor
+		if nearest >= 0:
+			chosen[nearest] = true
+			_seed_crystal_deposit(fields[nearest])
+
+static func _seed_crystal_deposit(field: Dictionary) -> void:
+	var chunks: Array = field["chunks"]
+	if chunks.size() < 2:
+		return
+	const FALLBACK_SHARE: float = 0.08
+	var crystal_count: int = clampi(roundi(float(chunks.size()) * FALLBACK_SHARE), 1, chunks.size() - 1)
+	var totals: Dictionary = {"Metals": 0.0, "Crystals": 0.0}
+	for index in range(chunks.size()):
+		var chunk: Dictionary = chunks[index]
+		var ore: String = "Crystals" if index < crystal_count else "Metals"
+		chunk["resource"] = ore
+		totals[ore] += float(chunk["initial"])
+	var total: float = float(totals["Metals"]) + float(totals["Crystals"])
+	for chunk in chunks:
+		var ore: String = chunk["resource"]
+		var share: float = FALLBACK_SHARE if ore == "Crystals" else 1.0 - FALLBACK_SHARE
+		var amount: float = float(chunk["initial"]) * total * share / float(totals[ore])
+		chunk["initial"] = amount
+		chunk["remaining"] = amount
+	field["Crystals"] = 1.0
 
 # Preserve homes first and the common orbit/resource generation path. Ribbon
 # uses one arm per faction; the four-way junction is split to keep three ports.

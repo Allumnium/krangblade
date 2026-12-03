@@ -9286,7 +9286,27 @@ func _test_orbital_asteroids() -> void:
 	assert(restored == map_data)
 	print("PASS: deterministic orbit movement and compact ore replication")
 
+func _test_crystal_fallback() -> void:
+	var points: Array[Vector2] = [Vector2.ZERO, Vector2(10000, 0), Vector2(1000, 0), Vector2(9000, 0)]
+	var fields: Array = []
+	for anchor in range(points.size()):
+		var chunks: Array = []
+		for id in range(10):
+			chunks.append({"id": id, "resource": "Metals", "initial": 100.0, "remaining": 100.0})
+		fields.append({"anchor": anchor, "orbit_center": points[anchor], "Metals": 1.0, "Crystals": 0.0, "chunks": chunks})
+	var repeated: Array = fields.duplicate(true)
+	MAP._ensure_crystal_deposits(fields, points, 2)
+	MAP._ensure_crystal_deposits(repeated, points, 2)
+	assert(fields == repeated)
+	for anchor in range(points.size()):
+		var inventory: Dictionary = ECON.field_inventory(fields[anchor])
+		assert(is_equal_approx(float(inventory["Metals"]) + float(inventory["Crystals"]), 1000.0))
+		assert(is_equal_approx(float(inventory["Crystals"]), 0.0 if anchor < 2 else 80.0))
+		if anchor >= 2:
+			assert(ECON.field_limit(fields[anchor], "Crystals") > 0.0)
+
 func _test_conquest_mode() -> void:
+	_test_crystal_fallback()
 	assert(MAP.default_layout_for_mode(MAP.MODE_CONQUEST) == "Scramble")
 	assert(MAP.layout_for_mode("Radial", MAP.MODE_CONQUEST, 2) == "Radial")
 	assert(MAP.generate(827, 2, "", MAP.DEFAULT_PIRATES, {}, MAP.MODE_CONQUEST)["layout"] == "Scramble")
@@ -9296,6 +9316,12 @@ func _test_conquest_mode() -> void:
 		var graph: Dictionary = MAP.generate(827, 2, layout, MAP.DEFAULT_PIRATES, {}, MAP.MODE_CONQUEST)
 		assert(graph["layout"] == layout and graph["imperial_system"] == -1)
 		assert(graph["settings"]["research_mode"] == "Individual")
+		var crystals: float = 0.0
+		for field in graph["fields"]:
+			crystals += float(ECON.field_inventory(field)["Crystals"])
+			if field.has("orbit_center") and int(field["anchor"]) < 2:
+				assert(is_zero_approx(float(ECON.field_inventory(field)["Crystals"])))
+		assert(crystals > 0.0)
 		var repeated: Dictionary = MAP.generate(827, 2, layout, MAP.DEFAULT_PIRATES, {}, MAP.MODE_CONQUEST)
 		assert(graph["points"] == repeated["points"] and graph["edges"] == repeated["edges"])
 	var map_data: Dictionary = MAP.generate(827, 2, "Ribbon", MAP.DEFAULT_PIRATES, {}, MAP.MODE_CONQUEST)

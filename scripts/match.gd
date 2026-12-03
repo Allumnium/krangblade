@@ -2009,16 +2009,56 @@ func _station_upgrade_pressed(kind: String) -> void:
 	if station_selected_index == selected:
 		_operation(kind)
 
-func _refresh_station_primary(p: Dictionary, owned: bool) -> void:
+# Rank only applicable upgrades, including paid queued tiers. Costs for these
+# economy upgrades increase monotonically with tier.
+func _station_preview_tier(p: Dictionary, key: String, state: Dictionary) -> int:
+	if key in ECONOMY.RESOURCES:
+		return ECONOMY.next_building_level(p, key) if ECONOMY.building_available(p, key, state) else 0
+	match key:
+		"warehouse":
+			var tier: int = ECONOMY.next_warehouse_level(p)
+			return tier if tier <= ECONOMY.WAREHOUSE_COSTS.size() else 0
+		"housing":
+			if ECONOMY.has_planets(p):
+				var tier: int = ECONOMY.next_habitation_level(p)
+				return tier if tier <= ECONOMY.habitation_level_cap(p, state) else 0
+			return ECONOMY.next_orbital_housing_level(p)
+		"yard":
+			return ECONOMY.next_shipyard_slot(p)
+		"pds":
+			return 1 if ECONOMY.next_pds(p) >= 0 and ECONOMY.pds_job(p).is_empty() else 0
+	return 1 if not bool(p["station"].get(key, false)) and not ECONOMY.has_queued_job(p, key, "") and (key != "dyson_sphere" or p.get("conquest_rewards", []).has(key)) else 0
+
+func _station_upgrade_preview(primary: Dictionary, key: String, state: Dictionary, indices: Array[int]) -> Dictionary:
+	if indices.size() <= 1:
+		return primary
+	var best: Dictionary = {}
+	var best_tier: int = 0
+	var best_ready: bool = false
+	for index in indices:
+		var candidate: Dictionary = state["planets"][index]
+		var tier: int = _station_preview_tier(candidate, key, state)
+		if tier <= 0:
+			continue
+		var ready: bool = ECONOMY.station_queue_count(candidate) < ECONOMY.STATION_QUEUE_LIMIT
+		if best.is_empty() or (ready and not best_ready) or (ready == best_ready and tier < best_tier):
+			best = candidate
+			best_tier = tier
+			best_ready = ready
+	return best if not best.is_empty() else primary
+
+func _refresh_station_primary(primary: Dictionary, owned: bool) -> void:
 	var yard_count: int = 0
 	var state: Dictionary = _state()
-	for index in _owned_station_selection(state):
+	var indices: Array[int] = _owned_station_selection(state)
+	for index in indices:
 		yard_count += state["planets"][index]["yards"].size()
 	station_select_yards_button.disabled = not owned or yard_count == 0
 	command_card_ui.set_hint(station_select_yards_button, "Select all %d completed shipyards at selected stations" % yard_count)
 	(station_select_yards_button.get_meta("portrait") as TextureRect).modulate = Color(0.55, 0.55, 0.55) if station_select_yards_button.disabled else Color.WHITE
 	for kind in station_upgrade_buttons:
 		var button: Button = station_upgrade_buttons[kind]
+		var p: Dictionary = _station_upgrade_preview(primary, kind, state, indices)
 		if kind == "dyson_sphere":
 			button.visible = p.get("conquest_rewards", []).has(kind) or bool(p["station"].get(kind, false))
 		var installed: bool = bool(p["station"].get(kind, false))
@@ -2027,7 +2067,9 @@ func _refresh_station_primary(p: Dictionary, owned: bool) -> void:
 		button.disabled = not owned or not _any_selected_station_buildable(kind, p)
 		command_card_ui.set_build_available(button, not button.disabled)
 		var hint: String = "Dyson Sphere · %.0f s\nRequires Dyson Sphere technology\n−50%% local ship material and {credit} costs"
-		_set_cost_tooltip(button, hint % ECONOMY.nominal_work(kind, 1), ECONOMY.base_recipe_cost(kind, 1) if not installed and not pending else {}, 0.0, _available_cost_resources(p))
+		if indices.size() > 1:
+			hint += "\nCost per eligible station"
+		_set_cost_tooltip(button, hint % ECONOMY.nominal_work(kind, 1), ECONOMY.construction_cost(p, kind, 1) if not installed and not pending else {}, 0.0, _available_cost_resources(p))
 		if button.disabled and ECONOMY.station_queue_count(p) >= ECONOMY.STATION_QUEUE_LIMIT:
 			command_card_ui.add_build_blocker(button, "Station queue full (%d/%d)" % [ECONOMY.station_queue_count(p), ECONOMY.STATION_QUEUE_LIMIT])
 		if installed or pending:
@@ -2038,11 +2080,12 @@ func _refresh_station_primary(p: Dictionary, owned: bool) -> void:
 			command_card_ui.add_build_blocker(button, "Requires an owned station")
 		(button.get_meta("portrait") as TextureRect).modulate = Color(0.55, 0.55, 0.55) if button.disabled and not installed else Color.WHITE
 
-func _refresh_station_build(p: Dictionary, owned: bool) -> void:
+func _refresh_station_build(primary: Dictionary, owned: bool) -> void:
 	var state: Dictionary = _state()
 	var indices: Array[int] = _owned_station_selection(state) if owned else []
 	for key in station_build_buttons:
 		var button: Button = station_build_buttons[key]
+		var p: Dictionary = primary
 		if key in ["build_cannon", "build_wall", "build_depot", "cancel_site", "upgrade_cannon"]:
 			var can_place: bool = owned and (key == "cancel_site" or p.get("station_sites", []).size() < ECONOMY.STATION_SITE_LIMIT)
 			if key == "build_wall":
@@ -2053,6 +2096,7 @@ func _refresh_station_build(p: Dictionary, owned: bool) -> void:
 			var description: String = {"build_cannon": "Place in owned territory. Waits for resources.", "build_wall": "Confirm the asteroid-belt perimeter. Builds missing sections sequentially. Full ring: %d Metals." % (ECONOMY.IMPERIAL_WALL_SEGMENTS * int(ECONOMY.static_recipe("wall_node")["Metals"] + ECONOMY.static_recipe("wall_segment")["Metals"])), "build_depot": "Place in owned territory. Waits for resources.", "cancel_site": "Click an unfinished site assigned to this station.", "upgrade_cannon": "Click a completed cannon in owned territory."}[key]
 			_set_cost_tooltip(button, description, recipe, 0.0, _available_cost_resources(p))
 			continue
+		p = _station_upgrade_preview(primary, key, state, indices)
 		if key == "Crystals":
 			button.visible = ECONOMY.council_building_available(state, int(p.get("owner", 0)), key)
 		var kind: String = key
@@ -2063,6 +2107,7 @@ func _refresh_station_build(p: Dictionary, owned: bool) -> void:
 		var eligible: bool = true
 		var available: bool = false
 		var current_level: int = 0
+		var display_level: int = 0
 		(button as CostButton).effect_resource = key if key in ECONOMY.RESOURCES else ""
 		if key in ECONOMY.RESOURCES:
 			current_level = int(p.get("buildings", {}).get(key, 0))
@@ -2071,6 +2116,7 @@ func _refresh_station_build(p: Dictionary, owned: bool) -> void:
 			eligible = ECONOMY.production_available(p, key)
 			available = ECONOMY.building_available(p, key, _state())
 			var next_level: int = ECONOMY.next_building_level(p, key)
+			display_level = next_level
 			work = ECONOMY.nominal_work("economy_building", next_level)
 			description = UI_TEXT.economy_building_effect(p, key)
 			if next_level > current_level + 1:
@@ -2080,6 +2126,7 @@ func _refresh_station_build(p: Dictionary, owned: bool) -> void:
 			current_level = int(p.get("warehouse_level", 0))
 			name_text = "Warehouse"
 			eligible = level < ECONOMY.WAREHOUSE_COSTS.size()
+			display_level = mini(level + 1, ECONOMY.WAREHOUSE_COSTS.size())
 			available = ECONOMY.warehouse_available(p, _state())
 			work = ECONOMY.nominal_work("warehouse", level + 1)
 			description = "Storage: %s Metals · %s Crystals" % [UI_TEXT.resource_amount(ECONOMY.storage_capacity(p, "Metals"), 0), UI_TEXT.resource_amount(ECONOMY.storage_capacity(p, "Crystals"), 0)]
@@ -2104,6 +2151,7 @@ func _refresh_station_build(p: Dictionary, owned: bool) -> void:
 				current_level = level
 				name_text = "Housing"
 				eligible = next_level <= ECONOMY.habitation_level_cap(p, _state())
+				display_level = mini(next_level, ECONOMY.habitation_level_cap(p, _state()))
 				available = ECONOMY.habitation_available(p, _state())
 				recipe = ECONOMY.habitation_cost(p) if eligible else {}
 				description = UI_TEXT.habitation_effect(p) if eligible else ("Maximum Housing level built or queued\nGrowth: +%.2f Pop/s\n" % (float(level) * ECONOMY.habitation_growth_per_level(p) * ECONOMY.system_population_modifier(p)) + UI_TEXT.housing_tax_detail(p))
@@ -2111,6 +2159,7 @@ func _refresh_station_build(p: Dictionary, owned: bool) -> void:
 					description += "\n%d queued" % (next_level - level - 1)
 			else:
 				var next_level: int = ECONOMY.next_orbital_housing_level(p)
+				display_level = next_level
 				work = ECONOMY.nominal_work("orbital_housing", next_level)
 				current_level = int(p.get("orbital_housing", 0))
 				name_text = "Orbital Eco-Housing"
@@ -2119,6 +2168,8 @@ func _refresh_station_build(p: Dictionary, owned: bool) -> void:
 				var preview: Dictionary = p.duplicate()
 				preview["orbital_housing"] = current_level + 1
 				description = UI_TEXT.habitation_effect(p) + "\n+%.2f Food/s" % (ECONOMY.eco_food(preview) - ECONOMY.eco_food(p))
+				if next_level > current_level + 1:
+					description += "\n%d queued" % (next_level - current_level - 1)
 		elif key == "yard":
 			var slot: int = ECONOMY.next_shipyard_slot(p)
 			name_text = "Build Shipyard"
@@ -2140,7 +2191,7 @@ func _refresh_station_build(p: Dictionary, owned: bool) -> void:
 			description = "Planet-mounted laser attacks nearby hostiles · %.0f damage · Range %.0f\nInvulnerable until station destroyed" % [ECONOMY.PDS_DAMAGE, ECONOMY.PDS_RANGE]
 		command_card_ui.set_level_badge(button, current_level)
 		if key != "yard":
-			name_text += " " + UI_TEXT.roman_level(ECONOMY.next_building_level(p, key) if key in ECONOMY.RESOURCES else (mini(ECONOMY.next_habitation_level(p), ECONOMY.habitation_level_cap(p, _state())) if kind == "habitation" else current_level + (1 if eligible else 0)))
+			name_text += " " + UI_TEXT.roman_level(display_level if display_level > 0 else current_level + (1 if eligible else 0))
 		available = owned and available and ECONOMY.station_queue_count(p) < ECONOMY.STATION_QUEUE_LIMIT and ECONOMY.construction_affordable(_state(), p, recipe)
 		var grouped: bool = building_selection_kind == "station" and selected_buildings.size() > 1
 		var can_build: bool = owned and (_any_selected_station_buildable(key, p) if grouped else available and eligible)
@@ -2151,6 +2202,8 @@ func _refresh_station_build(p: Dictionary, owned: bool) -> void:
 		button.disabled = not owned or not can_build
 		command_card_ui.set_build_available(button, can_build, impossible)
 		(button.get_meta("portrait") as TextureRect).modulate = Color.WHITE if can_build else (Color(0.78, 0.50, 0.50) if impossible else Color(0.55, 0.55, 0.55))
+		if grouped and not recipe.is_empty():
+			description += "\nLowest applicable tier · Cost per station; other tiers may differ"
 		_set_cost_tooltip(button, name_text + (" · %.1f s" % work if not recipe.is_empty() else "") + "\n" + description, recipe, 0.0, _available_cost_resources(p))
 		if not permanent_reason.is_empty():
 			command_card_ui.add_build_blocker(button, permanent_reason)
