@@ -3440,8 +3440,8 @@ func _refresh_ship_panels(state: Dictionary, ship: Dictionary) -> void:
 		if _command_entry(craft):
 			loaded_owned = loaded_owned or (craft["kind"] != "science_ship" and ECONOMY.cargo_total(craft) > ECONOMY.EPS)
 			combat_owned = combat_owned or ECONOMY.armed(craft)
-			can_load = can_load or ((ECONOMY.supports_autocast(craft, "salvage") or craft["kind"] == "construction_ship") and ECONOMY.cargo_free(craft) > ECONOMY.EPS)
-			has_cargo_hold = has_cargo_hold or ECONOMY.supports_autocast(craft, "salvage") or craft["kind"] == "construction_ship"
+			can_load = can_load or ((craft["kind"] in ["ship", "miner", "science_ship", "construction_ship"]) and ECONOMY.cargo_free(craft) > ECONOMY.EPS)
+			has_cargo_hold = has_cargo_hold or craft["kind"] in ["ship", "miner", "science_ship", "construction_ship"]
 			has_farm = has_farm or craft["kind"] == "colony_ship"
 			loaded_farm = loaded_farm or (craft["kind"] == "colony_ship" and ECONOMY.cargo_total(craft) > ECONOMY.EPS)
 	for id in command_buttons:
