@@ -114,7 +114,7 @@ static func editor_applies(category: String, id: String) -> bool:
 		"fleet_stance": return ECONOMY.supports_autocast(hull, "aggressive")
 		"fleet_patrol", "fleet_guard": return kind in ECONOMY.MILITARY_KINDS
 		"fleet_attack": return ECONOMY.armed(hull)
-		"fleet_load", "fleet_unload": return ECONOMY.supports_autocast(hull, "salvage") or kind == "construction_ship"
+		"fleet_load", "fleet_unload": return kind in ["ship", "miner", "science_ship", "construction_ship"]
 		"fleet_repair": return ECONOMY.supports_autocast(hull, "repair")
 		"fleet_deliver_farm": return kind == "colony_ship"
 		"fleet_transform": return kind in ["colony_ship", "science_ship"]
@@ -149,7 +149,7 @@ static func fleet_slots(kind: String, _armada: bool, warp_available: bool) -> Di
 	elif kind in ECONOMY.SHIP_KINDS:
 		slots = {"move": 0, "stop": 1, "hold": 2, "patrol": 3, "attack": 4}
 		var hull: Dictionary = {"kind": kind}
-		if (ECONOMY.supports_autocast(hull, "salvage") and kind != "science_ship") or kind == "construction_ship":
+		if kind in ["ship", "miner", "construction_ship"]:
 			slots["load"] = 5
 			slots["unload"] = 6
 		if ECONOMY.supports_autocast(hull, "repair"):

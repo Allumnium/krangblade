@@ -5751,13 +5751,13 @@ static func _choose_resource_stage(state: Dictionary, graph: Dictionary, ship: D
 	_refresh_movement_fields(fields)
 	# With neither a mining field nor an indexed salvage site, no stage
 	# can be assigned.
-	if fields.is_empty() and (mining_only or cells.is_empty() or state.get("salvage", {}).is_empty()):
+	if fields.is_empty() and (mining_only or not supports_autocast(ship, "salvage") or cells.is_empty() or state.get("salvage", {}).is_empty()):
 		return false
 	var census: Dictionary = _stage_census(state, ship, owner)
 	var workers: Dictionary = census["workers"]
 	var occupied: Dictionary = census["occupied"]
 	var result: Array = _best_mining_stage(state, graph, ship, teams, cache, threats, workers, occupied, excluded_node, max_pickup_years)
-	if not mining_only:
+	if not mining_only and supports_autocast(ship, "salvage"):
 		result = _best_salvage_stage(state, graph, ship, teams, cache, threats, cells, occupied, result)
 	var best: Dictionary = result[0]
 	if best.is_empty():
@@ -5900,6 +5900,9 @@ static func _work_resource_stage(state: Dictionary, graph: Dictionary, ship: Dic
 	var stage: Dictionary = ship.get("resource_stage", {})
 	if stage.is_empty():
 		return false
+	if bool(stage.get("salvage_site", false)):
+		_resource_haul(ship)
+		return true
 	var owner: int = int(ship["owner"])
 	var point: Vector2 = stage["point"]
 	var node: int = int(stage["node"])
@@ -8222,7 +8225,7 @@ static func supports_autocast(ship: Dictionary, mode: String) -> bool:
 		"wander": return SHIP_KINDS.has(ship.get("kind", "")) and armada_id(ship) <= 0
 		"mine", "mine_metal", "mine_crystal": return ship.get("kind", "") == "miner"
 		"repair": return ship.get("kind", "") in ["miner", "science_ship"]
-		"salvage": return ship.get("kind", "") in ["ship", "miner", "science_ship"]
+		"salvage": return ship.get("kind", "") == "miner"
 		"trade", "logistics": return ship.get("kind", "") == "ship"
 		"collect", "research": return ship.get("kind", "") == "science_ship"
 		"retreat": return false
@@ -9835,7 +9838,7 @@ static func _valid_targeted_unit_order(state: Dictionary, graph: Dictionary, shi
 		"deposit":
 			return can_deposit(state, ship, target)
 		"salvage":
-			return cargo_capacity(str(ship["kind"])) > EPS and state.get("salvage", {}).has(target)
+			return supports_autocast(ship, "salvage") and state.get("salvage", {}).has(target)
 		"colonize":
 			return not colony_path(state, owner, ship, target).is_empty()
 		"collect":
@@ -12549,6 +12552,8 @@ static func _finish_salvage_pickup(state: Dictionary, ship: Dictionary, piles: D
 	return false
 
 static func _collect_salvage(ship: Dictionary, pile: Dictionary, dt: float, state: Dictionary = {}) -> void:
+	if not supports_autocast(ship, "salvage"):
+		return
 	if not state.is_empty() and not freighter_transfer_ready(state, ship, true):
 		return
 	var rate: float = (FREIGHTER_TRACTOR_RATE if ship.get("kind", "") == "ship" else TRACTOR_RATE) * SALVAGE_PICKUP_MULTIPLIER * float(ship.get("reward_loading_factor", 1.0))
@@ -12687,6 +12692,9 @@ static func _work_salvage(state: Dictionary, graph: Dictionary, ship: Dictionary
 		_cancel_salvage_order(ship)
 		return false
 	if int(ship.get("salvage_target", -1)) >= 0:
+		if not supports_autocast(ship, "salvage"):
+			_cancel_salvage_order(ship)
+			return false
 		return _salvage_pickup(state, graph, ship, dt, busy)
 	# Deliver physically to an owned warehouse, respecting storage limits.
 	if busy and ship.get("kind", "") in MILITARY_KINDS:
