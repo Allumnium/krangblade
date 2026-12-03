@@ -1,5 +1,7 @@
 # Solarchy — standing project instructions
 
+- v0.197.7: Trade buy green/sell orange, price beside resource name, stable numeric widths, optimistic latest-policy display until authority acknowledgment or five-second timeout. Tutorial Favor abilities hidden and authority rejected. Emergency Funding 30 simulation-second cooldown; all buyers get replicated purchase notices. Runtime/ENet pending.
+
 - v0.197.6: Imperial trade permission defaults on both directions; ordinary pairs require reciprocal permission, vision off. Central market imports enabled and consumes excess Metals/Crystals to maintain real storage headroom. Tutorial export completion fixture corrected. Runtime/ENet pending.
 
 - v0.197.5: Five-second real-time tutorial lesson transitions suppress next text, EVA, world/command/modal/minimap cues and replay until expiry; contextual wait and repair prompts remain within lessons. EVA generation workflow succeeded in v0.197.4. Godot and ENet pending.

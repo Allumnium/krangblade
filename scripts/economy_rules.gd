@@ -17396,6 +17396,8 @@ static func authority_repair_auto_for(state: Dictionary, id: int, ids: Array, en
 static func authority_operation_for(state: Dictionary, id: int, index: int, kind: String, target: String) -> bool:
 	if not _authority_active_player(state, id) or kind in ["production", "construction_ship", "pds"]:
 		return false
+	if state.has("tutorial_lesson") and kind.begins_with("favor_"):
+		return false
 	if kind == "favor_purchase":
 		return target.is_empty() and purchase_imperial_favor(state, id)
 	if kind == "favor_purchase_repeat":
@@ -20658,12 +20660,23 @@ static func _repeat_favor_purchases(state: Dictionary) -> void:
 		elif not state.has("_favor_first"):
 			purchase_imperial_favor(state, int(player))
 
+const EMERGENCY_FUNDING_COOLDOWN: float = 30.0
+
+static func emergency_funding_remaining(state: Dictionary, player: int) -> float:
+	return maxf(0.0, float(state.get("emergency_funding_ready", {}).get(player, 0.0)) - float(state.get("elapsed", 0.0)))
+
+static func emergency_funding_available(state: Dictionary, player: int) -> bool:
+	return favor_service_available(state, player, 5.0) and state.get("galactic_credits", {}).has(player) and emergency_funding_remaining(state, player) <= EPS
+
 static func purchase_emergency_funding(state: Dictionary, player: int) -> bool:
-	if not favor_service_available(state, player, 5.0) or not state.get("galactic_credits", {}).has(player):
+	if not emergency_funding_available(state, player):
 		return false
 	if not adjust_imperial_favor(state, player, -5.0, "Emergency funding"):
 		return false
 	_refund_credits(state, player, 500.0)
+	var deadlines: Dictionary = state.get("emergency_funding_ready", {})
+	deadlines[player] = float(state["elapsed"]) + EMERGENCY_FUNDING_COOLDOWN
+	state["emergency_funding_ready"] = deadlines
 	return true
 
 static func bounty_remaining(state: Dictionary, target: int) -> float:
