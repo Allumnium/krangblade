@@ -296,6 +296,8 @@ func _draw_victory_objectives(font: Font, x: float, edge: float, y: float, _stat
 	objectives_overlay.draw_string(font, Vector2(edge - reward_width, y + 15.0), reward, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, HEADER_TINT)
 
 func _draw_standings(state: Dictionary, font: Font, x: float, edge: float, y: float, leader_only: bool = false) -> void:
+	if is_instance_valid(favor_escort_button):
+		favor_escort_button.disabled = not ECONOMY.favor_escorts_available(state, int(local_player.call()))
 	var roster: Dictionary = session.get("players")
 	var players: Array = state.get("imperial_favor", {}).keys()
 	players.sort_custom(func(a, b) -> bool:
@@ -341,6 +343,8 @@ func configure_empire_tabs(opener: Callable, visibility: Callable) -> void:
 	open_empire_tab = opener
 	empire_tab_visible = visibility
 
+var favor_escort_button: Button
+
 func build_favor_tab(stack: VBoxContainer) -> void:
 	favor_summary = _research_label("", 13)
 	favor_summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -351,6 +355,11 @@ func build_favor_tab(stack: VBoxContainer) -> void:
 	favor_grid.add_theme_constant_override("h_separation", 4)
 	favor_grid.add_theme_constant_override("v_separation", 6)
 	stack.add_child(favor_grid)
+	favor_escort_button = Button.new()
+	favor_escort_button.text = "5 Fighter Escorts — 10 Favor"
+	favor_escort_button.tooltip_text = "Imperial fighters automatically guard your freighters. One active wing per faction."
+	favor_escort_button.pressed.connect(func() -> void: session.call("request_operation", -1, "favor_escorts", ""))
+	stack.add_child(favor_escort_button)
 
 func tutorial_trade_cells() -> Array:
 	var controls: Array = []
