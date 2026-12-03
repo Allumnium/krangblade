@@ -356,6 +356,10 @@ static func create(map_data: Dictionary, players: Dictionary, ordered: Array[int
 		var bodies: Array = system_bodies(system, int(map_data["seed"]), index)
 		system["planet_count"] = bodies.size()
 		system["habitable_growth"] = bodies.any(func(body: Dictionary) -> bool: return body.get("type", "") in ["Habitable", "Rich"])
+	if str(map_data.get("settings", {}).get("research_mode", "Shared")) == "Individual" and not map_data.has("tutorial_active_systems"):
+		state["individual_research"] = {}
+		for id in ordered:
+			state["individual_research"][id] = _new_individual_research()
 	if starting_fleet:
 		_spawn_starting_fleets(state, planets, ordered)
 	var credits: Dictionary = {}
@@ -402,6 +406,8 @@ static func initialize_imperial_core(state: Dictionary, opening_research_delay: 
 		owner -= 1
 	state["imperial_owner"] = owner
 	state["teams"][owner] = owner
+	if individual_research_enabled(state):
+		state["individual_research"][owner] = _new_individual_research()
 	state["galactic_credits"][owner] = IMPERIAL_START_GC * MAP.preset_factor(state["map"].get("settings", {}), "empire", 0.65, 1.50)
 	system["owner"] = owner
 	system["planetless"] = false
@@ -428,6 +434,8 @@ static func initialize_imperial_core(state: Dictionary, opening_research_delay: 
 	_spawn_imperial_cannons(state, index, owner)
 	_spawn_imperial_fleet(state, index, system)
 	_spawn_imperial_perimeter(state, index, owner)
+	if individual_research_enabled(state):
+		return true
 	state["shared_research"]["revealed"] = []
 	if opening_research_delay > 0.0:
 		state["shared_research"]["next_proposal_at"] = float(state.get("elapsed", 0.0)) + opening_research_delay
@@ -2363,6 +2371,10 @@ static func can_transform_colony(state: Dictionary, graph: Dictionary, ship: Dic
 static func _convert_colony(state: Dictionary, ship: Dictionary, at: int) -> bool:
 	var colony: Dictionary = state["planets"][at]
 	colony["owner"] = int(ship["owner"])
+	if individual_research_enabled(state) and faction_has_shared_technology(state, int(ship["owner"]), "planetary_enrichment"):
+		if system_bodies(colony, int(state["map"]["seed"]), at).any(func(body: Dictionary) -> bool: return body.get("type", "") == "Habitable"):
+			colony["council_enriched"] = true
+			colony["habitable_growth"] = true
 	var progress: Dictionary = state.get("objectives", {}).get(int(ship["owner"]), {})
 	if not progress.is_empty():
 		progress["colonies"][at] = true
@@ -2767,8 +2779,8 @@ static func building_available(p: Dictionary, resource: String, state: Dictionar
 	return council_building_available(state, int(p.get("owner", 0)), resource) and building_blocker(p, resource).is_empty()
 
 # Keep sandbox fixtures without an Imperial Council intact; all live factions share unlocks.
-static func council_building_available(state: Dictionary, _owner: int, resource: String) -> bool:
-	return resource != "Crystals" or (not state.has("imperial_owner") and not state.get("map", {}).has("tutorial_active_systems")) or state.get("shared_research", {}).get("completed", []).has("crystal_incubation")
+static func council_building_available(state: Dictionary, owner: int, resource: String) -> bool:
+	return resource != "Crystals" or (not individual_research_enabled(state) and not state.has("imperial_owner") and not state.get("map", {}).has("tutorial_active_systems")) or faction_has_shared_technology(state, owner, "crystal_incubation")
 
 static func building_blocker(p: Dictionary, resource: String) -> String:
 	if not ECONOMY_BUILDINGS.has(resource):
@@ -8799,15 +8811,45 @@ const RESEARCH_VOTE_COOLDOWN: float = 30.0
 const RESEARCH_PROPOSAL_DELAY: float = 10.0
 const RESEARCH_OPENING_DELAY: float = 60.0
 
+# The existing shared record remains the compatibility path; individual records
+# are owned by EconomyRules and travel in the ordinary authoritative snapshot.
+static func individual_research_enabled(state: Dictionary) -> bool:
+	return state.has("individual_research")
+
+static func _new_individual_research() -> Dictionary:
+	var proposals: Dictionary = {}
+	for project in COUNCIL_TECHNOLOGIES:
+		proposals[project] = float(COUNCIL_RESEARCH_COSTS[project]) * 0.5
+	return {"active": "", "cost": 0.0, "progress": 0.0, "completed": [], "proposals": proposals, "ballots": {}, "paused_progress": {}, "contributions": {}, "revealed": COUNCIL_TECHNOLOGIES.duplicate()}
+
+static func research_state_for(state: Dictionary, owner: int) -> Dictionary:
+	if individual_research_enabled(state):
+		return state["individual_research"].get(owner, {})
+	return state.get("shared_research", {})
+
+static func research_selection_pending(state: Dictionary, owner: int) -> bool:
+	var research: Dictionary = research_state_for(state, owner)
+	if not research_voter_eligible(state, owner) or not state.get("match_result", {}).is_empty() or research.get("proposals", {}).is_empty():
+		return false
+	return str(research.get("active", "")).is_empty() if individual_research_enabled(state) else not research.get("ballots", {}).has(owner)
+
+static func _select_individual_research(state: Dictionary, owner: int, project_id: String) -> bool:
+	var research: Dictionary = research_state_for(state, owner)
+	if not individual_research_enabled(state) or research.is_empty() or not state.get("teams", {}).has(owner) or state.get("eliminated", []).has(owner) or not state.get("match_result", {}).is_empty():
+		return false
+	if not research["proposals"].has(project_id) or research["active"] == project_id:
+		return false
+	return _switch_shared_research(state, project_id, true, owner)
+
 static func shared_research_status(state: Dictionary) -> Dictionary:
 	return (state.get("shared_research", {}) as Dictionary).duplicate(true)
 
 # Shared technologies unlock for all factions only upon global completion.
-static func faction_has_shared_technology(state: Dictionary, _owner: int, project_id: String) -> bool:
-	return state.get("shared_research", {}).get("completed", []).has(project_id)
+static func faction_has_shared_technology(state: Dictionary, owner: int, project_id: String) -> bool:
+	return research_state_for(state, owner).get("completed", []).has(project_id)
 
-static func _available_shared_technologies(state: Dictionary, _owner: int) -> Array:
-	return state.get("shared_research", {}).get("completed", []).duplicate()
+static func _available_shared_technologies(state: Dictionary, owner: int) -> Array:
+	return research_state_for(state, owner).get("completed", []).duplicate()
 
 # Stations use faction eligibility directly: no delayed per-station copy.
 # Technology-specific effects are intentionally separate from eligibility.
@@ -8822,7 +8864,7 @@ static func _inherit_completed_research(state: Dictionary, ship: Dictionary) -> 
 	var available: Array = _available_shared_technologies(state, int(ship.get("owner", 0)))
 	var installed: Array = ship.get("shared_technologies", []).duplicate()
 	for project_id in installed.duplicate():
-		if state.get("shared_research", {}).get("completed", []).has(COUNCIL_EXCLUSIONS.get(project_id, "")):
+		if (individual_research_enabled(state) and not available.has(project_id)) or available.has(COUNCIL_EXCLUSIONS.get(project_id, "")):
 			installed.erase(project_id)
 	for project_id in available:
 		if not installed.has(project_id):
@@ -8842,7 +8884,7 @@ static func _shared_research_home_cell(weights: Dictionary, owner: int) -> bool:
 
 static func _refresh_shared_technology_adoption(state: Dictionary, graph: Dictionary) -> void:
 	var research: Dictionary = state.get("shared_research", {})
-	if research.get("completed", []).is_empty():
+	if not individual_research_enabled(state) and research.get("completed", []).is_empty():
 		return
 	var available_by_owner: Dictionary = {}
 	var weights: Array[Dictionary] = []
@@ -8915,7 +8957,11 @@ static func _research_voter_eligible(state: Dictionary, player: int) -> bool:
 # Replace one existing ballot rather than accumulating votes. Cast ballots cannot be withdrawn.
 # The eventual session dispatcher must supply the authenticated sender ID.
 static func authority_research_vote_for(state: Dictionary, id: int, project_id: String) -> bool:
-	if not _authority_active_player(state, id) or int(state.get("imperial_owner", 0)) <= 0:
+	if not _authority_active_player(state, id):
+		return false
+	if individual_research_enabled(state):
+		return _select_individual_research(state, id, project_id)
+	if int(state.get("imperial_owner", 0)) <= 0:
 		return false
 	if not _cast_council_ballot(state, id, project_id):
 		return false
@@ -8925,6 +8971,8 @@ static func authority_research_vote_for(state: Dictionary, id: int, project_id: 
 	return true
 
 static func research_vote_remaining(state: Dictionary, player: int) -> float:
+	if individual_research_enabled(state):
+		return 0.0
 	return maxf(0.0, float(state.get("shared_research", {}).get("vote_ready", {}).get(player, 0.0)) - float(state.get("elapsed", 0.0)))
 
 # All live human and AI vote mutations go through this authority gate.
@@ -8982,7 +9030,7 @@ static func research_proposal_remaining(state: Dictionary) -> float:
 	return maxf(0.0, float(state.get("shared_research", {}).get("next_proposal_at", 0.0)) - float(state.get("elapsed", 0.0)))
 
 static func _select_council_research(state: Dictionary) -> void:
-	if int(state.get("imperial_owner", 0)) <= 0 or bool(state.get("imperial_collapsed", false)):
+	if individual_research_enabled(state) or int(state.get("imperial_owner", 0)) <= 0 or bool(state.get("imperial_collapsed", false)):
 		return
 	var research: Dictionary = state.get("shared_research", {})
 	if research.is_empty():
@@ -9020,8 +9068,8 @@ static func _select_council_research(state: Dictionary) -> void:
 	_switch_shared_research(state, chosen, true)
 
 # Execute an authority-selected switch with an explicit progress policy.
-static func _switch_shared_research(state: Dictionary, project_id: String, retain_progress: bool) -> bool:
-	var research: Dictionary = state.get("shared_research", {})
+static func _switch_shared_research(state: Dictionary, project_id: String, retain_progress: bool, owner: int = 0) -> bool:
+	var research: Dictionary = research_state_for(state, owner)
 	if research.is_empty() or not research["proposals"].has(project_id) or research["completed"].has(project_id):
 		return false
 	var previous: String = str(research["active"])
@@ -9057,7 +9105,7 @@ static func _record_shared_research_contribution(state: Dictionary, owner: int, 
 	_stat_add(state, owner, "research", amount)
 	if owner == 1 and amount > 0.0 and state.has("tutorial_lesson"):
 		state["tutorial_lesson"]["research"] = true
-	var research: Dictionary = state["shared_research"]
+	var research: Dictionary = research_state_for(state, owner)
 	var project_id: String = str(research["active"])
 	var all_contributions: Dictionary = research.get("contributions", {})
 	var contributions: Dictionary = all_contributions.get(project_id, {})
@@ -9067,10 +9115,10 @@ static func _record_shared_research_contribution(state: Dictionary, owner: int, 
 
 
 static func _contribute_shared_research(state: Dictionary, ship: Dictionary, dt: float) -> float:
-	var research: Dictionary = state.get("shared_research", {})
+	var owner: int = int(ship.get("owner", 0))
+	var research: Dictionary = research_state_for(state, owner)
 	if str(research.get("active", "")).is_empty() or not is_finite(dt) or dt <= 0.0:
 		return 0.0
-	var owner: int = int(ship.get("owner", 0))
 	if owner <= 0 or not state.get("teams", {}).has(owner) or state.get("eliminated", []).has(owner) or not _research_supply_available(state, ship):
 		return 0.0
 	if (ship.get("motion_velocity", Vector2.ZERO) as Vector2).length_squared() > 1.0:
@@ -9093,9 +9141,11 @@ static func _contribute_shared_research(state: Dictionary, ship: Dictionary, dt:
 		research["completed"].append(completed_id)
 		for contributor in research.get("contributions", {}).get(completed_id, {}):
 			_stat_add(state, int(contributor), "technologies")
-		_lock_excluded_council_technology(state, completed_id)
+		_lock_excluded_council_technology(state, completed_id, owner)
 		if completed_id == "planetary_enrichment":
 			for system in state["planets"]:
+				if individual_research_enabled(state) and int(system["owner"]) != owner:
+					continue
 				var index: int = state["planets"].find(system)
 				var bodies: Array = system_bodies(system, int(state["map"]["seed"]), index)
 				if bodies.any(func(body: Dictionary) -> bool: return body.get("type", "") == "Habitable"):
@@ -9107,7 +9157,11 @@ static func _contribute_shared_research(state: Dictionary, ship: Dictionary, dt:
 			if ballots[player] == completed_id:
 				ballots.erase(player)
 		research["active"] = ""
-		if research.has("revealed"):
+		if individual_research_enabled(state):
+			research["proposals"].erase(completed_id)
+			research["cost"] = 0.0
+			research["progress"] = 0.0
+		elif research.has("revealed"):
 			research["cost"] = 0.0
 			research["progress"] = 0.0
 			research["proposals"].clear()
@@ -10062,6 +10116,10 @@ static func _finish_hacks(state: Dictionary) -> void:
 		for key in ["unit_order", "order_queue", "operation_id", "rogue", "pirate_faction", "pirate_target", "peacekeeper", "unpaid_since", "wage_miss_history", "retreating", "hack_target", "hack_started", "combat_target", "assigned_field", "direct_control", "cloak_detected"]:
 			captured.erase(key)
 		captured["owner"] = int(vessel["owner"])
+		if individual_research_enabled(state):
+			for key in ["shared_technologies", "flat_armor", "shield", "shield_max", "shield_hit"]:
+				captured.erase(key)
+			_inherit_completed_research(state, captured)
 		captured["origin"] = military_home(state, int(vessel["owner"]))
 		captured["navigation_target"] = captured["position"]
 		_motion_sleep_modes.erase(target_id)
@@ -12175,6 +12233,8 @@ static func _destroy_station(state: Dictionary, graph: Dictionary, index: int) -
 		_record_ship_destruction(state, graph, {"id": -2 - index * 3 - slot, "kind": "shipyard", "owner": owner, "position": shipyard_position(state, index, slot, float(state["elapsed"])), "heading": Vector2.UP})
 	p["station"] = {}
 	p["owner"] = 0
+	if individual_research_enabled(state):
+		p.erase("council_enriched")
 	p["home"] = false
 	p["population"] = 0.0
 	p["eco_population"] = 0.0
@@ -15331,8 +15391,8 @@ static func _work_armada_trade(state: Dictionary, frame: STEP_FRAME, ship: Dicti
 		done[id] = true
 
 # Science uses ordinary cargo, construction and upkeep, even for the Empire.
-static func _ai_research_active(state: Dictionary) -> bool:
-	return int(state.get("imperial_owner", 0)) > 0 and not str(state.get("shared_research", {}).get("active", "")).is_empty()
+static func _ai_research_active(state: Dictionary, owner: int = 0) -> bool:
+	return (individual_research_enabled(state) or int(state.get("imperial_owner", 0)) > 0) and not str(research_state_for(state, owner).get("active", "")).is_empty()
 
 # Evaluate the faction's actual assets and strategic circumstances. Fixed
 # seeded tie-breakers avoid identical opening votes without random churn.
@@ -15380,7 +15440,7 @@ static func _ai_council_scores(state: Dictionary, player: int, options: Array) -
 			if SHIP_KINDS.has(kind):
 				counts[kind] = float(counts.get(kind, 0.0)) + 1.0
 	var result: Dictionary = {}
-	var research: Dictionary = state["shared_research"]
+	var research: Dictionary = research_state_for(state, player)
 	for project in options:
 		var utility: float = 0.0
 		match project:
@@ -15402,6 +15462,23 @@ static func _ai_council_scores(state: Dictionary, player: int, options: Array) -
 	return result
 
 static func _ai_research_policy(state: Dictionary, player: int) -> void:
+	if individual_research_enabled(state):
+		var own_research: Dictionary = research_state_for(state, player)
+		if own_research.is_empty() or state.get("eliminated", []).has(player):
+			return
+		var own_options: Array = own_research["proposals"].keys()
+		if str(own_research["active"]).is_empty() and not own_options.is_empty():
+			own_options.sort()
+			var own_scores: Dictionary = _ai_council_scores(state, player, own_options)
+			var best_project: String = str(own_options[0])
+			for project in own_options:
+				if float(own_scores[project]) > float(own_scores[best_project]):
+					best_project = str(project)
+			_select_individual_research(state, player, best_project)
+		for craft in state["ships"]:
+			if int(craft["owner"]) == player and craft.get("kind", "") == "science_ship" and not autocast_enabled(craft, "research"):
+				set_autocast(state, player, [craft["id"]], "research", true)
+		return
 	if int(state.get("imperial_owner", 0)) <= 0 or bool(state.get("imperial_collapsed", false)) or state.get("eliminated", []).has(player):
 		return
 	var research: Dictionary = state["shared_research"]
@@ -15480,7 +15557,7 @@ static func _ai_favor_goal(state: Dictionary, player: int, index: int, census: D
 	if spare < 12.0:
 		return []
 	var science_target: int = mini(7 if tier == 2 else 5, sectors * 2 + (2 if urgent else 1))
-	if _ai_research_active(state) and crystal_supply and counts["science_ship"] < science_target:
+	if _ai_research_active(state, player) and crystal_supply and counts["science_ship"] < science_target:
 		return ["science_ship", ""]
 	if known and diplomacy_allows(state, player, empire, "trade"):
 		var opportunity: bool = false
@@ -15829,7 +15906,7 @@ static func _ai_station_goal(state: Dictionary, player: int, home: int, index: i
 		target = "Metals"
 	elif has_yard and counts["fighter"] < AI_WAVE_MIN:
 		action = "fighter"
-	elif index == home and has_yard and _ai_research_active(state) and counts["science_ship"] < 1:
+	elif index == home and has_yard and _ai_research_active(state, player) and counts["science_ship"] < 1:
 		action = "science_ship"
 	elif (index == home or has_fitting_yard(p, "ship")) and counts["ship"] < mini(12, owned.size() * 2) and owned.size() > 1:
 		action = "ship"
@@ -20065,7 +20142,7 @@ static func _refresh_reward_defenses(state: Dictionary, dt: float) -> void:
 		cloaks[player] = rewards.has("cloak")
 	var research: Dictionary = state.get("shared_research", {})
 	var shared_shields: bool = research.get("completed", []).has(SHIELD_PROJECT_ID) or research.get("completed", []).has("reinforced_hulls")
-	if not research.get("completed", []).has("reinforced_hulls") and not shared_shields and not levels.values().any(func(level: int) -> bool: return level > 0) and not armors.values().any(func(value: float) -> bool: return value > 0.0) and not damage_factors.values().any(func(value: float) -> bool: return value > 1.0) and not cloaks.values().has(true):
+	if not individual_research_enabled(state) and not research.get("completed", []).has("reinforced_hulls") and not shared_shields and not levels.values().any(func(level: int) -> bool: return level > 0) and not armors.values().any(func(value: float) -> bool: return value > 0.0) and not damage_factors.values().any(func(value: float) -> bool: return value > 1.0) and not cloaks.values().has(true):
 		return
 	for ship in state["ships"]:
 		var kind: String = str(ship["kind"])
@@ -20566,24 +20643,26 @@ static func _council_upkeep_multiplier(state: Dictionary, owner: int, kind: Stri
 		return 0.5
 	return 1.0
 
-static func _lock_excluded_council_technology(state: Dictionary, completed_id: String) -> void:
+static func _lock_excluded_council_technology(state: Dictionary, completed_id: String, owner: int = 0) -> void:
 	var excluded: String = str(COUNCIL_EXCLUSIONS.get(completed_id, ""))
 	if excluded.is_empty():
 		return
-	var research: Dictionary = state["shared_research"]
+	var research: Dictionary = research_state_for(state, owner)
 	research["proposals"].erase(excluded)
 	research["paused_progress"].erase(excluded)
 	for id in research["ballots"].keys():
 		if research["ballots"][id] == excluded:
 			research["ballots"].erase(id)
 	for ship in state["ships"]:
+		if individual_research_enabled(state) and int(ship["owner"]) != owner:
+			continue
 		if ship.has("shared_technologies"):
 			ship["shared_technologies"].erase(excluded)
-	if excluded == SHIELD_PROJECT_ID and state.has("shield_contest"):
+	if not individual_research_enabled(state) and excluded == SHIELD_PROJECT_ID and state.has("shield_contest"):
 		state["shield_contest"]["phase"] = "expired"
 
 static func council_ship_available(state: Dictionary, owner: int, kind: String) -> bool:
-	if not state.has("imperial_owner") and not state.get("map", {}).has("tutorial_active_systems"):
+	if not individual_research_enabled(state) and not state.has("imperial_owner") and not state.get("map", {}).has("tutorial_active_systems"):
 		return true
 	if kind == "railgun_ship":
 		return faction_has_shared_technology(state, owner, "railgun_technology")
@@ -20597,13 +20676,26 @@ static func habitation_level_cap(p: Dictionary, state: Dictionary = {}) -> int:
 # Bounded Imperial-owned autonomous escort fleet; ordinary follow and combat
 # workers retain authority over navigation, collisions and weapon fire.
 static func _step_autonomous_peacekeepers(state: Dictionary) -> void:
-	if not state.get("shared_research", {}).get("completed", []).has("autonomous_peacekeepers"):
+	if individual_research_enabled(state):
+		for owner in state.get("teams", {}):
+			if faction_has_shared_technology(state, int(owner), "autonomous_peacekeepers"):
+				_step_research_escorts(state, int(owner), true)
 		return
+	if faction_has_shared_technology(state, int(state.get("imperial_owner", 0)), "autonomous_peacekeepers"):
+		_step_research_escorts(state, int(state.get("imperial_owner", 0)), false)
+
+static func _step_research_escorts(state: Dictionary, empire: int, individual: bool) -> void:
 	var now: float = float(state["elapsed"])
-	if now < float(state.get("peacekeeper_next", 0.0)):
-		return
-	state["peacekeeper_next"] = now + 10.0
-	var empire: int = int(state.get("imperial_owner", 0))
+	if individual:
+		var deadlines: Dictionary = state.get("individual_peacekeeper_next", {})
+		if now < float(deadlines.get(empire, 0.0)):
+			return
+		deadlines[empire] = now + 10.0
+		state["individual_peacekeeper_next"] = deadlines
+	else:
+		if now < float(state.get("peacekeeper_next", 0.0)):
+			return
+		state["peacekeeper_next"] = now + 10.0
 	var home: int = military_home(state, empire)
 	if empire <= 0 or home < 0:
 		return
@@ -20612,9 +20704,9 @@ static func _step_autonomous_peacekeepers(state: Dictionary) -> void:
 	var assigned: Dictionary = {}
 	var busy_escorts: Dictionary = {}
 	for craft in state["ships"]:
-		if bool(craft.get("peacekeeper", false)):
+		if bool(craft.get("peacekeeper", false)) and (not individual or int(craft["owner"]) == empire):
 			escorts.append(craft)
-		elif craft.get("kind", "") == "ship" and int(craft["owner"]) > 0 and int(craft.get("dest", -1)) >= 0 and not empires_hostile(state, empire, int(craft["owner"])):
+		elif craft.get("kind", "") == "ship" and int(craft["owner"]) > 0 and int(craft.get("dest", -1)) >= 0 and (int(craft["owner"]) == empire if individual else not empires_hostile(state, empire, int(craft["owner"]))):
 			freighters.append(craft)
 	for escort in escorts:
 		var target: int = int(escort.get("unit_order", {}).get("target", -1))

@@ -108,14 +108,13 @@ func pulse(_delta: float) -> void:
 		_refresh_events(state)
 		_refresh_choices(state)
 	if is_instance_valid(research_button):
-		var pending: bool = _local_ballot_pending(state)
+		var pending: bool = ECONOMY.research_selection_pending(state, int(local_player.call()))
 		var pulse_amount: float = (0.5 + 0.5 * sin(float(Time.get_ticks_msec()) * TAU / 1100.0)) if pending else 0.0
 		research_button.modulate = Color.WHITE.lerp(Color(1.45, 1.26, 0.75), pulse_amount)
 
 func _local_ballot_pending(state: Dictionary) -> bool:
 	var player: int = int(local_player.call())
-	var research: Dictionary = state.get("shared_research", {})
-	return not state.is_empty() and ECONOMY.research_voter_eligible(state, player) and state.get("match_result", {}).is_empty() and not research.get("proposals", {}).is_empty() and not research.get("ballots", {}).has(player)
+	return not ECONOMY.individual_research_enabled(state) and ECONOMY.research_selection_pending(state, player)
 
 func dialog_visible() -> bool:
 	return is_instance_valid(event_window) and event_window.visible
@@ -482,7 +481,7 @@ func _refresh_choices(state: Dictionary) -> void:
 				var proposer: int = int(entry.get(action + "_offer", 0))
 				if proposer == other or proposer == me:
 					offers.append([other, action, proposer == other, str(roster.get(other, {}).get("name", "Empire" if ECONOMY.is_imperial_owner(state, other) else "Player %d" % other))])
-	var projects: Array = state.get("shared_research", {}).get("proposals", {}).keys() if _local_ballot_pending(state) else []
+	var projects: Array = ECONOMY.research_state_for(state, int(local_player.call())).get("proposals", {}).keys() if _local_ballot_pending(state) else []
 	var cooldown: bool = not projects.is_empty() and ECONOMY.research_vote_remaining(state, me) > 0.0
 	var signature: String = str([offers, projects, cooldown])
 	if signature == choice_signature:
@@ -824,8 +823,8 @@ func _refresh_events(state: Dictionary) -> void:
 	var entrants: Array = contest.get("entrants", [])
 	var votes: Dictionary = contest.get("votes", {})
 	var eligible: bool = voting and entrants.has(player) and not state.get("eliminated", []).has(player) and not ECONOMY.is_imperial_owner(state, player)
-	var research: Dictionary = state.get("shared_research", {})
-	var ballot_pending: bool = ECONOMY.research_voter_eligible(state, player) and state.get("match_result", {}).is_empty() and not research.get("proposals", {}).is_empty() and not research.get("ballots", {}).has(player)
+	var research: Dictionary = ECONOMY.research_state_for(state, int(local_player.call()))
+	var ballot_pending: bool = _local_ballot_pending(state)
 	var active: String = str(research.get("active", ""))
 	var can_notify: bool = not state.is_empty() and not bool(state.get("imperial_collapsed", false)) and state.get("match_result", {}).is_empty() and not state.get("eliminated", []).has(player)
 	var now: int = Time.get_ticks_msec()
@@ -839,11 +838,11 @@ func _refresh_events(state: Dictionary) -> void:
 		if not active.is_empty() and active != observed_research:
 			var title: String = _research_title(active)
 			if not previous_research.is_empty() and previous_research != active and not research.get("completed", []).has(previous_research):
-				unread_research_start = "Vote passed, research switching to %s" % title
+				unread_research_start = ("Research switching to %s" if ECONOMY.individual_research_enabled(state) else "Vote passed, research switching to %s") % title
 			elif observed_research_projects.has(active):
-				unread_research_start = "Vote passed, research resuming on %s" % title
+				unread_research_start = ("Research resuming on %s" if ECONOMY.individual_research_enabled(state) else "Vote passed, research resuming on %s") % title
 			else:
-				unread_research_start = "Vote passed, research starting on %s" % title
+				unread_research_start = ("Research starting on %s" if ECONOMY.individual_research_enabled(state) else "Vote passed, research starting on %s") % title
 			observed_research_projects[active] = true
 			research_notice_born = now
 			notice_source.call("post_research_start", unread_research_start)
@@ -889,19 +888,20 @@ func _refresh_research(state: Dictionary) -> void:
 	if not is_instance_valid(research_button):
 		return
 	research_button.visible = not bool(session.get("tutorial_active")) or state.has("imperial_owner")
-	var research: Dictionary = state.get("shared_research", {})
+	var research: Dictionary = ECONOMY.research_state_for(state, int(local_player.call()))
 	var active: String = str(research.get("active", ""))
+	var individual: bool = ECONOMY.individual_research_enabled(state)
 	var collapsed: bool = bool(state.get("imperial_collapsed", false))
 	var cost: float = float(research.get("cost", 0.0))
 	var progress: float = float(research.get("progress", 0.0))
 	var proposal_wait: float = ECONOMY.research_proposal_remaining(state)
-	var active_title: String = "Council dissolved" if collapsed else ("Vote for research" if active.is_empty() and not research.get("proposals", {}).is_empty() else _research_title(active))
+	var active_title: String = "Council dissolved" if collapsed else (("Choose research" if individual else "Vote for research") if active.is_empty() and not research.get("proposals", {}).is_empty() else _research_title(active))
 	if proposal_wait > 0.0 and not collapsed:
 		active_title = "First proposals" if research.get("revealed", []).is_empty() else "Next proposals"
 	research_name.text = active_title
 	research_progress.max_value = maxf(cost, 1.0)
 	research_progress.value = progress if not active.is_empty() else 0.0
-	research_numbers.text = "Vote needed · Click to vote" if _local_ballot_pending(state) else ("%d / %d RP" % [floori(progress), roundi(cost)] if not active.is_empty() else "—")
+	research_numbers.text = ("Choose a project" if individual else "Vote needed · Click to vote") if ECONOMY.research_selection_pending(state, int(local_player.call())) else ("%d / %d RP" % [floori(progress), roundi(cost)] if not active.is_empty() else "—")
 	if proposal_wait > 0.0 and not collapsed:
 		research_numbers.text = "%ds" % ceili(proposal_wait)
 	research_button.tooltip_text = active_title + "\n" + research_numbers.text + "\nOpen research"
@@ -911,20 +911,20 @@ func _refresh_research(state: Dictionary) -> void:
 	var proposals: Dictionary = research.get("proposals", {})
 	var completed: Array = research.get("completed", [])
 	var revealed: Array = research.get("revealed", proposals.keys())
-	var ballot: String = str(research.get("ballots", {}).get(player, ""))
+	var ballot: String = active if individual else str(research.get("ballots", {}).get(player, ""))
 	var contest: Dictionary = state.get("shield_contest", {})
 	var eligible: bool = ECONOMY.research_voter_eligible(state, player) and not collapsed and state.get("match_result", {}).is_empty()
-	var signature: String = str([active, proposals, completed, revealed, ballot, eligible, collapsed, contest, ceili(proposal_wait)])
+	var signature: String = str([individual, active, proposals, completed, revealed, ballot, eligible, collapsed, contest, ceili(proposal_wait)])
 	if signature != research_signature:
 		research_signature = signature
-		_build_research_rows(active, proposals, completed, revealed, ballot, eligible, collapsed, contest, proposal_wait)
+		_build_research_rows(active, proposals, completed, revealed, ballot, eligible, collapsed, contest, proposal_wait, individual)
 	var cooldown: float = ECONOMY.research_vote_remaining(state, player)
 	var tally: Dictionary = ECONOMY.shared_research_tally(state).get("projects", {})
 	var required: int = ECONOMY.research_votes_required(state)
 	for project in research_live:
 		var item: Dictionary = research_live[project]
 		var vote: Button = item["vote"]
-		var vote_label: String = "Vote"
+		var vote_label: String = ("Active" if project == active else "Research") if individual else "Vote"
 		vote.text = "%s  %ds" % [vote_label, ceili(cooldown)] if cooldown > 0.0 else vote_label
 		vote.disabled = not eligible or ballot == project or cooldown > 0.0
 		var mask: Control = item["mask"]
@@ -937,9 +937,10 @@ func _refresh_research(state: Dictionary) -> void:
 		bar.value = amount
 		var contributions: Dictionary = research.get("contributions", {}).get(project, {})
 		var votes: Dictionary = tally.get(project, {})
-		_refresh_voter_dots(item["voters"], project, state, research.get("ballots", {}))
+		if not individual:
+			_refresh_voter_dots(item["voters"], project, state, research.get("ballots", {}))
 		var line: Label = item["line"]
-		line.text = "%d/%d RP  ·  Votes %d/%d  ·  Weight %.0f" % [floori(amount), roundi(project_cost), int(votes.get("voters", 0)), required, float(votes.get("weight", 0.0))]
+		line.text = "%d / %d RP" % [floori(amount), roundi(project_cost)] if individual else "%d/%d RP  ·  Votes %d/%d  ·  Weight %.0f" % [floori(amount), roundi(project_cost), int(votes.get("voters", 0)), required, float(votes.get("weight", 0.0))]
 		var best: float = 0.0
 		var leaders: Array[String] = []
 		var roster: Dictionary = session.get("players")
@@ -950,9 +951,9 @@ func _refresh_research(state: Dictionary) -> void:
 				leaders.append(str(roster.get(id, {}).get("name", "Empire" if ECONOMY.is_imperial_owner(state, int(id)) else "Player %d" % int(id))))
 		var lead: Label = item["lead"]
 		lead.text = "Lead: " + (", ".join(leaders) + " (%.1f RP)" % best if not leaders.is_empty() else "—")
-		line.tooltip_text = "Your contribution: %.1f RP\n%s" % [float(contributions.get(player, 0.0)), lead.text]
+		line.tooltip_text = "Saved progress: %.1f RP" % amount if individual else "Your contribution: %.1f RP\n%s" % [float(contributions.get(player, 0.0)), lead.text]
 
-func _build_research_rows(active: String, proposals: Dictionary, completed: Array, revealed: Array, ballot: String, eligible: bool, collapsed: bool, contest: Dictionary, proposal_wait: float = 0.0) -> void:
+func _build_research_rows(active: String, proposals: Dictionary, completed: Array, revealed: Array, ballot: String, eligible: bool, collapsed: bool, contest: Dictionary, proposal_wait: float = 0.0, individual: bool = false) -> void:
 	research_live.clear()
 	for child in research_rows.get_children():
 		research_rows.remove_child(child)
@@ -960,10 +961,10 @@ func _build_research_rows(active: String, proposals: Dictionary, completed: Arra
 	if collapsed:
 		research_rows.add_child(_research_label("Council dissolved", 16))
 	else:
-		research_rows.add_child(_research_label("Council ballot · 50% support required", 13))
+		research_rows.add_child(_research_label("Individual research · All Labs contribute to your selected project" if individual else "Council ballot · 50% support required", 13))
 		for project in proposals:
 			if not completed.has(project):
-				_research_card(str(project), "Researching" if project == active else "Candidate", true, eligible, ballot)
+				_research_card(str(project), "Researching" if project == active else ("Available" if individual else "Candidate"), true, eligible, ballot, individual)
 		if proposals.is_empty():
 			research_rows.add_child(_research_label("Next proposals in %ds" % ceili(proposal_wait) if proposal_wait > 0.0 else "No remaining proposals"))
 	if not collapsed and contest.get("phase", "") == "voting":
@@ -976,7 +977,7 @@ func _build_research_rows(active: String, proposals: Dictionary, completed: Arra
 	var history := GridContainer.new()
 	history.columns = 2
 	history.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	research_rows.add_child(_research_label("Completed / undiscovered", 13))
+	research_rows.add_child(_research_label("Completed / excluded" if individual else "Completed / undiscovered", 13))
 	research_rows.add_child(history)
 	for project in ECONOMY.COUNCIL_TECHNOLOGIES:
 		if proposals.has(project) and not collapsed and not completed.has(project):
@@ -992,7 +993,7 @@ func _build_research_rows(active: String, proposals: Dictionary, completed: Arra
 		tile.modulate = DONE_TINT if completed.has(project) else HUD.MUTED
 		history.add_child(tile)
 
-func _research_card(project: String, status: String, candidate: bool, eligible: bool, ballot: String) -> void:
+func _research_card(project: String, status: String, candidate: bool, eligible: bool, ballot: String, individual: bool = false) -> void:
 	var panel := PanelContainer.new()
 	panel.add_theme_stylebox_override("panel", HUD.surface(Color("#122337"), DONE_TINT if status == "Researching" else Color("#284661"), 4, 4))
 	research_rows.add_child(panel)
@@ -1001,13 +1002,14 @@ func _research_card(project: String, status: String, candidate: bool, eligible: 
 	stack.add_theme_constant_override("separation", 2)
 	var header := HBoxContainer.new()
 	stack.add_child(header)
-	var heading := _research_label("%s · %s" % [_research_title(project), status], 14)
+	var title: String = "Deploy Trade Escorts" if individual and project == "autonomous_peacekeepers" else _research_title(project)
+	var heading := _research_label("%s · %s" % [title, status], 14)
 	heading.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(heading)
 	var detail: Array = COUNCIL_DETAILS.get(project, ["", ""])
 	heading.mouse_filter = Control.MOUSE_FILTER_STOP
-	heading.tooltip_text = str(detail[1])
+	heading.tooltip_text = "Deploys autonomous escorts for your own freighters." if individual and project == "autonomous_peacekeepers" else str(detail[1])
 	var excluded: String = str(ECONOMY.COUNCIL_EXCLUSIONS.get(project, ""))
 	if not excluded.is_empty():
 		var description := _research_label("Disables " + _research_title(excluded), 12)
@@ -1031,9 +1033,9 @@ func _research_card(project: String, status: String, candidate: bool, eligible: 
 	header.add_child(voters)
 	research_live[project]["voters"] = voters
 	var vote := Button.new()
-	vote.text = "Vote"
+	vote.text = "Research" if individual else "Vote"
 	vote.disabled = not eligible or ballot == project
-	vote.tooltip_text = "Your current vote" if ballot == project else "Support this proposal"
+	vote.tooltip_text = ("Active project" if ballot == project else "Select project; previous progress is saved") if individual else ("Your current vote" if ballot == project else "Support this proposal")
 	HUD.action(vote)
 	header.add_child(vote)
 	vote.custom_minimum_size.x = 108

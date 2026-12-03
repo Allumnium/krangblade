@@ -19,8 +19,8 @@ const FRONTIER_RADIUS_FACTOR: float = 1.18
 const DEFAULT_LAYOUT: String = "Radial"
 const PIRATE_LEVELS: Array[String] = ["Mild", "Aggressive", "Hordes"]
 const DEFAULT_PIRATES: String = "Aggressive"
-const MAP_PRESETS = {"size": ["Compact", "Standard", "Vast"], "resources": ["Scarce", "Standard", "Abundant"], "habitability": ["Sparse", "Standard", "Rich"], "empire": ["Weak", "Standard", "Strong"], "economy": ["Modest", "Standard", "Advanced"], "ai_difficulty": ["Easy", "Normal", "Hard"]}
-const PRESET_LABELS = {"size": "Galaxy size", "resources": "Resources", "habitability": "Habitability", "empire": "Empire strength", "economy": "Starting economy", "ai_difficulty": "AI difficulty"}
+const MAP_PRESETS = {"size": ["Compact", "Standard", "Vast"], "resources": ["Scarce", "Standard", "Abundant"], "habitability": ["Sparse", "Standard", "Rich"], "empire": ["Weak", "Standard", "Strong"], "economy": ["Modest", "Standard", "Advanced"], "ai_difficulty": ["Easy", "Normal", "Hard"], "research_mode": ["Individual", "Shared"]}
+const PRESET_LABELS = {"size": "Galaxy size", "resources": "Resources", "habitability": "Habitability", "empire": "Empire strength", "economy": "Starting economy", "ai_difficulty": "AI difficulty", "research_mode": "Research"}
 
 static func normalize_settings(settings: Dictionary = {}) -> Dictionary:
 	var result: Dictionary = {}

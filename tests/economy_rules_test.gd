@@ -4435,6 +4435,7 @@ func _initialize() -> void:
 	_test_research_quorum()
 	_test_research_locked_yard_hulls()
 	_test_shared_research_completion_only()
+	_test_individual_research()
 	_test_imperial_collapse()
 	_test_ai_research_policy()
 	_test_shared_shield_effects()
@@ -7423,6 +7424,50 @@ func _test_shared_research_completion_only() -> void:
 	ECON._inherit_completed_research(state, craft)
 	assert(ECON.ship_has_shared_technology(craft, "shield"))
 	print("PASS: contribution accounting across switches and completion-only technology access")
+
+
+func _test_individual_research() -> void:
+	var map_data: Dictionary = _planetary_fixture(719, 2)
+	map_data["settings"]["research_mode"] = "Individual"
+	var state: Dictionary = _funded_fixture(map_data, {1: {"team": 1}, 2: {"team": 2}}, [1, 2])
+	assert(ECON.individual_research_enabled(state))
+	var first: Dictionary = ECON.research_state_for(state, 1)
+	var second: Dictionary = ECON.research_state_for(state, 2)
+	assert(first["proposals"].size() == ECON.COUNCIL_TECHNOLOGIES.size())
+	assert(first["proposals"]["fleet_standardization"] == 50.0)
+	assert(not ECON.council_ship_available(state, 1, "destroyer"))
+	assert(not ECON.authority_research_vote_for(state, 99, "shield"))
+	assert(not ECON.authority_research_vote_for(state, 1, "unknown"))
+	assert(ECON.authority_research_vote_for(state, 1, "fleet_standardization"))
+	assert(ECON.authority_research_vote_for(state, 2, "harvester_standardization"))
+	var lab: Dictionary = {}
+	for craft in state["ships"]:
+		if craft["owner"] == 1 and craft["kind"] == "science_ship":
+			lab = craft
+			break
+	assert(not lab.is_empty())
+	ECON._finish_manual(lab)
+	lab.erase("unit_order")
+	lab.erase("launch_rally")
+	lab["motion_velocity"] = Vector2.ZERO
+	lab["cargo"]["Crystals"] = 50.0
+	assert(ECON._contribute_shared_research(state, lab, 5.0) == 5.0)
+	assert(first["progress"] == 5.0 and second["progress"] == 0.0)
+	assert(ECON.authority_research_vote_for(state, 1, "shield"))
+	assert(first["paused_progress"]["fleet_standardization"] == 5.0)
+	assert(ECON.authority_research_vote_for(state, 1, "fleet_standardization"))
+	assert(first["progress"] == 5.0)
+	lab["cargo"]["Crystals"] = 50.0
+	assert(ECON._contribute_shared_research(state, lab, 45.0) == 45.0)
+	assert(ECON.faction_has_shared_technology(state, 1, "fleet_standardization"))
+	assert(not ECON.faction_has_shared_technology(state, 2, "fleet_standardization"))
+	assert(not ECON.authority_research_vote_for(state, 1, "harvester_standardization"))
+	assert(second["proposals"].has("harvester_standardization"))
+	assert(second["active"] == "harvester_standardization")
+	assert(state["shared_research"]["completed"].is_empty())
+	ECON._ai_research_policy(state, 1)
+	assert(not str(first["active"]).is_empty())
+	print("PASS: individual research selection, costs, saved progress and faction exclusions")
 
 
 func _test_ai_research_policy() -> void:
