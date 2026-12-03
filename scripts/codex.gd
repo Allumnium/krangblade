@@ -332,7 +332,7 @@ func _population() -> void:
 
 func _mining() -> void:
 	_body("Harvesters automatically mine permitted ores when storage is available. Right-click an asteroid to choose a target. Freighters with Auto-Logistics support distant miners.")
-	_body("Auto-Salvage collects wreckage. Harvesters prioritize salvage over mining.")
+	_body("Only Harvesters can collect wreckage, manually or through Auto-Salvage. They prioritize salvage over mining. Freighters can still transport resources received from Harvesters.")
 	_related([1, 4, 7])
 
 func _trade() -> void:
