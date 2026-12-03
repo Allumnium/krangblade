@@ -1,5 +1,7 @@
 # Solarchy — development TODO
 
+- [ ] v0.197.3: Verify western fog exploration and stable map growth, initial home framing, Scout/Harvester/Fighter/Colony/Freighter/Lab introductions and updated research vote audio; confirm ElevenLabs asset publication and Godot/ENet.
+
 - [ ] v0.197.2: Verify match.gd parses and Harvester idle/storage status remains accurate; Godot and ENet pending.
 
 - [ ] v0.197.1: Verify silent pirate selection, owned voice preservation, pickup sound on successful partial/full collection only, snapshot deduplication, SFX mute and dense pickups; Godot/ENet pending.

@@ -254,7 +254,7 @@ static func tutorial_opening(seed_value: int) -> Dictionary:
 	var source_indices: Array[int] = [0, 4, 2, 1]
 	var points: Array[Vector2] = []
 	var belts: Array = []
-	# A compact square sector, with enough room for the entire orbital belt.
+	# A home sector plus an empty western exploration strip.
 	# Future sectors extend to the right without shifting existing coordinates.
 	var half: float = 3500.0
 	for source in source_indices:
@@ -263,9 +263,10 @@ static func tutorial_opening(seed_value: int) -> Dictionary:
 		var center: Vector2 = source_field["position"]
 		half = maxf(half, center.distance_to(star) + float(source_field.get("rock_extent", source_field["radius"])) + 400.0)
 	half = ceilf(half / 500.0) * 500.0
+	var west_padding: float = maxf(half * 2.0, 10000.0)
 	for source in source_indices:
 		var slot: int = points.size()
-		var point := Vector2(half + float(slot) * half * 2.0, half)
+		var point := Vector2(west_padding + half + float(slot) * half * 2.0, half)
 		points.append(point)
 		var field: Dictionary = generated["fields"][source].duplicate(true)
 		_translate_tutorial_field(field, point - (generated["points"][source] as Vector2))
@@ -279,7 +280,8 @@ static func tutorial_opening(seed_value: int) -> Dictionary:
 	map_data["tutorial_belts"] = belts.slice(1)
 	map_data["tutorial_active_systems"] = 1
 	map_data["tutorial_sector_size"] = half * 2.0
-	map_data["size"] = Vector2.ONE * half * 2.0
+	map_data["tutorial_west_padding"] = west_padding
+	map_data["size"] = Vector2(west_padding + half * 2.0, half * 2.0)
 	map_data["edges"] = []
 	map_data["field_edges"] = []
 	map_data["planetless"] = []
@@ -306,7 +308,7 @@ static func tutorial_unlock_next(map_data: Dictionary) -> Dictionary:
 	expanded["edges"].append([active - 1, active])
 	expanded["tutorial_active_systems"] = active + 1
 	var sector_size: float = float(map_data["tutorial_sector_size"])
-	expanded["size"] = Vector2(sector_size * float(active + 1), sector_size)
+	expanded["size"] = Vector2(float(map_data.get("tutorial_west_padding", 0.0)) + sector_size * float(active + 1), sector_size)
 	if active == 3:
 		expanded["imperial_system"] = 3
 	return expanded

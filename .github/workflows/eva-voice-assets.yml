@@ -19,7 +19,7 @@ jobs:
         env:
           ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
         run: |
-          python3 tools/audio/generate_eva.py --replace income_red
+          python3 tools/audio/generate_eva.py --replace research_vote --replace tutorial_select_scout --replace tutorial_explore_scout --replace tutorial_build_scout --replace tutorial_build_industry --replace tutorial_build_fighter --replace tutorial_build_colony_ship --replace tutorial_build_freighter --replace tutorial_build_science_vessel
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -36,17 +36,17 @@ jobs:
           godot --headless --path . --import
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add assets/audio/eva/income_red.mp3 assets/audio/eva/income_red.mp3.import
+          git add assets/audio/eva/research_vote.mp3 assets/audio/eva/research_vote.mp3.import assets/audio/eva/tutorial_select_scout.mp3 assets/audio/eva/tutorial_select_scout.mp3.import assets/audio/eva/tutorial_explore_scout.mp3 assets/audio/eva/tutorial_explore_scout.mp3.import assets/audio/eva/tutorial_build_scout.mp3 assets/audio/eva/tutorial_build_scout.mp3.import assets/audio/eva/tutorial_build_industry.mp3 assets/audio/eva/tutorial_build_industry.mp3.import assets/audio/eva/tutorial_build_fighter.mp3 assets/audio/eva/tutorial_build_fighter.mp3.import assets/audio/eva/tutorial_build_colony_ship.mp3 assets/audio/eva/tutorial_build_colony_ship.mp3.import assets/audio/eva/tutorial_build_freighter.mp3 assets/audio/eva/tutorial_build_freighter.mp3.import assets/audio/eva/tutorial_build_science_vessel.mp3 assets/audio/eva/tutorial_build_science_vessel.mp3.import
           if git diff --cached --quiet; then exit 0; fi
           python3 - <<'PY'
           import pathlib
           p = pathlib.Path("project.godot")
           s = p.read_text()
-          if 'config/version="0.194.6"' not in s:
+          if 'config/version="0.197.3"' not in s:
               raise SystemExit("Main version changed; retain artifact for review")
-          p.write_text(s.replace('config/version="0.194.6"', 'config/version="0.194.7"'))
+          p.write_text(s.replace('config/version="0.197.3"', 'config/version="0.197.4"'))
           PY
           git add project.godot
-          git commit -m "v0.194.7: Publish EVA deficit warning"
+          git commit -m "v0.197.4: Publish EVA ship introductions"
           git pull --rebase origin main
           git push origin HEAD:main
