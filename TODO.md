@@ -1,5 +1,7 @@
 # Solarchy — development TODO
 
+- [ ] v0.194.3: Validate single selected ship sensor overlay, ship-only sensors and Scout sight parity; suppress selected-unit tactical attack/loss alerts; hostility-only wall passage, cautious AI vision and stronger Imperial trade preference; music rise 12s, fall 90s, minimum track dwell 60s, 6s fade. Runtime, visual, audio and ENet pending.
+
 - [ ] v0.194.2: Validate paid Imperial escort wing (5 fighters, 10 favor, one surviving wing per player, reassignment among owned freighters), authority and worker replication, and initial Empire-only permissions. Runtime, solo and ENet checks pending.
 
 - [ ] v0.194.1: Generate 60 approved extra radio clips using existing manifest/settings, verify workflow asset commit, command-specific six-second cooldown, interruption, disband, selection cooldown and Godot/ENet. Audio and runtime acceptance pending.
