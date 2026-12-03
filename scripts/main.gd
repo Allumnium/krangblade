@@ -444,6 +444,7 @@ func _build_match_setup(solo: bool) -> void:
 		solo_reroll = reroll
 		solo_mode_picker = mode_picker
 		mode_picker.item_selected.connect(func(index: int) -> void:
+			picker.select(MAP.LAYOUTS.find(MAP.default_layout_for_mode(RULES.PLAYABLE_MODES[index])))
 			solo_setting_pickers["research_mode"].select(0 if RULES.PLAYABLE_MODES[index] == RULES.MODE_CONQUEST else 1)
 			_refresh_solo_preview())
 		solo_layout_picker = picker
@@ -728,7 +729,7 @@ func _refresh_solo_preview() -> void:
 	for index in range(MAP.LAYOUTS.size()):
 		solo_layout_picker.set_item_disabled(index, MAP.layout_for_mode(MAP.LAYOUTS[index], RULES.PLAYABLE_MODES[solo_mode_picker.selected], solo_players.size()) != MAP.LAYOUTS[index])
 	if solo_layout_picker.is_item_disabled(solo_layout_picker.selected):
-		solo_layout_picker.select(0)
+		solo_layout_picker.select(MAP.LAYOUTS.find(MAP.default_layout_for_mode(RULES.PLAYABLE_MODES[solo_mode_picker.selected])))
 	solo_seed_edit.editable = not is_arena
 	solo_reroll.visible = not is_arena
 	solo_preview.set_meta("arena", is_arena)

@@ -1922,8 +1922,12 @@ func _refresh_planet_commands(p: Dictionary) -> void:
 		elif key == "habitation":
 			level = ECONOMY.planet_building_level(p, bodies, selected_body, key)
 			recipe = ECONOMY.habitation_cost(p)
-			work = ECONOMY.nominal_work(key, int(p.get("habitation_level", 0)) + 1)
-			description = "Housing\n" + UI_TEXT.habitation_effect(p)
+			var next_level: int = ECONOMY.next_habitation_level(p)
+			work = ECONOMY.nominal_work(key, next_level)
+			description = "Housing " + UI_TEXT.roman_level(mini(next_level, ECONOMY.habitation_level_cap(p, _state()))) + "\n" + UI_TEXT.habitation_effect(p)
+			if next_level > ECONOMY.habitation_level_cap(p, _state()):
+				recipe = {}
+				description += "\nMaximum level built or queued"
 			can_build = ECONOMY.habitation_available(p, _state())
 		else:
 			level = 1 if p.get("pds", {}).has(selected_body) else 0
@@ -2095,13 +2099,16 @@ func _refresh_station_build(p: Dictionary, owned: bool) -> void:
 			(button.get_meta("portrait") as TextureRect).texture = command_card_ui.icon(kind)
 			if kind == "habitation":
 				var level: int = int(p.get("habitation_level", 0))
-				work = ECONOMY.nominal_work(kind, level + 1)
+				var next_level: int = ECONOMY.next_habitation_level(p)
+				work = ECONOMY.nominal_work(kind, next_level)
 				current_level = level
 				name_text = "Housing"
-				eligible = level < 3
+				eligible = next_level <= ECONOMY.habitation_level_cap(p, _state())
 				available = ECONOMY.habitation_available(p, _state())
 				recipe = ECONOMY.habitation_cost(p) if eligible else {}
-				description = UI_TEXT.habitation_effect(p) if eligible else ("Maximum Housing level\nGrowth: +%.2f Pop/s\n" % (float(level) * ECONOMY.habitation_growth_per_level(p) * ECONOMY.system_population_modifier(p)) + UI_TEXT.housing_tax_detail(p))
+				description = UI_TEXT.habitation_effect(p) if eligible else ("Maximum Housing level built or queued\nGrowth: +%.2f Pop/s\n" % (float(level) * ECONOMY.habitation_growth_per_level(p) * ECONOMY.system_population_modifier(p)) + UI_TEXT.housing_tax_detail(p))
+				if next_level > level + 1:
+					description += "\n%d queued" % (next_level - level - 1)
 			else:
 				var next_level: int = ECONOMY.next_orbital_housing_level(p)
 				work = ECONOMY.nominal_work("orbital_housing", next_level)
@@ -2133,7 +2140,7 @@ func _refresh_station_build(p: Dictionary, owned: bool) -> void:
 			description = "Planet-mounted laser attacks nearby hostiles · %.0f damage · Range %.0f\nInvulnerable until station destroyed" % [ECONOMY.PDS_DAMAGE, ECONOMY.PDS_RANGE]
 		command_card_ui.set_level_badge(button, current_level)
 		if key != "yard":
-			name_text += " " + UI_TEXT.roman_level(ECONOMY.next_building_level(p, key) if key in ECONOMY.RESOURCES else current_level + (1 if eligible else 0))
+			name_text += " " + UI_TEXT.roman_level(ECONOMY.next_building_level(p, key) if key in ECONOMY.RESOURCES else (mini(ECONOMY.next_habitation_level(p), ECONOMY.habitation_level_cap(p, _state())) if kind == "habitation" else current_level + (1 if eligible else 0)))
 		available = owned and available and ECONOMY.station_queue_count(p) < ECONOMY.STATION_QUEUE_LIMIT and ECONOMY.construction_affordable(_state(), p, recipe)
 		var grouped: bool = building_selection_kind == "station" and selected_buildings.size() > 1
 		var can_build: bool = owned and (_any_selected_station_buildable(key, p) if grouped else available and eligible)
@@ -2149,9 +2156,7 @@ func _refresh_station_build(p: Dictionary, owned: bool) -> void:
 			command_card_ui.add_build_blocker(button, permanent_reason)
 		elif key == "warehouse" or kind == "habitation":
 			if not eligible:
-				command_card_ui.add_build_blocker(button, "Maximum level reached")
-			elif ECONOMY.has_queued_job(p, kind, ""):
-				command_card_ui.add_build_blocker(button, "Upgrade already queued")
+				command_card_ui.add_build_blocker(button, "Maximum level built or queued")
 		elif key == "pds":
 			if not eligible:
 				command_card_ui.add_build_blocker(button, "All planets already defended")
