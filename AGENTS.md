@@ -1,5 +1,7 @@
 # Solarchy — standing project instructions
 
+- v0.192.0: Tutorial trade/logistics, sensor/repair guidance, metal-export milestone, Lab terminology, six colors, station card simplification and foreign Trade shortcut. Audio workflow refreshes changed clips; simulation IDs retained.
+
 - v0.191.2: Tutorial unnumbered titles and semantic EVA asset names, concise spoken guidance, left panel, acknowledge locate glow, explicit import opt-in, Large science yard prerequisite and replacement Freighter guidance. Godot-generated voice metadata workflow pending.
 
 - v0.191.0: EVA local assistant playback, tutorial text catalog, replay, tactical loss/attack, research and income transitions, separate volume, bounded asset workflow. Audio import pending; no RPC changes.

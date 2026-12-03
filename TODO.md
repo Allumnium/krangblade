@@ -1,5 +1,7 @@
 # Solarchy — development TODO
 
+- [ ] v0.192.0: Validate tutorial metal export, logistics and repair, six-player lobby, command-card visibility and EVA. Pending sensor circle, minimap alerts, discovery audit and Imperial escort service.
+
 - [ ] v0.191.2: Verify concise semantic tutorial audio import and generated sidecars, left panel and focus cue, default import opt-in, trade and science yard progression, disband replacement recovery. Previous CI stopped on generated audio metadata.
 
 - [ ] v0.191.0: Verify EVA asset generation, tutorial welcome/variants/replay, alert throttling, research and negative income transitions, audio priority and runtime. Casting retry still HTTP 403.

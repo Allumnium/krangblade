@@ -170,6 +170,8 @@ func _heading_left(font: Font, heading: String) -> float:
 	return map_canvas.size.x - CONTENT_RIGHT_MARGIN - font.get_string_size(heading, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
 
 func _favor_heading_y(state: Dictionary) -> float:
+	if bool(session.get("tutorial_active")):
+		return header_height + 24.0
 	var height: float = header_height + 54.0
 	if objectives_expanded:
 		var intro: Dictionary = ECONOMY.getting_started_status(state, int(local_player.call()))
@@ -206,8 +208,9 @@ func draw(state: Dictionary) -> void:
 	var x: float = maxf(HUD_INSET + 8.0, map_canvas.size.x - HUD_INSET - OBJECTIVES_WIDTH)
 	var edge: float = map_canvas.size.x - CONTENT_RIGHT_MARGIN
 	var y: float = header_height + 24.0
-	_draw_heading(font, "OBJECTIVES", y)
-	if objectives_expanded:
+	if not bool(session.get("tutorial_active")):
+		_draw_heading(font, "OBJECTIVES", y)
+	if objectives_expanded and not bool(session.get("tutorial_active")):
 		y += 24.0
 		var intro: Dictionary = ECONOMY.getting_started_status(state, int(local_player.call()))
 		for category in ECONOMY.MISSION_CATEGORIES:
@@ -331,9 +334,17 @@ func build_favor_tab(stack: VBoxContainer) -> void:
 	favor_grid = GridContainer.new()
 	favor_grid.columns = 6
 	favor_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	favor_grid.add_theme_constant_override("h_separation", 8)
+	favor_grid.add_theme_constant_override("h_separation", 4)
 	favor_grid.add_theme_constant_override("v_separation", 6)
 	stack.add_child(favor_grid)
+
+func tutorial_trade_cells() -> Array:
+	var controls: Array = []
+	if is_instance_valid(favor_grid):
+		for i in range(favor_grid.get_child_count()):
+			if i % favor_grid.columns == 1:
+				controls.append(favor_grid.get_child(i))
+	return controls
 
 func _open_favor() -> void:
 	if str(session.get("phase")) != "match" or not open_empire_tab.is_valid():
@@ -380,6 +391,8 @@ func _refresh_favor(state: Dictionary) -> void:
 		var bv: float = ECONOMY.imperial_favor(state, int(b))
 		return int(a) < int(b) if av == bv else av > bv)
 	favor_summary.text = "Defeat Empire -or- Earn 100 Favor\nTrade, pirate destruction and research earn favor. Aggression reduces it. Contributions decay toward zero." if not bool(state.get("imperial_collapsed", false)) else "Imperial capital destroyed — match ended."
+	if bool(session.get("tutorial_active")):
+		favor_summary.text = "Trade, pirate destruction and research earn Imperial favor."
 	var rows: Array = []
 	var show_other: bool = false
 	for player in players:
@@ -436,7 +449,7 @@ func layout() -> void:
 	var font: Font = ThemeDB.fallback_font
 	var height: float = ceilf(font.get_height(13))
 	var active: bool = (not bool(session.get("tutorial_active")) or state.has("imperial_owner")) and not state.is_empty() and not state.get("eliminated", []).has(local_player.call())
-	objectives_toggle.visible = active
+	objectives_toggle.visible = active and not bool(session.get("tutorial_active"))
 	objectives_toggle.position = Vector2(_heading_left(font, "OBJECTIVES") - height - 4.0, roundf(header_height + 24.0 - font.get_ascent(13)))
 	objectives_toggle.size = Vector2(height, height)
 	favor_toggle.visible = active and not bool(state.get("imperial_collapsed", false))
