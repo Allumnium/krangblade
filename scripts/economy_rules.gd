@@ -209,7 +209,7 @@ const FIGHTER_SPEED: float = FREIGHTER_SPEED * 1.2
 const AUTOCAST_COOLDOWN_YEARS: float = 30.0
 const MINING_SALVAGE_COOLDOWN_YEARS: float = 5.0
 const MOVE_ARRIVAL_WAIT_YEARS: float = AUTOCAST_COOLDOWN_YEARS
-const AUTOCAST_MODES = ["explore", "wander", "mine", "mine_metal", "mine_crystal", "salvage", "repair", "trade", "logistics", "collect", "research", "retreat", "aggressive"]
+const AUTOCAST_MODES = ["explore", "wander", "mine", "mine_metal", "mine_crystal", "salvage", "repair", "trade", "logistics", "collect", "research", "scan", "retreat", "aggressive"]
 const SHIP_SIZE: int = 1 # Legacy small-class reference.
 const SHIP_SIZES = {"fighter": 1, "miner": 1, "ship": 2, "colony_ship": 2, "science_ship": 3, "scout": 1, "cruiser": 2, "destroyer": 3, "railgun_ship": 3, "construction_ship": 1}
 const TRANSFER_EVENT_LIMIT: int = 192
@@ -7688,6 +7688,8 @@ static func _write_diplomacy(state: Dictionary, a: int, b: int, entry: Dictionar
 	var previous: Dictionary = state["diplomacy"].get(_diplomacy_pair(a, b), {})
 	if not entry.has("trade") and previous.has("trade"):
 		entry["trade"] = previous["trade"].duplicate()
+	if not entry.has("peace_blocked_by") and previous.has("peace_blocked_by"):
+		entry["peace_blocked_by"] = previous["peace_blocked_by"].duplicate()
 	if entry.get("relation", "") == DIPLO_WAR:
 		# Keep the original aggressor through unilateral peace offers.
 		entry["aggressor"] = int(previous.get("aggressor", 0)) if previous.get("relation", "") == DIPLO_WAR else a
@@ -7728,7 +7730,7 @@ static func diplomacy_accept_offer(state: Dictionary, a: int, b: int, action: St
 		return false
 	return diplomacy_offer_peace(state, a, b) if action == "peace" else diplomacy_offer_alliance(state, a, b)
 
-static func diplomacy_decline_offer(state: Dictionary, a: int, b: int, action: String) -> bool:
+static func diplomacy_decline_offer(state: Dictionary, a: int, b: int, action: String, always: bool = false) -> bool:
 	if not _can_change_diplomacy(state, a, b) or action not in ["peace", "alliance"]:
 		return false
 	var entry: Dictionary = state["diplomacy"].get(_diplomacy_pair(a, b), {}).duplicate(true)
@@ -7737,11 +7739,16 @@ static func diplomacy_decline_offer(state: Dictionary, a: int, b: int, action: S
 	entry.erase(action + "_offer")
 	entry[action + "_declined_by"] = a
 	entry[action + "_retry_at"] = float(state["elapsed"]) + 30.0
+	if always and action == "peace":
+		var blocked: Array = entry.get("peace_blocked_by", [])
+		if not blocked.has(a):
+			blocked.append(a)
+		entry["peace_blocked_by"] = blocked
 	_write_diplomacy(state, a, b, entry)
 	return true
 
 static func _diplomacy_offer_delayed(state: Dictionary, entry: Dictionary, sender: int, receiver: int, action: String) -> bool:
-	return int(entry.get(action + "_declined_by", 0)) == receiver and sender != receiver and float(state["elapsed"]) < float(entry.get(action + "_retry_at", 0.0))
+	return (action == "peace" and entry.get("peace_blocked_by", []).has(receiver)) or (int(entry.get(action + "_declined_by", 0)) == receiver and sender != receiver and float(state["elapsed"]) < float(entry.get(action + "_retry_at", 0.0)))
 
 static func diplomacy_offer_peace(state: Dictionary, a: int, b: int) -> bool:
 	if not _can_change_diplomacy(state, a, b) or diplomatic_relation(state, a, b) != DIPLO_WAR:
@@ -8288,7 +8295,7 @@ static func supports_autocast(ship: Dictionary, mode: String) -> bool:
 		"repair": return ship.get("kind", "") in ["miner", "science_ship"]
 		"salvage": return false
 		"trade", "logistics": return ship.get("kind", "") == "ship"
-		"collect", "research": return ship.get("kind", "") == "science_ship"
+		"collect", "research", "scan": return ship.get("kind", "") == "science_ship"
 		"retreat": return false
 	return false
 
@@ -8307,15 +8314,18 @@ static func autocast_enabled(ship: Dictionary, mode: String) -> bool:
 		"mine": return mining_resource_enabled(ship, "Metals") or mining_resource_enabled(ship, "Crystals")
 		"mine_metal": return mining_resource_enabled(ship, "Metals")
 		"mine_crystal": return mining_resource_enabled(ship, "Crystals")
-	return bool(ship.get(mode + "_auto", mode not in ["collect", "explore", "aggressive"]))
+	return bool(ship.get(mode + "_auto", mode not in ["collect", "explore", "aggressive", "scan"]))
 
 static func autocast_duration(mode: String) -> float:
 	match mode:
+		"scan": return SCAN_COOLDOWN
 		"repair", "retreat", "explore", "aggressive", "research": return 0.0
 		"mine", "mine_metal", "mine_crystal", "salvage", "trade", "logistics", "collect": return MINING_SALVAGE_COOLDOWN_YEARS
 	return AUTOCAST_COOLDOWN_YEARS
 
 static func autocast_remaining(state: Dictionary, ship: Dictionary, mode: String = "") -> float:
+	if mode == "scan":
+		return maxf(0.0, float(ship.get("scan_ready_at", 0.0)) - float(state["elapsed"]))
 	if mode == "wander" and bool(ship.get("wander_cooldown_override", false)):
 		return 0.0
 	var duration: float = autocast_duration(mode)
@@ -10096,20 +10106,68 @@ static func hack_target_valid(state: Dictionary, ship: Dictionary, target_id: in
 	var target: Dictionary = service_targets(state, target_id).get(target_id, {}).get("entity", {})
 	return not target.is_empty() and SHIP_KINDS.has(target.get("kind", "")) and not colony_morphing(target) and float(target.get("hp", 0.0)) > EPS and _hostile_hull(state, int(ship["owner"]), target) and (ship["position"] as Vector2).distance_squared_to(target["position"]) <= pow(sight_radius("science_ship"), 2.0)
 
+static func hack_target_reserved(state: Dictionary, target: int) -> bool:
+	for vessel in state["ships"]:
+		if int(vessel.get("hack_target", -1)) == target:
+			return true
+	return false
+
 static func _start_hacks(state: Dictionary, player: int, ids: Array, target: int) -> bool:
 	var units: Array = _owned_units(state, player, ids)
-	if units.is_empty() or units.any(func(ship: Dictionary) -> bool: return not science_scan_ready(state, ship) or not hack_target_valid(state, ship, target)):
+	if units.is_empty() or hack_target_reserved(state, target):
 		return false
+	var ref: Dictionary = service_targets(state, target).get(target, {})
+	if ref.is_empty():
+		return false
+	var chosen: Dictionary = {}
+	var closest: float = INF
 	for vessel in units:
-		_reset_unit_for_order(vessel)
-		_finish_manual(vessel)
-		_leave_armada(vessel)
-		vessel.erase("unit_order")
-		vessel.erase("order_queue")
-		vessel["hack_target"] = target
-		vessel["hack_started"] = float(state["elapsed"])
-		vessel["scan_ready_at"] = float(state["elapsed"]) + SCAN_COOLDOWN
+		if not science_scan_ready(state, vessel) or not hack_target_valid(state, vessel, target):
+			continue
+		var distance: float = (vessel["position"] as Vector2).distance_squared_to(ref["position"])
+		if chosen.is_empty() or distance < closest or (is_equal_approx(distance, closest) and int(vessel["id"]) < int(chosen["id"])):
+			chosen = vessel
+			closest = distance
+	if chosen.is_empty():
+		return false
+	_reset_unit_for_order(chosen)
+	_finish_manual(chosen)
+	_leave_armada(chosen)
+	chosen.erase("unit_order")
+	chosen.erase("order_queue")
+	chosen["hack_target"] = target
+	chosen["hack_started"] = float(state["elapsed"])
+	chosen["scan_ready_at"] = float(state["elapsed"]) + SCAN_COOLDOWN
 	return true
+
+# Automatic casts share the manual target reservation and cooldown path.
+# Never interrupt explicit movement, queued orders, hold or direct control.
+static func _dispatch_auto_hacks(state: Dictionary) -> void:
+	var reserved: Dictionary = {}
+	var ready: Array = []
+	for vessel in state["ships"]:
+		if vessel.has("hack_target"):
+			reserved[int(vessel["hack_target"])] = true
+		elif science_scan_ready(state, vessel) and autocast_ready(state, vessel, "scan") and not bool(vessel.get("holding", false)) and not _unit_order_running(vessel) and vessel.get("order_queue", []).is_empty():
+			ready.append(vessel)
+	if ready.is_empty():
+		return
+	ready.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a["id"]) < int(b["id"]))
+	for vessel in ready:
+		var target: int = -1
+		var closest: float = INF
+		for candidate in state["ships"]:
+			var id: int = int(candidate["id"])
+			if reserved.has(id) or not SHIP_KINDS.has(candidate.get("kind", "")):
+				continue
+			var distance: float = (vessel["position"] as Vector2).distance_squared_to(candidate["position"])
+			if distance > pow(sight_radius("science_ship"), 2.0) or distance > closest or not hack_target_valid(state, vessel, id):
+				continue
+			if distance < closest or target < 0 or id < target:
+				closest = distance
+				target = id
+		if target > 0 and _start_hacks(state, int(vessel["owner"]), [int(vessel["id"])], target):
+			reserved[target] = true
 
 static func _finish_hacks(state: Dictionary) -> void:
 	for vessel in state["ships"]:
@@ -11412,6 +11470,8 @@ static func issue_unit_order(state: Dictionary, player: int, ids: Array, order: 
 	var units: Array = _owned_units(state, player, ids)
 	if units.is_empty():
 		return false
+	if order.get("kind") == "scan":
+		return not append and order.get("target") is int and _start_hacks(state, player, ids, int(order["target"]))
 	var graph: Dictionary = military_graph(state)
 	for ship in units:
 		if not _valid_unit_order(state, graph, ship, order, append):
@@ -17628,6 +17688,7 @@ static func authority_diplomacy_for(state: Dictionary, id: int, action: String, 
 		"accept_peace": changed = diplomacy_accept_offer(state, id, other, "peace")
 		"accept_alliance": changed = diplomacy_accept_offer(state, id, other, "alliance")
 		"decline_peace": changed = diplomacy_decline_offer(state, id, other, "peace")
+		"always_decline_peace": changed = diplomacy_decline_offer(state, id, other, "peace", true)
 		"decline_alliance": changed = diplomacy_decline_offer(state, id, other, "alliance")
 		"break_alliance": changed = diplomacy_break_alliance(state, id, other)
 		"vision", "trade", "open_borders": changed = diplomacy_set_permission(state, id, other, action, enabled)
@@ -18574,6 +18635,7 @@ static func step(state: Dictionary, dt: float, profile: Dictionary = {}, motion_
 		_step_hull(state, frame, ship, dt)
 	_step_settle_movement(state, frame, dt)
 	_finish_hacks(state)
+	_dispatch_auto_hacks(state)
 	_collect_resource_drops(state, frame, dt)
 	_locomotion_dt = 0.0
 	_locomotion_used.clear()

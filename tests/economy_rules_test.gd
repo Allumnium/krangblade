@@ -468,32 +468,44 @@ func _test_repair_pauses_wander() -> void:
 		assert(is_equal_approx(float(patient["hp"]), ECON.ship_max_hp("scout")) and patient["position"] != point)
 	print("PASS: active repair rates, idle recipient motion pause, automatic wander resumption in either fleet order")
 
-func _test_science_probe() -> void:
+func _test_science_hack() -> void:
 	var map: Dictionary = {"seed": 42, "points": [Vector2.ZERO, Vector2(5000, 0)], "edges": [[0, 1]], "fields": []}
 	var state: Dictionary = _funded_fixture(map, {1: {"team": 1}, 2: {"team": 2}}, [1, 2], false)
 	var vessel: Dictionary = {"id": 101, "owner": 1, "kind": "science_ship", "at": 0, "position": Vector2(500, 0), "heading": Vector2.RIGHT, "route": [], "leg": 0.0, "dest": -1, "source": -1, "hp": ECON.ship_max_hp("science_ship"), "cargo": ECON.empty_stock()}
-	state["ships"] = [vessel]
+	var second: Dictionary = vessel.duplicate(true)
+	second["id"] = 102
+	second["position"] = Vector2(400, 0)
+	var enemy: Dictionary = vessel.duplicate(true)
+	enemy["id"] = 103
+	enemy["owner"] = 2
+	enemy["kind"] = "fighter"
+	enemy["position"] = Vector2(600, 0)
+	enemy["hp"] = ECON.ship_max_hp("fighter")
+	var other: Dictionary = enemy.duplicate(true)
+	other["id"] = 104
+	other["position"] = Vector2(650, 0)
+	state["ships"] = [vessel, second, enemy, other]
 	state["next_id"] = 1000
-	var point := Vector2(600, 0)
-	assert(not ECON.issue_unit_order(state, 2, [101], {"kind": "scan", "point": point}, false))
-	assert(not ECON.issue_unit_order(state, 1, [101], {"kind": "scan", "point": Vector2.INF}, false))
-	assert(ECON.issue_unit_order(state, 1, [101], {"kind": "scan", "point": point}, false))
-	var probe: Dictionary = state["ships"].back()
-	assert(probe["kind"] == "probe" and probe["cloaked"] and probe["position"] == vessel["position"] and probe["crew"] == 0.0)
-	assert(not ECON.issue_unit_order(state, 1, [1000], {"kind": "stop"}, false))
-	assert(not ECON.issue_unit_order(state, 1, [101], {"kind": "scan", "point": point}, false))
-	assert(ECON.ship_visible_to_team(state, probe, 1) and not ECON.ship_visible_to_team(state, probe, 2))
-	assert(not probe.has("probe_expires"))
-	probe["position"] = point
-	ECON._work_probe(state, probe, 0.0)
-	assert(probe["probe_expires"] == float(state["elapsed"]) + ECON.PROBE_LIFETIME)
-	state["elapsed"] = float(probe["probe_expires"]) - 1.0
-	assert(not ECON._probe_expired(state, probe))
-	state["elapsed"] = float(probe["probe_expires"])
-	assert(ECON._probe_expired(state, probe) and ECON.science_scan_ready(state, vessel))
-	ECON._prepare_combat_hulls(state, ECON.military_graph(state), 0.0)
-	assert(state["ships"].size() == 1)
-	print("PASS: probe launch ownership, cooldown, command rejection, cloak and expiration")
+	ECON.initialize_diplomacy(state)
+	assert(ECON.diplomacy_declare_war(state, 1, 2))
+	var order: Dictionary = {"kind": "scan", "target": 103}
+	assert(not ECON.issue_unit_order(state, 2, [101], order, false))
+	assert(not ECON.issue_unit_order(state, 1, [101, 103], order, false))
+	assert(not ECON.autocast_enabled(vessel, "scan"))
+	assert(ECON.issue_unit_order(state, 1, [102, 101], order, false))
+	assert(vessel.get("hack_target") == 103 and ECON.science_scan_ready(state, second))
+	assert(not ECON.issue_unit_order(state, 1, [102], order, false))
+	assert(ECON.set_autocast(state, 1, [101, 102], "scan", true))
+	ECON._dispatch_auto_hacks(state)
+	assert(second.get("hack_target") == 104)
+	assert(not ECON.science_scan_ready(state, vessel) and not ECON.science_scan_ready(state, second))
+	state["elapsed"] = ECON.HACK_DURATION
+	ECON._finish_hacks(state)
+	assert(enemy["owner"] == 1 and other["owner"] == 1)
+	assert(not ECON.science_scan_ready(state, vessel))
+	state["elapsed"] = ECON.SCAN_COOLDOWN
+	assert(ECON.science_scan_ready(state, vessel) and ECON.science_scan_ready(state, second))
+	print("PASS: grouped hack chooses one Lab, reserves target, auto distinct targets and cooldown")
 
 func _test_science_repair() -> void:
 	var map: Dictionary = {"seed": 42, "points": [Vector2.ZERO, Vector2(5000, 0)], "edges": [[0, 1]], "fields": []}
@@ -4408,7 +4420,7 @@ func _initialize() -> void:
 	_test_ai_capital_fleets()
 	_test_miner_service_orders()
 	_test_science_repair()
-	_test_science_probe()
+	_test_science_hack()
 	_test_repair_pauses_wander()
 	_test_mining_lasers()
 	_test_yard_autobuild_and_station_approach()
@@ -8949,7 +8961,19 @@ func _test_diplomacy_choice_actions() -> void:
 	assert(ECON.authority_diplomacy_for(state, 3, "decline_alliance", 1, true))
 	assert(ECON.diplomatic_relation(state, 1, 3) == ECON.DIPLO_NEUTRAL)
 	assert(not ECON.authority_diplomacy_for(state, 3, "accept_alliance", 1, true))
-	print("PASS: explicit accept/decline preserves hostility until mutual consent")
+	assert(ECON.diplomacy_declare_war(state, 1, 3))
+	assert(ECON.diplomacy_offer_peace(state, 1, 3))
+	assert(not ECON.authority_diplomacy_for(state, 1, "always_decline_peace", 3, true))
+	assert(ECON.authority_diplomacy_for(state, 3, "always_decline_peace", 1, true))
+	state["elapsed"] += 1000.0
+	assert(not ECON.diplomacy_offer_peace(state, 1, 3))
+	assert(ECON.empires_hostile(state, 1, 3))
+	assert(ECON.diplomacy_offer_peace(state, 3, 1))
+	assert(ECON.authority_diplomacy_for(state, 1, "accept_peace", 3, true))
+	state["elapsed"] += ECON.TRUCE_YEARS + 1.0
+	assert(ECON.diplomacy_declare_war(state, 1, 3))
+	assert(not ECON.diplomacy_offer_peace(state, 1, 3))
+	print("PASS: explicit accept/decline and persistent directional truce block")
 
 func _test_bilateral_diplomacy() -> void:
 	var state: Dictionary = _funded_fixture(_planetary_fixture(827, 3), {1: {"team": 1}, 2: {"team": 1}, 3: {"team": 2}}, [1, 2, 3], false)
