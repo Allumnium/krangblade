@@ -5076,7 +5076,7 @@ static func _build_civilian_threat_index(state: Dictionary) -> void:
 	_civilian_threat_ready = true
 	for craft in state.get("ships", []):
 		var point: Vector2 = craft.get("position", Vector2.INF)
-		if not point.is_finite() or not armed(craft):
+		if not point.is_finite() or not armed(craft) or float(craft.get("hp", 0.0)) <= 0.0:
 			continue
 		var radius: float = maxf(CIVILIAN_THREAT_CLEARANCE, TERRITORY_CLAIM_RADIUS + 350.0) if craft["kind"] == "pirate_base" else CIVILIAN_THREAT_CLEARANCE
 		_spatial_insert(_civilian_threat_cells, point, CIVILIAN_THREAT_CELL, {"point": point, "radius": radius, "owner": int(craft["owner"]), "hull": craft})
@@ -5127,16 +5127,14 @@ static func _civilian_threat_waypoint(origin: Vector2, target: Vector2, threats:
 	# This is a soft preference, not a guarantee or hard route prohibition.
 	return target if best == direct else best
 
-static func _civilian_navigation_target(craft: Dictionary, target: Vector2) -> Vector2:
-	if _movement_wall_state.is_empty() or not _civilian_auto_travel(craft):
-		return target
-	var state: Dictionary = _movement_wall_state
+static func _civilian_local_threats(state: Dictionary, craft: Dictionary) -> Array:
+	var threats: Array = []
 	var owner: int = int(craft.get("owner", 0))
 	if owner <= 0 or not state.has("diplomacy"):
-		return target
+		return threats
 	var reach: float = sensor_radius(str(craft["kind"]))
 	if reach <= EPS:
-		return target
+		return threats
 	if not _civilian_threat_ready:
 		_build_civilian_threat_index(state)
 	var origin: Vector2 = craft["position"]
@@ -5144,7 +5142,6 @@ static func _civilian_navigation_target(craft: Dictionary, target: Vector2) -> V
 	var region: int = REGIONAL_TOPOLOGY.region_at(state["map"], origin) if regional else -1
 	var cell := Vector2i((origin / CIVILIAN_THREAT_CELL).floor())
 	var span: int = ceili(reach / CIVILIAN_THREAT_CELL)
-	var threats: Array = []
 	var team: int = _combat_group(state, owner)
 	for y in range(-span, span + 1):
 		for x in range(-span, span + 1):
@@ -5156,7 +5153,33 @@ static func _civilian_navigation_target(craft: Dictionary, target: Vector2) -> V
 				if threat.has("hull") and not ship_visible_to_team(state, threat["hull"], team):
 					continue
 				threats.append(threat)
-	return REGIONAL_TRANSIT.clip_motion(state["map"], origin, _civilian_threat_waypoint(origin, target, threats, state["map"]["size"]))
+	return threats
+
+static func _civilian_navigation_target(craft: Dictionary, target: Vector2) -> Vector2:
+	if _movement_wall_state.is_empty() or not _civilian_auto_travel(craft):
+		return target
+	var state: Dictionary = _movement_wall_state
+	return REGIONAL_TRANSIT.clip_motion(state["map"], craft["position"], _civilian_threat_waypoint(craft["position"], target, _civilian_local_threats(state, craft), state["map"]["size"]))
+
+# Avoid locally observed hostile coverage of a gateway assembly disk.
+# Only source-region gates are filtered; no remote threat omniscience.
+# A manual order or emergency withdrawal is not subject to this policy.
+static func _civilian_safe_gates(state: Dictionary, region: int, known: Variant, threats: Array) -> Variant:
+	if threats.is_empty():
+		return known
+	var allowed: Dictionary = {} if known == null else known.duplicate()
+	for gate in state["map"]["gates"]:
+		var id: int = int(gate["id"])
+		if known == null:
+			allowed[id] = true
+		if int(gate["region"]) != region:
+			continue
+		for threat in threats:
+			var clearance: float = float(threat["radius"]) + REGIONAL_TOPOLOGY.ASSEMBLY_RADIUS
+			if (gate["position"] as Vector2).distance_squared_to(threat["point"]) <= clearance * clearance:
+				allowed.erase(id)
+				break
+	return allowed
 
 static func _navigate(ship: Dictionary, target: Vector2, budget: float, direct_fast_path: bool = true, shared_rock_fast_path: bool = true, target_velocity: Vector2 = Vector2.ZERO) -> float:
 	if budget > EPS:
@@ -9485,12 +9508,30 @@ static func _regional_travel(map_data: Dictionary, ship: Dictionary, point: Vect
 	var target: int = REGIONAL_TOPOLOGY.region_at(map_data, point)
 	if source >= 0 and source == target:
 		return false
+	ship.erase("_regional_gate_intent")
 	var gate_id: int = REGIONAL_TRANSIT.next_gate(map_data, pos, point)
 	# Actual movement must use the same observed route as civilian planning.
 	# Explicit moves and emergency withdrawal retain their authority behavior.
 	if not _movement_wall_state.is_empty() and (_civilian_auto_travel(ship) or ship.get("unit_order", {}).get("kind", "") == "colonize"):
-		var route: Array[int] = REGIONAL_TOPOLOGY.gate_route(map_data, source, target, _civilian_known_gates(_movement_wall_state, int(ship["owner"])))
+		var known: Variant = _civilian_known_gates(_movement_wall_state, int(ship["owner"]))
+		var threats: Array = _civilian_local_threats(_movement_wall_state, ship) if _civilian_auto_travel(ship) else []
+		var allowed: Variant = _civilian_safe_gates(_movement_wall_state, source, known, threats)
+		var route: Array[int] = REGIONAL_TOPOLOGY.gate_route(map_data, source, target, allowed)
 		gate_id = -1 if route.is_empty() else route[0]
+		if gate_id < 0 and source >= 0 and not threats.is_empty() and dt > 0.0:
+			# Keep cargo and destination intact. Withdraw locally if already
+			# threatened; otherwise hold and retry on the next movement tick.
+			var escape: Vector2 = Vector2.ZERO
+			for threat in threats:
+				var offset: Vector2 = pos - (threat["point"] as Vector2)
+				var depth: float = float(threat["radius"]) + REGIONAL_TOPOLOGY.ASSEMBLY_RADIUS - offset.length()
+				if depth > 0.0:
+					var axis: Vector2 = offset.normalized() if offset.length_squared() > EPS else pos.direction_to(map_data["regions"][source]["center"])
+					escape += axis * depth
+			if source >= 0 and not escape.is_zero_approx():
+				var safe_point: Vector2 = REGIONAL_TRANSIT.clip_motion(map_data, pos, pos + escape)
+				_navigate(ship, safe_point, _navigation_budget(ship, safe_point, dt))
+				return true
 	if gate_id < 0 or dt <= 0.0:
 		ship["navigation_target"] = pos
 		return true
