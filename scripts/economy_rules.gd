@@ -135,20 +135,20 @@ const ECONOMY_BUILDINGS = {
 # All material quantities are unitless; fractional quantities remain authoritative.
 const HOME_POPULATION: float = 400.0 # plus 50 orbital residents: 450 total
 const ORBITAL_HOUSING_POPULATION: float = 50.0
-const ECO_HOUSING_FOOD: float = 0.08
+const ECO_HOUSING_FOOD: float = 0.10
 const ORBITAL_HOUSING_COST: Dictionary = {"Metals": 25.0}
 const COLONY_POPULATION: float = 250.0
 const COLONY_TRANSFORM_TIME: float = 30.0
 const COLONY_MIN_ORIGIN_POPULATION: float = 500.0
 const STATION_POPULATION_GROWTH: float = 1.0
-const HABITATION_POPULATION_GROWTH: float = 4.0
+const HABITATION_POPULATION_GROWTH: float = 5.0
 const HABITABLE_GROWTH_BONUS: float = 0.25
 const FOOD_GROWTH_BONUS: float = 0.20
 const FOOD_GROWTH_THRESHOLD: float = 0.5
-const PRODUCTION_PER_LEVEL: float = 4.0
-const CRYSTALS_PER_LEVEL: float = 4.0
+const PRODUCTION_PER_LEVEL: float = 5.0
+const CRYSTALS_PER_LEVEL: float = 5.0
 const CRYSTAL_COST_MULTIPLIER: float = 40.0
-const FOOD_PER_LEVEL: float = 4.0
+const FOOD_PER_LEVEL: float = 5.0
 # Every 2,500 resident Pop consume one Food per simulation second.
 const POPULATION_PER_FOOD_RATE: float = 2500.0
 const FARM_VARIATION: float = 0.05
@@ -226,9 +226,9 @@ const MARKET_MAX_FACTOR: float = 4.0
 const MARKET_IMPACT_PER_TON: float = 0.001
 const MARKET_RECOVERY_YEARS: float = 180.0
 const TRADE_EXPORT_BONUS: float = 0.10
-const WAREHOUSE_CAPACITIES = [200.0, 2200.0, 4200.0] # Crystal capacity before rewards
+const WAREHOUSE_CAPACITIES = [200.0, 2700.0, 5200.0] # Crystal capacity before rewards
 const BASE_METAL_CAPACITY: float = 400.0
-const WAREHOUSE_CAPACITY_PER_LEVEL: float = 2000.0
+const WAREHOUSE_CAPACITY_PER_LEVEL: float = 2500.0
 # Each tier is 3x the previous one, with each price fitting in the
 # immediately preceding warehouse capacity.
 const WAREHOUSE_COSTS = [
@@ -2479,7 +2479,7 @@ static func eco_housing_count(p: Dictionary) -> int:
 	return int(p.get("orbital_housing", 0)) + (p.get("yards", []) as Array).size()
 
 static func eco_capacity(p: Dictionary) -> float:
-	return (float(p.get("orbital_housing", 0)) * 4.0 + float((p.get("yards", []) as Array).size())) * ORBITAL_HOUSING_POPULATION
+	return (float(p.get("orbital_housing", 0)) * 5.0 + float((p.get("yards", []) as Array).size())) * ORBITAL_HOUSING_POPULATION
 
 static func eco_population(p: Dictionary) -> float:
 	var total: float = maxf(0.0, float(p.get("population", 0.0)))
@@ -14597,7 +14597,7 @@ static func _resolve_shipyard_damage(state: Dictionary, graph: Dictionary, yard_
 				item["yard_slot"] = int(item["yard_slot"]) - 1
 		# Residents are lost proportionally when their housing is destroyed.
 		var eco: float = eco_population(planet)
-		var lost: float = minf(eco, eco / maxf(1.0, float(eco_housing_count(planet))))
+		var lost: float = minf(eco, eco * ORBITAL_HOUSING_POPULATION / maxf(ORBITAL_HOUSING_POPULATION, eco_capacity(planet)))
 		for y in range(planet["yards"].size()):
 			planet["yards"][y]["station_slot"] = shipyard_port(planet, y)
 		planet["yards"].remove_at(location.y)
