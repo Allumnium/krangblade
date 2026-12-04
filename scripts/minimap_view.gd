@@ -2,6 +2,7 @@ extends RefCounted
 ## Client minimap presentation, coordinate conversion, pointer navigation and target hints.
 ## Match retains modal gating, authoritative command dispatch and camera updates.
 const ECONOMY = preload("res://scripts/economy_rules.gd")
+const REGIONAL_VIEW = preload("res://scripts/regional_view.gd")
 const HUD = preload("res://scripts/ui_theme.gd")
 const TERRITORY_VIEW = preload("res://scripts/territory_view.gd")
 const FOG_OF_WAR = preload("res://scripts/fog_of_war.gd")
@@ -85,6 +86,8 @@ func order_hint(mouse: InputEventMouseButton, state: Dictionary, pending_command
 		return {}
 	var world: Vector2 = (mouse.position - area.position) / area.size * map_size.call()
 	var hint: Dictionary = {"world": world, "entity": -1, "field": -1, "wreck": -1, "star": -1}
+	if not mouse.alt_pressed:
+		hint["regional_gate"] = REGIONAL_VIEW.hit(state["map"], mouse.position, func(p: Vector2) -> Vector2: return _minimap_point(p, area), area.size.x / map_size.call().x, func(id: int) -> bool: return not ECONOMY.regional_gate_connection(state, local_player.call(), id).is_empty(), true)
 	var graph: Dictionary = ECONOMY.military_graph(state)
 	var count: int = state["planets"].size()
 	var nearest: float = 5.0
@@ -158,9 +161,9 @@ func draw(selected: int, selected_units: Array[int], selected_field: int, select
 	territory_view.draw_claims(minimap, area.position, area.size)
 	for i in range(points.size()):
 		var tint := Color("#40566b")
-		if i < count:
+		if i < count and (known[i] or not state["map"].has("regions")):
 			minimap.draw_circle(locations[i], 1.8, Color("#a3b0bb") if known[i] else tint)
-		elif known[i] and bool(state["map"]["fields"][i - count].get("antimatter", false)):
+		elif i >= count and known[i] and bool(state["map"]["fields"][i - count].get("antimatter", false)):
 			tint = HUD.COLORS[ECONOMY.ANTIMATTER]
 			minimap.draw_rect(Rect2(locations[i] - Vector2.ONE * 1.8, Vector2.ONE * 3.6), tint, false, 1.0)
 		if (i < count and i == selected and not station_selected and selected_units.is_empty() and selected_field < 0) or (i >= count and i - count == selected_field and selected_rock < 0 and bool(state["map"]["fields"][i - count].get("antimatter", false))):
@@ -185,6 +188,7 @@ func draw(selected: int, selected_units: Array[int], selected_field: int, select
 		var corner: Vector2 = _minimap_point(Vector2.ZERO, area)
 		var far: Vector2 = _minimap_point(map_size.call(), area)
 		minimap.draw_texture_rect_region(fog_state.texture, Rect2(corner, far - corner), Rect2(Vector2.ZERO, map_size.call() / fog_state.mask_world_cell()))
+	REGIONAL_VIEW.draw(minimap, state["map"], func(p: Vector2) -> Vector2: return _minimap_point(p, area), area.size.x / map_size.call().x, func(id: int) -> bool: return fog_state.discovered(state, viewer, "gates", id), state.get("regional_gate_deadlines", {}), float(state["elapsed"]), false, fog_visible)
 	# Mirror the main map's live hull visibility and interpolation; do not
 	# reveal undiscovered system ownership. Reuse this frame's pose cache and
 	# submit every hull dot as one triangle batch.

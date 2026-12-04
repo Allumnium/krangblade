@@ -12,6 +12,7 @@ const MATCH_SETTINGS = preload("res://scripts/match_settings.gd")
 const MATCH_NOTICE_UI = preload("res://scripts/match_notice_ui.gd")
 const HULL_ART = preload("res://scripts/hull_art.gd")
 const FOG_OF_WAR = preload("res://scripts/fog_of_war.gd")
+const REGIONAL_VIEW = preload("res://scripts/regional_view.gd")
 const TERRITORY_VIEW = preload("res://scripts/territory_view.gd")
 const CAMERA_VIEW = preload("res://scripts/camera_view.gd")
 const UI_COMMAND_DETAILS = {
@@ -2509,6 +2510,7 @@ func _draw_queued_order_overlay() -> void:
 # unexplored space, while limiting live entity targets to observed information.
 func _draw_command_overlay_content(state: Dictionary) -> void:
 	var viewport_bounds := Rect2(Vector2.ZERO, map_canvas.size)
+	REGIONAL_VIEW.draw(queued_order_overlay, state["map"], _screen_point, _fit() * camera.zoom, func(id: int) -> bool: return fog_state.discovered(state, _me(), "gates", id), state.get("regional_gate_deadlines", {}), float(state["elapsed"]), true, _fog_visible)
 	var poses: Dictionary = {}
 	var service_refs: Dictionary = {}
 	var all_refs: Dictionary = _frame_service_refs(state)
@@ -2603,7 +2605,7 @@ func _draw_command_overlay_content(state: Dictionary) -> void:
 				if endpoint.is_finite():
 					var destination: Vector2 = _screen_point(endpoint)
 					order_view.draw_destination_ghost(craft["kind"], destination, active_order.get("heading", destination - start), order_tint)
-			elif craft.has("local_move_target") and not bool(craft.get("retreating", false)) and active_order.get("kind", "") not in ["attack", "follow", "repair", "deposit", "salvage", "mine", "warp_travel"]:
+			elif craft.has("local_move_target") and not bool(craft.get("retreating", false)) and active_order.get("kind", "") not in ["attack", "follow", "repair", "deposit", "salvage", "mine", "warp_travel", "regional_gate"]:
 				var destination: Vector2 = _screen_point(craft["local_move_target"])
 				order_view.draw_destination_ghost(craft["kind"], destination, active_order.get("heading", destination - start), order_tint)
 	if not selected_units.is_empty():
@@ -5190,6 +5192,16 @@ func _command_at(point: Vector2, force_position: bool = false, patrol: bool = fa
 		return
 	var graph: Dictionary = ECONOMY.military_graph(state)
 	var world: Vector2 = minimap_hint.get("world", _world_point(point))
+	if not force_position and not patrol and not explicit_attack:
+		var gate_id: int = int(minimap_hint.get("regional_gate", -1)) if not minimap_hint.is_empty() else REGIONAL_VIEW.hit(state["map"], point, _screen_point, _fit() * camera.zoom, func(id: int) -> bool: return not ECONOMY.regional_gate_connection(state, _me(), id).is_empty())
+		if gate_id >= 0:
+			var gate_order: Dictionary = {"kind": "regional_gate", "target": gate_id}
+			var eligible: Array[int] = []
+			for craft in state["ships"]:
+				if owned.has(int(craft["id"])) and ECONOMY.unit_order_valid(state, graph, craft, gate_order, append):
+					eligible.append(int(craft["id"]))
+			_issue_order(eligible, gate_order, append)
+			return
 	if patrol:
 		var anchor: int = ECONOMY.patrol_node(state, graph, _me(), world)
 		var fighters: Array[int] = []

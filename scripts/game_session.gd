@@ -824,6 +824,8 @@ func _activate_match(snapshot: Dictionary, map_seed: int) -> void:
 	diagnostic_snapshot_bytes = 0
 	var map_data: Dictionary = MAP.tutorial_opening(map_seed) if tutorial_active else MAP.generate(map_seed, players.size(), map_layout, pirate_level, map_settings, game_mode)
 	economy = ECONOMY.create(map_data, players, RULES.ordered_peers(players))
+	if map_data.has("regions"):
+		economy["fog_of_war"] = true
 	if not tutorial_active:
 		if game_mode == RULES.MODE_CONQUEST:
 			ECONOMY.initialize_conquest(economy)
