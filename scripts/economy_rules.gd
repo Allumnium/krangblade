@@ -661,6 +661,8 @@ static func team_sensor_contacts(state: Dictionary, team: int, live: Dictionary,
 	var shares: Dictionary = {}
 	var factors: Dictionary = {}
 	var bucket_size: float = 1.0
+	var map_data: Dictionary = state.get("map", {})
+	var regional: bool = map_data.has("regions")
 	for ship in state.get("ships", []):
 		var kind: String = str(ship["kind"])
 		var radius: float = sensor_radius(kind)
@@ -677,7 +679,7 @@ static func team_sensor_contacts(state: Dictionary, team: int, live: Dictionary,
 				if not factors.has(owner):
 					factors[owner] = hull_sensor_radius(state, ship) / radius
 				radius *= float(factors[owner])
-			sources.append([position, radius * radius])
+			sources.append([position, radius * radius, REGIONAL_TOPOLOGY.region_at(map_data, position) if regional else -1])
 			bucket_size = maxf(bucket_size, radius)
 		elif SHIP_KINDS.has(kind) and not (vision_rows_has(live, vision_cell(position)) if row_mode else live.has(vision_cell(position))) and ship_visible_to_team(state, ship, team):
 			candidates.append(ship)
@@ -693,11 +695,14 @@ static func team_sensor_contacts(state: Dictionary, team: int, live: Dictionary,
 	for ship in candidates:
 		var position: Vector2 = ship["position"]
 		var center: Vector2i = Vector2i((position / bucket_size).floor())
+		var region_id: int = REGIONAL_TOPOLOGY.region_at(map_data, position) if regional else -1
+		if regional and region_id < 0:
+			continue
 		var detected: bool = false
 		for y in range(-1, 2):
 			for x in range(-1, 2):
 				for source in buckets.get(center + Vector2i(x, y), []):
-					if position.distance_squared_to(source[0]) <= float(source[1]):
+					if (not regional or int(source[2]) == region_id) and position.distance_squared_to(source[0]) <= float(source[1]):
 						detected = true
 						break
 				if detected:
@@ -926,6 +931,62 @@ static func _shares_group_vision(state: Dictionary, viewer: int, source: int) ->
 # or live visibility decisions. Rebuild the exact source map every call so
 # movement, owner/sensor changes and removals cannot leave stale coverage.
 static func team_vision(state: Dictionary, team: int, ship_cache: Variant = null, row_mode: bool = false) -> Dictionary:
+	if state["map"].has("regions"):
+		return _regional_team_vision(state, team, ship_cache, row_mode)
+	return _team_vision_sources(state, team, ship_cache, row_mode)
+
+# Union sources only within their own playable disk. Reuse the existing
+# exact row stamping and per-region source caches; never clip a global union
+# because a sensor from another region could then reveal the remote disk.
+static func _regional_team_vision(state: Dictionary, team: int, ship_cache: Variant, row_mode: bool) -> Dictionary:
+	if team <= 0:
+		return {}
+	var map_data: Dictionary = state["map"]
+	var active: Dictionary = {}
+	for ship in state.get("ships", []):
+		if ship.has("position") and _shares_group_vision(state, team, _combat_group(state, int(ship["owner"]))):
+			var region_id: int = REGIONAL_TOPOLOGY.region_at(map_data, ship["position"])
+			if region_id >= 0:
+				active[region_id] = true
+	for index in range(state["planets"].size()):
+		if _shares_group_vision(state, team, _combat_group(state, int(state["planets"][index]["owner"]))):
+			active[int(map_data["system_regions"][index])] = true
+	var caches: Dictionary = {}
+	if ship_cache != null:
+		if ship_cache.get("regional_geometry") != map_data["regions"] or not ship_cache.has("regional_caches"):
+			ship_cache.clear()
+			ship_cache["regional_geometry"] = map_data["regions"].duplicate(true)
+			ship_cache["regional_caches"] = {}
+		caches = ship_cache["regional_caches"]
+	var result: Dictionary = {}
+	for region_id in active:
+		var region: Dictionary = map_data["regions"][region_id]
+		if not caches.has(region_id):
+			caches[region_id] = {}
+		var cache: Dictionary = caches[region_id]
+		var rows: Dictionary = _team_vision_sources(state, team, cache, true, region_id)
+		if not cache.has("region_mask"):
+			var mask: Dictionary = {}
+			_stamp_vision(mask, region["center"], float(region["radius"]), true)
+			cache["region_mask"] = mask
+		var mask: Dictionary = cache["region_mask"]
+		for y in rows:
+			if not mask.has(y):
+				continue
+			var boundary: Vector2i = mask[y][0]
+			for span: Vector2i in rows[y]:
+				var first: int = maxi(span.x, boundary.x)
+				var last: int = mini(span.y, boundary.y)
+				if first > last:
+					continue
+				if row_mode:
+					_append_vision_span(result, y, first, last)
+				else:
+					for x in range(first, last + 1):
+						result[Vector2i(x, y)] = true
+	return _normalize_vision_rows(result) if row_mode else result
+
+static func _team_vision_sources(state: Dictionary, team: int, ship_cache: Variant = null, row_mode: bool = false, region_id: int = -1) -> Dictionary:
 	if ship_cache != null and ship_cache.get("row_mode", false) != row_mode:
 		ship_cache.clear()
 		ship_cache["row_mode"] = row_mode
@@ -946,6 +1007,8 @@ static func team_vision(state: Dictionary, team: int, ship_cache: Variant = null
 		if not owner_shares.has(owner):
 			owner_shares[owner] = _shares_group_vision(state, team, _combat_group(state, owner))
 		if not bool(owner_shares[owner]) or not ship.has("position"):
+			continue
+		if region_id >= 0 and REGIONAL_TOPOLOGY.region_at(state["map"], ship["position"]) != region_id:
 			continue
 		var kind: String = str(ship["kind"])
 		var factor: float = 1.0
@@ -986,6 +1049,8 @@ static func team_vision(state: Dictionary, team: int, ship_cache: Variant = null
 	for index in range(state["planets"].size()):
 		var system: Dictionary = state["planets"][index]
 		if not _shares_group_vision(state, team, _combat_group(state, int(system["owner"]))):
+			continue
+		if region_id >= 0 and int(state["map"]["system_regions"][index]) != region_id:
 			continue
 		var point: Vector2 = state["map"]["points"][index]
 		var weight: int = system_presence_weight(system)
@@ -13816,8 +13881,15 @@ static func _stance_weapon_range(ship: Dictionary) -> float:
 static func _stance_can_chase(state: Dictionary, ship: Dictionary) -> bool:
 	return military_hull(str(ship["kind"])) and not bool(ship.get("holding", false)) and not _stop_waiting(state, ship) and not _unit_order_running(ship) and ship.get("order_queue", []).is_empty() and ship.get("route", []).is_empty() and not ship.has("local_move_target") and not ship.has("launch_rally") and not ship.has("repair_target") and not ship.has("patrol_from") and not bool(ship.get("retreating", false))
 
-static func _stance_valid(state: Dictionary, frame: COMBAT_FRAME, team: int, target: int) -> bool:
-	return team > 0 and target != -1 and frame.positions.has(target) and int(frame.team_by_id.get(target, 0)) > 0 and _combat_groups_hostile(state, team, int(frame.team_by_id[target])) and (not frame.by_id.has(target) or ship_visible_to_team(state, frame.by_id[target], team))
+static func _same_playable_region(state: Dictionary, origin: Vector2, target: Vector2) -> bool:
+	var map_data: Dictionary = state.get("map", {})
+	if not map_data.has("regions"):
+		return true
+	var region_id: int = REGIONAL_TOPOLOGY.region_at(map_data, origin)
+	return region_id >= 0 and region_id == REGIONAL_TOPOLOGY.region_at(map_data, target)
+
+static func _stance_valid(state: Dictionary, frame: COMBAT_FRAME, team: int, target: int, origin: Vector2) -> bool:
+	return team > 0 and target != -1 and frame.positions.has(target) and _same_playable_region(state, origin, frame.positions[target]) and int(frame.team_by_id.get(target, 0)) > 0 and _combat_groups_hostile(state, team, int(frame.team_by_id[target])) and (not frame.by_id.has(target) or ship_visible_to_team(state, frame.by_id[target], team))
 
 static func _stance_candidates(frame: COMBAT_FRAME, pos: Vector2, radius: float) -> Array:
 	if not frame.stance_cells_ready:
@@ -13853,7 +13925,7 @@ static func _stance_nearest(state: Dictionary, frame: COMBAT_FRAME, pos: Vector2
 	for candidate in _stance_candidates(frame, pos, radius):
 		var id: int = int(candidate)
 		var distance: float = pos.distance_squared_to(frame.positions[id])
-		if distance <= best and (distance < best or target == -1 or id < target) and _stance_valid(state, frame, team, id):
+		if distance <= best and (distance < best or target == -1 or id < target) and _stance_valid(state, frame, team, id, pos):
 			best = distance
 			target = id
 	return target
@@ -13882,7 +13954,7 @@ static func _stance_rescue_target(state: Dictionary, frame: COMBAT_FRAME, ship: 
 		if distance <= nearest and (distance < nearest or victim == -1 or id < victim):
 			nearest = distance
 			victim = id
-			attacker = source if _stance_valid(state, frame, team, source) and pos.distance_squared_to(frame.positions[source]) <= sensor * sensor else -1
+			attacker = source if _stance_valid(state, frame, team, source, pos) and pos.distance_squared_to(frame.positions[source]) <= sensor * sensor else -1
 	if victim != -1:
 		ship["stance_rescue"] = victim
 	return attacker
@@ -13903,7 +13975,7 @@ static func _stance_select_target(state: Dictionary, frame: COMBAT_FRAME, ship: 
 		if float(ship.get("defend_until", -1.0)) < float(state["elapsed"]):
 			return -1
 		return _stance_nearest(state, frame, pos, team, radius)
-	if chase and _stance_valid(state, frame, team, target):
+	if chase and _stance_valid(state, frame, team, target, pos):
 		var point: Vector2 = frame.positions[target]
 		var within_sensor: bool = pos.distance_squared_to(point) <= sensor * sensor
 		if aggressive and within_sensor:
@@ -13922,7 +13994,7 @@ static func _stance_select_target(state: Dictionary, frame: COMBAT_FRAME, ship: 
 		var ally_owner: int = int(ally["owner"])
 		var source: int = int(ally.get("stance_hit_source", -1))
 		if (ally_owner == int(ship["owner"]) or empires_allied(state, int(ship["owner"]), ally_owner)) and float(state["elapsed"]) - float(ally.get("stance_hit_time", -INF)) <= STANCE_RESCUE_WINDOW and source != -1 and frame.positions.has(source) and _combat_groups_hostile(state, team, int(frame.team_by_id.get(source, 0))):
-			if _stance_valid(state, frame, team, source) and pos.distance_squared_to(frame.positions[source]) <= sensor * sensor:
+			if _stance_valid(state, frame, team, source, pos) and pos.distance_squared_to(frame.positions[source]) <= sensor * sensor:
 				var anchor: Vector2 = ship["stance_anchor"]
 				if anchor.distance_to(frame.positions[source]) <= float(ship["stance_leash"]) + radius:
 					ship["stance_target"] = source
@@ -14016,7 +14088,7 @@ static func _best_weapon_heading(kind: String, heading: Vector2, delta: Vector2)
 	return direction if best_score <= 0.0 else best
 
 static func _mount_target(state: Dictionary, frame: COMBAT_FRAME, candidates: Array, mount: Dictionary, pos: Vector2, heading: Vector2, team: int, focus: int) -> int:
-	if _stance_valid(state, frame, team, focus) and mount_can_fire(mount, heading, frame.positions[focus] - pos):
+	if _stance_valid(state, frame, team, focus, pos) and mount_can_fire(mount, heading, frame.positions[focus] - pos):
 		return focus
 	var best: float = pow(float(mount["range"]), 2.0)
 	var result: int = -1
@@ -14024,7 +14096,7 @@ static func _mount_target(state: Dictionary, frame: COMBAT_FRAME, candidates: Ar
 		var id: int = int(candidate)
 		var delta: Vector2 = frame.positions[id] - pos
 		var distance: float = delta.length_squared()
-		if distance <= best and (distance < best or result == -1 or id < result) and _stance_valid(state, frame, team, id) and mount_can_fire(mount, heading, delta):
+		if distance <= best and (distance < best or result == -1 or id < result) and _stance_valid(state, frame, team, id, pos) and mount_can_fire(mount, heading, delta):
 			best = distance
 			result = id
 	return result
@@ -14054,7 +14126,7 @@ static func _direct_ray(state: Dictionary, frame: COMBAT_FRAME, ship: Dictionary
 	var result: int = -1
 	for candidate in _stance_candidates(frame, pos, reach + STATION_VISUAL_RADIUS):
 		var id: int = int(candidate)
-		if not _stance_valid(state, frame, team, id):
+		if not _stance_valid(state, frame, team, id, pos):
 			continue
 		var radius: float = STATION_VISUAL_RADIUS if frame.station_targets.has(id) else 34.0
 		if frame.by_id.has(id):
@@ -14195,7 +14267,7 @@ static func _fire_stance_weapons(state: Dictionary, frame: COMBAT_FRAME, ship: D
 
 static func _pirate_retaliation_target(state: Dictionary, frame: COMBAT_FRAME, ship: Dictionary) -> int:
 	var attacker: int = int(ship.get("stance_hit_source", -1))
-	if float(state["elapsed"]) - float(ship.get("stance_hit_time", -INF)) <= 18.0 and _stance_valid(state, frame, PIRATE_COMBAT_GROUP, attacker):
+	if float(state["elapsed"]) - float(ship.get("stance_hit_time", -INF)) <= 18.0 and _stance_valid(state, frame, PIRATE_COMBAT_GROUP, attacker, frame.positions[ship["id"]]):
 		return attacker
 	return -1
 
@@ -14220,7 +14292,7 @@ static func _combat_hull(state: Dictionary, frame: COMBAT_FRAME, ship: Dictionar
 			var pos: Vector2 = frame.positions[int(ship["id"])]
 			var can_defend: bool = _pirate_can_defend(state, int(ship.get("pirate_faction", ship["id"])))
 			var target: int = int(ship.get("pirate_target", -1)) if can_defend and ship.get("pirate_phase", "") == "hunt" else -1
-			if not _stance_valid(state, frame, PIRATE_COMBAT_GROUP, target) or not frame.positions.has(target) or pos.distance_to(frame.positions[target]) > _stance_weapon_range(ship):
+			if not _stance_valid(state, frame, PIRATE_COMBAT_GROUP, target, pos) or not frame.positions.has(target) or pos.distance_to(frame.positions[target]) > _stance_weapon_range(ship):
 				target = _stance_nearest(state, frame, pos, PIRATE_COMBAT_GROUP, _stance_weapon_range(ship)) if can_defend else _pirate_retaliation_target(state, frame, ship)
 			if target != -1:
 				ship["motion_facing_target"] = _best_weapon_heading(str(ship["kind"]), ship.get("heading", Vector2.UP), frame.positions[target] - pos)
@@ -14287,7 +14359,7 @@ static func _combat_hull(state: Dictionary, frame: COMBAT_FRAME, ship: Dictionar
 		for candidate in _stance_candidates(frame, pos, sight):
 			var id: int = int(candidate)
 			var distance: float = pos.distance_squared_to(frame.positions[id])
-			if distance <= nearest and (distance < nearest or contact == -1 or id < contact) and center.distance_squared_to(frame.positions[id]) <= limit * limit and _stance_valid(state, frame, team, id):
+			if distance <= nearest and (distance < nearest or contact == -1 or id < contact) and center.distance_squared_to(frame.positions[id]) <= limit * limit and _stance_valid(state, frame, team, id, pos):
 				nearest = distance
 				contact = id
 		ship["combat_target"] = contact if contact >= 0 else -1
@@ -14300,7 +14372,7 @@ static func _combat_hull(state: Dictionary, frame: COMBAT_FRAME, ship: Dictionar
 		_fire_mounted_weapons(state, frame, ship, pos, team, dt, contact, false)
 		return
 	var focus: int = int(ship.get("attack_order", -1))
-	if not _stance_valid(state, frame, team, focus):
+	if not _stance_valid(state, frame, team, focus, pos):
 		focus = _stance_nearest(state, frame, pos, team, _stance_weapon_range(ship))
 	ship["combat_target"] = focus if focus >= 0 else -1
 	ship["yard_target"] = focus if focus < -1 else -1
@@ -20902,7 +20974,7 @@ static func _detect_cloaked(state: Dictionary, ships: Array, cells: Dictionary, 
 						continue
 					var sensor_kind: String = str(sensor.get("kind", ""))
 					var radius: float = STATION_SIGHT if sensor_kind == "station" else (sight_radius("science_ship") if sensor_kind == "science_ship" else CLOAK_DETECTION_RANGE)
-					if pos.distance_squared_to(positions[sensor_id]) <= radius * radius:
+					if pos.distance_squared_to(positions[sensor_id]) <= radius * radius and _same_playable_region(state, pos, positions[sensor_id]):
 						detected.append(sensor_team)
 		ship["cloak_detected"] = detected
 
