@@ -159,11 +159,13 @@ static func damage_step(fraction: float) -> int:
 	return clampi(ceili((1.0 - clampf(fraction, 0.0, 1.0)) * 10.0 - 0.00001), 0, 10)
 
 static func damage_text_color(fraction: float, shield: bool = false) -> Color:
+	if shield:
+		return PORTRAIT_BLUE
 	if fraction <= 0.33:
 		return PORTRAIT_RED
 	if fraction <= 0.66:
 		return PORTRAIT_ORANGE
-	return PORTRAIT_BLUE if shield else PORTRAIT_GREEN
+	return PORTRAIT_GREEN
 
 static func damage_region_color(uv: Vector2, step: int) -> Color:
 	# Upper-left, lower-right, core, upper-right, lower-left.

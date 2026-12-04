@@ -281,7 +281,10 @@ func _initialize() -> void:
 	assert(inspector.damage_region_color(Vector2(0.5, 0.5), 6) == inspector.PORTRAIT_ORANGE)
 	assert(inspector.damage_region_color(Vector2(0.2, 0.8), 6) == inspector.PORTRAIT_GREEN)
 	assert(inspector.damage_text_color(0.4) == inspector.PORTRAIT_ORANGE)
-	assert(inspector.damage_text_color(1.0, true) == inspector.PORTRAIT_BLUE)
+	for fraction in [0.0, 0.2, 0.4, 0.66, 1.0]:
+		assert(inspector.damage_text_color(fraction, true) == inspector.PORTRAIT_BLUE)
+	assert(inspector.damage_text_color(0.2) == inspector.PORTRAIT_RED)
+	assert(inspector.damage_text_color(1.0) == inspector.PORTRAIT_GREEN)
 	assert(LIGHT_BATCHES.shield_impact({}, 1.0) == 0.0)
 	assert(is_equal_approx(LIGHT_BATCHES.shield_impact({"shield_hit": 1.0}, 1.0), 1.0))
 	assert(LIGHT_BATCHES.shield_impact({"shield_hit": 1.0}, 2.0) == 0.0)

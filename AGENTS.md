@@ -1,5 +1,7 @@
 # Solarchy — standing project instructions
 
+- v0.201.9: Destroyer base recipe 300 Metals (unchanged), 300 Crystals and explicit 2,500 GC. Railgun Ship unchanged (200 Metals, 500 Crystals, 8,800 calculated GC). Shield numbers stay blue regardless of depletion; hull health text and single/group portrait wear already use hull HP alone. Preserve separate shield bars. Regression assertions added; runtime/visual/ENet pending.
+
 - v0.201.8: Defense Cannon construction and upgrades retired for AI and humans, consistent with already-removed station cards. Reject old station and legacy unit build/upgrade requests; existing and Imperial prebuilt cannons retain combat behavior. Other spatial construction unchanged. Regression and ENet fixture updated; execution pending.
 
 - v0.201.7: Cruiser base recipe 200 Metals (unchanged), 100 Crystals and explicit 1,000 GC; standard modifiers and queue escrow retained. Destroyer unchanged (300 Metals, 750 Crystals, 13,200 calculated GC before modifiers). Regression assertions added; runtime/ENet pending.
