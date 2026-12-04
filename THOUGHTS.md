@@ -1,5 +1,7 @@
 # Solarchy — active thoughts
 
+- v0.201.16: Strategic identity redesign discussed. Permanent secret factions, universal disconnected regions and 20-second staggered gate assembly, visible three-slot attachments, faction flagships, deployable ground-target siege and public identity/social signals are recorded in TODO REG-1–7. Gate traffic rules, shared-mode faction research, replacement of planetary upgrades, flagship progression/loss, Nomadic population and economy, siege friendly fire and exact balance remain open; this is a planning-only change, not implementation authorization.
+
 - v0.201.15: Use existing planetary_engineering ID for Miniaturization; retain 500 RP (250 individual) and Planetary Enrichment exclusion, no extra research branch. Interpret all building types as repeatable station economy upgrades, not shipyard classes or one-off structures. Runtime/ENet pending.
 
 - v0.201.14: Interpret 'an even 5' as a fivefold effect multiplier across the previous economy upgrade rebalance, not a new cost or tier cap. Fix unequal housing capacity weighting on yard loss; preserve automatic yard capacity. Validation pending.
