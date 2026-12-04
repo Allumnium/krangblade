@@ -2096,11 +2096,15 @@ static func _work_pirate(state: Dictionary, ship: Dictionary, dt: float, frame: 
 			destination = destination.clamp(Vector2.ZERO, state["map"]["size"])
 			if armed(ship) and not point.is_equal_approx(live):
 				ship["motion_facing_target"] = point.direction_to(live) if point.distance_to(live) > preferred_engagement_range(str(ship["kind"])) * 1.1 else _best_weapon_heading(str(ship["kind"]), ship.get("heading", Vector2.UP), live - point)
+			if _regional_travel(state["map"], ship, live, dt):
+				return
 			_navigate(ship, destination, minf(pace * dt, _combat_navigation_budget(ship, destination, velocity, dt)), true, true, velocity)
 			return
 		ship["pirate_target"] = -1
 		ship["pirate_phase"] = "roam"
 		destination = point
+	if _regional_travel(state["map"], ship, destination, dt):
+		return
 	_navigate(ship, destination, minf(pace * dt, _navigation_budget(ship, destination, dt)))
 
 static func _pirate_fire(state: Dictionary, ship: Dictionary, positions: Dictionary, by_id: Dictionary, cells: Dictionary, teams: Dictionary, damage: Dictionary, killed_by: Dictionary, health: Dictionary, slots: Dictionary, hull_health: PackedFloat64Array, dt: float) -> void:
@@ -3722,6 +3726,8 @@ static func _work_launch_rally(state: Dictionary, ship: Dictionary, dt: float, r
 	ship["leg"] = 0.0
 	# Arrive in the vicinity, not at a shared exact coordinate. Separation
 	# can otherwise keep a crowded fleet fighting the same arrival target.
+	if _regional_travel(state["map"], ship, rally["point"], dt):
+		return true
 	var distance: float = (ship["position"] as Vector2).distance_to(rally["point"])
 	if distance > RALLY_ARRIVAL_RADIUS:
 		_navigate(ship, rally["point"], minf(_navigation_budget(ship, rally["point"], dt, RALLY_ARRIVAL_RADIUS * 0.9), distance - RALLY_ARRIVAL_RADIUS * 0.9))
@@ -5440,6 +5446,8 @@ static func _move(state: Dictionary, ship: Dictionary, dt: float, explicit_dock:
 			first_target = explicit_dock
 		elif ship.get("kind", "") not in MILITARY_KINDS and (int(ship.get("source", -1)) == int(route[0]) or int(ship.get("dest", -1)) == int(route[0]) or ship.get("mining_mode", "") == "approach"):
 			first_target = _service_point(state, ship, int(route[0]))
+	if not route.is_empty() and _regional_travel(state["map"], ship, first_target, dt):
+		return false
 	var distance: float = _cruise_travel_speed(ship, remaining, dt, (ship["position"] as Vector2).direction_to(first_target)) * dt
 	while not route.is_empty() and distance > EPS:
 		var node: int = int(route[0])
@@ -5453,6 +5461,8 @@ static func _move(state: Dictionary, ship: Dictionary, dt: float, explicit_dock:
 		var endpoint: Vector2 = _waiting_berth(state, ship, next, dock_range, next.direction_to(ship["position"])) if service and dock_range > EPS else next
 		if service and dock_range > EPS:
 			endpoint = _moving_berth_goal(state, ship, node, next, endpoint, dock_range, dt)
+		if _regional_travel(state["map"], ship, next, dt):
+			return false
 		distance -= _navigate(ship, endpoint, distance)
 		if (ship["position"] as Vector2).distance_to(next) > (dock_range if service else 0.0) + EPS:
 			ship["leg"] = _lane_progress(points, ship)
@@ -5469,6 +5479,8 @@ static func _move(state: Dictionary, ship: Dictionary, dt: float, explicit_dock:
 		var endpoint: Vector2 = _waiting_berth(state, ship, dock, dock_range, dock.direction_to(ship["position"])) if dock_range > EPS and (explicit_dock.is_finite() or (state.has("planets") and has_station(state["planets"][here]))) else dock
 		if dock_range > EPS:
 			endpoint = _moving_berth_goal(state, ship, here, dock, endpoint, dock_range, dt)
+		if _regional_travel(state["map"], ship, dock, dt):
+			return false
 		_navigate(ship, endpoint, distance)
 		return (ship["position"] as Vector2).distance_to(dock) <= (dock_range if explicit_dock.is_finite() or (state.has("planets") and has_station(state["planets"][here])) else 0.0) + EPS
 	return true
@@ -5652,7 +5664,7 @@ static func _choose_delivery(state: Dictionary, ship: Dictionary, teams: Array[i
 		var first: Array[int] = _path(state, teams, team, here, a, cache)
 		if first.is_empty():
 			continue
-		var first_length: float = (ship["position"] as Vector2).distance_to(station_position(state, a, float(state["elapsed"])))
+		var first_length: float = REGIONAL_TRANSIT.travel_cost(state["map"], ship["position"], station_position(state, a, float(state["elapsed"])), FREIGHTER_SPEED)
 		for b in destination_nodes:
 			if a == b or local_teams[b] != team:
 				continue
@@ -5666,7 +5678,7 @@ static func _choose_delivery(state: Dictionary, ship: Dictionary, teams: Array[i
 			var second: Array[int] = _path(state, teams, team, a, b, cache)
 			if second.is_empty():
 				continue
-			var distance: float = first_length + station_position(state, a, float(state["elapsed"])).distance_to(station_position(state, b, float(state["elapsed"])))
+			var distance: float = first_length + REGIONAL_TRANSIT.travel_cost(state["map"], station_position(state, a, float(state["elapsed"])), station_position(state, b, float(state["elapsed"])), FREIGHTER_SPEED)
 			# Prefer unserved routes over another freighter racing for the same stock.
 			var key := Vector2i(a, b)
 			distance *= 0.75 if int(convoy_routes.get(key, 0)) > 0 else (1.0 + float(assigned_routes.get(key, 0)))
@@ -5700,7 +5712,7 @@ static func _pick_loaded_destination(state: Dictionary, ship: Dictionary, teams:
 		var path: Array[int] = _path(state, teams, team, int(ship["at"]), i, cache)
 		if path.is_empty():
 			continue
-		var distance: float = (ship["position"] as Vector2).distance_to(station_position(state, i, float(state["elapsed"])))
+		var distance: float = REGIONAL_TRANSIT.travel_cost(state["map"], ship["position"], station_position(state, i, float(state["elapsed"])), FREIGHTER_SPEED)
 		if distance < best:
 			best = distance
 			best_dest = i
@@ -5815,7 +5827,7 @@ static func _stage_candidate(state: Dictionary, graph: Dictionary, ship: Diction
 			break
 	if not depot_exists:
 		return {}
-	var distance: float = (ship["position"] as Vector2).distance_to(point)
+	var distance: float = REGIONAL_TRANSIT.travel_cost(state["map"], ship["position"], point, FREIGHTER_SPEED)
 	return {"node": node, "anchor": anchor, "point": point, "path": path, "score": distance / maxf(1.0, demand)}
 
 # One receiving berth plus the estimated number of holds in transit.
@@ -6039,6 +6051,8 @@ static func _work_resource_stage(state: Dictionary, graph: Dictionary, ship: Dic
 		return true
 	ship["route"] = []
 	ship["leg"] = 0.0
+	if _regional_travel(state["map"], ship, point, dt):
+		return true
 	_navigate(ship, point, minf(_navigation_budget(ship, point, dt), (ship["position"] as Vector2).distance_to(point)))
 	# Meet the selected worker; recalculate its berth on staggered searches.
 	_work_opportunistic_salvage(state, graph, ship, dt, busy, cells, false, threats)
@@ -6347,7 +6361,7 @@ static func _choose_carried_export(state: Dictionary, ship: Dictionary, teams: A
 		var path: Array[int] = _path(state, teams, team, int(ship["at"]), node, cache)
 		if path.is_empty() and int(ship["at"]) != node:
 			continue
-		var distance: float = (ship["position"] as Vector2).distance_to(station_position(state, node, float(state["elapsed"])))
+		var distance: float = REGIONAL_TRANSIT.travel_cost(state["map"], ship["position"], station_position(state, node, float(state["elapsed"])), FREIGHTER_SPEED)
 		var score: float = value / (100.0 + distance) * _ai_imperial_trade_weight(state, owner, buyer)
 		if score > best:
 			best = score
@@ -6633,7 +6647,7 @@ static func _mining_depot(state: Dictionary, ship: Dictionary, teams: Array[int]
 		var p: Dictionary = state["planets"][i]
 		if int(p["owner"]) != int(ship["owner"]) or not has_station(p) or (not allow_full and empire_storage_free(state, p, resource) <= EPS) or not _civilian_transit_allowed(state, team, teams[i]):
 			continue
-		var distance: float = origin.distance_to(station_position(state, i, float(state["elapsed"])))
+		var distance: float = REGIONAL_TRANSIT.travel_cost(state["map"], origin, station_position(state, i, float(state["elapsed"])), MINER_SPEED)
 		if distance < best:
 			best = distance
 			chosen = i
@@ -6898,7 +6912,7 @@ static func _best_mining_chunk(state: Dictionary, ship: Dictionary, teams: Array
 			if chunk_depot < 0:
 				continue
 			var rock: Vector2 = chunk["position"]
-			var distance: float = (ship["position"] as Vector2).distance_to(rock) + rock.distance_to(depot_positions[chunk["resource"]])
+			var distance: float = REGIONAL_TRANSIT.travel_cost(state["map"], ship["position"], rock, MINER_SPEED) + REGIONAL_TRANSIT.travel_cost(state["map"], rock, depot_positions[chunk["resource"]], MINER_SPEED)
 			var priority: int = 0 if chunk["resource"] == "Metals" else 1
 			if priority < best_priority or (priority == best_priority and distance < best_distance):
 				best_priority = priority
@@ -7205,6 +7219,8 @@ static func _miner_outbound(state: Dictionary, ship: Dictionary, field: Dictiona
 	var rock: Vector2 = _update_mining_rock(ship, field, chunk, elapsed)
 	var target: Vector2 = ship["mining_target"]
 	var span: Vector2 = target - origin
+	if _regional_travel(state["map"], ship, target, dt):
+		return
 	_navigate(ship, target, _navigation_budget(ship, target, dt))
 	ship["field_leg"] = clampf(((ship["position"] as Vector2) - origin).dot(span) / maxf(EPS, span.length_squared()), 0.0, 1.0)
 	if (ship["position"] as Vector2).distance_to(target) <= 0.1:
@@ -7510,7 +7526,7 @@ static func military_graph(state: Dictionary) -> Dictionary:
 	if not cached_military_graph.is_empty() and is_same(cached_military_source, map_data):
 		return cached_military_graph
 	cached_military_source = map_data
-	if not cached_military_graph.is_empty() and cached_military_map.get("points") == map_data["points"] and cached_military_map.get("edges") == map_data["edges"] and cached_military_map.get("field_positions") == _field_positions(map_data) and cached_military_map.get("field_edges") == map_data.get("field_edges", []) and cached_military_map.get("size") == map_data.get("size", MAP.SIZE):
+	if not cached_military_graph.is_empty() and cached_military_map.get("points") == map_data["points"] and cached_military_map.get("edges") == map_data["edges"] and cached_military_map.get("field_positions") == _field_positions(map_data) and cached_military_map.get("field_edges") == map_data.get("field_edges", []) and cached_military_map.get("size") == map_data.get("size", MAP.SIZE) and cached_military_map.get("regions", []) == map_data.get("regions", []) and cached_military_map.get("gates", []) == map_data.get("gates", []):
 		return cached_military_graph
 	var points: Array = map_data["points"].duplicate()
 	var edges: Array = map_data["edges"].duplicate()
@@ -7547,6 +7563,10 @@ static func military_graph(state: Dictionary) -> Dictionary:
 		sector_neighbor_squares.append(squares)
 	cached_military_map = {"points": map_data["points"].duplicate(), "edges": map_data["edges"].duplicate(true), "field_positions": _field_positions(map_data), "field_edges": map_data.get("field_edges", []).duplicate(true), "size": map_data.get("size", MAP.SIZE)}
 	cached_military_graph = {"points": points, "edges": edges, "adjacent": adjacent, "paths": {}, "sector_radii": sector_radii, "sector_neighbors": sector_neighbors, "sector_neighbor_squares": sector_neighbor_squares, "system_count": map_data["points"].size(), "map_size": map_data.get("size", MAP.SIZE)}
+	if map_data.has("regions"):
+		for key in ["regions", "gates"]:
+			cached_military_map[key] = map_data[key].duplicate(true)
+			cached_military_graph[key] = map_data[key]
 	_index_sector_bounds(cached_military_graph, base_radius)
 	_index_navigation_junctions(cached_military_graph)
 	return cached_military_graph
@@ -7621,7 +7641,7 @@ static func _military_paths(graph: Dictionary, goal: int) -> Dictionary:
 	if goal >= 0 and goal < points.size():
 		var destination: Vector2 = points[goal]
 		for node in range(points.size()):
-			distances[node] = (points[node] as Vector2).distance_to(destination)
+			distances[node] = REGIONAL_TRANSIT.travel_cost(graph, points[node], destination, FIGHTER_SPEED)
 			if node != goal:
 				next_hop[node] = goal
 	var result: Dictionary = {"goal": goal, "distance": distances, "next": next_hop}
@@ -7636,7 +7656,7 @@ static func _military_approach(graph: Dictionary, ship: Dictionary, paths: Dicti
 	var position: Vector2 = ship.get("position", _initial_position(points, ship))
 	var distance: float = INF
 	if goal >= 0 and goal < points.size():
-		distance = position.distance_to(points[goal])
+		distance = REGIONAL_TRANSIT.travel_cost(graph, position, points[goal], base_ship_speed(str(ship.get("kind", "fighter"))))
 	return {"distance": distance, "anchor": goal, "reverse": false, "edge": false}
 
 
@@ -9383,6 +9403,29 @@ static func _work_science(state: Dictionary, graph: Dictionary, ship: Dictionary
 		_finish_manual(ship)
 	return true
 
+# Only strategic travel calls this helper: tactical pursuit, local avoidance,
+# direct control and wandering must not silently opt into a gateway.
+static func _regional_travel(map_data: Dictionary, ship: Dictionary, point: Vector2, dt: float) -> bool:
+	if not map_data.has("regions"):
+		return false
+	var pos: Vector2 = ship["position"]
+	var source: int = REGIONAL_TOPOLOGY.region_at(map_data, pos)
+	var target: int = REGIONAL_TOPOLOGY.region_at(map_data, point)
+	if source >= 0 and source == target:
+		return false
+	var gate_id: int = REGIONAL_TRANSIT.next_gate(map_data, pos, point)
+	if gate_id < 0 or dt <= 0.0:
+		ship["navigation_target"] = pos
+		return true
+	var gate: Dictionary = map_data["gates"][gate_id]
+	ship["_regional_gate_intent"] = gate_id
+	if REGIONAL_TRANSIT.in_assembly(gate, pos):
+		ship["navigation_target"] = pos
+	else:
+		var gate_point: Vector2 = gate["position"]
+		_navigate(ship, gate_point, _navigation_budget(ship, gate_point, dt))
+	return true
+
 static func _manual_travel(state: Dictionary, graph: Dictionary, ship: Dictionary, node: int, point: Vector2, dt: float, reach: float = 0.0, transit_point: Vector2 = Vector2.INF) -> bool:
 	var pos: Vector2 = ship["position"]
 	var budget: float = _cruise_travel_speed(ship, maxf(0.0, pos.distance_to(point) - reach), dt, pos.direction_to(point)) * dt
@@ -9392,24 +9435,8 @@ static func _manual_travel(state: Dictionary, graph: Dictionary, ship: Dictionar
 	ship["dest"] = nav["node"]
 	if military_hull(str(ship["kind"])):
 		ship["operation_target"] = node
-	if state["map"].has("regions"):
-		var map_data: Dictionary = state["map"]
-		var source_region: int = REGIONAL_TOPOLOGY.region_at(map_data, pos)
-		var target_region: int = REGIONAL_TOPOLOGY.region_at(map_data, point)
-		if source_region != target_region:
-			var gate_id: int = REGIONAL_TRANSIT.next_gate(map_data, pos, point)
-			if gate_id < 0:
-				return false
-			var gate: Dictionary = map_data["gates"][gate_id]
-			ship["_regional_gate_intent"] = gate_id
-			var gate_point: Vector2 = gate["position"]
-			if REGIONAL_TRANSIT.in_assembly(gate, pos):
-				ship["navigation_target"] = pos
-			else:
-				_navigate(ship, gate_point, _navigation_budget(ship, gate_point, dt))
-			return false
-		if source_region < 0:
-			return false
+	if _regional_travel(state["map"], ship, point, dt):
+		return false
 	var travel_point: Vector2 = transit_point if transit_point.is_finite() else point
 	_navigate(ship, travel_point, minf(budget, maxf(0.0, pos.distance_to(point) - reach)))
 	# Vector2 stores single-precision coordinates in the standard engine.
@@ -14992,7 +15019,7 @@ static func _ai_colony_target(state: Dictionary, player: int, ship: Dictionary, 
 		if reserved.has(node) or colony_path(state, player, ship, node).is_empty():
 			continue
 		var richness: float = float(state["planets"][node]["abundance"].get("Metals", 0.0))
-		var score: float = position.distance_to(points[node]) / (1.0 + minf(richness, 2.0) * 0.15) * (1.0 if has_planets(state["planets"][node]) else 1.6)
+		var score: float = REGIONAL_TRANSIT.travel_cost(state["map"], position, points[node], base_ship_speed("colony_ship")) / (1.0 + minf(richness, 2.0) * 0.15) * (1.0 if has_planets(state["planets"][node]) else 1.6)
 		if score < best:
 			best = score
 			target = node
@@ -15612,6 +15639,8 @@ static func _work_armada_trade(state: Dictionary, frame: STEP_FRAME, ship: Dicti
 		var budget: float = _cruise_travel_speed(ship, distance, dt, pos.direction_to(goal)) * dt
 		ship["route"] = []
 		ship["leg"] = 0.0
+		if _regional_travel(state["map"], ship, goal, dt):
+			return
 		_navigate(ship, intent.get("transit_point", goal), minf(budget, distance))
 		if pos.distance_to(goal) <= 30.01:
 			ship["motion_facing_target"] = intent["axis"]
@@ -16793,6 +16822,8 @@ static func _move_formation(graph: Dictionary, ship: Dictionary, dt: float) -> b
 		var next: Vector2 = points[int(route[0])]
 		var direction: Vector2 = (next - origin).normalized()
 		var waypoint: Vector2 = next + _formation_offset(ship, direction)
+		if _regional_travel(graph, ship, next, dt):
+			return false
 		budget -= _navigate(ship, waypoint, budget)
 		if (ship["position"] as Vector2) != waypoint:
 			ship["leg"] = _lane_progress(points, ship)
@@ -16825,6 +16856,8 @@ static func _coordinate_formations(state: Dictionary, graph: Dictionary, dt: flo
 		var first: Dictionary = group[0]
 		var origin: Vector2 = points[int(first["at"])]
 		var endpoint: Vector2 = points[int(first["route"][0])]
+		if graph.has("regions") and REGIONAL_TOPOLOGY.region_at(graph, origin) != REGIONAL_TOPOLOGY.region_at(graph, endpoint):
+			continue # Each hull assembles at the actual gateway instead.
 		var axis: Vector2 = (endpoint - origin).normalized()
 		var length: float = origin.distance_to(endpoint)
 		if length <= EPS:
@@ -17459,6 +17492,10 @@ static func _dispatch_explorers(state: Dictionary, graph: Dictionary) -> void:
 			if progress.is_empty():
 				craft["explore_progress"] = {"point": craft["position"], "time": now}
 			elif now >= float(progress["time"]) + 12.0:
+				var gate_id: int = REGIONAL_TRANSIT.next_gate(state["map"], craft["position"], craft["local_move_target"])
+				if gate_id >= 0 and state.get("regional_gate_deadlines", {}).has(gate_id) and REGIONAL_TRANSIT.in_assembly(state["map"]["gates"][gate_id], craft["position"]):
+					craft["explore_progress"] = {"point": craft["position"], "time": now}
+					continue
 				if (craft["position"] as Vector2).distance_to(progress["point"]) < VISION_CELL:
 					var blocked: Dictionary = craft.get("explore_blocked", {})
 					var cell := Vector2i((craft["local_move_target"] as Vector2) / spacing)
@@ -18766,14 +18803,15 @@ static func step(state: Dictionary, dt: float, profile: Dictionary = {}, motion_
 	for ship in (state["ships"] as Array).duplicate():
 		_step_hull(state, frame, ship, dt)
 	_step_settle_movement(state, frame, dt)
+	var pre_jump_positions: Dictionary = {}
 	if regional:
 		if dt > 0.0:
-			REGIONAL_TRANSIT.settle(state)
+			pre_jump_positions = REGIONAL_TRANSIT.settle(state)
 		else:
 			REGIONAL_TRANSIT.begin_step(state)
 	_finish_hacks(state)
 	_dispatch_auto_hacks(state)
-	_collect_resource_drops(state, frame, dt)
+	_collect_resource_drops(state, frame, dt, pre_jump_positions)
 	_locomotion_dt = 0.0
 	_locomotion_used.clear()
 	_locomotion_speed_caps.clear()
@@ -19801,6 +19839,8 @@ static func _step_military_motion(state: Dictionary, frame: STEP_FRAME, ship: Di
 		if patrol_point.is_finite():
 			ship["route"] = []
 			ship["leg"] = 0.0
+			if _regional_travel(state["map"], ship, patrol_point, dt):
+				return
 			_navigate(ship, patrol_point, _navigation_budget(ship, patrol_point, dt))
 			ship["patrol_arrived"] = (ship["position"] as Vector2).distance_to(patrol_point) <= EPS
 			if ship["patrol_arrived"]:
@@ -19812,7 +19852,7 @@ static func _step_military_motion(state: Dictionary, frame: STEP_FRAME, ship: Di
 # Sweep the actual movement segment to avoid missing drops at cruise speed.
 const RESOURCE_DROP_PICKUP_RADIUS: float = 36.0
 
-static func _collect_resource_drops(state: Dictionary, frame: STEP_FRAME, dt: float) -> void:
+static func _collect_resource_drops(state: Dictionary, frame: STEP_FRAME, dt: float, pre_jump_positions: Dictionary = {}) -> void:
 	var piles: Dictionary = state.get("salvage", {})
 	if dt <= EPS or piles.is_empty():
 		return
@@ -19825,7 +19865,9 @@ static func _collect_resource_drops(state: Dictionary, frame: STEP_FRAME, dt: fl
 		var owner: int = int(ship["owner"])
 		if not stations.has(owner) or not SHIP_KINDS.has(ship.get("kind", "")) or bool(ship.get("rogue", false)) or colony_morphing(ship):
 			continue
-		var finish: Vector2 = ship["position"]
+		# A gateway jump has no traversed segment in the void. Sweep only
+		# the physical approach, ending at the pre-jump position.
+		var finish: Vector2 = pre_jump_positions.get(ship["id"], ship["position"])
 		var start: Vector2 = frame.combat_positions.get(int(ship["id"]), finish)
 		if start.distance_squared_to(finish) <= EPS * EPS:
 			continue
