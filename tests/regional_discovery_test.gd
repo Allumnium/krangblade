@@ -42,5 +42,54 @@ func _initialize() -> void:
 	assert(fog._initial_map["regional_preset"] == "Hub")
 	assert(fog._initial_map["points"] == map_data["points"])
 	assert(fog.discovered(state, 1, "gates", 0))
+	_test_regional_vision()
 	print("PASS: private gate discovery, connection without remote survey, authenticated explicit transit, queued hold and regional fog template")
 	quit()
+
+# A deliberately enlarged sensor reaches the neighboring disk geometrically.
+# Neither live authority coverage nor the cached client mask may reveal it.
+func _test_regional_vision() -> void:
+	var map_data: Dictionary = M.generate(827, 2, "Hub", M.DEFAULT_PIRATES, {}, M.MODE_CONQUEST)
+	var state: Dictionary = E.create(map_data, {1: {"team": 1}, 2: {"team": 2}}, [1, 2])
+	var craft: Dictionary = state["ships"][3]
+	craft["kind"] = "scout"
+	var home: Dictionary = map_data["regions"][0]
+	var remote: Dictionary = map_data["regions"][2]
+	var direction: Vector2 = (home["center"] as Vector2).direction_to(remote["center"])
+	craft["position"] = home["center"] + direction * (float(home["radius"]) - 200.0)
+	var outside: Vector2 = home["center"] + direction * (float(home["radius"]) + 500.0)
+	var remote_edge: Vector2 = remote["center"] - direction * (float(remote["radius"]) - 500.0)
+	var rewards: Array = []
+	for i in range(40):
+		rewards.append("rank_sensor")
+	state["objectives"] = {1: {"rewards": rewards}}
+	var cache: Dictionary = {}
+	var rows: Dictionary = E.team_vision_rows(state, 1, cache)
+	var cells: Dictionary = E.team_vision(state, 1)
+	assert(cells.has(E.vision_cell(craft["position"])))
+	assert(not cells.has(E.vision_cell(outside)))
+	assert(not cells.has(E.vision_cell(remote_edge)))
+	assert(not E.vision_rows_has(rows, E.vision_cell(outside)))
+	assert(not E.vision_rows_has(rows, E.vision_cell(remote_edge)))
+	var enemy: Dictionary = {}
+	for other in state["ships"]:
+		if int(other["owner"]) == 2:
+			enemy = other
+			break
+	assert(not enemy.is_empty())
+	enemy["position"] = remote_edge
+	assert(not E.team_sensor_contacts(state, 1, rows, true).has(enemy["id"]))
+	assert(E.initialize_diplomacy(state))
+	assert(E.diplomacy_declare_war(state, 1, 2))
+	var frame = preload("res://scripts/combat_frame.gd").new()
+	frame.positions[enemy["id"]] = remote_edge
+	frame.team_by_id[enemy["id"]] = 2
+	frame.by_id[enemy["id"]] = enemy
+	assert(not E._stance_valid(state, frame, 1, enemy["id"], craft["position"]))
+	assert(E._stance_valid(state, frame, 1, enemy["id"], remote_edge))
+	craft["position"] = remote_edge
+	rows = E.team_vision_rows(state, 1, cache)
+	assert(E.vision_rows_has(rows, E.vision_cell(remote_edge)))
+	assert(not E.vision_rows_has(rows, E.vision_cell(outside)))
+	assert(E.team_vision(state, 1).has(E.vision_cell(remote_edge)))
+	print("PASS: regional vision cannot illuminate void or remote disk, including cached post-jump coverage")
