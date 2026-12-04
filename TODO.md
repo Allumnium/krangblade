@@ -1,5 +1,7 @@
 # Solarchy — development TODO
 
+- [ ] v0.201.12: Verify simplified right-aligned Crown and Conquest objectives at varied viewport sizes; no reward label, unchanged victory rules and tutorial visibility. Visual/runtime/ENet pending.
+
 ## Next development priorities — game modes and research
 
 - [ ] v0.201.10: Verify Railgun Ship half-price recipe, payment/refund and modifiers, AI and ENet; visually verify match result tabs in Conquest, Crown favor victory and Imperial collapse, including reopened results.

@@ -1,5 +1,7 @@
 # Solarchy — active thoughts
 
+- v0.201.12: Objective HUD text only; retain heading and existing layout/visibility. User reaffirmed immediate commits for approved changes. No gameplay or Codex changes.
+
 - v0.201.11: User requested a future localization plan. Proposed Godot gettext, client-local locale, semantic system events, pseudo-expansion and font QA; text-first, pilot language and optional localized EVA/unit audio later. Candidate languages and budgets remain discussion-only. Roadmap L10N-1–7 in TODO; no runtime changes or implementation approval inferred.
 
 - v0.201.10: Interpret half Destroyer cost as half of all three base recipe components. Results use historical Empire presence/collapse rather than nonzero favor or current owner alone; Conquest has no Favor tab. Other summary categories unchanged. Runtime and visual validation pending.

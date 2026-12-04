@@ -1,5 +1,7 @@
 # Solarchy — standing project instructions
 
+- v0.201.12: Right-align dash-prefixed victory objectives; remove redundant Reward: Win, preserve distinct Conquest conditions and tutorial visibility. Commit approved work immediately using versioned PR/merge workflow. Visual/runtime/ENet pending.
+
 - v0.201.11: Record proposed staged localization roadmap in TODO.md (L10N-1–7); maintain language-independent rule/network identifiers and client-local text as design goals. No localization implementation, language selection or spending authorized yet. Documentation/version only.
 
 - v0.201.10: Railgun Ship base recipe exactly half the Destroyer: 150 Metals, 150 Crystals and explicit 1,250 GC. Results omit Favor tab unless the match had an active or collapsed Empire and was not Conquest. Preserve other tabs and favor history after Imperial capital victory. Regression assertions added; runtime/visual/ENet pending.
