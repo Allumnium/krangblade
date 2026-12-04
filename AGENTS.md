@@ -1,5 +1,7 @@
 # Solarchy — standing project instructions
 
+- v0.201.15: All economy building categories cap at III; existing planetary_engineering research becomes Miniaturization and raises cap to V for its eligible faction(s). Preserve 500 base RP, exclusion with Planetary Enrichment, shared/individual ownership and 5x effects/3x GC prices. Queue-aware authority guards include legacy production; adjust grouped previews, Codex, repeat/AI paths and tests. Shipyard classes and one-off structures unchanged. Runtime/ENet pending.
+
 - v0.201.14: Increase the v0.201.13 economy upgrade effect multiplier from 4x to 5x (production, Housing growth, paid orbital capacity/food and Warehouse expansion). Keep 3x GC costs, reduced caps, base station/yard effects and AI targets. Shipyard loss removes residents in proportion to actual housing capacity, accounting for larger paid modules. Runtime/ENet/balance pending.
 
 - v0.201.13: Station economy upgrades cost 3x GC and provide 4x per-level output, growth, paid orbital capacity/food and warehouse expansion. Round odd existing caps upward (Warehouse 3→2, Housing 3→2/engineering 8→4); uncapped production/orbital tiers stay uncapped. Preserve base station/yard benefits, shipyard class gates, specialized station abilities and build durations. Halve selected AI development targets and Imperial opening tiers. Runtime/ENet/balance pending.

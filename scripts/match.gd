@@ -1919,6 +1919,9 @@ func _refresh_planet_commands(p: Dictionary) -> void:
 			level = ECONOMY.planet_building_level(p, bodies, selected_body, key)
 			description = "%s %s\n%s" % [str(ECONOMY.ECONOMY_BUILDINGS[key]["name"]), UI_TEXT.roman_level(ECONOMY.next_building_level(p, key)), UI_TEXT.economy_building_effect(p, key)]
 			can_build = ECONOMY.building_available(p, key, _state())
+			if ECONOMY.next_production_upgrade_level(p, key) > ECONOMY.building_level_cap(p, _state()):
+				recipe = {}
+				description = "Maximum level built or queued"
 		elif key == "habitation":
 			level = ECONOMY.planet_building_level(p, bodies, selected_body, key)
 			recipe = ECONOMY.habitation_cost(p)
@@ -2017,12 +2020,13 @@ func _station_preview_tier(p: Dictionary, key: String, state: Dictionary) -> int
 	match key:
 		"warehouse":
 			var tier: int = ECONOMY.next_warehouse_level(p)
-			return tier if tier <= ECONOMY.WAREHOUSE_COSTS.size() else 0
+			return tier if tier <= ECONOMY.building_level_cap(p, state) else 0
 		"housing":
 			if ECONOMY.has_planets(p):
 				var tier: int = ECONOMY.next_habitation_level(p)
 				return tier if tier <= ECONOMY.habitation_level_cap(p, state) else 0
-			return ECONOMY.next_orbital_housing_level(p)
+			var orbital_tier: int = ECONOMY.next_orbital_housing_level(p)
+			return orbital_tier if orbital_tier <= ECONOMY.building_level_cap(p, state) else 0
 		"yard":
 			return ECONOMY.next_shipyard_slot(p)
 		"pds":
@@ -2113,20 +2117,24 @@ func _refresh_station_build(primary: Dictionary, owned: bool) -> void:
 			current_level = int(p.get("buildings", {}).get(key, 0))
 			name_text = str(ECONOMY.ECONOMY_BUILDINGS[key]["name"])
 			recipe = ECONOMY.building_cost(p, key)
-			eligible = ECONOMY.production_available(p, key)
+			eligible = ECONOMY.production_available(p, key) and ECONOMY.next_production_upgrade_level(p, key) <= ECONOMY.building_level_cap(p, state)
 			available = ECONOMY.building_available(p, key, _state())
 			var next_level: int = ECONOMY.next_building_level(p, key)
 			display_level = next_level
 			work = ECONOMY.nominal_work("economy_building", next_level)
 			description = UI_TEXT.economy_building_effect(p, key)
+			if ECONOMY.next_production_upgrade_level(p, key) > ECONOMY.building_level_cap(p, state):
+				recipe = {}
+				display_level = ECONOMY.building_level_cap(p, state)
+				description = "Maximum level built or queued"
 			if next_level > current_level + 1:
 				description += "\n%d queued" % (next_level - current_level - 1)
 		elif key == "warehouse":
 			var level: int = ECONOMY.next_warehouse_level(p) - 1
 			current_level = int(p.get("warehouse_level", 0))
 			name_text = "Warehouse"
-			eligible = level < ECONOMY.WAREHOUSE_COSTS.size()
-			display_level = mini(level + 1, ECONOMY.WAREHOUSE_COSTS.size())
+			eligible = level < ECONOMY.building_level_cap(p, state)
+			display_level = mini(level + 1, ECONOMY.building_level_cap(p, state))
 			available = ECONOMY.warehouse_available(p, _state())
 			work = ECONOMY.nominal_work("warehouse", level + 1)
 			description = "Storage: %s Metals · %s Crystals" % [UI_TEXT.resource_amount(ECONOMY.storage_capacity(p, "Metals"), 0), UI_TEXT.resource_amount(ECONOMY.storage_capacity(p, "Crystals"), 0)]
@@ -2168,6 +2176,11 @@ func _refresh_station_build(primary: Dictionary, owned: bool) -> void:
 				var preview: Dictionary = p.duplicate()
 				preview["orbital_housing"] = current_level + 1
 				description = UI_TEXT.habitation_effect(p) + "\n+%.2f Food/s" % (ECONOMY.eco_food(preview) - ECONOMY.eco_food(p))
+				eligible = next_level <= ECONOMY.building_level_cap(p, state)
+				if not eligible:
+					recipe = {}
+					display_level = ECONOMY.building_level_cap(p, state)
+					description = "Maximum level built or queued"
 				if next_level > current_level + 1:
 					description += "\n%d queued" % (next_level - current_level - 1)
 		elif key == "yard":
@@ -2207,7 +2220,7 @@ func _refresh_station_build(primary: Dictionary, owned: bool) -> void:
 		_set_cost_tooltip(button, name_text + (" · %.1f s" % work if not recipe.is_empty() else "") + "\n" + description, recipe, 0.0, _available_cost_resources(p))
 		if not permanent_reason.is_empty():
 			command_card_ui.add_build_blocker(button, permanent_reason)
-		elif key == "warehouse" or kind == "habitation":
+		elif key == "warehouse" or kind in ["habitation", "orbital_housing"] or key in ECONOMY.RESOURCES:
 			if not eligible:
 				command_card_ui.add_build_blocker(button, "Maximum level built or queued")
 		elif key == "pds":
