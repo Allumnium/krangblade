@@ -1499,20 +1499,59 @@ static func initialize_frontier_pirates(state: Dictionary) -> bool:
 		var angle: float = rotation + TAU * float(slot) / float(count)
 		var radius: float = lerpf(home_radius, outer_radius, rng.randf_range(0.60, 0.85))
 		var point: Vector2 = center + Vector2.from_angle(angle) * radius
-		var patch: Vector2 = _pirate_initial_patch(state, point, placed, claims)
+		var patch: Vector2 = _regional_pirate_site(state, slot, rotation, placed, claims) if state["map"].has("regions") else _pirate_initial_patch(state, point, placed, claims)
 		if patch.is_finite():
 			point = patch
+		elif state["map"].has("regions"):
+			continue # Never create a base in inaccessible space.
 		placed.append(point)
 		var origin: int = 0
 		for home in range(1, home_count):
 			if point.distance_squared_to(state["map"]["points"][home]) < point.distance_squared_to(state["map"]["points"][origin]):
 				origin = home
+		if state["map"].has("regions"):
+			var region: int = REGIONAL_TOPOLOGY.region_at(state["map"], point)
+			origin = int(state["map"]["regions"][region]["systems"][0])
+			for node in state["map"]["regions"][region]["systems"]:
+				if point.distance_squared_to(state["map"]["points"][node]) < point.distance_squared_to(state["map"]["points"][origin]):
+					origin = int(node)
 		var base: Dictionary = _spawn_completed_structure(state, PIRATE_OWNER, origin, point, "pirate_base")
 		base["pirate_faction"] = int(base["id"])
 		for hull_slot in range(fleet_size):
 			var kind: String = "cruiser" if hull_slot == 0 else "fighter"
 			_spawn_pirate_hull(state, base, kind, hull_slot)
 	return true
+
+# Regional maps have no guaranteed standalone frontier fields. Reserve
+# neutral regions first, then unclaimed space in other regions if needed.
+# Samples leave room for the yard and initial fleet, away from rocks and gates.
+static func _regional_pirate_site(state: Dictionary, slot: int, rotation: float, placed: Array, claims: Array) -> Vector2:
+	var map_data: Dictionary = state["map"]
+	var regions: Array = map_data["regions"]
+	var home_count: int = int(map_data["player_count"])
+	var neutral_count: int = regions.size() - home_count
+	for pass_index in range(regions.size()):
+		var index: int = home_count + posmod(slot + pass_index, neutral_count) if pass_index < neutral_count else posmod(slot + pass_index - neutral_count, home_count)
+		var region: Dictionary = regions[index]
+		var center: Vector2 = region["center"]
+		var radius: float = float(region["radius"])
+		for sample in range(32):
+			var angle: float = rotation + float(slot) * 2.399963 + TAU * float(sample) / 32.0
+			var point: Vector2 = center + Vector2.from_angle(angle) * radius * (0.65 if sample < 16 else 0.80)
+			if _pirate_claim_depth(point, claims, 350.0) > EPS or placed.any(func(other: Vector2) -> bool: return other.distance_to(point) < 1800.0):
+				continue
+			if map_data["gates"].any(func(gate: Dictionary) -> bool: return (gate["position"] as Vector2).distance_to(point) < REGIONAL_TOPOLOGY.ASSEMBLY_RADIUS * 2.0):
+				continue
+			var clear: bool = true
+			for field in map_data["fields"]:
+				if int(field.get("region", -1)) != index:
+					continue
+				if point.distance_to(field["position"]) < float(field["radius"]) + 350.0:
+					clear = false
+					break
+			if clear:
+				return point
+	return Vector2.INF
 
 # Initial placement uses map geometry directly (the runtime rock index may
 # not exist yet). Prefer distinct frontier patch interiors with yard clearance.
@@ -1630,7 +1669,7 @@ static func _pirate_expansion_goal(state: Dictionary, point: Vector2, bases: Arr
 		if not _pirate_neutral_site(state, node):
 			continue
 		var target: Vector2 = colony_approach_position(state, node, point)
-		var score: float = point.distance_squared_to(target) * 0.85
+		var score: float = pow(REGIONAL_TRANSIT.travel_cost(state["map"], point, target, FIGHTER_SPEED), 2.0) * 0.85
 		if score < best and _pirate_claim_depth(target, claims) <= EPS:
 			best = score
 			goal = target
@@ -1644,7 +1683,7 @@ static func _pirate_expansion_goal(state: Dictionary, point: Vector2, bases: Arr
 		if radius <= EPS or bases.any(func(base: Dictionary) -> bool: return (base["position"] as Vector2).distance_to(center) <= radius + 300.0):
 			continue
 		var target: Vector2 = center + center.direction_to(point) * radius * 0.65
-		var score: float = point.distance_squared_to(target)
+		var score: float = pow(REGIONAL_TRANSIT.travel_cost(state["map"], point, target, FIGHTER_SPEED), 2.0)
 		if score < best and _pirate_claim_depth(target, claims) <= EPS:
 			best = score
 			goal = target
@@ -1772,7 +1811,7 @@ const PIRATE_PREY_PRIORITY = {"ship": 4.0, "miner": 3.5, "colony_ship": 3.0, "sc
 static func _pirate_safe_victim(power: float, target: Dictionary, cells: Dictionary, claims: Array, defense_cache: Variant = null) -> bool:
 	return not target.is_empty() and int(target.get("owner", 0)) > 0 and float(target.get("hp", 1.0)) > EPS and _pirate_cached_defense(target["position"], cells, claims, defense_cache) * PIRATE_ADVANTAGE <= power
 
-static func _pirate_pick_target(point: Vector2, power: float, targets: Array, cells: Dictionary, claims: Array, epoch: int, seed: int, committed: Dictionary = {}, defense_cache: Variant = null) -> Dictionary:
+static func _pirate_pick_target(point: Vector2, power: float, targets: Array, cells: Dictionary, claims: Array, epoch: int, seed: int, committed: Dictionary = {}, defense_cache: Variant = null, map_data: Dictionary = {}) -> Dictionary:
 	# A safe hunt remains committed until the victim dies, defects or becomes protected.
 	if _pirate_safe_victim(power, committed, cells, claims, defense_cache):
 		return committed
@@ -1796,7 +1835,7 @@ static func _pirate_pick_target(point: Vector2, power: float, targets: Array, ce
 		var priority: float = float(PIRATE_PREY_PRIORITY.get(kind, 1.0))
 		var maximum: float = ship_max_hp(kind)
 		var health_fraction: float = clampf(float(target.get("hp", maximum)) / maxf(EPS, maximum), 0.0, 1.0)
-		var value: float = priority * 900.0 - point.distance_to(location) * 1.5 - defense * 300.0 + (1.0 - health_fraction) * 1500.0
+		var value: float = priority * 900.0 - REGIONAL_TRANSIT.travel_cost(map_data, point, location, FIGHTER_SPEED) * 1.5 - defense * 300.0 + (1.0 - health_fraction) * 1500.0
 		if value > best_score:
 			best_score = value
 			best = target
@@ -1804,19 +1843,19 @@ static func _pirate_pick_target(point: Vector2, power: float, targets: Array, ce
 
 # Recruitment is a physical trip, not a teleport or an ownership transfer
 # at the moment of nonpayment. Select from the live base roster only.
-static func _nearest_pirate_base(point: Vector2, bases: Array) -> Dictionary:
+static func _nearest_pirate_base(point: Vector2, bases: Array, map_data: Dictionary = {}) -> Dictionary:
 	var best: Dictionary = {}
 	var distance: float = INF
 	for base in bases:
-		var candidate: float = point.distance_squared_to(base["position"])
+		var candidate: float = REGIONAL_TRANSIT.travel_cost(map_data, point, base["position"], FIGHTER_SPEED)
 		if candidate < distance or (candidate == distance and int(base["id"]) < int(best.get("id", 2147483647))):
 			best = base
 			distance = candidate
 	return best
 
-static func _pirate_recruit_step(craft: Dictionary, bases: Array) -> bool:
+static func _pirate_recruit_step(craft: Dictionary, bases: Array, map_data: Dictionary = {}) -> bool:
 	var point: Vector2 = craft["position"]
-	var base: Dictionary = _nearest_pirate_base(point, bases)
+	var base: Dictionary = _nearest_pirate_base(point, bases, map_data)
 	if base.is_empty():
 		# A surviving rogue can still roam; it never recreates a base.
 		craft["pirate_faction"] = -1
@@ -1890,11 +1929,11 @@ static func _pirate_decisions(state: Dictionary) -> void:
 		var point: Vector2 = craft["position"]
 		if craft.get("pirate_phase", "escape") == "escape":
 			if _pirate_claim_depth(point, claims, 100.0) > EPS:
-				craft["pirate_goal"] = _pirate_escape_point(point, claims, bounds, int(craft["id"]))
+				craft["pirate_goal"] = REGIONAL_TRANSIT.clip_motion(state["map"], point, _pirate_escape_point(point, claims, bounds, int(craft["id"])))
 				continue
 			craft.erase("rogue_origin_owner")
 			craft["pirate_phase"] = "recruit"
-		if craft.get("pirate_phase", "") == "recruit" and not _pirate_recruit_step(craft, bases):
+		if craft.get("pirate_phase", "") == "recruit" and not _pirate_recruit_step(craft, bases, state["map"]):
 			continue
 		_spatial_insert(pirate_cells, point, PIRATE_GROUP_RANGE, craft)
 	var assigned: Dictionary = {}
@@ -1902,7 +1941,7 @@ static func _pirate_decisions(state: Dictionary) -> void:
 	var defense_cache: Dictionary = {}
 	for leader in pirates:
 		var leader_id: int = int(leader["id"])
-		if int(leader["owner"]) != PIRATE_OWNER or assigned.has(leader_id):
+		if int(leader["owner"]) != PIRATE_OWNER or assigned.has(leader_id) or leader.get("pirate_phase", "") in ["escape", "recruit"]:
 			continue
 		var center: Vector2 = leader["position"]
 		var cell := Vector2i(floori(center.x / PIRATE_GROUP_RANGE), floori(center.y / PIRATE_GROUP_RANGE))
@@ -1922,7 +1961,7 @@ static func _pirate_decisions(state: Dictionary) -> void:
 			if _pirate_safe_victim(power, previous, combat_cells, claims, defense_cache):
 				committed = previous
 				break
-		var victim: Dictionary = _pirate_pick_target(center, power, targets, combat_cells, claims, epoch, leader_id, committed, defense_cache) if aggressive and power >= threat * PIRATE_ADVANTAGE else {}
+		var victim: Dictionary = _pirate_pick_target(center, power, targets, combat_cells, claims, epoch, leader_id, committed, defense_cache, state["map"]) if aggressive and power >= threat * PIRATE_ADVANTAGE else {}
 		var destination: Vector2 = center
 		var phase: String = "roam"
 		if not victim.is_empty():
@@ -1943,7 +1982,9 @@ static func _pirate_decisions(state: Dictionary) -> void:
 					destination = regroup
 				else:
 					destination = _pirate_patrol_point(center, cell, pirate_cells, assigned, claims, bounds, leader_id, epoch, faction)
-		_pirate_assign_group(group, phase, int(victim.get("id", -1)), destination, bounds)
+		if phase in ["roam", "retreat"]:
+			destination = REGIONAL_TRANSIT.clip_motion(state["map"], center, destination)
+		_pirate_assign_group(group, phase, int(victim.get("id", -1)), destination, bounds, state["map"])
 
 static func _pirate_gather_group(leader: Dictionary, cell: Vector2i, pirate_cells: Dictionary, assigned: Dictionary) -> Array:
 	var center: Vector2 = leader["position"]
@@ -2039,7 +2080,7 @@ static func _sync_pirate_armada(state: Dictionary, group: Array, used: Dictionar
 		if id > 0:
 			_join_armada(craft, id)
 
-static func _pirate_assign_group(group: Array, phase: String, target_id: int, destination: Vector2, bounds: Vector2) -> void:
+static func _pirate_assign_group(group: Array, phase: String, target_id: int, destination: Vector2, bounds: Vector2, map_data: Dictionary = {}) -> void:
 	var center: Vector2 = _armada_centroid(group)
 	var axis: Vector2 = center.direction_to(destination)
 	if axis.is_zero_approx():
@@ -2056,7 +2097,7 @@ static func _pirate_assign_group(group: Array, phase: String, target_id: int, de
 		craft["pirate_group_slot"] = i
 		craft["pirate_formation_offset"] = slots[int(craft["id"])]
 		craft["pirate_formation_pace"] = pace
-		craft["pirate_goal"] = (destination + (slots[int(craft["id"])] as Vector2)).clamp(Vector2.ZERO, bounds)
+		craft["pirate_goal"] = REGIONAL_TRANSIT.clip_motion(map_data, destination, (destination + (slots[int(craft["id"])] as Vector2)).clamp(Vector2.ZERO, bounds))
 		if phase != "hunt":
 			craft["combat_target"] = -1
 			craft["laser_until"] = -1.0
@@ -15173,7 +15214,7 @@ static func _ai_fleet_move(state: Dictionary, graph: Dictionary, player: int, gr
 	for craft in group:
 		if bool(craft.get("retreating", false)) or (_engaged(craft) and phase != "withdraw"):
 			continue
-		var destination: Vector2 = (point + slots[int(craft["id"])]).clamp(Vector2.ZERO, bounds - Vector2.ONE)
+		var destination: Vector2 = REGIONAL_TRANSIT.clip_motion(state["map"], point, (point + slots[int(craft["id"])]).clamp(Vector2.ZERO, bounds - Vector2.ONE))
 		var order: Dictionary = craft.get("unit_order", {})
 		var previous: Vector2 = order.get("point", Vector2.INF)
 		if phase == "regroup" and (craft["position"] as Vector2).distance_to(destination) <= 30.0 and order.is_empty():
@@ -15247,6 +15288,15 @@ static func _ai_task_forces(state: Dictionary, graph: Dictionary, player: int, h
 				continue
 			record["phase"] = "deploy"
 			phase = "deploy"
+		if state["map"].has("regions"):
+			var map_data: Dictionary = state["map"]
+			var region: int = REGIONAL_TOPOLOGY.region_at(map_data, ready[0]["position"])
+			if ready.any(func(craft: Dictionary) -> bool: return REGIONAL_TOPOLOGY.region_at(map_data, craft["position"]) != region):
+				record.erase("regroup_point")
+				record.erase("regroup_axis")
+				record["phase"] = "deploy"
+				_ai_fleet_move(state, graph, player, ready, point, "deploy", false)
+				continue
 		var missing: bool = ready.size() != group.size()
 		var returned: bool = bool(record.get("waiting_for_repair", false)) and not missing
 		record["waiting_for_repair"] = missing
@@ -15266,7 +15316,7 @@ static func _ai_task_forces(state: Dictionary, graph: Dictionary, player: int, h
 			var regroup: Vector2 = record["regroup_point"]
 			var heading: Vector2 = record["regroup_axis"]
 			_ai_fleet_move(state, graph, player, group, regroup, "regroup", false, heading)
-			if not missing and _armada_assembled(group, regroup, heading, state["map"]["size"]):
+			if not missing and _armada_assembled(group, regroup, heading, state["map"]["size"], state["map"]):
 				record.erase("regroup_point")
 				record.erase("regroup_axis")
 				record["phase"] = "deploy"
@@ -15315,10 +15365,10 @@ static func _ai_task_forces(state: Dictionary, graph: Dictionary, player: int, h
 	state["ai_task_forces"] = records
 
 # Stable slot test accounts for edge-clamped destinations and large formations.
-static func _armada_assembled(group: Array, center: Vector2, axis: Vector2, bounds: Vector2) -> bool:
+static func _armada_assembled(group: Array, center: Vector2, axis: Vector2, bounds: Vector2, map_data: Dictionary = {}) -> bool:
 	var slots: Dictionary = armada_slots(group, axis)
 	for craft in group:
-		var destination: Vector2 = (center + slots[int(craft["id"])]).clamp(Vector2.ZERO, bounds - Vector2.ONE)
+		var destination: Vector2 = REGIONAL_TRANSIT.clip_motion(map_data, center, (center + slots[int(craft["id"])]).clamp(Vector2.ZERO, bounds - Vector2.ONE))
 		if (craft["position"] as Vector2).distance_to(destination) > 45.0:
 			return false
 	return true
@@ -19715,7 +19765,7 @@ static func _step_hull_overrides(state: Dictionary, frame: STEP_FRAME, ship: Dic
 			var preferred: float = preferred_engagement_range(str(ship["kind"]))
 			var enemy: Dictionary = _combat_motion_enemy(frame, int(ship["attack_order"]), ref["entity"])
 			var velocity: Vector2 = enemy["motion_velocity"]
-			if preferred > 0.0 and ((ship["position"] as Vector2).distance_to(point) <= _stance_weapon_range(ship) or not velocity.is_zero_approx()):
+			if preferred > 0.0 and (not state["map"].has("regions") or REGIONAL_TOPOLOGY.region_at(state["map"], ship["position"]) == REGIONAL_TOPOLOGY.region_at(state["map"], point)) and ((ship["position"] as Vector2).distance_to(point) <= _stance_weapon_range(ship) or not velocity.is_zero_approx()):
 				_tactical_maneuver(ship, point, enemy, dt)
 			elif node >= 0:
 				ship["motion_facing_target"] = (ship["position"] as Vector2).direction_to(point)
