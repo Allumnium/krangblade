@@ -65,7 +65,7 @@ static func region_at(topology: Dictionary, point: Vector2) -> int:
 
 ## Return source gate IDs in traversal order. An empty route means either
 ## same-region travel or an invalid/unreachable destination; callers check IDs.
-static func gate_route(topology: Dictionary, start: int, goal: int) -> Array[int]:
+static func gate_route(topology: Dictionary, start: int, goal: int, allowed: Variant = null) -> Array[int]:
 	var regions: Array = topology.get("regions", [])
 	var gates: Array = topology.get("gates", [])
 	if start < 0 or goal < 0 or start >= regions.size() or goal >= regions.size() or start == goal:
@@ -77,7 +77,7 @@ static func gate_route(topology: Dictionary, start: int, goal: int) -> Array[int
 		var current: int = queue[cursor]
 		cursor += 1
 		for gate in gates:
-			if int(gate["region"]) != current:
+			if int(gate["region"]) != current or (allowed != null and not allowed.has(gate["id"])):
 				continue
 			var next: int = int(gates[int(gate["destination"])]["region"])
 			if previous.has(next):
