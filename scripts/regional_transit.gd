@@ -9,6 +9,30 @@ static func next_gate(map_data: Dictionary, origin: Vector2, goal: Vector2) -> i
 	var route: Array[int] = TOPOLOGY.gate_route(map_data, from_region, to_region)
 	return -1 if route.is_empty() else route[0]
 
+## Distance-equivalent strategic cost along the same deterministic gate route
+## used by transit. Charge contributes nominal-speed distance; void distance
+## does not. This is an estimate, not a prediction of congestion or combat.
+static func travel_cost(map_data: Dictionary, origin: Vector2, goal: Vector2, speed: float) -> float:
+	if not map_data.has("regions"):
+		return origin.distance_to(goal)
+	var start: int = TOPOLOGY.region_at(map_data, origin)
+	var finish: int = TOPOLOGY.region_at(map_data, goal)
+	if start < 0 or finish < 0:
+		return INF
+	if start == finish:
+		return origin.distance_to(goal)
+	var route: Array[int] = TOPOLOGY.gate_route(map_data, start, finish)
+	if route.is_empty():
+		return INF
+	var cost: float = 0.0
+	var cursor: Vector2 = origin
+	for id in route:
+		var gate: Dictionary = map_data["gates"][id]
+		var exit: Dictionary = map_data["gates"][int(gate["destination"])]
+		cost += cursor.distance_to(gate["position"]) + maxf(0.0, speed) * TOPOLOGY.CHARGE_SECONDS
+		cursor = (exit["position"] as Vector2).move_toward(map_data["regions"][int(exit["region"])]["center"], TOPOLOGY.ASSEMBLY_RADIUS * 2.0)
+	return cost + cursor.distance_to(goal)
+
 ## A convex regional disk contains the entire segment if both ends are inside.
 ## Clip to the source disk, never to a different region across the void.
 static func clip_motion(map_data: Dictionary, origin: Vector2, candidate: Vector2) -> Vector2:
@@ -43,12 +67,13 @@ static func begin_step(state: Dictionary) -> void:
 	for ship in state["ships"]:
 		ship.erase("_regional_gate_intent")
 
-static func settle(state: Dictionary) -> void:
+static func settle(state: Dictionary) -> Dictionary:
 	var map_data: Dictionary = state["map"]
 	var gates: Array = map_data.get("gates", [])
 	var deadlines: Dictionary = state.get("regional_gate_deadlines", {})
 	var now: float = float(state["elapsed"])
 	var waiting: Dictionary = {}
+	var pre_jump_positions: Dictionary = {}
 	for ship in state["ships"]:
 		var gate_id: int = int(ship.get("_regional_gate_intent", -1))
 		ship.erase("_regional_gate_intent")
@@ -75,9 +100,11 @@ static func settle(state: Dictionary) -> void:
 		var group: Array = waiting[gate_id]
 		group.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a["id"]) < int(b["id"]))
 		for ship in group:
+			pre_jump_positions[ship["id"]] = ship["position"]
 			_jump(map_data, ship, source, destination)
 		deadlines.erase(gate_id)
 	state["regional_gate_deadlines"] = deadlines
+	return pre_jump_positions
 
 static func _jump(map_data: Dictionary, ship: Dictionary, source: Dictionary, destination: Dictionary) -> void:
 	var region: Dictionary = map_data["regions"][int(destination["region"])]
