@@ -4451,13 +4451,39 @@ static func _civilian_known_gates(state: Dictionary, player: int) -> Variant:
 	if not state["map"].has("regions") or not bool(state.get("fog_of_war", DEFAULT_FOG_OF_WAR)):
 		return null
 	var known: Dictionary = {}
-	for gate in state["map"]["gates"]:
-		if discovered(state, player, "gates", int(gate["id"])):
+	var group: int = _combat_group(state, player) if state.has("teams") else 0
+	if group <= 0:
+		return known
+	var gates: Array = state["map"]["gates"]
+	if state.get("eliminated", []).has(player):
+		for gate in gates:
 			known[gate["id"]] = true
+		return known
+	# Match discovered(): own group plus direct, directional vision grants.
+	# Resolve each grant once per query, not once per candidate gate.
+	var explored: Dictionary = state.get("explored", {})
+	var sources: Array[Dictionary] = [explored.get(group, {}).get("gates", {})]
+	if state.has("diplomacy"):
+		for ally in state["teams"]:
+			if ally != player and diplomacy_allows(state, player, int(ally), "vision"):
+				sources.append(explored.get(ally, {}).get("gates", {}))
+	for gate in gates:
+		var id: int = int(gate["id"])
+		for source in sources:
+			if bool(source.get(id, false)):
+				known[id] = true
+				break
 	return known
 
 static func _civilian_known_cost(state: Dictionary, player: int, origin: Vector2, goal: Vector2, speed: float) -> float:
-	return REGIONAL_TRANSIT.travel_cost(state["map"], origin, goal, speed, _civilian_known_gates(state, player))
+	var map_data: Dictionary = state["map"]
+	if not map_data.has("regions"):
+		return origin.distance_to(goal)
+	var start: int = REGIONAL_TOPOLOGY.region_at(map_data, origin)
+	var finish: int = REGIONAL_TOPOLOGY.region_at(map_data, goal)
+	# Local or invalid endpoints do not require any gateway permissions.
+	var allowed: Variant = _civilian_known_gates(state, player) if start >= 0 and finish >= 0 and start != finish else null
+	return REGIONAL_TRANSIT.travel_cost_in_regions(map_data, origin, goal, speed, start, finish, allowed)
 
 static func _civilian_known_path(state: Dictionary, player: int, a: int, b: int) -> bool:
 	if not state["map"].has("regions"):
@@ -9574,7 +9600,7 @@ static func _regional_travel(map_data: Dictionary, ship: Dictionary, point: Vect
 	if source >= 0 and source == target:
 		return false
 	ship.erase("_regional_gate_intent")
-	var gate_id: int = REGIONAL_TRANSIT.next_gate(map_data, pos, point)
+	var gate_id: int = -1
 	# Actual movement must use the same observed route as civilian planning.
 	# Explicit moves and emergency withdrawal retain their authority behavior.
 	if not _movement_wall_state.is_empty() and (_civilian_auto_travel(ship) or ship.get("unit_order", {}).get("kind", "") == "colonize"):
@@ -9597,6 +9623,9 @@ static func _regional_travel(map_data: Dictionary, ship: Dictionary, point: Vect
 				var safe_point: Vector2 = REGIONAL_TRANSIT.clip_motion(map_data, pos, pos + escape)
 				_navigate(ship, safe_point, _navigation_budget(ship, safe_point, dt))
 				return true
+	else:
+		var route: Array[int] = REGIONAL_TOPOLOGY.gate_route(map_data, source, target)
+		gate_id = -1 if route.is_empty() else route[0]
 	if gate_id < 0 or dt <= 0.0:
 		ship["navigation_target"] = pos
 		return true
