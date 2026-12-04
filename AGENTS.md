@@ -1,5 +1,7 @@
 # Solarchy — standing project instructions
 
+- v0.202.0: REG-1 foundation adds deterministic opt-in Hub/Ring geography, four systems per region, paired neutral gate metadata, region lookup and shortest-hop gate routing. Normal matches remain unchanged until authoritative navigation and visibility are ready. Local Godot import and regional topology/map-pipeline tests passed. Solo smoke fails at line 225 on both original and changed source (shipyard recipe assertion); gate transit, UI and ENet pending.
+
 - v0.201.15: All economy building categories cap at III; existing planetary_engineering research becomes Miniaturization and raises cap to V for its eligible faction(s). Preserve 500 base RP, exclusion with Planetary Enrichment, shared/individual ownership and 5x effects/3x GC prices. Queue-aware authority guards include legacy production; adjust grouped previews, Codex, repeat/AI paths and tests. Shipyard classes and one-off structures unchanged. Runtime/ENet pending.
 
 - v0.201.14: Increase the v0.201.13 economy upgrade effect multiplier from 4x to 5x (production, Housing growth, paid orbital capacity/food and Warehouse expansion). Keep 3x GC costs, reduced caps, base station/yard effects and AI targets. Shipyard loss removes residents in proportion to actual housing capacity, accounting for larger paid modules. Runtime/ENet/balance pending.
