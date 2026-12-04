@@ -2231,7 +2231,7 @@ static func _pirate_fire(state: Dictionary, ship: Dictionary, positions: Diction
 	# Retain compatibility with the assigned hunt target even if a caller
 	# has not supplied it in a bucket.
 	var hunt: int = int(ship.get("pirate_target", -1))
-	if by_id.has(hunt) and positions.has(hunt) and empires_hostile(state, PIRATE_OWNER, int(by_id[hunt]["owner"])):
+	if by_id.has(hunt) and positions.has(hunt) and empires_hostile(state, PIRATE_OWNER, int(by_id[hunt]["owner"])) and _same_playable_region(state, point, positions[hunt]):
 		var distance: float = point.distance_squared_to(positions[hunt])
 		if distance <= best:
 			best = distance
@@ -2240,7 +2240,7 @@ static func _pirate_fire(state: Dictionary, ship: Dictionary, positions: Diction
 		for y in range(-steps, steps + 1):
 			for candidate in cells.get(cell + Vector2i(x, y), []):
 				var candidate_id: int = int(candidate["id"])
-				if not empires_hostile(state, PIRATE_OWNER, int(candidate["owner"])) or not positions.has(candidate_id):
+				if not empires_hostile(state, PIRATE_OWNER, int(candidate["owner"])) or not positions.has(candidate_id) or not _same_playable_region(state, point, positions[candidate_id]):
 					continue
 				var distance: float = point.distance_squared_to(positions[candidate_id])
 				if distance < best or (distance == best and (target == -1 or candidate_id < target)):
@@ -13424,6 +13424,9 @@ static func _unload_salvage(state: Dictionary, ship: Dictionary, depot: int, dt:
 
 # Neutral walls absorb shots without damage or changing diplomacy.
 static func _weapon_hit(state: Dictionary, origin: Vector2, endpoint: Vector2, target: int, attacker: Dictionary, amount: float, damage: Dictionary, killed_by: Dictionary, health: Dictionary, slots: Dictionary, hull_health: PackedFloat64Array) -> Vector2:
+	var source: Vector2 = attacker.get("position", origin)
+	if not _same_playable_region(state, source, endpoint):
+		return REGIONAL_TRANSIT.clip_motion(state.get("map", {}), source, endpoint)
 	var hit: Dictionary = wall_first_hit(state, _combat_wall_grid, int(attacker["owner"]), origin, endpoint, false)
 	if not hit.is_empty():
 		if empires_hostile(state, int(attacker["owner"]), int(hit["owner"])):
@@ -13442,6 +13445,8 @@ static func _wall_laser_hit(state: Dictionary, origin: Vector2, endpoint: Vector
 		attacker.erase("wall_laser_until")
 
 static func _station_laser_hit(state: Dictionary, origin: Vector2, endpoint: Vector2, owner: int, target: int, amount: float, damage: Dictionary, weapon: Dictionary, attacker_id: int = -1, frame: COMBAT_FRAME = null) -> void:
+	if not _same_playable_region(state, origin, endpoint):
+		return
 	var hit: Dictionary = wall_first_hit(state, _combat_wall_grid, owner, origin, endpoint, false)
 	if hit.is_empty():
 		_record_stance_hit(damage, target, attacker_id, amount)
@@ -13488,7 +13493,7 @@ static func _missile_splash_ids(state: Dictionary, cells: Dictionary, positions:
 		for y in range(-1, 2):
 			for other in cells.get(cell + Vector2i(x, y), []):
 				var id: int = int(other["id"])
-				if _combat_groups_hostile(state, team, int(teams[id])) and impact.distance_squared_to(positions[id]) <= MISSILE_SPLASH_RADIUS * MISSILE_SPLASH_RADIUS:
+				if _combat_groups_hostile(state, team, int(teams[id])) and impact.distance_squared_to(positions[id]) <= MISSILE_SPLASH_RADIUS * MISSILE_SPLASH_RADIUS and _same_playable_region(state, impact, positions[id]):
 					ids.append(id)
 	# Bound retained memory in unusually dense combat.
 	if groups.size() < 4096 and ids.size() <= 256:
@@ -13498,6 +13503,8 @@ static func _missile_splash_ids(state: Dictionary, cells: Dictionary, positions:
 static func _missile_splash(state: Dictionary, cells: Dictionary, positions: Dictionary, teams: Dictionary, team: int, target: int, attacker: Dictionary, amount: float, damage: Dictionary, killed_by: Dictionary, health: Dictionary, hull_slots: Dictionary, hull_health: PackedFloat64Array, groups: Dictionary = {}, origin: Vector2 = Vector2.INF) -> Vector2:
 	var endpoint: Vector2 = positions[target]
 	var start: Vector2 = origin if origin.is_finite() else positions.get(int(attacker.get("id", -1)), endpoint)
+	if not _same_playable_region(state, start, endpoint):
+		return REGIONAL_TRANSIT.clip_motion(state.get("map", {}), start, endpoint)
 	var hit: Dictionary = wall_first_hit(state, _combat_wall_grid, int(attacker["owner"]), start, endpoint, false)
 	if not hit.is_empty():
 		if empires_hostile(state, int(attacker["owner"]), int(hit["owner"])):
@@ -14123,6 +14130,9 @@ static func _direct_ray(state: Dictionary, frame: COMBAT_FRAME, ship: Dictionary
 	if not mount_can_fire(mount, ship.get("heading", Vector2.UP), axis * reach * 0.9999):
 		return {}
 	var nearest: float = reach
+	if state.get("map", {}).has("regions"):
+		var ray_end: Vector2 = REGIONAL_TRANSIT.clip_motion(state["map"], pos, pos + axis * reach)
+		nearest = pos.distance_to(ray_end)
 	var result: int = -1
 	for candidate in _stance_candidates(frame, pos, reach + STATION_VISUAL_RADIUS):
 		var id: int = int(candidate)
@@ -14405,6 +14415,8 @@ static func _fire_defense_cannon(state: Dictionary, frame: COMBAT_FRAME, cannon:
 		for y in range(-reach, reach + 1):
 			for candidate in _hostile_bucket(state, frame.cells, frame.hostile_cache, cell + Vector2i(x, y), team, frame.team_by_id):
 				var id: int = int(candidate["id"])
+				if not _same_playable_region(state, pos, frame.positions[id]):
+					continue
 				var distance: float = pos.distance_squared_to(frame.positions[id])
 				if distance < best or (distance == best and (target == -1 or id < target)):
 					best = distance
@@ -14424,7 +14436,7 @@ static func _fire_defense_cannon(state: Dictionary, frame: COMBAT_FRAME, cannon:
 	var endpoints: Array = []
 	for emitter in range(CANNON_EMITTERS):
 		var offset: float = -4.0 if emitter == 0 else 4.0
-		var origin: Vector2 = pos + heading * 22.0 + heading.orthogonal() * offset
+		var origin: Vector2 = REGIONAL_TRANSIT.clip_motion(state.get("map", {}), pos, pos + heading * 22.0 + heading.orthogonal() * offset)
 		endpoints.append(_weapon_hit(state, origin, frame.positions[target], target, cannon, cannon_damage(cannon), frame.damage, frame.killed_by, frame.health, frame.hull_slots, frame.hull_health))
 	cannon["cannon_endpoints"] = endpoints
 	cannon["cannon_endpoint"] = endpoints[0]
@@ -14801,7 +14813,7 @@ static func _fire_station_weapons(state: Dictionary, frame: COMBAT_FRAME, dt: fl
 					for y in range(-missile_reach, missile_reach + 1):
 						for other in _hostile_bucket(state, frame.cells, frame.positive_hostile_cache, cell + Vector2i(x, y), team, team_by_id, true):
 							var other_id: int = int(other["id"])
-							if other_id < 0:
+							if other_id < 0 or not _same_playable_region(state, origin, positions[other_id]):
 								continue
 							var distance: float = origin.distance_squared_to(positions[other_id])
 							if distance < missile_best or (distance <= missile_best and (missile_target < 0 or other_id < missile_target)):
@@ -14822,7 +14834,7 @@ static func _fire_station_weapons(state: Dictionary, frame: COMBAT_FRAME, dt: fl
 				for y in range(-1, 2):
 					for other in _hostile_bucket(state, frame.cells, frame.hostile_cache, cell + Vector2i(x, y), team, team_by_id):
 						var other_id: int = int(other["id"])
-						if other_id < 0 or int(team_by_id[int(other["id"])]) == team:
+						if other_id < 0 or int(team_by_id[int(other["id"])]) == team or not _same_playable_region(state, origin, positions[other_id]):
 							continue
 						var distance: float = origin.distance_squared_to(positions[other_id])
 						if distance < best or (distance <= best and (target < 0 or other_id < target)):
@@ -14865,7 +14877,7 @@ static func _fire_planetary_defenses(state: Dictionary, graph: Dictionary, frame
 						if int(team_by_id[int(other["id"])]) == team:
 							continue
 						var other_id: int = int(other["id"])
-						if other_id < 0:
+						if other_id < 0 or not _same_playable_region(state, origin, positions[other_id]):
 							continue
 						var distance: float = origin.distance_squared_to(positions[other_id])
 						if distance < best or (distance <= best and (target < 0 or other_id < target)):

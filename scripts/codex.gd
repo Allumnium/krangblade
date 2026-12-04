@@ -359,7 +359,7 @@ func _ships() -> void:
 	_body("Select a shipyard to build ships. Upgrade it to unlock larger hulls; some also require research. Fleet upkeep uses Galactic Credits.")
 	_table(["Role", "Purpose"], [["Harvester", "Mine and repair"], ["Freighter", "Trade and logistics"], ["Scout", "Explore"], ["Lab", "Research; Hack hostile ships (5 s cast, 60 s cooldown; right-click for auto)"], ["Colony Ship", "Claim systems; no upkeep"], ["Warships", "Protect and attack"]])
 	_body("Use Rally to set a launch destination or follow an allied visible target. Construction commands queue one build per eligible structure. Build replacements manually; ship work can be automated, not construction.")
-	_body("Hub and Ring preview maps have disconnected regions. Explore to discover gateways; select ships and right-click a known gateway to jump. Charging takes 20 simulation seconds, and ships can be attacked while waiting.")
+	_body("Hub and Ring preview maps have disconnected regions; combat and vision stay within each region. Explore to discover gateways; select ships and right-click a known gateway to jump. Charging takes 20 simulation seconds, and ships can be attacked while waiting.")
 	_body("At overview zoom, nearby visible ships of the same faction share a numbered icon. Click it to select those ships; they remain independent. Use control groups or drag a formation line to coordinate movement. Assigning ships or structures to a group removes them from their previous group. Selected owned ships show individual command lines.")
 	_related([3, 4, 5, 8, 9, 11])
 
