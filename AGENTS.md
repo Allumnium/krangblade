@@ -1,5 +1,7 @@
 # Solarchy — standing project instructions
 
+- v0.201.11: Record proposed staged localization roadmap in TODO.md (L10N-1–7); maintain language-independent rule/network identifiers and client-local text as design goals. No localization implementation, language selection or spending authorized yet. Documentation/version only.
+
 - v0.201.10: Railgun Ship base recipe exactly half the Destroyer: 150 Metals, 150 Crystals and explicit 1,250 GC. Results omit Favor tab unless the match had an active or collapsed Empire and was not Conquest. Preserve other tabs and favor history after Imperial capital victory. Regression assertions added; runtime/visual/ENet pending.
 
 - v0.201.9: Destroyer base recipe 300 Metals (unchanged), 300 Crystals and explicit 2,500 GC. Railgun Ship unchanged (200 Metals, 500 Crystals, 8,800 calculated GC). Shield numbers stay blue regardless of depletion; hull health text and single/group portrait wear already use hull HP alone. Preserve separate shield bars. Regression assertions added; runtime/visual/ENet pending.
