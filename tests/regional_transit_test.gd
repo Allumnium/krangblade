@@ -59,6 +59,7 @@ func _initialize() -> void:
 	assert(T.region_at(map_data, reverse["position"]) == gate["region"])
 	print("PASS: directional charge, staggered mixed-owner transit, cancellation, dead/idle exclusion and retained orders")
 	_test_authority()
+	_test_regional_defenses()
 	quit()
 
 func _test_authority() -> void:
@@ -95,3 +96,66 @@ func _test_authority() -> void:
 		E.step(state, 1.0)
 	assert((ship["position"] as Vector2).distance_to(goal) < before)
 	print("PASS: authenticated move, void rejection, transit/resumption and immutable worker/wire snapshots")
+
+# Deliberately compress two disks to a five-unit gap. Normal generated
+# layouts need not be this close; isolation must not depend on spacing.
+func _test_regional_defenses() -> void:
+	var map_data: Dictionary = M.generate(827, 2, "Grid")
+	var state: Dictionary = E.create(map_data, {1: {"team": 1}, 2: {"team": 2}}, [1, 2])
+	var origin: Vector2 = E.station_position(state, 0, 0.0)
+	map_data["regions"] = [{"id": 0, "center": origin - Vector2(90, 0), "radius": 100.0}, {"id": 1, "center": origin + Vector2(115, 0), "radius": 100.0}]
+	state["map"] = map_data
+	# Isolated frame: only the remote hostile is initially in weapon range.
+	var frame = preload("res://scripts/combat_frame.gd").new()
+	var remote: Dictionary = {"id": 8001, "owner": 2, "kind": "fighter", "position": origin + Vector2(20, 0)}
+	var local: Dictionary = {"id": 8002, "owner": 2, "kind": "fighter", "position": origin - Vector2(60, 0)}
+	_add_defense_contact(frame, remote)
+	var station: Dictionary = state["planets"][0]["station"]
+	var battery: Dictionary = E._new_pds()
+	state["planets"][0]["pds"] = {0: battery}
+	var graph: Dictionary = {"points": [origin]}
+	var cannon: Dictionary = {"id": 8003, "owner": 1, "kind": "defense_cannon", "position": origin, "heading": Vector2.RIGHT, "structure_level": 1}
+	E._fire_station_weapons(state, frame, 1.0)
+	E._fire_planetary_defenses(state, graph, frame, 1.0)
+	E._fire_defense_cannon(state, frame, cannon, 1.0, false)
+	assert(frame.damage.is_empty())
+	assert(station["weapons"][0]["target"] == -1 and battery["target"] == -1 and float(cannon["cannon_cooldown"]) == 0.0)
+	_add_defense_contact(frame, local)
+	frame.hostile_cache.clear()
+	frame.positive_hostile_cache.clear()
+	cannon["heading"] = Vector2.LEFT
+	E._fire_station_weapons(state, frame, 1.0)
+	E._fire_planetary_defenses(state, graph, frame, 1.0)
+	E._fire_defense_cannon(state, frame, cannon, 1.0, false)
+	assert(station["weapons"][0]["target"] == local["id"] and battery["target"] == local["id"])
+	assert(frame.damage.has(local["id"]) and not frame.damage.has(remote["id"]) and float(cannon["cannon_cooldown"]) > 0.0)
+	# A splash centered just inside the border must not hit the nearby remote hull.
+	local["position"] = origin - Vector2(5, 0)
+	frame.cells.clear()
+	_add_defense_contact(frame, remote)
+	_add_defense_contact(frame, local)
+	var ids: Array = E._missile_splash_ids(state, frame.cells, frame.positions, frame.team_by_id, 1, local["id"])
+	assert(ids.has(local["id"]) and not ids.has(remote["id"]))
+	var damage: Dictionary = {}
+	var attacker: Dictionary = {"id": 8003, "owner": 1, "position": origin, "heading": Vector2.RIGHT}
+	E._weapon_hit(state, origin, remote["position"], remote["id"], attacker, 10.0, damage, {}, {}, {}, PackedFloat64Array())
+	assert(damage.is_empty())
+	frame.positions[local["id"]] = origin - Vector2(60, 0)
+	var ray: Dictionary = E._direct_ray(state, frame, attacker, origin, 1, E.weapon_mounts("fighter")[0], origin + Vector2(500, 0))
+	assert(not ray.is_empty() and ray["target"] == -1 and T.region_at(map_data, ray["endpoint"]) == 0)
+	# Nonregional legacy coverage still permits the same nearby target.
+	map_data.erase("regions")
+	E._weapon_hit(state, origin, remote["position"], remote["id"], attacker, 10.0, damage, {}, {}, {}, PackedFloat64Array())
+	assert(damage.has(remote["id"]))
+	print("PASS: regional station, planetary defense, cannon, splash, direct ray and legacy damage isolation")
+
+func _add_defense_contact(frame: RefCounted, craft: Dictionary) -> void:
+	var id: int = int(craft["id"])
+	var point: Vector2 = craft["position"]
+	frame.positions[id] = point
+	frame.by_id[id] = craft
+	frame.team_by_id[id] = int(craft["owner"])
+	var cell := Vector2i(floori(point.x / E.LASER_RANGE), floori(point.y / E.LASER_RANGE))
+	if not frame.cells.has(cell):
+		frame.cells[cell] = []
+	frame.cells[cell].append(craft)
