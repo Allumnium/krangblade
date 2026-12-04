@@ -8,6 +8,10 @@ const LIGHT_CELESTIAL = preload("res://scripts/celestial_view.gd")
 const MINIMAP = preload("res://scripts/minimap_view.gd")
 
 func _initialize() -> void:
+	assert(not ECON.match_used_favor({"map": {"mode": MAP.MODE_CONQUEST}, "imperial_favor": {1: 0.0}}))
+	assert(not ECON.match_used_favor({"imperial_favor": {1: 0.0}}))
+	assert(ECON.match_used_favor({"imperial_owner": 9, "imperial_favor": {1: 0.0}}))
+	assert(ECON.match_used_favor({"imperial_owner": 0, "imperial_collapsed": true}))
 	var goal: Dictionary = {"point": Vector2(750, 250), "radius": 100.0, "label": "Frontier"}
 	var goal_geometry: Dictionary = MINIMAP.objective_zone_geometry(goal, Rect2(10, 20, 200, 100), Vector2(1000, 500))
 	assert(goal_geometry["center"].is_equal_approx(Vector2(160, 70)) and is_equal_approx(float(goal_geometry["radius"]), 20.0))

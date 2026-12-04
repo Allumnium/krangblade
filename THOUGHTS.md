@@ -1,5 +1,7 @@
 # Solarchy — active thoughts
 
+- v0.201.10: Interpret half Destroyer cost as half of all three base recipe components. Results use historical Empire presence/collapse rather than nonzero favor or current owner alone; Conquest has no Favor tab. Other summary categories unchanged. Runtime and visual validation pending.
+
 - v0.201.9: Destroyer price reduced to 2,500 GC and 300 Crystals, retaining Metals. Railgun Ship remains expensive pending user direction. Shared inspector color helper previously applied red/orange thresholds to shield labels before returning blue; fixed. Portraits already use only actual hull HP, not shield HP. Runtime and visual verification pending.
 
 - v0.201.8: User confirmed removal of cannon station command means neither AI nor human may construct cannons. Actual station card had reserved slots, while AI and legacy authority still accepted cannon construction. Retire placement/upgrade paths; keep existing Imperial defenses and other spatial structures unchanged. Runtime and ENet pending.
