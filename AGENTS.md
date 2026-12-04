@@ -1,5 +1,7 @@
 # Solarchy — standing project instructions
 
+- v0.201.13: Station economy upgrades cost 3x GC and provide 4x per-level output, growth, paid orbital capacity/food and warehouse expansion. Round odd existing caps upward (Warehouse 3→2, Housing 3→2/engineering 8→4); uncapped production/orbital tiers stay uncapped. Preserve base station/yard benefits, shipyard class gates, specialized station abilities and build durations. Halve selected AI development targets and Imperial opening tiers. Runtime/ENet/balance pending.
+
 - v0.201.12: Right-align dash-prefixed victory objectives; remove redundant Reward: Win, preserve distinct Conquest conditions and tutorial visibility. Commit approved work immediately using versioned PR/merge workflow. Visual/runtime/ENet pending.
 
 - v0.201.11: Record proposed staged localization roadmap in TODO.md (L10N-1–7); maintain language-independent rule/network identifiers and client-local text as design goals. No localization implementation, language selection or spending authorized yet. Documentation/version only.

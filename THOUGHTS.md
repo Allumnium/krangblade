@@ -1,5 +1,7 @@
 # Solarchy — active thoughts
 
+- v0.201.13: Interpret half levels as rounding odd finite caps up (3→2), research Housing 8→4 and reducing AI/Imperial tier targets, not imposing new limits on previously uncapped upgrades. Shipyard progression and one-off specialized upgrades remain separate. Preserve automatic yard Eco-Housing and base growth/capacity; paid orbital modules receive 4x capacity and food. Balance/runtime/ENet unverified.
+
 - v0.201.12: Objective HUD text only; retain heading and existing layout/visibility. User reaffirmed immediate commits for approved changes. No gameplay or Codex changes.
 
 - v0.201.11: User requested a future localization plan. Proposed Godot gettext, client-local locale, semantic system events, pseudo-expansion and font QA; text-first, pilot language and optional localized EVA/unit audio later. Candidate languages and budgets remain discussion-only. Roadmap L10N-1–7 in TODO; no runtime changes or implementation approval inferred.

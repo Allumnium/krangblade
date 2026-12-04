@@ -711,14 +711,9 @@ func _test_station_construction_queue() -> void:
 	assert(ECON.enqueue(state, 1, 0, "economy", "habitation"))
 	var second_housing: Dictionary = p["queue"].back()
 	assert(int(second_housing["level"]) == 2)
-	assert(ECON.enqueue(state, 1, 0, "economy", "habitation"))
-	var third_housing: Dictionary = p["queue"].back()
-	assert(int(third_housing["level"]) == 3 and ECON.next_habitation_level(p) == 4)
+	assert(ECON.next_habitation_level(p) == 3)
 	assert(not ECON.enqueue(state, 1, 0, "economy", "habitation"))
 	assert(ECON.cancel(state, 1, 0, int(second_housing["id"])))
-	assert(int(third_housing["level"]) == 2 and is_equal_approx(float(third_housing["work"]), ECON.nominal_work("habitation", 2)))
-	assert(is_equal_approx(float(third_housing["credit_cost"]), ECON.construction_credit_cost(ECON.construction_cost(p, "habitation", 2), "habitation")))
-	assert(ECON.cancel(state, 1, 0, int(third_housing["id"])))
 	assert(is_equal_approx(ECON.credit_balance(state, 1), housing_credit_before))
 	assert(not ECON.cancel(state, 2, 0, int(job["id"])))
 	assert(ECON.cancel(state, 1, 0, int(job["id"])))
@@ -3745,7 +3740,12 @@ func _test_fleet_upkeep() -> void:
 	assert(is_equal_approx(ECON.recent_unpaid_wage_years(loyalty_probe, 60.0), 30.0))
 	assert(ECON.wage_defection_chance(30.0) > ECON.wage_defection_chance(10.0))
 	assert(ECON.recent_unpaid_wage_years(loyalty_probe, 125.0) == 0.0)
-	var tier_prices: Array = [10.0, 25.0, 75.0, 150.0, 300.0, 500.0, 500.0, 500.0]
+	var tier_prices: Array = [300.0, 450.0, 600.0, 900.0, 1200.0, 1500.0, 1800.0, 2100.0]
+	assert(ECON.PRODUCTION_PER_LEVEL == 4.0 and ECON.CRYSTALS_PER_LEVEL == 4.0 and ECON.FOOD_PER_LEVEL == 4.0)
+	assert(ECON.HABITATION_POPULATION_GROWTH == 4.0 and ECON.ECO_HOUSING_FOOD == 0.08)
+	assert(ECON.WAREHOUSE_CAPACITY_PER_LEVEL == 2000.0 and ECON.WAREHOUSE_COSTS.size() == 2)
+	assert(ECON.habitation_level_cap({}) == 2)
+	assert(ECON.eco_capacity({"orbital_housing": 1, "yards": [{}]}) == 250.0)
 	for level in range(1, tier_prices.size() + 1):
 		var expected: Dictionary = {"GC": tier_prices[level - 1]}
 		for resource in ECON.ECONOMY_BUILDINGS:
@@ -4970,10 +4970,10 @@ func _initialize() -> void:
 
 	# Civilian upgrades share fixed GC tiers; shipyard upgrades retain geometric materials.
 	for level in range(1, 7):
-		assert(ECON._cost("production", level) == {"GC": [10.0, 25.0, 75.0, 150.0, 300.0, 500.0][level - 1]})
+		assert(ECON._cost("production", level) == {"GC": [300.0, 450.0, 600.0, 900.0, 1200.0, 1500.0][level - 1]})
 		assert(is_equal_approx(float(ECON._cost("yard_upgrade", level)["Metals"]), 25.0 * pow(3.0, level - 1)))
 	for resource in ECON.ECONOMY_BUILDINGS:
-		assert(ECON.building_tier_cost(resource, 1) == {"GC": 10.0})
+		assert(ECON.building_tier_cost(resource, 1) == {"GC": 300.0})
 	var refunds: Dictionary = _funded_fixture(graph, players, ids, false)
 	var refund_home: Dictionary = refunds["planets"][0]
 	refund_home["levels"]["Metals"] = 0
@@ -5863,11 +5863,11 @@ func _initialize() -> void:
 	assert(ECON.enqueue(bootstrap, 1, 0, "economy", "Metals"))
 	var building: Dictionary = industry["queue"][0]
 	assert(is_equal_approx(ECON.rate(industry, "Metals"), metal_rate))
-	assert(building["cost"].is_empty() and float(building["credit_cost"]) == 10.0)
-	assert(industry["stock"] == before_stock and ECON.credit_balance(bootstrap, 1) == before_gc - 10.0)
+	assert(building["cost"].is_empty() and float(building["credit_cost"]) == 300.0)
+	assert(industry["stock"] == before_stock and ECON.credit_balance(bootstrap, 1) == before_gc - 300.0)
 	assert(ECON.enqueue(bootstrap, 1, 0, "economy", "Metals"))
 	var next_building: Dictionary = industry["queue"][1]
-	assert(next_building["cost"].is_empty() and float(next_building["credit_cost"]) == 25.0)
+	assert(next_building["cost"].is_empty() and float(next_building["credit_cost"]) == 450.0)
 	assert(ECON.cancel(bootstrap, 1, 0, int(next_building["id"])))
 	assert(ECON._advance(industry, building, float(building["work"])))
 	ECON._finish(bootstrap, 0, industry, building)
@@ -5925,27 +5925,27 @@ func _initialize() -> void:
 	assert(ECON.deposit_station_stock(warehouse_state, depot, "Metals", 5.0) == 0.0)
 	var credit_before: float = ECON.credit_balance(warehouse_state, 1)
 	assert(not ECON.enqueue(warehouse_state, 2, 0, "economy", "warehouse"))
-	for tier in range(1, 4):
+	for tier in range(1, 3):
 		assert(ECON.next_warehouse_level(depot) == tier)
 		assert(ECON.enqueue(warehouse_state, 1, 0, "economy", "warehouse"))
 	assert(not ECON.enqueue(warehouse_state, 1, 0, "economy", "warehouse"))
-	assert(ECON.credit_balance(warehouse_state, 1) == credit_before - 110.0)
-	for tier in range(1, 4):
-		assert(ECON.storage_capacity(depot, "Metals") == 400.0 + 500.0 * (tier - 1))
+	assert(ECON.credit_balance(warehouse_state, 1) == credit_before - 750.0)
+	for tier in range(1, 3):
+		assert(ECON.storage_capacity(depot, "Metals") == 400.0 + 2000.0 * (tier - 1))
 		ECON._work_station_queue(warehouse_state, 0, depot, ECON._work("warehouse", tier))
 		assert(int(depot["warehouse_level"]) == tier)
-		assert(ECON.storage_capacity(depot, "Metals") == 400.0 + 500.0 * tier)
-		assert(ECON.storage_capacity(depot, "Crystals") == 200.0 + 500.0 * tier)
+		assert(ECON.storage_capacity(depot, "Metals") == 400.0 + 2000.0 * tier)
+		assert(ECON.storage_capacity(depot, "Crystals") == 200.0 + 2000.0 * tier)
 		assert(ECON.storage_capacity(depot, "Food") == 800.0)
 	assert(not ECON.enqueue(warehouse_state, 1, 0, "economy", "warehouse"))
-	assert(float(ECON.empire_totals(warehouse_state, 1)["storage_reference"]["Crystals"]) == 1700.0)
+	assert(float(ECON.empire_totals(warehouse_state, 1)["storage_reference"]["Crystals"]) == 4200.0)
 	assert(ECON.consumption(depot, "Crystals") == 0.0)
 	depot["levels"]["Crystals"] = 1
 	depot["population"] = 500000.0
 	assert(ECON.rate(depot, "Crystals") > 0.0)
 	depot["levels"]["Crystals"] = 10000
 	assert(ECON.rate(depot, "Crystals") > 100.0)
-	print("PASS: storage caps, three warehouse levels, advanced crystal extraction and food-only consumption")
+	print("PASS: storage caps, two warehouse levels, advanced crystal extraction and food-only consumption")
 	# Formation slots are persistent, shared by AI/human operations, and
 	# actual world-space positions converge without exceeding ship speed.
 	var form: Dictionary = _funded_fixture(ai_map, players, ids, false)

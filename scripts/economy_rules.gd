@@ -124,7 +124,7 @@ const CONSTRUCTION_CREDIT_FRACTION: float = 0.5
 const CONSTRUCTION_REFERENCE_VALUES = {"Metals": 2.0, "Food": 1.0, "Crystals": 8.0}
 const WARP_GATE_CREDIT_COST: float = 100.0
 const UPGRADE_COST_FACTOR: float = 3.0
-const ECONOMY_UPGRADE_CREDIT_COSTS = [100.0, 150.0, 200.0, 300.0, 400.0, 500.0, 600.0, 700.0]
+const ECONOMY_UPGRADE_CREDIT_COSTS = [300.0, 450.0, 600.0, 900.0, 1200.0, 1500.0, 1800.0, 2100.0]
 # Provisional repeatable local production infrastructure; no self-input recipes.
 const ECONOMY_BUILDINGS = {
 	"Metals": {"name": "Industry", "population": 300, "cost": {"Food": 10.0}},
@@ -135,20 +135,20 @@ const ECONOMY_BUILDINGS = {
 # All material quantities are unitless; fractional quantities remain authoritative.
 const HOME_POPULATION: float = 400.0 # plus 50 orbital residents: 450 total
 const ORBITAL_HOUSING_POPULATION: float = 50.0
-const ECO_HOUSING_FOOD: float = 0.02
+const ECO_HOUSING_FOOD: float = 0.08
 const ORBITAL_HOUSING_COST: Dictionary = {"Metals": 25.0}
 const COLONY_POPULATION: float = 250.0
 const COLONY_TRANSFORM_TIME: float = 30.0
 const COLONY_MIN_ORIGIN_POPULATION: float = 500.0
 const STATION_POPULATION_GROWTH: float = 1.0
-const HABITATION_POPULATION_GROWTH: float = 1.0
+const HABITATION_POPULATION_GROWTH: float = 4.0
 const HABITABLE_GROWTH_BONUS: float = 0.25
 const FOOD_GROWTH_BONUS: float = 0.20
 const FOOD_GROWTH_THRESHOLD: float = 0.5
-const PRODUCTION_PER_LEVEL: float = 1.0
-const CRYSTALS_PER_LEVEL: float = 1.0
+const PRODUCTION_PER_LEVEL: float = 4.0
+const CRYSTALS_PER_LEVEL: float = 4.0
 const CRYSTAL_COST_MULTIPLIER: float = 40.0
-const FOOD_PER_LEVEL: float = 1.0
+const FOOD_PER_LEVEL: float = 4.0
 # Every 2,500 resident Pop consume one Food per simulation second.
 const POPULATION_PER_FOOD_RATE: float = 2500.0
 const FARM_VARIATION: float = 0.05
@@ -226,17 +226,16 @@ const MARKET_MAX_FACTOR: float = 4.0
 const MARKET_IMPACT_PER_TON: float = 0.001
 const MARKET_RECOVERY_YEARS: float = 180.0
 const TRADE_EXPORT_BONUS: float = 0.10
-const WAREHOUSE_CAPACITIES = [200.0, 700.0, 1200.0, 1700.0] # Crystal capacity before rewards
+const WAREHOUSE_CAPACITIES = [200.0, 2200.0, 4200.0] # Crystal capacity before rewards
 const BASE_METAL_CAPACITY: float = 400.0
-const WAREHOUSE_CAPACITY_PER_LEVEL: float = 500.0
+const WAREHOUSE_CAPACITY_PER_LEVEL: float = 2000.0
 # Each tier is 3x the previous one, with each price fitting in the
 # immediately preceding warehouse capacity.
 const WAREHOUSE_COSTS = [
 	{"Metals": 50.0},
-	{"Metals": 150.0},
-	{"Metals": 450.0}
+	{"Metals": 150.0}
 ]
-const WAREHOUSE_POPULATIONS = [100, 500, 1500]
+const WAREHOUSE_POPULATIONS = [100, 500]
 const SHIP_KINDS = ["ship", "colony_ship", "fighter", "miner", "science_ship", "scout", "cruiser", "destroyer", "railgun_ship", "construction_ship"]
 const CONSTRUCTION_SHIP_CAPACITY: float = 20.0
 const DEPOT_REFERENCE_BUDGET: float = 400.0
@@ -416,10 +415,10 @@ static func initialize_imperial_core(state: Dictionary, opening_research_delay: 
 	system["yards"] = []
 	for slot in range(1, MAX_SHIPYARDS + 1):
 		system["yards"].append({"level": MAX_SHIPYARD_LEVEL, "job": -1, "hp": YARD_HP * MAX_SHIPYARD_LEVEL, "station_slot": slot})
-	system["warehouse_level"] = 3
-	system["habitation_level"] = 3
+	system["warehouse_level"] = WAREHOUSE_COSTS.size()
+	system["habitation_level"] = habitation_level_cap(system, state)
 	for resource in RESOURCES:
-		system["buildings"][resource] = 6 if resource == "Food" else (0 if resource == "Crystals" else 3)
+		system["buildings"][resource] = 3 if resource == "Food" else (0 if resource == "Crystals" else 2)
 	for resource in EXTRACTED:
 		system["abundance"][resource] = maxf(1.0, float(system["abundance"][resource]))
 	system["bonuses"]["Food"] = maxf(1.5, float(system["bonuses"]["Food"]))
@@ -2480,7 +2479,7 @@ static func eco_housing_count(p: Dictionary) -> int:
 	return int(p.get("orbital_housing", 0)) + (p.get("yards", []) as Array).size()
 
 static func eco_capacity(p: Dictionary) -> float:
-	return float(eco_housing_count(p)) * ORBITAL_HOUSING_POPULATION
+	return (float(p.get("orbital_housing", 0)) * 4.0 + float((p.get("yards", []) as Array).size())) * ORBITAL_HOUSING_POPULATION
 
 static func eco_population(p: Dictionary) -> float:
 	var total: float = maxf(0.0, float(p.get("population", 0.0)))
@@ -2635,7 +2634,7 @@ static func station_credit_recipe(materials: Dictionary) -> Dictionary:
 	return {"GC": rounded_price(value + construction_credit_cost(materials))}
 
 static func economy_upgrade_credit_cost(level: int) -> float:
-	return 100.0 + 50.0 * mini(maxi(level - 1, 0), 2) + 100.0 * maxi(level - 3, 0)
+	return 300.0 + 150.0 * mini(maxi(level - 1, 0), 2) + 300.0 * maxi(level - 3, 0)
 
 static func _cost(kind: String, level: int) -> Dictionary:
 	if kind in ["warehouse", "habitation", "orbital_housing", "production", "economy_building"]:
@@ -3022,7 +3021,7 @@ static func station_repeat_available(p: Dictionary, key: String, state: Dictiona
 		"habitation":
 			return int(p.get("habitation_level", 0)) < habitation_level_cap(p, state)
 		"warehouse":
-			return int(p.get(key + "_level", 0)) < 3
+			return int(p.get(key + "_level", 0)) < WAREHOUSE_COSTS.size()
 		"orbital_housing":
 			return not has_planets(p)
 		"pds":
@@ -15794,7 +15793,7 @@ static func _ai_conquest_station_goal(state: Dictionary, player: int, p: Diction
 				return ["miner", ""]
 			if spare >= ship_upkeep("fighter") and counts["fighter"] < mini(32, target * 2):
 				return ["fighter", ""]
-			if production_available(p, "Metals") and production_level(p, "Metals") < 4:
+			if production_available(p, "Metals") and production_level(p, "Metals") < 2:
 				return ["economy", "Metals"]
 			if has_planets(p) and next_habitation_level(p) <= habitation_level_cap(p, state):
 				return ["economy", "habitation"]
@@ -16054,7 +16053,7 @@ static func _ai_station_goal(state: Dictionary, player: int, home: int, index: i
 		action = "fighter"
 	elif has_yard and useful_fields > 0 and counts["miner"] == 0:
 		action = "miner"
-	elif index == home and level < 2 and abundance > 0.0:
+	elif index == home and level < 1 and abundance > 0.0:
 		action = "economy"
 		target = "Metals"
 	elif has_yard and counts["fighter"] < AI_WAVE_MIN:
@@ -16191,7 +16190,7 @@ static func _ai_pursue_station_goal(state: Dictionary, player: int, index: int, 
 				available_output -= food_demand(p)
 			if available_output >= 0.05:
 				continue
-			if int(p.get("buildings", {}).get(resource, 0)) >= 3:
+			if int(p.get("buildings", {}).get(resource, 0)) >= 2:
 				continue
 			if affordable(p, building_cost(p, resource), state) and enqueue(state, player, index, "economy", resource):
 				break
@@ -18918,7 +18917,7 @@ static func _step_ai(state: Dictionary, frame: STEP_FRAME, dt: float) -> void:
 		var capital: int = int(state["map"].get("imperial_system", -1))
 		if capital >= 0 and capital < state["planets"].size():
 			var system: Dictionary = state["planets"][capital]
-			if int(system["owner"]) == empire and building_available(system, "Crystals", state) and production_level(system, "Crystals") < 3 and not _has_job(system, "economy_building", "Crystals"):
+			if int(system["owner"]) == empire and building_available(system, "Crystals", state) and production_level(system, "Crystals") < 2 and not _has_job(system, "economy_building", "Crystals"):
 				enqueue(state, empire, capital, "economy", "Crystals")
 		var imperial_fleet: Array = state["ships"].filter(func(craft: Dictionary) -> bool: return int(craft["owner"]) == empire and craft["kind"] in MILITARY_KINDS and not bool(craft.get("peacekeeper", false)) and int(craft.get("paid_escort_for", 0)) == 0)
 		var imperial_ready: Array = _ai_trade_escorts(state, empire, imperial_fleet)
@@ -20899,7 +20898,7 @@ static func council_ship_available(state: Dictionary, owner: int, kind: String) 
 	return true
 
 static func habitation_level_cap(p: Dictionary, state: Dictionary = {}) -> int:
-	return 8 if faction_has_shared_technology(state, int(p.get("owner", 0)), "planetary_engineering") else 3
+	return 4 if faction_has_shared_technology(state, int(p.get("owner", 0)), "planetary_engineering") else 2
 
 # Bounded Imperial-owned autonomous escort fleet; ordinary follow and combat
 # workers retain authority over navigation, collisions and weapon fire.
