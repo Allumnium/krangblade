@@ -350,11 +350,12 @@ func _expansion() -> void:
 
 func _infrastructure() -> void:
 	_body("Select a station or planet to build. Hover commands for costs, requirements and output.")
-	_table(["Building", "Purpose"], [["Industry / Farm", "1 Metal / Food per second each (base)"], ["Housing", "Population growth"], ["Warehouse", "More storage"], ["Incubator", "1 Crystal per second (base); requires research"], ["Shipyard", "Ship production"], ["Defense Cannon", "Prebuilt static defense; not constructible"], ["Perimeter Wall", "Asteroid-belt barrier"], ["Depot", "Resource buffer"]])
+	_table(["Building", "Purpose"], [["Industry / Farm", "5 Metal / Food per second per level (base)"], ["Housing", "Population growth"], ["Warehouse", "More storage"], ["Incubator", "5 Crystals per second per level (base); requires research"], ["Shipyard", "Ship production"], ["Defense Cannon", "Prebuilt static defense; not constructible"], ["Perimeter Wall", "Asteroid-belt barrier"], ["Depot", "Resource buffer"]])
 	_body("Defense Cannons cannot be constructed or upgraded. Existing cannons remain operational. Stations can place depot blueprints within owned territory. Confirm a perimeter to queue missing wall sections. Sites wait for resources and share one construction lane with station upgrades. Right-click cancels placement; use Cancel Site to remove a queued ghost.")
 	_related([1, 5, 7, 8, 11])
 
 func _ships() -> void:
+	_body("Economy buildings have three levels. Miniaturization unlocks levels IV and V.")
 	_body("Select a shipyard to build ships. Upgrade it to unlock larger hulls; some also require research. Fleet upkeep uses Galactic Credits.")
 	_table(["Role", "Purpose"], [["Harvester", "Mine and repair"], ["Freighter", "Trade and logistics"], ["Scout", "Explore"], ["Lab", "Research; Hack hostile ships (5 s cast, 60 s cooldown; right-click for auto)"], ["Colony Ship", "Claim systems; no upkeep"], ["Warships", "Protect and attack"]])
 	_body("Use Rally to set a launch destination or follow an allied visible target. Construction commands queue one build per eligible structure. Build replacements manually; ship work can be automated, not construction.")

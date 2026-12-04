@@ -553,7 +553,7 @@ const COUNCIL_DETAILS = {
 	"harvester_standardization": ["Halve Harvester Upkeep","Harvester upkeep reduced by 50%."],
 	"railgun_technology": ["Unlock Railgun Ship","Build Railgun Ships."],
 	"destroyer_doctrine": ["Unlock Destroyer","Build Destroyers."],
-	"planetary_engineering": ["Housing Cap +5 Levels","Raises the Housing upgrade cap from 3 to 8."],
+	"planetary_engineering": ["Miniaturization","Unlocks levels IV and V for all economy buildings."],
 	"planetary_enrichment": ["Upgrade Habitable Worlds to Rich","Converts Habitable worlds to Rich worlds."],
 	"reinforced_hulls": ["Medium & Large Ship Armor +1","Medium and large ships gain one armor point."],
 	"shield": ["Unlock Energy Shields","Ships gain shields equal to 30% of maximum HP; stations gain 50%."],

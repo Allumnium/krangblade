@@ -226,16 +226,19 @@ const MARKET_MAX_FACTOR: float = 4.0
 const MARKET_IMPACT_PER_TON: float = 0.001
 const MARKET_RECOVERY_YEARS: float = 180.0
 const TRADE_EXPORT_BONUS: float = 0.10
-const WAREHOUSE_CAPACITIES = [200.0, 2700.0, 5200.0] # Crystal capacity before rewards
+const WAREHOUSE_CAPACITIES = [200.0, 2700.0, 5200.0, 7700.0, 10200.0, 12700.0] # Crystal capacity before rewards
 const BASE_METAL_CAPACITY: float = 400.0
 const WAREHOUSE_CAPACITY_PER_LEVEL: float = 2500.0
 # Each tier is 3x the previous one, with each price fitting in the
 # immediately preceding warehouse capacity.
 const WAREHOUSE_COSTS = [
 	{"Metals": 50.0},
-	{"Metals": 150.0}
+	{"Metals": 150.0},
+	{"Metals": 450.0},
+	{"Metals": 1350.0},
+	{"Metals": 4050.0}
 ]
-const WAREHOUSE_POPULATIONS = [100, 500]
+const WAREHOUSE_POPULATIONS = [100, 500, 1500, 4500, 13500]
 const SHIP_KINDS = ["ship", "colony_ship", "fighter", "miner", "science_ship", "scout", "cruiser", "destroyer", "railgun_ship", "construction_ship"]
 const CONSTRUCTION_SHIP_CAPACITY: float = 20.0
 const DEPOT_REFERENCE_BUDGET: float = 400.0
@@ -415,7 +418,7 @@ static func initialize_imperial_core(state: Dictionary, opening_research_delay: 
 	system["yards"] = []
 	for slot in range(1, MAX_SHIPYARDS + 1):
 		system["yards"].append({"level": MAX_SHIPYARD_LEVEL, "job": -1, "hp": YARD_HP * MAX_SHIPYARD_LEVEL, "station_slot": slot})
-	system["warehouse_level"] = WAREHOUSE_COSTS.size()
+	system["warehouse_level"] = building_level_cap(system, state)
 	system["habitation_level"] = habitation_level_cap(system, state)
 	for resource in RESOURCES:
 		system["buildings"][resource] = 3 if resource == "Food" else (0 if resource == "Crystals" else 2)
@@ -2506,7 +2509,7 @@ static func next_orbital_housing_level(p: Dictionary) -> int:
 	return level
 
 static func orbital_housing_available(p: Dictionary, state: Dictionary = {}) -> bool:
-	return not has_planets(p) and int(p.get("owner", 0)) != 0 and affordable(p, _cost("orbital_housing", next_orbital_housing_level(p)), state)
+	return not has_planets(p) and int(p.get("owner", 0)) != 0 and next_orbital_housing_level(p) <= building_level_cap(p, state) and affordable(p, _cost("orbital_housing", next_orbital_housing_level(p)), state)
 
 static func _farm_base(planet: Dictionary) -> float:
 	return FOOD_PER_LEVEL * production_level(planet, "Food") * production_modifier(planet, "Food")
@@ -2775,8 +2778,15 @@ static func next_building_level(p: Dictionary, resource: String) -> int:
 			level += 1
 	return level
 
+static func next_production_upgrade_level(p: Dictionary, resource: String) -> int:
+	var level: int = production_level(p, resource) + 1
+	for item in p.get("queue", []):
+		if item["kind"] in ["economy_building", "production"] and item["target"] == resource:
+			level += 1
+	return level
+
 static func building_available(p: Dictionary, resource: String, state: Dictionary = {}) -> bool:
-	return council_building_available(state, int(p.get("owner", 0)), resource) and building_blocker(p, resource).is_empty()
+	return council_building_available(state, int(p.get("owner", 0)), resource) and building_blocker(p, resource).is_empty() and next_production_upgrade_level(p, resource) <= building_level_cap(p, state)
 
 # Keep sandbox fixtures without an Imperial Council intact; all live factions share unlocks.
 static func council_building_available(state: Dictionary, owner: int, resource: String) -> bool:
@@ -2798,7 +2808,7 @@ static func next_warehouse_level(p: Dictionary) -> int:
 
 static func warehouse_available(p: Dictionary, state: Dictionary = {}) -> bool:
 	var level: int = next_warehouse_level(p)
-	return level <= WAREHOUSE_COSTS.size() and affordable(p, _cost("warehouse", level), state)
+	return level <= building_level_cap(p, state) and affordable(p, _cost("warehouse", level), state)
 
 static func next_habitation_level(p: Dictionary) -> int:
 	var level: int = int(p.get("habitation_level", 0)) + 1
@@ -2964,7 +2974,7 @@ static func _resolve_enqueue(p: Dictionary, kind: String, target: String, planet
 					kind = "economy_building"
 					level = next_building_level(p, target)
 		"production":
-			if not council_building_available(state, int(p["owner"]), target) or not production_unlocked(p, target) or _has_job(p, kind, target):
+			if not council_building_available(state, int(p["owner"]), target) or not production_unlocked(p, target) or _has_job(p, kind, target) or next_production_upgrade_level(p, target) > building_level_cap(p, state):
 				return {}
 			level = int(p["levels"][target]) + 1
 		_: return {}
@@ -3021,14 +3031,15 @@ static func station_repeat_available(p: Dictionary, key: String, state: Dictiona
 		"habitation":
 			return int(p.get("habitation_level", 0)) < habitation_level_cap(p, state)
 		"warehouse":
-			return int(p.get(key + "_level", 0)) < WAREHOUSE_COSTS.size()
+			return int(p.get(key + "_level", 0)) < building_level_cap(p, state)
 		"orbital_housing":
-			return not has_planets(p)
+			return not has_planets(p) and int(p.get("orbital_housing", 0)) < building_level_cap(p, state)
 		"pds":
 			return not has_planets(p) or next_pds(p) >= 0
 		"yard":
 			return next_shipyard_slot(p) > 0
-	return key.begins_with("economy_building:") and ECONOMY_BUILDINGS.has(key.trim_prefix("economy_building:")) and council_building_available(state, int(p.get("owner", 0)), key.trim_prefix("economy_building:"))
+	var resource: String = key.trim_prefix("economy_building:")
+	return key.begins_with("economy_building:") and ECONOMY_BUILDINGS.has(resource) and council_building_available(state, int(p.get("owner", 0)), resource) and production_level(p, resource) < building_level_cap(p, state)
 
 static func set_continuous(state: Dictionary, player: int, index: int, kind: String, enabled: bool) -> bool:
 	var p: Dictionary = _get_owned(state, player, index)
@@ -3698,16 +3709,20 @@ static func _finish(state: Dictionary, index: int, p: Dictionary, item: Dictiona
 		"economy_building":
 			p["buildings"][item["target"]] = int(p["buildings"].get(item["target"], 0)) + 1
 			_record_planet_building(p, item, str(item["target"]))
+			if production_level(p, str(item["target"])) >= building_level_cap(p, state):
+				p["continuous"]["economy_building:" + str(item["target"])] = false
 		"warehouse", "habitation":
 			var kind: String = item["kind"]
 			p[kind + "_level"] = int(item["level"])
 			if kind == "habitation":
 				_record_planet_building(p, item, kind)
-			if int(item["level"]) >= (habitation_level_cap(p, state) if kind == "habitation" else WAREHOUSE_COSTS.size()):
+			if int(item["level"]) >= building_level_cap(p, state):
 				p["continuous"][kind] = false
 		"orbital_housing":
 			p["orbital_housing"] = int(p.get("orbital_housing", 0)) + 1
 			p["population_velocity"] = 0.0
+			if int(p["orbital_housing"]) >= building_level_cap(p, state):
+				p["continuous"]["orbital_housing"] = false
 		"production":
 			p["levels"][item["target"]] = int(item["level"])
 		"pds":
@@ -16145,13 +16160,13 @@ static func _ai_pursue_station_goal(state: Dictionary, player: int, index: int, 
 				recipe_kind = target
 				price = construction_cost(p, recipe_kind, int(p.get("habitation_level", 0)) + 1)
 			"orbital_housing":
-				if has_planets(p):
+				if has_planets(p) or next_orbital_housing_level(p) > building_level_cap(p, state):
 					return
 				recipe_kind = target
 				price = construction_cost(p, recipe_kind, next_orbital_housing_level(p))
 			"warehouse":
 				var next_level: int = next_warehouse_level(p)
-				if next_level > WAREHOUSE_COSTS.size():
+				if next_level > building_level_cap(p, state):
 					return
 				recipe_kind = target
 				price = construction_cost(p, recipe_kind, next_level)
@@ -20897,8 +20912,11 @@ static func council_ship_available(state: Dictionary, owner: int, kind: String) 
 		return faction_has_shared_technology(state, owner, "destroyer_doctrine")
 	return true
 
+static func building_level_cap(p: Dictionary, state: Dictionary = {}) -> int:
+	return 5 if faction_has_shared_technology(state, int(p.get("owner", 0)), "planetary_engineering") else 3
+
 static func habitation_level_cap(p: Dictionary, state: Dictionary = {}) -> int:
-	return 4 if faction_has_shared_technology(state, int(p.get("owner", 0)), "planetary_engineering") else 2
+	return building_level_cap(p, state)
 
 # Bounded Imperial-owned autonomous escort fleet; ordinary follow and combat
 # workers retain authority over navigation, collisions and weapon fire.

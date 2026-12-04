@@ -1,5 +1,7 @@
 # Solarchy — development TODO
 
+- [ ] v0.201.15: Verify III/V limits for Industry, Farm, Incubator, Housing, Orbital Housing and Warehouse, legacy production combined cap, queue/refunds, research exclusion, shared vs individual scope, AI and UI. Supersedes earlier uncapped/reduced-cap plans; runtime/ENet pending.
+
 - [ ] v0.201.14: Validate 5x effects (superseding v0.201.13's 4x), unchanged costs/caps, and proportional orbital population loss on yard destruction; runtime/ENet and balance pending.
 
 - [ ] v0.201.13: Playtest 3x station economy GC costs and 4x per-tier effects, reduced Warehouse/Housing caps, uncapped production and orbital growth, queue refunds, UI previews, tutorial pacing, Imperial economy, AI and ENet. Supersedes older economy tier-price notes; verify regression fixtures and runtime.

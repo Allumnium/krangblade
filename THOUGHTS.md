@@ -1,5 +1,7 @@
 # Solarchy — active thoughts
 
+- v0.201.15: Use existing planetary_engineering ID for Miniaturization; retain 500 RP (250 individual) and Planetary Enrichment exclusion, no extra research branch. Interpret all building types as repeatable station economy upgrades, not shipyard classes or one-off structures. Runtime/ENet pending.
+
 - v0.201.14: Interpret 'an even 5' as a fivefold effect multiplier across the previous economy upgrade rebalance, not a new cost or tier cap. Fix unequal housing capacity weighting on yard loss; preserve automatic yard capacity. Validation pending.
 
 - v0.201.13: Interpret half levels as rounding odd finite caps up (3→2), research Housing 8→4 and reducing AI/Imperial tier targets, not imposing new limits on previously uncapped upgrades. Shipyard progression and one-off specialized upgrades remain separate. Preserve automatic yard Eco-Housing and base growth/capacity; paid orbital modules receive 4x capacity and food. Balance/runtime/ENet unverified.
