@@ -1,5 +1,7 @@
 # Solarchy — development TODO
 
+- [ ] v0.201.13: Playtest 3x station economy GC costs and 4x per-tier effects, reduced Warehouse/Housing caps, uncapped production and orbital growth, queue refunds, UI previews, tutorial pacing, Imperial economy, AI and ENet. Supersedes older economy tier-price notes; verify regression fixtures and runtime.
+
 - [ ] v0.201.12: Verify simplified right-aligned Crown and Conquest objectives at varied viewport sizes; no reward label, unchanged victory rules and tutorial visibility. Visual/runtime/ENet pending.
 
 ## Next development priorities — game modes and research
