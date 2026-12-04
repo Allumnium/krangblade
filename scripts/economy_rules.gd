@@ -17434,10 +17434,14 @@ static func _scout_sensor_threats(state: Dictionary, scout: Dictionary) -> Array
 	var team: int = _combat_group(state, owner)
 	var reach: float = sensor_radius("scout") * _player_factor(state, owner, "rank_sensor", 0.10)
 	var origin: Vector2 = scout["position"]
+	var regional: bool = state["map"].has("regions")
+	var region: int = REGIONAL_TOPOLOGY.region_at(state["map"], origin) if regional else -1
 	for other in state["ships"]:
 		if not other.has("position") or not _hostile_hull(state, owner, other):
 			continue
 		var point: Vector2 = other["position"]
+		if regional and REGIONAL_TOPOLOGY.region_at(state["map"], point) != region:
+			continue
 		if origin.distance_squared_to(point) <= reach * reach:
 			result.append(point)
 			var velocity: Vector2 = other.get("motion_velocity", Vector2.ZERO)
@@ -17448,6 +17452,8 @@ static func _scout_sensor_threats(state: Dictionary, scout: Dictionary) -> Array
 		if not has_station(system) or not _combat_groups_hostile(state, team, _combat_group(state, int(system["owner"]))):
 			continue
 		var point: Vector2 = station_position(state, index, float(state["elapsed"]))
+		if regional and REGIONAL_TOPOLOGY.region_at(state["map"], point) != region:
+			continue
 		if origin.distance_squared_to(point) <= reach * reach:
 			result.append(point)
 	return result
@@ -17466,6 +17472,78 @@ static func _scout_route_safe(origin: Vector2, target: Vector2, threats: Array[V
 			return false
 	return true
 
+# Physical survey, even in no-fog games; shared knowledge is directional.
+static func _scout_gate_observed(state: Dictionary, group: int, id: int) -> bool:
+	for source in state["explored"]:
+		if (int(source) == group or _shares_group_vision(state, group, int(source))) and bool(state["explored"][source].get("gates", {}).get(id, false)):
+			return true
+	return false
+
+# Find a surveyed frontier using only observed directed endpoints. A remote
+# frontier may be reached by backtracking along known connections; never use
+# an undiscovered shortcut. Check only the actual local approach for threats.
+static func _scout_frontier_gate(state: Dictionary, craft: Dictionary, threats: Array[Vector2], reserved: Dictionary, local_only: bool) -> int:
+	var map_data: Dictionary = state["map"]
+	if not map_data.has("regions"):
+		return -1
+	var origin: Vector2 = craft["position"]
+	var start: int = REGIONAL_TOPOLOGY.region_at(map_data, origin)
+	if start < 0:
+		return -1
+	var group: int = _combat_group(state, int(craft["owner"]))
+	var gates: Array = map_data["gates"]
+	var known: Dictionary = {}
+	for gate in gates:
+		if _scout_gate_observed(state, group, int(gate["id"])):
+			known[gate["id"]] = true
+	var queue: Array[int] = [start]
+	var first: Dictionary = {start: -1}
+	var cursor: int = 0
+	while cursor < queue.size():
+		var region: int = queue[cursor]
+		cursor += 1
+		var best: int = -1
+		var best_distance: float = INF
+		for gate in gates:
+			var id: int = int(gate["id"])
+			if int(gate["region"]) != region or not known.has(id):
+				continue
+			var approach: int = id if region == start else int(first[region])
+			var busy: bool = false
+			for ally in reserved:
+				if (int(ally) == group or _shares_group_vision(state, group, int(ally))) and reserved[ally].has(approach):
+					busy = true
+			if busy or not _scout_route_safe(origin, gates[approach]["position"], threats):
+				continue
+			var partner: int = int(gate["destination"])
+			if not known.has(partner):
+				var distance: float = origin.distance_squared_to(gates[approach]["position"])
+				if distance < best_distance:
+					best = approach
+					best_distance = distance
+			elif not local_only:
+				var next: int = int(gates[partner]["region"])
+				if not first.has(next):
+					first[next] = approach
+					queue.append(next)
+		if best >= 0:
+			return best
+	return -1
+
+static func _start_scout_gate(state: Dictionary, craft: Dictionary, id: int, reserved: Dictionary) -> bool:
+	var owner: int = int(craft["owner"])
+	if not _execute_unit_order(state, owner, [craft["id"]], {"kind": "regional_gate", "target": id}):
+		return false
+	craft["unit_order"]["exploration"] = true
+	craft["explore_progress"] = {"point": craft["position"], "time": state["elapsed"]}
+	craft["explore_sensor_check"] = float(state["elapsed"]) + 0.5
+	craft.erase("explore_retry_at")
+	var group: int = _combat_group(state, owner)
+	if not reserved.has(group):
+		reserved[group] = {}
+	reserved[group][id] = true
+	return true
+
 static func _dispatch_explorers(state: Dictionary, graph: Dictionary) -> void:
 	var record: Dictionary = _explore_update_coverage(state)
 	var now: float = float(state["elapsed"])
@@ -17473,6 +17551,8 @@ static func _dispatch_explorers(state: Dictionary, graph: Dictionary) -> void:
 	var spacing: Vector2 = record["spacing"]
 	var scouts: Array = []
 	var reservations: Dictionary = {}
+	var gate_reservations: Dictionary = {}
+	var regional: bool = state["map"].has("regions")
 	for craft in state["ships"]:
 		if craft.get("kind", "") != "scout" or not autocast_ready(state, craft, "explore"):
 			continue
@@ -17480,7 +17560,14 @@ static func _dispatch_explorers(state: Dictionary, graph: Dictionary) -> void:
 		if bool(order.get("exploration", false)) and craft.has("local_move_target") and now >= float(craft.get("explore_sensor_check", -1.0)):
 			craft["explore_sensor_check"] = now + 0.5
 			var threats: Array[Vector2] = _scout_sensor_threats(state, craft)
-			if not _scout_route_safe(craft["position"], craft["local_move_target"], threats):
+			var approach: Vector2 = craft["local_move_target"]
+			if regional and order.get("kind", "") == "regional_gate":
+				var connection: Dictionary = regional_gate_connection(state, int(craft["owner"]), int(order["target"]))
+				if not connection.is_empty() and REGIONAL_TOPOLOGY.region_at(state["map"], craft["position"]) == int(connection["region"]):
+					approach = connection["position"]
+				else:
+					approach = craft["position"] # Arrival completes in movement, not a return flight.
+			if not _scout_route_safe(craft["position"], approach, threats):
 				_clear_local_move(craft)
 				_finish_manual(craft)
 				craft.erase("unit_order")
@@ -17509,6 +17596,10 @@ static func _dispatch_explorers(state: Dictionary, graph: Dictionary) -> void:
 					craft["explore_progress"] = {"point": craft["position"], "time": now}
 		if _unit_order_running(craft) and bool(order.get("exploration", false)) and craft.has("local_move_target"):
 			var group: int = _combat_group(state, int(craft["owner"]))
+			if regional and order.get("kind", "") == "regional_gate":
+				if not gate_reservations.has(group):
+					gate_reservations[group] = {}
+				gate_reservations[group][int(order["target"])] = true
 			if not reservations.has(group):
 				reservations[group] = _explore_mask(dim)
 			reservations[group] = _explore_stamp(reservations[group], dim, spacing, craft["local_move_target"], sight_radius("scout") * _player_factor(state, int(craft["owner"]), "rank_sensor", 0.10))
@@ -17536,19 +17627,41 @@ static func _dispatch_explorers(state: Dictionary, graph: Dictionary) -> void:
 				blocked.erase(cell)
 		var threats: Array[Vector2] = _scout_sensor_threats(state, craft)
 		var escaping: bool = threats.any(func(point: Vector2) -> bool: return origin.distance_to(point) < SCOUT_THREAT_CLEARANCE)
+		var region: int = REGIONAL_TOPOLOGY.region_at(state["map"], origin) if regional else -1
+		if regional:
+			if region < 0:
+				continue
+			var gate_id: int = _scout_frontier_gate(state, craft, threats, gate_reservations, true)
+			if gate_id >= 0 and _start_scout_gate(state, craft, gate_id, gate_reservations):
+				continue
+			# Void and other regions contribute neither candidate gain nor darkness.
+			for y in range(dim.y):
+				for x in range(dim.x):
+					if REGIONAL_TOPOLOGY.region_at(state["map"], _explore_point(Vector2i(x, y), spacing)) != region:
+						reserved[y * dim.x + x] = 1
 		var sequence: int = int(craft.get("explore_sequence", 0))
 		var seed_value: int = int(hash(Vector3i(int(state["map"].get("seed", 0)), int(craft["id"]), sequence)))
 		var candidates: Array = _explore_rank(dim, spacing, record["seen"][group], record["live"][group], reserved, origin, radius, blocked, now, seed_value, escaping)
 		var target := Vector2.INF
 		var anchor: int = -1
 		var checks: int = 0
+		var remote_checked: bool = false
+		var gate_started: bool = false
 		for candidate in candidates:
 			var cell: Vector2i = candidate[3]
 			var point: Vector2 = _explore_point(cell, spacing)
+			if regional and REGIONAL_TOPOLOGY.region_at(state["map"], point) != region:
+				continue
+			if regional and int(candidate[0]) == 0 and not escaping and not remote_checked:
+				remote_checked = true
+				var gate_id: int = _scout_frontier_gate(state, craft, threats, gate_reservations, false)
+				if gate_id >= 0 and _start_scout_gate(state, craft, gate_id, gate_reservations):
+					gate_started = true
+					break
 			# Subcell offsets remove the rigid sample lattice without using RNG.
 			var jitter := Vector2(float(posmod(hash(Vector3i(cell.x, cell.y, seed_value)), 997)) / 996.0 - 0.5, float(posmod(hash(Vector3i(cell.y, seed_value, cell.x)), 991)) / 990.0 - 0.5)
 			var varied: Vector2 = point + jitter * spacing * 0.7
-			if _point_clear_of_rocks(varied) and _scout_route_safe(origin, varied, threats):
+			if (not regional or REGIONAL_TOPOLOGY.region_at(state["map"], varied) == region) and _point_clear_of_rocks(varied) and _scout_route_safe(origin, varied, threats):
 				point = varied
 			if not _scout_route_safe(origin, point, threats):
 				continue
@@ -17567,7 +17680,13 @@ static func _dispatch_explorers(state: Dictionary, graph: Dictionary) -> void:
 				target = point
 				break
 		craft["explore_blocked"] = blocked
+		if gate_started:
+			continue
 		if anchor < 0 or not target.is_finite():
+			if regional and not remote_checked:
+				var gate_id: int = _scout_frontier_gate(state, craft, threats, gate_reservations, false)
+				if gate_id >= 0 and _start_scout_gate(state, craft, gate_id, gate_reservations):
+					continue
 			craft["explore_retry_at"] = now + EXPLORE_RETRY_YEARS
 			continue
 		_reset_unit_for_order(craft)
