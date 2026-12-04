@@ -17,9 +17,11 @@ func _initialize() -> void:
 	assert(destroyer == {"Metals": 300.0, "Crystals": 300.0, "GC": 2500.0})
 	assert(E.construction_credit_cost(destroyer, "destroyer") == 2500.0)
 	var railgun: Dictionary = E.construction_cost({}, "railgun_ship", 1)
-	assert(railgun == {"Metals": 200.0, "Crystals": 500.0})
-	assert(E.construction_credit_cost(railgun, "railgun_ship") == 8800.0)
-	var metals: Dictionary = {"scout": 10, "fighter": 25, "ship": 50, "construction_ship": 40, "miner": 50, "science_ship": 100, "colony_ship": 150, "cruiser": 200, "railgun_ship": 200, "destroyer": 300}
+	assert(railgun == {"Metals": 150.0, "Crystals": 150.0, "GC": 1250.0})
+	assert(E.construction_credit_cost(railgun, "railgun_ship") == 1250.0)
+	for resource in destroyer:
+		assert(float(railgun[resource]) * 2.0 == float(destroyer[resource]))
+	var metals: Dictionary = {"scout": 10, "fighter": 25, "ship": 50, "construction_ship": 40, "miner": 50, "science_ship": 100, "colony_ship": 150, "cruiser": 200, "railgun_ship": 150, "destroyer": 300}
 	for kind in metals:
 		var price: Dictionary = E.construction_cost(home, kind, 1)
 		assert(price["Metals"] == metals[kind])

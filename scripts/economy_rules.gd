@@ -18034,6 +18034,10 @@ const CONQUEST_HOLD_SECONDS: float = 60.0
 static func conquest_enabled(state: Dictionary) -> bool:
 	return str(state.get("map", {}).get("mode", "")) == MAP.MODE_CONQUEST
 
+# Historical availability, not current access: the Empire may have collapsed at match end.
+static func match_used_favor(state: Dictionary) -> bool:
+	return not conquest_enabled(state) and (int(state.get("imperial_owner", 0)) > 0 or bool(state.get("imperial_collapsed", false)))
+
 static func shared_research_enabled(state: Dictionary) -> bool:
 	return conquest_enabled(state) or int(state.get("imperial_owner", 0)) > 0
 

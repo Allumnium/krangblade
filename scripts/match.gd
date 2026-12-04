@@ -4143,8 +4143,14 @@ func _build_result_statistics(state: Dictionary, outcome: String, reason: String
 	var ids: Array = rows.keys()
 	ids.sort_custom(func(a: int, b: int) -> bool: return float(ECONOMY.match_performance(rows[a])["total"]) > float(ECONOMY.match_performance(rows[b])["total"]))
 	var tabs := TabBar.new()
-	var metrics: Array[String] = ["total", "combat", "science", "economy", "fleet", "population", "systems", "favor"]
-	for heading in ["Overview", "Combat", "Science", "Economy", "Fleet", "Population", "Systems", "Favor"]:
+	var metrics: Array[String] = ["total", "combat", "science", "economy", "fleet", "population", "systems"]
+	var tab_names: Array[String] = ["Overview", "Combat", "Science", "Economy", "Fleet", "Population", "Systems"]
+	var headings: Array[String] = ["Total score", "Combat score", "Science score", "Economy score", "Fleet strength (max HP)", "Population", "Owned systems"]
+	if ECONOMY.match_used_favor(state):
+		metrics.append("favor")
+		tab_names.append("Favor")
+		headings.append("Imperial favor")
+	for heading in tab_names:
 		tabs.add_tab(heading)
 	result_content.add_child(tabs)
 	var graph_heading := _result_label(result_content, "Total score", HUD.MUTED)
@@ -4162,7 +4168,6 @@ func _build_result_statistics(state: Dictionary, outcome: String, reason: String
 	result_content.add_child(table)
 	var note := _result_label(result_content, "Performance scores are informational; they do not determine victory.", HUD.MUTED)
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	var headings: Array[String] = ["Total score", "Combat score", "Science score", "Economy score", "Fleet strength (max HP)", "Population", "Owned systems", "Imperial favor"]
 	tabs.tab_changed.connect(func(index: int) -> void:
 		result_graph.metric = metrics[index]
 		graph_heading.text = headings[index]

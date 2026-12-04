@@ -2,6 +2,8 @@
 
 ## Next development priorities — game modes and research
 
+- [ ] v0.201.10: Verify Railgun Ship half-price recipe, payment/refund and modifiers, AI and ENet; visually verify match result tabs in Conquest, Crown favor victory and Imperial collapse, including reopened results.
+
 - [ ] v0.201.9: Verify Destroyer explicit price, modifiers, payment/refund, AI and ENet; check unchanged Railgun Ship price. Visually verify full/damaged/depleted shields remain blue and shield-only hits leave single/group ship portrait colors unchanged while hull damage updates them.
 
 - [ ] v0.201.8: Verify AI cannot produce cannons in Crown or Conquest, retired station and unit commands are rejected, existing/prebuilt Imperial cannon behavior persists, and ENet rejects former commands. Retain legacy fixture completion and unrelated spatial construction coverage.
