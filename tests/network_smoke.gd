@@ -950,7 +950,7 @@ func _send_commands() -> void:
 		_fail("No valid cannon position in fixture territory.")
 		return
 	var cannon_coordinates: String = "%.6f:%.6f" % [cannon_point.x, cannon_point.y]
-	session.call("request_operation", home_index, "station_cannon", cannon_coordinates)
+	session.call("request_operation", home_index, "station_cannon", cannon_coordinates) # retired; reject
 	session.call("request_operation", home_index, "station_cannon", cannon_coordinates) # duplicate
 	session.call("request_operation", (home_index + 1) % expected_players, "station_cannon", cannon_coordinates) # foreign
 	session.call("request_operation", home_index, "reinforced_plating")
@@ -1198,7 +1198,7 @@ func _check_economy_sync() -> void:
 					correct_upgrade_costs = correct_upgrade_costs and job["cost"] == ECON._cost(job["kind"], int(job["level"]))
 			var pds_jobs: Array = system["queue"].filter(func(order: Dictionary) -> bool: return order["kind"] == "pds")
 			var cannon_sites: Array = state["ships"].filter(func(craft: Dictionary) -> bool: return int(craft["owner"]) == int(owner) and craft["kind"] == "defense_cannon" and int(craft.get("station_builder", -1)) == state["planets"].find(system))
-			var defense_ok: bool = pds_jobs.is_empty() and system.get("pds", {}).is_empty() and cannon_sites.size() == 1 and cannon_sites[0]["build_recipe"] == ECON.static_recipe("defense_cannon")
+			var defense_ok: bool = pds_jobs.is_empty() and system.get("pds", {}).is_empty() and cannon_sites.is_empty()
 			if defense_ok:
 				defense_ok = not state["ships"].any(func(craft: Dictionary) -> bool: return int(craft["owner"]) == int(owner) and (craft["kind"] == "construction_ship" or ECON.armada_id(craft) > 0))
 			# Commands complete at different times on different systems. Record

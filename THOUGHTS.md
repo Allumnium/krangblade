@@ -1,5 +1,7 @@
 # Solarchy — active thoughts
 
+- v0.201.8: User confirmed removal of cannon station command means neither AI nor human may construct cannons. Actual station card had reserved slots, while AI and legacy authority still accepted cannon construction. Retire placement/upgrade paths; keep existing Imperial defenses and other spatial structures unchanged. Runtime and ENet pending.
+
 - v0.201.7: Cruiser GC rose from 900 to 3,600 when v0.196.1 multiplied crystal recipes tenfold; fixed base GC now 1,000 and crystals 100, retaining 200 Metals. Destroyer 13,200 GC remains unchanged pending user direction. Verify balance and queue behavior.
 
 - v0.201.6: User requested genuine quiet gameplay. Raw peaceful baseline and initial intensity become zero; declared war alone now raises the level to one (all opponents at war: two), while existing threat/combat/crisis tiers and timing remain. Silence is a client-only playback state, not an asset. Check balance and audible transition in playtest.
