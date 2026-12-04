@@ -2,6 +2,7 @@ extends RefCounted
 ## Per-match interpolation, heading smoothing and world pose cache.
 ## Reads snapshots and motion samples only; never mutates authoritative ships.
 const ECONOMY = preload("res://scripts/economy_rules.gd")
+const REGIONAL = preload("res://scripts/regional_topology.gd")
 const SNAPSHOT_SECONDS: float = 0.2
 const THRUST_FADE_RATE: float = 5.0
 const THRUST_DEAD_ZONE: float = 0.06
@@ -87,6 +88,10 @@ func sync(state: Dictionary, session: Node) -> void:
 			var target: Vector2 = sample.get("position", _ship_position(ship, points, session))
 			var heading: Vector2 = sample.get("heading", ship.get("heading", Vector2.UP))
 			var previous: Dictionary = ship_visuals.get(id, {})
+			# A gate jump is discontinuous even if its fast pose arrives before
+			# the economy snapshot. Never interpolate a hull through the void.
+			if state["map"].has("regions") and not previous.is_empty() and REGIONAL.region_at(state["map"], previous["to"]) != REGIONAL.region_at(state["map"], target):
+				previous = {}
 			var interval: float = duration if not sample.is_empty() else SNAPSHOT_SECONDS
 			var authority_velocity: Vector2 = sample.get("velocity", ship.get("motion_velocity", Vector2.ZERO))
 			var authority_omega: float = float(sample.get("angular_velocity", ship.get("motion_angular_velocity", 0.0)))

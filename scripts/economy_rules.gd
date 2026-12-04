@@ -1,6 +1,8 @@
 extends RefCounted
 ## Development-only balance configuration. No advanced recipes have been defined.
 # Single source of truth for accepted authoritative time-speed values.
+const REGIONAL_TRANSIT = preload("res://scripts/regional_transit.gd")
+const REGIONAL_TOPOLOGY = preload("res://scripts/regional_topology.gd")
 const AUTHORITY_MATCH_SPEEDS: Array[int] = [0, 1, 2, 5]
 static var cached_civilian_routes: Dictionary = {}
 static var cached_route_topology: Dictionary = {}
@@ -5150,7 +5152,7 @@ static func _work_direct_control(state: Dictionary, graph: Dictionary, ship: Dic
 	var candidate: Vector2 = (before + velocity * dt).clamp(Vector2.ZERO, bounds - Vector2.ONE)
 	if ship["kind"] != "miner" and not _rock_cells.is_empty():
 		candidate = _clip_rock_step(before, candidate)
-	ship["position"] = _clip_wall_move(ship, before, candidate)
+	ship["position"] = REGIONAL_TRANSIT.clip_motion(state["map"], before, _clip_wall_move(ship, before, candidate))
 	ship["navigation_target"] = ship["position"]
 	_locomotion_used[int(ship["id"])] = true
 	# Direct flight may enter undiscovered space. Anchor to the actual sector
@@ -5210,6 +5212,8 @@ static func _commit_motion_sample(ship: Dictionary, before: Vector2, after: Vect
 		if not displacement.is_zero_approx() or not desired_facing.is_zero_approx():
 			ship["heading"] = LOCOMOTION.facing(ship.get("heading", Vector2.UP), displacement, desired_facing)
 	after = _clip_wall_move(ship, before, after)
+	if not _movement_wall_state.is_empty() and _movement_wall_state["map"].has("regions"):
+		after = REGIONAL_TRANSIT.clip_motion(_movement_wall_state["map"], before, after)
 	ship["position"] = after
 	return before.distance_to(after)
 
@@ -9330,6 +9334,24 @@ static func _manual_travel(state: Dictionary, graph: Dictionary, ship: Dictionar
 	ship["dest"] = nav["node"]
 	if military_hull(str(ship["kind"])):
 		ship["operation_target"] = node
+	if state["map"].has("regions"):
+		var map_data: Dictionary = state["map"]
+		var source_region: int = REGIONAL_TOPOLOGY.region_at(map_data, pos)
+		var target_region: int = REGIONAL_TOPOLOGY.region_at(map_data, point)
+		if source_region != target_region:
+			var gate_id: int = REGIONAL_TRANSIT.next_gate(map_data, pos, point)
+			if gate_id < 0:
+				return false
+			var gate: Dictionary = map_data["gates"][gate_id]
+			ship["_regional_gate_intent"] = gate_id
+			var gate_point: Vector2 = gate["position"]
+			if REGIONAL_TRANSIT.in_assembly(gate, pos):
+				ship["navigation_target"] = pos
+			else:
+				_navigate(ship, gate_point, _navigation_budget(ship, gate_point, dt))
+			return false
+		if source_region < 0:
+			return false
 	var travel_point: Vector2 = transit_point if transit_point.is_finite() else point
 	_navigate(ship, travel_point, minf(budget, maxf(0.0, pos.distance_to(point) - reach)))
 	# Vector2 stores single-precision coordinates in the standard engine.
@@ -9514,10 +9536,17 @@ static func patrol_node(state: Dictionary, graph: Dictionary, player: int, point
 	# A discovered POI is only a bookkeeping anchor, not a movement boundary.
 	if not point.is_finite() or (state["map"].has("size") and not Rect2(Vector2.ZERO, state["map"]["size"]).has_point(point)):
 		return -1
+	var map_data: Dictionary = state["map"]
+	var regional: bool = map_data.has("regions")
+	var region: int = REGIONAL_TOPOLOGY.region_at(map_data, point) if regional else -1
+	if regional and region < 0:
+		return -1
 	var candidates: Array[int] = military_pois(state, player)
 	var best: float = INF
 	var nearest: int = -1
 	for node in candidates:
+		if regional and REGIONAL_TOPOLOGY.region_at(map_data, graph["points"][node]) != region:
+			continue
 		var distance: float = point.distance_squared_to(graph["points"][node])
 		if distance < best:
 			best = distance
@@ -9527,6 +9556,8 @@ static func patrol_node(state: Dictionary, graph: Dictionary, player: int, point
 
 static func _position_target_valid(state: Dictionary, graph: Dictionary, player: int, node: int, point: Vector2) -> bool:
 	if not military_pois(state, player).has(node):
+		return false
+	if state["map"].has("regions") and REGIONAL_TOPOLOGY.region_at(state["map"], graph["points"][node]) != REGIONAL_TOPOLOGY.region_at(state["map"], point):
 		return false
 	# Validate finite map coordinates and a real known anchor. The nearest
 	# anchor is canonical for UI orders; retain valid legacy local anchors.
@@ -11600,6 +11631,8 @@ static func command_local_position(state: Dictionary, player: int, ids: Array, n
 		return false
 	var graph: Dictionary = military_graph(state)
 	if not sector_contains(graph, node, point):
+		return false
+	if state["map"].has("regions") and not _position_target_valid(state, graph, player, node, point):
 		return false
 	var units: Array = _owned_units(state, player, ids)
 	if units.is_empty():
@@ -18631,9 +18664,17 @@ static func step(state: Dictionary, dt: float, profile: Dictionary = {}, motion_
 	started = _profile_stage(profile, "Formations / orders", started)
 	if motion_sleep_enabled:
 		_begin_motion_sleep(state)
+	var regional: bool = state["map"].has("regions")
+	if regional:
+		REGIONAL_TRANSIT.begin_step(state)
 	for ship in (state["ships"] as Array).duplicate():
 		_step_hull(state, frame, ship, dt)
 	_step_settle_movement(state, frame, dt)
+	if regional:
+		if dt > 0.0:
+			REGIONAL_TRANSIT.settle(state)
+		else:
+			REGIONAL_TRANSIT.begin_step(state)
 	_finish_hacks(state)
 	_dispatch_auto_hacks(state)
 	_collect_resource_drops(state, frame, dt)
@@ -20227,6 +20268,8 @@ static func warp_gate_choices(state: Dictionary, owner: int, id: int) -> Array[i
 	return result
 
 static func can_build_warp_gate(state: Dictionary, graph: Dictionary, ship: Dictionary) -> bool:
+	if state["map"].has("regions"):
+		return false
 	if ship.get("kind", "") != "science_ship" or float(ship.get("cargo", {}).get(ANTIMATTER, 0.0)) < 1.0 - EPS:
 		return false
 	var owner: int = int(ship["owner"])
@@ -20273,6 +20316,8 @@ static func set_warp_destination(state: Dictionary, owner: int, source: int, des
 	return true
 
 static func _warp_order_valid(state: Dictionary, ship: Dictionary, source: int) -> bool:
+	if state["map"].has("regions"):
+		return false
 	var owner: int = int(ship["owner"])
 	var gate: Dictionary = warp_gate(state, owner, source)
 	return ship.get("kind", "") != "warp_gate" and not bool(ship.get("retreating", false)) and not gate.is_empty() and not warp_gate(state, owner, int(gate.get("warp_destination", -1))).is_empty()
