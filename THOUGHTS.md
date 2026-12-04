@@ -1,5 +1,7 @@
 # Solarchy — active thoughts
 
+- v0.201.17: All 15 roadmap questions resolved; exceptions to suggested defaults: planets supply sector modifiers only, station base food, research exclusively at Lab attachments rather than science vessels, no siege friendly fire, discovered faction identity shown in diplomacy UI, remove Shared research from all modes including Crown, defer Nomadic faction. Remaining work: numeric station economy, gate placement/timing, faction definitions, flagship XP/abilities/rebuild, former Lab ship Hack role, siege timings/damage, UI visibility and implementation validation. REG-1–7 updated; no gameplay changes in this commit.
+
 - v0.201.16: Strategic identity redesign discussed. Permanent secret factions, universal disconnected regions and 20-second staggered gate assembly, visible three-slot attachments, faction flagships, deployable ground-target siege and public identity/social signals are recorded in TODO REG-1–7. Gate traffic rules, shared-mode faction research, replacement of planetary upgrades, flagship progression/loss, Nomadic population and economy, siege friendly fire and exact balance remain open; this is a planning-only change, not implementation authorization.
 
 - v0.201.15: Use existing planetary_engineering ID for Miniaturization; retain 500 RP (250 individual) and Planetary Enrichment exclusion, no extra research branch. Interpret all building types as repeatable station economy upgrades, not shipyard classes or one-off structures. Runtime/ENet pending.
