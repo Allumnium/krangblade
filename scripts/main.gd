@@ -3,6 +3,7 @@ extends Control
 
 const RULES = preload("res://scripts/lobby_rules.gd")
 const MAP = preload("res://scripts/planet_map.gd")
+const REGIONAL_VIEW = preload("res://scripts/regional_view.gd")
 const ARENA = preload("res://scripts/arena_rules.gd")
 const TERRITORY = preload("res://scripts/territory_view.gd")
 const CELESTIAL = preload("res://scripts/celestial_view.gd")
@@ -52,6 +53,7 @@ class MapPreview:
 		var scale_factor: float = minf(available.x / bounds.x, available.y / bounds.y)
 		var offset: Vector2 = (size - bounds * scale_factor) * 0.5 + Vector2(0, 24)
 		territory.draw_claims(self, offset, bounds * scale_factor)
+		REGIONAL_VIEW.draw(self, graph, func(point: Vector2) -> Vector2: return offset + point * scale_factor, scale_factor, func(_id: int) -> bool: return true, {}, 0.0, false)
 		var colors: Array = get_meta("colors", [])
 		for asteroid in graph["fields"]:
 			var center: Vector2 = offset + asteroid["position"] * scale_factor
@@ -83,7 +85,7 @@ class MapPreview:
 		var settings: Dictionary = MAP.normalize_settings(graph.get("settings", {}))
 		draw_string(font, Vector2(10, 49), "%s galaxy | %s resources | %s habitability" % [settings["size"], settings["resources"], settings["habitability"]], HORIZONTAL_ALIGNMENT_LEFT, size.x - 20, 12, Color("#aebccd"))
 		draw_string(font, Vector2(10, 65), ("%s starting economy" % settings["economy"] if graph.get("mode", "") == RULES.MODE_CONQUEST else "%s Empire | %s starting economy" % [settings["empire"], settings["economy"]]), HORIZONTAL_ALIGNMENT_LEFT, size.x - 20, 12, Color("#aebccd"))
-		draw_string(font, Vector2(10, size.y - 9), "Gold: Empire  |  Green: habitable  |  Hollow: planetless", HORIZONTAL_ALIGNMENT_LEFT, size.x - 20, 11, Color("#aebccd"))
+		draw_string(font, Vector2(10, size.y - 9), "Cyan: gateways  |  Rings: regions" if graph.has("regions") else "Gold: Empire  |  Green: habitable  |  Hollow: planetless", HORIZONTAL_ALIGNMENT_LEFT, size.x - 20, 11, Color("#aebccd"))
 
 const MENU_THEME = preload("res://assets/music/Orbital Cadence-menu.mp3")
 var menu_music: AudioStreamPlayer
@@ -723,7 +725,7 @@ func _refresh_solo_preview() -> void:
 		return
 	var is_arena: bool = false
 	var conquest: bool = RULES.PLAYABLE_MODES[solo_mode_picker.selected] == RULES.MODE_CONQUEST
-	solo_layout_picker.disabled = not conquest
+	solo_layout_picker.disabled = is_arena
 	solo_pirate_picker.disabled = conquest
 	solo_setting_pickers["empire"].disabled = conquest
 	for index in range(MAP.LAYOUTS.size()):
@@ -779,9 +781,9 @@ func _update_map_preview(preview: Control, entries: Dictionary, seed_value: int,
 func _map_layout_picker() -> OptionButton:
 	var picker := OptionButton.new()
 	for layout in MAP.LAYOUTS:
-		picker.add_item(layout)
+		picker.add_item(layout + " (Preview)" if layout in ["Hub", "Ring"] else layout)
 	picker.select(0)
-	picker.tooltip_text = "Choose a Conquest galaxy layout"
+	picker.tooltip_text = "Hub and Ring are experimental regional maps with jump gateways."
 	picker.disabled = true
 	return picker
 
@@ -798,7 +800,7 @@ func _refresh_roster() -> void:
 	var conquest: bool = str(network.get("game_mode")) == RULES.MODE_CONQUEST
 	lobby_preview.set_meta("arena", is_arena)
 	lobby_layout_picker.select(maxi(0, MAP.LAYOUTS.find(str(network.get("map_layout")))))
-	lobby_layout_picker.disabled = not conquest or not is_host or not is_lobby
+	lobby_layout_picker.disabled = is_arena or not is_host or not is_lobby
 	for index in range(MAP.LAYOUTS.size()):
 		lobby_layout_picker.set_item_disabled(index, MAP.layout_for_mode(MAP.LAYOUTS[index], str(network.get("game_mode")), roster_data.size()) != MAP.LAYOUTS[index])
 	lobby_pirate_picker.select(maxi(0, MAP.PIRATE_LEVELS.find(str(network.get("pirate_level")))))

@@ -213,6 +213,9 @@ func draw_single_command_line(state: Dictionary, graph: Dictionary, ship: Dictio
 	elif ship.has("launch_rally"):
 		# The existing rally branch draws its own line.
 		return
+	elif order.get("kind", "") == "regional_gate":
+		var gate: Dictionary = ECONOMY.regional_gate_connection(state, int(ship["owner"]), target)
+		endpoint = gate.get("position", Vector2.INF)
 	elif ship.has("local_move_target"):
 		endpoint = ship["local_move_target"]
 	elif ship.get("kind", "") == "miner" and ship.get("mining_mode", "") in ["approach", "outbound", "mining"] and ship.has("mining_target"):

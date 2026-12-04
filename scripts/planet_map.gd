@@ -11,7 +11,7 @@ const SYSTEM_SPACING_MULTIPLIER: float = 2.0
 const MAX_CONNECTIONS: int = 3
 const EXTRA_LINK_CHANCE: float = 0.35
 const ANTIMATTER := "Raw antimatter"
-const LAYOUTS: Array[String] = ["Radial", "Grid", "Hex Grid", "Scramble", "Ribbon"]
+const LAYOUTS: Array[String] = ["Radial", "Grid", "Hex Grid", "Scramble", "Ribbon", "Hub", "Ring"]
 const MODE_CONQUEST: String = "Conquest"
 ## Uniform output scale; generate at the original dimensions to preserve seeded topology and inventory.
 const MAP_LINEAR_SCALE: float = 0.70
@@ -67,6 +67,8 @@ static func default_layout_for_mode(mode: String) -> String:
 	return "Scramble" if mode == MODE_CONQUEST else DEFAULT_LAYOUT
 
 static func layout_for_mode(layout: String, mode: String, player_count: int) -> String:
+	if REGIONAL.PRESETS.has(layout):
+		return layout
 	if mode != MODE_CONQUEST or not valid_layout(layout) or (layout == "Ribbon" and player_count > 4):
 		return default_layout_for_mode(mode)
 	return layout
@@ -127,6 +129,8 @@ static func generate(seed_value: int, player_count: int = 3, _layout: String = "
 	var habitable_chance: float = 0.25 if settings["habitability"] == "Sparse" else (0.85 if settings["habitability"] == "Rich" else 0.55)
 	player_count = clampi(player_count, 1, 8)
 	var layout: String = layout_for_mode(_layout, mode, player_count)
+	if REGIONAL.PRESETS.has(layout):
+		regional_preset = layout
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
 	var rotation: float = rng.randf_range(0.0, TAU)
@@ -169,7 +173,7 @@ static func generate(seed_value: int, player_count: int = 3, _layout: String = "
 	_add_edge(edges, degrees, [inner_start + ring_count - 1, outer_start + ring_count - 1])
 	for player in range(player_count):
 		_add_edge(edges, degrees, [player, outer_start + player * 2])
-	if layout != DEFAULT_LAYOUT:
+	if layout != DEFAULT_LAYOUT and not REGIONAL.PRESETS.has(regional_preset):
 		var pattern: Dictionary = _conquest_pattern(layout, player_count, spacing, rng)
 		points.assign(pattern["points"])
 		edges = pattern["edges"]
@@ -178,9 +182,7 @@ static func generate(seed_value: int, player_count: int = 3, _layout: String = "
 		center = bounds * 0.5
 		clusters.resize(points.size())
 		clusters.fill(-1)
-	# The regional entry point is intentionally opt-in until authority movement,
-	# visibility and client rendering are migrated together. Legacy matches retain
-	# their original topology, including the tutorial's staged map.
+	# Regional presets are opt-in playtest layouts; legacy and tutorial maps remain available.
 	var regional: Dictionary = {}
 	if REGIONAL.PRESETS.has(regional_preset):
 		regional = REGIONAL.generate(seed_value, player_count, spacing, regional_preset)
