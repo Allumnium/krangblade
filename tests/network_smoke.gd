@@ -46,6 +46,14 @@ var threaded_guest_ids: Array[int] = []
 var threaded_client_stage: int = 0
 var threaded_host_stage: int = 0
 var individual_stage: int = 0
+const REGIONAL = preload("res://scripts/regional_topology.gd")
+var regional_stage: int = 0
+var regional_ship: int = -1
+var regional_gate: int = -1
+var regional_arrival: Vector2 = Vector2.INF
+var regional_arrival_time: float = -1.0
+var regional_move_goal: Vector2 = Vector2.INF
+var regional_saw_charge: bool = false
 const MAP = preload("res://scripts/planet_map.gd")
 const RULES = preload("res://scripts/lobby_rules.gd")
 
@@ -69,7 +77,7 @@ func _begin() -> void:
 		return
 	# The detailed fixture mutates canonical state; the threaded mode exercises
 	# only public ENet commands and detached snapshots.
-	session.set("threaded_authority_requested", mode in ["threaded", "individual"])
+	session.set("threaded_authority_requested", mode in ["threaded", "individual", "regional"])
 	session.connect("phase_changed", _phase_changed)
 	session.connect("roster_changed", _roster_changed)
 	# Multi-peer stress has much less CPU per Godot process on CI runners.
@@ -100,6 +108,27 @@ func _roster_changed() -> void:
 	if session == null or str(session.get("phase")) != "lobby" or saw_match:
 		return
 	var roster: Dictionary = session.get("players")
+	if mode == "regional":
+		var preset: String = "Hub" if expected_players == 2 else "Ring"
+		if role == "host":
+			if not color_requested:
+				color_requested = true
+				session.call("choose_game_mode", RULES.MODE_CONQUEST)
+				session.call("choose_map_layout", preset)
+				session.call("choose_lobby_seed", 827)
+			if roster.size() == expected_players and not started and bool(session.call("can_start")):
+				started = true
+				session.call_deferred("start_match")
+		else:
+			var peer_id: int = session.multiplayer.get_unique_id()
+			if roster.has(peer_id) and session.get("game_mode") == RULES.MODE_CONQUEST and session.get("map_layout") == preset and int(session.get("lobby_map_seed")) == 827 and not ready_sent:
+				session.call("choose_map_layout", "Radial")
+				if session.get("map_layout") != preset:
+					_fail("Guest changed host-owned regional preset.")
+					return
+				ready_sent = true
+				session.call_deferred("toggle_ready")
+		return
 	if mode == "individual":
 		if role == "host":
 			if not color_requested:
@@ -163,6 +192,9 @@ func _phase_changed() -> void:
 			session.call_deferred("leave_session")
 	elif phase == "match" and not saw_match:
 		saw_match = true
+		if mode == "regional":
+			call_deferred("_begin_regional_network_check")
+			return
 		if mode == "individual":
 			_begin_individual_network_check()
 			return
@@ -471,7 +503,10 @@ func _phase_changed() -> void:
 			elif mode == "normal":
 				create_timer(0.25).timeout.connect(_return_after_all_verified)
 	elif phase == "lobby" and saw_loading and not finishing:
-		if mode in ["threaded", "individual"] and saw_match:
+		if mode in ["threaded", "individual", "regional"] and saw_match:
+			if mode == "regional" and regional_stage != 4:
+				_fail("Returned before regional gate round trip was verified.")
+				return
 			if mode == "individual" and individual_stage != (3 if role == "host" else 2):
 				_fail("Returned before individual research round trip was verified.")
 				return
@@ -507,6 +542,117 @@ func _phase_changed() -> void:
 			create_timer(0.8 if role == "host" else 0.2).timeout.connect(_pass)
 		else:
 			_fail("Connection closed before expected transition.")
+
+# Real ENet regional preview: every peer operates its own starting Freighter
+# through public commands; only the host worker mutates authority state.
+func _begin_regional_network_check() -> void:
+	var state: Dictionary = session.get("economy")
+	var map_data: Dictionary = state["map"]
+	var preset: String = "Hub" if expected_players == 2 else "Ring"
+	var ordered: Array[int] = RULES.ordered_peers(session.get("players"))
+	var self_id: int = session.multiplayer.get_unique_id()
+	var home: int = ordered.find(self_id)
+	if home < 0 or ordered.size() != expected_players or map_data.get("regional_preset") != preset or int(map_data["seed"]) != 827 or not bool(state.get("fog_of_war", false)):
+		_fail("Regional preview topology or fog did not replicate.")
+		return
+	if bool(session.get("threaded_authority_active")) != (role == "host"):
+		_fail("Regional scenario did not activate host worker.")
+		return
+	for craft in state["ships"]:
+		if int(craft["owner"]) == self_id and craft["kind"] == "ship":
+			regional_ship = int(craft["id"])
+			break
+	for gate in map_data["gates"]:
+		if int(gate["region"]) == home:
+			regional_gate = int(gate["id"])
+			break
+	if regional_ship < 0 or regional_gate < 0:
+		_fail("Regional home Freighter or gateway missing.")
+		return
+	if role == "host":
+		session.call("request_time_speed", 5)
+	var gate: Dictionary = map_data["gates"][regional_gate]
+	var point: Vector2 = gate["position"]
+	var anchor: int = ECON.patrol_node(state, ECON.military_graph(state), self_id, point)
+	if anchor < 0:
+		_fail("No local regional position anchor.")
+		return
+	# A guessed undiscovered connection must not grant travel. Then move
+	# locally to survey it and use the legitimate authenticated command.
+	session.call("request_unit_orders", [{"ids": [regional_ship], "order": {"kind": "position", "target": anchor, "point": point, "move_only": true}}], false)
+	session.call("request_unit_orders", [{"ids": [regional_ship], "order": {"kind": "regional_gate", "target": int(gate["destination"])}}], false)
+	_check_regional_network()
+
+func _check_regional_network() -> void:
+	if str(session.get("phase")) != "match":
+		return
+	var state: Dictionary = session.get("economy")
+	var map_data: Dictionary = state["map"]
+	var self_id: int = session.multiplayer.get_unique_id()
+	var gate: Dictionary = map_data["gates"][regional_gate]
+	var partner: Dictionary = map_data["gates"][int(gate["destination"])]
+	var craft: Dictionary = {}
+	for candidate in state["ships"]:
+		if int(candidate["id"]) == regional_ship:
+			craft = candidate
+			break
+	if craft.is_empty() or int(craft["owner"]) != self_id:
+		_fail("Regional Freighter lost or ownership changed.")
+		return
+	var region: int = REGIONAL.region_at(map_data, craft["position"])
+	var jumps: int = int(craft.get("regional_jump_sequence", 0))
+	if region < 0 or jumps > 1:
+		_fail("Regional Freighter entered the void or jumped twice.")
+		return
+	if regional_stage == 0:
+		if jumps != 0 or region != int(gate["region"]):
+			_fail("Unexpected transit before gate survey and command.")
+			return
+		if ECON.discovered(state, self_id, "gates", regional_gate) and craft.get("unit_order", {}).get("kind", "") == "position":
+			regional_stage = 1
+			session.call("request_unit_orders", [{"ids": [regional_ship], "order": {"kind": "regional_gate", "target": regional_gate}}], false)
+	elif regional_stage == 1:
+		if state.get("regional_gate_deadlines", {}).has(regional_gate) and craft.get("unit_order", {}).get("kind", "") == "regional_gate":
+			regional_saw_charge = true
+		if jumps == 1:
+			if not regional_saw_charge or region != int(partner["region"]):
+				_fail("Gateway charge or paired arrival did not replicate.")
+				return
+			if bool(craft.get("holding", false)):
+				regional_arrival = craft["position"]
+				regional_arrival_time = float(state["elapsed"])
+				regional_stage = 2
+				print("DEBUG: regional arrival role=", role, " elapsed=", regional_arrival_time)
+	elif regional_stage == 2:
+		if region != int(partner["region"]) or jumps != 1 or not bool(craft.get("holding", false)) or not (craft["position"] as Vector2).is_equal_approx(regional_arrival):
+			_fail("Terminal gate order did not hold at the exit.")
+			return
+		if float(state["elapsed"]) >= regional_arrival_time + 25.0:
+			regional_move_goal = regional_arrival.move_toward(map_data["regions"][region]["center"], 700.0)
+			var anchor: int = ECON.patrol_node(state, ECON.military_graph(state), self_id, regional_move_goal)
+			if anchor < 0:
+				_fail("Post-transit local position anchor missing.")
+				return
+			regional_stage = 3
+			session.call("request_unit_orders", [{"ids": [regional_ship], "order": {"kind": "position", "target": anchor, "point": regional_move_goal, "move_only": true}}], false)
+			session.call("request_unit_orders", [{"ids": [regional_ship], "order": {"kind": "hold"}}], true)
+	elif regional_stage == 3:
+		if region != int(partner["region"]) or jumps != 1:
+			_fail("Post-transit move left the destination region.")
+			return
+		if (craft["position"] as Vector2).distance_to(regional_move_goal) < regional_arrival.distance_to(regional_move_goal) - 100.0:
+			regional_stage = 4
+			print("PASS: regional gateway charge, transit, terminal hold and post-transit commands over ENet")
+			session.call("send_chat", "regional travel verified")
+	if regional_stage == 4 and role == "host":
+		var acknowledgments: Dictionary = {}
+		for item in session.get("match_chat"):
+			if item.get("message", "") == "regional travel verified":
+				acknowledgments[int(item.get("sender", 0))] = true
+		if acknowledgments.size() == expected_players:
+			session.call("return_to_lobby")
+			return
+	create_timer(0.1).timeout.connect(_check_regional_network)
 
 # Dedicated real ENet scenario: distinct project requests, authenticated guest
 # selection, invalid IDs, and multiple detached worker/snapshot round trips.
