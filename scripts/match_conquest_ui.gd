@@ -188,13 +188,11 @@ func draw(state: Dictionary) -> void:
 
 func _draw_victory_objectives(font: Font, x: float, edge: float, y: float, _state: Dictionary) -> void:
 	if ECONOMY.conquest_enabled(_state):
-		objectives_overlay.draw_string(font, Vector2(x, y + 15.0), "Hold 60% of systems for 60s", HORIZONTAL_ALIGNMENT_LEFT, edge - x, 12, HEADER_TINT)
-		objectives_overlay.draw_string(font, Vector2(x, y + 31.0), "or be the last surviving faction", HORIZONTAL_ALIGNMENT_LEFT, edge - x, 12, HEADER_TINT)
+		objectives_overlay.draw_string(font, Vector2(x, y + 15.0), "- Hold 60% of systems for 60s", HORIZONTAL_ALIGNMENT_RIGHT, edge - x, 12, HEADER_TINT)
+		objectives_overlay.draw_string(font, Vector2(x, y + 31.0), "or be the last surviving faction", HORIZONTAL_ALIGNMENT_RIGHT, edge - x, 12, HEADER_TINT)
 		return
-	var reward: String = "Reward: Win"
-	var reward_width: float = font.get_string_size(reward, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
-	objectives_overlay.draw_string(font, Vector2(x, y + 15.0), "Defeat Empire -or- Earn 100 Favor", HORIZONTAL_ALIGNMENT_LEFT, maxf(1.0, edge - x - reward_width - 8.0), 12, HEADER_TINT)
-	objectives_overlay.draw_string(font, Vector2(edge - reward_width, y + 15.0), reward, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, HEADER_TINT)
+	objectives_overlay.draw_string(font, Vector2(x, y + 15.0), "- Defeat Empire or earn 100 favor", HORIZONTAL_ALIGNMENT_RIGHT, edge - x, 12, HEADER_TINT)
+
 
 func _draw_conquest_standings(state: Dictionary, font: Font, x: float, edge: float, y: float) -> void:
 	var scores: Dictionary = ECONOMY.conquest_control(state)
