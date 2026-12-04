@@ -3741,11 +3741,11 @@ func _test_fleet_upkeep() -> void:
 	assert(ECON.wage_defection_chance(30.0) > ECON.wage_defection_chance(10.0))
 	assert(ECON.recent_unpaid_wage_years(loyalty_probe, 125.0) == 0.0)
 	var tier_prices: Array = [300.0, 450.0, 600.0, 900.0, 1200.0, 1500.0, 1800.0, 2100.0]
-	assert(ECON.PRODUCTION_PER_LEVEL == 4.0 and ECON.CRYSTALS_PER_LEVEL == 4.0 and ECON.FOOD_PER_LEVEL == 4.0)
-	assert(ECON.HABITATION_POPULATION_GROWTH == 4.0 and ECON.ECO_HOUSING_FOOD == 0.08)
-	assert(ECON.WAREHOUSE_CAPACITY_PER_LEVEL == 2000.0 and ECON.WAREHOUSE_COSTS.size() == 2)
+	assert(ECON.PRODUCTION_PER_LEVEL == 5.0 and ECON.CRYSTALS_PER_LEVEL == 5.0 and ECON.FOOD_PER_LEVEL == 5.0)
+	assert(ECON.HABITATION_POPULATION_GROWTH == 5.0 and ECON.ECO_HOUSING_FOOD == 0.10)
+	assert(ECON.WAREHOUSE_CAPACITY_PER_LEVEL == 2500.0 and ECON.WAREHOUSE_COSTS.size() == 2)
 	assert(ECON.habitation_level_cap({}) == 2)
-	assert(ECON.eco_capacity({"orbital_housing": 1, "yards": [{}]}) == 250.0)
+	assert(ECON.eco_capacity({"orbital_housing": 1, "yards": [{}]}) == 300.0)
 	for level in range(1, tier_prices.size() + 1):
 		var expected: Dictionary = {"GC": tier_prices[level - 1]}
 		for resource in ECON.ECONOMY_BUILDINGS:
@@ -5931,14 +5931,14 @@ func _initialize() -> void:
 	assert(not ECON.enqueue(warehouse_state, 1, 0, "economy", "warehouse"))
 	assert(ECON.credit_balance(warehouse_state, 1) == credit_before - 750.0)
 	for tier in range(1, 3):
-		assert(ECON.storage_capacity(depot, "Metals") == 400.0 + 2000.0 * (tier - 1))
+		assert(ECON.storage_capacity(depot, "Metals") == 400.0 + 2500.0 * (tier - 1))
 		ECON._work_station_queue(warehouse_state, 0, depot, ECON._work("warehouse", tier))
 		assert(int(depot["warehouse_level"]) == tier)
-		assert(ECON.storage_capacity(depot, "Metals") == 400.0 + 2000.0 * tier)
-		assert(ECON.storage_capacity(depot, "Crystals") == 200.0 + 2000.0 * tier)
+		assert(ECON.storage_capacity(depot, "Metals") == 400.0 + 2500.0 * tier)
+		assert(ECON.storage_capacity(depot, "Crystals") == 200.0 + 2500.0 * tier)
 		assert(ECON.storage_capacity(depot, "Food") == 800.0)
 	assert(not ECON.enqueue(warehouse_state, 1, 0, "economy", "warehouse"))
-	assert(float(ECON.empire_totals(warehouse_state, 1)["storage_reference"]["Crystals"]) == 4200.0)
+	assert(float(ECON.empire_totals(warehouse_state, 1)["storage_reference"]["Crystals"]) == 5200.0)
 	assert(ECON.consumption(depot, "Crystals") == 0.0)
 	depot["levels"]["Crystals"] = 1
 	depot["population"] = 500000.0

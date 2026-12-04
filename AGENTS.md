@@ -1,5 +1,7 @@
 # Solarchy — standing project instructions
 
+- v0.201.14: Increase the v0.201.13 economy upgrade effect multiplier from 4x to 5x (production, Housing growth, paid orbital capacity/food and Warehouse expansion). Keep 3x GC costs, reduced caps, base station/yard effects and AI targets. Shipyard loss removes residents in proportion to actual housing capacity, accounting for larger paid modules. Runtime/ENet/balance pending.
+
 - v0.201.13: Station economy upgrades cost 3x GC and provide 4x per-level output, growth, paid orbital capacity/food and warehouse expansion. Round odd existing caps upward (Warehouse 3→2, Housing 3→2/engineering 8→4); uncapped production/orbital tiers stay uncapped. Preserve base station/yard benefits, shipyard class gates, specialized station abilities and build durations. Halve selected AI development targets and Imperial opening tiers. Runtime/ENet/balance pending.
 
 - v0.201.12: Right-align dash-prefixed victory objectives; remove redundant Reward: Win, preserve distinct Conquest conditions and tutorial visibility. Commit approved work immediately using versioned PR/merge workflow. Visual/runtime/ENet pending.
