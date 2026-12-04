@@ -1,6 +1,7 @@
 extends RefCounted
 ## Seeded connected planet graph, independent of the rendering layer.
 const SIZE := Vector2(2200, 1500)
+const REGIONAL = preload("res://scripts/regional_topology.gd")
 
 const TRAVEL_SPEED: float = 95.0
 const MINER_TRAVEL_SPEED: float = TRAVEL_SPEED * 0.8
@@ -115,7 +116,7 @@ static func neutral_habitability(seed_value: int, count: int, edges: Array, home
 			habitable.append(index)
 	return habitable
 
-static func generate(seed_value: int, player_count: int = 3, _layout: String = "", pirates: String = DEFAULT_PIRATES, settings: Dictionary = {}, mode: String = "Crown of the Sun") -> Dictionary:
+static func generate(seed_value: int, player_count: int = 3, _layout: String = "", pirates: String = DEFAULT_PIRATES, settings: Dictionary = {}, mode: String = "Crown of the Sun", regional_preset: String = "") -> Dictionary:
 	if mode == MODE_CONQUEST and not settings.has("research_mode"):
 		settings = settings.duplicate()
 		settings["research_mode"] = "Individual"
@@ -177,12 +178,25 @@ static func generate(seed_value: int, player_count: int = 3, _layout: String = "
 		center = bounds * 0.5
 		clusters.resize(points.size())
 		clusters.fill(-1)
+	# The regional entry point is intentionally opt-in until authority movement,
+	# visibility and client rendering are migrated together. Legacy matches retain
+	# their original topology, including the tutorial's staged map.
+	var regional: Dictionary = {}
+	if REGIONAL.PRESETS.has(regional_preset):
+		regional = REGIONAL.generate(seed_value, player_count, spacing, regional_preset)
+		points.assign(regional["points"])
+		edges = regional["edges"]
+		bounds = regional["size"]
+		center = bounds * 0.5
+		clusters = []
+		clusters.resize(points.size())
+		clusters.fill(-1)
 	# Pulsars temporarily disabled in generated matches. Legacy/synthetic fields remain supported.
 	var fields: Array = []
 	var field_edges: Array = []
 	# Larger outer patches still fit the compact frontier, clear of stars,
 	# their orbital belts, each other, and protected graph links.
-	for player in range(player_count if layout == DEFAULT_LAYOUT else 0):
+	for player in range(player_count if layout == DEFAULT_LAYOUT and regional.is_empty() else 0):
 		for slot in range(2):
 			if degrees[player] >= MAX_CONNECTIONS:
 				break
@@ -208,7 +222,7 @@ static func generate(seed_value: int, player_count: int = 3, _layout: String = "
 				fields.append(field)
 				break
 	# Nonradial layouts keep the orbital pools and attempt a large extra home patch.
-	if layout != DEFAULT_LAYOUT:
+	if layout != DEFAULT_LAYOUT and regional.is_empty():
 		for player in range(player_count):
 			for attempt in range(24):
 				var angle: float = rng.randf_range(0.0, TAU)
@@ -272,11 +286,25 @@ static func generate(seed_value: int, player_count: int = 3, _layout: String = "
 	for field in fields:
 		_scale_generated_field(field, MAP_LINEAR_SCALE)
 	_ensure_crystal_deposits(fields, points, player_count)
+	if not regional.is_empty():
+		for region in regional["regions"]:
+			region["center"] *= MAP_LINEAR_SCALE
+			region["radius"] *= MAP_LINEAR_SCALE
+		for gate in regional["gates"]:
+			gate["position"] *= MAP_LINEAR_SCALE
+		for field in fields:
+			field["region"] = regional["system_regions"][int(field["anchor"])]
+		# Each region gets a neutral crystal belt without changing total ore.
+		for region in regional["regions"]:
+			_seed_crystal_deposit(fields[int(region["systems"][1])])
 	var names: Array[String] = system_names(seed_value, points.size())
 	if mode != MODE_CONQUEST:
 		names[imperial_system] += " (Empire)"
 	var empty: Array[int] = planetless_systems(seed_value, points.size(), edges, player_count)
-	return {"seed": seed_value, "layout": layout, "mode": mode, "settings": settings, "pirates": "Disabled" if mode == MODE_CONQUEST else (pirates if PIRATE_LEVELS.has(pirates) else DEFAULT_PIRATES), "planetless": empty, "neutral_habitable": neutral_habitability(seed_value, points.size(), edges, player_count, empty, habitable_chance), "antimatter_home_clearance": spacing * MAP_LINEAR_SCALE, "names": names, "points": points, "edges": edges, "clusters": clusters, "fields": fields, "field_edges": field_edges, "size": bounds * MAP_LINEAR_SCALE, "cluster_sizes": [], "player_count": player_count, "max_junctions": points.size(), "imperial_system": -1 if mode == MODE_CONQUEST else imperial_system}
+	var result: Dictionary = {"seed": seed_value, "layout": layout, "mode": mode, "settings": settings, "pirates": "Disabled" if mode == MODE_CONQUEST else (pirates if PIRATE_LEVELS.has(pirates) else DEFAULT_PIRATES), "planetless": empty, "neutral_habitable": neutral_habitability(seed_value, points.size(), edges, player_count, empty, habitable_chance), "antimatter_home_clearance": spacing * MAP_LINEAR_SCALE, "names": names, "points": points, "edges": edges, "clusters": clusters, "fields": fields, "field_edges": field_edges, "size": bounds * MAP_LINEAR_SCALE, "cluster_sizes": [], "player_count": player_count, "max_junctions": points.size(), "imperial_system": -1 if mode == MODE_CONQUEST else imperial_system}
+	if not regional.is_empty():
+		result.merge({"regional_preset": regional["preset"], "regions": regional["regions"], "system_regions": regional["system_regions"], "gates": regional["gates"]})
+	return result
 
 # Preserve the usual frontier-only crystal distribution whenever possible.
 # If placement produced no standalone ordinary fields, give each home a

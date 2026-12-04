@@ -43,6 +43,7 @@ Current layout (v0.94.0; update when responsibility moves). Use the named functi
 | `scripts/trade_range.gd` | Two-handle trade threshold control, stock display, drag/commit signal; controller supplies policy and dispatches authority requests. |
 | `scripts/cost_button.gd` | CostButton widget: recipe/shortfall state and compact graphical information-panel content; no native custom tooltip. Match supplies costs, crew icon and hotkey hints. |
 | `scripts/tactical_alerts.gd` | Client-only alert detection, lifetime/cooldown, previous durability/positions and sequence tracking; `sync`/`reset`. Match controller owns visibility/projection callbacks, friendly sector inputs, drawing and click-to-camera behavior. |
+| `scripts/regional_topology.gd` | Pure seeded regional geography, stable paired gate endpoints, region containment and shortest-hop gate routing; opt-in generation via PlanetMap until authority integration. |
 | `scripts/planet_map.gd` | Deterministic map generation (`generate`), staged tutorial topology (`tutorial_opening`, `tutorial_unlock_next`), layouts, graph edges, `path`, `route_length`. Simulation-specific route policy currently lives in economy_rules. |
 | `scripts/main.gd`, `scripts/lobby_rules.gd` | Menu/lobby/setup presentation; shared lobby mode, roster, ready, color and start rules respectively. |
 | `scripts/arena_facility.gd` | Fixed facility layout, shared wall and door segments, geometric movement/ray queries, spawn station positions and cached deterministic waypoint graph. Authority controls door state. |
