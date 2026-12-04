@@ -1067,6 +1067,8 @@ static func discovered(state: Dictionary, player: int, kind: String, index: int)
 			return index < (state.get("planets", []) as Array).size()
 		if kind == "fields":
 			return index < (state.get("map", {}).get("fields", []) as Array).size()
+		if kind == "gates":
+			return index < (state.get("map", {}).get("gates", []) as Array).size()
 		return false
 	var explored: Dictionary = state.get("explored", {})
 	if bool(explored.get(team, {}).get(kind, {}).get(index, false)):
@@ -1116,11 +1118,65 @@ static func _seed_starting_exploration(state: Dictionary) -> void:
 			if center.distance_squared_to(fields[index]["position"]) <= squared:
 				explored[team]["fields"][index] = true
 
+# Gate discovery is durable per combat group, not a remote-region survey.
+# Only sources in the site's own region can observe it. Connection metadata
+# is available through a known endpoint; the opposite endpoint is not surveyed.
+static func regional_gate_connection(state: Dictionary, player: int, gate_id: int) -> Dictionary:
+	var gates: Array = state["map"].get("gates", [])
+	if gate_id < 0 or gate_id >= gates.size() or not discovered(state, player, "gates", gate_id):
+		return {}
+	var gate: Dictionary = gates[gate_id]
+	var partner: Dictionary = gates[int(gate["destination"])]
+	return {"id": gate_id, "position": gate["position"], "region": gate["region"], "destination": partner["id"], "destination_region": partner["region"], "destination_position": partner["position"]}
+
+static func _regional_observe(state: Dictionary, team: int, point: Vector2, radius: float) -> void:
+	if team <= 0 or radius <= 0.0:
+		return
+	var map_data: Dictionary = state["map"]
+	var region_id: int = REGIONAL_TOPOLOGY.region_at(map_data, point)
+	if region_id < 0:
+		return
+	var explored: Dictionary = state["explored"]
+	if not explored.has(team):
+		explored[team] = {"planets": {}, "fields": {}}
+	var knowledge: Dictionary = explored[team]
+	if not knowledge.has("gates"):
+		knowledge["gates"] = {}
+	var squared: float = radius * radius
+	for gate in map_data["gates"]:
+		if int(gate["region"]) == region_id and point.distance_squared_to(gate["position"]) <= squared:
+			knowledge["gates"][gate["id"]] = true
+	for index in map_data["regions"][region_id]["systems"]:
+		if point.distance_squared_to(map_data["points"][index]) <= squared:
+			knowledge["planets"][index] = true
+	for index in range(map_data.get("fields", []).size()):
+		var field: Dictionary = map_data["fields"][index]
+		if int(field.get("region", -1)) == region_id and point.distance_squared_to(field["position"]) <= squared:
+			knowledge["fields"][index] = true
+
 static func update_exploration(state: Dictionary) -> void:
 	for i in range((state["planets"] as Array).size()):
 		var team: int = _combat_group(state, int(state["planets"][i]["owner"]))
 		if team > 0:
 			_survey(state, team, i)
+	if not state["map"].has("regions"):
+		return
+	for ship in state["ships"]:
+		if float(ship.get("hp", 0.0)) <= 0.0:
+			continue
+		var owner: int = int(ship["owner"])
+		var kind: String = str(ship["kind"])
+		var factor: float = _player_factor(state, owner, "rank_sensor", 0.10) if military_hull(kind) else 1.0
+		_regional_observe(state, _combat_group(state, owner), ship["position"], sight_radius(kind) * factor)
+	for index in range(state["planets"].size()):
+		var system: Dictionary = state["planets"][index]
+		var group: int = _combat_group(state, int(system["owner"]))
+		if group <= 0:
+			continue
+		if has_station(system):
+			_regional_observe(state, group, station_position(state, index, float(state["elapsed"])), STATION_SIGHT)
+		for slot in range(system["yards"].size()):
+			_regional_observe(state, group, shipyard_position(state, index, slot, float(state["elapsed"])), YARD_SIGHT)
 
 static func mining_policy(state: Dictionary, player: int, index: int) -> Dictionary:
 	var fields: Array = state.get("map", {}).get("fields", [])
@@ -6777,7 +6833,9 @@ static func _best_mining_chunk(state: Dictionary, ship: Dictionary, teams: Array
 		var field: Dictionary = fields[i]
 		var candidate_key: String = "mine:candidates:%d:%d" % [owner, i]
 		if not cache.has(candidate_key):
-			var field_resources: Array[String] = _mining_resources(state, owner, i) if discovered(state, owner, "fields", i) else []
+			var field_resources: Array[String] = []
+			if discovered(state, owner, "fields", i):
+				field_resources = _mining_resources(state, owner, i)
 			var field_chunks: Array = []
 			for chunk in field.get("chunks", []):
 				if field_resources.has(str(chunk["resource"])) and float(chunk["remaining"]) > EPS:
@@ -9839,6 +9897,9 @@ static func unit_order_point(state: Dictionary, graph: Dictionary, ship: Diction
 	match order.get("kind", ""):
 		"position":
 			return order.get("point", Vector2.INF)
+		"regional_gate":
+			var connection: Dictionary = regional_gate_connection(state, int(ship["owner"]), target)
+			return connection.get("destination_position", Vector2.INF)
 		"patrol", "guard":
 			if order.has("point"):
 				return order["point"]
@@ -9905,7 +9966,7 @@ static func _unit_order_running(ship: Dictionary) -> bool:
 		return true
 	var order: Dictionary = ship.get("unit_order", {})
 	match order.get("kind", ""):
-		"position", "sector_entry":
+		"position", "sector_entry", "regional_gate":
 			return ship.has("local_move_target")
 		"sector":
 			return not (ship["route"] as Array).is_empty() or (not bool(order.get("move_only", false)) and _engaged(ship))
@@ -9956,6 +10017,12 @@ static func _valid_unit_order(state: Dictionary, graph: Dictionary, ship: Dictio
 		return not append and order.get("target") is int and _warp_order_valid(state, ship, int(order["target"]))
 	if ship.get("kind", "") in ["warp_gate", "probe"] or is_static_structure(ship):
 		return false
+	if kind == "regional_gate":
+		if not order.get("target") is int or not SHIP_KINDS.has(ship["kind"]) or bool(ship.get("rogue", false)):
+			return false
+		var connection: Dictionary = regional_gate_connection(state, owner, int(order["target"]))
+		var origin: Vector2 = unit_order_origin(state, graph, ship) if append else ship["position"]
+		return not connection.is_empty() and REGIONAL_TOPOLOGY.region_at(state["map"], origin) == int(connection["region"])
 	if kind == "build_wall":
 		return false
 	if kind in ["build_cannon", "upgrade_cannon"]:
@@ -10080,6 +10147,19 @@ static func _execute_unit_order(state: Dictionary, player: int, ids: Array, orde
 				_reset_unit_for_order(ship)
 				_finish_manual(ship)
 				_set_unit_order(state, ship, order.duplicate(true))
+			return true
+		"regional_gate":
+			var connection: Dictionary = regional_gate_connection(state, player, target)
+			if connection.is_empty():
+				return false
+			for ship in _owned_units(state, player, ids):
+				_reset_unit_for_order(ship)
+				_finish_manual(ship)
+				_set_unit_order(state, ship, {"kind": "regional_gate", "target": target})
+				ship["local_move_target"] = connection["destination_position"]
+				ship["local_move_sector"] = int(ship["at"])
+				ship["move_only"] = true
+				ship["navigation_target"] = connection["position"]
 			return true
 		"stop":
 			return command_stop_units(state, player, ids)
@@ -11753,6 +11833,22 @@ static func command_hold_units(state: Dictionary, player: int, ids: Array, relea
 static func _work_local_move(graph: Dictionary, ship: Dictionary, dt: float, state: Dictionary = {}, transit_point: Vector2 = Vector2.INF) -> bool:
 	if not ship.has("local_move_target") or bool(ship.get("retreating", false)):
 		return false
+	if not state.is_empty() and ship.get("unit_order", {}).get("kind", "") == "regional_gate":
+		var connection: Dictionary = regional_gate_connection(state, int(ship["owner"]), int(ship["unit_order"]["target"]))
+		var region: int = REGIONAL_TOPOLOGY.region_at(state["map"], ship["position"])
+		if connection.is_empty() or region != int(connection["region"]):
+			_clear_local_move(ship)
+			_finish_manual(ship)
+			ship["arrival_wait_until"] = float(state["elapsed"]) + MOVE_ARRIVAL_WAIT_YEARS
+			return true
+		var gate: Dictionary = state["map"]["gates"][int(connection["id"])]
+		ship["_regional_gate_intent"] = gate["id"]
+		var gate_point: Vector2 = gate["position"]
+		if REGIONAL_TRANSIT.in_assembly(gate, ship["position"]):
+			ship["navigation_target"] = ship["position"]
+		else:
+			_navigate(ship, gate_point, _navigation_budget(ship, gate_point, dt))
+		return true
 	var fighter: bool = ship.get("kind", "") in MILITARY_KINDS
 	if fighter and _engaged(ship) and not _priority_travel(ship):
 		return false

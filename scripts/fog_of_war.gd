@@ -72,7 +72,7 @@ func update(state: Dictionary, player: int, motion_revision: Variant, map_size: 
 		_revision.clear()
 		_initial_map = state["map"]
 		if _initial_map.has("layout") and not _initial_map.has("tutorial_active_systems"):
-			_initial_map = MAP.generate(int(_initial_map["seed"]), int(_initial_map.get("player_count", state.get("starting_empires", []).size())), str(_initial_map["layout"]), str(_initial_map.get("pirates", MAP.DEFAULT_PIRATES)), _initial_map.get("settings", {}))
+			_initial_map = MAP.generate(int(_initial_map["seed"]), int(_initial_map.get("player_count", state.get("starting_empires", []).size())), str(_initial_map["layout"]), str(_initial_map.get("pirates", MAP.DEFAULT_PIRATES)), _initial_map.get("settings", {}), str(_initial_map.get("mode", "Crown of the Sun")), str(_initial_map.get("regional_preset", "")))
 		_seed_rock_memory()
 		_seed_starting_memory(state, player)
 	var team: int = ECONOMY._combat_group(state, player)
@@ -129,7 +129,7 @@ func discovered(state: Dictionary, player: int, kind: String, index: int) -> boo
 	if kind == "planets" and index >= int(state.get("map", {}).get("tutorial_active_systems", 2147483647)):
 		return false
 	if revealed:
-		return index >= 0 and ((kind == "planets" and index < state.get("planets", []).size()) or (kind == "fields" and index < state.get("map", {}).get("fields", []).size()))
+		return index >= 0 and ((kind == "planets" and index < state.get("planets", []).size()) or (kind == "fields" and index < state.get("map", {}).get("fields", []).size()) or (kind == "gates" and index < state.get("map", {}).get("gates", []).size()))
 	return ECONOMY.discovered(state, player, kind, index)
 
 func _update_mask(prior_live: Dictionary, map_size: Vector2) -> void:
