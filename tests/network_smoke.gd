@@ -153,7 +153,7 @@ func _roster_changed() -> void:
 			session.call("reroll_lobby_map")
 			session.call("choose_map_layout", _expected_layout())
 			session.call("choose_map_layout", "invalid")
-			session.call("choose_color", 1, 8)
+			session.call("choose_color", 1, RULES.MAX_PLAYERS)
 			return
 		if roster.size() == expected_players and not started and bool(session.call("can_start")):
 			started = true
@@ -172,10 +172,10 @@ func _roster_changed() -> void:
 				_fail("Guest was able to reroll the map.")
 				return
 			session.call("choose_map_layout", "Radial" if _expected_layout() != "Radial" else "Grid")
-			expected_color = 7 if expected_players == 2 else int(entry["color"])
-			session.call("choose_color", self_id, 8) # occupied by host; must reject
+			expected_color = RULES.MAX_PLAYERS - 1 if expected_players == 2 else int(entry["color"])
+			session.call("choose_color", self_id, RULES.MAX_PLAYERS) # occupied by host; must reject
 			if expected_players == 2:
-				session.call("choose_color", self_id, 7)
+				session.call("choose_color", self_id, expected_color)
 			return
 		if not entry.is_empty() and int(entry.get("color", 0)) == expected_color and not bool(entry.get("ready", false)) and not ready_sent:
 			ready_sent = true
@@ -208,11 +208,11 @@ func _phase_changed() -> void:
 		var colors: Dictionary = {}
 		for entry in roster.values():
 			var choice: int = int(entry.get("color", 0))
-			if choice < 1 or choice > 8 or colors.has(choice):
+			if choice < 1 or choice > RULES.MAX_PLAYERS or colors.has(choice):
 				_fail("Empire colors must be unique and valid.")
 				return
 			colors[choice] = true
-		if int(roster[1]["color"]) != 8 or (expected_players == 2 and not colors.has(7)):
+		if int(roster[1]["color"]) != RULES.MAX_PLAYERS or (expected_players == 2 and not colors.has(RULES.MAX_PLAYERS - 1)):
 			_fail("Selected empire colors did not replicate.")
 			return
 		var owners: Array[int] = session.get("owners")
@@ -239,8 +239,8 @@ func _phase_changed() -> void:
 			_fail("Imperial core identity or ownership did not initialize.")
 			return
 		var research: Dictionary = state.get("shared_research", {})
-		if research.get("proposals", {}).size() != 2 or research.get("revealed", []).size() != 2 or not research.get("proposals", {}).has("fleet_standardization") or research.get("proposals", {}).has("railgun_technology"):
-			_fail("Initial two-project Council ballot did not replicate.")
+		if not research.get("proposals", {}).is_empty() or not research.get("revealed", []).is_empty() or not research.get("active", "").is_empty() or not is_equal_approx(float(research.get("next_proposal_at", -1.0)), ECON.RESEARCH_OPENING_DELAY):
+			_fail("Council opening delay did not replicate.")
 			return
 		if research.get("ballots", {}).has(imperial) or ECON.research_voter_eligible(state, imperial) or ECON.research_votes_required(state) != ceili(float(expected_players) * 0.5):
 			_fail("Research quorum or Imperial eligibility did not replicate.")
@@ -252,8 +252,8 @@ func _phase_changed() -> void:
 			if not state.has("favor_breakdown") or not state.get("imperial_favor", {}).has(player) or ECON.imperial_favor(state, int(player)) != 0.0:
 				_fail("Initial Imperial favor did not replicate.")
 				return
-			if not ECON.empires_allied(state, imperial, int(player)) or not ECON.open_borders(state, imperial, int(player)):
-				_fail("Imperial alliance or open borders missing.")
+			if ECON.diplomatic_relation(state, imperial, int(player)) != ECON.DIPLO_NEUTRAL or not ECON.open_borders(state, imperial, int(player)) or not ECON.diplomacy_allows(state, imperial, int(player), "trade") or not ECON.diplomacy_allows(state, int(player), imperial, "trade") or ECON.shares_group_vision(state, int(player), imperial):
+				_fail("Imperial neutral trade or private vision opening did not replicate.")
 				return
 		if state["ships"].filter(func(craft: Dictionary) -> bool: return int(craft["owner"]) == imperial and craft["kind"] == "wall_segment").size() != ECON.IMPERIAL_WALL_SEGMENTS:
 			_fail("Imperial perimeter missing.")
@@ -989,9 +989,6 @@ func _send_commands() -> void:
 	var enemy_miner: int = -1
 	var enemy_fighter: int = -1
 	var self_id: int = session.multiplayer.get_unique_id()
-	# Reliable requests must reject an unoffered project without replacing the valid ballot.
-	session.call("request_research_vote", "fleet_standardization")
-	session.call("request_research_vote", "railgun_technology")
 	for craft in initial["ships"]:
 		if craft["kind"] == "miner":
 			if int(craft["owner"]) == self_id:
@@ -1177,7 +1174,16 @@ func _check_economy_sync() -> void:
 	if economy_verified or str(session.get("phase")) != "match":
 		return
 	var state: Dictionary = session.get("economy")
-	var council_ballots: Dictionary = state.get("shared_research", {}).get("ballots", {})
+	var research: Dictionary = state.get("shared_research", {})
+	if not has_meta("council_votes_requested") and float(state.get("elapsed", 0.0)) >= ECON.RESEARCH_OPENING_DELAY and research.get("proposals", {}).has("fleet_standardization"):
+		if research.get("proposals", {}).size() != 2 or research.get("revealed", []).size() != 2 or research.get("proposals", {}).has("railgun_technology"):
+			_fail("Initial two-project Council ballot did not replicate after the opening delay.")
+			return
+		set_meta("council_votes_requested", true)
+		# Reject an unoffered project without replacing the valid ballot.
+		session.call("request_research_vote", "fleet_standardization")
+		session.call("request_research_vote", "railgun_technology")
+	var council_ballots: Dictionary = research.get("ballots", {})
 	if session.get("players").keys().all(func(peer) -> bool: return council_ballots.get(peer, "") == "fleet_standardization"):
 		set_meta("council_votes_verified", true)
 	var test_miner: Dictionary = {}
