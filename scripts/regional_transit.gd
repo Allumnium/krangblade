@@ -17,6 +17,11 @@ static func travel_cost(map_data: Dictionary, origin: Vector2, goal: Vector2, sp
 		return origin.distance_to(goal)
 	var start: int = TOPOLOGY.region_at(map_data, origin)
 	var finish: int = TOPOLOGY.region_at(map_data, goal)
+	return travel_cost_in_regions(map_data, origin, goal, speed, start, finish, allowed)
+
+## Use already resolved region IDs when the caller must decide whether to
+## obtain permission-filtered gates. Same-region travel never needs them.
+static func travel_cost_in_regions(map_data: Dictionary, origin: Vector2, goal: Vector2, speed: float, start: int, finish: int, allowed: Variant = null) -> float:
 	if start < 0 or finish < 0:
 		return INF
 	if start == finish:

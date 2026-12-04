@@ -59,7 +59,90 @@ func _initialize() -> void:
 	assert(E._regional_travel(ring_map, cargo_ship, ring_map["points"][1], 1.0))
 	assert(cargo_ship["_regional_gate_intent"] == alternative[0])
 	E._movement_wall_state = {}
+	# Optimized whole-gate queries must agree with the canonical single-gate
+	# discovery check, including false entries and immediate permission changes.
+	state["explored"][2]["gates"][3] = false
+	_check_gate_knowledge(state, [1, 2, 0, 99])
+	assert(E.diplomacy_set_permission(state, 2, 1, "vision", true))
+	_check_gate_knowledge(state, [1, 2])
+	assert(E.diplomacy_declare_war(state, 1, 2))
+	_check_gate_knowledge(state, [1, 2])
+	state["eliminated"] = [1]
+	_check_gate_knowledge(state, [1, 2, 99])
+	state["eliminated"] = []
+	var legacy_teams: Dictionary = E.create(map_data, {1: {"team": 1}, 2: {"team": 1}}, [1, 2])
+	legacy_teams["fog_of_war"] = true
+	legacy_teams["explored"][1]["gates"] = {0: true, 2: true, 3: false}
+	_check_gate_knowledge(legacy_teams, [1, 2, 0])
+	assert(E._civilian_known_cost(legacy_teams, 1, map_data["points"][0], map_data["points"][3], 100.0) == (map_data["points"][0] as Vector2).distance_to(map_data["points"][3]))
+	assert(E._civilian_known_cost(legacy_teams, 1, map_data["points"][0], Vector2.ZERO, 100.0) == INF)
 	state["fog_of_war"] = false
+	assert(E._civilian_known_gates(state, 1) == null)
 	assert(E._path(state, teams, 1, 0, 2, {}) == [0, 2])
 	print("PASS: directed knowledge, civilian planning/evacuation, known alternate ring paths and no-fog compatibility")
+	if OS.get_cmdline_user_args().has("--profile"):
+		_profile_routes()
 	quit()
+
+func _check_gate_knowledge(state: Dictionary, players: Array) -> void:
+	for owner in players:
+		var expected: Dictionary = {}
+		for gate in state["map"]["gates"]:
+			if E.discovered(state, owner, "gates", gate["id"]):
+				expected[gate["id"]] = true
+		assert(E._civilian_known_gates(state, owner) == expected)
+		for a in state["map"]["points"]:
+			for b in state["map"]["points"]:
+				assert(E._civilian_known_cost(state, owner, a, b, 100.0) == G.travel_cost(state["map"], a, b, 100.0, expected))
+
+# Optional reproducible, non-gating strategic-query microbenchmark. Compare
+# against the canonical per-gate discovery implementation in the same process.
+func _profile_routes() -> void:
+	var map_data: Dictionary = M.generate(827, 6, "Ring", M.DEFAULT_PIRATES, {}, M.MODE_CONQUEST)
+	var players: Dictionary = {}
+	var ordered: Array[int] = []
+	for id in range(1, 7):
+		players[id] = {"team": id}
+		ordered.append(id)
+	var state: Dictionary = E.create(map_data, players, ordered)
+	state["fog_of_war"] = true
+	assert(E.initialize_diplomacy(state))
+	for id in ordered:
+		state["explored"][id]["gates"] = {}
+		for gate in map_data["gates"]:
+			if (int(gate["id"]) + id) % 4 != 0:
+				state["explored"][id]["gates"][gate["id"]] = true
+		if id > 1 and id % 2 == 0:
+			assert(E.diplomacy_set_permission(state, id, 1, "vision", true))
+	var points: Array = map_data["points"]
+	var reference_times: Array[float] = []
+	var optimized_times: Array[float] = []
+	for repetition in range(5):
+		var checksums: Array[float] = []
+		for optimized in [false, true]:
+			var started: int = Time.get_ticks_usec()
+			var checksum: float = 0.0
+			for i in range(12000):
+				var owner: int = 1 + i % 6
+				var a: Vector2 = points[i % points.size()]
+				var b: Vector2 = points[(i * 7 + (0 if i % 2 == 0 else 1)) % points.size()]
+				var cost: float
+				if optimized:
+					cost = E._civilian_known_cost(state, owner, a, b, 100.0)
+				else:
+					var known: Dictionary = {}
+					for gate in map_data["gates"]:
+						if E.discovered(state, owner, "gates", gate["id"]):
+							known[gate["id"]] = true
+					cost = G.travel_cost(map_data, a, b, 100.0, known)
+				checksum += cost if is_finite(cost) else -1.0
+			var elapsed: float = float(Time.get_ticks_usec() - started) / 1000.0
+			if optimized:
+				optimized_times.append(elapsed)
+			else:
+				reference_times.append(elapsed)
+			checksums.append(checksum)
+		assert(checksums[0] == checksums[1])
+	reference_times.sort()
+	optimized_times.sort()
+	print("REGIONAL_ROUTE_PROFILE 12000 queries: reference median ms=", reference_times[2], " optimized median ms=", optimized_times[2])
