@@ -12,7 +12,7 @@ static func next_gate(map_data: Dictionary, origin: Vector2, goal: Vector2) -> i
 ## Distance-equivalent strategic cost along the same deterministic gate route
 ## used by transit. Charge contributes nominal-speed distance; void distance
 ## does not. This is an estimate, not a prediction of congestion or combat.
-static func travel_cost(map_data: Dictionary, origin: Vector2, goal: Vector2, speed: float) -> float:
+static func travel_cost(map_data: Dictionary, origin: Vector2, goal: Vector2, speed: float, allowed: Variant = null) -> float:
 	if not map_data.has("regions"):
 		return origin.distance_to(goal)
 	var start: int = TOPOLOGY.region_at(map_data, origin)
@@ -21,7 +21,7 @@ static func travel_cost(map_data: Dictionary, origin: Vector2, goal: Vector2, sp
 		return INF
 	if start == finish:
 		return origin.distance_to(goal)
-	var route: Array[int] = TOPOLOGY.gate_route(map_data, start, finish)
+	var route: Array[int] = TOPOLOGY.gate_route(map_data, start, finish, allowed)
 	if route.is_empty():
 		return INF
 	var cost: float = 0.0

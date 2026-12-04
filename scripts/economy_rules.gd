@@ -2331,7 +2331,7 @@ static func colony_path(state: Dictionary, player: int, ship: Dictionary, target
 		return []
 	if not discovered(state, player, "planets", target):
 		return []
-	return _rally_path(state, start, target)
+	return _rally_path(state, start, target) if _civilian_known_path(state, player, start, target) else []
 
 # Select on the authority, not from a stale client-side dropdown.
 static func colony_en_route(state: Dictionary, player: int, target: int) -> bool:
@@ -4327,10 +4327,37 @@ static func _civilian_access(state: Dictionary, teams: Array[int], group: int) -
 	return access
 
 static func _civilian_route_safe(state: Dictionary, ship: Dictionary, teams: Array[int], group: int) -> bool:
+	var map_data: Dictionary = state["map"]
+	var origin: Vector2 = ship.get("position", map_data["points"][int(ship["at"])])
 	for waypoint in ship.get("route", []):
 		if int(waypoint) != int(ship["at"]) and not _civilian_transit_allowed(state, group, teams[int(waypoint)]):
 			return false
+		if map_data.has("regions"):
+			var goal: Vector2 = map_data["points"][int(waypoint)]
+			if not is_finite(_civilian_known_cost(state, int(ship["owner"]), origin, goal, FREIGHTER_SPEED)):
+				return false
+			origin = goal
 	return true
+
+# Civilian jobs may use known directed gates, including shared vision.
+# Null means unrestricted (legacy maps and explicit no-fog matches).
+static func _civilian_known_gates(state: Dictionary, player: int) -> Variant:
+	if not state["map"].has("regions") or not bool(state.get("fog_of_war", DEFAULT_FOG_OF_WAR)):
+		return null
+	var known: Dictionary = {}
+	for gate in state["map"]["gates"]:
+		if discovered(state, player, "gates", int(gate["id"])):
+			known[gate["id"]] = true
+	return known
+
+static func _civilian_known_cost(state: Dictionary, player: int, origin: Vector2, goal: Vector2, speed: float) -> float:
+	return REGIONAL_TRANSIT.travel_cost(state["map"], origin, goal, speed, _civilian_known_gates(state, player))
+
+static func _civilian_known_path(state: Dictionary, player: int, a: int, b: int) -> bool:
+	if not state["map"].has("regions"):
+		return true
+	var points: Array = state["map"]["points"]
+	return is_finite(_civilian_known_cost(state, player, points[a], points[b], FREIGHTER_SPEED))
 
 # Route arrays retain only origin and final system for existing job bookkeeping.
 static func _path(state: Dictionary, teams: Array[int], team: int, a: int, b: int, _cache: Dictionary) -> Array[int]:
@@ -4341,7 +4368,7 @@ static func _path(state: Dictionary, teams: Array[int], team: int, a: int, b: in
 			return []
 	elif teams[a] != team or teams[b] != team:
 		return []
-	return _rally_path(state, a, b)
+	return _rally_path(state, a, b) if _civilian_known_path(state, team, a, b) else []
 
 static func _civilian_route_cache(state: Dictionary, teams: Array[int]) -> Dictionary:
 	var map_data: Dictionary = state["map"]
@@ -5072,6 +5099,8 @@ static func _civilian_navigation_target(craft: Dictionary, target: Vector2) -> V
 	if not _civilian_threat_ready:
 		_build_civilian_threat_index(state)
 	var origin: Vector2 = craft["position"]
+	var regional: bool = state["map"].has("regions")
+	var region: int = REGIONAL_TOPOLOGY.region_at(state["map"], origin) if regional else -1
 	var cell := Vector2i((origin / CIVILIAN_THREAT_CELL).floor())
 	var span: int = ceili(reach / CIVILIAN_THREAT_CELL)
 	var threats: Array = []
@@ -5081,10 +5110,12 @@ static func _civilian_navigation_target(craft: Dictionary, target: Vector2) -> V
 			for threat in _civilian_threat_cells.get(cell + Vector2i(x, y), []):
 				if not empires_hostile(state, owner, int(threat["owner"])) or origin.distance_squared_to(threat["point"]) > reach * reach:
 					continue
+				if regional and REGIONAL_TOPOLOGY.region_at(state["map"], threat["point"]) != region:
+					continue
 				if threat.has("hull") and not ship_visible_to_team(state, threat["hull"], team):
 					continue
 				threats.append(threat)
-	return _civilian_threat_waypoint(origin, target, threats, state["map"]["size"])
+	return REGIONAL_TRANSIT.clip_motion(state["map"], origin, _civilian_threat_waypoint(origin, target, threats, state["map"]["size"]))
 
 static func _navigate(ship: Dictionary, target: Vector2, budget: float, direct_fast_path: bool = true, shared_rock_fast_path: bool = true, target_velocity: Vector2 = Vector2.ZERO) -> float:
 	if budget > EPS:
@@ -5605,7 +5636,7 @@ static func _choose_international_delivery(state: Dictionary, ship: Dictionary, 
 				if first.is_empty() or _path(state, teams, team, a, b, cache).is_empty():
 					continue
 				var pickup: Vector2 = local_point if exporting else remote_point
-				var score: float = (ship["position"] as Vector2).distance_to(pickup) + local_point.distance_to(remote_point)
+				var score: float = _civilian_known_cost(state, owner, ship["position"], pickup, FREIGHTER_SPEED) + _civilian_known_cost(state, owner, pickup, remote_point if exporting else local_point, FREIGHTER_SPEED)
 				# Prefer a valid pickup at the current dock to an empty leg.
 				if a == int(ship["at"]) and (ship["position"] as Vector2).distance_to(pickup) <= STATION_DOCK_RANGE + EPS:
 					score *= 0.5
@@ -5664,7 +5695,7 @@ static func _choose_delivery(state: Dictionary, ship: Dictionary, teams: Array[i
 		var first: Array[int] = _path(state, teams, team, here, a, cache)
 		if first.is_empty():
 			continue
-		var first_length: float = REGIONAL_TRANSIT.travel_cost(state["map"], ship["position"], station_position(state, a, float(state["elapsed"])), FREIGHTER_SPEED)
+		var first_length: float = _civilian_known_cost(state, int(ship["owner"]), ship["position"], station_position(state, a, float(state["elapsed"])), FREIGHTER_SPEED)
 		for b in destination_nodes:
 			if a == b or local_teams[b] != team:
 				continue
@@ -5678,7 +5709,7 @@ static func _choose_delivery(state: Dictionary, ship: Dictionary, teams: Array[i
 			var second: Array[int] = _path(state, teams, team, a, b, cache)
 			if second.is_empty():
 				continue
-			var distance: float = first_length + REGIONAL_TRANSIT.travel_cost(state["map"], station_position(state, a, float(state["elapsed"])), station_position(state, b, float(state["elapsed"])), FREIGHTER_SPEED)
+			var distance: float = first_length + _civilian_known_cost(state, int(ship["owner"]), station_position(state, a, float(state["elapsed"])), station_position(state, b, float(state["elapsed"])), FREIGHTER_SPEED)
 			# Prefer unserved routes over another freighter racing for the same stock.
 			var key := Vector2i(a, b)
 			distance *= 0.75 if int(convoy_routes.get(key, 0)) > 0 else (1.0 + float(assigned_routes.get(key, 0)))
@@ -5712,7 +5743,7 @@ static func _pick_loaded_destination(state: Dictionary, ship: Dictionary, teams:
 		var path: Array[int] = _path(state, teams, team, int(ship["at"]), i, cache)
 		if path.is_empty():
 			continue
-		var distance: float = REGIONAL_TRANSIT.travel_cost(state["map"], ship["position"], station_position(state, i, float(state["elapsed"])), FREIGHTER_SPEED)
+		var distance: float = _civilian_known_cost(state, int(ship["owner"]), ship["position"], station_position(state, i, float(state["elapsed"])), FREIGHTER_SPEED)
 		if distance < best:
 			best = distance
 			best_dest = i
@@ -5827,7 +5858,7 @@ static func _stage_candidate(state: Dictionary, graph: Dictionary, ship: Diction
 			break
 	if not depot_exists:
 		return {}
-	var distance: float = REGIONAL_TRANSIT.travel_cost(state["map"], ship["position"], point, FREIGHTER_SPEED)
+	var distance: float = _civilian_known_cost(state, int(ship["owner"]), ship["position"], point, FREIGHTER_SPEED)
 	return {"node": node, "anchor": anchor, "point": point, "path": path, "score": distance / maxf(1.0, demand)}
 
 # One receiving berth plus the estimated number of holds in transit.
@@ -6361,7 +6392,7 @@ static func _choose_carried_export(state: Dictionary, ship: Dictionary, teams: A
 		var path: Array[int] = _path(state, teams, team, int(ship["at"]), node, cache)
 		if path.is_empty() and int(ship["at"]) != node:
 			continue
-		var distance: float = REGIONAL_TRANSIT.travel_cost(state["map"], ship["position"], station_position(state, node, float(state["elapsed"])), FREIGHTER_SPEED)
+		var distance: float = _civilian_known_cost(state, int(ship["owner"]), ship["position"], station_position(state, node, float(state["elapsed"])), FREIGHTER_SPEED)
 		var score: float = value / (100.0 + distance) * _ai_imperial_trade_weight(state, owner, buyer)
 		if score > best:
 			best = score
@@ -6637,7 +6668,7 @@ static func _mining_path(state: Dictionary, teams: Array[int], team: int, start:
 		return []
 	if not _civilian_transit_allowed(state, team, teams[start]) or not _civilian_transit_allowed(state, team, teams[goal]):
 		return []
-	return _rally_path(state, start, goal)
+	return _rally_path(state, start, goal) if _civilian_known_path(state, team, start, goal) else []
 
 static func _mining_depot(state: Dictionary, ship: Dictionary, teams: Array[int], team: int, anchor: int, resource: String, _cache: Dictionary, point: Vector2 = Vector2.INF, allow_full: bool = false) -> int:
 	var best: float = INF
@@ -6647,7 +6678,7 @@ static func _mining_depot(state: Dictionary, ship: Dictionary, teams: Array[int]
 		var p: Dictionary = state["planets"][i]
 		if int(p["owner"]) != int(ship["owner"]) or not has_station(p) or (not allow_full and empire_storage_free(state, p, resource) <= EPS) or not _civilian_transit_allowed(state, team, teams[i]):
 			continue
-		var distance: float = REGIONAL_TRANSIT.travel_cost(state["map"], origin, station_position(state, i, float(state["elapsed"])), MINER_SPEED)
+		var distance: float = _civilian_known_cost(state, int(ship["owner"]), origin, station_position(state, i, float(state["elapsed"])), MINER_SPEED)
 		if distance < best:
 			best = distance
 			chosen = i
@@ -6912,7 +6943,7 @@ static func _best_mining_chunk(state: Dictionary, ship: Dictionary, teams: Array
 			if chunk_depot < 0:
 				continue
 			var rock: Vector2 = chunk["position"]
-			var distance: float = REGIONAL_TRANSIT.travel_cost(state["map"], ship["position"], rock, MINER_SPEED) + REGIONAL_TRANSIT.travel_cost(state["map"], rock, depot_positions[chunk["resource"]], MINER_SPEED)
+			var distance: float = _civilian_known_cost(state, int(ship["owner"]), ship["position"], rock, MINER_SPEED) + _civilian_known_cost(state, int(ship["owner"]), rock, depot_positions[chunk["resource"]], MINER_SPEED)
 			var priority: int = 0 if chunk["resource"] == "Metals" else 1
 			if priority < best_priority or (priority == best_priority and distance < best_distance):
 				best_priority = priority
@@ -9414,6 +9445,11 @@ static func _regional_travel(map_data: Dictionary, ship: Dictionary, point: Vect
 	if source >= 0 and source == target:
 		return false
 	var gate_id: int = REGIONAL_TRANSIT.next_gate(map_data, pos, point)
+	# Actual movement must use the same observed route as civilian planning.
+	# Explicit moves and emergency withdrawal retain their authority behavior.
+	if not _movement_wall_state.is_empty() and (_civilian_auto_travel(ship) or ship.get("unit_order", {}).get("kind", "") == "colonize"):
+		var route: Array[int] = REGIONAL_TOPOLOGY.gate_route(map_data, source, target, _civilian_known_gates(_movement_wall_state, int(ship["owner"])))
+		gate_id = -1 if route.is_empty() else route[0]
 	if gate_id < 0 or dt <= 0.0:
 		ship["navigation_target"] = pos
 		return true
@@ -15019,7 +15055,7 @@ static func _ai_colony_target(state: Dictionary, player: int, ship: Dictionary, 
 		if reserved.has(node) or colony_path(state, player, ship, node).is_empty():
 			continue
 		var richness: float = float(state["planets"][node]["abundance"].get("Metals", 0.0))
-		var score: float = REGIONAL_TRANSIT.travel_cost(state["map"], position, points[node], base_ship_speed("colony_ship")) / (1.0 + minf(richness, 2.0) * 0.15) * (1.0 if has_planets(state["planets"][node]) else 1.6)
+		var score: float = _civilian_known_cost(state, int(ship["owner"]), position, points[node], base_ship_speed("colony_ship")) / (1.0 + minf(richness, 2.0) * 0.15) * (1.0 if has_planets(state["planets"][node]) else 1.6)
 		if score < best:
 			best = score
 			target = node
@@ -17767,7 +17803,7 @@ static func _evacuate_civilian(state: Dictionary, ship: Dictionary, teams: Array
 		var system: Dictionary = state["planets"][node]
 		if teams[node] != team or not has_station(system) or (miner and int(system["owner"]) != int(ship["owner"])):
 			continue
-		var distance: float = (ship["position"] as Vector2).distance_to(station_position(state, node, float(state["elapsed"])))
+		var distance: float = _civilian_known_cost(state, int(ship["owner"]), ship["position"], station_position(state, node, float(state["elapsed"])), base_ship_speed(str(ship["kind"])))
 		if distance < best:
 			best = distance
 			destination = node
