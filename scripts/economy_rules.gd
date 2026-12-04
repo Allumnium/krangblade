@@ -9754,17 +9754,34 @@ static func patrol_node(state: Dictionary, graph: Dictionary, player: int, point
 		if distance < best:
 			best = distance
 			nearest = node
+	# A newly arrived ship may have sight of empty space but no surveyed POI.
+	# Use a local system only as a bookkeeping anchor; do not survey it.
+	if nearest < 0 and regional:
+		for craft in state["ships"]:
+			if int(craft["owner"]) != player or not SHIP_KINDS.has(craft["kind"]) or bool(craft.get("rogue", false)) or float(craft.get("hp", 0.0)) <= 0.0:
+				continue
+			if REGIONAL_TOPOLOGY.region_at(map_data, craft["position"]) != region:
+				continue
+			for node in map_data["regions"][region]["systems"]:
+				var distance: float = point.distance_squared_to(graph["points"][node])
+				if distance < best:
+					best = distance
+					nearest = int(node)
+			break
 	return nearest
 
 
 static func _position_target_valid(state: Dictionary, graph: Dictionary, player: int, node: int, point: Vector2) -> bool:
-	if not military_pois(state, player).has(node):
+	if node < 0 or node >= graph["points"].size():
 		return false
-	if state["map"].has("regions") and REGIONAL_TOPOLOGY.region_at(state["map"], graph["points"][node]) != REGIONAL_TOPOLOGY.region_at(state["map"], point):
+	var regional: bool = state["map"].has("regions")
+	if regional and REGIONAL_TOPOLOGY.region_at(state["map"], graph["points"][node]) != REGIONAL_TOPOLOGY.region_at(state["map"], point):
 		return false
-	# Validate finite map coordinates and a real known anchor. The nearest
-	# anchor is canonical for UI orders; retain valid legacy local anchors.
+	# An unsurveyed fallback anchor is valid only when the authority resolves
+	# the same local coordinate. It grants no knowledge or target permissions.
 	var anchor: int = patrol_node(state, graph, player, point)
+	if not military_pois(state, player).has(node):
+		return regional and anchor >= 0 and anchor == node
 	return anchor >= 0 and (anchor == node or sector_contains(graph, node, point))
 
 
@@ -11825,6 +11842,11 @@ static func _advance_unit_orders(state: Dictionary, graph: Dictionary) -> void:
 			if _valid_unit_order(state, graph, ship, order, false) and _execute_unit_order(state, int(ship["owner"]), [ship["id"]], order):
 				dispatched = true
 				break
+		if not dispatched and previous.get("kind", "") == "regional_gate" and not bool(previous.get("exploration", false)):
+			# A manually transferred hull must not immediately resume a homeward
+			# job. Hold its arrival pose until another command or Hold release.
+			# Queued successors and autonomous Scout exploration are unaffected.
+			command_hold_units(state, int(ship["owner"]), [ship["id"]], false)
 		if not dispatched and previous.get("kind", "") == "patrol" and ship.has("patrol_from"):
 			ship["unit_order"] = previous
 		if queue.is_empty():
