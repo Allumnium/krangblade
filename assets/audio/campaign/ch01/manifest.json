@@ -1,0 +1,292 @@
+{
+  "model_id": "eleven_v4",
+  "cast": {
+    "Elias": {
+      "voice_id": "JBFqnCBsd6RMkjVDRZzb",
+      "voice_name": "George - Warm, Captivating Storyteller"
+    },
+    "Eevee": {
+      "voice_id": "cgSgspJ2msm6clMCkdW9",
+      "voice_name": "Jessica - Playful, Bright, Warm"
+    },
+    "Sable": {
+      "voice_id": "agL69Vji082CshT65Tcy",
+      "voice_name": "Blackwood - Sinister, Posh and British"
+    },
+    "Rook": {
+      "voice_id": "pqHfZKP75CvOlQylNhV4",
+      "voice_name": "Bill - Wise, Mature, Balanced"
+    },
+    "Quartermaster": {
+      "voice_id": "Xb7hH8MSUJpSbSDYk0k2",
+      "voice_name": "Alice - Clear, Engaging Educator"
+    },
+    "Scout pilot": {
+      "voice_id": "IKne3meq5aSn9XLyUdCD",
+      "voice_name": "Charlie - Deep, Confident, Energetic"
+    }
+  },
+  "lines": [
+    {
+      "id": "act1_ch01_open_01",
+      "role": "Eevee",
+      "text": "Guess what I bought.",
+      "radio": false,
+      "voice_id": "cgSgspJ2msm6clMCkdW9",
+      "voice_name": "Jessica - Playful, Bright, Warm",
+      "status": "complete"
+    },
+    {
+      "id": "act1_ch01_open_02",
+      "role": "Elias",
+      "text": "Please tell me it has fewer than two engines.",
+      "radio": false,
+      "voice_id": "JBFqnCBsd6RMkjVDRZzb",
+      "voice_name": "George - Warm, Captivating Storyteller",
+      "status": "complete"
+    },
+    {
+      "id": "act1_ch01_open_03",
+      "role": "Eevee",
+      "text": "Technically it has none. That's why it was affordable.",
+      "radio": false,
+      "voice_id": "cgSgspJ2msm6clMCkdW9",
+      "voice_name": "Jessica - Playful, Bright, Warm",
+      "status": "complete"
+    },
+    {
+      "id": "act1_ch01_open_04",
+      "role": "Sable",
+      "text": "I have inspected the shuttle. It is an excellent source of spare parts for a better shuttle.",
+      "radio": false,
+      "voice_id": "agL69Vji082CshT65Tcy",
+      "voice_name": "Blackwood - Sinister, Posh and British",
+      "status": "complete"
+    },
+    {
+      "id": "act1_ch01_open_family_light",
+      "role": "Elias",
+      "text": "I'll leave the light on. Call me when you land.",
+      "radio": false,
+      "voice_id": "JBFqnCBsd6RMkjVDRZzb",
+      "voice_name": "George - Warm, Captivating Storyteller",
+      "status": "complete"
+    },
+    {
+      "id": "act1_ch01_open_cass",
+      "role": "Eevee",
+      "text": "Tell Uncle Cass I got top marks in propulsion. He owes me ten credits.",
+      "radio": false,
+      "voice_id": "cgSgspJ2msm6clMCkdW9",
+      "voice_name": "Jessica - Playful, Bright, Warm",
+      "status": "complete"
+    },
+    {
+      "id": "act1_ch01_open_05",
+      "role": "Eevee",
+      "text": "You always say that. Anyway, don't wait up. I'll message when we cross.",
+      "radio": false,
+      "voice_id": "cgSgspJ2msm6clMCkdW9",
+      "voice_name": "Jessica - Playful, Bright, Warm",
+      "status": "complete"
+    },
+    {
+      "id": "act1_ch01_open_06",
+      "role": "Eevee",
+      "text": "Dad? They're leaving. The escorts. Can you hear me?",
+      "radio": true,
+      "voice_id": "cgSgspJ2msm6clMCkdW9",
+      "voice_name": "Jessica - Playful, Bright, Warm",
+      "status": "complete"
+    },
+    {
+      "id": "act1_ch01_open_07",
+      "role": "Elias",
+      "text": "Stay where you are. Find a crew member. I'm calling Cass.",
+      "radio": true,
+      "voice_id": "JBFqnCBsd6RMkjVDRZzb",
+      "voice_name": "George - Warm, Captivating Storyteller",
+      "status": "complete"
+    },
+    {
+      "id": "act1_ch01_open_08",
+      "role": "Eevee",
+      "text": "Dad, I'm scared.",
+      "radio": true,
+      "voice_id": "cgSgspJ2msm6clMCkdW9",
+      "voice_name": "Jessica - Playful, Bright, Warm",
+      "status": "complete"
+    },
+    {
+      "id": "act1_ch01_open_09",
+      "role": "Rook",
+      "text": "Elias, we're investigating a power failure. Don't send anyone through until we know what happened.",
+      "radio": true,
+      "voice_id": "pqHfZKP75CvOlQylNhV4",
+      "voice_name": "Bill - Wise, Mature, Balanced",
+      "status": "complete"
+    },
+    {
+      "id": "act1_ch01_open_10",
+      "role": "Sable",
+      "text": "The disconnect was manual. Somebody closed the gate. There may be another route, but it isn't on our charts.",
+      "radio": false,
+      "voice_id": "agL69Vji082CshT65Tcy",
+      "voice_name": "Blackwood - Sinister, Posh and British",
+      "status": "complete"
+    },
+    {
+      "id": "act1_ch01_end_02",
+      "role": "Sable",
+      "text": "The route is confirmed. It leads beyond the old Imperial charts. I am ready when you are.",
+      "radio": false,
+      "voice_id": "agL69Vji082CshT65Tcy",
+      "voice_name": "Blackwood - Sinister, Posh and British",
+      "status": "complete"
+    },
+    {
+      "id": "act1_ch01_radio_arrival",
+      "role": "Sable",
+      "text": "The Imperial investigation has no timetable. We have a station, a small fleet and an incomplete regional chart. Let's find another way out.",
+      "radio": true,
+      "voice_id": "agL69Vji082CshT65Tcy",
+      "voice_name": "Blackwood - Sinister, Posh and British",
+      "status": "complete"
+    },
+    {
+      "id": "act1_ch01_radio_arrival_reply",
+      "role": "Elias",
+      "text": "I want a route to that convoy. Everything else serves that.",
+      "radio": true,
+      "voice_id": "JBFqnCBsd6RMkjVDRZzb",
+      "voice_name": "George - Warm, Captivating Storyteller",
+      "status": "complete"
+    },
+    {
+      "id": "act1_ch01_radio_industry",
+      "role": "Quartermaster",
+      "text": "Metal production is online. We can support new hull construction.",
+      "radio": true,
+      "voice_id": "Xb7hH8MSUJpSbSDYk0k2",
+      "voice_name": "Alice - Clear, Engaging Educator",
+      "status": "complete"
+    },
+    {
+      "id": "act1_ch01_radio_yard",
+      "role": "Sable",
+      "text": "The shipyard is ready. Build a Scout before committing the expedition.",
+      "radio": true,
+      "voice_id": "agL69Vji082CshT65Tcy",
+      "voice_name": "Blackwood - Sinister, Posh and British",
+      "status": "complete"
+    },
+    {
+      "id": "act1_ch01_radio_scout",
+      "role": "Sable",
+      "text": "Scout ready. Survey a gateway.",
+      "radio": true,
+      "voice_id": "agL69Vji082CshT65Tcy",
+      "voice_name": "Blackwood - Sinister, Posh and British",
+      "status": "complete"
+    },
+    {
+      "id": "act1_ch01_radio_scout_reply",
+      "role": "Scout pilot",
+      "text": "Understood. I'll look for anything the Imperial charts missed.",
+      "radio": true,
+      "voice_id": "IKne3meq5aSn9XLyUdCD",
+      "voice_name": "Charlie - Deep, Confident, Energetic",
+      "status": "complete"
+    },
+    {
+      "id": "act1_ch01_radio_gate_unknown",
+      "role": "Sable",
+      "text": "The gateway's position is charted. Its destination and condition still require a local survey.",
+      "radio": true,
+      "voice_id": "agL69Vji082CshT65Tcy",
+      "voice_name": "Blackwood - Sinister, Posh and British",
+      "status": "complete"
+    },
+    {
+      "id": "act1_ch01_radio_gate",
+      "role": "Sable",
+      "text": "We have a possible route. Let's investigate.",
+      "radio": true,
+      "voice_id": "agL69Vji082CshT65Tcy",
+      "voice_name": "Blackwood - Sinister, Posh and British",
+      "status": "complete"
+    },
+    {
+      "id": "act1_ch01_radio_route_confirm",
+      "role": "Scout pilot",
+      "text": "Command, I have a connection. It's old, but the telemetry is clean.",
+      "radio": true,
+      "voice_id": "IKne3meq5aSn9XLyUdCD",
+      "voice_name": "Charlie - Deep, Confident, Energetic",
+      "status": "complete"
+    },
+    {
+      "id": "act1_ch01_radio_route_reply",
+      "role": "Elias",
+      "text": "Mark the route. Get everyone ready.",
+      "radio": true,
+      "voice_id": "JBFqnCBsd6RMkjVDRZzb",
+      "voice_name": "George - Warm, Captivating Storyteller",
+      "status": "complete"
+    },
+    {
+      "id": "act1_ch01_radio_stall",
+      "role": "Sable",
+      "text": "We need a Scout to establish the route. Select the shipyard and queue one when resources permit.",
+      "radio": true,
+      "voice_id": "agL69Vji082CshT65Tcy",
+      "voice_name": "Blackwood - Sinister, Posh and British",
+      "status": "complete"
+    },
+    {
+      "id": "act1_ch01_radio_loss",
+      "role": "Sable",
+      "text": "We've lost the Scout. We can replace it at the shipyard.",
+      "radio": true,
+      "voice_id": "agL69Vji082CshT65Tcy",
+      "voice_name": "Blackwood - Sinister, Posh and British",
+      "status": "complete"
+    },
+    {
+      "id": "act1_ch01_radio_optional",
+      "role": "Sable",
+      "text": "An old survey beacon. Its last transmission predates our current charts. Someone was here before us.",
+      "radio": true,
+      "voice_id": "agL69Vji082CshT65Tcy",
+      "voice_name": "Blackwood - Sinister, Posh and British",
+      "status": "complete"
+    },
+    {
+      "id": "act1_ch01_radio_success",
+      "role": "Elias",
+      "text": "We have a way forward. Set course for the next region.",
+      "radio": true,
+      "voice_id": "JBFqnCBsd6RMkjVDRZzb",
+      "voice_name": "George - Warm, Captivating Storyteller",
+      "status": "complete"
+    },
+    {
+      "id": "act1_ch01_radio_failure",
+      "role": "Sable",
+      "text": "We no longer have the means to mount an expedition. Withdraw the surviving personnel.",
+      "radio": true,
+      "voice_id": "agL69Vji082CshT65Tcy",
+      "voice_name": "Blackwood - Sinister, Posh and British",
+      "status": "complete"
+    },
+    {
+      "id": "act1_ch01_radio_retry",
+      "role": "Sable",
+      "text": "The northern connection is still closed. Let's establish the expedition again.",
+      "radio": true,
+      "voice_id": "agL69Vji082CshT65Tcy",
+      "voice_name": "Blackwood - Sinister, Posh and British",
+      "status": "complete"
+    }
+  ]
+}
