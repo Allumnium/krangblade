@@ -1,5 +1,9 @@
 # Solarchy — active thoughts
 
+- v0.203.17: Preserve approved eight-mission Act I (Leave a Light On) in CAM-5: Elias's rescue of Mara, fractured human/machine societies, betrayals, independent cognitive transition and EVA origin reveal. Reconcile CAM-3/4 for multi-act story and Sable's role; record Act II direction (Elias/EVA relationship under direct Imperial/machine pressure, peace through violence) without fixing its plot. Documentation/version only; no runtime changes or tests.
+
+CAM-5/CAM-6: Act I rescue and EVA origin treatment now approved; earlier gateway-hegemony-only arc and EVA-as-preexisting-companion proposal are superseded. Preserve the twenty-year scene as a proposed flash-forward while deciding Act II chronology. The next act tests Elias's peace-through-violence contradiction and EVA's independent identity against direct Imperial and machine faction pressure. No further-act plot or implementation authorized.
+
 - v0.203.16: Record approved frontier civilization identity, Imperial advanced-AI prohibition, scarcity-driven adoption of autonomous AI and machine citizenship, and EVA as an autonomous colleague in CAM-4. Preserve imperfect institutions, human–machine philosophical diversity and unresolved plot details. Documentation/version only; no runtime changes or tests.
 
 CAM-4 follow-up: use scarcity-driven institutional adaptation and EVA's ordinary autonomy to make coexistence personal. Potential gateway hegemony/coalition conflict, recurring cast and home-system finale remain exploratory; revisit mission objectives and exact character arcs separately.
