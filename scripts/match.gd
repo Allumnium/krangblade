@@ -3059,7 +3059,7 @@ func _layout_fleet_card(state: Dictionary) -> void:
 		var button: Button = command_buttons[id]
 		if button.get_parent().get_parent() != command_card:
 			continue # Constructor submenu has its own fixed layout.
-		button.visible = slots.has(id)
+		button.visible = slots.has(id) and (ECONOMY.campaign_allows(state, _me(), "combat") or id in ["move", "stop", "hold", "auto_explore"])
 		if button.visible:
 			var slot: Control = command_card.get_child(int(slots[id]))
 			if button.get_parent() != slot:
@@ -3901,6 +3901,12 @@ func _refresh() -> void:
 	if match_timer_label.text != clock:
 		match_timer_label.text = clock
 	resource_hud.refresh(state)
+	var civilian: bool = not ECONOMY.campaign_allows(state, _me(), "economy")
+	global_selection_strip.visible = not civilian
+	control_group_strip.visible = ECONOMY.campaign_allows(state, _me(), "groups")
+	for lens in lens_column.get_children():
+		if lens is BaseButton:
+			lens.visible = not civilian
 	_eva_sync(state)
 	conquest_ui.refresh(state)
 	_refresh_tutorial_opening_hint(state)
@@ -3916,6 +3922,14 @@ func _refresh() -> void:
 	if phase == "loading" and multiplayer.is_server():
 		menu_exit.text = "Cancel start"
 	var planets: Array = state.get("planets", [])
+	if not initial_selection_done and civilian:
+		for craft in state.get("ships", []):
+			if int(craft["owner"]) == _me():
+				initial_selection_done = true
+				selected_ship_id = int(craft["id"])
+				selected_units = [selected_ship_id]
+				_center_world(craft["position"])
+				break
 	if not initial_selection_done and not planets.is_empty():
 		for i in range(planets.size()):
 			if int(planets[i]["owner"]) == _me() and bool(planets[i].get("home", false)):
@@ -3991,7 +4005,7 @@ func _refresh() -> void:
 	var owned_planet: bool = body_selected and not grouped_buildings and own_system and ECONOMY.has_station(p) and phase == "match"
 	var right_needed: bool = owned_planet or (field_selected and selected_rock < 0) or (ship_selected and state["ships"].any(func(craft: Dictionary) -> bool: return selected_units.has(int(craft["id"])) and int(craft["owner"]) == _me())) or (yard_selected and not _selected_yards(state, true).is_empty()) or owned_station or (not other_selected and not yard_selected and not body_selected and not grouped_buildings and not p.is_empty() and int(p["owner"]) == 0)
 	var foreign_sector: bool = not other_selected and not yard_selected and not body_selected and not grouped_buildings and not p.is_empty() and int(p.get("owner", 0)) > 0 and int(p.get("owner", 0)) != _me() and fog_state.discovered(state, _me(), "planets", selected)
-	foreign_trade_grid.visible = foreign_sector
+	foreign_trade_grid.visible = foreign_sector and not civilian
 	console_right_body.visible = right_needed or foreign_sector
 	inspector_panel.self_modulate.a = 1.0
 	inspector_panel.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -4004,7 +4018,7 @@ func _refresh() -> void:
 		station_card = "primary"
 	_sync_station_card()
 	yard_command_scroll.visible = yard_selected
-	interaction_scroll.visible = not other_selected and not body_selected and not yard_selected and not p.is_empty() and int(p["owner"]) == 0 and not grouped_buildings
+	interaction_scroll.visible = not civilian and not other_selected and not body_selected and not yard_selected and not p.is_empty() and int(p["owner"]) == 0 and not grouped_buildings
 	ship_overview.visible = other_selected
 	ship_population.get_parent().hide()
 	ship_task.hide()
@@ -4018,7 +4032,7 @@ func _refresh() -> void:
 		_refresh_command_mode()
 	fleet_scroll.visible = other_selected
 	fleet_overview.visible = other_selected
-	field_command_grid.visible = field_selected
+	field_command_grid.visible = field_selected and not civilian
 	_refresh_depot_controls(ship, phase)
 	fleet_title.visible = other_selected
 	fleet_detail.visible = other_selected
@@ -6203,6 +6217,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		return
 	var binding: int = COMMAND_HOTKEYS.chord(event)
 	if key >= KEY_0 and key <= KEY_9 and not event.alt_pressed and not event.meta_pressed:
+		if not ECONOMY.campaign_allows(_state(), _me(), "groups"):
+			return
 		var number: int = key - KEY_0
 		if event.ctrl_pressed:
 			_assign_control_group(number)
@@ -6332,6 +6348,8 @@ static func _global_army_eligible(craft: Dictionary, player: int) -> bool:
 	return int(craft["owner"]) == player and craft["kind"] in ECONOMY.MILITARY_KINDS and craft["kind"] != "scout"
 
 func _select_all_military() -> void:
+	if not ECONOMY.campaign_allows(_state(), _me(), "combat"):
+		return
 	var state: Dictionary = _state()
 	if state.is_empty() or str(session.get("phase")) != "match":
 		return
@@ -7313,12 +7331,18 @@ func _confirm_war(other: int, ids: Array = [], target: int = -1) -> void:
 	empire_ui.confirm_war(other, ids, target)
 
 func _open_empire() -> void:
+	if not ECONOMY.campaign_allows(_state(), _me(), "diplomacy"):
+		return
 	empire_ui.open()
 
 func _open_trade() -> void:
+	if not ECONOMY.campaign_allows(_state(), _me(), "diplomacy"):
+		return
 	empire_ui.open(3)
 
 func _toggle_empire() -> void:
+	if not ECONOMY.campaign_allows(_state(), _me(), "diplomacy"):
+		return
 	empire_ui.toggle()
 
 func _empire_hotkey() -> int:

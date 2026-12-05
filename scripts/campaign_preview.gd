@@ -480,8 +480,8 @@ const CHAPTER_ONE_BOOK = [
 			{
 				"id": "act1_ch01_book_4_02",
 				"speaker": "Sable",
-				"text": "Commander, the expedition is ready. The Scout has confirmed the alternate connection.",
-				"audio": "res://assets/audio/campaign/audiobook/act1_ch01_book_4_02.mp3"
+				"text": "Marcus, we have confirmed the alternate connection.",
+				"audio": ""
 			},
 			{
 				"id": "act1_ch01_book_4_03",

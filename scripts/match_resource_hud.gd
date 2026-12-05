@@ -260,6 +260,15 @@ static func station_capacity_fill(amount: float, capacity: float) -> float:
 	return clampf(amount / capacity, 0.0, 1.0) if capacity > ECONOMY.EPS else 0.0
 
 func refresh(state: Dictionary) -> void:
+	var personal: bool = not ECONOMY.campaign_allows(state, int(local_player.call()), "economy")
+	if personal:
+		for key in global_resource_tiles:
+			global_resource_tiles[key].visible = key == "credits"
+		global_resource_strips["credits"].hide()
+		global_credit_label.text = UI_TEXT.compact_amount(ECONOMY.credit_balance(state, int(local_player.call())))
+		global_credit_label.add_theme_color_override("font_color", HUD.CREDIT_COLOR)
+		return
+	global_resource_strips["credits"].show()
 	var totals: Dictionary = ECONOMY.empire_totals(state, local_player.call())
 	var credit_income: float = ECONOMY.base_galactic_income(state, int(local_player.call())) + ECONOMY.resident_tax_income(state, int(local_player.call())) - float(totals["upkeep"])
 	var unpaid: int = int(totals["unpaid_ships"])
