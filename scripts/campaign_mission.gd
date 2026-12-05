@@ -3,14 +3,16 @@ extends RefCounted
 ## and final match outcome; GameSession owns scenario launch; UI reads snapshots.
 ## No static mutable mission state, RPC, scene access or wall-clock timers.
 
+const DIALOGUE = preload("res://scripts/campaign_dialogue.gd")
+
 static func definition(chapter: int) -> Dictionary:
 	if chapter < 1 or chapter > 8:
 		return {}
 	var objectives: Array = []
 	if chapter == 1:
 		objectives = [
-			{"id": "build_scout", "text": "Construct a Scout", "metric": "scouts", "target": 1.0, "actions": [{"kind": "message", "speaker": "Sable", "text": "Scout ready. Survey a gateway."}]},
-			{"id": "survey_gate", "text": "Survey a gateway", "metric": "gates", "target": 1.0, "requires": ["build_scout"], "actions": [{"kind": "flag", "id": "route_surveyed"}, {"kind": "message", "speaker": "Sable", "text": "We have a possible route. Let's investigate."}]}
+			{"id": "build_scout", "text": "Construct a Scout", "metric": "scouts", "target": 1.0, "actions": [DIALOGUE.live_action(1, "scout")]},
+			{"id": "survey_gate", "text": "Survey a gateway", "metric": "gates", "target": 1.0, "requires": ["build_scout"], "actions": [{"kind": "flag", "id": "route_surveyed"}, DIALOGUE.live_action(1, "gate")]}
 		]
 	else:
 		objectives = [{"id": "preview", "text": "Preview transition (temporary)", "metric": "elapsed", "target": 5.0}]
@@ -44,7 +46,7 @@ static func _actions(mission: Dictionary, row: Dictionary) -> void:
 			"flag":
 				mission["flags"][str(action["id"])] = true
 			"message":
-				mission["messages"].append({"id": str(row["id"]) + ":" + str(mission["messages"].size()), "speaker": str(action["speaker"]), "text": str(action["text"])})
+				mission["messages"].append({"id": str(row["id"]) + ":" + str(mission["messages"].size()), "speaker": str(action["speaker"]), "text": str(action["text"]), "line_id": str(action.get("line_id", ""))})
 
 ## Facts are sampled after each simulation step. Success latches, actions
 ## fire exactly once, and optional objectives never block mission completion.

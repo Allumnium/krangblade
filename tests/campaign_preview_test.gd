@@ -1,5 +1,6 @@
 extends SceneTree
 const CAMPAIGN = preload("res://scripts/campaign_preview.gd")
+const DIALOGUE = preload("res://scripts/campaign_dialogue.gd")
 const ECON = preload("res://scripts/economy_rules.gd")
 
 func _initialize() -> void:
@@ -43,6 +44,7 @@ func _initialize() -> void:
 		assert(state["match_result"]["winner"] == 1 and state["match_result"]["reason"] == "campaign_preview")
 		assert(state["time_speed"] == 0)
 		assert(not ECON.update_match_outcome(state))
+	_test_dialogue()
 	_test_mission()
 	_test_runner()
 	print("Campaign preview content and authority mission outcomes passed.")
@@ -63,6 +65,7 @@ func _test_mission() -> void:
 	assert(state["match_result"].is_empty())
 	assert(not ECON.update_match_outcome(state))
 	assert(state["campaign_mission"]["messages"].size() == 1)
+	assert(state["campaign_mission"]["messages"][0]["line_id"] == DIALOGUE.event(1, "scout")["id"])
 	# Opponent's discovery does not count.
 	state["explored"][2] = {"gates": {0: true}}
 	assert(not ECON.update_match_outcome(state))
@@ -106,3 +109,28 @@ func _test_runner() -> void:
 	assert(not runner.advance(mission, {"c": 1}))
 	assert(runner.begin(spec)["flags"].is_empty())
 	assert(spec["objectives"][0].get("status", "") == "")
+
+func _test_dialogue() -> void:
+	var ids: Dictionary = {}
+	var live_count: int = 0
+	for chapter in range(1, 9):
+		assert(not DIALOGUE.briefing(chapter).is_empty())
+		var keys: Dictionary = {}
+		for entry in DIALOGUE.events(chapter):
+			var line_id: String = str(entry["id"])
+			assert(not ids.has(line_id) and not keys.has(entry["key"]))
+			ids[line_id] = true
+			keys[entry["key"]] = true
+			assert(not str(entry["text"]).is_empty() and not str(entry["speaker"]).is_empty())
+			assert(entry["speaker"] != "EVA")
+			var action: Dictionary = DIALOGUE.live_action(chapter, entry["key"])
+			if entry["status"] == "live":
+				assert(action["line_id"] == line_id)
+				live_count += 1
+			else:
+				assert(action.is_empty())
+			if str(entry["trigger"]).begins_with("after:"):
+				assert(keys.has(str(entry["trigger"]).trim_prefix("after:")))
+		assert(keys.has("arrival") and keys.has("success") and keys.has("failure") and keys.has("retry"))
+	assert(live_count == 2)
+	assert(DIALOGUE.events(0).is_empty() and DIALOGUE.live_action(9, "arrival").is_empty())
