@@ -16134,7 +16134,8 @@ static func _ai_turn(state: Dictionary, graph: Dictionary, player: int) -> void:
 		return
 	_ai_research_policy(state, player)
 	var conquest: bool = conquest_enabled(state)
-	if conquest or _ai_favor_tier(state, player) > 0:
+	var regional: bool = state["map"].has("regions")
+	if conquest or regional or _ai_favor_tier(state, player) > 0:
 		for craft in state["ships"]:
 			if int(craft["owner"]) == player and craft["kind"] == "scout" and not autocast_enabled(craft, "explore"):
 				set_autocast(state, player, [craft["id"]], "explore", true)
@@ -16172,6 +16173,9 @@ static func _ai_turn(state: Dictionary, graph: Dictionary, player: int) -> void:
 		if operational_shipyards(p) > 0 and (production_level(p, "Metals") > 0 or (conquest and not has_planets(p))) and (not has_planets(p) or production_level(p, "Food") > 0):
 			if conquest:
 				goal = _ai_conquest_station_goal(state, player, p, census, goal, expansion and counts["colony_ship"] == 0 and index == home)
+			elif regional and index == home and counts["scout"] == 0:
+				# Every regional faction needs a survey capability, even on Easy.
+				goal = ["scout", ""]
 			elif not (expansion and counts["colony_ship"] == 0 and index == home):
 				var favor_goal: Array = _ai_favor_goal(state, player, index, census)
 				if not favor_goal.is_empty():
@@ -16422,7 +16426,7 @@ static func _ai_census(state: Dictionary, player: int, home: int) -> Dictionary:
 		if not SHIP_KINDS.has(kind):
 			continue
 		counts[kind] += 1
-		if kind in MILITARY_KINDS and (not conquest_enabled(state) or kind != "scout"):
+		if kind in MILITARY_KINDS and (kind != "scout" or (not conquest_enabled(state) and not state["map"].has("regions"))):
 			fighters.append(ship)
 		elif kind == "colony_ship":
 			if (ship["route"] as Array).is_empty() and not colony_morphing(ship):
