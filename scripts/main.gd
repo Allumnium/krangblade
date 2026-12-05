@@ -91,6 +91,8 @@ class MapPreview:
 
 const MENU_THEME = preload("res://assets/music/Orbital Cadence-menu.mp3")
 var menu_music: AudioStreamPlayer
+var music_transition: Tween
+var story_music_key: String = ""
 var menu_settings := SETTINGS.new()
 var menu_hotkeys := HOTKEYS.new()
 var menu_cards := CARD_UI.new()
@@ -163,10 +165,45 @@ func _start_menu_music() -> void:
 	track.loop = true
 	track.loop_offset = 0.0
 	menu_music.stream = track
-	menu_music.play()
+	# Start only after the destination screen is known.
+
+func _set_menu_score(key: String, path: String = "") -> void:
+	if not is_instance_valid(menu_music):
+		return
+	if story_music_key == key:
+		return
+	story_music_key = key
+	if music_transition != null and music_transition.is_valid():
+		music_transition.kill()
+	var next: AudioStream = null
+	if key == "menu":
+		next = MENU_THEME.duplicate() as AudioStream
+	elif not path.is_empty() and ResourceLoader.exists(path):
+		next = load(path) as AudioStream
+		if next != null:
+			next = next.duplicate() as AudioStream
+	if next is AudioStreamMP3:
+		(next as AudioStreamMP3).loop = true
+		(next as AudioStreamMP3).loop_offset = 0.0
+	var switch_track: Callable = func() -> void:
+		menu_music.stop()
+		menu_music.stream = next
+		menu_music.volume_db = -3.0
+		if next != null:
+			menu_music.play()
+	if menu_music.playing:
+		music_transition = create_tween()
+		music_transition.tween_property(menu_music, "volume_db", -60.0, 0.8)
+		music_transition.tween_callback(switch_track)
+	else:
+		switch_track.call()
 
 func _root() -> VBoxContainer:
 	_stop_campaign_voice()
+	if screen == "campaign_poem":
+		_set_menu_score("silence")
+	elif screen != "campaign_story":
+		_set_menu_score("menu")
 	if screen != "multiplayer":
 		network.call("stop_lobby_browser")
 	for child in get_children():
@@ -745,6 +782,8 @@ func _show_campaign_story(chapter: int, ending: bool, index: int = 0) -> void:
 			remove_child(child)
 			child.queue_free()
 	var entry: Dictionary = pages[index]
+	var score: String = CAMPAIGN.scene_music_path(entry)
+	_set_menu_score(score if not score.is_empty() else "silence", score)
 	var stage := Control.new()
 	add_child(stage)
 	stage.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -755,24 +794,44 @@ func _show_campaign_story(chapter: int, ending: bool, index: int = 0) -> void:
 	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	stage.add_child(art)
 	art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var portrait := TextureRect.new()
+	portrait.name = "CampaignSpeakerPortrait"
+	portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stage.add_child(portrait)
+	portrait.anchor_left = 0.18
+	portrait.anchor_right = 0.82
+	portrait.anchor_top = 0.04
+	portrait.anchor_bottom = 0.76
 	var panel := PanelContainer.new()
+	panel.name = "CampaignDialoguePanel"
 	stage.add_child(panel)
-	panel.anchor_right = 0.53
-	panel.anchor_bottom = 1.0
+	panel.anchor_left = 0.04
+	panel.anchor_right = 0.96
+	panel.anchor_top = 0.68
+	panel.anchor_bottom = 0.98
+	panel.offset_top = -24
+	panel.offset_bottom = -8
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.035, 0.055, 0.08, 0.94)
+	style.bg_color = Color(0.035, 0.055, 0.08, 0.90)
+	style.border_color = Color("#45617b")
+	style.border_width_top = 2
 	style.content_margin_left = 24
 	style.content_margin_right = 24
-	style.content_margin_top = 20
-	style.content_margin_bottom = 20
+	style.content_margin_top = 8
+	style.content_margin_bottom = 8
 	panel.add_theme_stylebox_override("panel", style)
 	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 10)
+	col.add_theme_constant_override("separation", 4)
 	panel.add_child(col)
-	col.add_child(_text("ACT I  ·  %02d  ·  %d / %d" % [chapter, index + 1, pages.size()], 14, MUTED))
-	var heading := _text(str(entry["title"]), 26, HUD.ACCENT)
-	heading.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	col.add_child(heading)
+	var header := HBoxContainer.new()
+	col.add_child(header)
+	var speaker_name := _text("", 19, HUD.ACCENT)
+	speaker_name.name = "CampaignSpeakerName"
+	speaker_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	header.add_child(speaker_name)
+	header.add_child(_text("ACT I  ·  %02d  ·  %s  ·  %d / %d" % [chapter, str(entry["title"]), index + 1, pages.size()], 12, MUTED))
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -795,7 +854,12 @@ func _show_campaign_story(chapter: int, ending: bool, index: int = 0) -> void:
 		body.add_child(label)
 		labels.append(label)
 		label.hide()
-	var state: Dictionary = {"index": 0, "paused": false, "generation": 0}
+	var state: Dictionary = {"index": 0, "paused": false, "read_all": false}
+	state["show_speaker"] = func(cue: Dictionary) -> void:
+		var speaker: String = str(cue.get("speaker", "Narrator"))
+		speaker_name.text = "Narration" if speaker == "Narrator" else speaker
+		portrait.texture = CAMPAIGN.speaker_portrait(speaker)
+		portrait.visible = portrait.texture != null
 	var controls := HBoxContainer.new()
 	col.add_child(controls)
 	var pause_button := Button.new()
@@ -808,10 +872,17 @@ func _show_campaign_story(chapter: int, ending: bool, index: int = 0) -> void:
 	var play_next: Callable = func() -> void:
 		_campaign_book_next(player, lines, labels, scroll, state)
 	player.finished.connect(play_next)
+	controls.add_child(_button("Next line", func() -> void:
+		player.stop()
+		player.stream_paused = false
+		state["paused"] = false
+		pause_button.text = "Pause"
+		play_next.call()))
 	controls.add_child(_button("Replay", func() -> void:
 		player.stop()
 		player.stream_paused = false
 		state["index"] = 0
+		state["read_all"] = false
 		state["paused"] = false
 		pause_button.text = "Pause"
 		for label in labels:
@@ -820,6 +891,9 @@ func _show_campaign_story(chapter: int, ending: bool, index: int = 0) -> void:
 	controls.add_child(_button("Read all", func() -> void:
 		player.stop()
 		state["index"] = lines.size()
+		state["read_all"] = true
+		portrait.hide()
+		speaker_name.text = "Transcript"
 		for label in labels:
 			label.show()
 			label.modulate = Color.WHITE))
@@ -845,29 +919,30 @@ func _show_campaign_story(chapter: int, ending: bool, index: int = 0) -> void:
 func _campaign_book_next(player: AudioStreamPlayer, lines: Array, labels: Array[Label], scroll: ScrollContainer, state: Dictionary) -> void:
 	if not is_instance_valid(player) or not player.is_inside_tree():
 		return
+	if bool(state.get("read_all", false)) or int(state["index"]) >= lines.size():
+		return
 	for label in labels:
+		label.hide()
 		label.modulate = Color.WHITE
+	var index: int = int(state["index"])
+	state["index"] = index + 1
+	var label: Label = labels[index]
+	label.show()
+	var cue: Dictionary = lines[index]
+	var show_speaker: Callable = state["show_speaker"]
+	show_speaker.call(cue)
+	scroll.ensure_control_visible.call_deferred(label)
+	# Silent, muted, or missing recordings remain readable until Next line.
 	if menu_settings.master_muted or menu_settings.voices_muted or menu_settings.voices_volume <= 0.0:
-		for label in labels:
-			label.show()
-		state["index"] = lines.size()
 		return
-	while int(state["index"]) < lines.size():
-		var index: int = int(state["index"])
-		state["index"] = index + 1
-		var label: Label = labels[index]
-		label.show()
-		var path: String = str(lines[index].get("audio", ""))
-		if path.is_empty() or not ResourceLoader.exists(path):
-			continue
-		var stream := load(path) as AudioStream
-		if stream == null:
-			continue
-		label.modulate = Color("#e9c68d")
-		scroll.ensure_control_visible.call_deferred(label)
-		player.stream = stream
-		player.play()
+	var path: String = str(cue.get("audio", ""))
+	if path.is_empty() or not ResourceLoader.exists(path):
 		return
+	var stream := load(path) as AudioStream
+	if stream == null:
+		return
+	player.stream = stream
+	player.play()
 
 
 func _start_campaign_match(chapter: int) -> void:

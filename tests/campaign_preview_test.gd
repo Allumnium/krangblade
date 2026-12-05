@@ -12,6 +12,10 @@ class ChatSessionStub extends Node:
 
 func _initialize() -> void:
 	assert(CAMPAIGN.COUNT == 8)
+	assert(CAMPAIGN.scene_music_path({}).is_empty())
+	assert(CAMPAIGN.scene_music_path({"music": "res://example.mp3"}) == "res://example.mp3")
+	assert(CAMPAIGN.speaker_portrait("Narrator") == null)
+	assert(CAMPAIGN.speaker_portrait("") == null)
 	assert(CAMPAIGN.STANZAS.size() == 7)
 	assert(CAMPAIGN.TITLES.size() == 8)
 	assert(CAMPAIGN.SPLASH_FALLBACKS.size() == 8)
