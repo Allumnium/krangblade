@@ -1,0 +1,423 @@
+{
+  "model_id": "eleven_v4",
+  "fixed_cast": {
+    "Eevee": {
+      "voice_id": "cgSgspJ2msm6clMCkdW9",
+      "voice_name": "Jessica - Playful, Bright, Warm"
+    },
+    "Sable": {
+      "voice_id": "agL69Vji082CshT65Tcy",
+      "voice_name": "Blackwood - Sinister, Posh and British"
+    },
+    "Rook": {
+      "voice_id": "pqHfZKP75CvOlQylNhV4",
+      "voice_name": "Bill - Wise, Mature, Balanced"
+    },
+    "Quartermaster": {
+      "voice_id": "Xb7hH8MSUJpSbSDYk0k2",
+      "voice_name": "Alice - Clear, Engaging Educator"
+    },
+    "Scout pilot": {
+      "voice_id": "IKne3meq5aSn9XLyUdCD",
+      "voice_name": "Charlie - Deep, Confident, Energetic"
+    }
+  },
+  "lines": [
+    {
+      "id": "act1_ch01_book_1_01",
+      "role": "Narrator",
+      "text": "The morning began, as many did in the Vale household, with Marcus undergoing repairs. Sable had removed the casing from his artificial arm, arranging its mechanical fingers beside his unfinished breakfast. His daughter, Evelyn, called from her school dormitory. She was sixteen, fiercely independent, and had apparently found another way to spend her savings.",
+      "radio": false
+    },
+    {
+      "id": "act1_ch01_book_1_02",
+      "role": "Eevee",
+      "text": "Guess what I bought.",
+      "radio": false
+    },
+    {
+      "id": "act1_ch01_book_1_03",
+      "role": "Marcus",
+      "text": "Please tell me it has fewer than two engines.",
+      "radio": false
+    },
+    {
+      "id": "act1_ch01_book_1_04",
+      "role": "Eevee",
+      "text": "Technically, it has none. That's why it was affordable.",
+      "radio": false
+    },
+    {
+      "id": "act1_ch01_book_1_05",
+      "role": "Sable",
+      "text": "I have inspected the shuttle. It is an excellent source of spare parts for a better shuttle.",
+      "radio": false
+    },
+    {
+      "id": "act1_ch01_book_1_06",
+      "role": "Eevee",
+      "text": "Nobody asked you, Sable.",
+      "radio": false
+    },
+    {
+      "id": "act1_ch01_book_1_07",
+      "role": "Marcus",
+      "text": "We'll take a look at it when you get home.",
+      "radio": false
+    },
+    {
+      "id": "act1_ch01_book_1_08",
+      "role": "Eevee",
+      "text": "Together? Like, actually together?",
+      "radio": false
+    },
+    {
+      "id": "act1_ch01_book_1_09",
+      "role": "Marcus",
+      "text": "Together.",
+      "radio": false
+    },
+    {
+      "id": "act1_ch01_book_1_10",
+      "role": "Narrator",
+      "text": "Marcus glanced at his duty roster. He already knew how difficult that promise would be to keep.",
+      "radio": false
+    },
+    {
+      "id": "act1_ch01_book_1_11",
+      "role": "Eevee",
+      "text": "Oh, tell Uncle Cass I got top marks in propulsion. He owes me ten credits.",
+      "radio": false
+    },
+    {
+      "id": "act1_ch01_book_1_12",
+      "role": "Marcus",
+      "text": "I'll remind him. Call me when you land. I'll leave the light on.",
+      "radio": false
+    },
+    {
+      "id": "act1_ch01_book_1_13",
+      "role": "Eevee",
+      "text": "Don't wait up, Dad.",
+      "radio": false
+    },
+    {
+      "id": "act1_ch01_book_2_01",
+      "role": "Narrator",
+      "text": "Three days later, Evelyn's transport approached the northern gateway. Marcus was still working when her call came through. The picture was broken. Behind her, passengers were shouting. Emergency lights illuminated the corridor.",
+      "radio": false
+    },
+    {
+      "id": "act1_ch01_book_2_02",
+      "role": "Eevee",
+      "text": "Dad? Something's happening.",
+      "radio": true
+    },
+    {
+      "id": "act1_ch01_book_2_03",
+      "role": "Marcus",
+      "text": "Eevee? What's going on?",
+      "radio": true
+    },
+    {
+      "id": "act1_ch01_book_2_04",
+      "role": "Eevee",
+      "text": "They're leaving. The escorts. I can see them leaving.",
+      "radio": true
+    },
+    {
+      "id": "act1_ch01_book_2_05",
+      "role": "Marcus",
+      "text": "Where's the crew? Find someone in uniform.",
+      "radio": true
+    },
+    {
+      "id": "act1_ch01_book_2_06",
+      "role": "Eevee",
+      "text": "Nobody knows what's happening.",
+      "radio": true
+    },
+    {
+      "id": "act1_ch01_book_2_07",
+      "role": "Marcus",
+      "text": "Listen to me. Stay where you are. I'm calling Cass.",
+      "radio": true
+    },
+    {
+      "id": "act1_ch01_book_2_08",
+      "role": "Eevee",
+      "text": "Dad?",
+      "radio": true
+    },
+    {
+      "id": "act1_ch01_book_2_09",
+      "role": "Marcus",
+      "text": "I'm here.",
+      "radio": true
+    },
+    {
+      "id": "act1_ch01_book_2_10",
+      "role": "Eevee",
+      "text": "Dad, I'm scared.",
+      "radio": true
+    },
+    {
+      "id": "act1_ch01_book_2_11",
+      "role": "Narrator",
+      "text": "The transmission ended. Marcus tried calling again. Then again. Across Meridian, the northern gateway disappeared from the navigation network. Six thousand passengers went with it.",
+      "radio": false
+    },
+    {
+      "id": "act1_ch01_book_3_01",
+      "role": "Narrator",
+      "text": "Admiral Cassian Rook had served alongside Marcus for most of his adult life. He was one of the few people Marcus trusted without reservation.",
+      "radio": false
+    },
+    {
+      "id": "act1_ch01_book_3_02",
+      "role": "Rook",
+      "text": "Marc, we're investigating a power failure. Until we understand what happened, nobody is authorized to approach the connection.",
+      "radio": true
+    },
+    {
+      "id": "act1_ch01_book_3_03",
+      "role": "Marcus",
+      "text": "My daughter's on that convoy.",
+      "radio": false
+    },
+    {
+      "id": "act1_ch01_book_3_04",
+      "role": "Rook",
+      "text": "I know. We're doing everything we can.",
+      "radio": true
+    },
+    {
+      "id": "act1_ch01_book_3_05",
+      "role": "Marcus",
+      "text": "Then give me something to do.",
+      "radio": false
+    },
+    {
+      "id": "act1_ch01_book_3_06",
+      "role": "Rook",
+      "text": "Go home, Marc. I'll contact you personally when we know more.",
+      "radio": true
+    },
+    {
+      "id": "act1_ch01_book_3_07",
+      "role": "Narrator",
+      "text": "Hours passed without another call. Sable continued examining the gateway's maintenance records.",
+      "radio": false
+    },
+    {
+      "id": "act1_ch01_book_3_08",
+      "role": "Sable",
+      "text": "Marc. There is something you should see.",
+      "radio": false
+    },
+    {
+      "id": "act1_ch01_book_3_09",
+      "role": "Marcus",
+      "text": "What is it?",
+      "radio": false
+    },
+    {
+      "id": "act1_ch01_book_3_10",
+      "role": "Sable",
+      "text": "The public report identifies a power failure. The controller records indicate a manual disconnection.",
+      "radio": false
+    },
+    {
+      "id": "act1_ch01_book_3_11",
+      "role": "Marcus",
+      "text": "Someone shut it down?",
+      "radio": false
+    },
+    {
+      "id": "act1_ch01_book_3_12",
+      "role": "Sable",
+      "text": "Yes.",
+      "radio": false
+    },
+    {
+      "id": "act1_ch01_book_3_13",
+      "role": "Marcus",
+      "text": "Can we reopen it?",
+      "radio": false
+    },
+    {
+      "id": "act1_ch01_book_3_14",
+      "role": "Sable",
+      "text": "Not from this side. However, older navigation records suggest there may be another connection into the region.",
+      "radio": false
+    },
+    {
+      "id": "act1_ch01_book_3_15",
+      "role": "Marcus",
+      "text": "How old?",
+      "radio": false
+    },
+    {
+      "id": "act1_ch01_book_3_16",
+      "role": "Sable",
+      "text": "Old enough that I cannot guarantee the route still exists.",
+      "radio": false
+    },
+    {
+      "id": "act1_ch01_book_3_17",
+      "role": "Marcus",
+      "text": "Get the fleet ready.",
+      "radio": false
+    },
+    {
+      "id": "act1_ch01_book_3_18",
+      "role": "Sable",
+      "text": "The Empire has not authorized an expedition.",
+      "radio": false
+    },
+    {
+      "id": "act1_ch01_book_3_19",
+      "role": "Marcus",
+      "text": "I didn't ask them to.",
+      "radio": false
+    },
+    {
+      "id": "act1_ch01_book_3_20",
+      "role": "Narrator",
+      "text": "By morning, Meridian's shipyards were preparing for an expedition into territory absent from the Imperial charts. Marcus had no idea what he would find. He only knew who he was looking for.",
+      "radio": false
+    },
+    {
+      "id": "act1_ch01_book_4_01",
+      "role": "Narrator",
+      "text": "Before departing, Marcus visited the hangar where Evelyn's shuttle had been delivered. It was every bit as terrible as he had expected. The engine compartment was empty. Several panels were missing. A collection of mismatched components occupied the passenger seat. Sable had been generous in describing it as a source of spare parts. Inside the compartment, Marcus found a handwritten list. Most of the smaller repairs had already been crossed out. Beside the more difficult ones, Evelyn had written two words. Ask Dad. Marcus folded the paper and placed it inside his jacket.",
+      "radio": false
+    },
+    {
+      "id": "act1_ch01_book_4_02",
+      "role": "Sable",
+      "text": "Commander, the expedition is ready. The Scout has confirmed the alternate connection.",
+      "radio": false
+    },
+    {
+      "id": "act1_ch01_book_4_03",
+      "role": "Marcus",
+      "text": "How long until we can leave?",
+      "radio": false
+    },
+    {
+      "id": "act1_ch01_book_4_04",
+      "role": "Sable",
+      "text": "We're waiting for you.",
+      "radio": false
+    },
+    {
+      "id": "act1_ch01_book_4_05",
+      "role": "Narrator",
+      "text": "Marcus took one last look at the shuttle.",
+      "radio": false
+    },
+    {
+      "id": "act1_ch01_book_4_06",
+      "role": "Marcus",
+      "text": "Let's go.",
+      "radio": false
+    },
+    {
+      "id": "act1_ch01_radio_arrival",
+      "role": "Sable",
+      "text": "We have limited resources, Commander. Establish production and prepare the expedition.",
+      "radio": true
+    },
+    {
+      "id": "act1_ch01_radio_arrival_reply",
+      "role": "Marcus",
+      "text": "Every hour matters. Let's get moving.",
+      "radio": true
+    },
+    {
+      "id": "act1_ch01_radio_industry",
+      "role": "Quartermaster",
+      "text": "Metal production is online.",
+      "radio": true
+    },
+    {
+      "id": "act1_ch01_radio_yard",
+      "role": "Sable",
+      "text": "We can begin constructing exploration vessels.",
+      "radio": true
+    },
+    {
+      "id": "act1_ch01_radio_scout",
+      "role": "Scout pilot",
+      "text": "Scout ready. Where are we looking?",
+      "radio": true
+    },
+    {
+      "id": "act1_ch01_radio_scout_reply",
+      "role": "Marcus",
+      "text": "Anywhere the Empire hasn't looked.",
+      "radio": true
+    },
+    {
+      "id": "act1_ch01_radio_gate_unknown",
+      "role": "Sable",
+      "text": "The gateway's position is charted. Its destination and condition still require a local survey.",
+      "radio": true
+    },
+    {
+      "id": "act1_ch01_radio_gate",
+      "role": "Sable",
+      "text": "Investigate the gateway. We need to establish where it leads.",
+      "radio": true
+    },
+    {
+      "id": "act1_ch01_radio_route_confirm",
+      "role": "Sable",
+      "text": "The connection is operational. We have another way into the region.",
+      "radio": true
+    },
+    {
+      "id": "act1_ch01_radio_route_reply",
+      "role": "Marcus",
+      "text": "Mark the route. Get everyone ready.",
+      "radio": true
+    },
+    {
+      "id": "act1_ch01_radio_stall",
+      "role": "Sable",
+      "text": "We need a Scout to establish the route. Select the shipyard and queue one when resources permit.",
+      "radio": true
+    },
+    {
+      "id": "act1_ch01_radio_loss",
+      "role": "Sable",
+      "text": "We've lost our Scout. Prepare a replacement.",
+      "radio": true
+    },
+    {
+      "id": "act1_ch01_radio_optional",
+      "role": "Scout pilot",
+      "text": "There's an old transmitter out here. Looks like nobody's touched it in years.",
+      "radio": true
+    },
+    {
+      "id": "act1_ch01_radio_success",
+      "role": "Marcus",
+      "text": "Assemble the expedition. We're going through.",
+      "radio": true
+    },
+    {
+      "id": "act1_ch01_radio_failure",
+      "role": "Sable",
+      "text": "We can no longer sustain the expedition. Withdraw the surviving personnel.",
+      "radio": true
+    },
+    {
+      "id": "act1_ch01_radio_retry",
+      "role": "Sable",
+      "text": "The northern connection is still closed. Let's establish the expedition again.",
+      "radio": true
+    }
+  ]
+}

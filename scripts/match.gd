@@ -5827,7 +5827,7 @@ func _pulse_campaign_radio() -> void:
 		return
 	while not campaign_radio_queue.is_empty():
 		var line_id: String = campaign_radio_queue.pop_front()
-		var path: String = "res://assets/audio/campaign/ch01/%s.mp3" % line_id
+		var path: String = "res://assets/audio/campaign/audiobook/%s.mp3" % line_id
 		if not ResourceLoader.exists(path):
 			continue
 		var stream := load(path) as AudioStream

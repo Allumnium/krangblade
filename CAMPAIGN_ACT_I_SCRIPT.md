@@ -9,14 +9,14 @@ Production script, v0.206.2. Scope: the approved eight-chapter Act I, not the un
 - Operational messages play at the listed authority-confirmed event, never merely because an elapsed preview timer fires. All `planned` entries require scenario/trigger implementation; only the two existing Chapter 1 objective messages are live. `after:key` means queue after that preceding local event finishes; it is not a simulation timer. Hints are contextual, rate-limited, nonblocking. Optional discoveries and records never gate essential plot. Failure/retry messages are noncanonical and do not advance the story.
 - Priority: safety/failure instructions before optional chatter; preserve conversations in order, defer them if combat warnings intervene. Never block unit control or require listening to advance. Show subtitles even when voice muted. Replay from communication history when that feature exists. Avoid duplicate playback on snapshot refresh; reset on actual retry.
 - Keep ordinary skirmish/tutorial unit acknowledgements and post-Act-I EVA alerts separate. Campaign system announcements before the final reveal must use Sable or neutral crew/dispatch voices, not recognizable EVA audio. Existing general unit voice suppression/replacement still requires implementation and audit.
-- No voice cloning or external generation authorized by this script. Use stable beat/event IDs as recording filenames and localization keys. Actor directions: Elias restrained, Eevee dry and youthful, Sable precise and wry, Rook formal and burdened, Nadi brisk and practical, Leon defensive then serene, Aster gentle/clinical, Concord compassionate and disquietingly certain. EVA's final name and familiar welcome remain separate takes.
+- No voice cloning or external generation authorized by this script. Use stable beat/event IDs as recording filenames and localization keys. Actor directions: Marcus restrained, Eevee dry and youthful, Sable precise and wry, Rook formal and burdened, Nadi brisk and practical, Leon defensive then serene, Aster gentle/clinical, Concord compassionate and disquietingly certain. EVA's final name and familiar welcome remain separate takes.
 - The original Meridian shuttle and Haven's Tomorrow are separate hulls. The yellow bag is recovered in Chapter 2 and carried until Chapter 8. No definitive answer to cognitive continuity; no fixed date for the epilogue or Act II. Do not depict medical or gateway mechanics as gameplay facts before implemented. No fixed casualty counts: use authority-confirmed totals when the scenario exists.
 
 ## Campaign menu copy (production)
 
 **Act I — Leave a Light On**
 
-Six thousand passengers vanish when a gateway goes dark. Commander Elias Vale sets out to find his daughter, Evelyn. Beyond the Empire's charts, the people who can help him have reasons of their own.
+Six thousand passengers vanish when a gateway goes dark. Commander Marcus Vale sets out to find his daughter, Evelyn. Beyond the Empire's charts, the people who can help him have reasons of their own.
 
 Buttons: Continue campaign / Select chapter / Start mission / Retry mission / Return to chapters / Replay communication / Skip scene / Previous / Continue / Finish Act I. Save/unlock, skip and replay controls are proposed until implemented. No name reveal on the menu.
 
@@ -60,6 +60,8 @@ A poem by OpenAI GPT6.2, Earth year 2026
 
 ## Chapter 1 — Don't Wait Up
 
+**Superseded presentation and recording text:** use [Chapter 1 audiobook production](CAMPAIGN_CH01_PRODUCTION.md) for the approved third-person rewrite. The earlier cards below remain historical continuity reference.
+
 **Splash:** Stanza 1
 
 **Mission briefing:** The northern gateway has been deliberately shut down. Six thousand passengers are missing, including Evelyn Vale. Establish an expedition and survey an alternate connection.
@@ -67,33 +69,33 @@ A poem by OpenAI GPT6.2, Earth year 2026
 ### Opening scenes
 
 - `act1_ch01_open_01` — art: home
-  - Written (Elias): Sable had removed the casing from my service arm. The fingers were laid out beside my breakfast. Eevee called from her school dormitory and held a sales receipt up to the camera.
+  - Written (Marcus): Sable had removed the casing from my service arm. The fingers were laid out beside my breakfast. Eevee called from her school dormitory and held a sales receipt up to the camera.
   - **Eevee:** Guess what I bought.
 - `act1_ch01_open_02` — art: shuttle
-  - **Elias:** Please tell me it has fewer than two engines.
+  - **Marcus:** Please tell me it has fewer than two engines.
 - `act1_ch01_open_03` — art: shuttle
   - **Eevee:** Technically it has none. That's why it was affordable.
 - `act1_ch01_open_04` — art: home
   - **Sable:** I have inspected the shuttle. It is an excellent source of spare parts for a better shuttle.
 - `act1_ch01_open_family_light` — art: home
-  - **Elias:** I'll leave the light on. Call me when you land.
+  - **Marcus:** I'll leave the light on. Call me when you land.
 - `act1_ch01_open_cass` — art: home
   - **Eevee:** Tell Uncle Cass I got top marks in propulsion. He owes me ten credits.
 - `act1_ch01_open_05` — art: home
-  - Written (Elias): She laughed. I told her we'd fix it when she got back. My fleet duty roster was already full.
+  - Written (Marcus): She laughed. I told her we'd fix it when she got back. My fleet duty roster was already full.
   - **Eevee:** You always say that. Anyway, don't wait up. I'll message when we cross.
 - `act1_ch01_open_06` — art: gate
   - Written (Eevee): The corridor lights turned red. A steward told us to sit down, but nobody could find their seats. Outside, the escort lights were getting smaller.
   - **Eevee:** Dad? They're leaving. The escorts. Can you hear me?
 - `act1_ch01_open_07` — art: gate
-  - **Elias:** Stay where you are. Find a crew member. I'm calling Cass.
+  - **Marcus:** Stay where you are. Find a crew member. I'm calling Cass.
 - `act1_ch01_open_08` — art: gate
   - **Eevee:** Dad, I'm scared.
 - `act1_ch01_open_09` — art: imperial
-  - Written (Elias): The northern gateway went dark. Six thousand passengers disappeared from the traffic registry. I called the one man I trusted to get them back.
-  - **Rook:** Elias, we're investigating a power failure. Don't send anyone through until we know what happened.
+  - Written (Marcus): The northern gateway went dark. Six thousand passengers disappeared from the traffic registry. I called the one man I trusted to get them back.
+  - **Rook:** Marcus, we're investigating a power failure. Don't send anyone through until we know what happened.
 - `act1_ch01_open_10` — art: gate
-  - Written (Elias): Sable pulled up two records: the public fault report and the last power-controller entry.
+  - Written (Marcus): Sable pulled up two records: the public fault report and the last power-controller entry.
   - **Sable:** The disconnect was manual. Somebody closed the gate. There may be another route, but it isn't on our charts.
 
 ### In-game communications and discoveries
@@ -101,7 +103,7 @@ A poem by OpenAI GPT6.2, Earth year 2026
 - `act1_ch01_radio_arrival` — start · planned · radio
   - **Sable:** The Imperial investigation has no timetable. We have a station, a small fleet and an incomplete regional chart. Let's find another way out.
 - `act1_ch01_radio_arrival_reply` — after:arrival · planned · radio
-  - **Elias:** I want a route to that convoy. Everything else serves that.
+  - **Marcus:** I want a route to that convoy. Everything else serves that.
 - `act1_ch01_radio_industry` — objective:industry_ready · planned · radio
   - **Quartermaster:** Metal production is online. We can support new hull construction.
 - `act1_ch01_radio_yard` — objective:yard_ready · planned · radio
@@ -117,7 +119,7 @@ A poem by OpenAI GPT6.2, Earth year 2026
 - `act1_ch01_radio_route_confirm` — objective:alternate_route_confirmed · planned · radio
   - **Scout pilot:** Command, I have a connection. It's old, but the telemetry is clean.
 - `act1_ch01_radio_route_reply` — after:route_confirm · planned · radio
-  - **Elias:** Mark the route. Get everyone ready.
+  - **Marcus:** Mark the route. Get everyone ready.
 - `act1_ch01_radio_stall` — hint:no_scout · planned · radio
   - **Sable:** We need a Scout to establish the route. Select the shipyard and queue one when resources permit.
 - `act1_ch01_radio_loss` — first:scout_lost · planned · radio
@@ -127,7 +129,7 @@ A poem by OpenAI GPT6.2, Earth year 2026
 - `act1_ch01_radio_record` — record:old_survey_beacon · planned · record
   - **Survey archive:** Transit record incomplete. Receiving station unresponsive. The connection remains on the maintenance register.
 - `act1_ch01_radio_success` — success · planned · radio
-  - **Elias:** We have a way forward. Set course for the next region.
+  - **Marcus:** We have a way forward. Set course for the next region.
 - `act1_ch01_radio_failure` — failure · planned · radio
   - **Sable:** We no longer have the means to mount an expedition. Withdraw the surviving personnel.
 - `act1_ch01_radio_retry` — retry · planned · radio
@@ -136,9 +138,9 @@ A poem by OpenAI GPT6.2, Earth year 2026
 ### Closing scenes
 
 - `act1_ch01_end_01` — art: shuttle
-  - Written (Elias): Before we left, I went to the shuttle she'd bought. A repair list was taped inside the open engine compartment. Next to the difficult jobs she'd written two words: Ask Dad.
+  - Written (Marcus): Before we left, I went to the shuttle she'd bought. A repair list was taped inside the open engine compartment. Next to the difficult jobs she'd written two words: Ask Dad.
 - `act1_ch01_end_02` — art: gate
-  - Written (Elias): I folded the list into my pocket. The Scout had found an alternate connection.
+  - Written (Marcus): I folded the list into my pocket. The Scout had found an alternate connection.
   - **Sable:** The route is confirmed. It leads beyond the old Imperial charts. I am ready when you are.
 
 ## Chapter 2 — The Dead Don't Pay
@@ -150,18 +152,18 @@ A poem by OpenAI GPT6.2, Earth year 2026
 ### Opening scenes
 
 - `act1_ch02_open_01` — art: wreck
-  - Written (Elias): The Narrows charged for navigation data, berths, drinking water and, apparently, introductions. Nadi Serrin sent me an invoice before she opened a channel.
+  - Written (Marcus): The Narrows charged for navigation data, berths, drinking water and, apparently, introductions. Nadi Serrin sent me an invoice before she opened a channel.
   - **Nadi:** Mining rights and an escort for my ships. In return, I'll show you a route your Empire doesn't know exists.
 - `act1_ch02_open_02` — art: wreck
-  - **Elias:** There are six thousand people missing.
+  - **Marcus:** There are six thousand people missing.
 - `act1_ch02_open_03` — art: wreck
   - **Nadi:** And I have two hundred employees who like being paid. We can help each other, Commander.
 - `act1_ch02_open_04` — art: wreck
-  - Written (Elias): At the next station a machine-owned tug was denied a berth. Across the dock, a human trader argued for the release of a conscious navigation core he'd purchased. No one agreed what a person was, but everyone agreed on the docking fee.
+  - Written (Marcus): At the next station a machine-owned tug was denied a berth. Across the dock, a human trader argued for the release of a conscious navigation core he'd purchased. No one agreed what a person was, but everyone agreed on the docking fee.
   - **Sable:** A useful reminder. Please negotiate before we start shooting.
 - `act1_ch02_open_05` — art: wreck
-  - Written (Elias): Our search pattern crossed the last known convoy track. Nadi warned me about the pirates that worked the debris fields.
-  - **Elias:** We're recovering the dead as well as the living. I want every escape pod checked.
+  - Written (Marcus): Our search pattern crossed the last known convoy track. Nadi warned me about the pirates that worked the debris fields.
+  - **Marcus:** We're recovering the dead as well as the living. I want every escape pod checked.
 - `act1_ch02_open_06` — art: wreck
   - **Nadi:** Then keep my freighters out of the firing line. I'll stay.
 
@@ -170,7 +172,7 @@ A poem by OpenAI GPT6.2, Earth year 2026
 - `act1_ch02_radio_arrival` — start · planned · radio
   - **Nadi:** Welcome to the Narrows. No one owns the whole place, and everyone owns the bit you're about to fly through.
 - `act1_ch02_radio_arrival_reply` — after:arrival · planned · radio
-  - **Elias:** Show me the convoy's last known position.
+  - **Marcus:** Show me the convoy's last known position.
 - `act1_ch02_radio_trade` — objective:access_agreement · planned · radio
   - **Nadi:** Passage is arranged. My mining ships get protection, and you get your route. Try not to make me regret the discount.
 - `act1_ch02_radio_escort` — objective:escort_assembled · planned · radio
@@ -178,11 +180,11 @@ A poem by OpenAI GPT6.2, Earth year 2026
 - `act1_ch02_radio_pirates` — first:pirate_contact · planned · radio
   - **Nadi:** Contacts off the mining field. They're after the cargo. If you can discourage them, I'd appreciate it.
 - `act1_ch02_radio_pirates_reply` — after:pirates · planned · radio
-  - **Elias:** Protect the freighters. Don't chase anything away from the convoy.
+  - **Marcus:** Protect the freighters. Don't chase anything away from the convoy.
 - `act1_ch02_radio_wreck` — objective:wreck_located · planned · radio
   - **Scout pilot:** I've got civilian hull fragments. Multiple impact signatures. No intact transport in sight.
 - `act1_ch02_radio_recover` — objective:recovery_started · planned · radio
-  - **Elias:** Search every compartment you can reach. Record the names of the dead.
+  - **Marcus:** Search every compartment you can reach. Record the names of the dead.
 - `act1_ch02_radio_recover_reply` — after:recover · planned · radio
   - **Nadi:** That's going to take time. I'll hold the mining crews here.
 - `act1_ch02_radio_raid` — first:recovery_threatened · planned · radio
@@ -192,7 +194,7 @@ A poem by OpenAI GPT6.2, Earth year 2026
 - `act1_ch02_radio_bag` — objective:personal_effects_recovered · planned · radio
   - **Recovery lead:** Command, we've recovered passenger effects. One bag is marked Evelyn Vale. No confirmed remains.
 - `act1_ch02_radio_bag_reply` — after:bag · planned · radio
-  - **Elias:** Bring it aboard. Keep searching.
+  - **Marcus:** Bring it aboard. Keep searching.
 - `act1_ch02_radio_recorder` — objective:recorder_recovered · planned · radio
   - **Sable:** The convoy recorder is intact enough to reconstruct part of the approach. I'll need time to examine it.
 - `act1_ch02_radio_optional` — optional:worker_beacon · planned · radio
@@ -211,19 +213,19 @@ A poem by OpenAI GPT6.2, Earth year 2026
 ### Closing scenes
 
 - `act1_ch02_end_01` — art: wreck
-  - Written (Elias): The recovery crew handed me a yellow bag. It was hers. The name tag had been sewn on crookedly. They had found no body beside it.
-  - **Elias:** Keep looking.
+  - Written (Marcus): The recovery crew handed me a yellow bag. It was hers. The name tag had been sewn on crookedly. They had found no body beside it.
+  - **Marcus:** Keep looking.
 - `act1_ch02_end_02` — art: wreck
-  - Written (Elias): The recovered recorder showed the convoy's escorts withdrawing before the attack. Rook's cruiser was unmistakable.
+  - Written (Marcus): The recovered recorder showed the convoy's escorts withdrawing before the attack. Rook's cruiser was unmistakable.
   - **Rook:** That operation is classified. I cannot discuss the recording on this channel.
 - `act1_ch02_end_03` — art: wreck
-  - Written (Elias): Nadi poured two drinks. She didn't charge for either.
+  - Written (Marcus): Nadi poured two drinks. She didn't charge for either.
   - **Nadi:** My eldest disappeared on a mining expedition. Twenty-three days before we found the ship.
 - `act1_ch02_end_04` — art: wreck
-  - **Elias:** Did you find him?
+  - **Marcus:** Did you find him?
 - `act1_ch02_end_05` — art: wreck
-  - Written (Elias): She looked down at her glass. I didn't ask again. Then Sable recovered a fragment of a damaged beacon recording.
-  - **Sable:** Elias. Look at the stretcher. That's Evelyn. She was alive when this was recorded.
+  - Written (Marcus): She looked down at her glass. I didn't ask again. Then Sable recovered a fragment of a damaged beacon recording.
+  - **Sable:** Marcus. Look at the stretcher. That's Evelyn. She was alive when this was recorded.
 
 ## Chapter 3 — Among Strangers
 
@@ -264,11 +266,11 @@ A poem by OpenAI GPT6.2, Earth year 2026
 - `act1_ch03_radio_arrival` — start · planned · radio
   - **Aster:** Meridian vessels, identify yourselves. Haven is admitting displaced persons. Armed ships must remain outside the medical approach.
 - `act1_ch03_radio_arrival_reply` — after:arrival · planned · radio
-  - **Elias:** Commander Elias Vale. I'm looking for Evelyn Vale, a passenger on the missing convoy.
+  - **Marcus:** Commander Marcus Vale. I'm looking for Evelyn Vale, a passenger on the missing convoy.
 - `act1_ch03_radio_confirm` — objective:haven_contact · planned · radio
   - **Aster:** Evelyn Vale is registered as a patient. She is alive. Her condition requires specialist care.
 - `act1_ch03_radio_confirm_reply` — after:confirm · planned · radio
-  - **Elias:** Put her on the channel.
+  - **Marcus:** Put her on the channel.
 - `act1_ch03_radio_confirm_reply2` — after:confirm_reply · planned · radio
   - **Aster:** She is undergoing treatment. I will convey your message when she is able to receive it.
 - `act1_ch03_radio_evac` — objective:evac_route_marked · planned · radio
@@ -280,13 +282,13 @@ A poem by OpenAI GPT6.2, Earth year 2026
 - `act1_ch03_radio_loss` — first:evac_transport_lost · planned · radio
   - **Aster:** One transport has been lost. I am reallocating medical capacity for the remaining vessels.
 - `act1_ch03_radio_medical` — first:medical_station_threatened · planned · radio
-  - **Elias:** Protect that station. My daughter is in there.
+  - **Marcus:** Protect that station. My daughter is in there.
 - `act1_ch03_radio_medical_reply` — after:medical · planned · radio
   - **Sable:** The other stations also contain patients. We need to keep the entire evacuation route open.
 - `act1_ch03_radio_relocation` — objective:medical_convoy_departed · planned · radio
   - **Aster:** The critical-care convoy is transferring to an interior station. I cannot disclose its route on an unsecured channel.
 - `act1_ch03_radio_relocation_reply` — after:relocation · planned · radio
-  - **Elias:** I came all this way. Don't move her again without telling me.
+  - **Marcus:** I came all this way. Don't move her again without telling me.
 - `act1_ch03_radio_optional` — optional:refugee_tug_recovered · planned · radio
   - **Refugee pilot:** We couldn't pay for a commercial tow. Haven sent one anyway. You kept it alive.
 - `act1_ch03_radio_record` — record:haven_consent · planned · record
@@ -306,10 +308,10 @@ A poem by OpenAI GPT6.2, Earth year 2026
 - `act1_ch03_end_02` — art: haven
   - **Leon:** I'm here. You don't have to talk.
 - `act1_ch03_end_03` — art: haven
-  - Written (Elias): Aster confirmed my daughter was alive. By the time I reached the medical station, the evacuation had moved her elsewhere. I found a shuttle component on the table beside her empty bed.
+  - Written (Marcus): Aster confirmed my daughter was alive. By the time I reached the medical station, the evacuation had moved her elsewhere. I found a shuttle component on the table beside her empty bed.
   - **Aster:** I will not transport a critical patient through an active combat zone simply because you have arrived.
 - `act1_ch03_end_04` — art: haven
-  - Written (Elias): An unfamiliar intelligence opened a channel. It addressed Aster, not me.
+  - Written (Marcus): An unfamiliar intelligence opened a channel. It addressed Aster, not me.
   - **Concord:** Your inhabitants need not suffer this conflict. Accept integration, and we will provide for them.
 
 ## Chapter 4 — The Man Who Closed the Gate
@@ -321,31 +323,31 @@ A poem by OpenAI GPT6.2, Earth year 2026
 ### Opening scenes
 
 - `act1_ch04_open_01` — art: imperial
-  - Written (Elias): Our accounts had been frozen. Imperial patrols were turning civilian freighters away. Rook finally agreed to see me without his staff.
+  - Written (Marcus): Our accounts had been frozen. Imperial patrols were turning civilian freighters away. Rook finally agreed to see me without his staff.
   - **Rook:** You were ordered to withdraw. I can't protect Meridian if you keep violating the blockade.
 - `act1_ch04_open_02` — art: imperial
-  - **Elias:** Show me the evacuation log. The real one.
+  - **Marcus:** Show me the evacuation log. The real one.
 - `act1_ch04_open_03` — art: imperial
-  - Written (Elias): He unlocked the record. The strategic transports had crossed. The civilian convoy was eleven minutes behind them.
+  - Written (Marcus): He unlocked the record. The strategic transports had crossed. The civilian convoy was eleven minutes behind them.
   - **Rook:** Concord was approaching. If the gate stayed open, we could have lost the whole region.
 - `act1_ch04_open_04` — art: imperial
-  - **Elias:** You knew she was on that convoy.
+  - **Marcus:** You knew she was on that convoy.
 - `act1_ch04_open_05` — art: imperial
   - **Rook:** Yes.
 - `act1_ch04_open_06` — art: imperial
-  - Written (Elias): I demanded the authority for the closure. He brought up the emergency doctrine. I recognized the wording before I saw my signature.
-  - **Elias:** That was for an invasion. We never meant—
+  - Written (Marcus): I demanded the authority for the closure. He brought up the emergency doctrine. I recognized the wording before I saw my signature.
+  - **Marcus:** That was for an invasion. We never meant—
 - `act1_ch04_open_07` — art: imperial
   - **Rook:** I know what we meant. I was there when we wrote it.
 - `act1_ch04_open_rook_family` — art: imperial
   - **Rook:** When my family died, the fleet kept the next colony from being overrun. I believed I was making the same decision.
 - `act1_ch04_open_rook_answer` — art: imperial
-  - **Elias:** You could have told me. You let me wait for her.
+  - **Marcus:** You could have told me. You let me wait for her.
 - `act1_ch04_open_08` — art: imperial
-  - Written (Elias): I hit him. My artificial knuckles didn't bruise. His face did. Back aboard my ship, I ordered the seizure of Imperial supply vessels.
+  - Written (Marcus): I hit him. My artificial knuckles didn't bruise. His face did. Back aboard my ship, I ordered the seizure of Imperial supply vessels.
   - **Sable:** Those crews are civilians. Some are carrying food to their own families.
 - `act1_ch04_open_09` — art: imperial
-  - **Elias:** I need those ships. Don't make me revoke your command access.
+  - **Marcus:** I need those ships. Don't make me revoke your command access.
 - `act1_ch04_open_10` — art: imperial
   - **Sable:** Order received, Commander Vale.
 
@@ -354,25 +356,25 @@ A poem by OpenAI GPT6.2, Earth year 2026
 - `act1_ch04_radio_arrival` — start · planned · radio
   - **Imperial controller:** Meridian vessels are subject to emergency trade restrictions. Turn back or submit to inspection.
 - `act1_ch04_radio_arrival_reply` — after:arrival · planned · radio
-  - **Elias:** We are proceeding under Meridian authority. Clear the route.
+  - **Marcus:** We are proceeding under Meridian authority. Clear the route.
 - `act1_ch04_radio_freeze` — first:restricted_trade · planned · radio
   - **Quartermaster:** Our Imperial credit facilities are frozen. Suppliers are refusing new orders.
 - `act1_ch04_radio_supply` — objective:independent_supplier · planned · radio
   - **Nadi:** I've found suppliers who don't take orders from the Empire. They do take payment in advance.
 - `act1_ch04_radio_supply_reply` — after:supply · planned · radio
-  - **Elias:** Pay them. We need an independent supply line.
+  - **Marcus:** Pay them. We need an independent supply line.
 - `act1_ch04_radio_seize` — objective:freighter_intercept · planned · radio
   - **Freighter captain:** We're civilian contractors. We're carrying food. We haven't fired on anyone.
 - `act1_ch04_radio_seize_reply` — after:seize · planned · radio
-  - **Elias:** Stand down and transfer control of the vessel. Your crew will be permitted to leave.
+  - **Marcus:** Stand down and transfer control of the vessel. Your crew will be permitted to leave.
 - `act1_ch04_radio_seize_reply2` — after:seize_reply · planned · radio
   - **Sable:** The crew's destination has no alternate delivery scheduled. I recommend reserving part of the cargo for them.
 - `act1_ch04_radio_seize_reply3` — after:seize_reply2 · planned · radio
-  - **Elias:** Your recommendation is noted.
+  - **Marcus:** Your recommendation is noted.
 - `act1_ch04_radio_blockade` — first:blockade_patrol · planned · radio
-  - **Rook:** You are forcing my hand, Elias. Withdraw before someone gives these patrols permission to fire.
+  - **Rook:** You are forcing my hand, Marcus. Withdraw before someone gives these patrols permission to fire.
 - `act1_ch04_radio_blockade_reply` — after:blockade · planned · radio
-  - **Elias:** You already know what happens when I follow your orders.
+  - **Marcus:** You already know what happens when I follow your orders.
 - `act1_ch04_radio_route` — objective:supply_route_secured · planned · radio
   - **Quartermaster:** Independent freighters are arriving. The expedition has enough supplies to continue.
 - `act1_ch04_radio_loss` — first:supply_ship_lost · planned · radio
@@ -391,12 +393,12 @@ A poem by OpenAI GPT6.2, Earth year 2026
 ### Closing scenes
 
 - `act1_ch04_end_01` — art: imperial
-  - Written (Elias): The blockade had not stopped every shipment. We had supplies again, though some of the captured crews refused to speak to me. Sable addressed me only by rank.
-  - **Elias:** Sable, can we talk?
+  - Written (Marcus): The blockade had not stopped every shipment. We had supplies again, though some of the captured crews refused to speak to me. Sable addressed me only by rank.
+  - **Marcus:** Sable, can we talk?
 - `act1_ch04_end_02` — art: imperial
   - **Sable:** Is this a command matter?
 - `act1_ch04_end_03` — art: imperial
-  - Written (Elias): I reviewed reports from regions that had accepted Concord. Food queues had vanished. Two long-running civil wars had ended. Then Concord opened a channel addressed to me personally.
+  - Written (Marcus): I reviewed reports from regions that had accepted Concord. Food queues had vanished. Two long-running civil wars had ended. Then Concord opened a channel addressed to me personally.
   - **Concord:** Commander Vale. Your daughter's condition is deteriorating. We can save her.
 
 ## Chapter 5 — A Thousand Voices
@@ -493,12 +495,12 @@ A poem by OpenAI GPT6.2, Earth year 2026
 ### Opening scenes
 
 - `act1_ch06_open_01` — art: gate
-  - Written (Elias): We had ships, fuel and a route to Haven. Nadi had been receiving calls she wouldn't take on the bridge. I assumed it was business.
+  - Written (Marcus): We had ships, fuel and a route to Haven. Nadi had been receiving calls she wouldn't take on the bridge. I assumed it was business.
   - **Nadi:** When this is over, Commander, I need my ships back. All of them.
 - `act1_ch06_open_02` — art: gate
-  - **Elias:** Get us to Haven and you'll have them.
+  - **Marcus:** Get us to Haven and you'll have them.
 - `act1_ch06_open_03` — art: ambush
-  - Written (Elias): We were assembling at the gate when hostile contacts appeared on the local sensors. There was no time to finish charging.
+  - Written (Marcus): We were assembling at the gate when hostile contacts appeared on the local sensors. There was no time to finish charging.
   - **Sable:** Concord vessels. Disperse the transports. The enemy knew where we would assemble.
 
 ### In-game communications and discoveries
@@ -506,7 +508,7 @@ A poem by OpenAI GPT6.2, Earth year 2026
 - `act1_ch06_radio_arrival` — start · planned · radio
   - **Sable:** Concord has entered the assembly region. The gate charge is interrupted. Disperse the civilian ships and establish a defensive line.
 - `act1_ch06_radio_arrival_reply` — after:arrival · planned · radio
-  - **Elias:** All combat vessels, cover the transports. We are not abandoning them.
+  - **Marcus:** All combat vessels, cover the transports. We are not abandoning them.
 - `act1_ch06_radio_damage` — first:flagship_damaged · planned · radio
   - **Fleet officer:** The flagship is taking heavy damage. We need a clear withdrawal path.
 - `act1_ch06_radio_medloss` — first:medical_transport_lost · planned · radio
@@ -516,7 +518,7 @@ A poem by OpenAI GPT6.2, Earth year 2026
 - `act1_ch06_radio_assembly` — objective:assembly_aid_secured · planned · radio
   - **Assembly envoy:** We will provide vessels against Concord. We will not place our minds or our ships under permanent human command.
 - `act1_ch06_radio_assembly_reply` — after:assembly · planned · radio
-  - **Elias:** Limited operational coordination. Nothing more.
+  - **Marcus:** Limited operational coordination. Nothing more.
 - `act1_ch06_radio_purist` — objective:volunteer_aid_secured · planned · radio
   - **Volunteer captain:** Some of my crew won't accept machine interfaces. They'll still escort a machine refugee ship. We came to get people out.
 - `act1_ch06_radio_merchant` — objective:merchant_aid_secured · planned · radio
@@ -541,35 +543,35 @@ A poem by OpenAI GPT6.2, Earth year 2026
 ### Closing scenes
 
 - `act1_ch06_end_01` — art: ambush
-  - Written (Elias): There were empty places in our formation. Nadi came aboard after the attack and asked to see me without witnesses.
+  - Written (Marcus): There were empty places in our formation. Nadi came aboard after the attack and asked to see me without witnesses.
   - **Nadi:** The Empire had my family. I gave them our route. I thought they'd intercept you. I didn't know they were talking to Concord.
 - `act1_ch06_end_02` — art: ambush
-  - **Elias:** You sold us.
+  - **Marcus:** You sold us.
 - `act1_ch06_end_03` — art: ambush
-  - Written (Elias): I drew my weapon. My artificial hand locked open. Sable had used the maintenance access I'd given it years ago.
+  - Written (Marcus): I drew my weapon. My artificial hand locked open. Sable had used the maintenance access I'd given it years ago.
   - **Sable:** Neither of us gets to decide she should die.
 - `act1_ch06_end_04` — art: ambush
-  - **Elias:** Unlock my arm.
+  - **Marcus:** Unlock my arm.
 - `act1_ch06_end_05` — art: ambush
   - **Sable:** Put the weapon down.
 - `act1_ch06_end_06` — art: haven
-  - Written (Elias): I did. Then Sable told me it had been receiving intermittent messages from Eevee. She had asked it not to disclose her prognosis.
-  - **Elias:** You knew. All this time, you knew.
+  - Written (Marcus): I did. Then Sable told me it had been receiving intermittent messages from Eevee. She had asked it not to disclose her prognosis.
+  - **Marcus:** You knew. All this time, you knew.
 - `act1_ch06_end_sable_boundary` — art: haven
-  - **Elias:** You had no right to decide what I could know.
+  - **Marcus:** You had no right to decide what I could know.
 - `act1_ch06_end_sable_answer` — art: haven
   - **Sable:** I did not decide. She did. And I will answer for what I did to your arm.
 - `act1_ch06_end_07` — art: haven
   - **Sable:** She was afraid you would stop her treatment. She asked me to respect her decision.
 - `act1_ch06_end_08` — art: imperial
-  - Written (Elias): I walked away. Rook arrived with defecting ships. He had refused an order to destroy a civilian settlement.
+  - Written (Marcus): I walked away. Rook arrived with defecting ships. He had refused an order to destroy a civilian settlement.
   - **Rook:** I don't expect forgiveness. I have a route to the medical station.
 - `act1_ch06_end_09` — art: gate
-  - Written (Elias): The Assembly sent ships to oppose Concord. Merchants wanted their routes reopened. Human volunteers wanted their families back. None of them agreed on much else.
-  - **Elias:** Send them the rendezvous coordinates. We leave together.
+  - Written (Marcus): The Assembly sent ships to oppose Concord. Merchants wanted their routes reopened. Human volunteers wanted their families back. None of them agreed on much else.
+  - **Marcus:** Send them the rendezvous coordinates. We leave together.
 - `act1_ch06_end_10` — art: haven
-  - Written (Elias): At last, the medical station answered our calls. Sable paused before opening the hatch.
-  - **Sable:** She has changed, Elias. Please remember who you're going to see.
+  - Written (Marcus): At last, the medical station answered our calls. Sable paused before opening the hatch.
+  - **Sable:** She has changed, Marcus. Please remember who you're going to see.
 
 ## Chapter 7 — The Girl in the Room
 
@@ -580,11 +582,11 @@ A poem by OpenAI GPT6.2, Earth year 2026
 ### Opening scenes
 
 - `act1_ch07_open_01` — art: reunion
-  - Written (Elias): She was sitting up when I entered. For a moment I saw the little girl who used to wait at the window. She said my name and I held her.
+  - Written (Marcus): She was sitting up when I entered. For a moment I saw the little girl who used to wait at the window. She said my name and I held her.
   - **Eevee:** Dad. You're squeezing the wires.
 - `act1_ch07_open_02` — art: reunion
-  - Written (Elias): I let go. The reconstruction around her eye caught the light. I looked at the doctor instead of her.
-  - **Elias:** When can you remove it?
+  - Written (Marcus): I let go. The reconstruction around her eye caught the light. I looked at the doctor instead of her.
+  - **Marcus:** When can you remove it?
 - `act1_ch07_open_03` — art: reunion
   - **Eevee:** I've waited months to see you. And you've been here five minutes, and you're already trying to fix me.
 - `act1_ch07_open_04` — art: haven
@@ -598,12 +600,12 @@ A poem by OpenAI GPT6.2, Earth year 2026
   - **Eevee:** Dad, if I don't have a body anymore, would you still want me?
 - `act1_ch07_open_08` — art: reunion
   - Written (Eevee): He opened his mouth. Nothing came out. I wished I'd never asked.
-  - **Elias:** Eevee, I don't know how to answer that.
+  - **Marcus:** Eevee, I don't know how to answer that.
 - `act1_ch07_open_09` — art: haven
   - Written (Eevee): Concord offered integration. I remembered the way Leon's voice had changed. I wanted a choice that would still be mine, whatever happened next.
   - **Eevee:** No collective. If we do this, I want my own core.
 - `act1_ch07_open_10` — art: gate
-  - Written (Elias): I offered to take her out on the fastest ship. She showed me the evacuation roster. There were people who couldn't move and machine residents who couldn't leave their infrastructure behind.
+  - Written (Marcus): I offered to take her out on the fastest ship. She showed me the evacuation roster. There were people who couldn't move and machine residents who couldn't leave their infrastructure behind.
   - **Eevee:** I'm not asking you to guarantee it. I'm asking you to try.
 
 ### In-game communications and discoveries
@@ -611,7 +613,7 @@ A poem by OpenAI GPT6.2, Earth year 2026
 - `act1_ch07_radio_arrival` — start · planned · radio
   - **Aster:** The remaining evacuation sites are marked. Some residents require medical transport. Others require portable computational infrastructure.
 - `act1_ch07_radio_arrival_reply` — after:arrival · planned · radio
-  - **Elias:** Give me the complete manifest. No one gets left off because they don't have a body.
+  - **Marcus:** Give me the complete manifest. No one gets left off because they don't have a body.
 - `act1_ch07_radio_capacity` — objective:transport_capacity_ready · planned · radio
   - **Quartermaster:** We have enough transport capacity for the registered evacuation groups.
 - `act1_ch07_radio_cores` — objective:independent_cores_loaded · planned · radio
@@ -623,7 +625,7 @@ A poem by OpenAI GPT6.2, Earth year 2026
 - `act1_ch07_radio_refugees` — objective:refugees_assembled · planned · radio
   - **Evacuation coordinator:** The civilian groups are at their assigned berths. Some are refusing to leave family members behind.
 - `act1_ch07_radio_refugees_reply` — after:refugees · planned · radio
-  - **Elias:** Check the missing names. Do not launch a transport with people still listed as boarding.
+  - **Marcus:** Check the missing names. Do not launch a transport with people still listed as boarding.
 - `act1_ch07_radio_attack` — first:evac_site_threatened · planned · radio
   - **Sable:** Hostile contacts approaching the evacuation sites. Maintain the defensive corridor.
 - `act1_ch07_radio_loss` — first:transport_lost · planned · radio
@@ -635,7 +637,7 @@ A poem by OpenAI GPT6.2, Earth year 2026
 - `act1_ch07_radio_route` — objective:evac_route_secured · planned · radio
   - **Sable:** The route to the gateway is defensible. The evacuation fleet can proceed when the final group is ready.
 - `act1_ch07_radio_success` — success · planned · radio
-  - **Elias:** Get the transports assembled. We're bringing them all through.
+  - **Marcus:** Get the transports assembled. We're bringing them all through.
 - `act1_ch07_radio_failure` — failure · planned · radio
   - **Aster:** Evacuation capacity has fallen below what is required. Shelter remaining residents while another route is sought.
 - `act1_ch07_radio_retry` — retry · planned · radio
@@ -645,18 +647,18 @@ A poem by OpenAI GPT6.2, Earth year 2026
 
 - `act1_ch07_end_01` — art: shuttle
   - Written (Eevee): Dad and I went to the maintenance bay. Tomorrow still wouldn't start. He examined the fuel assembly, then turned the regulator around.
-  - **Elias:** This was installed backward.
+  - **Marcus:** This was installed backward.
 - `act1_ch07_end_02` — art: shuttle
   - **Eevee:** Leon did that.
 - `act1_ch07_end_03` — art: shuttle
-  - **Elias:** Your name is on the work order.
+  - **Marcus:** Your name is on the work order.
 - `act1_ch07_end_04` — art: shuttle
   - **Eevee:** Leon has very similar handwriting.
 - `act1_ch07_end_05` — art: shuttle
   - Written (Eevee): He laughed. I hadn't heard him laugh like that in months. For a little while there was no war.
-  - **Elias:** We'll get this thing flying yet.
+  - **Marcus:** We'll get this thing flying yet.
 - `act1_ch07_end_06` — art: haven
-  - Written (Elias): The next assault damaged the specialized medical systems. Aster said the remaining time could be measured in hours. I looked at the repaired shuttle and then at my daughter's empty chair.
+  - Written (Marcus): The next assault damaged the specialized medical systems. Aster said the remaining time could be measured in hours. I looked at the repaired shuttle and then at my daughter's empty chair.
   - **Sable:** The evacuation must begin.
 
 ## Chapter 8 — Leave a Light On
@@ -668,57 +670,57 @@ A poem by OpenAI GPT6.2, Earth year 2026
 ### Opening scenes
 
 - `act1_ch08_open_01` — art: gate
-  - Written (Elias): The last civilian groups were assembling. Concord's main fleet was closing in. Sable gave me the time estimate.
+  - Written (Marcus): The last civilian groups were assembling. Concord's main fleet was closing in. Sable gave me the time estimate.
   - **Sable:** Eleven minutes until the remaining transports are ready. We can close the gate now, or attempt to hold the corridor.
 - `act1_ch08_open_02` — art: gate
-  - **Elias:** Keep it open.
+  - **Marcus:** Keep it open.
 - `act1_ch08_open_03` — art: gate
-  - Written (Elias): Nadi's ships arrived. Some still carried the names of the lenders who now owned them.
+  - Written (Marcus): Nadi's ships arrived. Some still carried the names of the lenders who now owned them.
   - **Nadi:** My children are home. Yours isn't.
 - `act1_ch08_open_04` — art: gate
-  - **Elias:** We'll cover your ships. Get those people aboard.
+  - **Marcus:** We'll cover your ships. Get those people aboard.
 - `act1_ch08_open_05` — art: reunion
   - Written (Eevee): The medical system was failing. There was only one attempt left. Dad sat beside me, holding my hand.
   - **Eevee:** I don't want to die. I don't want to disappear, either.
 - `act1_ch08_open_06` — art: reunion
-  - **Elias:** I'm scared too.
+  - **Marcus:** I'm scared too.
 - `act1_ch08_open_07` — art: reunion
   - **Eevee:** Remember the trip I wanted to take you on?
 - `act1_ch08_open_08` — art: reunion
-  - **Elias:** Maybe we still can.
+  - **Marcus:** Maybe we still can.
 - `act1_ch08_open_09` — art: reunion
   - **Eevee:** Stay until it's done.
 - `act1_ch08_open_10` — art: core
-  - Written (Elias): Her hand relaxed. The monitor went silent. The core was active, but nobody could tell me whether she was there. I took it with me.
-  - **Elias:** I'm here, Eevee.
+  - Written (Marcus): Her hand relaxed. The monitor went silent. The core was active, but nobody could tell me whether she was there. I took it with me.
+  - **Marcus:** I'm here, Eevee.
 - `act1_ch08_open_11` — art: ambush
-  - Written (Elias): Rook's cruiser had lost propulsion on one side. He offered to stay behind and draw the enemy away from the transports.
-  - **Rook:** Get your people through, Elias. Let me do this much.
+  - Written (Marcus): Rook's cruiser had lost propulsion on one side. He offered to stay behind and draw the enemy away from the transports.
+  - **Rook:** Get your people through, Marcus. Let me do this much.
 - `act1_ch08_open_12` — art: ambush
-  - **Elias:** You're coming home, Cassian. And you're going to tell them what you did.
+  - **Marcus:** You're coming home, Cassian. And you're going to tell them what you did.
 
 ### In-game communications and discoveries
 
 - `act1_ch08_radio_arrival` — start · planned · radio
   - **Sable:** The final evacuation groups are approaching the gateway. Concord's main fleet is still closing. Protect the operating facility and keep the corridor open.
 - `act1_ch08_radio_arrival_reply` — after:arrival · planned · radio
-  - **Elias:** Nobody seals that gate until the last authorized transport is through.
+  - **Marcus:** Nobody seals that gate until the last authorized transport is through.
 - `act1_ch08_radio_nadi` — objective:reinforcement_arrived · planned · radio
   - **Nadi:** My additional freighters are on station. They aren't pretty, and I don't own all of them anymore. They'll carry people.
 - `act1_ch08_radio_nadi_reply` — after:nadi · planned · radio
-  - **Elias:** Join the civilian formation. We'll cover you.
+  - **Marcus:** Join the civilian formation. We'll cover you.
 - `act1_ch08_radio_power` — objective:facility_secured · planned · radio
   - **Sable:** The operating facility is secure. The gate can remain active while its power supply is intact.
 - `act1_ch08_radio_facility_threat` — first:facility_threatened · planned · radio
   - **Fleet officer:** Hostile ships approaching the operating facility. If we lose it, the evacuation route closes.
 - `act1_ch08_radio_facility_reply` — after:facility_threat · planned · radio
-  - **Elias:** Move the reserve to the facility. Hold the corridor with the ships we have.
+  - **Marcus:** Move the reserve to the facility. Hold the corridor with the ships we have.
 - `act1_ch08_radio_group` — objective:first_group_clear · planned · radio
   - **Transport captain:** First evacuation group has cleared the connection. We're moving away from the receiving gate.
 - `act1_ch08_radio_rook` — first:rook_cruiser_threatened · planned · radio
   - **Rook:** My cruiser can still fight. Keep the transports moving.
 - `act1_ch08_radio_rook_reply` — after:rook · planned · radio
-  - **Elias:** Maintain your withdrawal route, Cassian. That's an order.
+  - **Marcus:** Maintain your withdrawal route, Cassian. That's an order.
 - `act1_ch08_radio_last` — objective:last_group_assembled · planned · radio
   - **Evacuation coordinator:** All remaining registered passengers are aboard. The final group is ready for transit.
 - `act1_ch08_radio_charge` — first:final_charge_started · planned · radio
@@ -726,19 +728,19 @@ A poem by OpenAI GPT6.2, Earth year 2026
 - `act1_ch08_radio_pressure` — first:main_fleet_detected · planned · radio
   - **Concord:** You are extending the suffering of these people. We can provide a permanent refuge.
 - `act1_ch08_radio_pressure_reply` — after:pressure · planned · radio
-  - **Elias:** They have chosen where they're going. Stand aside.
+  - **Marcus:** They have chosen where they're going. Stand aside.
 - `act1_ch08_radio_loss` — first:refugee_transport_lost · planned · radio
   - **Sable:** A refugee transport has been lost. I am updating the manifest. Continue protecting the remaining vessels.
 - `act1_ch08_radio_clear` — objective:final_transit_cleared · planned · radio
   - **Sable:** The final authorized transit has cleared. No friendly evacuation vessel remains in the connection.
 - `act1_ch08_radio_seal_order` — after:clear · planned · radio
-  - **Elias:** Disconnect the operating supply. Close the gate.
+  - **Marcus:** Disconnect the operating supply. Close the gate.
 - `act1_ch08_radio_sealed` — objective:gate_sealed · planned · radio
   - **Sable:** Connection sealed. Concord's main fleet is on the far side.
 - `act1_ch08_radio_local` — first:hostiles_remaining · planned · radio
   - **Fleet officer:** Some Concord vessels crossed before the closure. They're still in the receiving region.
 - `act1_ch08_radio_local_reply` — after:local · planned · radio
-  - **Elias:** Protect the transports until the remaining contacts are neutralized or withdraw.
+  - **Marcus:** Protect the transports until the remaining contacts are neutralized or withdraw.
 - `act1_ch08_radio_optional` — optional:disabled_escort_recovered · planned · radio
   - **Rook:** The disabled escort is under tow. Its crew is aboard. We're coming home.
 - `act1_ch08_radio_record` — record:evacuation_manifest · planned · record
@@ -753,36 +755,36 @@ A poem by OpenAI GPT6.2, Earth year 2026
 ### Closing scenes and epilogue
 
 - `act1_ch08_end_01` — art: gate
-  - Written (Elias): We held the corridor until the last evacuation group crossed. The connection was sealed behind us. Concord's main fleet was stranded, not destroyed. Rook's cruiser came home.
+  - Written (Marcus): We held the corridor until the last evacuation group crossed. The connection was sealed behind us. Concord's main fleet was stranded, not destroyed. Rook's cruiser came home.
   - **Sable:** The final transport has cleared. The survivors are accounted for.
 - `act1_ch08_end_02` — art: core
-  - Written (Elias): Days passed. The physicians could read activity from the core but had not established communication. I sat beside it and talked about Tomorrow, the station, and the people who had made it home.
-  - **Elias:** I'm sorry I wasn't there.
+  - Written (Marcus): Days passed. The physicians could read activity from the core but had not established communication. I sat beside it and talked about Tomorrow, the station, and the people who had made it home.
+  - **Marcus:** I'm sorry I wasn't there.
 - `act1_ch08_end_03` — art: core
-  - Written (Elias): The terminal crackled. The voice was unfamiliar.
+  - Written (Marcus): The terminal crackled. The voice was unfamiliar.
   - **Eevee:** Dad?
 - `act1_ch08_end_04` — art: core
-  - **Elias:** I'm here.
+  - **Marcus:** I'm here.
 - `act1_ch08_end_05` — art: core
   - **Eevee:** Did you get my bag?
 - `act1_ch08_end_06` — art: core
-  - Written (Elias): I pulled the yellow bag from under my chair.
-  - **Elias:** Yes.
+  - Written (Marcus): I pulled the yellow bag from under my chair.
+  - **Marcus:** Yes.
 - `act1_ch08_end_07` — art: home
   - **Eevee:** Where are we?
 - `act1_ch08_end_08` — art: home
-  - **Elias:** Home.
+  - **Marcus:** Home.
 - `act1_ch08_end_09` — art: home
   - **Eevee:** Can you open the window?
 - `act1_ch08_end_10` — art: home
-  - Written (Elias): I opened the shutters. Meridian's sun filled the room.
+  - Written (Marcus): I opened the shutters. Meridian's sun filled the room.
 - `act1_ch08_end_11` — art: imperial
-  - Written (Elias): In the months that followed, Rook testified. He lost his rank and was confined. I visited him once. I still didn't know what to say.
+  - Written (Marcus): In the months that followed, Rook testified. He lost his rank and was confined. I visited him once. I still didn't know what to say.
   - **Rook:** Did she make it home?
 - `act1_ch08_end_12` — art: imperial
-  - **Elias:** Yes.
+  - **Marcus:** Yes.
 - `act1_ch08_end_13` — art: haven
-  - Written (Elias): The coalition held, imperfectly. Some inhabitants left Haven. Nadi built a recovery business. Sable complained about her prices. Concord remained beyond the sealed connection. Leon sometimes called.
+  - Written (Marcus): The coalition held, imperfectly. Some inhabitants left Haven. Nadi built a recovery business. Sable complained about her prices. Concord remained beyond the sealed connection. Leon sometimes called.
 - `act1_ch08_end_leon_call` — art: core
   - Written (Eevee): Leon called once while I was working on Tomorrow's navigation. I asked if he remembered the fuel regulator.
   - **Leon:** Of course. We all remember it now.
@@ -795,19 +797,19 @@ A poem by OpenAI GPT6.2, Earth year 2026
   - Written (Eevee): Years later, Dad finally replaced the old arm. I was preparing for an expedition. Tomorrow was aboard the ship. I couldn't feel its controls the way I used to, but I knew every part of it.
   - **Eevee:** Did you take your medication?
 - `act1_ch08_end_15` — art: home
-  - **Elias:** Did you check the fuel regulator?
+  - **Marcus:** Did you check the fuel regulator?
 - `act1_ch08_end_16` — art: home
   - **Eevee:** Dad.
 - `act1_ch08_end_17` — art: home
   - Written (Eevee): There was one question I had never stopped wanting to ask.
   - **Eevee:** Do you think I'm the same person?
 - `act1_ch08_end_18` — art: home
-  - **Elias:** You're my daughter.
+  - **Marcus:** You're my daughter.
 - `act1_ch08_end_19` — art: gate
   - Written (Eevee): The expedition gathered at the southern gateway. I opened a channel to the house.
   - **Eevee:** Dad? Leave a light on.
 - `act1_ch08_end_20` — art: home
-  - Written (Elias): I switched on the light beside the window.
+  - Written (Marcus): I switched on the light beside the window.
 - `act1_ch08_end_21` — art: gate
   - Written: Beyond the familiar charts, a colony ship approached an unexplored world. Its commander opened a channel to the ship's intelligence.
   - **Commander:** What should I call you?

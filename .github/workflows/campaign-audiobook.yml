@@ -1,0 +1,76 @@
+name: Generate Chapter 1 audiobook
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/campaign-audiobook.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: campaign-audiobook
+  cancel-in-progress: false
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install pinned FFmpeg
+        run: |
+          python -m pip install --disable-pip-version-check --only-binary=:all: imageio-ffmpeg==0.6.0
+          mkdir -p "$RUNNER_TEMP/audio-bin"
+          ln -s "$(python -c 'import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())')" "$RUNNER_TEMP/audio-bin/ffmpeg"
+          echo "$RUNNER_TEMP/audio-bin" >> "$GITHUB_PATH"
+      - name: Generate bounded Chapter 1 dialogue audition
+        env:
+          ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
+        run: python3 tools/audio/generate_campaign_audiobook.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: solarchy-campaign-audiobook
+          path: campaign-audiobook/
+          if-no-files-found: warn
+          retention-days: 30
+      - uses: chickensoft-games/setup-godot@v2
+        with:
+          version: 4.7.2
+          use-dotnet: false
+          include-templates: false
+      - name: Verify, import and publish audiobook
+        run: |
+          python3 - <<'PY'
+          import json, pathlib, shutil
+          catalog = json.loads(pathlib.Path("tools/audio/campaign_audiobook_catalog.json").read_text())
+          manifest = json.loads(pathlib.Path("campaign-audiobook/manifest.json").read_text())
+          expected = {x["id"]: x for x in catalog["lines"]}
+          actual = {x["id"]: x for x in manifest["lines"]}
+          assert len(expected) == len(actual) == 66 and expected.keys() == actual.keys()
+          dest = pathlib.Path("assets/audio/campaign/audiobook")
+          dest.mkdir(parents=True, exist_ok=True)
+          for cue, line in expected.items():
+              assert actual[cue]["status"] == "complete" and all(actual[cue][k] == line[k] for k in ("text", "role", "radio"))
+              src = pathlib.Path("campaign-audiobook/processed") / (cue + ".mp3")
+              assert src.stat().st_size > 128
+              shutil.copyfile(src, dest / src.name)
+          shutil.copyfile("campaign-audiobook/manifest.json", dest / "manifest.json")
+          PY
+          godot --headless --path . --import
+          test "$(find assets/audio/campaign/audiobook -name '*.mp3.import' | wc -l)" -eq 66
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("project.godot")
+          s = p.read_text()
+          assert 'config/version="0.207.0"' in s
+          p.write_text(s.replace('config/version="0.207.0"', 'config/version="0.207.1"'))
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add assets/audio/campaign/audiobook project.godot
+          git commit -m "v0.207.1: Publish Chapter 1 audiobook recordings"
+          git push origin HEAD:main

@@ -44,6 +44,14 @@ func _initialize() -> void:
 		assert(state["match_result"]["winner"] == 1 and state["match_result"]["reason"] == "campaign_preview")
 		assert(state["time_speed"] == 0)
 		assert(not ECON.update_match_outcome(state))
+	assert(CAMPAIGN.story_pages(1, false).size() == 3)
+	assert(CAMPAIGN.story_pages(1, true).size() == 1)
+	for chapter in range(1, 9):
+		for ending in [false, true]:
+			var pages: Array = CAMPAIGN.story_pages(chapter, ending)
+			assert(pages.size() >= 1 and pages.size() <= 5)
+			for page in pages:
+				assert(not page["lines"].is_empty())
 	_test_dialogue()
 	_test_mission()
 	_test_runner()
