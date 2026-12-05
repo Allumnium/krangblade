@@ -27,6 +27,7 @@ func _initialize() -> void:
 	print("PASS: 24 Crown maps, pirate bases, yards, fleets and Imperial opening entirely inside regions")
 	_test_fleets()
 	_test_recruitment()
+	_test_easy_crown_scout()
 	quit()
 
 func _test_fleets() -> void:
@@ -88,3 +89,40 @@ func _test_recruitment() -> void:
 	assert(rogue["pirate_phase"] == "recruit")
 	assert(rogue["pirate_recruit_base"] == base["id"])
 	print("PASS: pirate recruitment routes through a gateway and retains its live base target")
+
+# Easy Crown must survey disconnected territory too, without relying on the
+# Normal/Hard Imperial favor strategy to create and activate a Scout.
+func _test_easy_crown_scout() -> void:
+	for preset in T.PRESETS:
+		var map_data: Dictionary = M.generate(827, 2, preset, M.DEFAULT_PIRATES, {"ai_difficulty": "Easy"})
+		var state: Dictionary = E.create(map_data, {1: {"team": 1, "ai": true}, 2: {"team": 2}}, [1, 2])
+		assert(E.initialize_imperial_core(state))
+		assert(E.initialize_diplomacy(state))
+		state["fog_of_war"] = true
+		var home: Dictionary = state["planets"][0]
+		home["buildings"] = {"Metals": 1, "Food": 1}
+		home["stock"]["Metals"] = 200.0
+		var graph: Dictionary = E.military_graph(state)
+		E._ai_turn(state, graph, 1)
+		assert(home["queue"].size() == 1 and home["queue"][0]["kind"] == "scout")
+		var job: Dictionary = home["queue"][0]
+		E._ai_turn(state, graph, 1)
+		assert(home["queue"].size() == 1 and home["queue"][0]["id"] == job["id"])
+		E._finish(state, 0, home, job)
+		var scout: Dictionary = state["ships"].back()
+		assert(scout["kind"] == "scout")
+		E._ai_turn(state, graph, 1)
+		assert(E.autocast_enabled(scout, "explore"))
+		assert(not E._ai_census(state, 1, 0)["fighters"].has(scout))
+		assert(not home["queue"].any(func(item: Dictionary) -> bool: return item["kind"] == "scout"))
+		# Exercise normal autonomous exploration rather than issuing a manual gate order.
+		var gate: Dictionary = map_data["gates"][0]
+		scout["position"] = gate["position"]
+		E.update_exploration(state)
+		state["ships"] = [scout]
+		state["_ai_schedule"] = {1: INF, int(state["imperial_owner"]): INF}
+		for tick in range(21):
+			E.step(state, 1.0)
+		assert(scout.get("regional_jump_sequence", 0) == 1)
+		assert(T.region_at(map_data, scout["position"]) == map_data["gates"][gate["destination"]]["region"])
+	print("PASS: Easy Crown AI produces one Scout, enables exploration, keeps it out of combat groups and traverses Hub/Ring gateways")
