@@ -733,62 +733,142 @@ func _show_campaign_poem(chapter: int) -> void:
 	fade.tween_property(poetry, "modulate:a", 1.0, 1.5).set_delay(2.0)
 
 func _show_campaign_story(chapter: int, ending: bool, index: int = 0) -> void:
-	var beats: Array = CAMPAIGN.beats(chapter, ending)
-	if index < 0 or index >= beats.size():
+	var pages: Array = CAMPAIGN.story_pages(chapter, ending)
+	if index < 0 or index >= pages.size():
 		_show_campaign_menu()
 		return
 	screen = "campaign_story"
-	var col := _campaign_page()
-	var title := _text("%02d · %s" % [chapter, CAMPAIGN.TITLES[chapter - 1]], 24, HUD.ACCENT)
-	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	col.add_child(title)
-	var entry: Dictionary = beats[index]
-	var image := TextureRect.new()
-	image.texture = CAMPAIGN.illustration(str(entry["art"]))
-	image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	image.custom_minimum_size.y = clampf(get_viewport_rect().size.y * 0.43, 130.0, 460.0)
-	image.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	col.add_child(image)
-	var viewpoint: String = str(entry["speaker"])
-	var prose: String = str(entry["prose"])
-	if not prose.is_empty():
-		if not viewpoint.is_empty():
-			col.add_child(_text(viewpoint, 17, HUD.ACCENT))
-		var passage := _text(prose, 18)
-		passage.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		col.add_child(passage)
-	var dialogue: String = str(entry["dialogue"])
-	if not dialogue.is_empty():
-		var voice_name: String = str(entry.get("dialogue_speaker", viewpoint))
-		if not voice_name.is_empty():
-			col.add_child(_text(voice_name, 17, HUD.ACCENT))
-		var line := _text(dialogue, 20)
-		line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		col.add_child(line)
-		var voice_status := _text("", 13, MUTED)
-		col.add_child(_button("Replay dialogue", _campaign_play_dialogue.bind(entry, voice_status)))
-		col.add_child(voice_status)
-		if not str(entry.get("audio", "")).is_empty() and ResourceLoader.exists(str(entry["audio"])):
-			_campaign_play_dialogue(entry, voice_status)
-	col.add_spacer(false)
+	_root()
+	# Remove the generic menu backdrop; the illustration is the entire stage.
+	for child in get_children():
+		if child != menu_music and child != settings_dialog and child != codex:
+			remove_child(child)
+			child.queue_free()
+	var entry: Dictionary = pages[index]
+	var stage := Control.new()
+	add_child(stage)
+	stage.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var art := TextureRect.new()
+	art.texture = CAMPAIGN.illustration(str(entry["art"]))
+	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stage.add_child(art)
+	art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var panel := PanelContainer.new()
+	stage.add_child(panel)
+	panel.anchor_right = 0.53
+	panel.anchor_bottom = 1.0
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.035, 0.055, 0.08, 0.94)
+	style.content_margin_left = 24
+	style.content_margin_right = 24
+	style.content_margin_top = 20
+	style.content_margin_bottom = 20
+	panel.add_theme_stylebox_override("panel", style)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 10)
+	panel.add_child(col)
+	col.add_child(_text("ACT I  ·  %02d  ·  %d / %d" % [chapter, index + 1, pages.size()], 14, MUTED))
+	var heading := _text(str(entry["title"]), 26, HUD.ACCENT)
+	heading.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	col.add_child(heading)
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	col.add_child(scroll)
+	var body := VBoxContainer.new()
+	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	body.add_theme_constant_override("separation", 8)
+	scroll.add_child(body)
+	var player := AudioStreamPlayer.new()
+	player.name = "CampaignVoice"
+	player.bus = "Voices"
+	add_child(player)
+	var labels: Array[Label] = []
+	var lines: Array = entry["lines"]
+	for cue in lines:
+		var speaker: String = str(cue["speaker"])
+		var text: String = str(cue["text"])
+		var label := _text(text if speaker == "Narrator" else "%s: %s" % [speaker, text], 18)
+		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		body.add_child(label)
+		labels.append(label)
+		label.hide()
+	var state: Dictionary = {"index": 0, "paused": false, "generation": 0}
+	var controls := HBoxContainer.new()
+	col.add_child(controls)
+	var pause_button := Button.new()
+	pause_button.text = "Pause"
+	controls.add_child(pause_button)
+	pause_button.pressed.connect(func() -> void:
+		state["paused"] = not bool(state["paused"])
+		player.stream_paused = bool(state["paused"])
+		pause_button.text = "Resume" if bool(state["paused"]) else "Pause")
+	var play_next: Callable = func() -> void:
+		_campaign_book_next(player, lines, labels, scroll, state)
+	player.finished.connect(play_next)
+	controls.add_child(_button("Replay", func() -> void:
+		player.stop()
+		player.stream_paused = false
+		state["index"] = 0
+		state["paused"] = false
+		pause_button.text = "Pause"
+		for label in labels:
+			label.hide()
+		play_next.call()))
+	controls.add_child(_button("Read all", func() -> void:
+		player.stop()
+		state["index"] = lines.size()
+		for label in labels:
+			label.show()
+			label.modulate = Color.WHITE))
 	var actions := HBoxContainer.new()
 	col.add_child(actions)
 	actions.add_child(_button("Chapters", _show_campaign_menu))
 	if index > 0:
 		actions.add_child(_button("Previous", _show_campaign_story.bind(chapter, ending, index - 1)))
 	actions.add_spacer(false)
-	if index + 1 < beats.size():
+	if index + 1 < pages.size():
 		actions.add_child(_button("Continue", _show_campaign_story.bind(chapter, ending, index + 1)))
 	elif not ending:
-		var objective := _text(CAMPAIGN_DIALOGUE.briefing(chapter), 16, MUTED)
+		var objective := _text(CAMPAIGN_DIALOGUE.briefing(chapter), 14, MUTED)
 		objective.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		col.add_child(objective)
-		actions.add_child(_button("Start mission", _start_campaign_match.bind(chapter)))
+		actions.add_child(_button("Begin mission", _start_campaign_match.bind(chapter)))
 	elif chapter < CAMPAIGN.COUNT:
 		actions.add_child(_button("Next chapter", _show_campaign_poem.bind(chapter + 1)))
 	else:
 		actions.add_child(_button("Finish Act I", _show_campaign_menu))
+	play_next.call()
+
+func _campaign_book_next(player: AudioStreamPlayer, lines: Array, labels: Array[Label], scroll: ScrollContainer, state: Dictionary) -> void:
+	if not is_instance_valid(player) or not player.is_inside_tree():
+		return
+	for label in labels:
+		label.modulate = Color.WHITE
+	if menu_settings.master_muted or menu_settings.voices_muted or menu_settings.voices_volume <= 0.0:
+		for label in labels:
+			label.show()
+		state["index"] = lines.size()
+		return
+	while int(state["index"]) < lines.size():
+		var index: int = int(state["index"])
+		state["index"] = index + 1
+		var label: Label = labels[index]
+		label.show()
+		var path: String = str(lines[index].get("audio", ""))
+		if path.is_empty() or not ResourceLoader.exists(path):
+			continue
+		var stream := load(path) as AudioStream
+		if stream == null:
+			continue
+		label.modulate = Color("#e9c68d")
+		scroll.ensure_control_visible.call_deferred(label)
+		player.stream = stream
+		player.play()
+		return
+
 
 func _start_campaign_match(chapter: int) -> void:
 	_stop_campaign_voice()
