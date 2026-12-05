@@ -76,7 +76,7 @@ func update(state: Dictionary, player: int, motion_revision: Variant, map_size: 
 		_seed_rock_memory()
 		_seed_starting_memory(state, player)
 	var team: int = ECONOMY._combat_group(state, player)
-	var next_observing: bool = revealed or state.get("eliminated", []).has(player)
+	var next_observing: bool = revealed or not state.get("match_result", {}).is_empty() or state.get("eliminated", []).has(player)
 	var revision: Array = [state.get("elapsed"), motion_revision, team, state["ships"].size(), state.get("diplomacy_revision", 0), next_observing, state["map"].get("tutorial_active_systems", 0)]
 	if revision == _revision:
 		return false
@@ -128,7 +128,7 @@ func _mask_cell(cell: Vector2i) -> Vector2i:
 func discovered(state: Dictionary, player: int, kind: String, index: int) -> bool:
 	if kind == "planets" and index >= int(state.get("map", {}).get("tutorial_active_systems", 2147483647)):
 		return false
-	if revealed:
+	if revealed or not state.get("match_result", {}).is_empty():
 		return index >= 0 and ((kind == "planets" and index < state.get("planets", []).size()) or (kind == "fields" and index < state.get("map", {}).get("fields", []).size()) or (kind == "gates" and index < state.get("map", {}).get("gates", []).size()))
 	return ECONOMY.discovered(state, player, kind, index)
 

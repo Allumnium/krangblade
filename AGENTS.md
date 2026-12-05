@@ -1,5 +1,7 @@
 # Solarchy — standing project instructions
 
+- v0.205.1: Reveal the complete RTS map automatically for all players after a nonempty authoritative match result, including discovery, current system/field data and cloaked hulls. Reuse existing client observer mode; preserve active-match fog, eliminated-player behavior and tutorial bounds. Add two-view fog regression covering result-only invalidation and reset. Local runtime and ENet not verified; CI pending.
+
 - v0.205.0: Introduce scene-free campaign mission definitions, sequential/optional objectives, sampled authority facts, one-shot message/flag actions and mission completion/failure. Chapter 1 prototype constructs a Scout and surveys a gateway; chapters 2–8 retain explicitly labeled five-second preview objectives. Campaign objective HUD replaces Conquest standings; failure returns to chapter picker. No persistence, authored maps, spawn/diplomacy actions, final scripts/art or voiced communications yet. Full CI requested; local Godot/checkout not present.
 
 - v0.204.0: Add an offline eight-chapter campaign vertical slice: chapter picker, canonical poem splashes, illustrated placeholder story beats, optional system speech and existing EVA welcome at reveal, ordinary solo Conquest placeholder matches with authority-owned automatic victory after five simulation seconds, Continue story and abort cleanup. No final character artwork/voice cast, scripted objectives or persistence yet. Full CI requested; local Godot and repository checkout unavailable in this session.
