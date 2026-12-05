@@ -2,6 +2,13 @@ extends SceneTree
 const CAMPAIGN = preload("res://scripts/campaign_preview.gd")
 const DIALOGUE = preload("res://scripts/campaign_dialogue.gd")
 const ECON = preload("res://scripts/economy_rules.gd")
+const NOTICE_UI = preload("res://scripts/match_notice_ui.gd")
+
+class ChatSessionStub extends Node:
+	var phase: String = "match"
+	var match_chat: Array = []
+	var players: Dictionary = {}
+
 
 func _initialize() -> void:
 	assert(CAMPAIGN.COUNT == 8)
@@ -55,6 +62,7 @@ func _initialize() -> void:
 	_test_dialogue()
 	_test_mission()
 	_test_runner()
+	_test_campaign_chat()
 	print("Campaign preview content and authority mission outcomes passed.")
 	quit()
 
@@ -142,3 +150,40 @@ func _test_dialogue() -> void:
 		assert(keys.has("arrival") and keys.has("success") and keys.has("failure") and keys.has("retry"))
 	assert(live_count == 2)
 	assert(DIALOGUE.events(0).is_empty() and DIALOGUE.live_action(9, "arrival").is_empty())
+
+func _test_campaign_chat() -> void:
+	var fake_session := ChatSessionStub.new()
+	var canvas := Control.new()
+	var overlay := Control.new()
+	canvas.add_child(overlay)
+	var notices := NOTICE_UI.new()
+	notices.build(canvas, overlay, fake_session, 40.0, 370.0, func() -> int: return 1, func(_player: int) -> int: return 1, func(_alert: Dictionary) -> void: pass)
+	var runner = ECON.CAMPAIGN_MISSION
+	var mission: Dictionary = runner.begin(runner.definition(1))
+	var state: Dictionary = {"campaign_mission": mission}
+	# Ordinary matches and initial campaign snapshots have no story messages.
+	notices.sync_history({"map": {}}, {})
+	notices.sync_history(state, {})
+	assert(notices.notice_history.is_empty())
+	# Two authority messages can arrive in one publication. Preserve order.
+	assert(runner.advance(mission, {"scouts": 1, "gates": 1, "viable": true}))
+	notices.sync_history(state, {})
+	assert(notices.notice_history.size() == 2)
+	var scout: Dictionary = DIALOGUE.event(1, "scout")
+	var gate: Dictionary = DIALOGUE.event(1, "gate")
+	assert(notices.notice_history[0]["text"] == "%s: %s" % [scout["speaker"], scout["text"]])
+	assert(notices.notice_history[1]["text"] == "%s: %s" % [gate["speaker"], gate["text"]])
+	assert(notices.notifications.is_empty())
+	# Republished snapshots or unrelated player chat must not replay dialogue.
+	# Both streams share the same history.
+	notices.sync_history(state.duplicate(true), {})
+	assert(notices.notice_history.size() == 2)
+	fake_session.match_chat.append({"sender": 1, "sender_color": 1, "received_ms": Time.get_ticks_msec(), "text": "Player: test"})
+	notices.sync_history(state, {})
+	assert(notices.notice_history.size() == 3)
+	assert(notices.notice_history.back()["text"] == "Player: test")
+	notices.clear_history()
+	notices.sync_history(state, {})
+	assert(notices.notice_history.is_empty())
+	canvas.free()
+	fake_session.free()
