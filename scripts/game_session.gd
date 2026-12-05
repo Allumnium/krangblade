@@ -155,7 +155,7 @@ func take_campaign_preview_return() -> Dictionary:
 
 ## Solo runs the same authoritative match simulation as a host, with no ENet peer.
 func start_solo(team: int = 1, opponent_teams: Array = [], colors: Array = [], map_seed: Variant = null, layout: String = "", mode: String = RULES.MODE_RTS, pirates: String = MAP.DEFAULT_PIRATES, settings: Dictionary = {}, tutorial: bool = false, preview_chapter: int = 0) -> bool:
-	if preview_chapter < 0 or preview_chapter > 8 or (preview_chapter > 0 and (tutorial or mode != RULES.MODE_CONQUEST or opponent_teams.size() != 1)):
+	if preview_chapter < 0 or preview_chapter > 8 or (preview_chapter > 0 and (tutorial or mode != RULES.MODE_CONQUEST or opponent_teams.size() != (0 if preview_chapter == 1 else 1))):
 		return false
 	if tutorial and (not opponent_teams.is_empty() or mode != RULES.MODE_RTS):
 		return false
@@ -846,7 +846,13 @@ func _activate_match(snapshot: Dictionary, map_seed: int) -> void:
 	diagnostic_sent_bytes = 0
 	diagnostic_received_bytes = 0
 	diagnostic_snapshot_bytes = 0
-	var map_data: Dictionary = MAP.tutorial_opening(map_seed) if tutorial_active else MAP.generate(map_seed, players.size(), map_layout, pirate_level, map_settings, game_mode)
+	var map_data: Dictionary
+	if tutorial_active:
+		map_data = MAP.tutorial_opening(map_seed)
+	elif is_solo and campaign_preview_chapter == 1:
+		map_data = MAP.campaign_expedition(map_seed, map_settings)
+	else:
+		map_data = MAP.generate(map_seed, players.size(), map_layout, pirate_level, map_settings, game_mode)
 	if is_solo and campaign_preview_chapter > 0:
 		map_data["campaign_preview_chapter"] = campaign_preview_chapter
 	economy = ECONOMY.create(map_data, players, RULES.ordered_peers(players))

@@ -191,6 +191,8 @@ func draw(state: Dictionary) -> void:
 	_draw_favor_bar(x, y + 7.0, maxf(1.0, edge - x), value)
 	_draw_standings(state, font, x, edge, y + 25.0, not favor_expanded)
 
+var campaign_message: Dictionary = {}
+
 func _draw_campaign_objectives(mission: Dictionary, font: Font, x: float, edge: float, y: float) -> void:
 	for row in mission.get("objectives", []):
 		if row["status"] == "locked":
@@ -201,15 +203,14 @@ func _draw_campaign_objectives(mission: Dictionary, font: Font, x: float, edge: 
 		objectives_overlay.draw_string_outline(font, Vector2(x, y), label, HORIZONTAL_ALIGNMENT_RIGHT, edge - x, 12, 4, OUTLINE)
 		objectives_overlay.draw_string(font, Vector2(x, y), label, HORIZONTAL_ALIGNMENT_RIGHT, edge - x, 12, DONE_TINT if done else HEADER_TINT)
 		y += 19.0
-	var messages: Array = mission.get("messages", [])
-	if not messages.is_empty():
-		var message: Dictionary = messages.back()
+	if not campaign_message.is_empty():
+		var message: Dictionary = campaign_message
 		y += 9.0
 		objectives_overlay.draw_string_outline(font, Vector2(x, y), str(message["speaker"]), HORIZONTAL_ALIGNMENT_RIGHT, edge - x, 12, 4, OUTLINE)
 		objectives_overlay.draw_string(font, Vector2(x, y), str(message["speaker"]), HORIZONTAL_ALIGNMENT_RIGHT, edge - x, 12, Color.WHITE)
 		y += 18.0
-		objectives_overlay.draw_string_outline(font, Vector2(x, y), str(message["text"]), HORIZONTAL_ALIGNMENT_RIGHT, edge - x, 12, 4, OUTLINE)
-		objectives_overlay.draw_string(font, Vector2(x, y), str(message["text"]), HORIZONTAL_ALIGNMENT_RIGHT, edge - x, 12, HEADER_TINT)
+		objectives_overlay.draw_multiline_string_outline(font, Vector2(x, y), str(message["text"]), HORIZONTAL_ALIGNMENT_RIGHT, edge - x, 12, -1, 4, OUTLINE)
+		objectives_overlay.draw_multiline_string(font, Vector2(x, y), str(message["text"]), HORIZONTAL_ALIGNMENT_RIGHT, edge - x, 12, -1, HEADER_TINT)
 
 func _draw_victory_objectives(font: Font, x: float, edge: float, y: float, _state: Dictionary) -> void:
 	if ECONOMY.conquest_enabled(_state):

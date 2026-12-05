@@ -158,7 +158,7 @@ const EVA_TUTORIAL = {
 
 var campaign_radio: AudioStreamPlayer
 var campaign_radio_seen: Dictionary = {}
-var campaign_radio_queue: Array[String] = []
+var campaign_radio_queue: Array[Dictionary] = []
 var unit_voice: AudioStreamPlayer
 var unit_voice_last_ms: int = -3000
 var unit_voice_command_ms: int = -6000
@@ -4116,6 +4116,10 @@ func _refresh_match_result(state: Dictionary) -> void:
 		return
 	var result: Dictionary = state.get("match_result", {})
 	if not result.is_empty() and not match_result_shown:
+		# Let terminal communications finish before the result popup covers
+		# the playfield. The scene still processes while simulation speed is 0.
+		if int(session.get("campaign_preview_chapter")) == 1 and (campaign_radio.playing or not campaign_radio_queue.is_empty() or campaign_radio_seen.size() < state.get("campaign_mission", {}).get("messages", []).size()):
+			return
 		match_result_shown = true
 		if is_instance_valid(codex):
 			codex.hide()
@@ -5806,29 +5810,29 @@ func _eva_sync(state: Dictionary) -> void:
 
 # Local playback only: authority owns message publication and objective facts.
 func _pulse_campaign_radio() -> void:
-	if not is_instance_valid(campaign_radio) or int(session.get("campaign_preview_chapter")) != 1:
+	if not is_instance_valid(campaign_radio) or int(session.get("campaign_preview_chapter")) <= 0:
 		return
 	var mission: Dictionary = _state().get("campaign_mission", {})
 	if mission.is_empty():
 		return
 	for message in mission.get("messages", []):
 		var message_id: String = str(message.get("id", ""))
-		var line_id: String = str(message.get("line_id", ""))
 		if message_id.is_empty() or campaign_radio_seen.has(message_id):
 			continue
 		campaign_radio_seen[message_id] = true
-		if line_id in ["act1_ch01_radio_scout", "act1_ch01_radio_gate"]:
-			campaign_radio_queue.append(line_id)
-	if match_settings.master_muted or match_settings.voices_muted or match_settings.voices_volume <= 0.0:
+		campaign_radio_queue.append(message.duplicate(true))
+	var muted: bool = match_settings.master_muted or match_settings.voices_muted or match_settings.voices_volume <= 0.0
+	if muted and campaign_radio.playing:
 		campaign_radio.stop()
-		campaign_radio_queue.clear()
-		return
 	if campaign_radio.playing:
 		return
 	while not campaign_radio_queue.is_empty():
-		var line_id: String = campaign_radio_queue.pop_front()
-		var path: String = "res://assets/audio/campaign/audiobook/%s.mp3" % line_id
-		if not ResourceLoader.exists(path):
+		var message: Dictionary = campaign_radio_queue.pop_front()
+		notice_ui.post_campaign_message(int(mission["chapter"]), message)
+		conquest_ui.campaign_message = message
+		objectives_overlay.queue_redraw()
+		var path: String = str(message.get("audio", ""))
+		if muted or path.is_empty() or not ResourceLoader.exists(path):
 			continue
 		var stream := load(path) as AudioStream
 		if stream == null:
@@ -5838,6 +5842,7 @@ func _pulse_campaign_radio() -> void:
 		campaign_radio.stream = stream
 		campaign_radio.play()
 		return
+
 
 func _play_unit_voice(line: String, selected_id: int = -1, command: String = "") -> void:
 	if is_instance_valid(campaign_radio) and (campaign_radio.playing or not campaign_radio_queue.is_empty()):
@@ -6404,6 +6409,8 @@ func _pan_camera(direction: Vector2, delta: float) -> void:
 func _process(delta: float) -> void:
 	conquest_ui.pulse(delta)
 	_pulse_campaign_radio()
+	if int(session.get("campaign_preview_chapter")) == 1 and not match_result_shown and not _state().get("match_result", {}).is_empty():
+		_refresh_match_result(_state())
 	if circle_drag_button != 0 and (pending_command != "guard" or not Input.is_mouse_button_pressed(circle_drag_button)):
 		circle_drag_button = 0
 		map_canvas.queue_redraw()
