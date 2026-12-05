@@ -55,3 +55,7 @@ Full-screen 16:9 illustration: Meridian's inhabited orbital frontier and a small
 ## Gameplay and integration
 
 Current preview actually supports constructing a Scout and surveying a gateway. Other authored objective/event rows require the final scenario, and must not be fired on a preview timer. Do not trigger a voice just because its recording exists. The planned introduction, optional beacon, failure and retry lines are recorded for future use. Preserve written-only archive and narration. Runtime playback, cue scheduling, general EVA suppression, final art, music, and voice casting acceptance remain separate tasks.
+
+## Integration update (v0.206.4)
+
+Generation run 47556536307 succeeded. Publication reuses artifact solarchy-campaign-ch01-audio, verifies exact IDs, roles and text against the catalog, imports only processed takes and preserves the casting manifest. Cinematic cards autoplay existing recordings and provide replay. Only Scout construction and gateway survey currently dispatch radio cues; remaining recordings are staged for later objectives. No additional generation.
