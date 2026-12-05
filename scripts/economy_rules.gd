@@ -18706,6 +18706,9 @@ static func initialize_campaign_mission(state: Dictionary) -> void:
 	var chapter: int = int(state.get("map", {}).get("campaign_preview_chapter", 0))
 	if chapter > 0:
 		state["campaign_mission"] = CAMPAIGN_MISSION.begin(CAMPAIGN_MISSION.definition(chapter))
+		if chapter == 1 and state.get("map", {}).has("campaign_route") and state.has("galactic_credits"):
+			# Initial scenario budget; normal construction recipes and costs apply.
+			state["galactic_credits"][1] = 1500.0
 
 static func _advance_campaign_mission(state: Dictionary) -> bool:
 	if not state.has("campaign_mission"):
@@ -18715,23 +18718,41 @@ static func _advance_campaign_mission(state: Dictionary) -> bool:
 		return false
 	var facts: Dictionary = {"elapsed": float(state.get("elapsed", 0.0))}
 	if int(mission["chapter"]) == 1:
+		var route: Dictionary = state.get("map", {}).get("campaign_route", {})
+		var map_data: Dictionary = state.get("map", {})
+		var own_knowledge: Dictionary = state.get("explored", {}).get(_combat_group(state, 1), {})
 		var scouts: int = 0
-		var gates: int = 0
+		var arrived: bool = false
 		var viable: bool = false
 		for ship in state.get("ships", []):
-			if int(ship.get("owner", 0)) != 1:
+			if int(ship.get("owner", 0)) != 1 or float(ship.get("hp", 0.0)) <= 0.0:
 				continue
 			if ship.get("kind", "") == "scout":
 				scouts += 1
+				if not route.is_empty() and int(ship.get("regional_jump_sequence", 0)) > 0 and REGIONAL_TOPOLOGY.region_at(map_data, ship.get("position", Vector2.ZERO)) == int(route["destination_region"]):
+					arrived = true
 			if ship.get("kind", "") == "colony_ship":
 				viable = true
-		for system in state.get("planets", []):
-			if int(system.get("owner", 0)) == 1 and has_station(system):
-				viable = true
-		for index in range((state.get("map", {}).get("gates", []) as Array).size()):
-			if discovered(state, 1, "gates", index):
-				gates += 1
-		facts.merge({"scouts": scouts, "gates": gates, "viable": viable})
+		var industry: int = 0
+		var yard_capacity: int = 0
+		for index in range(state.get("planets", []).size()):
+			var system: Dictionary = state["planets"][index]
+			if int(system.get("owner", 0)) != 1 or not has_station(system) or float(system["station"].get("hp", 0.0)) <= 0.0:
+				continue
+			viable = true
+			if index == int(route.get("home_system", -1)):
+				industry = int(system.get("buildings", {}).get("Metals", 0))
+				for yard in system.get("yards", []):
+					if float(yard.get("hp", 0.0)) > 0.0:
+						yard_capacity += int(yard.get("level", 1))
+		var surveyed: int = 0
+		for index in route.get("survey_systems", []):
+			if bool(own_knowledge.get("planets", {}).get(index, false)):
+				surveyed += 1
+		var gate_known: bool = not route.is_empty() and bool(own_knowledge.get("gates", {}).get(int(route["gate"]), false))
+		facts.merge({"industry": industry, "yard_capacity": yard_capacity, "scouts": scouts,
+			"surveyed_systems": surveyed, "alternate_gate": 1 if gate_known else 0,
+			"scout_arrived": 1 if arrived else 0, "viable": viable})
 	var changed: bool = CAMPAIGN_MISSION.advance(mission, facts)
 	if mission["status"] == "complete" or mission["status"] == "failed":
 		var success: bool = mission["status"] == "complete"

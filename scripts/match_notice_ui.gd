@@ -17,6 +17,7 @@ var match_chat_log: RichTextLabel
 var match_chat_content: VBoxContainer
 var notice_history: Array[Dictionary] = []
 var notice_seen: Dictionary = {}
+var campaign_notice_seen: Dictionary = {}
 var notification_serial: int = 0
 var notification_revision: int = 0
 var notification_floor: int = 0
@@ -206,6 +207,18 @@ func clear_history() -> void:
 	tactical_hit_rects.clear()
 	objectives_overlay.queue_redraw()
 
+# Called at the moment the local dialogue queue presents a line, even if
+# audio is disabled or missing. IDs remain seen after clearing chat.
+func post_campaign_message(chapter: int, message: Dictionary) -> void:
+	var id: String = str(message.get("id", ""))
+	var speaker: String = str(message.get("speaker", ""))
+	var dialogue: String = str(message.get("text", ""))
+	var identity: String = str([chapter, id])
+	if id.is_empty() or speaker.is_empty() or dialogue.is_empty() or campaign_notice_seen.has(identity):
+		return
+	campaign_notice_seen[identity] = true
+	_append_notice({"text": "%s: %s" % [speaker, dialogue], "tint": Color("#b8d9ef"), "born": Time.get_ticks_msec()})
+
 func sync_history(state: Dictionary, alerts: Dictionary) -> void:
 	if not is_instance_valid(match_chat_panel) or str(session.get("phase")) != "match" or state.is_empty():
 		return
@@ -277,25 +290,6 @@ func sync_history(state: Dictionary, alerts: Dictionary) -> void:
 				tint = Color("#b8d9ef")
 		incoming.append({"text": message, "tint": tint, "born": now, "notification": true})
 	incoming.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a["born"]) < int(b["born"]))
-	# Campaign dialogue is an authority-published per-match message stream,
-	# not player chat or an RPC. Keep authored order when several lines arrive
-	# in one snapshot, and retain them regardless of audio mute/availability.
-	var mission: Dictionary = state.get("campaign_mission", {})
-	for message in mission.get("messages", []):
-		var message_id: String = str(message.get("id", ""))
-		if message_id.is_empty():
-			continue
-		var identity: String = "campaign:" + str([mission.get("chapter", 0), message_id])
-		if current.has(identity):
-			continue
-		current[identity] = true
-		if notice_seen.has(identity):
-			continue
-		var speaker: String = str(message.get("speaker", ""))
-		var dialogue: String = str(message.get("text", ""))
-		if speaker.is_empty() or dialogue.is_empty():
-			continue
-		incoming.append({"text": "%s: %s" % [speaker, dialogue], "tint": Color("#b8d9ef"), "born": now})
 	notice_seen = current
 	for entry in incoming:
 		_append_notice(entry)

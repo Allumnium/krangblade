@@ -67,39 +67,83 @@ func _initialize() -> void:
 	quit()
 
 func _test_mission() -> void:
-	var state: Dictionary = {"map": {"campaign_preview_chapter": 1, "gates": [{}]}, "teams": {1: 1, 2: 2}, "planets": [{"owner": 1, "station": {"hp": 100}}], "ships": [], "explored": {}, "fog_of_war": true, "elapsed": 90.0, "match_result": {}, "time_speed": 1}
+	var spec: Dictionary = ECON.CAMPAIGN_MISSION.definition(1)
+	assert(spec["opponents"].is_empty())
+	var map_data: Dictionary = ECON.MAP.campaign_expedition(8101, spec["settings"])
+	assert(map_data["points"].size() == 8 and map_data["regions"].size() == 2 and map_data["gates"].size() == 2)
+	assert(map_data["names"][0] == "Meridian" and map_data["campaign_route"]["survey_systems"].size() == 3)
+	assert(map_data == ECON.MAP.campaign_expedition(8101, spec["settings"]))
+	map_data["campaign_preview_chapter"] = 1
+	var ordered: Array[int] = [1]
+	var state: Dictionary = ECON.create(map_data, {1: {"team": 1}}, ordered)
+	ECON.initialize_conquest(state)
+	ECON.initialize_diplomacy(state)
+	state["time_speed"] = 1
+	state["match_result"] = {}
 	ECON.initialize_campaign_mission(state)
+	var mission: Dictionary = state["campaign_mission"]
+	assert(state["galactic_credits"][1] == 1500.0 and state["ai_players"].is_empty())
+	assert(mission["messages"].size() == 2)
+	assert(state["ships"].size() == 4)
 	assert(not ECON.update_match_outcome(state))
-	assert(state["match_result"].is_empty())
-	# Enemy hulls do not count. Own Scout completes first objective only.
-	state["ships"].append({"owner": 2, "kind": "scout"})
-	assert(not ECON.update_match_outcome(state))
-	state["ships"].append({"owner": 1, "kind": "scout"})
-	assert(ECON.update_match_outcome(state))
-	assert(state["campaign_mission"]["objectives"][0]["status"] == "complete")
-	assert(state["campaign_mission"]["objectives"][1]["status"] == "active")
-	assert(state["match_result"].is_empty())
-	assert(not ECON.update_match_outcome(state))
-	assert(state["campaign_mission"]["messages"].size() == 1)
-	assert(state["campaign_mission"]["messages"][0]["line_id"] == DIALOGUE.event(1, "scout")["id"])
-	# Opponent's discovery does not count.
+	# A premature discovery, rival or dead Scout cannot satisfy the chain.
+	var route: Dictionary = map_data["campaign_route"]
+	var own: Dictionary = state["explored"][1]
+	own["gates"] = {}
 	state["explored"][2] = {"gates": {0: true}}
+	var home: Dictionary = state["planets"][0]
+	assert(ECON.enqueue(state, 1, 0, "economy", "Metals"))
+	assert(home["buildings"].get("Metals", 0) == 0)
+	# Complete real paid queue jobs via the same authority completion hook.
+	ECON._finish(state, 0, home, home["queue"][0])
+	assert(ECON.update_match_outcome(state))
+	assert(mission["objectives"][0]["status"] == "complete")
+	assert(ECON.enqueue(state, 1, 0, "yard_upgrade", "0"))
+	ECON._finish(state, 0, home, home["queue"][0])
+	assert(ECON.update_match_outcome(state))
+	assert(mission["objectives"][2]["status"] == "active")
+	state["elapsed"] = 61.0
+	assert(ECON.update_match_outcome(state))
+	assert(mission["messages"].back()["line_id"] == DIALOGUE.event(1, "stall")["id"])
 	assert(not ECON.update_match_outcome(state))
-	state["explored"][1] = {"gates": {0: true}}
+	assert(ECON.enqueue(state, 1, 0, "scout"))
+	ECON._finish(state, 0, home, home["queue"][0])
+	assert(ECON.update_match_outcome(state))
+	assert(mission["objectives"][2]["status"] == "complete")
+	var scout: Dictionary = state["ships"].back()
+	assert(scout["kind"] == "scout")
+	scout["hp"] = 0.0
+	assert(ECON.update_match_outcome(state))
+	assert(mission["messages"].back()["line_id"] == DIALOGUE.event(1, "loss")["id"])
+	assert(not ECON.update_match_outcome(state))
+	assert(ECON.enqueue(state, 1, 0, "scout"))
+	ECON._finish(state, 0, home, home["queue"][0])
+	scout = state["ships"].back()
+	for index in route["survey_systems"].slice(0, 2):
+		own["planets"][index] = true
+	assert(ECON.update_match_outcome(state))
+	assert(mission["objectives"][4]["status"] == "active")
+	assert(not ECON.update_match_outcome(state))
+	own["gates"][0] = true
+	assert(ECON.update_match_outcome(state))
+	assert(mission["objectives"][5]["status"] == "active" and state["match_result"].is_empty())
+	# Arrival requires a real transit sequence, not just knowledge or position.
+	scout["position"] = map_data["regions"][1]["center"]
+	assert(not ECON.update_match_outcome(state))
+	scout["regional_jump_sequence"] = 1
 	assert(ECON.update_match_outcome(state))
 	assert(state["match_result"]["reason"] == "campaign_complete")
-	assert(state["campaign_mission"]["flags"]["route_surveyed"])
-	assert(state["campaign_mission"]["messages"].size() == 2)
-	assert(state["time_speed"] == 0)
-	assert(not ECON.update_match_outcome(state))
-	var retry: Dictionary = {"map": {"campaign_preview_chapter": 1}, "teams": {1: 1}, "planets": [], "ships": [{"owner": 1, "kind": "colony_ship"}], "elapsed": 100.0, "match_result": {}, "time_speed": 1}
+	assert(mission["flags"]["route_surveyed"] and state["time_speed"] == 0)
+	assert(mission["messages"].back()["line_id"] == DIALOGUE.event(1, "success")["id"])
+	var count: int = mission["messages"].size()
+	assert(not ECON.update_match_outcome(state) and mission["messages"].size() == count)
+	var retry: Dictionary = {"map": {"campaign_preview_chapter": 1}, "teams": {1: 1}, "planets": [], "ships": [{"owner": 1, "kind": "colony_ship", "hp": 100}], "elapsed": 100.0, "match_result": {}, "time_speed": 1}
 	ECON.initialize_campaign_mission(retry)
 	assert(not ECON.update_match_outcome(retry))
 	retry["ships"].clear()
 	assert(ECON.update_match_outcome(retry))
 	assert(retry["match_result"]["reason"] == "campaign_failed")
-	assert(retry["campaign_mission"]["flags"].is_empty())
-	assert(retry["time_speed"] == 0)
+	assert(retry["campaign_mission"]["messages"].back()["line_id"] == DIALOGUE.event(1, "failure")["id"])
 	assert(not ECON.update_match_outcome(retry))
 	var ordinary: Dictionary = {"map": {}}
 	ECON.initialize_campaign_mission(ordinary)
@@ -148,7 +192,7 @@ func _test_dialogue() -> void:
 			if str(entry["trigger"]).begins_with("after:"):
 				assert(keys.has(str(entry["trigger"]).trim_prefix("after:")))
 		assert(keys.has("arrival") and keys.has("success") and keys.has("failure") and keys.has("retry"))
-	assert(live_count == 2)
+	assert(live_count == 13)
 	assert(DIALOGUE.events(0).is_empty() and DIALOGUE.live_action(9, "arrival").is_empty())
 
 func _test_campaign_chat() -> void:
@@ -161,28 +205,26 @@ func _test_campaign_chat() -> void:
 	var runner = ECON.CAMPAIGN_MISSION
 	var mission: Dictionary = runner.begin(runner.definition(1))
 	var state: Dictionary = {"campaign_mission": mission}
-	# Ordinary matches and initial campaign snapshots have no story messages.
 	notices.sync_history({"map": {}}, {})
 	notices.sync_history(state, {})
+	# Snapshot receipt alone must not display a line before its playback.
 	assert(notices.notice_history.is_empty())
-	# Two authority messages can arrive in one publication. Preserve order.
-	assert(runner.advance(mission, {"scouts": 1, "gates": 1, "viable": true}))
-	notices.sync_history(state, {})
+	for message in mission["messages"]:
+		notices.post_campaign_message(1, message)
 	assert(notices.notice_history.size() == 2)
-	var scout: Dictionary = DIALOGUE.event(1, "scout")
-	var gate: Dictionary = DIALOGUE.event(1, "gate")
-	assert(notices.notice_history[0]["text"] == "%s: %s" % [scout["speaker"], scout["text"]])
-	assert(notices.notice_history[1]["text"] == "%s: %s" % [gate["speaker"], gate["text"]])
+	assert(notices.notice_history[0]["text"].begins_with("Sable: "))
+	assert(notices.notice_history[1]["text"].begins_with("Marcus: "))
 	assert(notices.notifications.is_empty())
-	# Republished snapshots or unrelated player chat must not replay dialogue.
-	# Both streams share the same history.
-	notices.sync_history(state.duplicate(true), {})
+	for message in mission["messages"]:
+		notices.post_campaign_message(1, message)
 	assert(notices.notice_history.size() == 2)
 	fake_session.match_chat.append({"sender": 1, "sender_color": 1, "received_ms": Time.get_ticks_msec(), "text": "Player: test"})
 	notices.sync_history(state, {})
 	assert(notices.notice_history.size() == 3)
 	assert(notices.notice_history.back()["text"] == "Player: test")
 	notices.clear_history()
+	for message in mission["messages"]:
+		notices.post_campaign_message(1, message)
 	notices.sync_history(state, {})
 	assert(notices.notice_history.is_empty())
 	canvas.free()

@@ -451,6 +451,21 @@ static func _conquest_pattern(layout: String, players: int, spacing: float, rng:
 
 ## First tutorial chapter: only the player home and its orbital mining field
 ## exist in the authoritative topology. No hidden competing factions.
+# Chapter 1 uses the established regional geometry, a fixed scenario seed,
+# named local systems and explicit route bindings. No rival home is generated.
+static func campaign_expedition(seed_value: int, settings: Dictionary = {}) -> Dictionary:
+	var result: Dictionary = generate(seed_value, 1, "Hub", DEFAULT_PIRATES, settings, MODE_CONQUEST)
+	var home: Array = result["regions"][0]["systems"]
+	var frontier: Array = result["regions"][1]["systems"]
+	var local_names: Array[String] = ["Meridian", "Vesper", "Hearth", "Far Lantern"]
+	var frontier_names: Array[String] = ["Narrows Approach", "Ash Reach", "Longwatch", "Pale Harbor"]
+	for i in range(home.size()):
+		result["names"][int(home[i])] = local_names[i]
+	for i in range(frontier.size()):
+		result["names"][int(frontier[i])] = frontier_names[i]
+	result["campaign_route"] = {"home_system": int(home[0]), "survey_systems": home.slice(1), "gate": 0, "destination_region": 1}
+	return result
+
 static func tutorial_opening(seed_value: int) -> Dictionary:
 	var generated: Dictionary = generate(seed_value, 1)
 	var map_data: Dictionary = generated.duplicate()

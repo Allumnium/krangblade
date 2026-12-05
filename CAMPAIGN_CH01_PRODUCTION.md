@@ -137,8 +137,12 @@ Art: shuttle
 - act1_ch01_radio_failure — **Sable:** We can no longer sustain the expedition. Withdraw the surviving personnel.
 - act1_ch01_radio_retry — **Sable:** The northern connection is still closed. Let's establish the expedition again.
 
-Only the existing Scout and survey objectives dispatch radio. Other triggers remain planned. Artwork is still provisional; original recordings preserved separately.
+Thirteen radio cues now dispatch in the Chapter 1 expedition. Unknown-gate selection, optional beacon and retry remain planned; the archive is text-only. Artwork is still provisional; original recordings preserved separately.
 
 ## Approved Marcus casting
 
 Option A (Callum – Husky Trickster) selected in the Marcus/EVA audition, run 47559793253. Retain conversational performance, same voice settings, and exact spoken script. Regenerate only Marcus's 22 current cues; keep Brian narration and all other voices unchanged. The earlier audition and Roderich takes are historical, not approved future casting. Publication records the exact voice ID in the canonical catalog and asset manifest.
+
+## Chapter 1 playable scenario — v0.208.0
+
+Meridian starts with one station, one Small shipyard, three Harvesters, one Freighter and 1,500 GC. The fixed-seed two-region scenario names Meridian, Vesper, Hearth and Far Lantern on the departure side; Narrows Approach, Ash Reach, Longwatch and Pale Harbor beyond the alternate gateway. No unrelated AI competitor or pirates. Normal construction and travel apply. Build Industry at Meridian, expand shipyard capacity to two (Medium upgrade or second Small), construct a Scout, survey two neighboring systems, discover the alternate endpoint and transit a surviving Scout to the Narrows. No arbitrary deadline. Scout loss allows replacement; failure occurs only when no viable station or colony recovery hull remains. Existing recorded radio cues are released in order into chat and subtitle when played. The northern shutdown is narrative context, not a simulated gate state. Remaining optional beacon and retry events require actual scenario support. Tuning and graphical playtest pending.
