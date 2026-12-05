@@ -1,5 +1,7 @@
 # Solarchy — standing project instructions
 
+- v0.203.18: Rename Act I protagonist Mara Vale to Evelyn Vale, familiarly Eevee, until she chooses EVA after her independent cognitive transition. Update active CAM-4/5 references and preserve the final name reveal; prior version notes retain historical wording. Documentation/version only; no runtime changes or tests.
+
 - v0.203.17: Preserve approved eight-mission Act I (Leave a Light On) in CAM-5: Elias's rescue of Mara, fractured human/machine societies, betrayals, independent cognitive transition and EVA origin reveal. Reconcile CAM-3/4 for multi-act story and Sable's role; record Act II direction (Elias/EVA relationship under direct Imperial/machine pressure, peace through violence) without fixing its plot. Documentation/version only; no runtime changes or tests.
 
 - v0.203.16: Record approved frontier civilization identity, Imperial advanced-AI prohibition, scarcity-driven adoption of autonomous AI and machine citizenship, and EVA as an autonomous colleague in CAM-4. Preserve imperfect institutions, human–machine philosophical diversity and unresolved plot details. Documentation/version only; no runtime changes or tests.
