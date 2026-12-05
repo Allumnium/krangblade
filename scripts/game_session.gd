@@ -185,7 +185,7 @@ func start_solo(team: int = 1, opponent_teams: Array = [], colors: Array = [], m
 		settings = settings.duplicate()
 		settings["research_mode"] = "Individual"
 	map_settings = MAP.normalize_settings(settings)
-	players = {1: {"name": "Meridian" if preview_chapter > 0 else _sanitize_name(display_name), "team": team, "ready": true, "color": 1 if colors.is_empty() else int(colors[0])}}
+	players = {1: {"name": "Marcus Vale" if preview_chapter == 1 else "Meridian" if preview_chapter > 0 else _sanitize_name(display_name), "team": team, "ready": true, "color": 1 if colors.is_empty() else int(colors[0])}}
 	for i in range(opponent_teams.size()):
 		players[i + 2] = {"name": RULES.ai_name(i), "team": int(opponent_teams[i]), "ready": true, "ai": true, "color": i + 2 if colors.is_empty() else int(colors[i + 1])}
 	history.clear()
@@ -872,6 +872,8 @@ func _activate_match(snapshot: Dictionary, map_seed: int) -> void:
 	economy["match_result"] = {}
 	if is_solo and campaign_preview_chapter > 0:
 		ECONOMY.initialize_campaign_mission(economy)
+		if campaign_preview_chapter == 1:
+			players[2] = {"name": "Meridian", "team": 2, "ready": true, "color": 2}
 	ECONOMY.initialize_match_statistics(economy)
 	if not is_solo and multiplayer.is_server():
 		replication_map_template = (economy["map"] as Dictionary).duplicate(true)

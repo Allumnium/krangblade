@@ -368,7 +368,7 @@ static func create(map_data: Dictionary, players: Dictionary, ordered: Array[int
 		state["individual_research"] = {}
 		for id in ordered:
 			state["individual_research"][id] = _new_individual_research(state)
-	if starting_fleet:
+	if starting_fleet and int(map_data.get("campaign_preview_chapter", 0)) != 1:
 		_spawn_starting_fleets(state, planets, ordered)
 	var credits: Dictionary = {}
 	var economy_factor: float = MAP.preset_factor(map_data.get("settings", {}), "economy", 0.75, 1.50)
@@ -1427,14 +1427,14 @@ static func ship_origin_population_met(p: Dictionary, kind: String, state: Dicti
 	return ship_crew_available(p, kind, -1, state)
 
 static func base_galactic_income(state: Dictionary, player: int) -> float:
-	return BASE_GALACTIC_INCOME if player > 0 and state.get("galactic_credits", {}).has(player) and not state.get("eliminated", []).has(player) else 0.0
+	return BASE_GALACTIC_INCOME if campaign_allows(state, player, "economy") and player > 0 and state.get("galactic_credits", {}).has(player) and not state.get("eliminated", []).has(player) else 0.0
 
 static func _accrue_base_galactic_income(state: Dictionary, dt: float) -> void:
 	if dt <= 0.0:
 		return
 	var credits: Dictionary = state.get("galactic_credits", {})
 	for owner in credits:
-		if int(owner) > 0 and not state.get("eliminated", []).has(owner):
+		if int(owner) > 0 and campaign_allows(state, int(owner), "economy") and not state.get("eliminated", []).has(owner):
 			credits[owner] = float(credits[owner]) + BASE_GALACTIC_INCOME * dt
 			_stat_add(state, int(owner), "income", BASE_GALACTIC_INCOME * dt)
 
@@ -5362,6 +5362,8 @@ static func _direct_input_live(state: Dictionary, ship: Dictionary) -> bool:
 	return direct_control_active(ship) and float(ship["unit_order"].get("input_until", -1.0)) > float(state.get("objective_clock", state["elapsed"]))
 
 static func authority_direct_input_for(state: Dictionary, player: int, ship_id: int, controls: Vector3, aim: Vector2, fire: bool) -> bool:
+	if not campaign_allows(state, player, "combat"):
+		return false
 	if not _authority_active_player(state, player) or not controls.is_finite() or not aim.is_finite():
 		return false
 	var units: Array = _owned_units(state, player, [ship_id])
@@ -9321,6 +9323,8 @@ static func _research_voter_eligible(state: Dictionary, player: int) -> bool:
 # Replace one existing ballot rather than accumulating votes. Cast ballots cannot be withdrawn.
 # The eventual session dispatcher must supply the authenticated sender ID.
 static func authority_research_vote_for(state: Dictionary, id: int, project_id: String) -> bool:
+	if not campaign_allows(state, id, "research"):
+		return false
 	if not _authority_active_player(state, id) or not has_research_facility(state, id):
 		return false
 	if individual_research_enabled(state):
@@ -11889,6 +11893,8 @@ static func _order_position(state: Dictionary, player: int, ids: Array, order: D
 # All mutation takes place on the authority. A pending command never reserves
 # salvage or changes the current route until it actually starts.
 static func issue_unit_order(state: Dictionary, player: int, ids: Array, order: Dictionary, append: bool) -> bool:
+	if not campaign_allows(state, player, "combat") and (str(order.get("kind", "")) not in ["position", "sector", "sector_entry", "regional_gate", "stop", "hold", "follow"] or bool(order.get("guard", false))):
+		return false
 	if order.get("kind") == "warp_link":
 		return not append and ids.size() == 1 and ids[0] is int and order.get("target") is int and set_warp_destination(state, player, int(ids[0]), int(order["target"]))
 	var units: Array = _owned_units(state, player, ids)
@@ -15351,6 +15357,8 @@ static func _leave_armada(ship: Dictionary) -> void:
 		ship.erase(key)
 
 static func authority_disband_for(state: Dictionary, player: int, ids: Array) -> bool:
+	if not campaign_allows(state, player, "combat"):
+		return false
 	if not _authority_active_player(state, player) or not state.has("diplomacy") or ids.is_empty() or ids.size() > state["ships"].size():
 		return false
 	var units: Array = _owned_units(state, player, ids)
@@ -18124,6 +18132,8 @@ static func _authority_active_player(state: Dictionary, id: int) -> bool:
 
 # The same command implementations serve synchronous and worker modes.
 static func authority_colonize_for(state: Dictionary, id: int, ship_id: int, target: int) -> bool:
+	if not campaign_allows(state, id, "construction"):
+		return false
 	if not _authority_active_player(state, id):
 		return false
 	# Existing reliable colonize RPC: -2 enables, -3 disables persistent target autocast.
@@ -18141,6 +18151,8 @@ static func authority_fighter_move_for(state: Dictionary, id: int, ids: Array, t
 	return false
 
 static func authority_tactical_order_for(state: Dictionary, id: int, ids: Array, kind: String, target: int) -> bool:
+	if not campaign_allows(state, id, "combat"):
+		return false
 	if not _authority_active_player(state, id):
 		return false
 	var accepted: bool = false
@@ -18156,6 +18168,8 @@ static func authority_tactical_order_for(state: Dictionary, id: int, ids: Array,
 	return false
 
 static func authority_miner_assignment_for(state: Dictionary, id: int, ids: Array, field: int, chunk: int) -> bool:
+	if not campaign_allows(state, id, "logistics"):
+		return false
 	if _authority_active_player(state, id) and command_miners(state, id, ids, field, chunk):
 		return true
 	return false
@@ -18171,11 +18185,15 @@ static func authority_local_position_for(state: Dictionary, id: int, ids: Array,
 	return false
 
 static func authority_salvage_for(state: Dictionary, id: int, ids: Array, target: int) -> bool:
+	if not campaign_allows(state, id, "logistics"):
+		return false
 	if _authority_active_player(state, id) and command_salvage(state, id, ids, target):
 		return true
 	return false
 
 static func authority_unload_cargo_for(state: Dictionary, id: int, ids: Array) -> bool:
+	if not campaign_allows(state, id, "logistics"):
+		return false
 	if _authority_active_player(state, id) and command_unload_cargo(state, id, ids):
 		return true
 	return false
@@ -18262,6 +18280,8 @@ static func authority_unit_orders_for(state: Dictionary, id: int, orders: Array,
 	return false
 
 static func authority_diplomacy_for(state: Dictionary, id: int, action: String, other: int, enabled: bool) -> bool:
+	if not campaign_allows(state, id, "diplomacy"):
+		return false
 	if not _authority_active_player(state, id):
 		return false
 	var changed: bool = false
@@ -18289,11 +18309,15 @@ static func authority_diplomacy_for(state: Dictionary, id: int, action: String, 
 	return false
 
 static func authority_confirmed_attack_for(state: Dictionary, id: int, other: int, ids: Array, target: int) -> bool:
+	if not campaign_allows(state, id, "combat"):
+		return false
 	if _authority_active_player(state, id) and ids.size() <= state["ships"].size() and diplomacy_confirm_attack(state, id, other, ids, target):
 		return true
 	return false
 
 static func authority_autocast_for(state: Dictionary, id: int, ids: Array, mode: String, enabled: bool) -> bool:
+	if not campaign_allows(state, id, "combat") and mode != "explore":
+		return false
 	if _authority_active_player(state, id) and set_autocast(state, id, ids, mode, enabled):
 		if id == 1 and mode == "explore" and enabled and state.has("tutorial_lesson"):
 			state["tutorial_lesson"]["explored"] = true
@@ -18306,6 +18330,8 @@ static func authority_repair_auto_for(state: Dictionary, id: int, ids: Array, en
 	return false
 
 static func authority_operation_for(state: Dictionary, id: int, index: int, kind: String, target: String) -> bool:
+	if not campaign_allows(state, id, "construction"):
+		return false
 	if not _authority_active_player(state, id) or kind in ["production", "construction_ship", "pds"]:
 		return false
 	if state.has("tutorial_lesson") and kind.begins_with("favor_"):
@@ -18359,6 +18385,8 @@ static func authority_operation_for(state: Dictionary, id: int, index: int, kind
 	return false
 
 static func authority_shipyard_rally_for(state: Dictionary, id: int, index: int, slot: int, target: int, point: Vector2, entity: int = -1) -> bool:
+	if not campaign_allows(state, id, "construction"):
+		return false
 	if _authority_active_player(state, id) and set_shipyard_rally(state, id, index, slot, target, point, entity):
 		return true
 	return false
@@ -18372,19 +18400,27 @@ static func authority_continuous_for(_state: Dictionary, _id: int, _index: int, 
 	return false
 
 static func authority_cancel_for(state: Dictionary, id: int, index: int, job_id: int) -> bool:
+	if not campaign_allows(state, id, "construction"):
+		return false
 	if not _authority_active_player(state, id):
 		return false
 	return cancel(state, id, index, job_id) or station_site_order(state, id, index, job_id, false)
 
 static func authority_thresholds_for(state: Dictionary, id: int, index: int, resource: String, minimum: float, maximum: float, importing: bool = true, exporting: bool = true) -> bool:
+	if not campaign_allows(state, id, "logistics"):
+		return false
 	if _authority_active_player(state, id) and set_thresholds(state, id, index, resource, minimum, maximum, importing, exporting):
 		return true
 	return false
 
 static func authority_depot_policy_for(state: Dictionary, id: int, depot_id: int, resource: String, floor_percent: float, ceiling_percent: float, receive: bool, dispatch: bool) -> bool:
+	if not campaign_allows(state, id, "logistics"):
+		return false
 	return _authority_active_player(state, id) and set_depot_policy(state, id, depot_id, resource, floor_percent, ceiling_percent, receive, dispatch)
 
 static func authority_mining_policy_for(state: Dictionary, id: int, index: int, enabled: bool, metals: bool, crystals: bool) -> bool:
+	if not campaign_allows(state, id, "logistics"):
+		return false
 	if _authority_active_player(state, id) and set_mining_policy(state, id, index, enabled, metals, crystals):
 		return true
 	return false
@@ -18702,13 +18738,38 @@ static func _conquest_outcome(state: Dictionary, viable: Dictionary, eliminated:
 	state["conquest_since"] = since
 	return changed
 
+# Campaign-only feature policy. An absent capability is unrestricted in ordinary matches.
+static func campaign_allows(state: Dictionary, player: int, feature: String) -> bool:
+	if player != 1:
+		return true
+	return bool(state.get("campaign_mission", {}).get("capabilities", {}).get(feature, true))
+
+static func _campaign_civilian_opening(state: Dictionary) -> void:
+	var home: Dictionary = state["planets"][0]
+	# Launch with the normal hull constructor before transferring the station.
+	var id: int = int(state["next_id"])
+	state["next_id"] = id + 1
+	_launch_finished_hull(state, 0, home, {"id": id, "kind": "scout", "population_allocated": 0.0, "spawn_offset": Vector2(200, 0)})
+	home["owner"] = 2
+	home["home"] = false
+	state["teams"][2] = 2
+	state["galactic_credits"][2] = STARTING_GC
+	if state.has("individual_research"):
+		state["individual_research"][2] = _new_individual_research(state)
+	state["diplomacy"][_diplomacy_pair(1, 2)] = {"relation": DIPLO_NEUTRAL, "vision": {1: false, 2: false}, "trade": {1: false, 2: false}, "open_borders": {1: true, 2: true}}
+	state["starting_survey"] = [{"owner": 1, "center": state["map"]["points"][0], "radius": 1.0}, {"owner": 2, "center": state["map"]["points"][0], "radius": 1.0}]
+	state["explored"] = {}
+	state.erase("_scout_coverage")
+	_seed_starting_exploration(state)
+	update_exploration(state)
+
 static func initialize_campaign_mission(state: Dictionary) -> void:
 	var chapter: int = int(state.get("map", {}).get("campaign_preview_chapter", 0))
 	if chapter > 0:
 		state["campaign_mission"] = CAMPAIGN_MISSION.begin(CAMPAIGN_MISSION.definition(chapter))
 		if chapter == 1 and state.get("map", {}).has("campaign_route") and state.has("galactic_credits"):
-			# Initial scenario budget; normal construction recipes and costs apply.
 			state["galactic_credits"][1] = 1500.0
+			_campaign_civilian_opening(state)
 
 static func _advance_campaign_mission(state: Dictionary) -> bool:
 	if not state.has("campaign_mission"):
@@ -18729,28 +18790,16 @@ static func _advance_campaign_mission(state: Dictionary) -> bool:
 				continue
 			if ship.get("kind", "") == "scout":
 				scouts += 1
+				viable = true
 				if not route.is_empty() and int(ship.get("regional_jump_sequence", 0)) > 0 and REGIONAL_TOPOLOGY.region_at(map_data, ship.get("position", Vector2.ZERO)) == int(route["destination_region"]):
 					arrived = true
-			if ship.get("kind", "") == "colony_ship":
-				viable = true
-		var industry: int = 0
-		var yard_capacity: int = 0
-		for index in range(state.get("planets", []).size()):
-			var system: Dictionary = state["planets"][index]
-			if int(system.get("owner", 0)) != 1 or not has_station(system) or float(system["station"].get("hp", 0.0)) <= 0.0:
-				continue
-			viable = true
-			if index == int(route.get("home_system", -1)):
-				industry = int(system.get("buildings", {}).get("Metals", 0))
-				for yard in system.get("yards", []):
-					if float(yard.get("hp", 0.0)) > 0.0:
-						yard_capacity += int(yard.get("level", 1))
+
 		var surveyed: int = 0
 		for index in route.get("survey_systems", []):
 			if bool(own_knowledge.get("planets", {}).get(index, false)):
 				surveyed += 1
 		var gate_known: bool = not route.is_empty() and bool(own_knowledge.get("gates", {}).get(int(route["gate"]), false))
-		facts.merge({"industry": industry, "yard_capacity": yard_capacity, "scouts": scouts,
+		facts.merge({"scouts": scouts,
 			"surveyed_systems": surveyed, "alternate_gate": 1 if gate_known else 0,
 			"scout_arrived": 1 if arrived else 0, "viable": viable})
 	var changed: bool = CAMPAIGN_MISSION.advance(mission, facts)
@@ -19468,7 +19517,7 @@ static func _prepare_wage_tables(state: Dictionary, enabled: bool) -> Dictionary
 	return tables
 
 static func _scheduled_wage_rate(state: Dictionary, ship: Dictionary, tables: Dictionary) -> float:
-	if bool(ship.get("peacekeeper", false)):
+	if bool(ship.get("peacekeeper", false)) or not campaign_allows(state, int(ship["owner"]), "economy"):
 		return 0.0
 	var owner: int = int(ship["owner"])
 	if not tables.has(owner):

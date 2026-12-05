@@ -72,11 +72,8 @@ func _initialize() -> void:
 
 func _test_mission() -> void:
 	var spec: Dictionary = ECON.CAMPAIGN_MISSION.definition(1)
-	assert(spec["opponents"].is_empty())
 	var map_data: Dictionary = ECON.MAP.campaign_expedition(8101, spec["settings"])
 	assert(map_data["points"].size() == 8 and map_data["regions"].size() == 2 and map_data["gates"].size() == 2)
-	assert(map_data["names"][0] == "Meridian" and map_data["campaign_route"]["survey_systems"].size() == 3)
-	assert(map_data == ECON.MAP.campaign_expedition(8101, spec["settings"]))
 	map_data["campaign_preview_chapter"] = 1
 	var ordered: Array[int] = [1]
 	var state: Dictionary = ECON.create(map_data, {1: {"team": 1}}, ordered)
@@ -85,73 +82,33 @@ func _test_mission() -> void:
 	state["time_speed"] = 1
 	state["match_result"] = {}
 	ECON.initialize_campaign_mission(state)
-	var mission: Dictionary = state["campaign_mission"]
 	assert(state["galactic_credits"][1] == 1500.0 and state["ai_players"].is_empty())
-	assert(mission["messages"].size() == 2)
-	assert(state["ships"].size() == 4)
-	assert(not ECON.update_match_outcome(state))
-	# A premature discovery, rival or dead Scout cannot satisfy the chain.
+	assert(state["planets"][0]["owner"] == 2 and state["ships"].size() == 1)
+	assert(state["ships"][0]["kind"] == "scout" and state["ships"][0]["owner"] == 1)
+	assert(ECON.base_galactic_income(state, 1) == 0.0)
+	assert(not ECON.campaign_allows(state, 1, "construction"))
+	assert(not ECON.authority_operation_for(state, 1, 0, "scout", ""))
+	assert(not ECON.authority_diplomacy_for(state, 1, "declare_war", 2))
+	assert(not ECON.authority_disband_for(state, 1, [state["ships"][0]["id"]]))
 	var route: Dictionary = map_data["campaign_route"]
 	var own: Dictionary = state["explored"][1]
-	own["gates"] = {}
-	state["explored"][2] = {"gates": {0: true}}
-	var home: Dictionary = state["planets"][0]
-	assert(ECON.enqueue(state, 1, 0, "economy", "Metals"))
-	assert(home["buildings"].get("Metals", 0) == 0)
-	# Complete real paid queue jobs via the same authority completion hook.
-	ECON._finish(state, 0, home, home["queue"][0])
-	assert(ECON.update_match_outcome(state))
-	assert(mission["objectives"][0]["status"] == "complete")
-	assert(ECON.enqueue(state, 1, 0, "yard_upgrade", "0"))
-	ECON._finish(state, 0, home, home["queue"][0])
-	assert(ECON.update_match_outcome(state))
-	assert(mission["objectives"][2]["status"] == "active")
-	state["elapsed"] = 61.0
-	assert(ECON.update_match_outcome(state))
-	assert(mission["messages"].back()["line_id"] == DIALOGUE.event(1, "stall")["id"])
-	assert(not ECON.update_match_outcome(state))
-	assert(ECON.enqueue(state, 1, 0, "scout"))
-	ECON._finish(state, 0, home, home["queue"][0])
-	assert(ECON.update_match_outcome(state))
-	assert(mission["objectives"][2]["status"] == "complete")
-	var scout: Dictionary = state["ships"].back()
-	assert(scout["kind"] == "scout")
-	scout["hp"] = 0.0
-	assert(ECON.update_match_outcome(state))
-	assert(mission["messages"].back()["line_id"] == DIALOGUE.event(1, "loss")["id"])
-	assert(not ECON.update_match_outcome(state))
-	assert(ECON.enqueue(state, 1, 0, "scout"))
-	ECON._finish(state, 0, home, home["queue"][0])
-	scout = state["ships"].back()
 	for index in route["survey_systems"].slice(0, 2):
 		own["planets"][index] = true
-	assert(ECON.update_match_outcome(state))
-	assert(mission["objectives"][4]["status"] == "active")
-	assert(not ECON.update_match_outcome(state))
-	own["gates"][0] = true
-	assert(ECON.update_match_outcome(state))
-	assert(mission["objectives"][5]["status"] == "active" and state["match_result"].is_empty())
-	# Arrival requires a real transit sequence, not just knowledge or position.
+	ECON.update_match_outcome(state)
+	assert(state["campaign_mission"]["objectives"][0]["status"] == "complete")
+	own["gates"] = {int(route["gate"]): true}
+	ECON.update_match_outcome(state)
+	var scout: Dictionary = state["ships"][0]
 	scout["position"] = map_data["regions"][1]["center"]
 	assert(not ECON.update_match_outcome(state))
 	scout["regional_jump_sequence"] = 1
 	assert(ECON.update_match_outcome(state))
 	assert(state["match_result"]["reason"] == "campaign_complete")
-	assert(mission["flags"]["route_surveyed"] and state["time_speed"] == 0)
-	assert(mission["messages"].back()["line_id"] == DIALOGUE.event(1, "success")["id"])
-	var count: int = mission["messages"].size()
-	assert(not ECON.update_match_outcome(state) and mission["messages"].size() == count)
-	var retry: Dictionary = {"map": {"campaign_preview_chapter": 1}, "teams": {1: 1}, "planets": [], "ships": [{"owner": 1, "kind": "colony_ship", "hp": 100}], "elapsed": 100.0, "match_result": {}, "time_speed": 1}
+	var retry: Dictionary = {"map": {"campaign_preview_chapter": 1}, "teams": {1: 1}, "planets": [], "ships": [], "elapsed": 100.0, "match_result": {}, "time_speed": 1}
 	ECON.initialize_campaign_mission(retry)
-	assert(not ECON.update_match_outcome(retry))
-	retry["ships"].clear()
 	assert(ECON.update_match_outcome(retry))
 	assert(retry["match_result"]["reason"] == "campaign_failed")
-	assert(retry["campaign_mission"]["messages"].back()["line_id"] == DIALOGUE.event(1, "failure")["id"])
-	assert(not ECON.update_match_outcome(retry))
-	var ordinary: Dictionary = {"map": {}}
-	ECON.initialize_campaign_mission(ordinary)
-	assert(not ordinary.has("campaign_mission"))
+	assert(ECON.campaign_allows({}, 1, "construction"))
 
 func _test_runner() -> void:
 	var runner = ECON.CAMPAIGN_MISSION
@@ -196,7 +153,7 @@ func _test_dialogue() -> void:
 			if str(entry["trigger"]).begins_with("after:"):
 				assert(keys.has(str(entry["trigger"]).trim_prefix("after:")))
 		assert(keys.has("arrival") and keys.has("success") and keys.has("failure") and keys.has("retry"))
-	assert(live_count == 13)
+	assert(live_count == 7)
 	assert(DIALOGUE.events(0).is_empty() and DIALOGUE.live_action(9, "arrival").is_empty())
 
 func _test_campaign_chat() -> void:

@@ -12,16 +12,13 @@ static func definition(chapter: int) -> Dictionary:
 	if chapter == 1:
 		return {"chapter": 1, "seed": 8101, "layout": "Hub", "opponents": [],
 			"settings": {"size": "Compact", "ai_difficulty": "Easy", "research_mode": "Individual"},
-			"fail_on_no_base": true, "expedition_radio": true,
+			"fail_on_no_base": true, "capabilities": {"economy": false, "construction": false, "combat": false, "diplomacy": false, "research": false, "groups": false, "logistics": false},
 			"start_actions": [_radio("arrival"), _radio("arrival_reply")],
 			"failure_actions": [_radio("failure")], "success_actions": [_radio("success")],
 			"objectives": [
-				{"id": "industry_ready", "text": "Build Industry at Meridian", "metric": "industry", "target": 1.0, "actions": [_radio("industry")]},
-				{"id": "yard_ready", "text": "Expand shipyard capacity", "metric": "yard_capacity", "target": 2.0, "requires": ["industry_ready"], "actions": [_radio("yard")]},
-				{"id": "build_scout", "text": "Construct a Scout", "metric": "scouts", "target": 1.0, "requires": ["yard_ready"], "actions": [_radio("scout"), _radio("scout_reply")]},
-				{"id": "survey_systems", "text": "Survey neighboring systems", "metric": "surveyed_systems", "target": 2.0, "requires": ["build_scout"]},
-				{"id": "survey_gate", "text": "Discover the alternate gateway", "metric": "alternate_gate", "target": 1.0, "requires": ["survey_systems"], "actions": [_radio("gate")]},
-				{"id": "confirm_route", "text": "Send a Scout through the gateway", "metric": "scout_arrived", "target": 1.0, "requires": ["survey_gate"], "actions": [{"kind": "flag", "id": "route_surveyed"}, _radio("route_confirm"), _radio("route_reply")]}
+				{"id": "survey_systems", "text": "Survey neighboring systems", "metric": "surveyed_systems", "target": 2.0, "actions": [_radio("gate")]},
+				{"id": "survey_gate", "text": "Discover the alternate gateway", "metric": "alternate_gate", "target": 1.0, "requires": ["survey_systems"]},
+				{"id": "confirm_route", "text": "Travel through the alternate gateway", "metric": "scout_arrived", "target": 1.0, "requires": ["survey_gate"], "actions": [{"kind": "flag", "id": "route_surveyed"}, _radio("route_confirm"), _radio("route_reply")]}
 			]}
 	return {"chapter": chapter, "seed": 8100 + chapter, "layout": "Hub", "opponents": [2],
 		"settings": {"size": "Compact", "ai_difficulty": "Easy", "research_mode": "Individual"},
@@ -37,7 +34,7 @@ static func begin(spec: Dictionary) -> Dictionary:
 		row["progress"] = 0.0
 		rows.append(row)
 	var mission: Dictionary = {"chapter": int(spec["chapter"]), "objectives": rows, "status": "running",
-		"flags": {}, "messages": [], "fail_on_no_base": bool(spec.get("fail_on_no_base", false)),
+		"flags": {}, "capabilities": spec.get("capabilities", {}).duplicate(true), "messages": [], "fail_on_no_base": bool(spec.get("fail_on_no_base", false)),
 		"success_actions": spec.get("success_actions", []).duplicate(true),
 		"failure_actions": spec.get("failure_actions", []).duplicate(true),
 		"expedition_radio": bool(spec.get("expedition_radio", false)), "radio_state": {}}
@@ -60,6 +57,8 @@ static func _actions(mission: Dictionary, row: Dictionary) -> void:
 		match str(action.get("kind", "")):
 			"flag":
 				mission["flags"][str(action["id"])] = true
+			"unlock":
+				mission["capabilities"][str(action["id"])] = true
 			"message":
 				mission["messages"].append({"id": str(row["id"]) + ":" + str(mission["messages"].size()),
 					"speaker": str(action["speaker"]), "text": str(action["text"]),
