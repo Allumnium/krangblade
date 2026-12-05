@@ -8,6 +8,7 @@ func _initialize() -> void:
 	call_deferred("_run")
 
 func _run() -> void:
+	_test_research_facility_prerequisite()
 	_test_match_end_reveal()
 	_test_asteroid_memory()
 	_test_field_culling()
@@ -326,3 +327,19 @@ func _test_match_end_reveal() -> void:
 		var fog = views[player - 1]
 		fog.update(state, player, 3, size)
 		assert(not fog.observing and fog.texture != null)
+
+
+func _test_research_facility_prerequisite() -> void:
+	var system := {"owner": 1, "station": {"hp": 1000.0}, "attachments": []}
+	var state := {"planets": [system], "eliminated": []}
+	assert(not ECON.has_research_facility(state, 1))
+	assert(not ECON.supports_autocast({"kind": "science_ship"}, "research"))
+	assert(ECON.supports_autocast({"kind": "science_ship"}, "scan"))
+	var module := {"kind": "laboratory", "completed": false, "hp": 100.0}
+	system["attachments"].append(module)
+	assert(not ECON.has_research_facility(state, 1))
+	module["completed"] = true
+	assert(ECON.has_research_facility(state, 1))
+	assert(not ECON.has_research_facility(state, 2))
+	module["hp"] = 0.0
+	assert(not ECON.has_research_facility(state, 1))

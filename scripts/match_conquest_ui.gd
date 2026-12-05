@@ -608,7 +608,7 @@ func build_research_header(row: Container) -> void:
 	research_button.focus_mode = Control.FOCUS_NONE
 	HUD.action(research_button)
 	row.add_child(research_button)
-	research_button.visible = not bool(session.get("tutorial_active"))
+	research_button.visible = false
 	var content := HBoxContainer.new()
 	research_button.add_child(content)
 	content.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -925,6 +925,8 @@ func _refresh_events(state: Dictionary) -> void:
 
 func build_research_tab(stack: VBoxContainer) -> void:
 	research_rows = stack
+	research_rows.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	(research_rows.get_parent() as Control).size_flags_vertical = Control.SIZE_EXPAND_FILL
 	research_rows.add_theme_constant_override("separation", 4)
 
 func _open_research() -> void:
@@ -943,7 +945,23 @@ func _research_title(project: String) -> String:
 func _refresh_research(state: Dictionary) -> void:
 	if not is_instance_valid(research_button):
 		return
-	research_button.visible = not bool(session.get("tutorial_active")) or state.has("imperial_owner")
+	var unlocked: bool = ECONOMY.has_research_facility(state, int(local_player.call()))
+	research_button.visible = unlocked
+	if not unlocked:
+		if is_instance_valid(research_rows) and research_signature != "facility_locked":
+			research_signature = "facility_locked"
+			research_live.clear()
+			for child in research_rows.get_children():
+				research_rows.remove_child(child)
+				child.queue_free()
+			var message := _research_label("Build a research facility to unlock research", 16)
+			message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			message.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			message.size_flags_vertical = Control.SIZE_EXPAND_FILL
+			message.custom_minimum_size.y = 180.0
+			research_rows.add_child(message)
+		return
 	var research: Dictionary = ECONOMY.research_state_for(state, int(local_player.call()))
 	var active: String = str(research.get("active", ""))
 	var individual: bool = ECONOMY.individual_research_enabled(state)
@@ -1017,7 +1035,7 @@ func _build_research_rows(active: String, proposals: Dictionary, completed: Arra
 	if collapsed:
 		research_rows.add_child(_research_label("Council dissolved", 16))
 	else:
-		research_rows.add_child(_research_label("Individual research · All Labs contribute to your selected project" if individual else "Council ballot · 50% support required", 13))
+		research_rows.add_child(_research_label("Individual research · Research facilities contribute to your selected project" if individual else "Council ballot · 50% support required", 13))
 		for project in proposals:
 			if not completed.has(project):
 				_research_card(str(project), "Researching" if project == active else ("Available" if individual else "Candidate"), true, eligible, ballot, individual)

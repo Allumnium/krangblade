@@ -3974,8 +3974,6 @@ static func _launch_finished_hull(state: Dictionary, index: int, p: Dictionary, 
 	if item["kind"] == "miner":
 		state["ships"].back()["mine_metal_auto"] = true
 		state["ships"].back()["mine_crystal_auto"] = true
-	if item["kind"] == "science_ship" and (is_imperial_owner(state, int(p["owner"])) or state.get("ai_players", []).has(int(p["owner"]))):
-		state["ships"].back()["research_auto"] = true
 	_inherit_completed_research(state, state["ships"].back())
 	_register_indexed_hull(state, state["ships"].back())
 	_launch_to_rally(state, state["ships"].back(), rally)
@@ -8622,7 +8620,7 @@ static func supports_autocast(ship: Dictionary, mode: String) -> bool:
 		"repair": return ship.get("kind", "") in ["miner", "science_ship"]
 		"salvage": return false
 		"trade", "logistics": return ship.get("kind", "") == "ship"
-		"collect", "research", "scan": return ship.get("kind", "") == "science_ship"
+		"collect", "scan": return ship.get("kind", "") == "science_ship"
 		"retreat": return false
 	return false
 
@@ -9178,7 +9176,22 @@ static func research_state_for(state: Dictionary, owner: int) -> Dictionary:
 		return state["individual_research"].get(owner, {})
 	return state.get("shared_research", {})
 
+# REG-2 integration point: completed station laboratory attachments only.
+# No current construction path creates these modules; queued jobs do not count.
+static func has_research_facility(state: Dictionary, owner: int) -> bool:
+	if owner <= 0 or state.get("eliminated", []).has(owner):
+		return false
+	for system in state.get("planets", []):
+		if int(system.get("owner", 0)) != owner or not has_station(system):
+			continue
+		for attachment in system.get("attachments", []):
+			if attachment.get("kind", "") == "laboratory" and bool(attachment.get("completed", false)) and float(attachment.get("hp", 0.0)) > EPS:
+				return true
+	return false
+
 static func research_selection_pending(state: Dictionary, owner: int) -> bool:
+	if not has_research_facility(state, owner):
+		return false
 	var research: Dictionary = research_state_for(state, owner)
 	if not research_voter_eligible(state, owner) or not state.get("match_result", {}).is_empty() or research.get("proposals", {}).is_empty():
 		return false
@@ -9186,7 +9199,7 @@ static func research_selection_pending(state: Dictionary, owner: int) -> bool:
 
 static func _select_individual_research(state: Dictionary, owner: int, project_id: String) -> bool:
 	var research: Dictionary = research_state_for(state, owner)
-	if not individual_research_enabled(state) or research.is_empty() or not state.get("teams", {}).has(owner) or state.get("eliminated", []).has(owner) or not state.get("match_result", {}).is_empty():
+	if not has_research_facility(state, owner) or not individual_research_enabled(state) or research.is_empty() or not state.get("teams", {}).has(owner) or state.get("eliminated", []).has(owner) or not state.get("match_result", {}).is_empty():
 		return false
 	if not research["proposals"].has(project_id) or research["active"] == project_id:
 		return false
@@ -9308,7 +9321,7 @@ static func _research_voter_eligible(state: Dictionary, player: int) -> bool:
 # Replace one existing ballot rather than accumulating votes. Cast ballots cannot be withdrawn.
 # The eventual session dispatcher must supply the authenticated sender ID.
 static func authority_research_vote_for(state: Dictionary, id: int, project_id: String) -> bool:
-	if not _authority_active_player(state, id):
+	if not _authority_active_player(state, id) or not has_research_facility(state, id):
 		return false
 	if individual_research_enabled(state):
 		return _select_individual_research(state, id, project_id)
@@ -9340,7 +9353,7 @@ static func _cast_council_ballot(state: Dictionary, player: int, project_id: Str
 
 static func set_shared_research_vote(state: Dictionary, player: int, project_id: String) -> bool:
 	var research: Dictionary = state.get("shared_research", {})
-	if research.is_empty() or not _research_voter_eligible(state, player):
+	if research.is_empty() or not _research_voter_eligible(state, player) or not has_research_facility(state, player):
 		return false
 	var ballots: Dictionary = research["ballots"]
 	if project_id.is_empty():
@@ -15983,8 +15996,9 @@ static func _work_armada_trade(state: Dictionary, frame: STEP_FRAME, ship: Dicti
 		done[id] = true
 
 # Science uses ordinary cargo, construction and upkeep, even for the Empire.
-static func _ai_research_active(state: Dictionary, owner: int = 0) -> bool:
-	return (individual_research_enabled(state) or shared_research_enabled(state)) and not str(research_state_for(state, owner).get("active", "")).is_empty()
+static func _ai_research_active(_state: Dictionary, _owner: int = 0) -> bool:
+	# Science hull production for research is retired; REG-2 will build facilities.
+	return false
 
 # Evaluate the faction's actual assets and strategic circumstances. Fixed
 # seeded tie-breakers avoid identical opening votes without random churn.
@@ -16054,6 +16068,8 @@ static func _ai_council_scores(state: Dictionary, player: int, options: Array) -
 	return result
 
 static func _ai_research_policy(state: Dictionary, player: int) -> void:
+	if not has_research_facility(state, player):
+		return
 	if individual_research_enabled(state):
 		var own_research: Dictionary = research_state_for(state, player)
 		if own_research.is_empty() or state.get("eliminated", []).has(player):
@@ -16067,9 +16083,6 @@ static func _ai_research_policy(state: Dictionary, player: int) -> void:
 				if float(own_scores[project]) > float(own_scores[best_project]):
 					best_project = str(project)
 			_select_individual_research(state, player, best_project)
-		for craft in state["ships"]:
-			if int(craft["owner"]) == player and craft.get("kind", "") == "science_ship" and not autocast_enabled(craft, "research"):
-				set_autocast(state, player, [craft["id"]], "research", true)
 		return
 	if not shared_research_enabled(state) or bool(state.get("imperial_collapsed", false)) or state.get("eliminated", []).has(player):
 		return
@@ -16096,10 +16109,6 @@ static func _ai_research_policy(state: Dictionary, player: int) -> void:
 					_select_council_research(state)
 	elif not is_imperial_owner(state, player):
 		return
-	# Imperial science still contributes, but the Empire never casts a ballot.
-	for ship in state["ships"]:
-		if int(ship["owner"]) == player and ship.get("kind", "") == "science_ship" and not autocast_enabled(ship, "research"):
-			set_autocast(state, player, [ship["id"]], "research", true)
 
 # Difficulty changes decisions only, not simulation prices, income or favor.
 static func _ai_favor_tier(state: Dictionary, player: int) -> int:
@@ -18588,7 +18597,8 @@ static func tutorial_advance(state: Dictionary) -> bool:
 		var home: Dictionary = state["planets"][0]
 		home["stock"]["Crystals"] = maxf(float(home["stock"]["Crystals"]), minf(40.0, storage_capacity(home, "Crystals")))
 		return true
-	if active == 4 and bool(lesson.get("voted", false)) and bool(lesson.get("research", false)) and bool(lesson.get("imperial_trade", false)) and not bool(lesson.get("complete", false)):
+	# Research lessons are suspended until station facilities are buildable.
+	if active == 4 and bool(lesson.get("imperial_trade", false)) and not bool(lesson.get("complete", false)):
 		lesson["complete"] = true
 		return true
 	return false
