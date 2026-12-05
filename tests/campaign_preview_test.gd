@@ -13,6 +13,21 @@ func _initialize() -> void:
 	assert(CAMPAIGN.CREDIT == "A poem by OpenAI GPT6.2, Earth year 2026")
 	assert(CAMPAIGN.poem(8) == "\n\n".join(PackedStringArray(CAMPAIGN.STANZAS)))
 	assert(CAMPAIGN.poem(0).is_empty() and CAMPAIGN.beats(9, true).is_empty())
+	var beat_ids: Dictionary = {}
+	for chapter in range(1, 9):
+		for ending in [false, true]:
+			for entry in CAMPAIGN.beats(chapter, ending):
+				var beat_id: String = str(entry["id"])
+				assert(not beat_id.is_empty() and not beat_ids.has(beat_id))
+				beat_ids[beat_id] = true
+				assert(not str(entry["prose"]).is_empty() or not str(entry["dialogue"]).is_empty())
+				if not str(entry["dialogue"]).is_empty():
+					assert(not str(entry["dialogue_speaker"]).is_empty())
+				if chapter < 8 or not ending:
+					assert(str(entry["dialogue_speaker"]) != "EVA")
+	var finale: Array = CAMPAIGN.beats(8, true)
+	assert(finale[-1]["dialogue"] == "Welcome, Commander.")
+	assert(finale[-1]["audio"] == "res://assets/audio/eva/welcome.mp3")
 	for chapter in range(1, 9):
 		if chapter < 8:
 			assert(CAMPAIGN.poem(chapter) == CAMPAIGN.STANZAS[chapter - 1])
