@@ -202,7 +202,7 @@ const SCAN_COOLDOWN: float = 60.0
 const HACK_DURATION: float = 5.0
 const PROBE_LIFETIME: float = 30.0
 const PROBE_HP: float = 5.0
-const MINER_REPAIR_SEARCH: float = LASER_RANGE * 2.0
+const MINER_REPAIR_SEARCH: float = REPAIR_BEAM_RANGE * 2.0
 const MINER_RATE: float = 0.5
 const SHIP_SPEED: float = MAP.TRAVEL_SPEED # Map-scale reference speed.
 const MINER_SPEED: float = MAP.MINER_TRAVEL_SPEED
@@ -256,7 +256,7 @@ const WALL_NODE_HP: float = 87.5
 const WALL_SEGMENT_HP: float = 150.0
 const CANNON_HP = [50.0, 87.5, 137.5]
 const CANNON_DAMAGE = [5.0, 5.0, 5.0] # per emitter
-const CANNON_RANGE = [1000.0, 1000.0, 1000.0]
+const CANNON_RANGE = [2000.0, 2000.0, 2000.0]
 const CANNON_EMITTERS: int = 2
 const CANNON_TURN_SPEED: float = PI / 2.0
 const CANNON_AIM_TOLERANCE: float = PI / 18.0
@@ -287,7 +287,9 @@ const STATION_SALVAGE_FRACTION: float = 0.20
 const LASER_DAMAGE: float = 2.0
 const PDS_DAMAGE: float = LASER_DAMAGE * 2.0
 const PDS_HP: float = 15.0
-const LASER_RANGE: float = 180.0
+const LASER_RANGE: float = 360.0
+const BLASTER_RANGE: float = 540.0
+const REPAIR_BEAM_RANGE: float = 180.0
 const PDS_RANGE: float = LASER_RANGE * 2.0
 const PURSUIT_YEARS: float = 3.0
 const AI_INTERVAL: float = 4.0
@@ -311,8 +313,8 @@ const FORMATION_TRAVEL_FRACTION: float = 0.8
 const WITHDRAW_HP: float = 4.6
 const AUTO_REPAIR_HP_FRACTION: float = 0.8
 const REPAIR_PER_YEAR: float = 2.0
-const STATION_REPAIR_RANGE: float = LASER_RANGE
-const REPAIR_SAFE_RADIUS: float = LASER_RANGE * 2.0
+const STATION_REPAIR_RANGE: float = REPAIR_BEAM_RANGE
+const REPAIR_SAFE_RADIUS: float = REPAIR_BEAM_RANGE * 2.0
 static func system_bodies(system: Dictionary, seed_value: int, index: int) -> Array:
 	var bodies: Array = SYSTEM_GEOMETRY.system_bodies(system, seed_value, index, EXTRACTED)
 	if bool(system.get("council_enriched", false)):
@@ -1182,6 +1184,35 @@ static func _seed_starting_exploration(state: Dictionary) -> void:
 		for index in range(fields.size()):
 			if center.distance_squared_to(fields[index]["position"]) <= squared:
 				explored[team]["fields"][index] = true
+
+# Gate positions are public chart geometry. Live operational status is
+# available for both ends of any link touching a region with local presence.
+# This query never reveals remote units, systems, or discovery permissions.
+static func regional_gate_status_ids(state: Dictionary, player: int) -> Dictionary:
+	var map_data: Dictionary = state.get("map", {})
+	var gates: Array = map_data.get("gates", [])
+	var result: Dictionary = {}
+	if gates.is_empty() or player <= 0 or not state.get("teams", {}).has(player):
+		return result
+	if not bool(state.get("fog_of_war", DEFAULT_FOG_OF_WAR)) or state.get("eliminated", []).has(player):
+		for gate in gates:
+			result[gate["id"]] = true
+		return result
+	var occupied: Dictionary = {}
+	for craft in state.get("ships", []):
+		if int(craft.get("owner", 0)) != player or not craft.has("position") or float(craft.get("hp", 1.0)) <= 0.0:
+			continue
+		var region: int = REGIONAL_TOPOLOGY.region_at(map_data, craft["position"])
+		if region >= 0:
+			occupied[region] = true
+	for index in range(state.get("planets", []).size()):
+		var system: Dictionary = state["planets"][index]
+		if int(system.get("owner", 0)) == player and system_presence_weight(system) > 0:
+			occupied[int(map_data["system_regions"][index])] = true
+	for gate in gates:
+		if occupied.has(int(gate["region"])) or occupied.has(int(gates[int(gate["destination"])]["region"])):
+			result[gate["id"]] = true
+	return result
 
 # Gate discovery is durable per combat group, not a remote-region survey.
 # Only sources in the site's own region can observe it. Connection metadata
@@ -2173,7 +2204,7 @@ static func _pirate_pursuit_goal(ship: Dictionary, target: Dictionary, dt: float
 	var live: Vector2 = target["position"]
 	if armed(ship):
 		return _tactical_goal(ship, live, target, dt)
-	return live.move_toward(point, LASER_RANGE * 2.0)
+	return live.move_toward(point, REPAIR_BEAM_RANGE * 2.0)
 
 static func _work_pirate(state: Dictionary, ship: Dictionary, dt: float, frame: STEP_FRAME = null) -> void:
 	if bool(ship.get("tutorial_target", false)):
@@ -2222,7 +2253,7 @@ static func _pirate_fire(state: Dictionary, ship: Dictionary, positions: Diction
 	# Use the frozen combat cells, and choose the nearest hostile within
 	# the longest mounted weapon range. Defectors still escaping are neutral.
 	var kind: String = str(ship["kind"])
-	var reach: float = RAILGUN_RANGE if railgun_count(kind) > 0 else (MISSILE_RANGE if missile_count(kind) > 0 else LASER_RANGE)
+	var reach: float = RAILGUN_RANGE if railgun_count(kind) > 0 else (MISSILE_RANGE if missile_count(kind) > 0 else _short_weapon_range(kind))
 	var point: Vector2 = positions[id]
 	var cell := Vector2i(floori(point.x / LASER_RANGE), floori(point.y / LASER_RANGE))
 	var steps: int = ceili(reach / LASER_RANGE)
@@ -2248,7 +2279,7 @@ static func _pirate_fire(state: Dictionary, ship: Dictionary, positions: Diction
 					target = candidate_id
 	var range_to: float = sqrt(best) if target != -1 else INF
 	var in_range: bool = range_to <= LASER_RANGE
-	ship["combat_target"] = target if in_range else -1
+	ship["combat_target"] = target if range_to <= _short_weapon_range(kind) else -1
 	var cooldown: float = maxf(0.0, float(ship.get("laser_cooldown", 0.0)) - dt)
 	var laser: float = MINER_LASER_DAMAGE if ship["kind"] == "miner" else LASER_DAMAGE * capital_lasers(str(ship["kind"]))
 	if in_range and cooldown <= EPS and laser > 0.0:
@@ -2256,7 +2287,7 @@ static func _pirate_fire(state: Dictionary, ship: Dictionary, positions: Diction
 		ship["laser_until"] = float(state["elapsed"]) + 0.2
 		cooldown = 1.0
 	ship["laser_cooldown"] = cooldown
-	_fire_blaster(state, ship, target if in_range else -1, positions, damage, killed_by, health, dt, slots, hull_health)
+	_fire_blaster(state, ship, target if range_to <= BLASTER_RANGE else -1, positions, damage, killed_by, health, dt, slots, hull_health)
 	var missile_cd: float = maxf(0.0, float(ship.get("missile_cooldown", 0.0)) - dt)
 	var launchers: int = missile_count(str(ship["kind"]))
 	if launchers > 0 and missile_cd <= EPS and range_to <= MISSILE_RANGE:
@@ -8159,7 +8190,7 @@ static func _attack_destination(graph: Dictionary, target: Dictionary) -> int:
 
 const MISSILE_SPLASH_RADIUS: float = 30.0
 const STATION_MISSILE_COUNT: int = 1
-const MISSILE_RANGE: float = 1200.0
+const MISSILE_RANGE: float = 2400.0
 const MISSILE_DAMAGE: float = 8.0
 const MISSILE_COOLDOWN: float = 12.0
 const RAILGUN_RANGE: float = MISSILE_RANGE * 2.0
@@ -8877,17 +8908,17 @@ static func _work_miner_repair(state: Dictionary, graph: Dictionary, ship: Dicti
 	var point: Vector2 = ref.get("repair_position", ref["position"])
 	# Harvesters with mining enabled must not endlessly chase moving repair targets.
 	# Manual repair and automatic repairs already within beam range remain available.
-	if not explicit and ship["kind"] == "miner" and autocast_enabled(ship, "mine") and pos.distance_to(point) > LASER_RANGE:
+	if not explicit and ship["kind"] == "miner" and autocast_enabled(ship, "mine") and pos.distance_to(point) > REPAIR_BEAM_RANGE:
 		return false
-	if pos.distance_to(point) > LASER_RANGE:
+	if pos.distance_to(point) > REPAIR_BEAM_RANGE:
 		if explicit:
 			var node: int = patrol_node(state, graph, int(ship["owner"]), point)
 			if node < 0:
 				ship.erase("repair_order")
 				return false
-			_manual_travel(state, graph, ship, node, point, dt, LASER_RANGE * 0.8)
+			_manual_travel(state, graph, ship, node, point, dt, REPAIR_BEAM_RANGE * 0.8)
 		else:
-			_navigate(ship, point, minf(_navigation_budget(ship, point, dt, LASER_RANGE * 0.8), pos.distance_to(point) - LASER_RANGE * 0.8))
+			_navigate(ship, point, minf(_navigation_budget(ship, point, dt, REPAIR_BEAM_RANGE * 0.8), pos.distance_to(point) - REPAIR_BEAM_RANGE * 0.8))
 	else:
 		var entity: Dictionary = ref["entity"]
 		entity["hp"] = minf(float(ref["max_hp"]), float(entity.get("hp", ref["max_hp"])) + (SCIENCE_REPAIR_RATE if ship["kind"] == "science_ship" else MINER_REPAIR_RATE) * dt)
@@ -12491,7 +12522,7 @@ static func _territory_fighter_presence(state: Dictionary, graph: Dictionary, cl
 			node = int(ship["at"])
 			if claims[node] != 0 and _combat_groups_hostile(state, team, claims[node]):
 				contested[node] = true
-		if stationary or nearest <= LASER_RANGE * LASER_RANGE:
+		if stationary or nearest <= REPAIR_BEAM_RANGE * REPAIR_BEAM_RANGE:
 			if state.has("diplomacy"):
 				if not presence.has(node):
 					presence[node] = {}
@@ -13553,7 +13584,7 @@ static func _fire_blaster(state: Dictionary, ship: Dictionary, target: int, posi
 		return
 	var next: float = float(ship.get("blaster_cooldown", 0.0))
 	var shot: int = int(ship.get("blaster_shot", 0))
-	if target == -1 or not positions.has(target):
+	if target == -1 or not positions.has(target) or not positions.has(ship["id"]) or (positions[ship["id"]] as Vector2).distance_squared_to(positions[target]) > BLASTER_RANGE * BLASTER_RANGE:
 		ship["blaster_cooldown"] = maxf(0.0, next - dt)
 		if next <= dt:
 			ship["blaster_shot"] = 0
@@ -13622,7 +13653,7 @@ static func _reusable_laser_target(state: Dictionary, ship: Dictionary, by_id: D
 	var team: int = _combat_group(state, int(ship["owner"]))
 	if team == 0 or not _combat_groups_hostile(state, team, _combat_group(state, int(by_id[id]["owner"]))) or not ship_visible_to_team(state, by_id[id], team):
 		return -1
-	if pos.distance_squared_to(positions[id]) > LASER_RANGE * LASER_RANGE:
+	if pos.distance_squared_to(positions[id]) > pow(_short_weapon_range(str(ship["kind"])), 2.0):
 		return -1
 	return id
 
@@ -13910,9 +13941,13 @@ static func _clear_stance(ship: Dictionary) -> void:
 	for key in ["stance_target", "stance_anchor", "stance_leash", "stance_rescue", "_next_stance_search"]:
 		ship.erase(key)
 
+# Short-range target acquisition must include the longer blaster envelope.
+static func _short_weapon_range(kind: String) -> float:
+	return BLASTER_RANGE if blaster_count(kind) > 0 else LASER_RANGE
+
 static func _stance_weapon_range(ship: Dictionary) -> float:
 	var kind: String = str(ship["kind"])
-	return RAILGUN_RANGE if railgun_count(kind) > 0 else (MISSILE_RANGE if missile_count(kind) > 0 else LASER_RANGE)
+	return RAILGUN_RANGE if railgun_count(kind) > 0 else (MISSILE_RANGE if missile_count(kind) > 0 else _short_weapon_range(kind))
 
 static func _stance_can_chase(state: Dictionary, ship: Dictionary) -> bool:
 	return military_hull(str(ship["kind"])) and not bool(ship.get("holding", false)) and not _stop_waiting(state, ship) and not _unit_order_running(ship) and ship.get("order_queue", []).is_empty() and ship.get("route", []).is_empty() and not ship.has("local_move_target") and not ship.has("launch_rally") and not ship.has("repair_target") and not ship.has("patrol_from") and not bool(ship.get("retreating", false))
@@ -14067,7 +14102,7 @@ static func weapon_mounts(kind: String) -> Array:
 		return _mount_profiles[kind]
 	var mounts: Array = []
 	for i in range(blaster_count(kind)):
-		mounts.append({"type": "blaster", "range": LASER_RANGE, "arc": 360.0 if kind == "pirate_base" else 90.0, "offset": 0.0, "damage": BLASTER_DAMAGE})
+		mounts.append({"type": "blaster", "range": BLASTER_RANGE, "arc": 360.0 if kind == "pirate_base" else 90.0, "offset": 0.0, "damage": BLASTER_DAMAGE})
 	for i in range(capital_lasers(kind)):
 		var side: float = -1.0 if i % 2 == 0 else 1.0
 		mounts.append({"type": "laser", "range": LASER_RANGE, "arc": 180.0, "offset": side * (60.0 if kind == "destroyer" else 45.0), "damage": LASER_DAMAGE})
@@ -14317,7 +14352,7 @@ static func _combat_hull(state: Dictionary, frame: COMBAT_FRAME, ship: Dictionar
 		if not peaceful and static_complete(ship) and frame.positions.has(int(ship["id"])):
 			var pos: Vector2 = frame.positions[int(ship["id"])]
 			var can_defend: bool = _pirate_can_defend(state, int(ship.get("pirate_faction", ship["id"])))
-			var target: int = _stance_nearest(state, frame, pos, PIRATE_COMBAT_GROUP, LASER_RANGE) if can_defend else _pirate_retaliation_target(state, frame, ship)
+			var target: int = _stance_nearest(state, frame, pos, PIRATE_COMBAT_GROUP, BLASTER_RANGE) if can_defend else _pirate_retaliation_target(state, frame, ship)
 			ship["combat_target"] = target if target >= 0 else -1
 			_fire_mounted_weapons(state, frame, ship, pos, PIRATE_COMBAT_GROUP, dt, target, can_defend)
 		else:
@@ -14568,17 +14603,17 @@ static func _missile_neighborhood_blocks(state: Dictionary, frame: COMBAT_FRAME,
 static func _fire_focused_attack(state: Dictionary, frame: COMBAT_FRAME, ship: Dictionary, pos: Vector2, team: int, hull_slot: int, weapon_damage: float, dt: float) -> bool:
 	var positions: Dictionary = frame.positions
 	var by_id: Dictionary = frame.by_id
-	if not (ship.has("attack_order") and positions.has(int(ship["attack_order"])) and _combat_groups_hostile(state, team, int(frame.team_by_id.get(int(ship["attack_order"]), 0))) and (not by_id.has(int(ship["attack_order"])) or ship_visible_to_team(state, by_id[int(ship["attack_order"])], team)) and pos.distance_to(positions[int(ship["attack_order"])]) <= LASER_RANGE):
+	if not (ship.has("attack_order") and positions.has(int(ship["attack_order"])) and _combat_groups_hostile(state, team, int(frame.team_by_id.get(int(ship["attack_order"]), 0))) and (not by_id.has(int(ship["attack_order"])) or ship_visible_to_team(state, by_id[int(ship["attack_order"])], team)) and pos.distance_to(positions[int(ship["attack_order"])]) <= _short_weapon_range(str(ship["kind"]))):
 		return false
 	var focus: int = int(ship["attack_order"])
-	var in_range: bool = positions.has(focus) and pos.distance_to(positions[focus]) <= LASER_RANGE
+	var in_range: bool = positions.has(focus) and pos.distance_to(positions[focus]) <= _short_weapon_range(str(ship["kind"]))
 	ship["combat_target"] = focus if in_range and focus >= 0 else -1
 	ship["yard_target"] = focus if in_range and focus < -1 else -1
 	ship["pursuit_target"] = -1
 	ship["pursuit_left"] = 0.0
 	ship["laser_until"] = -1.0 if int(frame.previous_targets[hull_slot]) != int(ship["combat_target"]) else ship.get("laser_until", -1.0)
 	var focus_cooldown: float = maxf(0.0, float(ship.get("laser_cooldown", 0.0)) - dt)
-	if in_range and weapon_damage > 0.0 and focus_cooldown <= EPS:
+	if in_range and pos.distance_squared_to(positions[focus]) <= LASER_RANGE * LASER_RANGE and weapon_damage > 0.0 and focus_cooldown <= EPS:
 		_wall_laser_hit(state, pos, positions[focus], focus, ship, weapon_damage, frame.damage, frame.killed_by, frame.health, frame.hull_slots, frame.hull_health)
 		focus_cooldown = 1.0
 		ship["laser_until" if focus >= 0 else "yard_laser_until"] = float(state["elapsed"]) + 0.2
@@ -14637,7 +14672,7 @@ static func _fire_hull_lasers(state: Dictionary, frame: COMBAT_FRAME, ship: Dict
 	var remaining: float = float(ship.get("pursuit_left", 0.0))
 	var blocked: Dictionary = ship.get("pursuit_blocked", {})
 	for blocked_id in blocked.keys():
-		if not positions.has(blocked_id) or pos.distance_squared_to(positions[blocked_id]) > LASER_RANGE * LASER_RANGE:
+		if not positions.has(blocked_id) or pos.distance_squared_to(positions[blocked_id]) > pow(_short_weapon_range(str(ship["kind"])), 2.0):
 			blocked.erase(blocked_id)
 	if moving_only or bool(ship.get("holding", false)) or (guard_node >= 0 and (ship_sectors[hull_slot] != guard_node or frame.sector_of(pursuit) != guard_node)):
 		pursuit = -1
@@ -14658,12 +14693,12 @@ static func _fire_hull_lasers(state: Dictionary, frame: COMBAT_FRAME, ship: Dict
 		if target >= 0 and (frame.sector_of(target) != guarded or ship_sectors[hull_slot] != guarded):
 			ship["passing_fire"] = true
 	if pursuit >= 0:
-		target = pursuit if pos.distance_squared_to(positions[pursuit]) <= LASER_RANGE * LASER_RANGE else -1
+		target = pursuit if pos.distance_squared_to(positions[pursuit]) <= pow(_short_weapon_range(str(ship["kind"])), 2.0) else -1
 	else:
 		remaining = 0.0
 	var ordered_target: int = int(ship.get("attack_order", -1))
 	if by_id.has(ordered_target) and _hostile_hull(state, int(ship["owner"]), by_id[ordered_target]):
-		if pos.distance_squared_to(positions[ordered_target]) <= LASER_RANGE * LASER_RANGE:
+		if pos.distance_squared_to(positions[ordered_target]) <= pow(_short_weapon_range(str(ship["kind"])), 2.0):
 			target = ordered_target
 			pursuit = -1
 			remaining = 0.0
@@ -14677,7 +14712,7 @@ static func _fire_hull_lasers(state: Dictionary, frame: COMBAT_FRAME, ship: Dict
 		ship["laser_until"] = -1.0
 	ship["combat_target"] = target
 	var cooldown: float = maxf(0.0, float(ship.get("laser_cooldown", 0.0)) - dt)
-	if target >= 0 and weapon_damage > 0.0 and cooldown <= EPS:
+	if target >= 0 and pos.distance_squared_to(positions[target]) <= LASER_RANGE * LASER_RANGE and weapon_damage > 0.0 and cooldown <= EPS:
 		_wall_laser_hit(state, pos, positions[target], target, ship, weapon_damage, frame.damage, frame.killed_by, frame.health, hull_slots, frame.hull_health)
 		cooldown = 1.0
 		ship["laser_until"] = float(state["elapsed"]) + 0.2
@@ -14716,7 +14751,7 @@ static func _scan_laser_target(state: Dictionary, frame: COMBAT_FRAME, ship: Dic
 	var positions: Dictionary = frame.positions
 	var by_id: Dictionary = frame.by_id
 	var target: int = -1
-	var best: float = LASER_RANGE * LASER_RANGE
+	var best: float = pow(_short_weapon_range(str(ship["kind"])), 2.0)
 	var reusable: int = _reusable_laser_target(state, ship, by_id, positions, pos, now)
 	if reusable >= 0:
 		target = reusable
@@ -14730,7 +14765,8 @@ static func _scan_laser_target(state: Dictionary, frame: COMBAT_FRAME, ship: Dic
 # Preserve the old x/y traversal, per-cell block boundaries and lazy hostile
 # bucket population; range and approximate tie resolution stay per attacker.
 static func _laser_neighborhood_blocks(state: Dictionary, frame: COMBAT_FRAME, cell: Vector2i, team: int) -> Array:
-	if not _combat_window_may_have_hostile(state, frame, team, cell, 1):
+	var reach: int = ceili(BLASTER_RANGE / LASER_RANGE)
+	if not _combat_window_may_have_hostile(state, frame, team, cell, reach):
 		return []
 	if not frame.laser_neighborhoods.has(team):
 		frame.laser_neighborhoods[team] = {}
@@ -14741,8 +14777,8 @@ static func _laser_neighborhood_blocks(state: Dictionary, frame: COMBAT_FRAME, c
 		frame.laser_blocks[team] = {}
 	var team_blocks: Dictionary = frame.laser_blocks[team]
 	var blocks: Array = []
-	for x in range(-1, 2):
-		for y in range(-1, 2):
+	for x in range(-reach, reach + 1):
+		for y in range(-reach, reach + 1):
 			var key: Vector2i = cell + Vector2i(x, y)
 			if not team_blocks.has(key):
 				team_blocks[key] = _laser_blocks(_hostile_bucket(state, frame.cells, frame.hostile_cache, key, team, frame.team_by_id), frame.positions)
@@ -14782,14 +14818,14 @@ static func _acquire_pursuit(state: Dictionary, frame: COMBAT_FRAME, pos: Vector
 # With no hostile hull or pursuit, lasers fall back to the nearest hostile
 # shipyard in the surrounding combat cells.
 static func _fire_hull_at_structures(state: Dictionary, frame: COMBAT_FRAME, ship: Dictionary, pos: Vector2, team: int, cell: Vector2i, weapon_damage: float, cooldown: float) -> void:
-	var nearest: float = LASER_RANGE * LASER_RANGE
+	var nearest: float = pow(_short_weapon_range(str(ship["kind"])), 2.0)
 	for candidate_id in _structure_neighborhood(state, frame, cell, team):
 		var distance: float = pos.distance_squared_to(frame.positions[candidate_id])
 		if distance < nearest:
 			nearest = distance
 			ship["yard_target"] = candidate_id
 	var yard_id: int = int(ship["yard_target"])
-	if yard_id < -1 and weapon_damage > 0.0 and cooldown <= EPS:
+	if yard_id < -1 and nearest <= LASER_RANGE * LASER_RANGE and weapon_damage > 0.0 and cooldown <= EPS:
 		_wall_laser_hit(state, pos, frame.positions[yard_id], yard_id, ship, weapon_damage, frame.damage, frame.killed_by, frame.health, frame.hull_slots, frame.hull_health)
 		ship["laser_cooldown"] = 1.0
 		ship["yard_laser_until"] = float(state["elapsed"]) + 0.2
@@ -14797,7 +14833,8 @@ static func _fire_hull_at_structures(state: Dictionary, frame: COMBAT_FRAME, shi
 # A structure fallback must not scan every hostile hull again. Filter the
 # same cached buckets once per team/cell, keeping their exact tie order.
 static func _structure_neighborhood(state: Dictionary, frame: COMBAT_FRAME, cell: Vector2i, team: int) -> Array:
-	if not _combat_window_may_have_hostile(state, frame, team, cell, 1):
+	var reach: int = ceili(BLASTER_RANGE / LASER_RANGE)
+	if not _combat_window_may_have_hostile(state, frame, team, cell, reach):
 		return []
 	if not frame.structure_neighborhoods.has(team):
 		frame.structure_neighborhoods[team] = {}
@@ -14805,8 +14842,8 @@ static func _structure_neighborhood(state: Dictionary, frame: COMBAT_FRAME, cell
 	if neighborhoods.has(cell):
 		return neighborhoods[cell]
 	var ids: Array = []
-	for x in range(-1, 2):
-		for y in range(-1, 2):
+	for x in range(-reach, reach + 1):
+		for y in range(-reach, reach + 1):
 			for other in _hostile_bucket(state, frame.cells, frame.hostile_cache, cell + Vector2i(x, y), team, frame.team_by_id):
 				var id: int = int(other["id"])
 				if id >= 0 or team == 0 or int(frame.team_by_id[id]) == team:
@@ -17316,8 +17353,8 @@ static func _work_withdrawal(state: Dictionary, graph: Dictionary, ship: Diction
 			return
 		var point: Vector2 = provider["position"]
 		var position: Vector2 = ship["position"]
-		if position.distance_to(point) > LASER_RANGE * 0.85:
-			_navigate(ship, point, minf(_navigation_budget(ship, point, dt, LASER_RANGE * 0.8), maxf(0.0, position.distance_to(point) - LASER_RANGE * 0.8)))
+		if position.distance_to(point) > REPAIR_BEAM_RANGE * 0.85:
+			_navigate(ship, point, minf(_navigation_budget(ship, point, dt, REPAIR_BEAM_RANGE * 0.8), maxf(0.0, position.distance_to(point) - REPAIR_BEAM_RANGE * 0.8)))
 		else:
 			ship["navigation_target"] = position
 		# Actual repair remains the provider's normal authoritative beam work.

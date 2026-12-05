@@ -1,5 +1,7 @@
 # Solarchy — development TODO
 
+- [ ] v0.203.12 public gateway markers and regional presence status; verify fog-safe idle/charge on world/minimap, ownership/last-unit departure, current-main ENet and no remote discovery bypass. Weapon range rebalance (3× blasters, 2× other RTS weapons): verify combat/AI performance and defensive/long-range playtesting; local focused range/visibility and regional suites passed on uploaded baseline with patch. Keep repair reach and regional isolation.
+
 - [ ] v0.203.11 neutral system details: verify live and remembered unclaimed systems, planet count, positive/negative/zero resource modifiers, unavailable planetary production and selection transitions on current main; local parse and normal/constrained visual review passed on uploaded baseline with exact edited match.gd. Preserve fog rules, Colonize and existing station details.
 
 ## Gateway power and campaign setting — approved direction (v0.203.8)

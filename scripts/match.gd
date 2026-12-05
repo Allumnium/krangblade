@@ -2545,7 +2545,8 @@ func _draw_queued_order_overlay() -> void:
 # unexplored space, while limiting live entity targets to observed information.
 func _draw_command_overlay_content(state: Dictionary) -> void:
 	var viewport_bounds := Rect2(Vector2.ZERO, map_canvas.size)
-	REGIONAL_VIEW.draw(queued_order_overlay, state["map"], _screen_point, _fit() * camera.zoom, func(id: int) -> bool: return fog_state.discovered(state, _me(), "gates", id), state.get("regional_gate_deadlines", {}), float(state["elapsed"]), true, _fog_visible)
+	var gate_status: Dictionary = ECONOMY.regional_gate_status_ids(state, _me())
+	REGIONAL_VIEW.draw(queued_order_overlay, state["map"], _screen_point, _fit() * camera.zoom, func(id: int) -> bool: return fog_state.discovered(state, _me(), "gates", id), state.get("regional_gate_deadlines", {}), float(state["elapsed"]), true, func(id: int) -> bool: return gate_status.has(id) or _fog_visible(state["map"]["gates"][id]["position"]))
 	var poses: Dictionary = {}
 	var service_refs: Dictionary = {}
 	var all_refs: Dictionary = _frame_service_refs(state)

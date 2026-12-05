@@ -563,7 +563,7 @@ func _test_miner_service_orders() -> void:
 	assert(battery_point.distance_to(map["points"][0]) > ECON.EPS)
 	assert(ECON.issue_unit_order(state, 1, [100], {"kind": "repair", "target": pds_id}, false))
 	# Opposite side of the star, outside battery range even though near the star.
-	miner["position"] = (map["points"][0] as Vector2) - (battery_point - (map["points"][0] as Vector2)).normalized() * (ECON.LASER_RANGE - 1.0)
+	miner["position"] = (map["points"][0] as Vector2) - (battery_point - (map["points"][0] as Vector2)).normalized() * (ECON.REPAIR_BEAM_RANGE - 1.0)
 	assert(ECON._work_miner_repair(state, graph, miner, ECON.service_targets(state), 0.01))
 	assert(is_equal_approx(float(defense["hp"]), ECON.PDS_HP - 2.0))
 	miner["position"] = battery_point
@@ -3730,7 +3730,7 @@ func _test_fleet_upkeep() -> void:
 	assert(ECON.ship_upkeep("scout") == 1.0 and ECON.ship_upkeep("destroyer") == 20.0)
 	assert(ECON._pirate_power({"kind": "ship", "hp": ECON.ship_max_hp("ship")}) == 0.0)
 	for level in range(1, 4):
-		assert(ECON.cannon_damage({"structure_level": level}) == 5.0 and ECON.cannon_range({"structure_level": level}) == 1000.0)
+		assert(ECON.cannon_damage({"structure_level": level}) == 5.0 and ECON.cannon_range({"structure_level": level}) == 2000.0)
 	assert(ECON.CANNON_EMITTERS == 2)
 	assert(ECON.HOME_POPULATION + ECON.ORBITAL_HOUSING_POPULATION == 450.0)
 	assert(ECON.BASE_GALACTIC_INCOME == 24.0)
@@ -5828,7 +5828,7 @@ func _initialize() -> void:
 	var sector_state: Dictionary = _funded_fixture(sector_map, {1: {"team": 1}, 2: {"team": 2}}, [1, 2], false)
 	var sector_graph: Dictionary = ECON.military_graph(sector_state)
 	var sector_fighter: Dictionary = {"id": 986, "owner": 1, "kind": "fighter", "at": 0, "route": [], "position": Vector2.ZERO, "hp": 100.0}
-	var sector_enemy: Dictionary = {"id": 987, "owner": 2, "kind": "ship", "at": 0, "route": [], "position": Vector2.RIGHT * (ECON.LASER_RANGE + 10.0), "hp": 100.0}
+	var sector_enemy: Dictionary = {"id": 987, "owner": 2, "kind": "ship", "at": 0, "route": [], "position": Vector2.RIGHT * (ECON.BLASTER_RANGE + 10.0), "hp": 100.0}
 	sector_state["ships"] = [sector_fighter, sector_enemy]
 	assert(ECON.local_sector(sector_graph, sector_enemy) == 0)
 	ECON._combat(sector_state, sector_graph, 0.1)
