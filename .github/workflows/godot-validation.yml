@@ -108,7 +108,7 @@ jobs:
                   fast = fast and same_config
           cases = [{"count": 2, "mode": "normal"}, {"count": 2, "mode": "threaded"}, {"count": 2, "mode": "individual"}]
           if not fast:
-              cases += [{"count": 3, "mode": "normal"}, {"count": 3, "mode": "threaded"}, {"count": 3, "mode": "individual"}, {"count": 2, "mode": "regional"}, {"count": 3, "mode": "regional"}, {"count": 2, "mode": "drop-loading"}, {"count": 2, "mode": "host-leave"}]
+              cases += [{"count": 3, "mode": "normal"}, {"count": 3, "mode": "threaded"}, {"count": 3, "mode": "individual"}, {"count": 2, "mode": "regional"}, {"count": 3, "mode": "regional"}, {"count": 2, "mode": "regional-crown"}, {"count": 3, "mode": "regional-crown"}, {"count": 2, "mode": "drop-loading"}, {"count": 2, "mode": "host-leave"}]
           if os.environ["EVENT"] == "workflow_dispatch":
               cases += [{"count": 8, "mode": "normal"}, {"count": 8, "mode": "threaded"}]
           with open(os.environ["GITHUB_OUTPUT"], "a") as output:
