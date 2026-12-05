@@ -18694,6 +18694,13 @@ static func _conquest_outcome(state: Dictionary, viable: Dictionary, eliminated:
 static func update_match_outcome(state: Dictionary) -> bool:
 	if not state.get("match_result", {}).is_empty():
 		return false
+	# Temporary campaign-only outcome; ordinary conquest and multiplayer have no marker.
+	if int(state.get("map", {}).get("campaign_preview_chapter", 0)) > 0:
+		if float(state.get("elapsed", 0.0)) < 5.0:
+			return false
+		state["match_result"] = {"team": _combat_group(state, 1), "winner": 1, "reason": "campaign_preview", "elapsed": float(state["elapsed"])}
+		state["time_speed"] = 0
+		return true
 	var starting_teams: Dictionary = {}
 	for player in state["teams"]:
 		if not is_imperial_owner(state, int(player)):

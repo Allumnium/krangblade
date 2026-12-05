@@ -57,6 +57,9 @@ var diagnostic_worker_apply_ms: float = 0.0
 var diagnostic_worker_publish_ms: float = 0.0
 var is_solo: bool = false
 var tutorial_active: bool = false
+# Solo-only preview lifecycle; not a lobby mode or network command.
+var campaign_preview_chapter: int = 0
+var campaign_preview_return: Dictionary = {}
 var game_mode: String = RULES.MODE_RTS
 var council_tournament: bool = false
 var council_loading: bool = false
@@ -139,8 +142,20 @@ func _sanitize_name(value: String) -> String:
 func start_tutorial() -> bool:
 	return start_solo(1, [], [], 827, MAP.DEFAULT_LAYOUT, RULES.MODE_RTS, MAP.DEFAULT_PIRATES, {}, true)
 
+func start_campaign_preview(chapter: int) -> bool:
+	if chapter < 1 or chapter > 8 or phase != "offline":
+		return false
+	return start_solo(1, [2], [], 8100 + chapter, "Hub", RULES.MODE_CONQUEST, MAP.DEFAULT_PIRATES, {"size": "Compact", "ai_difficulty": "Easy", "research_mode": "Individual"}, false, chapter)
+
+func take_campaign_preview_return() -> Dictionary:
+	var result: Dictionary = campaign_preview_return
+	campaign_preview_return = {}
+	return result
+
 ## Solo runs the same authoritative match simulation as a host, with no ENet peer.
-func start_solo(team: int = 1, opponent_teams: Array = [], colors: Array = [], map_seed: Variant = null, layout: String = "", mode: String = RULES.MODE_RTS, pirates: String = MAP.DEFAULT_PIRATES, settings: Dictionary = {}, tutorial: bool = false) -> bool:
+func start_solo(team: int = 1, opponent_teams: Array = [], colors: Array = [], map_seed: Variant = null, layout: String = "", mode: String = RULES.MODE_RTS, pirates: String = MAP.DEFAULT_PIRATES, settings: Dictionary = {}, tutorial: bool = false, preview_chapter: int = 0) -> bool:
+	if preview_chapter < 0 or preview_chapter > 8 or (preview_chapter > 0 and (tutorial or mode != RULES.MODE_CONQUEST or opponent_teams.size() != 1)):
+		return false
 	if tutorial and (not opponent_teams.is_empty() or mode != RULES.MODE_RTS):
 		return false
 	if phase != "offline" or (not layout.is_empty() and not MAP.valid_layout(layout)) or not RULES.valid_mode(mode) or not MAP.PIRATE_LEVELS.has(pirates):
@@ -159,6 +174,8 @@ func start_solo(team: int = 1, opponent_teams: Array = [], colors: Array = [], m
 				return false
 			used[choice] = true
 	is_solo = true
+	campaign_preview_chapter = preview_chapter
+	campaign_preview_return = {}
 	tutorial_active = tutorial
 	game_mode = mode
 	map_layout = MAP.layout_for_mode(layout, mode, opponent_teams.size() + 1)
@@ -167,7 +184,7 @@ func start_solo(team: int = 1, opponent_teams: Array = [], colors: Array = [], m
 		settings = settings.duplicate()
 		settings["research_mode"] = "Individual"
 	map_settings = MAP.normalize_settings(settings)
-	players = {1: {"name": _sanitize_name(display_name), "team": team, "ready": true, "color": 1 if colors.is_empty() else int(colors[0])}}
+	players = {1: {"name": "Meridian" if preview_chapter > 0 else _sanitize_name(display_name), "team": team, "ready": true, "color": 1 if colors.is_empty() else int(colors[0])}}
 	for i in range(opponent_teams.size()):
 		players[i + 2] = {"name": RULES.ai_name(i), "team": int(opponent_teams[i]), "ready": true, "ai": true, "color": i + 2 if colors.is_empty() else int(colors[i + 1])}
 	history.clear()
@@ -180,7 +197,11 @@ func start_solo(team: int = 1, opponent_teams: Array = [], colors: Array = [], m
 func leave_solo() -> void:
 	if not is_solo or phase != "match":
 		return
+	var chapter: int = campaign_preview_chapter
+	var completed: bool = chapter > 0 and economy.get("match_result", {}).get("reason", "") == "campaign_preview"
 	_reset_network()
+	if chapter > 0:
+		campaign_preview_return = {"chapter": chapter, "victory": completed}
 	_status("")
 	get_tree().call_deferred("change_scene_to_file", "res://scenes/main.tscn")
 
@@ -257,6 +278,8 @@ func _reset_network() -> void:
 	economy_timer.stop()
 	is_solo = false
 	tutorial_active = false
+	campaign_preview_chapter = 0
+	campaign_preview_return = {}
 	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
 	players.clear()
 	history.clear()
@@ -823,6 +846,8 @@ func _activate_match(snapshot: Dictionary, map_seed: int) -> void:
 	diagnostic_received_bytes = 0
 	diagnostic_snapshot_bytes = 0
 	var map_data: Dictionary = MAP.tutorial_opening(map_seed) if tutorial_active else MAP.generate(map_seed, players.size(), map_layout, pirate_level, map_settings, game_mode)
+	if is_solo and campaign_preview_chapter > 0:
+		map_data["campaign_preview_chapter"] = campaign_preview_chapter
 	economy = ECONOMY.create(map_data, players, RULES.ordered_peers(players))
 	if map_data.has("regions"):
 		economy["fog_of_war"] = true

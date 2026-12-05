@@ -13,6 +13,7 @@ const SETTINGS = preload("res://scripts/match_settings.gd")
 const HOTKEYS = preload("res://scripts/command_hotkeys.gd")
 const CARD_UI = preload("res://scripts/command_card_ui.gd")
 const CODEX = preload("res://scripts/codex.gd")
+const CAMPAIGN = preload("res://scripts/campaign_preview.gd")
 const TEXT := HUD.TEXT
 const MUTED := HUD.MUTED
 const MENU_SPLASH: String = "Praise the Sun!"
@@ -96,6 +97,7 @@ var settings_dialog: AcceptDialog
 var codex: CODEX
 var network: Node
 var screen: String = ""
+var campaign_speaking: bool = false
 var saved_ip: String = "127.0.0.1"
 var name_edit: LineEdit
 var address_edit: LineEdit
@@ -137,7 +139,14 @@ func _ready() -> void:
 	network.connect("status_changed", _refresh_status)
 	network.connect("lobbies_changed", _refresh_browser)
 	_start_menu_music()
-	_on_phase_changed()
+	var campaign_return: Dictionary = network.call("take_campaign_preview_return")
+	if not campaign_return.is_empty():
+		if bool(campaign_return.get("victory", false)):
+			_show_campaign_story(int(campaign_return["chapter"]), true)
+		else:
+			_show_campaign_menu()
+	else:
+		_on_phase_changed()
 
 func _start_menu_music() -> void:
 	if not is_inside_tree() or is_instance_valid(menu_music):
@@ -156,6 +165,7 @@ func _start_menu_music() -> void:
 	menu_music.play()
 
 func _root() -> VBoxContainer:
+	_stop_campaign_voice()
 	if screen != "multiplayer":
 		network.call("stop_lobby_browser")
 	for child in get_children():
@@ -190,7 +200,7 @@ func _button(title: String, handler: Callable) -> Button:
 	button.text = title
 	button.custom_minimum_size = Vector2(120, 40)
 	button.pressed.connect(handler)
-	if title in ["TUTORIAL", "SINGLE PLAYER", "MULTIPLAYER", "HOST GAME", "JOIN GAME", "START MATCH"]:
+	if title in ["TUTORIAL", "CAMPAIGN", "SINGLE PLAYER", "MULTIPLAYER", "HOST GAME", "JOIN GAME", "START MATCH"]:
 		HUD.action(button)
 	return button
 
@@ -224,6 +234,7 @@ func _show_menu() -> void:
 	actions.add_theme_constant_override("separation", 12)
 	center.add_child(actions)
 	actions.add_child(_button("TUTORIAL", _start_tutorial))
+	actions.add_child(_button("CAMPAIGN", _show_campaign_menu))
 	actions.add_child(_button("SINGLE PLAYER", _show_solo_setup))
 	actions.add_child(_button("MULTIPLAYER", _show_multiplayer))
 	actions.add_child(_button("SETTINGS", _open_settings))
@@ -601,6 +612,153 @@ func _solo_map_settings() -> Dictionary:
 	for key in solo_setting_pickers:
 		settings[key] = MAP.MAP_PRESETS[key][solo_setting_pickers[key].selected]
 	return MAP.normalize_settings(settings)
+
+func _show_campaign_menu() -> void:
+	screen = "campaign"
+	var col := _root()
+	var heading := HBoxContainer.new()
+	col.add_child(heading)
+	var title := _text("ACT I — LEAVE A LIGHT ON", 26, HUD.ACCENT)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	heading.add_child(title)
+	heading.add_child(_button("Back", _show_menu))
+	var note := _text("Campaign preview • temporary story art and battles", 14, MUTED)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	col.add_child(note)
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	col.add_child(scroll)
+	var chapters := VBoxContainer.new()
+	chapters.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(chapters)
+	for chapter in range(1, CAMPAIGN.COUNT + 1):
+		chapters.add_child(_button("%02d  ·  %s" % [chapter, CAMPAIGN.TITLES[chapter - 1]], _show_campaign_poem.bind(chapter)))
+
+func _campaign_page() -> VBoxContainer:
+	var col := _root()
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	col.add_child(scroll)
+	var body := VBoxContainer.new()
+	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body.add_theme_constant_override("separation", 14)
+	scroll.add_child(body)
+	return body
+
+func _show_campaign_poem(chapter: int) -> void:
+	if not CAMPAIGN.valid_chapter(chapter):
+		_show_campaign_menu()
+		return
+	screen = "campaign_poem"
+	var col := _campaign_page()
+	col.add_spacer(false)
+	var verse := _text(CAMPAIGN.poem(chapter), 19 if chapter == CAMPAIGN.COUNT else 27)
+	verse.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	verse.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	col.add_child(verse)
+	if chapter == CAMPAIGN.COUNT:
+		var credit := _text(CAMPAIGN.CREDIT, 14, MUTED)
+		credit.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		col.add_child(credit)
+	col.add_spacer(false)
+	var actions := HBoxContainer.new()
+	col.add_child(actions)
+	actions.add_child(_button("Back", _show_campaign_menu))
+	actions.add_spacer(false)
+	actions.add_child(_button("Continue", _show_campaign_story.bind(chapter, false, 0)))
+
+func _show_campaign_story(chapter: int, ending: bool, index: int = 0) -> void:
+	var beats: Array = CAMPAIGN.beats(chapter, ending)
+	if index < 0 or index >= beats.size():
+		_show_campaign_menu()
+		return
+	screen = "campaign_story"
+	var col := _campaign_page()
+	var title := _text("%02d · %s" % [chapter, CAMPAIGN.TITLES[chapter - 1]], 24, HUD.ACCENT)
+	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	col.add_child(title)
+	var entry: Dictionary = beats[index]
+	var image := TextureRect.new()
+	image.texture = CAMPAIGN.illustration(str(entry["art"]))
+	image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	image.custom_minimum_size.y = clampf(get_viewport_rect().size.y * 0.43, 130.0, 460.0)
+	image.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	col.add_child(image)
+	col.add_child(_text(str(entry["speaker"]), 17, HUD.ACCENT))
+	var passage := _text(str(entry["prose"]), 18)
+	passage.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	col.add_child(passage)
+	var dialogue: String = str(entry["dialogue"])
+	if not dialogue.is_empty():
+		var line := _text(dialogue, 20)
+		line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		col.add_child(line)
+		var voice_status := _text("", 13, MUTED)
+		col.add_child(_button("Play dialogue", _campaign_play_dialogue.bind(entry, voice_status)))
+		col.add_child(voice_status)
+	col.add_spacer(false)
+	var actions := HBoxContainer.new()
+	col.add_child(actions)
+	actions.add_child(_button("Chapters", _show_campaign_menu))
+	if index > 0:
+		actions.add_child(_button("Previous", _show_campaign_story.bind(chapter, ending, index - 1)))
+	actions.add_spacer(false)
+	if index + 1 < beats.size():
+		actions.add_child(_button("Continue", _show_campaign_story.bind(chapter, ending, index + 1)))
+	elif not ending:
+		var objective := _text(CAMPAIGN.OBJECTIVES[chapter - 1], 16, MUTED)
+		objective.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		col.add_child(objective)
+		actions.add_child(_button("Start mission", _start_campaign_match.bind(chapter)))
+	elif chapter < CAMPAIGN.COUNT:
+		actions.add_child(_button("Next chapter", _show_campaign_poem.bind(chapter + 1)))
+	else:
+		actions.add_child(_button("Finish Act I", _show_campaign_menu))
+
+func _start_campaign_match(chapter: int) -> void:
+	_stop_campaign_voice()
+	if not bool(network.call("start_campaign_preview", chapter)):
+		_show_campaign_menu()
+
+func _stop_campaign_voice() -> void:
+	if campaign_speaking:
+		DisplayServer.tts_stop()
+		campaign_speaking = false
+
+func _campaign_play_dialogue(entry: Dictionary, status_label: Label) -> void:
+	_stop_campaign_voice()
+	var existing := get_node_or_null("CampaignVoice") as AudioStreamPlayer
+	if existing != null:
+		existing.stop()
+	if menu_settings.master_muted or menu_settings.voices_muted or menu_settings.voices_volume <= 0.0:
+		status_label.text = "Voice audio is muted in Settings."
+		return
+	var path: String = str(entry.get("audio", ""))
+	if not path.is_empty() and ResourceLoader.exists(path):
+		if existing == null:
+			existing = AudioStreamPlayer.new()
+			existing.name = "CampaignVoice"
+			existing.bus = "Voices"
+			add_child(existing)
+		existing.stream = load(path) as AudioStream
+		existing.play()
+		status_label.text = ""
+		return
+	if DisplayServer.get_name() == "headless":
+		status_label.text = "Voice preview unavailable."
+		return
+	var voices: PackedStringArray = DisplayServer.tts_get_voices_for_language("en")
+	if voices.is_empty():
+		status_label.text = "No system speech voice available. Recorded dialogue is pending."
+		return
+	var volume: int = roundi(menu_settings.voices_volume)
+	DisplayServer.tts_speak(str(entry["dialogue"]), voices[0], volume, 1.0, 1.0, 0, true)
+	campaign_speaking = true
+	status_label.text = "Temporary system voice · final recording pending"
 
 func _start_tutorial() -> void:
 	network.call("start_tutorial")
