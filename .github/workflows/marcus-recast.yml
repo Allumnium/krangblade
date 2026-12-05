@@ -1,0 +1,75 @@
+name: Publish approved Marcus voice
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/marcus-recast.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: marcus-recast
+  cancel-in-progress: false
+jobs:
+  recast:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Require unpublished recast version
+        run: grep -Fx 'config/version="0.207.3"' project.godot
+      - uses: actions/download-artifact@v4
+        with:
+          name: solarchy-marcus-auditions
+          run-id: 47559793253
+          github-token: ${{ github.token }}
+          path: marcus-approved
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install pinned FFmpeg
+        run: |
+          python -m pip install --disable-pip-version-check --only-binary=:all: imageio-ffmpeg==0.6.0
+          mkdir -p "$RUNNER_TEMP/audio-bin"
+          ln -s "$(python -c 'import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())')" "$RUNNER_TEMP/audio-bin/ffmpeg"
+          echo "$RUNNER_TEMP/audio-bin" >> "$GITHUB_PATH"
+      - name: Generate only Marcus with approved option A
+        env:
+          ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
+        run: python3 tools/audio/regenerate_marcus.py generate
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: solarchy-marcus-approved
+          path: marcus-recast/
+          if-no-files-found: warn
+          retention-days: 30
+      - name: Verify and replace only Marcus clips
+        run: python3 tools/audio/regenerate_marcus.py publish
+      - uses: chickensoft-games/setup-godot@v2
+        with:
+          version: 4.7.2
+          use-dotnet: false
+          include-templates: false
+      - name: Import and validate
+        run: |
+          godot --headless --path . --import
+          test "$(find assets/audio/campaign/audiobook -name '*.mp3.import' | wc -l)" -eq 66
+          set -o pipefail
+          timeout 90s godot --headless --path . --script res://tests/campaign_preview_test.gd 2>&1 | tee /tmp/campaign-test.log
+          ! grep -E 'SCRIPT ERROR:|Assertion failed' /tmp/campaign-test.log
+          grep -F 'Campaign preview content and authority mission outcomes passed.' /tmp/campaign-test.log
+      - name: Publish versioned approved recordings
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("project.godot")
+          s = p.read_text()
+          assert 'config/version="0.207.3"' in s
+          p.write_text(s.replace('config/version="0.207.3"', 'config/version="0.207.4"'))
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add assets/audio/campaign/audiobook tools/audio/campaign_audiobook_catalog.json project.godot
+          git commit -m "v0.207.4: Publish Callum as Marcus Vale"
+          git push origin HEAD:main

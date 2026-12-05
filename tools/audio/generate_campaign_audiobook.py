@@ -9,7 +9,6 @@ import urllib.parse
 from pathlib import Path
 
 from generate_voice import request, ROOT
-from generate_auditions import available_voices, metadata
 
 OUT = Path("campaign-audiobook")
 RADIO = "highpass=f=450,lowpass=f=2700,equalizer=f=1500:t=q:w=1.2:g=4,acompressor=threshold=0.08:ratio=6:attack=5:release=60,alimiter=limit=0.8"
@@ -24,20 +23,8 @@ def main():
         raise SystemExit("Refusing to overwrite previous batch")
     OUT.mkdir()
     cast = dict(catalog["fixed_cast"])
-    voices = [v for v in available_voices() if v.get("category") in ("premade", "professional")]
-    used = {v["voice_id"] for v in cast.values()} | {"JBFqnCBsd6RMkjVDRZzb"}
-    roles = [
-        ("Marcus", ["gravelly", "raspy", "rough", "weathered", "gruff", "deep", "mature", "baritone"]),
-        ("Narrator", ["deep", "resonant", "warm", "smooth", "narrator", "storyteller", "bass", "calm"]),
-    ]
-    for role, terms in roles:
-        eligible = [v for v in voices if v["voice_id"] not in used and str((v.get("labels") or {}).get("gender", "")).lower() == "male" and "eva" not in v["name"].casefold()]
-        if not eligible:
-            raise SystemExit("No eligible voice for " + role)
-        eligible.sort(key=lambda v: (-sum((len(terms)-i) for i, term in enumerate(terms) if term in metadata(v)), v["name"].casefold(), v["voice_id"]))
-        v = eligible[0]
-        used.add(v["voice_id"])
-        cast[role] = {"voice_id": v["voice_id"], "voice_name": v["name"]}
+    if set(cast) != {line["role"] for line in lines} or cast.get("Marcus", {}).get("voice_name") != "Callum - Husky Trickster":
+        raise SystemExit("Approved cast lock not published; do not regenerate audiobook")
     assert all(re.fullmatch(r"act1_ch01_[a-z0-9_]+", x["id"]) and x["role"] in cast and x["text"] for x in lines)
     plan = [{**line, **cast[line["role"]], "status": "pending"} for line in lines]
     def save():

@@ -138,3 +138,7 @@ Art: shuttle
 - act1_ch01_radio_retry — **Sable:** The northern connection is still closed. Let's establish the expedition again.
 
 Only the existing Scout and survey objectives dispatch radio. Other triggers remain planned. Artwork is still provisional; original recordings preserved separately.
+
+## Approved Marcus casting
+
+Option A (Callum – Husky Trickster) selected in the Marcus/EVA audition, run 47559793253. Retain conversational performance, same voice settings, and exact spoken script. Regenerate only Marcus's 22 current cues; keep Brian narration and all other voices unchanged. The earlier audition and Roderich takes are historical, not approved future casting. Publication records the exact voice ID in the canonical catalog and asset manifest.
