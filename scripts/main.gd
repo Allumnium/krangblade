@@ -749,12 +749,19 @@ func _show_campaign_story(chapter: int, ending: bool, index: int = 0) -> void:
 	image.custom_minimum_size.y = clampf(get_viewport_rect().size.y * 0.43, 130.0, 460.0)
 	image.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	col.add_child(image)
-	col.add_child(_text(str(entry["speaker"]), 17, HUD.ACCENT))
-	var passage := _text(str(entry["prose"]), 18)
-	passage.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	col.add_child(passage)
+	var viewpoint: String = str(entry["speaker"])
+	var prose: String = str(entry["prose"])
+	if not prose.is_empty():
+		if not viewpoint.is_empty():
+			col.add_child(_text(viewpoint, 17, HUD.ACCENT))
+		var passage := _text(prose, 18)
+		passage.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		col.add_child(passage)
 	var dialogue: String = str(entry["dialogue"])
 	if not dialogue.is_empty():
+		var voice_name: String = str(entry.get("dialogue_speaker", viewpoint))
+		if not voice_name.is_empty():
+			col.add_child(_text(voice_name, 17, HUD.ACCENT))
 		var line := _text(dialogue, 20)
 		line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		col.add_child(line)

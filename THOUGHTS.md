@@ -1,5 +1,7 @@
 # Solarchy — active thoughts
 
+- v0.206.1: Expand Act I into 128 written/voiced-ready story cards across all eight chapters with stable beat IDs, separate narration viewpoint and dialogue speaker, explicit conversational turns and callbacks (yellow bag, repair list, eleven minutes, arm access, light). Preserve exact poem, final EVA welcome recording, approved plot and unresolved continuity. Placeholder art and manual voice preview retained; no new mission triggers, recorded cast, or runtime validation.
+
 - v0.206.0: Campaign splash presentation: edge-to-edge chapter artwork with replaceable splash_01–08 PNG hooks, spoiler-safe existing vector fallbacks, lower-right serif verse and local gradient, exact final poem/credit, scrollable overflow, focused immediate Continue and page-owned fades. Existing story/voice and mission authority unchanged. Final art, layered motion, recorded voices and local graphical/ENet validation pending.
 
 - v0.205.2: Transitional REG-2 research prerequisite: hide top-bar research and show centered locked-tab text until an owned completed living laboratory attachment exists. Reserve attachment integration schema (system attachments, kind laboratory, completed, hp); no construction or facility RP production yet. Retire Lab Auto-Research, supply and AI research hull targeting; retain Hack. Gate authority selection/ballots and bypass obsolete tutorial research steps until facilities ship. Preserve technology/progress data. Legacy research-dependent fixtures need migration; runtime, UI and ENet unverified.
