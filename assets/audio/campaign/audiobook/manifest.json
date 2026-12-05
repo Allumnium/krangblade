@@ -22,8 +22,8 @@
       "voice_name": "Charlie - Deep, Confident, Energetic"
     },
     "Marcus": {
-      "voice_id": "BDqe1qZiwPi7xspRxTgh",
-      "voice_name": "Roderich - Crude & Ruthless"
+      "voice_id": "N2lVS1w4EtoT3dr4eOWO",
+      "voice_name": "Callum - Husky Trickster"
     },
     "Narrator": {
       "voice_id": "nPczCjzI2devNBz1zQrb",
@@ -54,8 +54,8 @@
       "role": "Marcus",
       "text": "Please tell me it has fewer than two engines.",
       "radio": false,
-      "voice_id": "BDqe1qZiwPi7xspRxTgh",
-      "voice_name": "Roderich - Crude & Ruthless",
+      "voice_id": "N2lVS1w4EtoT3dr4eOWO",
+      "voice_name": "Callum - Husky Trickster",
       "status": "complete"
     },
     {
@@ -90,8 +90,8 @@
       "role": "Marcus",
       "text": "We'll take a look at it when you get home.",
       "radio": false,
-      "voice_id": "BDqe1qZiwPi7xspRxTgh",
-      "voice_name": "Roderich - Crude & Ruthless",
+      "voice_id": "N2lVS1w4EtoT3dr4eOWO",
+      "voice_name": "Callum - Husky Trickster",
       "status": "complete"
     },
     {
@@ -108,8 +108,8 @@
       "role": "Marcus",
       "text": "Together.",
       "radio": false,
-      "voice_id": "BDqe1qZiwPi7xspRxTgh",
-      "voice_name": "Roderich - Crude & Ruthless",
+      "voice_id": "N2lVS1w4EtoT3dr4eOWO",
+      "voice_name": "Callum - Husky Trickster",
       "status": "complete"
     },
     {
@@ -135,8 +135,8 @@
       "role": "Marcus",
       "text": "I'll remind him. Call me when you land. I'll leave the light on.",
       "radio": false,
-      "voice_id": "BDqe1qZiwPi7xspRxTgh",
-      "voice_name": "Roderich - Crude & Ruthless",
+      "voice_id": "N2lVS1w4EtoT3dr4eOWO",
+      "voice_name": "Callum - Husky Trickster",
       "status": "complete"
     },
     {
@@ -171,8 +171,8 @@
       "role": "Marcus",
       "text": "Eevee? What's going on?",
       "radio": true,
-      "voice_id": "BDqe1qZiwPi7xspRxTgh",
-      "voice_name": "Roderich - Crude & Ruthless",
+      "voice_id": "N2lVS1w4EtoT3dr4eOWO",
+      "voice_name": "Callum - Husky Trickster",
       "status": "complete"
     },
     {
@@ -189,8 +189,8 @@
       "role": "Marcus",
       "text": "Where's the crew? Find someone in uniform.",
       "radio": true,
-      "voice_id": "BDqe1qZiwPi7xspRxTgh",
-      "voice_name": "Roderich - Crude & Ruthless",
+      "voice_id": "N2lVS1w4EtoT3dr4eOWO",
+      "voice_name": "Callum - Husky Trickster",
       "status": "complete"
     },
     {
@@ -207,8 +207,8 @@
       "role": "Marcus",
       "text": "Listen to me. Stay where you are. I'm calling Cass.",
       "radio": true,
-      "voice_id": "BDqe1qZiwPi7xspRxTgh",
-      "voice_name": "Roderich - Crude & Ruthless",
+      "voice_id": "N2lVS1w4EtoT3dr4eOWO",
+      "voice_name": "Callum - Husky Trickster",
       "status": "complete"
     },
     {
@@ -225,8 +225,8 @@
       "role": "Marcus",
       "text": "I'm here.",
       "radio": true,
-      "voice_id": "BDqe1qZiwPi7xspRxTgh",
-      "voice_name": "Roderich - Crude & Ruthless",
+      "voice_id": "N2lVS1w4EtoT3dr4eOWO",
+      "voice_name": "Callum - Husky Trickster",
       "status": "complete"
     },
     {
@@ -270,8 +270,8 @@
       "role": "Marcus",
       "text": "My daughter's on that convoy.",
       "radio": false,
-      "voice_id": "BDqe1qZiwPi7xspRxTgh",
-      "voice_name": "Roderich - Crude & Ruthless",
+      "voice_id": "N2lVS1w4EtoT3dr4eOWO",
+      "voice_name": "Callum - Husky Trickster",
       "status": "complete"
     },
     {
@@ -288,8 +288,8 @@
       "role": "Marcus",
       "text": "Then give me something to do.",
       "radio": false,
-      "voice_id": "BDqe1qZiwPi7xspRxTgh",
-      "voice_name": "Roderich - Crude & Ruthless",
+      "voice_id": "N2lVS1w4EtoT3dr4eOWO",
+      "voice_name": "Callum - Husky Trickster",
       "status": "complete"
     },
     {
@@ -324,8 +324,8 @@
       "role": "Marcus",
       "text": "What is it?",
       "radio": false,
-      "voice_id": "BDqe1qZiwPi7xspRxTgh",
-      "voice_name": "Roderich - Crude & Ruthless",
+      "voice_id": "N2lVS1w4EtoT3dr4eOWO",
+      "voice_name": "Callum - Husky Trickster",
       "status": "complete"
     },
     {
@@ -342,8 +342,8 @@
       "role": "Marcus",
       "text": "Someone shut it down?",
       "radio": false,
-      "voice_id": "BDqe1qZiwPi7xspRxTgh",
-      "voice_name": "Roderich - Crude & Ruthless",
+      "voice_id": "N2lVS1w4EtoT3dr4eOWO",
+      "voice_name": "Callum - Husky Trickster",
       "status": "complete"
     },
     {
@@ -360,8 +360,8 @@
       "role": "Marcus",
       "text": "Can we reopen it?",
       "radio": false,
-      "voice_id": "BDqe1qZiwPi7xspRxTgh",
-      "voice_name": "Roderich - Crude & Ruthless",
+      "voice_id": "N2lVS1w4EtoT3dr4eOWO",
+      "voice_name": "Callum - Husky Trickster",
       "status": "complete"
     },
     {
@@ -378,8 +378,8 @@
       "role": "Marcus",
       "text": "How old?",
       "radio": false,
-      "voice_id": "BDqe1qZiwPi7xspRxTgh",
-      "voice_name": "Roderich - Crude & Ruthless",
+      "voice_id": "N2lVS1w4EtoT3dr4eOWO",
+      "voice_name": "Callum - Husky Trickster",
       "status": "complete"
     },
     {
@@ -396,8 +396,8 @@
       "role": "Marcus",
       "text": "Get the fleet ready.",
       "radio": false,
-      "voice_id": "BDqe1qZiwPi7xspRxTgh",
-      "voice_name": "Roderich - Crude & Ruthless",
+      "voice_id": "N2lVS1w4EtoT3dr4eOWO",
+      "voice_name": "Callum - Husky Trickster",
       "status": "complete"
     },
     {
@@ -414,8 +414,8 @@
       "role": "Marcus",
       "text": "I didn't ask them to.",
       "radio": false,
-      "voice_id": "BDqe1qZiwPi7xspRxTgh",
-      "voice_name": "Roderich - Crude & Ruthless",
+      "voice_id": "N2lVS1w4EtoT3dr4eOWO",
+      "voice_name": "Callum - Husky Trickster",
       "status": "complete"
     },
     {
@@ -450,8 +450,8 @@
       "role": "Marcus",
       "text": "How long until we can leave?",
       "radio": false,
-      "voice_id": "BDqe1qZiwPi7xspRxTgh",
-      "voice_name": "Roderich - Crude & Ruthless",
+      "voice_id": "N2lVS1w4EtoT3dr4eOWO",
+      "voice_name": "Callum - Husky Trickster",
       "status": "complete"
     },
     {
@@ -477,8 +477,8 @@
       "role": "Marcus",
       "text": "Let's go.",
       "radio": false,
-      "voice_id": "BDqe1qZiwPi7xspRxTgh",
-      "voice_name": "Roderich - Crude & Ruthless",
+      "voice_id": "N2lVS1w4EtoT3dr4eOWO",
+      "voice_name": "Callum - Husky Trickster",
       "status": "complete"
     },
     {
@@ -495,8 +495,8 @@
       "role": "Marcus",
       "text": "Every hour matters. Let's get moving.",
       "radio": true,
-      "voice_id": "BDqe1qZiwPi7xspRxTgh",
-      "voice_name": "Roderich - Crude & Ruthless",
+      "voice_id": "N2lVS1w4EtoT3dr4eOWO",
+      "voice_name": "Callum - Husky Trickster",
       "status": "complete"
     },
     {
@@ -531,8 +531,8 @@
       "role": "Marcus",
       "text": "Anywhere the Empire hasn't looked.",
       "radio": true,
-      "voice_id": "BDqe1qZiwPi7xspRxTgh",
-      "voice_name": "Roderich - Crude & Ruthless",
+      "voice_id": "N2lVS1w4EtoT3dr4eOWO",
+      "voice_name": "Callum - Husky Trickster",
       "status": "complete"
     },
     {
@@ -567,8 +567,8 @@
       "role": "Marcus",
       "text": "Mark the route. Get everyone ready.",
       "radio": true,
-      "voice_id": "BDqe1qZiwPi7xspRxTgh",
-      "voice_name": "Roderich - Crude & Ruthless",
+      "voice_id": "N2lVS1w4EtoT3dr4eOWO",
+      "voice_name": "Callum - Husky Trickster",
       "status": "complete"
     },
     {
@@ -603,8 +603,8 @@
       "role": "Marcus",
       "text": "Assemble the expedition. We're going through.",
       "radio": true,
-      "voice_id": "BDqe1qZiwPi7xspRxTgh",
-      "voice_name": "Roderich - Crude & Ruthless",
+      "voice_id": "N2lVS1w4EtoT3dr4eOWO",
+      "voice_name": "Callum - Husky Trickster",
       "status": "complete"
     },
     {
@@ -625,5 +625,9 @@
       "voice_name": "Blackwood - Sinister, Posh and British",
       "status": "complete"
     }
-  ]
+  ],
+  "marcus_casting": {
+    "option": "A",
+    "audition_run": 47559793253
+  }
 }
