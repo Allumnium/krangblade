@@ -858,7 +858,7 @@ func _show_campaign_story(chapter: int, ending: bool, index: int = 0) -> void:
 	state["show_speaker"] = func(cue: Dictionary) -> void:
 		var speaker: String = str(cue.get("speaker", "Narrator"))
 		speaker_name.text = "Narration" if speaker == "Narrator" else speaker
-		portrait.texture = CAMPAIGN.speaker_portrait(speaker)
+		portrait.texture = CAMPAIGN.speaker_portrait(speaker, CAMPAIGN.cue_expression(cue))
 		portrait.visible = portrait.texture != null
 	var controls := HBoxContainer.new()
 	col.add_child(controls)
