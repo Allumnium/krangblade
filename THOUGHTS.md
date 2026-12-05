@@ -1,5 +1,7 @@
 # Solarchy — active thoughts
 
+- v0.211.0: Mission-first campaign scope: bypass standalone cinematic story pages on entry and victory, retain all scripts/art/audio and in-mission communications. Existing chapter briefings give context/objective on splash, centered faint italic verse with full final poem/credit retained; direct Begin mission/preview, next chapter briefing on success, return to picker on loss/final. Chapters 2–8 explicitly remain previews. Prioritize authored playable missions over cinematic production. Static review only; Godot, visual and ENet validation pending.
+
 - v0.210.0: Integrate supplied Marcus expressions in Chapter 1 story and local radio panel. Explicit story cues, stable radio ID mapping, neutral/text-only fallback, bottom-centered nonblocking radio with sequential readable silent cues and terminal wait. Preserve chat, authority and multiplayer rules. Static review only; visual, Godot and ENet validation pending.
 
 - v0.209.0: Civilian Chapter 1 foundation: personal Scout, independent neutral Meridian, 1,500 personal GC with no passive income/wages, three exploration objectives and loss/retry; campaign capability profile with authority command gates and unlock actions. Hide global industrial HUD, fleet/empire selection, control groups, lenses and unavailable commands in civilian scenario. Revised incompatible radio text without playing old recordings. Other chapters remain previews; paid services, broader feature progression and contextual highlights pending. Runtime and visual/ENet validation pending.
@@ -38,7 +40,7 @@
 
 - v0.203.19: Establish still illustrations, written passages and voiced dialogue as the initial campaign presentation baseline (CAM-5b). Defer animation/video until the illustrated campaign works; retain replaceable scene assets and optional future animation. Documentation/version only; no runtime changes or tests.
 
-CAM-5b: illustration-first is the production decision, not a fallback. Prior full-motion shot budgets and reunion-video vertical slice are optional exploratory ideas, not campaign prerequisites. First test the same emotional reunion using still artwork, written text and voiced dialogue; defer animation selection until later.
+CAM-5b (superseded in v0.211.0; retained for future cinematic work): illustration-first was the production decision, not a fallback. Prior full-motion shot budgets and reunion-video vertical slice are optional exploratory ideas, not campaign prerequisites. First test the same emotional reunion using still artwork, written text and voiced dialogue; defer animation selection until later.
 
 - v0.203.18: Rename Act I protagonist Mara Vale to Evelyn Vale, familiarly Eevee, until she chooses EVA after her independent cognitive transition. Update active CAM-4/5 references and preserve the final name reveal; prior version notes retain historical wording. Documentation/version only; no runtime changes or tests.
 

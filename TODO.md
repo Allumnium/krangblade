@@ -1,5 +1,7 @@
 # Solarchy — development TODO
 
+- v0.211.0: Mission-first campaign scope: bypass standalone cinematic story pages on entry and victory, retain all scripts/art/audio and in-mission communications. Existing chapter briefings give context/objective on splash, centered faint italic verse with full final poem/credit retained; direct Begin mission/preview, next chapter briefing on success, return to picker on loss/final. Chapters 2–8 explicitly remain previews. Prioritize authored playable missions over cinematic production. Static review only; Godot, visual and ENet validation pending.
+
 - v0.210.0: Integrate supplied Marcus expressions in Chapter 1 story and local radio panel. Explicit story cues, stable radio ID mapping, neutral/text-only fallback, bottom-centered nonblocking radio with sequential readable silent cues and terminal wait. Preserve chat, authority and multiplayer rules. Static review only; visual, Godot and ENet validation pending.
 
 - v0.209.0: Civilian Chapter 1 foundation: personal Scout, independent neutral Meridian, 1,500 personal GC with no passive income/wages, three exploration objectives and loss/retry; campaign capability profile with authority command gates and unlock actions. Hide global industrial HUD, fleet/empire selection, control groups, lenses and unavailable commands in civilian scenario. Revised incompatible radio text without playing old recordings. Other chapters remain previews; paid services, broader feature progression and contextual highlights pending. Runtime and visual/ENet validation pending.
@@ -100,6 +102,8 @@ These are planned changes, not current gameplay. The power-based transit target 
 - [ ] Meridian is the working civilization name; keep exact founding chronology, government and citizenship implementation details open. EVA's narrative origin and Act I plot are approved in CAM-5, while the metaphysical nature of her transition and further acts remain open. Do not add an extra selectable multiplayer faction or new citizenship/AI economy mechanics solely from this lore approval. Preserve CAM-1/2/3, eight missions and the canonical poem/credit; implementation deferred until regional/faction stabilization.
 
 ## CAM-5 — Act I: Leave a Light On (approved story treatment, v0.203.17)
+
+**Current production priority (v0.211.0):** Build the actual missions first. Standalone pre/post-mission cinematic production and its visual/audio acceptance tasks are benched, not deleted. Briefing splash plus in-mission dialogue is the active narrative format. Preserve all prior story content for possible restoration.
 
 **Status and scope.** The eight-chapter treatment is approved as Act I, not the entirety of the future multi-act campaign. The following preserves its detailed story beats, character arcs, revelations, endings and proposed mission objectives; working names and exact dialogue remain editable. Do not implement until the campaign development gate in CAM-2 is reached. No extra multiplayer factions, playable cybernetics system, or new economy resource is implied. Act II is a separate future design task.
 

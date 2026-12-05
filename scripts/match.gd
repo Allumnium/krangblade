@@ -1049,7 +1049,7 @@ func _build_match_dialogs() -> void:
 	match_result_dialog.ok_button_text = "Review map"
 	add_child(match_result_dialog)
 	match_result_dialog.close_requested.connect(match_result_dialog.hide)
-	campaign_leave_button = match_result_dialog.add_button("Continue story" if int(session.get("campaign_preview_chapter")) > 0 else "Leave match", false, "leave")
+	campaign_leave_button = match_result_dialog.add_button(("Next chapter" if int(session.get("campaign_preview_chapter")) < 8 else "Return to chapters") if int(session.get("campaign_preview_chapter")) > 0 else "Leave match", false, "leave")
 	result_statistics = ScrollContainer.new()
 	result_statistics.hide()
 	match_result_dialog.add_child(result_statistics)

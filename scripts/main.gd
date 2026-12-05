@@ -144,8 +144,9 @@ func _ready() -> void:
 	_start_menu_music()
 	var campaign_return: Dictionary = network.call("take_campaign_preview_return")
 	if not campaign_return.is_empty():
-		if bool(campaign_return.get("victory", false)):
-			_show_campaign_story(int(campaign_return["chapter"]), true)
+		var chapter: int = int(campaign_return["chapter"])
+		if bool(campaign_return.get("victory", false)) and chapter < CAMPAIGN.COUNT:
+			_show_campaign_poem(chapter + 1)
 		else:
 			_show_campaign_menu()
 	else:
@@ -660,7 +661,7 @@ func _show_campaign_menu() -> void:
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	heading.add_child(title)
 	heading.add_child(_button("Back", _show_menu))
-	var note := _text("Campaign preview • temporary story art and battles", 14, MUTED)
+	var note := _text("Chapter 1 playable • Chapters 2–8 mission previews", 14, MUTED)
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	col.add_child(note)
 	var scroll := ScrollContainer.new()
@@ -705,13 +706,13 @@ func _show_campaign_poem(chapter: int) -> void:
 	art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var shade := TextureRect.new()
 	var gradient := Gradient.new()
-	gradient.colors = PackedColorArray([Color(0, 0, 0, 0), Color(0, 0, 0, 0.88)])
+	gradient.colors = PackedColorArray([Color(0, 0, 0, 0.38), Color(0, 0, 0, 0.88)])
 	var shading := GradientTexture2D.new()
 	shading.gradient = gradient
 	shading.width = 256
 	shading.height = 256
-	shading.fill_from = Vector2(0.28, 0.12)
-	shading.fill_to = Vector2(1.0, 1.0)
+	shading.fill_from = Vector2(0.5, 0.0)
+	shading.fill_to = Vector2(0.5, 1.0)
 	shade.texture = shading
 	shade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -724,14 +725,21 @@ func _show_campaign_poem(chapter: int) -> void:
 	var final_chapter: bool = chapter == CAMPAIGN.COUNT
 	var panel := VBoxContainer.new()
 	stage.add_child(panel)
-	panel.anchor_left = 0.38 if final_chapter else 0.54
-	panel.anchor_top = 0.10 if final_chapter else 0.48
-	panel.anchor_right = 1.0
+	panel.anchor_left = 0.15
+	panel.anchor_top = 0.14
+	panel.anchor_right = 0.85
 	panel.anchor_bottom = 1.0
-	panel.offset_left = 12
-	panel.offset_right = -28
 	panel.offset_bottom = -22
-	panel.add_theme_constant_override("separation", 8)
+	panel.add_theme_constant_override("separation", 12)
+	var briefing := _text(CAMPAIGN_DIALOGUE.briefing(chapter), 22, Color("#f0eee8"))
+	briefing.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	briefing.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	briefing.add_theme_constant_override("outline_size", 4)
+	panel.add_child(briefing)
+	if chapter > 1:
+		var preview_note := _text("Mission preview — gameplay not yet implemented", 14, Color("#dedbd3"))
+		preview_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		panel.add_child(preview_note)
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -741,33 +749,32 @@ func _show_campaign_poem(chapter: int) -> void:
 	poetry.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.add_child(poetry)
 	poetry.add_spacer(false)
-	var verse := _text(CAMPAIGN.poem(chapter), 15 if final_chapter else 19, Color("#e2ded4"))
+	var verse := _text(CAMPAIGN.poem(chapter), 15 if final_chapter else 19, Color(0.89, 0.87, 0.83, 0.74))
 	var serif := SystemFont.new()
 	serif.font_names = PackedStringArray(["Georgia", "Liberation Serif", "DejaVu Serif", "Noto Serif"])
+	serif.font_italic = true
 	verse.add_theme_font_override("font", serif)
 	verse.add_theme_constant_override("outline_size", 2)
 	verse.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	verse.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	verse.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	poetry.add_child(verse)
 	if final_chapter:
 		var credit := _text(CAMPAIGN.CREDIT, 13, Color("#c1bdb4"))
 		credit.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		credit.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		credit.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		poetry.add_child(credit)
 	var actions := HBoxContainer.new()
 	panel.add_child(actions)
 	actions.add_child(_button("Back", _show_campaign_menu))
 	actions.add_spacer(false)
-	var advance := _button("Continue", _show_campaign_story.bind(chapter, false, 0))
+	var advance := _button("Begin mission" if chapter == 1 else "Begin preview", _start_campaign_match.bind(chapter))
 	actions.add_child(advance)
 	advance.grab_focus()
 	# Animations are owned by the page and stop automatically on navigation.
 	# Controls remain visible and usable from the first frame.
 	art.modulate.a = 0.0
-	poetry.modulate.a = 0.0
-	var fade := stage.create_tween().set_parallel(true)
+	var fade := stage.create_tween()
 	fade.tween_property(art, "modulate:a", 1.0, 1.5)
-	fade.tween_property(poetry, "modulate:a", 1.0, 1.5).set_delay(2.0)
 
 func _show_campaign_story(chapter: int, ending: bool, index: int = 0) -> void:
 	var pages: Array = CAMPAIGN.story_pages(chapter, ending)
