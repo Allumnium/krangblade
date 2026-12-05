@@ -13,6 +13,47 @@ These are planned changes, not current gameplay. The power-based transit target 
 - [ ] CAM-1 — Campaign setting: humans originally developed advanced machine intelligences which constructed the gateway network before going rogue. Human engineers can operate, power, deactivate and reactivate gateways but cannot reproduce or fully comprehend them. The original intelligence/network fragmented into independently evolved factions with divergent goals; some are hostile, some neutral/cooperative, and some allied with or protecting humans. Rogue machine factions are a primary campaign enemy, not an inherently hostile species; machine factions may fight each other. The Commercial Empire seeks reconnection and commerce. Keep the original intelligence name, exact chronology, cause of rebellion/fragmentation, and historical responsibility deliberately vague. No fixed AXIOM name or definitive origin story.
 - [ ] CAM-2 — Deferred campaign design after regional/faction stabilization: exploration of dormant links, unknown regions, human and machine diplomacy, machine civil conflict and gateway containment/restoration. Consider shared machine roster with divergent strategic personalities (protective, aggressive, experimental, archival, reunification-oriented); names, roles, machine economy/units, mission sequence, campaign persistence, co-op and PvE modes remain proposals, not authorized implementation. Favor existing simulation/tutorial/voice infrastructure and a bounded campaign scope; preserve the existing multiplayer roadmap.
 
+## CAM-3 — Campaign poem and eight-mission structure (approved v0.203.13)
+
+- [ ] The user-supplied poem below is the cornerstone of the entire story. Exactly eight campaign levels: pre-mission splash pages for levels 1–7 show only the corresponding stanza in original order; level 8 shows the entire poem before gameplay. Preserve wording, punctuation, capitalization and stanza ordering; source line wrapping can be adapted for screen readability, with no editorial rewrite without approval. No canonical title or attributed author specified. The trailing quotation mark in the user message is treated as a quotation delimiter, not a verse character.
+- [ ] Design each mission around its stanza's theme through objectives, faction behavior and consequences, not just briefing exposition. The final mission synthesizes incentives, accountable power, productive wealth, constructive competition and cooperation across differences. The eight-level count and splash sequence are approved; mission names, specific plots, UI art, timing, narration, and persistence remain to be designed. Maintain readable full-poem layout at supported screen sizes, localization readiness and an explicit continue action; verify correct stanza mapping and final full text before mission start. Campaign implementation remains deferred under CAM-2.
+
+### Canonical campaign poem
+
+> The trouble is not that the wicked exist,  
+> Nor that temptation is hard to resist.  
+> It's the rules of the game and the prizes we give  
+> That shape the ambitions by which people live.  
+>
+> Where cruelty pays, the cruel will rise;  
+> Where honesty costs, the clever tell lies.  
+> For virtue is fragile when vice is rewarded,  
+> And freedom is fragile when power is hoarded.  
+>
+> Power is safest when borrowed, not owned,  
+> When those who bestow it can reclaim the throne.  
+> For freedom that rests on a ruler's goodwill  
+> Is freedom that lasts while the ruler wills.  
+>
+> There is nothing inherently wrong with greed,  
+> If fortune is found in fulfilling a need.  
+> Let wealth be the fruit of abundance created,  
+> Not of a scarcity deliberately cultivated.  
+>
+> Imagine if nations competed for fame  
+> By curing diseases and ending our pain;  
+> If greatness were measured by what they could give,  
+> Not whose permission the others need to live.  
+>
+> We need not all love, nor believe, nor agree,  
+> To share in the fruits of prosperity.  
+> Neither saint nor sinner need change their mind  
+> When their fortunes are tied to those of mankind.  
+>
+> Perhaps the greatest achievement of our kind Is not to reform the human mind,  
+> But to build a world where, by design,  
+> The surest way to better your life is to better mine.  
+
 ## Strategic identity and regional warfare — approved design direction (v0.201.18)
 
 Updated after review of all 35 design questions; all high-level defaults approved, except the NPC Empire uses the Commercial faction rather than a separate exclusive faction. This section supersedes older roadmap requirements for Shared research, Council voting, Lab ship RP production, direct planetary production and planetary upgrades once the corresponding migration is implemented. Preserve existing mode-specific victory conditions and pending validation tasks. Implementation sequencing below is proposed; unresolved balance details are not final.
