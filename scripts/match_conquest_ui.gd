@@ -164,6 +164,11 @@ func draw(state: Dictionary) -> void:
 	var x: float = maxf(HUD_INSET + 8.0, map_canvas.size.x - HUD_INSET - OBJECTIVES_WIDTH)
 	var edge: float = map_canvas.size.x - CONTENT_RIGHT_MARGIN
 	var y: float = header_height + 24.0
+	if state.has("campaign_mission"):
+		_draw_heading(font, "OBJECTIVES", y)
+		if objectives_expanded:
+			_draw_campaign_objectives(state["campaign_mission"], font, x, edge, y + 24.0)
+		return
 	if not bool(session.get("tutorial_active")):
 		_draw_heading(font, "OBJECTIVES", y)
 	if objectives_expanded and not bool(session.get("tutorial_active")):
@@ -185,6 +190,26 @@ func draw(state: Dictionary) -> void:
 	objectives_overlay.draw_string(font, Vector2(edge - 112.0, y), value_text, HORIZONTAL_ALIGNMENT_RIGHT, 112.0, 13, _favor_color(value))
 	_draw_favor_bar(x, y + 7.0, maxf(1.0, edge - x), value)
 	_draw_standings(state, font, x, edge, y + 25.0, not favor_expanded)
+
+func _draw_campaign_objectives(mission: Dictionary, font: Font, x: float, edge: float, y: float) -> void:
+	for row in mission.get("objectives", []):
+		if row["status"] == "locked":
+			continue
+		var done: bool = row["status"] == "complete"
+		var suffix: String = " ✓" if done else "  %d/%d" % [floori(float(row["progress"])), ceili(float(row["target"]))]
+		var label: String = ("Optional: " if bool(row.get("optional", false)) else "") + str(row["text"]) + suffix
+		objectives_overlay.draw_string_outline(font, Vector2(x, y), label, HORIZONTAL_ALIGNMENT_RIGHT, edge - x, 12, 4, OUTLINE)
+		objectives_overlay.draw_string(font, Vector2(x, y), label, HORIZONTAL_ALIGNMENT_RIGHT, edge - x, 12, DONE_TINT if done else HEADER_TINT)
+		y += 19.0
+	var messages: Array = mission.get("messages", [])
+	if not messages.is_empty():
+		var message: Dictionary = messages.back()
+		y += 9.0
+		objectives_overlay.draw_string_outline(font, Vector2(x, y), str(message["speaker"]), HORIZONTAL_ALIGNMENT_RIGHT, edge - x, 12, 4, OUTLINE)
+		objectives_overlay.draw_string(font, Vector2(x, y), str(message["speaker"]), HORIZONTAL_ALIGNMENT_RIGHT, edge - x, 12, Color.WHITE)
+		y += 18.0
+		objectives_overlay.draw_string_outline(font, Vector2(x, y), str(message["text"]), HORIZONTAL_ALIGNMENT_RIGHT, edge - x, 12, 4, OUTLINE)
+		objectives_overlay.draw_string(font, Vector2(x, y), str(message["text"]), HORIZONTAL_ALIGNMENT_RIGHT, edge - x, 12, HEADER_TINT)
 
 func _draw_victory_objectives(font: Font, x: float, edge: float, y: float, _state: Dictionary) -> void:
 	if ECONOMY.conquest_enabled(_state):
@@ -424,7 +449,7 @@ func layout() -> void:
 	objectives_toggle.visible = active and not bool(session.get("tutorial_active"))
 	objectives_toggle.position = Vector2(_heading_left(font, "OBJECTIVES") - height - 4.0, roundf(header_height + 24.0 - font.get_ascent(13)))
 	objectives_toggle.size = Vector2(height, height)
-	favor_toggle.visible = active and not bool(state.get("imperial_collapsed", false))
+	favor_toggle.visible = active and not state.has("campaign_mission") and not bool(state.get("imperial_collapsed", false))
 	favor_toggle.position = Vector2(_heading_left(font, "TERRITORY CONTROL" if ECONOMY.conquest_enabled(state) else COUNCIL_HEADING) - height - 4.0, roundf(_favor_heading_y(state) - font.get_ascent(13)))
 	favor_toggle.size = Vector2(height, height)
 	_layout_notifications()
