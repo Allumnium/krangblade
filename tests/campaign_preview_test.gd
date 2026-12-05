@@ -6,6 +6,10 @@ func _initialize() -> void:
 	assert(CAMPAIGN.COUNT == 8)
 	assert(CAMPAIGN.STANZAS.size() == 7)
 	assert(CAMPAIGN.TITLES.size() == 8)
+	assert(CAMPAIGN.SPLASH_FALLBACKS.size() == 8)
+	assert(CAMPAIGN.splash_illustration(0) == null)
+	for chapter in range(1, 9):
+		assert(CAMPAIGN.splash_illustration(chapter) != null)
 	assert(CAMPAIGN.CREDIT == "A poem by OpenAI GPT6.2, Earth year 2026")
 	assert(CAMPAIGN.poem(8) == "\n\n".join(PackedStringArray(CAMPAIGN.STANZAS)))
 	assert(CAMPAIGN.poem(0).is_empty() and CAMPAIGN.beats(9, true).is_empty())

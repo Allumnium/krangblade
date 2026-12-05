@@ -653,22 +653,83 @@ func _show_campaign_poem(chapter: int) -> void:
 		_show_campaign_menu()
 		return
 	screen = "campaign_poem"
-	var col := _campaign_page()
-	col.add_spacer(false)
-	var verse := _text(CAMPAIGN.poem(chapter), 19 if chapter == CAMPAIGN.COUNT else 27)
+	var col := _root()
+	col.get_parent().hide()
+	var stage := Control.new()
+	stage.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(stage)
+	var art := TextureRect.new()
+	art.texture = CAMPAIGN.splash_illustration(chapter)
+	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stage.add_child(art)
+	art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var shade := TextureRect.new()
+	var gradient := Gradient.new()
+	gradient.colors = PackedColorArray([Color(0, 0, 0, 0), Color(0, 0, 0, 0.88)])
+	var shading := GradientTexture2D.new()
+	shading.gradient = gradient
+	shading.width = 256
+	shading.height = 256
+	shading.fill_from = Vector2(0.28, 0.12)
+	shading.fill_to = Vector2(1.0, 1.0)
+	shade.texture = shading
+	shade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stage.add_child(shade)
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var heading := _text("ACT I  ·  %02d  ·  %s" % [chapter, CAMPAIGN.TITLES[chapter - 1]], 16, Color("#dedbd3"))
+	heading.position = Vector2(24, 18)
+	heading.add_theme_constant_override("outline_size", 4)
+	stage.add_child(heading)
+	var final_chapter: bool = chapter == CAMPAIGN.COUNT
+	var panel := VBoxContainer.new()
+	stage.add_child(panel)
+	panel.anchor_left = 0.38 if final_chapter else 0.54
+	panel.anchor_top = 0.10 if final_chapter else 0.48
+	panel.anchor_right = 1.0
+	panel.anchor_bottom = 1.0
+	panel.offset_left = 12
+	panel.offset_right = -28
+	panel.offset_bottom = -22
+	panel.add_theme_constant_override("separation", 8)
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	panel.add_child(scroll)
+	var poetry := VBoxContainer.new()
+	poetry.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	poetry.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.add_child(poetry)
+	poetry.add_spacer(false)
+	var verse := _text(CAMPAIGN.poem(chapter), 15 if final_chapter else 19, Color("#e2ded4"))
+	var serif := SystemFont.new()
+	serif.font_names = PackedStringArray(["Georgia", "Liberation Serif", "DejaVu Serif", "Noto Serif"])
+	verse.add_theme_font_override("font", serif)
+	verse.add_theme_constant_override("outline_size", 2)
 	verse.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	verse.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	col.add_child(verse)
-	if chapter == CAMPAIGN.COUNT:
-		var credit := _text(CAMPAIGN.CREDIT, 14, MUTED)
-		credit.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		col.add_child(credit)
-	col.add_spacer(false)
+	verse.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	poetry.add_child(verse)
+	if final_chapter:
+		var credit := _text(CAMPAIGN.CREDIT, 13, Color("#c1bdb4"))
+		credit.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		credit.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		poetry.add_child(credit)
 	var actions := HBoxContainer.new()
-	col.add_child(actions)
+	panel.add_child(actions)
 	actions.add_child(_button("Back", _show_campaign_menu))
 	actions.add_spacer(false)
-	actions.add_child(_button("Continue", _show_campaign_story.bind(chapter, false, 0)))
+	var advance := _button("Continue", _show_campaign_story.bind(chapter, false, 0))
+	actions.add_child(advance)
+	advance.grab_focus()
+	# Animations are owned by the page and stop automatically on navigation.
+	# Controls remain visible and usable from the first frame.
+	art.modulate.a = 0.0
+	poetry.modulate.a = 0.0
+	var fade := stage.create_tween().set_parallel(true)
+	fade.tween_property(art, "modulate:a", 1.0, 1.5)
+	fade.tween_property(poetry, "modulate:a", 1.0, 1.5).set_delay(2.0)
 
 func _show_campaign_story(chapter: int, ending: bool, index: int = 0) -> void:
 	var beats: Array = CAMPAIGN.beats(chapter, ending)
