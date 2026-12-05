@@ -1,5 +1,7 @@
 # Solarchy — standing project instructions
 
+- v0.203.16: Record approved frontier civilization identity, Imperial advanced-AI prohibition, scarcity-driven adoption of autonomous AI and machine citizenship, and EVA as an autonomous colleague in CAM-4. Preserve imperfect institutions, human–machine philosophical diversity and unresolved plot details. Documentation/version only; no runtime changes or tests.
+
 - v0.203.15: Supersede v0.203.14 poem credit with exact requested wording `A poem by OpenAI GPT6.2, Earth year 2026`. Documentation/version only; no runtime changes or tests.
 
 - v0.203.14: Record the exact user-requested campaign poem credit, `A poem by OpenAI GPT6.2, 2026`, beneath the full poem on the eighth mission splash and when quoting the complete poem. Documentation/version only; no runtime changes or tests.
