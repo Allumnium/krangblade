@@ -1,0 +1,42 @@
+name: Marcus and EVA voice auditions
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/marcus-auditions.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: marcus-auditions
+  cancel-in-progress: false
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install pinned FFmpeg
+        run: |
+          python -m pip install --disable-pip-version-check --only-binary=:all: imageio-ffmpeg==0.6.0
+          mkdir -p "$RUNNER_TEMP/audio-bin"
+          ln -s "$(python -c 'import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())')" "$RUNNER_TEMP/audio-bin/ffmpeg"
+          echo "$RUNNER_TEMP/audio-bin" >> "$GITHUB_PATH"
+      - name: Generate five Marcus and EVA dialogue auditions
+        env:
+          ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
+        run: python3 tools/audio/generate_marcus_auditions.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: solarchy-marcus-auditions
+          path: |
+            marcus-auditions/*.mp3
+            marcus-auditions/raw/*.mp3
+            marcus-auditions/manifest.json
+          if-no-files-found: warn
+          retention-days: 30

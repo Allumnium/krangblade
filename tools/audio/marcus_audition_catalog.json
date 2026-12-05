@@ -1,0 +1,109 @@
+{
+  "model_id": "eleven_v4",
+  "options": [
+    {
+      "option": "A",
+      "direction": "Weathered field commander",
+      "terms": [
+        "weathered",
+        "gravelly",
+        "raspy",
+        "rough",
+        "mature",
+        "american",
+        "natural",
+        "conversational"
+      ]
+    },
+    {
+      "option": "B",
+      "direction": "Quiet, understated veteran",
+      "terms": [
+        "understated",
+        "calm",
+        "intimate",
+        "conversational",
+        "natural",
+        "mature",
+        "deep",
+        "warm"
+      ]
+    },
+    {
+      "option": "C",
+      "direction": "Rugged frontier captain",
+      "terms": [
+        "rugged",
+        "gruff",
+        "husky",
+        "american",
+        "southern",
+        "rough",
+        "character",
+        "middle aged"
+      ]
+    },
+    {
+      "option": "D",
+      "direction": "Older, burdened officer",
+      "terms": [
+        "older",
+        "old",
+        "mature",
+        "wise",
+        "authoritative",
+        "measured",
+        "warm",
+        "deep"
+      ]
+    },
+    {
+      "option": "E",
+      "direction": "Dry, grounded and paternal",
+      "terms": [
+        "dry",
+        "natural",
+        "warm",
+        "relaxed",
+        "conversational",
+        "father",
+        "middle aged",
+        "baritone"
+      ]
+    }
+  ],
+  "lines": [
+    {
+      "role": "EVA",
+      "text": "Commander, you've been awake for thirty-one hours."
+    },
+    {
+      "role": "Marcus",
+      "text": "I've had longer days."
+    },
+    {
+      "role": "EVA",
+      "text": "That is not a compelling argument."
+    },
+    {
+      "role": "Marcus",
+      "text": "Neither was the last admiral who told me to get some rest. What's our situation?"
+    },
+    {
+      "role": "EVA",
+      "text": "The convoy is safe. There is nothing more you need to do tonight."
+    },
+    {
+      "role": "Marcus",
+      "text": "You know, I used to say that to you when you were little. Somehow, you never listened either."
+    },
+    {
+      "role": "EVA",
+      "text": "Good night, Dad."
+    },
+    {
+      "role": "Marcus",
+      "text": "Good night, sweetheart."
+    }
+  ]
+}
