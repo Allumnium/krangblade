@@ -204,6 +204,7 @@ const CHAPTER_ONE_BOOK = [
 			{
 				"id": "act1_ch01_book_1_03",
 				"speaker": "Marcus",
+				"expression": "smirk",
 				"text": "Please tell me it has fewer than two engines.",
 				"audio": "res://assets/audio/campaign/audiobook/act1_ch01_book_1_03.mp3"
 			},
@@ -228,6 +229,7 @@ const CHAPTER_ONE_BOOK = [
 			{
 				"id": "act1_ch01_book_1_07",
 				"speaker": "Marcus",
+				"expression": "happy",
 				"text": "We'll take a look at it when you get home.",
 				"audio": "res://assets/audio/campaign/audiobook/act1_ch01_book_1_07.mp3"
 			},
@@ -240,6 +242,7 @@ const CHAPTER_ONE_BOOK = [
 			{
 				"id": "act1_ch01_book_1_09",
 				"speaker": "Marcus",
+				"expression": "happy",
 				"text": "Together.",
 				"audio": "res://assets/audio/campaign/audiobook/act1_ch01_book_1_09.mp3"
 			},
@@ -258,6 +261,7 @@ const CHAPTER_ONE_BOOK = [
 			{
 				"id": "act1_ch01_book_1_12",
 				"speaker": "Marcus",
+				"expression": "neutral",
 				"text": "I'll remind him. Call me when you land. I'll leave the light on.",
 				"audio": "res://assets/audio/campaign/audiobook/act1_ch01_book_1_12.mp3"
 			},
@@ -288,6 +292,7 @@ const CHAPTER_ONE_BOOK = [
 			{
 				"id": "act1_ch01_book_2_03",
 				"speaker": "Marcus",
+				"expression": "concerned",
 				"text": "Eevee? What's going on?",
 				"audio": "res://assets/audio/campaign/audiobook/act1_ch01_book_2_03.mp3"
 			},
@@ -300,6 +305,7 @@ const CHAPTER_ONE_BOOK = [
 			{
 				"id": "act1_ch01_book_2_05",
 				"speaker": "Marcus",
+				"expression": "concerned",
 				"text": "Where's the crew? Find someone in uniform.",
 				"audio": "res://assets/audio/campaign/audiobook/act1_ch01_book_2_05.mp3"
 			},
@@ -312,6 +318,7 @@ const CHAPTER_ONE_BOOK = [
 			{
 				"id": "act1_ch01_book_2_07",
 				"speaker": "Marcus",
+				"expression": "concerned",
 				"text": "Listen to me. Stay where you are. I'm calling Cass.",
 				"audio": "res://assets/audio/campaign/audiobook/act1_ch01_book_2_07.mp3"
 			},
@@ -324,6 +331,7 @@ const CHAPTER_ONE_BOOK = [
 			{
 				"id": "act1_ch01_book_2_09",
 				"speaker": "Marcus",
+				"expression": "sad",
 				"text": "I'm here.",
 				"audio": "res://assets/audio/campaign/audiobook/act1_ch01_book_2_09.mp3"
 			},
@@ -360,6 +368,7 @@ const CHAPTER_ONE_BOOK = [
 			{
 				"id": "act1_ch01_book_3_03",
 				"speaker": "Marcus",
+				"expression": "concerned",
 				"text": "My daughter's on that convoy.",
 				"audio": "res://assets/audio/campaign/audiobook/act1_ch01_book_3_03.mp3"
 			},
@@ -372,6 +381,7 @@ const CHAPTER_ONE_BOOK = [
 			{
 				"id": "act1_ch01_book_3_05",
 				"speaker": "Marcus",
+				"expression": "angry",
 				"text": "Then give me something to do.",
 				"audio": "res://assets/audio/campaign/audiobook/act1_ch01_book_3_05.mp3"
 			},
@@ -396,6 +406,7 @@ const CHAPTER_ONE_BOOK = [
 			{
 				"id": "act1_ch01_book_3_09",
 				"speaker": "Marcus",
+				"expression": "concerned",
 				"text": "What is it?",
 				"audio": "res://assets/audio/campaign/audiobook/act1_ch01_book_3_09.mp3"
 			},
@@ -408,6 +419,7 @@ const CHAPTER_ONE_BOOK = [
 			{
 				"id": "act1_ch01_book_3_11",
 				"speaker": "Marcus",
+				"expression": "surprised",
 				"text": "Someone shut it down?",
 				"audio": "res://assets/audio/campaign/audiobook/act1_ch01_book_3_11.mp3"
 			},
@@ -420,6 +432,7 @@ const CHAPTER_ONE_BOOK = [
 			{
 				"id": "act1_ch01_book_3_13",
 				"speaker": "Marcus",
+				"expression": "concerned",
 				"text": "Can we reopen it?",
 				"audio": "res://assets/audio/campaign/audiobook/act1_ch01_book_3_13.mp3"
 			},
@@ -432,6 +445,7 @@ const CHAPTER_ONE_BOOK = [
 			{
 				"id": "act1_ch01_book_3_15",
 				"speaker": "Marcus",
+				"expression": "concerned",
 				"text": "How old?",
 				"audio": "res://assets/audio/campaign/audiobook/act1_ch01_book_3_15.mp3"
 			},
@@ -444,6 +458,7 @@ const CHAPTER_ONE_BOOK = [
 			{
 				"id": "act1_ch01_book_3_17",
 				"speaker": "Marcus",
+				"expression": "angry",
 				"text": "Get the fleet ready.",
 				"audio": "res://assets/audio/campaign/audiobook/act1_ch01_book_3_17.mp3"
 			},
@@ -456,6 +471,7 @@ const CHAPTER_ONE_BOOK = [
 			{
 				"id": "act1_ch01_book_3_19",
 				"speaker": "Marcus",
+				"expression": "angry",
 				"text": "I didn't ask them to.",
 				"audio": "res://assets/audio/campaign/audiobook/act1_ch01_book_3_19.mp3"
 			},
@@ -486,6 +502,7 @@ const CHAPTER_ONE_BOOK = [
 			{
 				"id": "act1_ch01_book_4_03",
 				"speaker": "Marcus",
+				"expression": "concerned",
 				"text": "How long until we can leave?",
 				"audio": "res://assets/audio/campaign/audiobook/act1_ch01_book_4_03.mp3"
 			},
@@ -504,6 +521,7 @@ const CHAPTER_ONE_BOOK = [
 			{
 				"id": "act1_ch01_book_4_06",
 				"speaker": "Marcus",
+				"expression": "neutral",
 				"text": "Let's go.",
 				"audio": "res://assets/audio/campaign/audiobook/act1_ch01_book_4_06.mp3"
 			}
@@ -594,11 +612,24 @@ static func scene_music_path(page: Dictionary) -> String:
 	return str(page.get("music", ""))
 
 # Transparent waist-up sprites, reusable across backgrounds. Narration has no sprite.
-static func speaker_portrait(speaker: String) -> Texture2D:
+static func cue_expression(cue: Dictionary) -> String:
+	if cue.has("expression"):
+		return str(cue["expression"])
+	match str(cue.get("id", "")):
+		"act1_ch01_radio_arrival_reply":
+			return "concerned"
+		"act1_ch01_radio_route_reply":
+			return "neutral"
+		"act1_ch01_radio_success":
+			return "happy"
+	return "neutral"
+
+static func speaker_portrait(speaker: String, expression: String = "neutral") -> Texture2D:
 	if speaker.is_empty() or speaker == "Narrator":
 		return null
 	var key: String = speaker.to_lower().replace(" ", "_")
-	var path: String = "res://assets/campaign/portraits/%s.png" % key
-	if ResourceLoader.exists(path):
-		return load(path) as Texture2D
+	for suffix in ["_" + expression, "_neutral", ""]:
+		var path: String = "res://assets/campaign/portraits/%s%s.png" % [key, suffix]
+		if ResourceLoader.exists(path):
+			return load(path) as Texture2D
 	return null

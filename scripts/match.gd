@@ -159,6 +159,7 @@ const EVA_TUTORIAL = {
 var campaign_radio: AudioStreamPlayer
 var campaign_radio_seen: Dictionary = {}
 var campaign_radio_queue: Array[Dictionary] = []
+var campaign_radio_read_until: int = 0
 var unit_voice: AudioStreamPlayer
 var unit_voice_last_ms: int = -3000
 var unit_voice_command_ms: int = -6000
@@ -4132,7 +4133,7 @@ func _refresh_match_result(state: Dictionary) -> void:
 	if not result.is_empty() and not match_result_shown:
 		# Let terminal communications finish before the result popup covers
 		# the playfield. The scene still processes while simulation speed is 0.
-		if int(session.get("campaign_preview_chapter")) == 1 and (campaign_radio.playing or not campaign_radio_queue.is_empty() or campaign_radio_seen.size() < state.get("campaign_mission", {}).get("messages", []).size()):
+		if int(session.get("campaign_preview_chapter")) == 1 and (campaign_radio.playing or Time.get_ticks_msec() < campaign_radio_read_until or not campaign_radio_queue.is_empty() or campaign_radio_seen.size() < state.get("campaign_mission", {}).get("messages", []).size()):
 			return
 		match_result_shown = true
 		if is_instance_valid(codex):
@@ -5840,20 +5841,24 @@ func _pulse_campaign_radio() -> void:
 		campaign_radio.stop()
 	if campaign_radio.playing:
 		return
+	if Time.get_ticks_msec() < campaign_radio_read_until:
+		return
+	conquest_ui.clear_campaign_message()
 	while not campaign_radio_queue.is_empty():
 		var message: Dictionary = campaign_radio_queue.pop_front()
 		notice_ui.post_campaign_message(int(mission["chapter"]), message)
-		conquest_ui.campaign_message = message
-		objectives_overlay.queue_redraw()
+		conquest_ui.show_campaign_message(message)
+		campaign_radio_read_until = Time.get_ticks_msec() + clampi(str(message.get("text", "")).length() * 45, 2200, 7000)
 		var path: String = str(message.get("audio", ""))
 		if muted or path.is_empty() or not ResourceLoader.exists(path):
-			continue
+			return
 		var stream := load(path) as AudioStream
 		if stream == null:
-			continue
+			return
 		if is_instance_valid(unit_voice):
 			unit_voice.stop()
 		campaign_radio.stream = stream
+		campaign_radio_read_until = 0
 		campaign_radio.play()
 		return
 
