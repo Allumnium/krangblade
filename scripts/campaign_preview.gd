@@ -588,3 +588,17 @@ static func illustration(key: String) -> Texture2D:
 	if image.load_svg_from_string(svg) != OK:
 		return null
 	return ImageTexture.create_from_image(image)
+
+# Optional authored scene score; never substitute the random gameplay/menu score.
+static func scene_music_path(page: Dictionary) -> String:
+	return str(page.get("music", ""))
+
+# Transparent waist-up sprites, reusable across backgrounds. Narration has no sprite.
+static func speaker_portrait(speaker: String) -> Texture2D:
+	if speaker.is_empty() or speaker == "Narrator":
+		return null
+	var key: String = speaker.to_lower().replace(" ", "_")
+	var path: String = "res://assets/campaign/portraits/%s.png" % key
+	if ResourceLoader.exists(path):
+		return load(path) as Texture2D
+	return null
