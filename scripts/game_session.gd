@@ -145,7 +145,8 @@ func start_tutorial() -> bool:
 func start_campaign_preview(chapter: int) -> bool:
 	if chapter < 1 or chapter > 8 or phase != "offline":
 		return false
-	return start_solo(1, [2], [], 8100 + chapter, "Hub", RULES.MODE_CONQUEST, MAP.DEFAULT_PIRATES, {"size": "Compact", "ai_difficulty": "Easy", "research_mode": "Individual"}, false, chapter)
+	var spec: Dictionary = ECONOMY.CAMPAIGN_MISSION.definition(chapter)
+	return start_solo(1, spec["opponents"], [], spec["seed"], spec["layout"], RULES.MODE_CONQUEST, MAP.DEFAULT_PIRATES, spec["settings"], false, chapter)
 
 func take_campaign_preview_return() -> Dictionary:
 	var result: Dictionary = campaign_preview_return
@@ -198,7 +199,7 @@ func leave_solo() -> void:
 	if not is_solo or phase != "match":
 		return
 	var chapter: int = campaign_preview_chapter
-	var completed: bool = chapter > 0 and economy.get("match_result", {}).get("reason", "") == "campaign_preview"
+	var completed: bool = chapter > 0 and economy.get("match_result", {}).get("reason", "") in ["campaign_preview", "campaign_complete"]
 	_reset_network()
 	if chapter > 0:
 		campaign_preview_return = {"chapter": chapter, "victory": completed}
@@ -863,6 +864,8 @@ func _activate_match(snapshot: Dictionary, map_seed: int) -> void:
 	economy["time_speed"] = 1
 	economy["eliminated"] = []
 	economy["match_result"] = {}
+	if is_solo and campaign_preview_chapter > 0:
+		ECONOMY.initialize_campaign_mission(economy)
 	ECONOMY.initialize_match_statistics(economy)
 	if not is_solo and multiplayer.is_server():
 		replication_map_template = (economy["map"] as Dictionary).duplicate(true)

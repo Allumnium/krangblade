@@ -1,6 +1,7 @@
 extends RefCounted
 ## Development-only balance configuration. No advanced recipes have been defined.
 # Single source of truth for accepted authoritative time-speed values.
+const CAMPAIGN_MISSION = preload("res://scripts/campaign_mission.gd")
 const REGIONAL_TRANSIT = preload("res://scripts/regional_transit.gd")
 const REGIONAL_TOPOLOGY = preload("res://scripts/regional_topology.gd")
 const AUTHORITY_MATCH_SPEEDS: Array[int] = [0, 1, 2, 5]
@@ -18691,16 +18692,51 @@ static func _conquest_outcome(state: Dictionary, viable: Dictionary, eliminated:
 	state["conquest_since"] = since
 	return changed
 
+static func initialize_campaign_mission(state: Dictionary) -> void:
+	var chapter: int = int(state.get("map", {}).get("campaign_preview_chapter", 0))
+	if chapter > 0:
+		state["campaign_mission"] = CAMPAIGN_MISSION.begin(CAMPAIGN_MISSION.definition(chapter))
+
+static func _advance_campaign_mission(state: Dictionary) -> bool:
+	if not state.has("campaign_mission"):
+		initialize_campaign_mission(state)
+	var mission: Dictionary = state.get("campaign_mission", {})
+	if mission.is_empty():
+		return false
+	var facts: Dictionary = {"elapsed": float(state.get("elapsed", 0.0))}
+	if int(mission["chapter"]) == 1:
+		var scouts: int = 0
+		var gates: int = 0
+		var viable: bool = false
+		for ship in state.get("ships", []):
+			if int(ship.get("owner", 0)) != 1:
+				continue
+			if ship.get("kind", "") == "scout":
+				scouts += 1
+			if ship.get("kind", "") == "colony_ship":
+				viable = true
+		for system in state.get("planets", []):
+			if int(system.get("owner", 0)) == 1 and has_station(system):
+				viable = true
+		for index in range((state.get("map", {}).get("gates", []) as Array).size()):
+			if discovered(state, 1, "gates", index):
+				gates += 1
+		facts.merge({"scouts": scouts, "gates": gates, "viable": viable})
+	var changed: bool = CAMPAIGN_MISSION.advance(mission, facts)
+	if mission["status"] == "complete" or mission["status"] == "failed":
+		var success: bool = mission["status"] == "complete"
+		state["match_result"] = {"team": _combat_group(state, 1) if success else 0, "winner": 1 if success else 0, "reason": "campaign_complete" if success and int(mission["chapter"]) == 1 else ("campaign_preview" if success else "campaign_failed"), "elapsed": facts["elapsed"]}
+		state["time_speed"] = 0
+		return true
+	return changed
+
 static func update_match_outcome(state: Dictionary) -> bool:
 	if not state.get("match_result", {}).is_empty():
 		return false
-	# Temporary campaign-only outcome; ordinary conquest and multiplayer have no marker.
+	# Solo campaign marker is installed only by GameSession; never use the
+	# ordinary conquest outcome for an authored scenario.
 	if int(state.get("map", {}).get("campaign_preview_chapter", 0)) > 0:
-		if float(state.get("elapsed", 0.0)) < 5.0:
-			return false
-		state["match_result"] = {"team": _combat_group(state, 1), "winner": 1, "reason": "campaign_preview", "elapsed": float(state["elapsed"])}
-		state["time_speed"] = 0
-		return true
+		return _advance_campaign_mission(state)
 	var starting_teams: Dictionary = {}
 	for player in state["teams"]:
 		if not is_imperial_owner(state, int(player)):

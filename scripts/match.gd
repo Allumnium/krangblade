@@ -194,6 +194,7 @@ var command_grids: Dictionary = {}
 var hotkeys := COMMAND_HOTKEYS.new()
 var match_settings := MATCH_SETTINGS.new()
 var notice_ui := MATCH_NOTICE_UI.new()
+var campaign_leave_button: Button
 var station_commands: VBoxContainer
 var foreign_trade_grid: GridContainer
 var planet_command_grid: GridContainer
@@ -1077,7 +1078,7 @@ func _build_match_dialogs() -> void:
 	match_result_dialog.ok_button_text = "Review map"
 	add_child(match_result_dialog)
 	match_result_dialog.close_requested.connect(match_result_dialog.hide)
-	match_result_dialog.add_button("Continue story" if int(session.get("campaign_preview_chapter")) > 0 else "Leave match", false, "leave")
+	campaign_leave_button = match_result_dialog.add_button("Continue story" if int(session.get("campaign_preview_chapter")) > 0 else "Leave match", false, "leave")
 	result_statistics = ScrollContainer.new()
 	result_statistics.hide()
 	match_result_dialog.add_child(result_statistics)
@@ -4159,13 +4160,21 @@ func _refresh_match_result(state: Dictionary) -> void:
 		if result.get("reason", "") == "campaign_preview":
 			outcome = "Mission complete"
 			reason = "Campaign preview — automatic victory"
+		elif result.get("reason", "") == "campaign_complete":
+			outcome = "Mission complete"
+			reason = "Campaign objectives completed"
+		elif result.get("reason", "") == "campaign_failed":
+			outcome = "Mission failed"
+			reason = "Expedition lost — return to chapter selection to retry"
+			if is_instance_valid(campaign_leave_button):
+				campaign_leave_button.text = "Return to chapters"
 		elif result.get("reason", "") == "favor":
 			reason = "%.0f Imperial favor" % ECONOMY.IMPERIAL_FAVOR_MAX
 		elif result.get("reason", "") == "territory":
 			reason = "Held 60% of star systems for 60 seconds"
 		elif result.get("reason", "") == "imperial_capital":
 			reason = "Imperial capital destroyed"
-		if team == 0:
+		if team == 0 and result.get("reason", "") != "campaign_failed":
 			reason = "No surviving victor"
 		match_result_dialog.ok_button_text = "Review map"
 		_build_result_statistics(state, outcome, reason)
