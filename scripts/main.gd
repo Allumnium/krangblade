@@ -14,6 +14,7 @@ const HOTKEYS = preload("res://scripts/command_hotkeys.gd")
 const CARD_UI = preload("res://scripts/command_card_ui.gd")
 const CODEX = preload("res://scripts/codex.gd")
 const CAMPAIGN = preload("res://scripts/campaign_preview.gd")
+const CAMPAIGN_DIALOGUE = preload("res://scripts/campaign_dialogue.gd")
 const TEXT := HUD.TEXT
 const MUTED := HUD.MUTED
 const MENU_SPLASH: String = "Praise the Sun!"
@@ -778,7 +779,7 @@ func _show_campaign_story(chapter: int, ending: bool, index: int = 0) -> void:
 	if index + 1 < beats.size():
 		actions.add_child(_button("Continue", _show_campaign_story.bind(chapter, ending, index + 1)))
 	elif not ending:
-		var objective := _text(CAMPAIGN.OBJECTIVES[chapter - 1], 16, MUTED)
+		var objective := _text(CAMPAIGN_DIALOGUE.briefing(chapter), 16, MUTED)
 		objective.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		col.add_child(objective)
 		actions.add_child(_button("Start mission", _start_campaign_match.bind(chapter)))
