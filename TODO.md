@@ -1,5 +1,7 @@
 # Solarchy — development TODO
 
+- [ ] v0.203.11 neutral system details: verify live and remembered unclaimed systems, planet count, positive/negative/zero resource modifiers, unavailable planetary production and selection transitions on current main; local parse and normal/constrained visual review passed on uploaded baseline with exact edited match.gd. Preserve fog rules, Colonize and existing station details.
+
 ## Gateway power and campaign setting — approved direction (v0.203.8)
 
 These are planned changes, not current gameplay. The power-based transit target supersedes REG-1's fixed 20-second charge once implemented; preserve the current validated regional behavior until migration.

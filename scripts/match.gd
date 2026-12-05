@@ -354,6 +354,8 @@ var population_icons: Dictionary = {}
 var production_summary: VBoxContainer
 var production_values: Dictionary = {}
 var system_owner_label: Label
+var neutral_system_details: VBoxContainer
+var neutral_system_values: Dictionary = {}
 var leave: Button
 var match_menu: AcceptDialog
 var codex: Window
@@ -1397,6 +1399,7 @@ func _build_station_overview() -> void:
 	station_columns.add_theme_constant_override("separation", 8)
 	station_columns.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	planet_overview.add_child(station_columns)
+	_build_neutral_system_details()
 	population_label = _label("", 13)
 	population_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 	population_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1643,6 +1646,38 @@ func _available_cost_resources(p: Dictionary, yard: int = -1) -> Dictionary:
 	available["GC"] = ECONOMY.credit_balance(_state(), _me())
 	available["Population"] = ECONOMY.available_crew_population(p, yard, "", _state())
 	return available
+
+# A surveyed, unclaimed system has potential yields but no operating station.
+func _build_neutral_system_details() -> void:
+	neutral_system_details = VBoxContainer.new()
+	neutral_system_details.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	neutral_system_details.add_theme_constant_override("separation", 2)
+	station_columns.add_child(neutral_system_details)
+	for key in ["Planets"] + ECONOMY.RESOURCES:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 4)
+		neutral_system_details.add_child(row)
+		if ECONOMY.RESOURCES.has(key):
+			var icon := TextureRect.new()
+			HUD.fixed_icon(icon, HUD.resource_icon(key, 16), 16)
+			row.add_child(icon)
+		var caption := _label(HUD.resource_name(key) if ECONOMY.RESOURCES.has(key) else key, 12)
+		caption.autowrap_mode = TextServer.AUTOWRAP_OFF
+		caption.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(caption)
+		var value := _label("", 12)
+		value.autowrap_mode = TextServer.AUTOWRAP_OFF
+		value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		value.custom_minimum_size.x = 48
+		row.add_child(value)
+		neutral_system_values[key] = value
+	neutral_system_details.hide()
+
+func _refresh_neutral_system_details(p: Dictionary) -> void:
+	neutral_system_values["Planets"].text = str(int(p.get("planet_count", 0)))
+	for resource in ECONOMY.RESOURCES:
+		var value: Label = neutral_system_values[resource]
+		_set_production_bonus(value, p, resource, true)
 
 func _build_production_summary() -> void:
 	var header := HBoxContainer.new()
@@ -3979,6 +4014,7 @@ func _refresh() -> void:
 		station_details.reparent(details_parent, false)
 		details_parent.move_child(station_details, 0)
 	station_details.visible = station_selected or yard_selected
+	neutral_system_details.visible = planet_overview.visible and not station_selected and int(p.get("owner", -1)) == 0
 	_refresh_building_group(state)
 	var own_system: bool = system_live and int(p.get("owner", -1)) == _me()
 	var owned_station: bool = station_selected and not other_selected and not body_selected and not yard_selected and own_system and ECONOMY.has_station(p)
@@ -4065,6 +4101,8 @@ func _refresh() -> void:
 	system_owner_label.text = name_text
 	system_owner_label.tooltip_text = system_owner_label.text
 	system_owner_label.add_theme_color_override("font_color", _empire_color(owner).lerp(HUD.MUTED, 0.28))
+	if neutral_system_details.visible:
+		_refresh_neutral_system_details(p)
 	_refresh_local_resources(p)
 	_update_trade_stock(p)
 	if building_selection_kind == "station" and not grouped_buildings:
@@ -4073,13 +4111,22 @@ func _refresh() -> void:
 		_refresh_station_primary(p, owned)
 		_refresh_station_build(p, owned)
 
+func _set_production_bonus(label: Label, p: Dictionary, resource: String, neutral_preview: bool = false) -> void:
+	if neutral_preview and not ECONOMY.production_available(p, resource):
+		label.text = "N/A"
+		label.add_theme_color_override("font_color", HUD.MUTED)
+		label.tooltip_text = "Planetary %s production unavailable" % HUD.resource_name(resource).to_lower()
+		return
+	var delta: int = roundi(100.0 * ECONOMY.production_modifier(p, resource)) - 100
+	label.text = ("0%" if neutral_preview else "—") if delta == 0 else "%+d%%" % delta
+	label.add_theme_color_override("font_color", HUD.ACCENT if delta > 0 else (Color("#e4a479") if delta < 0 else HUD.MUTED))
+	if neutral_preview:
+		label.tooltip_text = "%s production modifier relative to base output" % HUD.resource_name(resource)
+
 func _refresh_local_resources(p: Dictionary) -> void:
 	for resource in ECONOMY.RESOURCES:
 		production_values[resource]["level"].text = str(int(p["levels"][resource]) + int(p.get("buildings", {}).get(resource, 0)))
-		var percent: int = roundi(100.0 * ECONOMY.production_modifier(p, resource))
-		var bonus: Label = production_values[resource]["bonus"]
-		bonus.text = "—" if percent == 100 else "%d%%" % (percent - 100) if percent < 100 else "+%d%%" % (percent - 100)
-		bonus.add_theme_color_override("font_color", HUD.ACCENT if percent > 100 else (Color("#e4a479") if percent < 100 else HUD.MUTED))
+		_set_production_bonus(production_values[resource]["bonus"], p, resource)
 		var annual: float = ECONOMY.rate(p, resource)
 		var delta_label: Label = production_values[resource]["rate"]
 		MATCH_RESOURCE_HUD.set_resource_delta(delta_label, annual)

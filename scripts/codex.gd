@@ -343,7 +343,7 @@ func _trade() -> void:
 	_related([1, 3, 6, 10, 11])
 
 func _expansion() -> void:
-	_body("Build a Colony Ship at a Medium or Large shipyard. Right-click a neutral system or use its Colonize command. The ship becomes a station with a Small shipyard.")
+	_body("Select a surveyed neutral system to compare its planet count and production modifiers. Build a Colony Ship at a Medium or Large shipyard. Right-click a neutral system or use its Colonize command. The ship becomes a station with a Small shipyard.")
 	_body("Build production and supply the new colony. Habitable systems support better population growth; orbital housing supports planetless systems.")
 	_note("Stations establish territory. Destroying one removes its claim. Pirates may claim systems or establish frontier outposts.")
 	_related([2, 6, 7, 8])
