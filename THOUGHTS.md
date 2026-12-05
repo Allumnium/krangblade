@@ -1,5 +1,7 @@
 # Solarchy — active thoughts
 
+- v0.203.9: Extend threaded regional ENet smoke to Crown Hub (two players) and Ring (three players), sharing the existing Conquest transit scenario and checking replicated Imperial capital ownership and neutral bilateral trade. Conquest asserts no Imperial owner. Local all five Crown processes passed on the uploaded v0.203.1 engine with the same regional test logic; ObjectDB shutdown warnings persisted. Exact current main runtime and full CI pending. v0.203.7 CI run 47400375062 passed fog performance and eight ENet scenarios; core construction and normal 2/3-peer tests failed. No gameplay or Codex changes; REG-1P design and fixed-charge preview unchanged.
+
 - v0.203.8: Record approved fractured machine-intelligence campaign direction and gateway operating-power isolation/ship-powered group transit roadmap. Preserve ambiguous lore and provisional balance; documentation/version only, no gameplay changes or runtime validation.
 
 Campaign/gateway follow-up: REG-1P and CAM-1/2 in TODO.md capture the agreed direction. Keep unknown lore unknown; playtest group-power incentives and isolation without turning power into an unrelated economy system. Campaign implementation remains deferred.

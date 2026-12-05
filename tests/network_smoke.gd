@@ -77,7 +77,7 @@ func _begin() -> void:
 		return
 	# The detailed fixture mutates canonical state; the threaded mode exercises
 	# only public ENet commands and detached snapshots.
-	session.set("threaded_authority_requested", mode in ["threaded", "individual", "regional"])
+	session.set("threaded_authority_requested", mode in ["threaded", "individual", "regional", "regional-crown"])
 	session.connect("phase_changed", _phase_changed)
 	session.connect("roster_changed", _roster_changed)
 	# Multi-peer stress has much less CPU per Godot process on CI runners.
@@ -108,12 +108,13 @@ func _roster_changed() -> void:
 	if session == null or str(session.get("phase")) != "lobby" or saw_match:
 		return
 	var roster: Dictionary = session.get("players")
-	if mode == "regional":
+	if mode in ["regional", "regional-crown"]:
 		var preset: String = "Hub" if expected_players == 2 else "Ring"
+		var game_mode: String = RULES.MODE_RTS if mode == "regional-crown" else RULES.MODE_CONQUEST
 		if role == "host":
 			if not color_requested:
 				color_requested = true
-				session.call("choose_game_mode", RULES.MODE_CONQUEST)
+				session.call("choose_game_mode", game_mode)
 				session.call("choose_map_layout", preset)
 				session.call("choose_lobby_seed", 827)
 			if roster.size() == expected_players and not started and bool(session.call("can_start")):
@@ -121,7 +122,7 @@ func _roster_changed() -> void:
 				session.call_deferred("start_match")
 		else:
 			var peer_id: int = session.multiplayer.get_unique_id()
-			if roster.has(peer_id) and session.get("game_mode") == RULES.MODE_CONQUEST and session.get("map_layout") == preset and int(session.get("lobby_map_seed")) == 827 and not ready_sent:
+			if roster.has(peer_id) and session.get("game_mode") == game_mode and session.get("map_layout") == preset and int(session.get("lobby_map_seed")) == 827 and not ready_sent:
 				session.call("choose_map_layout", "Radial")
 				if session.get("map_layout") != preset:
 					_fail("Guest changed host-owned regional preset.")
@@ -192,7 +193,7 @@ func _phase_changed() -> void:
 			session.call_deferred("leave_session")
 	elif phase == "match" and not saw_match:
 		saw_match = true
-		if mode == "regional":
+		if mode in ["regional", "regional-crown"]:
 			call_deferred("_begin_regional_network_check")
 			return
 		if mode == "individual":
@@ -503,8 +504,8 @@ func _phase_changed() -> void:
 			elif mode == "normal":
 				create_timer(0.25).timeout.connect(_return_after_all_verified)
 	elif phase == "lobby" and saw_loading and not finishing:
-		if mode in ["threaded", "individual", "regional"] and saw_match:
-			if mode == "regional" and regional_stage != 4:
+		if mode in ["threaded", "individual", "regional", "regional-crown"] and saw_match:
+			if mode in ["regional", "regional-crown"] and regional_stage != 4:
 				_fail("Returned before regional gate round trip was verified.")
 				return
 			if mode == "individual" and individual_stage != (3 if role == "host" else 2):
@@ -557,6 +558,15 @@ func _begin_regional_network_check() -> void:
 		return
 	if bool(session.get("threaded_authority_active")) != (role == "host"):
 		_fail("Regional scenario did not activate host worker.")
+		return
+	if mode == "regional-crown":
+		var imperial: int = int(state.get("imperial_owner", 0))
+		var capital: int = int(map_data.get("imperial_system", -1))
+		if imperial <= 0 or capital < 0 or int(state["planets"][capital]["owner"]) != imperial or ECON.diplomatic_relation(state, self_id, imperial) != ECON.DIPLO_NEUTRAL or not ECON.diplomacy_allows(state, self_id, imperial, "trade") or not ECON.diplomacy_allows(state, imperial, self_id, "trade"):
+			_fail("Regional Crown Imperial capital or neutral trade did not replicate.")
+			return
+	elif int(state.get("imperial_owner", 0)) != 0:
+		_fail("Regional Conquest unexpectedly contains the Empire.")
 		return
 	for craft in state["ships"]:
 		if int(craft["owner"]) == self_id and craft["kind"] == "ship":
