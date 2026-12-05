@@ -276,8 +276,27 @@ func sync_history(state: Dictionary, alerts: Dictionary) -> void:
 			if not bool(event["first"]):
 				tint = Color("#b8d9ef")
 		incoming.append({"text": message, "tint": tint, "born": now, "notification": true})
-	notice_seen = current
 	incoming.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a["born"]) < int(b["born"]))
+	# Campaign dialogue is an authority-published per-match message stream,
+	# not player chat or an RPC. Keep authored order when several lines arrive
+	# in one snapshot, and retain them regardless of audio mute/availability.
+	var mission: Dictionary = state.get("campaign_mission", {})
+	for message in mission.get("messages", []):
+		var message_id: String = str(message.get("id", ""))
+		if message_id.is_empty():
+			continue
+		var identity: String = "campaign:" + str([mission.get("chapter", 0), message_id])
+		if current.has(identity):
+			continue
+		current[identity] = true
+		if notice_seen.has(identity):
+			continue
+		var speaker: String = str(message.get("speaker", ""))
+		var dialogue: String = str(message.get("text", ""))
+		if speaker.is_empty() or dialogue.is_empty():
+			continue
+		incoming.append({"text": "%s: %s" % [speaker, dialogue], "tint": Color("#b8d9ef"), "born": now})
+	notice_seen = current
 	for entry in incoming:
 		_append_notice(entry)
 
