@@ -156,6 +156,9 @@ const EVA_TUTORIAL = {
 	"Earn Imperial favor\nBuild a Lab. It researches automatically when supplied with Crystals; the Council project benefits everyone.\nAllow the vessel to obtain Crystals and contribute research.": "tutorial_science_research"
 }
 
+var campaign_radio: AudioStreamPlayer
+var campaign_radio_seen: Dictionary = {}
+var campaign_radio_queue: Array[String] = []
 var unit_voice: AudioStreamPlayer
 var unit_voice_last_ms: int = -3000
 var unit_voice_command_ms: int = -6000
@@ -385,6 +388,9 @@ func _ready() -> void:
 	match_settings.load_settings()
 	match_settings.apply_settings()
 	add_child(sound_mixer)
+	campaign_radio = AudioStreamPlayer.new()
+	campaign_radio.bus = "Voices"
+	add_child(campaign_radio)
 	unit_voice = AudioStreamPlayer.new()
 	unit_voice.bus = "Voices"
 	unit_voice.volume_db = -8.0
@@ -5798,7 +5804,44 @@ func _eva_sync(state: Dictionary) -> void:
 	eva_vote = vote
 	eva_income_red = red
 
+# Local playback only: authority owns message publication and objective facts.
+func _pulse_campaign_radio() -> void:
+	if not is_instance_valid(campaign_radio) or int(session.get("campaign_preview_chapter")) != 1:
+		return
+	var mission: Dictionary = _state().get("campaign_mission", {})
+	if mission.is_empty():
+		return
+	for message in mission.get("messages", []):
+		var message_id: String = str(message.get("id", ""))
+		var line_id: String = str(message.get("line_id", ""))
+		if message_id.is_empty() or campaign_radio_seen.has(message_id):
+			continue
+		campaign_radio_seen[message_id] = true
+		if line_id in ["act1_ch01_radio_scout", "act1_ch01_radio_gate"]:
+			campaign_radio_queue.append(line_id)
+	if match_settings.master_muted or match_settings.voices_muted or match_settings.voices_volume <= 0.0:
+		campaign_radio.stop()
+		campaign_radio_queue.clear()
+		return
+	if campaign_radio.playing:
+		return
+	while not campaign_radio_queue.is_empty():
+		var line_id: String = campaign_radio_queue.pop_front()
+		var path: String = "res://assets/audio/campaign/ch01/%s.mp3" % line_id
+		if not ResourceLoader.exists(path):
+			continue
+		var stream := load(path) as AudioStream
+		if stream == null:
+			continue
+		if is_instance_valid(unit_voice):
+			unit_voice.stop()
+		campaign_radio.stream = stream
+		campaign_radio.play()
+		return
+
 func _play_unit_voice(line: String, selected_id: int = -1, command: String = "") -> void:
+	if is_instance_valid(campaign_radio) and (campaign_radio.playing or not campaign_radio_queue.is_empty()):
+		return
 	if (is_instance_valid(eva_player) and eva_player.playing) or line.is_empty() or not is_instance_valid(unit_voice) or (command.is_empty() and unit_voice.playing) or match_settings.voices_muted or match_settings.voices_volume <= 0.0 or match_settings.master_muted:
 		return
 	var now: int = Time.get_ticks_msec()
@@ -6360,6 +6403,7 @@ func _pan_camera(direction: Vector2, delta: float) -> void:
 
 func _process(delta: float) -> void:
 	conquest_ui.pulse(delta)
+	_pulse_campaign_radio()
 	if circle_drag_button != 0 and (pending_command != "guard" or not Input.is_mouse_button_pressed(circle_drag_button)):
 		circle_drag_button = 0
 		map_canvas.queue_redraw()

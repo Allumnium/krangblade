@@ -1,0 +1,47 @@
+name: Publish Chapter 1 recorded dialogue
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/campaign-ch01-publish.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: campaign-ch01-publish
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: solarchy-campaign-ch01-audio
+          run-id: 47556536307
+          github-token: ${{ github.token }}
+          path: campaign-ch01-audio
+      - name: Verify and copy existing recordings
+        run: python3 tools/audio/import_campaign_ch01.py
+      - uses: chickensoft-games/setup-godot@v2
+        with:
+          version: 4.7.2
+          use-dotnet: false
+          include-templates: false
+      - name: Import and publish
+        run: |
+          godot --headless --path . --import
+          test "$(find assets/audio/campaign/ch01 -name '*.mp3.import' | wc -l)" -eq 29
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("project.godot")
+          s = p.read_text()
+          assert 'config/version="0.206.4"' in s, "Main version changed; do not publish stale commit"
+          p.write_text(s.replace('config/version="0.206.4"', 'config/version="0.206.5"'))
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add assets/audio/campaign/ch01 project.godot
+          git commit -m "v0.206.5: Publish 29 Chapter 1 recorded dialogue assets"
+          git push origin HEAD:main

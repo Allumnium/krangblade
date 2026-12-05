@@ -767,8 +767,10 @@ func _show_campaign_story(chapter: int, ending: bool, index: int = 0) -> void:
 		line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		col.add_child(line)
 		var voice_status := _text("", 13, MUTED)
-		col.add_child(_button("Play dialogue", _campaign_play_dialogue.bind(entry, voice_status)))
+		col.add_child(_button("Replay dialogue", _campaign_play_dialogue.bind(entry, voice_status)))
 		col.add_child(voice_status)
+		if not str(entry.get("audio", "")).is_empty() and ResourceLoader.exists(str(entry["audio"])):
+			_campaign_play_dialogue(entry, voice_status)
 	col.add_spacer(false)
 	var actions := HBoxContainer.new()
 	col.add_child(actions)
@@ -794,6 +796,9 @@ func _start_campaign_match(chapter: int) -> void:
 		_show_campaign_menu()
 
 func _stop_campaign_voice() -> void:
+	var recorded := get_node_or_null("CampaignVoice") as AudioStreamPlayer
+	if recorded != null:
+		recorded.stop()
 	if campaign_speaking:
 		DisplayServer.tts_stop()
 		campaign_speaking = false
