@@ -1,5 +1,7 @@
 # Solarchy — standing project instructions
 
+- v0.203.17: Preserve approved eight-mission Act I (Leave a Light On) in CAM-5: Elias's rescue of Mara, fractured human/machine societies, betrayals, independent cognitive transition and EVA origin reveal. Reconcile CAM-3/4 for multi-act story and Sable's role; record Act II direction (Elias/EVA relationship under direct Imperial/machine pressure, peace through violence) without fixing its plot. Documentation/version only; no runtime changes or tests.
+
 - v0.203.16: Record approved frontier civilization identity, Imperial advanced-AI prohibition, scarcity-driven adoption of autonomous AI and machine citizenship, and EVA as an autonomous colleague in CAM-4. Preserve imperfect institutions, human–machine philosophical diversity and unresolved plot details. Documentation/version only; no runtime changes or tests.
 
 - v0.203.15: Supersede v0.203.14 poem credit with exact requested wording `A poem by OpenAI GPT6.2, Earth year 2026`. Documentation/version only; no runtime changes or tests.
