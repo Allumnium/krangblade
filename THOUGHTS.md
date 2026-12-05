@@ -1,5 +1,9 @@
 # Solarchy — active thoughts
 
+- v0.203.19: Establish still illustrations, written passages and voiced dialogue as the initial campaign presentation baseline (CAM-5b). Defer animation/video until the illustrated campaign works; retain replaceable scene assets and optional future animation. Documentation/version only; no runtime changes or tests.
+
+CAM-5b: illustration-first is the production decision, not a fallback. Prior full-motion shot budgets and reunion-video vertical slice are optional exploratory ideas, not campaign prerequisites. First test the same emotional reunion using still artwork, written text and voiced dialogue; defer animation selection until later.
+
 - v0.203.18: Rename Act I protagonist Mara Vale to Evelyn Vale, familiarly Eevee, until she chooses EVA after her independent cognitive transition. Update active CAM-4/5 references and preserve the final name reveal; prior version notes retain historical wording. Documentation/version only; no runtime changes or tests.
 
 - v0.203.17: Preserve approved eight-mission Act I (Leave a Light On) in CAM-5: Elias's rescue of Mara, fractured human/machine societies, betrayals, independent cognitive transition and EVA origin reveal. Reconcile CAM-3/4 for multi-act story and Sable's role; record Act II direction (Elias/EVA relationship under direct Imperial/machine pressure, peace through violence) without fixing its plot. Documentation/version only; no runtime changes or tests.
