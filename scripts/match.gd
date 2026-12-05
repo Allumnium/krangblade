@@ -2768,7 +2768,7 @@ func _draw_rock_selection(canvas: Control, rock: Dictionary, scale: float, posit
 
 # Names are static generated map geography, not live tactical information.
 func _ship_visible(state: Dictionary, ship: Dictionary) -> bool:
-	if fog_state.revealed or state.get("eliminated", []).has(_me()):
+	if fog_state.revealed or not state.get("match_result", {}).is_empty() or state.get("eliminated", []).has(_me()):
 		return true
 	var team: int = ECONOMY.combat_group(state, _me())
 	if ECONOMY.shares_group_vision(state, team, ECONOMY.combat_group(state, int(ship["owner"]))):

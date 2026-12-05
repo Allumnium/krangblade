@@ -8,6 +8,7 @@ func _initialize() -> void:
 	call_deferred("_run")
 
 func _run() -> void:
+	_test_match_end_reveal()
 	_test_asteroid_memory()
 	_test_field_culling()
 	_test_static_structure_vision()
@@ -291,3 +292,37 @@ func _test_asteroid_memory() -> void:
 	fog._live = _rows_from_cells({ECON.vision_cell(point): true})
 	fog._observe_rocks(state, size)
 	assert(fog.rock_view(0)["hidden"].is_empty() and fog.rock_at(0, 1).is_empty())
+
+
+func _test_match_end_reveal() -> void:
+	var state: Dictionary = ECON.create(MAP.generate(827, 2, "Grid"), {1: {"team": 1}, 2: {"team": 2}}, [1, 2], false)
+	ECON.initialize_diplomacy(state)
+	state["fog_of_war"] = true
+	state["match_result"] = {}
+	var size: Vector2 = state["map"]["size"]
+	var views: Array = [FOG.new(), FOG.new()]
+	for player in [1, 2]:
+		var fog = views[player - 1]
+		fog.update(state, player, 1, size)
+		assert(not fog.observing and fog.texture != null)
+	state["match_result"] = {"winner": 1, "team": 1}
+	for player in [1, 2]:
+		var fog = views[player - 1]
+		assert(fog.update(state, player, 1, size), "Result must invalidate unchanged motion revision")
+		assert(fog.observing and fog.texture == null and not fog.revealed)
+		for index in range(state["planets"].size()):
+			assert(fog.discovered(state, player, "planets", index))
+			assert(fog.is_visible(state["map"]["points"][index], size))
+			assert(fog.system_view(state, index, size) == state["planets"][index])
+		for index in range(state["map"].get("fields", []).size()):
+			assert(fog.discovered(state, player, "fields", index))
+			assert(fog.field_view(state, index, size) == state["map"]["fields"][index])
+		assert(not fog.discovered(state, player, "planets", -1))
+		assert(not fog.discovered(state, player, "planets", state["planets"].size()))
+		fog.update({}, player, 2, Vector2.ZERO)
+		assert(not fog.observing and not fog.revealed)
+	state["match_result"] = {}
+	for player in [1, 2]:
+		var fog = views[player - 1]
+		fog.update(state, player, 3, size)
+		assert(not fog.observing and fog.texture != null)
