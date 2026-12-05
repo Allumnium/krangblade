@@ -35,7 +35,6 @@ const UI_COMMAND_DETAILS = {
 	"auto_trade": "Buy and sell cargo across teams at discovered foreign stations.",
 	"auto_logistics": "Support team miners, supply construction and depots, and redistribute cargo within your team. Briefly pause autonomous travel when receiving cargo.",
 	"collect": "Select a Pulsar to collect antimatter; right-click toggles automatic collection.",
-	"auto_research": "Prepare research supplies. Receive nearby Crystals or return to an owned station when empty. Enabled by default; contributes to active Imperial research when idle."
 }
 const CODEX = preload("res://scripts/codex.gd")
 const BACKDROP = preload("res://scripts/space_background.gd")
@@ -66,7 +65,7 @@ const OVERVIEW_WIDTH: float = 286.0
 const YARD_WIDTH: float = 252.0
 const HEADER_HEIGHT: float = 42.0
 const LENS_STRIP_WIDTH: float = 32.0
-const AUTOCAST_SLOTS = {"auto_explore": "explore", "auto_mine": "mine_metal", "auto_mine_crystal": "mine_crystal", "auto_salvage": "salvage", "auto_repair": "repair", "auto_trade": "trade", "auto_logistics": "logistics", "auto_research": "research", "scan": "scan"}
+const AUTOCAST_SLOTS = {"auto_explore": "explore", "auto_mine": "mine_metal", "auto_mine_crystal": "mine_crystal", "auto_salvage": "salvage", "auto_repair": "repair", "auto_trade": "trade", "auto_logistics": "logistics", "scan": "scan"}
 const TRADE_MAX_EXTRA_HEIGHT: float = 48.0
 # Projected system radius in logical screen pixels, independent of selection.
 
@@ -876,41 +875,6 @@ func _refresh_tutorial_later_hint(state: Dictionary, yards: Control) -> void:
 						break
 		else:
 			hint = "The Imperial Core is opening."
-	elif not bool(lesson.get("voted", false)):
-		hint = "Vote for research\nClick the research indicator in the resource bar. Vote for either Council proposal; your favor determines voting weight."
-		_tutorial_mark_visible(conquest_ui.research_button)
-		modal_hint = "Choose one of the available proposals and press Vote."
-		modal_tab = 1
-		for entry in conquest_ui.research_live.values():
-			modal_controls.append(entry.get("vote"))
-	elif not bool(lesson.get("research", false)):
-		hint = "Earn Imperial favor\nBuild a Lab. It researches automatically when supplied with Crystals; the Council project benefits everyone."
-		var vessel: Dictionary = _tutorial_owned_hull(state, "science_ship")
-		if vessel.is_empty():
-			var best_level: int = 0
-			for system in state["planets"]:
-				if int(system["owner"]) == _me():
-					for yard in system["yards"]:
-						best_level = maxi(best_level, int(yard["level"]))
-			if _tutorial_has_queued_hull(state, "science_ship"):
-				hint = "Earn Imperial favor\nConstruction underway. Wait for the queued job to complete."
-			elif best_level < ECONOMY.ship_size("science_ship"):
-				if best_level == 0:
-					hint = "Prepare a shipyard\nBuild a Shipyard at an owned station."
-					_tutorial_mark_visible(global_selection_strip.get_child(0))
-				elif _tutorial_has_queued_hull(state, "yard_upgrade"):
-					hint = "Prepare a shipyard\nConstruction underway. Wait for the queued job to complete."
-				else:
-					var target_level: int = best_level + 1
-					hint = "Prepare a shipyard\nSelect a Small shipyard and upgrade it to Medium." if target_level == 2 else "Prepare a shipyard\nSelect a Medium shipyard and upgrade it to Large to unlock Labs."
-					_tutorial_mark_button(yard_upgrades.get(target_level), yards)
-			else:
-				_tutorial_mark_button(yard_commands.get("science_ship"), yards)
-		else:
-			_tutorial_ship_cue(vessel)
-			if selected_units.has(int(vessel["id"])):
-				_tutorial_mark_visible(command_buttons.get("auto_research"))
-			hint += "\nAllow the vessel to obtain Crystals and contribute research."
 	elif not bool(lesson.get("imperial_trade", false)):
 		hint = "Export Metals\nOpen Empire → Trade. Enable Sell above for Metals and set the export limit below your stock. Disable Logistics on your Freighter. Sell Metals to the Empire to earn favor."
 		tutorial_world_system = 3
@@ -2895,7 +2859,7 @@ func _build_command_card(parent: VBoxContainer) -> void:
 	var stance: Button = _command_slot("stance", "Defensive stance", _toggle_autocast.bind("aggressive"), command_card.get_child(8))
 	stance.set_meta("stance_art", command_card_ui.set_face(stance, "Defensive", command_card_ui.icon("hold")))
 	stance.hide()
-	for id in ["collect", "auto_farm", "auto_trade", "auto_repair", "auto_mine", "auto_salvage", "reserved", "auto_explore", "auto_mine_crystal", "auto_research", "auto_logistics"]:
+	for id in ["collect", "auto_farm", "auto_trade", "auto_repair", "auto_mine", "auto_salvage", "reserved", "auto_explore", "auto_mine_crystal", "auto_logistics"]:
 		if id in ["collect", "auto_farm", "reserved"]:
 			command_card_ui.add_spacer(command_card)
 			continue
@@ -3568,8 +3532,6 @@ func _ship_task_text(state: Dictionary, ship: Dictionary) -> String:
 		"deposit", "drop", "unload": return "Delivering %s" % cargo
 		"load": return "Loading cargo"
 		"position", "sector_entry": return "Moving"
-	if kind == "science_ship" and ship.has("research_supply_status"):
-		return {"resupplying": "Collecting research Crystals", "ready": "Research supplies ready · awaiting project", "waiting": "Waiting for research Crystals"}.get(str(ship["research_supply_status"]), "Preparing research")
 	if kind == "ship":
 		var planets: Array = state["planets"]
 		if ship.has("trade_export_partner") and dest >= 0:
