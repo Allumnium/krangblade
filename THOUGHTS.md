@@ -1,5 +1,7 @@
 # Solarchy — active thoughts
 
+- v0.203.14: Record the exact user-requested campaign poem credit, `A poem by OpenAI GPT6.2, 2026`, beneath the full poem on the eighth mission splash and when quoting the complete poem. Documentation/version only; no runtime changes or tests.
+
 - v0.203.13: Record the user-supplied cornerstone campaign poem and approved eight-level pre-mission splash sequence in CAM-3 (seven individual stanzas, then full poem). Mission themes follow the poem; exact plots and splash presentation remain deferred. Documentation/version only; no runtime changes or tests.
 
 - v0.203.12: Chart all regional gateway positions above fog in world/minimap, distinguish unknown status from ready/charging, and show live status for both endpoints of links touching a region containing the viewer's live hull or owned infrastructure (or normally visible gates). Preserve surveyed link metadata, route/command permissions and remote planet/unit fog. Triple blaster range 180→540; double lasers 180→360, PDS 360→720, missiles 1200→2400, railguns 2400→4800 and cannons 1000→2000; preserve damage, cooldown, splash and repair reach. Update mounts, acquisition/legacy scans, tactical range queries and UI/Codex. Local Godot 4.7.2 parse, nine regional suites and fog-cache passed on uploaded v0.203.1 baseline with edited functions and exact changed UI files; new status and weapon boundary/fire fixtures passed. Latest-main runtime/real ENet, visual review and broader combat/AI performance/balance pending; older regressions remain outstanding.
