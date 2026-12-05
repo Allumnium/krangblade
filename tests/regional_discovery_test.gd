@@ -44,6 +44,7 @@ func _initialize() -> void:
 	assert(fog.discovered(state, 1, "gates", 0))
 	_test_regional_vision()
 	print("PASS: private gate discovery, connection without remote survey, authenticated explicit transit, queued hold and regional fog template")
+	_test_gate_status_presence()
 	quit()
 
 # A deliberately enlarged sensor reaches the neighboring disk geometrically.
@@ -93,3 +94,39 @@ func _test_regional_vision() -> void:
 	assert(not E.vision_rows_has(rows, E.vision_cell(outside)))
 	assert(E.team_vision(state, 1).has(E.vision_cell(remote_edge)))
 	print("PASS: regional vision cannot illuminate void or remote disk, including cached post-jump coverage")
+
+# Public chart markers do not imply surveyed connections or remote activity.
+func _test_gate_status_presence() -> void:
+	var map_data: Dictionary = M.generate(827, 3, "Ring", M.DEFAULT_PIRATES, {}, M.MODE_CONQUEST)
+	var state: Dictionary = E.create(map_data, {1: {"team": 1}, 2: {"team": 2}, 3: {"team": 3}}, [1, 2, 3])
+	state["fog_of_war"] = true
+	state["ships"] = []
+	var expected: Dictionary = {}
+	for gate in map_data["gates"]:
+		if int(gate["region"]) == 0 or int(map_data["gates"][gate["destination"]]["region"]) == 0:
+			expected[gate["id"]] = true
+	assert(not expected.is_empty() and expected.size() < map_data["gates"].size())
+	assert(E.regional_gate_status_ids(state, 1) == expected)
+	assert(E.regional_gate_connection(state, 1, 0).is_empty())
+	# An occupied home station alone suffices; a ship elsewhere adds its
+	# incident connections without surveying that region's planets.
+	var remote: int = 1
+	var point: Vector2 = map_data["regions"][remote]["center"]
+	var craft: Dictionary = {"owner": 1, "position": point, "hp": 10.0}
+	state["ships"] = [craft]
+	var extended: Dictionary = expected.duplicate()
+	for gate in map_data["gates"]:
+		if int(gate["region"]) == remote or int(map_data["gates"][gate["destination"]]["region"]) == remote:
+			extended[gate["id"]] = true
+	assert(extended.size() > expected.size())
+	assert(E.regional_gate_status_ids(state, 1) == extended)
+	craft["hp"] = 0.0
+	assert(E.regional_gate_status_ids(state, 1) == expected)
+	craft["hp"] = 10.0
+	craft["owner"] = 2
+	assert(E.regional_gate_status_ids(state, 1) == expected)
+	state["planets"][0]["owner"] = 0
+	assert(E.regional_gate_status_ids(state, 1).is_empty())
+	state["fog_of_war"] = false
+	assert(E.regional_gate_status_ids(state, 1).size() == map_data["gates"].size())
+	print("PASS: gate state visibility follows own live regional presence at both endpoints")

@@ -60,6 +60,7 @@ func _initialize() -> void:
 	print("PASS: directional charge, staggered mixed-owner transit, cancellation, dead/idle exclusion and retained orders")
 	_test_authority()
 	_test_regional_defenses()
+	_test_weapon_ranges()
 	quit()
 
 func _test_authority() -> void:
@@ -159,3 +160,36 @@ func _add_defense_contact(frame: RefCounted, craft: Dictionary) -> void:
 	if not frame.cells.has(cell):
 		frame.cells[cell] = []
 	frame.cells[cell].append(craft)
+
+# The firing envelope is independent of repair reach and follows mount type.
+func _test_weapon_ranges() -> void:
+	assert(E.BLASTER_RANGE == 540.0 and E.LASER_RANGE == 360.0)
+	assert(E.MISSILE_RANGE == 2400.0 and E.RAILGUN_RANGE == 4800.0 and E.PDS_RANGE == 720.0)
+	assert(E.CANNON_RANGE == [2000.0, 2000.0, 2000.0])
+	assert(E.REPAIR_BEAM_RANGE == 180.0 and E.STATION_REPAIR_RANGE == 180.0)
+	var expected: Dictionary = {"blaster": 540.0, "laser": 360.0, "missile": 2400.0, "railgun": 4800.0}
+	for kind in ["scout", "fighter", "cruiser", "destroyer", "railgun_ship", "miner", "pirate_base"]:
+		for mount in E.weapon_mounts(kind):
+			var reach: float = expected[mount["type"]]
+			assert(float(mount["range"]) == reach)
+			var axis: Vector2 = Vector2.RIGHT.rotated(deg_to_rad(float(mount["offset"])))
+			assert(E.mount_can_fire(mount, Vector2.RIGHT, axis * (reach - 1.0)))
+			assert(not E.mount_can_fire(mount, Vector2.RIGHT, axis * (reach + 1.0)))
+	assert(E._stance_weapon_range({"kind": "fighter"}) == E.BLASTER_RANGE)
+	assert(E.preferred_engagement_range("fighter") == E.BLASTER_RANGE)
+	assert(E.preferred_engagement_range("destroyer") == E.LASER_RANGE)
+	var map_data: Dictionary = M.generate(827, 2, "Grid")
+	var state: Dictionary = E.create(map_data, {1: {"team": 1}, 2: {"team": 2}}, [1, 2])
+	var origin: Vector2 = map_data["points"][0]
+	for distance in [539.0, 541.0]:
+		var frame = preload("res://scripts/combat_frame.gd").new()
+		var fighter: Dictionary = {"id": 8001, "owner": 1, "kind": "fighter", "position": origin, "heading": Vector2.RIGHT}
+		var enemy: Dictionary = {"id": 8002, "owner": 2, "kind": "fighter", "position": origin + Vector2.RIGHT * distance}
+		frame.positions = {8001: fighter["position"], 8002: enemy["position"]}
+		frame.by_id = {8001: fighter, 8002: enemy}
+		frame.team_by_id = {8001: 1, 8002: 2}
+		var target: int = E._stance_nearest(state, frame, origin, 1, E._stance_weapon_range(fighter))
+		assert(target == (8002 if distance < 540.0 else -1))
+		E._fire_mounted_weapons(state, frame, fighter, origin, 1, 0.1, target, true)
+		assert(frame.damage.has(8002) == (distance < 540.0))
+	print("PASS: exact weapon multipliers, mount range boundaries and blaster acquisition/fire")

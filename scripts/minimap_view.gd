@@ -188,7 +188,8 @@ func draw(selected: int, selected_units: Array[int], selected_field: int, select
 		var corner: Vector2 = _minimap_point(Vector2.ZERO, area)
 		var far: Vector2 = _minimap_point(map_size.call(), area)
 		minimap.draw_texture_rect_region(fog_state.texture, Rect2(corner, far - corner), Rect2(Vector2.ZERO, map_size.call() / fog_state.mask_world_cell()))
-	REGIONAL_VIEW.draw(minimap, state["map"], func(p: Vector2) -> Vector2: return _minimap_point(p, area), area.size.x / map_size.call().x, func(id: int) -> bool: return fog_state.discovered(state, viewer, "gates", id), state.get("regional_gate_deadlines", {}), float(state["elapsed"]), false, fog_visible)
+	var gate_status: Dictionary = ECONOMY.regional_gate_status_ids(state, viewer)
+	REGIONAL_VIEW.draw(minimap, state["map"], func(p: Vector2) -> Vector2: return _minimap_point(p, area), area.size.x / map_size.call().x, func(id: int) -> bool: return fog_state.discovered(state, viewer, "gates", id), state.get("regional_gate_deadlines", {}), float(state["elapsed"]), false, func(id: int) -> bool: return gate_status.has(id) or fog_visible.call(state["map"]["gates"][id]["position"]))
 	# Mirror the main map's live hull visibility and interpolation; do not
 	# reveal undiscovered system ownership. Reuse this frame's pose cache and
 	# submit every hull dot as one triangle batch.

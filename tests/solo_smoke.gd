@@ -191,7 +191,7 @@ func _initialize() -> void:
 	defensive_fixture["attack_order"] = 2
 	assert(ECON._allows_initiative({}, defensive_fixture))
 	assert(ECON.DEFENSIVE_CHASE_RADIUS == 360.0 and ECON.STANCE_RESCUE_WINDOW == 6.0)
-	assert(ECON._stance_weapon_range(defensive_fixture) == ECON.LASER_RANGE)
+	assert(ECON._stance_weapon_range(defensive_fixture) == ECON.BLASTER_RANGE)
 	_test_stance_acquisition()
 	_test_guard_ring_slots()
 	_test_locomotion_foundation()
