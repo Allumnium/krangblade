@@ -1077,7 +1077,7 @@ func _build_match_dialogs() -> void:
 	match_result_dialog.ok_button_text = "Review map"
 	add_child(match_result_dialog)
 	match_result_dialog.close_requested.connect(match_result_dialog.hide)
-	match_result_dialog.add_button("Leave match", false, "leave")
+	match_result_dialog.add_button("Continue story" if int(session.get("campaign_preview_chapter")) > 0 else "Leave match", false, "leave")
 	result_statistics = ScrollContainer.new()
 	result_statistics.hide()
 	match_result_dialog.add_child(result_statistics)
@@ -4156,7 +4156,10 @@ func _refresh_match_result(state: Dictionary) -> void:
 		match_result_dialog.dialog_text = ""
 		var outcome: String = "Draw" if team == 0 else ("%s wins!" % _empire_name(winner) if result.has("winner") else "Team %d wins!" % team)
 		var reason: String = "Conquest"
-		if result.get("reason", "") == "favor":
+		if result.get("reason", "") == "campaign_preview":
+			outcome = "Mission complete"
+			reason = "Campaign preview — automatic victory"
+		elif result.get("reason", "") == "favor":
 			reason = "%.0f Imperial favor" % ECONOMY.IMPERIAL_FAVOR_MAX
 		elif result.get("reason", "") == "territory":
 			reason = "Held 60% of star systems for 60 seconds"
@@ -5745,6 +5748,9 @@ func _sound_button_added(node: Node) -> void:
 			button.pressed.connect(_sound_click)
 
 func _eva_play(line: String, priority: int = 1, force: bool = false) -> bool:
+	# Do not reveal the familiar EVA voice before the Act I conclusion.
+	if int(session.get("campaign_preview_chapter")) > 0:
+		return false
 	if not is_instance_valid(eva_player) or match_settings.assistant_muted or match_settings.assistant_volume <= 0.0 or match_settings.master_muted:
 		return false
 	var now: int = Time.get_ticks_msec()

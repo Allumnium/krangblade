@@ -1,5 +1,7 @@
 # Solarchy — active thoughts
 
+- v0.204.0: Add an offline eight-chapter campaign vertical slice: chapter picker, canonical poem splashes, illustrated placeholder story beats, optional system speech and existing EVA welcome at reveal, ordinary solo Conquest placeholder matches with authority-owned automatic victory after five simulation seconds, Continue story and abort cleanup. No final character artwork/voice cast, scripted objectives or persistence yet. Full CI requested; local Godot and repository checkout unavailable in this session.
+
 - v0.203.19: Establish still illustrations, written passages and voiced dialogue as the initial campaign presentation baseline (CAM-5b). Defer animation/video until the illustrated campaign works; retain replaceable scene assets and optional future animation. Documentation/version only; no runtime changes or tests.
 
 CAM-5b: illustration-first is the production decision, not a fallback. Prior full-motion shot budgets and reunion-video vertical slice are optional exploratory ideas, not campaign prerequisites. First test the same emotional reunion using still artwork, written text and voiced dialogue; defer animation selection until later.
