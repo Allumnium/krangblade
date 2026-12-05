@@ -1,5 +1,7 @@
 # Solarchy — active thoughts
 
+- v0.203.15: Supersede v0.203.14 poem credit with exact requested wording `A poem by OpenAI GPT6.2, Earth year 2026`. Documentation/version only; no runtime changes or tests.
+
 - v0.203.14: Record the exact user-requested campaign poem credit, `A poem by OpenAI GPT6.2, 2026`, beneath the full poem on the eighth mission splash and when quoting the complete poem. Documentation/version only; no runtime changes or tests.
 
 - v0.203.13: Record the user-supplied cornerstone campaign poem and approved eight-level pre-mission splash sequence in CAM-3 (seven individual stanzas, then full poem). Mission themes follow the poem; exact plots and splash presentation remain deferred. Documentation/version only; no runtime changes or tests.
