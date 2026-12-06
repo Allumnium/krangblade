@@ -2486,11 +2486,11 @@ static func colony_path(state: Dictionary, player: int, ship: Dictionary, target
 	if int(ship["owner"]) != player or ship.get("kind", "ship") != "colony_ship" or colony_morphing(ship):
 		return []
 	var start: int = int(ship["at"])
-	if _combat_group(state, player) <= 0:
+	if start < 0 or start >= planets.size() or _combat_group(state, player) <= 0:
 		return []
-	if not discovered(state, player, "planets", target):
+	if not discovered(state, player, "planets", target) or not _civilian_known_path(state, player, start, target):
 		return []
-	return _rally_path(state, start, target) if _civilian_known_path(state, player, start, target) else []
+	return _rally_path(state, start, target)
 
 # Select on the authority, not from a stale client-side dropdown.
 static func colony_en_route(state: Dictionary, player: int, target: int) -> bool:

@@ -14,7 +14,14 @@ func _initialize() -> void:
 	var blocked_miner_route: Array[int] = E._mining_path(state, teams, 1, 0, 2, {})
 	assert(blocked_freighter_route.is_empty() and blocked_freighter_route.is_typed())
 	assert(blocked_miner_route.is_empty() and blocked_miner_route.is_typed())
+	state["explored"][1]["planets"][2] = true
+	var colony: Dictionary = {"kind": "colony_ship", "owner": 1, "at": 0}
+	var blocked_colony_route: Array[int] = E.colony_path(state, 1, colony, 2)
+	assert(blocked_colony_route.is_empty() and blocked_colony_route.is_typed())
 	state["explored"][1]["gates"] = {0: true}
+	assert(E.colony_path(state, 1, colony, 2) == [0, 2])
+	colony["at"] = -1
+	assert(E.colony_path(state, 1, colony, 2).is_empty())
 	assert(E._path(state, teams, 1, 0, 2, {}) == [0, 2])
 	assert(E._mining_path(state, teams, 1, 0, 2, {}) == [0, 2])
 	assert(E._path(state, teams, 1, 2, 0, {}).is_empty())
