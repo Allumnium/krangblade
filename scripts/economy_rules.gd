@@ -8969,9 +8969,20 @@ static func _manual_nav(state: Dictionary, graph: Dictionary, ship: Dictionary, 
 
 # A follow order references a stable hull ID and lasts until replaced. Reject
 # self-follow, hostile targets and cycles (including queued-order activation).
-static func _valid_follow_target(state: Dictionary, ship: Dictionary, target: int, refs: Dictionary) -> bool:
+# Ordinary Move-follow is permitted for non-hostile registered empires.
+# Guard remains an alliance/service permission, including existing paid escorts.
+static func move_follow_target(state: Dictionary, owner: int, ref: Dictionary) -> bool:
+	var other: int = int(ref.get("owner", 0))
+	return ref.get("kind", "") == "ship" and other > 0 and state.get("teams", {}).has(other) and not empires_hostile(state, owner, other)
+
+static func _valid_follow_target(state: Dictionary, ship: Dictionary, target: int, refs: Dictionary, guard: bool = false) -> bool:
 	var ref: Dictionary = refs.get(target, {})
-	if ref.get("kind", "") != "ship" or (not _friendly_target(state, int(ship["owner"]), ref) and not ((bool(ship.get("peacekeeper", false)) or int(ship.get("paid_escort_for", 0)) == int(ref.get("entity", {}).get("owner", -1))) and ref.get("entity", {}).get("kind", "") == "ship" and not empires_hostile(state, int(ship["owner"]), int(ref.get("entity", {}).get("owner", 0))))):
+	if ref.get("kind", "") != "ship":
+		return false
+	var owner: int = int(ship["owner"])
+	var other: int = int(ref.get("owner", 0))
+	var service_escort: bool = (bool(ship.get("peacekeeper", false)) or int(ship.get("paid_escort_for", 0)) == int(ref.get("entity", {}).get("owner", -1))) and ref.get("entity", {}).get("kind", "") == "ship" and not empires_hostile(state, owner, other)
+	if not _friendly_target(state, owner, ref) and not service_escort and (guard or not move_follow_target(state, owner, ref)):
 		return false
 	var seen: Dictionary = {int(ship["id"]): true}
 	var current: int = target
@@ -9047,7 +9058,7 @@ static func _work_follow(state: Dictionary, graph: Dictionary, ship: Dictionary,
 		return false
 	var target: int = int(order["target"])
 	var ref: Dictionary = refs.get(target, {})
-	if not _valid_follow_target(state, ship, target, refs):
+	if not _valid_follow_target(state, ship, target, refs, bool(order.get("guard", false))):
 		ship.erase("unit_order")
 		ship.erase("follow_arrived")
 		_finish_manual(ship)
@@ -10392,7 +10403,7 @@ static func _valid_targeted_unit_order(state: Dictionary, graph: Dictionary, shi
 			return military_pois(state, owner).has(target)
 		"follow":
 			var refs: Dictionary = service_targets(state, target)
-			return (not bool(order.get("guard", false)) or fighter) and _valid_follow_target(state, ship, target, refs)
+			return (not bool(order.get("guard", false)) or fighter) and _valid_follow_target(state, ship, target, refs, bool(order.get("guard", false)))
 		"attack":
 			var ref: Dictionary = service_targets(state, target).get(target, {})
 			return armed(ship) and (_hostile_hull(state, owner, ref) or can_provoke_pirates(state, owner, ref))
@@ -11846,7 +11857,7 @@ static func _order_transform(state: Dictionary, player: int, ids: Array) -> bool
 static func _order_follow(state: Dictionary, player: int, ids: Array, order: Dictionary, target: int) -> bool:
 	var units: Array = _owned_units(state, player, ids)
 	var refs: Dictionary = service_targets(state)
-	if units.is_empty() or units.any(func(ship: Dictionary) -> bool: return not _valid_follow_target(state, ship, target, refs)):
+	if units.is_empty() or units.any(func(ship: Dictionary) -> bool: return not _valid_follow_target(state, ship, target, refs, bool(order.get("guard", false)))):
 		return false
 	for ship in units:
 		# Follow replaces old attack intent; guard-follow still permits combat.

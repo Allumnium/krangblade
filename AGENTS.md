@@ -1,5 +1,7 @@
 # Solarchy — standing project instructions
 
+- v0.213.1: Move can follow non-hostile registered foreign hulls without enabling neutral Guard; contextual allied escort behavior remains. Revalidate follow permissions on execution and while traveling; reject hostile transitions and cycles. Command hit tests include sensor contacts without enabling contact selection or revealing details, including minimap. Codex and focused campaign assertions updated. Runtime, graphical and ENet validation pending; Chapter 1 rescue still pending.
+
 - v0.213.0: Recover Chapter 1 convoy investigations: three ordered physical visits by Scout - Marcus; persistent authored route legs use existing ship-traffic raster resolution, filtering and opacity above fog, reveal one leg at a time, and retain completed markers. Existing gateway escape retained. Preserve v0.212.2 voice assets. Prior local campaign regression, snapshot codec and match parse passed; exact merged runtime, graphical and ENet validation pending. Rescue, scavengers, abilities, services and pursuit pending.
 
 - v0.212.2: Publish eight approved Callum Marcus unit voice clips; import and campaign regression passed on runner. Listening and multiplayer validation pending.

@@ -5237,7 +5237,20 @@ func _entity_hit(state: Dictionary, point: Vector2, prefer_hostile_station: bool
 	var body: Vector2i = _body_hit(point, state)
 	if body.x >= 0 and state["planets"][body.x].get("pds", {}).has(body.y):
 		return -2 - state["planets"].size() * 3 - body.y * state["planets"].size() - body.x
-	return -1
+	# Commands can hit the same sensor circles drawn above fog without
+	# making those hulls selectable or revealing their ship details.
+	var nearest: float = 5.0
+	var contact: int = -1
+	for ship in state["ships"]:
+		var id: int = int(ship["id"])
+		if not fog_state.is_sensor_contact(id):
+			continue
+		var center: Vector2 = _screen_point(ship_motion.world_position(ship, state["map"]["points"], session))
+		var distance: float = point.distance_to(center)
+		if distance < nearest:
+			nearest = distance
+			contact = id
+	return contact
 
 # Return (internal pool, rock id); pulsars retain id -1. Empty belt
 # space has no selectable object. Use the same snapshot as rendering.
@@ -5295,7 +5308,7 @@ func _command_at(point: Vector2, force_position: bool = false, patrol: bool = fa
 			_issue_order(fighters, {"kind": "patrol", "target": anchor, "point": world}, append)
 		return
 	var target: int = -1
-	if not force_position and (contextual or explicit_attack):
+	if not force_position and (contextual or explicit_attack or move_only):
 		target = _entity_hit(state, point, explicit_attack) if minimap_hint.is_empty() else int(minimap_hint["entity"])
 	var ref: Dictionary = ECONOMY.service_targets(state).get(target, {})
 	if state.has("diplomacy") and explicit_attack and not ref.is_empty():
@@ -5349,14 +5362,14 @@ func _command_at(point: Vector2, force_position: bool = false, patrol: bool = fa
 		var armed: bool = ECONOMY.armed(craft)
 		if explicit_attack and not armed:
 			continue
-		if not ref.is_empty() and armed and (ECONOMY.hostile_hull(state, _me(), ref) or (explicit_attack and int(ref.get("owner", 0)) == ECONOMY.PIRATE_OWNER and ECONOMY.can_provoke_pirates(state, _me(), ref))):
+		if (contextual or explicit_attack) and not ref.is_empty() and armed and (ECONOMY.hostile_hull(state, _me(), ref) or (explicit_attack and int(ref.get("owner", 0)) == ECONOMY.PIRATE_OWNER and ECONOMY.can_provoke_pirates(state, _me(), ref))):
 			order = {"kind": "attack", "target": target}
 		elif contextual and ref.get("entity", {}).get("kind", "") == "warp_gate" and int(ref.get("owner", -1)) == _me() and ECONOMY.warp_order_valid(state, craft, target):
 			order = {"kind": "warp_travel", "target": target}
-		elif contextual and ref.get("kind") == "ship" and ECONOMY.friendly_service_target(state, _me(), ref):
+		elif (contextual or (move_only and not explicit_attack)) and ECONOMY.move_follow_target(state, _me(), ref):
 			if id == target:
 				continue
-			order = {"kind": "follow", "target": target, "guard": craft["kind"] in ECONOMY.MILITARY_KINDS}
+			order = {"kind": "follow", "target": target, "guard": contextual and craft["kind"] in ECONOMY.MILITARY_KINDS and ECONOMY.friendly_service_target(state, _me(), ref)}
 		elif contextual and ref.get("kind") == "station" and ECONOMY.can_deposit(state, craft, target):
 			order = {"kind": "deposit", "target": target}
 		elif colony_target >= 0 and craft["kind"] == "colony_ship":
