@@ -71,6 +71,7 @@ func _initialize() -> void:
 				assert(not page["lines"].is_empty())
 	_test_dialogue()
 	_test_mission()
+	_test_neutral_follow()
 	_test_convoy_flight()
 	_test_historical_trail()
 	_test_runner()
@@ -137,6 +138,26 @@ func _test_mission() -> void:
 	assert(ECON.update_match_outcome(retry))
 	assert(retry["match_result"]["reason"] == "campaign_failed")
 	assert(ECON.campaign_allows({}, 1, "construction"))
+
+func _test_neutral_follow() -> void:
+	var state: Dictionary = {"teams": {1: 1, 2: 2}, "diplomacy": {}, "elapsed": 0.0}
+	var scout: Dictionary = {"id": 11, "owner": 1}
+	var transport: Dictionary = {"id": 12, "owner": 2, "kind": "ship"}
+	var ref: Dictionary = {"kind": "ship", "owner": 2, "entity": transport}
+	var refs: Dictionary = {12: ref}
+	assert(ECON.move_follow_target(state, 1, ref))
+	assert(ECON._valid_follow_target(state, scout, 12, refs))
+	assert(not ECON._valid_follow_target(state, scout, 12, refs, true))
+	transport["unit_order"] = {"kind": "follow", "target": 11}
+	refs[11] = {"kind": "ship", "owner": 1, "entity": scout}
+	assert(not ECON._valid_follow_target(state, scout, 12, refs))
+	transport.erase("unit_order")
+	state["diplomacy"][Vector2i(1, 2)] = {"relation": ECON.DIPLO_WAR}
+	assert(not ECON.move_follow_target(state, 1, ref))
+	assert(not ECON._valid_follow_target(state, scout, 12, refs))
+	state["diplomacy"][Vector2i(1, 2)] = {"relation": ECON.DIPLO_ALLIED}
+	assert(ECON._valid_follow_target(state, scout, 12, refs, true))
+	print("PASS: neutral Move-follow, hostile rejection, guard permissions and cycle rejection")
 
 func _test_convoy_flight() -> void:
 	var spec: Dictionary = ECON.CAMPAIGN_MISSION.definition(1)

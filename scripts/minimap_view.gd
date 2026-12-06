@@ -94,12 +94,20 @@ func order_hint(mouse: InputEventMouseButton, state: Dictionary, pending_command
 	var node_hit: int = -1
 	# Neutral star hits are contextual colony targets; other units retain
 	# ordinary coordinate movement. Actual entities take precedence.
-	if not mouse.alt_pressed and pending_command not in ["move", "patrol", "guard"]:
+	if not mouse.alt_pressed and pending_command != "patrol":
 		var poses: Dictionary = ship_poses.call(state, 0.0)
 		nearest = 3.0
 		for id in poses:
 			var ship_point: Vector2 = poses[id]["world"]
 			var distance: float = mouse.position.distance_to(_minimap_point(ship_point, area))
+			if distance < nearest:
+				nearest = distance
+				hint["entity"] = id
+		for ship in state["ships"]:
+			var id: int = int(ship["id"])
+			if poses.has(id) or not fog_state.is_sensor_contact(id):
+				continue
+			var distance: float = mouse.position.distance_to(_minimap_point(ship["position"], area))
 			if distance < nearest:
 				nearest = distance
 				hint["entity"] = id
