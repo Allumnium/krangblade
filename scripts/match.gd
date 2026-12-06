@@ -76,6 +76,17 @@ var empire_ui := MATCH_EMPIRE_UI.new()
 var resource_hud := MATCH_RESOURCE_HUD.new()
 var ship_motion := SHIP_MOTION_VIEW.new()
 var world_batches := WORLD_RENDER_BATCHES.new()
+# Independent rendering resources; shared read-only simulation, art and fog.
+var preview_batches := WORLD_RENDER_BATCHES.new()
+var preview_celestial := CELESTIAL_VIEW.new()
+var preview_structures := STRUCTURE_VIEW.new()
+var preview_traffic := PLANET_TRAFFIC.new()
+var preview_rendering: bool = false
+var preview_poses: Dictionary = {}
+var preview_center: Vector2 = Vector2.ZERO
+var preview_fit: float = 1.0
+var preview_zoom: float = 1.0
+var preview_elapsed: float = 0.0
 var celestial_view := CELESTIAL_VIEW.new()
 # Draw callbacks are synchronous; camera geometry is fixed for their duration.
 var _draw_projection_active: bool = false
@@ -1155,7 +1166,13 @@ func _build_command_deck() -> void:
 	_build_control_group_strip()
 	_build_global_selection_strip()
 	console_center.add_child(empty_selection)
-	selection_inspector.build_preview(deck, _empire_color)
+	selection_inspector.build_preview(deck)
+	var preview_canvas: Control = selection_inspector.preview_canvas
+	preview_batches.build(preview_canvas)
+	preview_structures.configure(preview_canvas, preview_batches, hull_art, command_card_ui, _screen_point, _station_radius, _job_icon, _draw_damage_bar, _shield_fraction, _ship_scale)
+	preview_traffic.configure(preview_canvas, preview_celestial, hull_art, _screen_point, _station_radius, _job_icon)
+	preview_canvas.draw.connect(_draw_unit_camera)
+	selection_inspector.preview_fog.draw.connect(_draw_unit_camera_fog)
 	# Keep the right wing's footprint in the normal deck; its actual panel
 	# may extend upward for Trade without resizing the minimap or camera.
 	inspector_slot = Control.new()
@@ -3393,6 +3410,8 @@ func _set_rally_at(point: Vector2, hint: Dictionary = {}, force_position: bool =
 	sound_mixer.play_cue("order")
 
 func _draw_damage_bar(point: Vector2, radius: float, fraction: float, shield: float = -1.0, cargo: Dictionary = {}, capacity: float = 0.0, show_empty_cargo: bool = false, cargo_opacity: float = 1.0) -> void:
+	if preview_rendering:
+		return # Status is already in the details panel; no rotating HUD bars.
 	var show_health: bool = fraction < 1.0
 	var show_shield: bool = shield >= 0.0 and shield < 1.0
 	var show_cargo: bool = false
@@ -4514,7 +4533,7 @@ func _zoom_at(point: Vector2, direction: float) -> void:
 	map_canvas.queue_redraw()
 
 func _planet_radius(index: int, state: Dictionary) -> float:
-	return celestial_view.system_world_radius(index, state) * _fit() * camera.zoom
+	return celestial_view.system_world_radius(index, state) * _fit() * _render_zoom()
 
 func _draw_system(index: int, state: Dictionary, pos: Vector2, radius: float, tint: Color, remembered_time: float = -1.0) -> float:
 	if not Rect2(Vector2.ZERO, map_canvas.size).grow(radius + 32.0).has_point(pos):
@@ -4544,7 +4563,7 @@ func _draw_system(index: int, state: Dictionary, pos: Vector2, radius: float, ti
 					map_canvas.draw_string(get_theme_default_font(), point + Vector2(-90.0, -body_radius - 7.0), _body_name(index, slot) + " · " + str(body.get("type", "Desolate")), HORIZONTAL_ALIGNMENT_CENTER, 180, 12, Color(HUD.TEXT, detail))
 	if not remembered:
 		planet_traffic.draw_upgrade_deliveries(state, index, pos, radius, detail)
-	var opacity: float = 1.0 - 0.4 * smoothstep(0.0, 1.0, log(maxf(camera.zoom, 1.0)) / log(maxf(_max_zoom(), 1.01)))
+	var opacity: float = 1.0 - 0.4 * smoothstep(0.0, 1.0, log(maxf(_render_zoom(), 1.0)) / log(maxf(_max_zoom(), 1.01)))
 	celestial_view.draw_star(index, pos, star_radius, star_color, not ECONOMY.has_planets(system), opacity, map_canvas, remembered_time if remembered else visual_clock)
 	if bool(system.get("station", {}).get("dyson_sphere", false)):
 		celestial_view.draw_pds_frame(pos, star_radius * 1.18, 1.0, map_canvas)
@@ -4635,7 +4654,7 @@ func _yard_hit(point: Vector2, state: Dictionary) -> Vector2i:
 
 func _station_radius() -> float:
 	# Scale the projected art, not its orbital position or simulation radius.
-	return ECONOMY.STATION_VISUAL_RADIUS * _fit() * camera.zoom
+	return ECONOMY.STATION_VISUAL_RADIUS * _fit() * _render_zoom()
 
 func _station_hit(point: Vector2, state: Dictionary) -> int:
 	var hit: int = -1
@@ -6506,7 +6525,7 @@ func _process(delta: float) -> void:
 		celestial_view.update_orbit_clock(state, delta)
 		celestial_view.update_planet_detail(state, delta, _fit(), camera.zoom)
 		var poses: Dictionary = _ship_poses(state, delta)
-		selection_inspector.refresh_preview_pose(poses, ship_motion.thrust_for(selection_inspector.preview_id()))
+		_update_unit_camera(state, poses, delta)
 		if ship_velocity.is_visible_in_tree():
 			var pose: Dictionary = poses.get(selected_ship_id, {})
 			var velocity: Vector2 = pose.get("velocity", Vector2.ZERO)
@@ -6559,7 +6578,7 @@ func _draw_ship_laser(ship: Dictionary, pose: Dictionary, endpoint: Vector2, wid
 	return draw_pose
 
 func _ship_scale(_structure: bool = false) -> float:
-	return CAMERA_VIEW.ship_art_scale(_fit(), camera.zoom)
+	return CAMERA_VIEW.ship_art_scale(_fit(), _render_zoom())
 
 func _focus_selection() -> void:
 	var state: Dictionary = _state()
@@ -6676,7 +6695,7 @@ func _pose_ship_visible(state: Dictionary, ship: Dictionary) -> bool:
 	return _fog_visible(ship.get("position", Vector2.INF)) and ECONOMY.ship_visible_to_team(state, ship, _pose_vision_team)
 
 func _salvage_radius(pile: Dictionary) -> float:
-	return maxf(3.0, sqrt(float(pile["amount"])) * 1.6 * _fit() * camera.zoom)
+	return maxf(3.0, sqrt(float(pile["amount"])) * 1.6 * _fit() * _render_zoom())
 
 func _salvage_hit(state: Dictionary, point: Vector2) -> int:
 	var hit: int = -1
@@ -6693,7 +6712,7 @@ func _salvage_hit(state: Dictionary, point: Vector2) -> int:
 func _draw_salvage(state: Dictionary, poses: Dictionary, viewport_bounds: Rect2, font: Font) -> void:
 	if state.get("salvage", {}).is_empty():
 		return
-	var hovered: int = _salvage_hit(state, map_canvas.get_local_mouse_position())
+	var hovered: int = -1 if preview_rendering else _salvage_hit(state, map_canvas.get_local_mouse_position())
 	var ships_by_id: Dictionary = {}
 	for ship in state["ships"]:
 		ships_by_id[int(ship["id"])] = ship
@@ -6777,6 +6796,103 @@ func _draw_weapon_arcs(ship: Dictionary, pose: Dictionary) -> void:
 		if width < TAU - 0.001:
 			for angle in [start, start + width]:
 				map_canvas.draw_line(center, center + Vector2.from_angle(angle) * radius, Color(tint, 0.075), 1.0, true)
+
+# Use the same world renderer with an isolated canvas and batches. No second
+# simulation, no extra visibility query and no mutation of the main pose cache.
+func _update_unit_camera(state: Dictionary, poses: Dictionary, delta: float) -> void:
+	var id: int = selection_inspector.preview_id()
+	if not poses.has(id) or selection_inspector.preview_display.size.x < 4.0 or selection_inspector.preview_display.size.y < 4.0:
+		preview_poses.clear()
+		selection_inspector.hide_camera()
+		return
+	preview_elapsed += delta
+	if preview_elapsed < 1.0 / 30.0 and selection_inspector.preview_image.visible:
+		return
+	var frame_dt: float = preview_elapsed
+	preview_elapsed = 0.0
+	var pose: Dictionary = poses[id]
+	var kind: String = str(pose["kind"])
+	preview_center = pose["world"]
+	var square: Vector2 = Vector2(selection_inspector.preview_viewport.size)
+	var panel: Vector2 = selection_inspector.preview_display.size
+	# Keep the selected hull around half the panel's shorter dimension.
+	var art_extent: float = maxf(1.0, hull_art.texture_half_size(kind) * HULL_ART.visual_scale(kind))
+	var art_scale: float = minf(panel.x, panel.y) * 0.27 / art_extent
+	preview_fit = camera.fit(square, _map_size())
+	preview_zoom = art_scale / maxf(0.000001, CAMERA_VIEW.ship_art_scale(preview_fit, 1.0))
+	preview_poses = {}
+	for ship_id in poses:
+		var entry: Dictionary = poses[ship_id].duplicate()
+		entry["point"] = square * 0.5 + ((entry["world"] as Vector2) - preview_center) * preview_fit * preview_zoom
+		preview_poses[ship_id] = entry
+	# Match the main orbital clock exactly; detail fades belong to this camera.
+	preview_celestial.orbit_seed = celestial_view.orbit_seed
+	preview_celestial.orbit_visual_time = celestial_view.orbit_visual_time
+	preview_celestial.update_planet_detail(state, frame_dt, preview_fit, preview_zoom)
+	# Sample the same procedural starfield at the corresponding main-camera
+	# coordinates. The finished image rotates along with the rest of the scene.
+	var material: ShaderMaterial = selection_inspector.preview_backdrop.material as ShaderMaterial
+	var main_material: ShaderMaterial = space_backdrop.material as ShaderMaterial
+	if material != null and main_material != null:
+		var reference_size: Vector2 = space_backdrop.size.max(Vector2.ONE)
+		var extent: Vector2 = square * (_fit() * camera.zoom / maxf(0.000001, preview_fit * preview_zoom))
+		var origin: Vector2 = _screen_point(preview_center) - extent * 0.5
+		material.set_shader_parameter("camera_reference_rect", Vector4(origin.x / reference_size.x, origin.y / reference_size.y, extent.x / reference_size.x, extent.y / reference_size.y))
+		material.set_shader_parameter("camera_reference_aspect", reference_size.x / reference_size.y)
+		material.set_shader_parameter("camera_shift", main_material.get_shader_parameter("camera_shift"))
+		material.set_shader_parameter("camera_zoom_log", main_material.get_shader_parameter("camera_zoom_log"))
+	selection_inspector.show_camera(pose["direction"])
+	selection_inspector.preview_canvas.queue_redraw()
+	selection_inspector.preview_fog.queue_redraw()
+	selection_inspector.preview_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+
+func _draw_unit_camera_fog() -> void:
+	if preview_poses.is_empty() or fog_state.texture == null:
+		return
+	var square: Vector2 = Vector2(selection_inspector.preview_viewport.size)
+	var scale: float = preview_fit * preview_zoom
+	var map_rect := Rect2(square * 0.5 - preview_center * scale, _map_size() * scale)
+	fog_state.draw(selection_inspector.preview_fog, Rect2(Vector2.ZERO, square), map_rect, _map_size())
+
+func _draw_unit_camera() -> void:
+	if preview_poses.is_empty() or not preview_poses.has(selection_inspector.preview_id()):
+		return
+	# The drawing calls are synchronous; all canvas-bound instances have
+	# their own nodes and GPU buffers. Restore the main context immediately.
+	var main_canvas: Control = map_canvas
+	var main_batches: WORLD_RENDER_BATCHES = world_batches
+	var main_celestial: CELESTIAL_VIEW = celestial_view
+	var main_structures: STRUCTURE_VIEW = structure_view
+	var main_traffic: PLANET_TRAFFIC = planet_traffic
+	var main_projection: Array = [_draw_projection_active, _draw_projection_size, _draw_map_size, _draw_world_center, _draw_fit, _draw_zoom]
+	map_canvas = selection_inspector.preview_canvas
+	world_batches = preview_batches
+	celestial_view = preview_celestial
+	structure_view = preview_structures
+	planet_traffic = preview_traffic
+	_draw_map_size = _state().get("map", {}).get("size", MAP.SIZE)
+	_draw_projection_size = Vector2(selection_inspector.preview_viewport.size)
+	_draw_world_center = preview_center
+	_draw_fit = preview_fit
+	_draw_zoom = preview_zoom
+	_draw_projection_active = true
+	preview_rendering = true
+	_draw_map_content()
+	preview_rendering = false
+	map_canvas = main_canvas
+	world_batches = main_batches
+	celestial_view = main_celestial
+	structure_view = main_structures
+	planet_traffic = main_traffic
+	_draw_projection_active = main_projection[0]
+	_draw_projection_size = main_projection[1]
+	_draw_map_size = main_projection[2]
+	_draw_world_center = main_projection[3]
+	_draw_fit = main_projection[4]
+	_draw_zoom = main_projection[5]
+
+func _render_zoom() -> float:
+	return _draw_zoom if _draw_projection_active else camera.zoom
 
 func _draw_map() -> void:
 	_begin_draw_projection()
@@ -6962,10 +7078,11 @@ func _keep_near_light(lights: Array, entry: Array) -> void:
 		lights.pop_back()
 
 func _draw_map_content() -> void:
-	_update_fog(_state())
-	fog_overlay.queue_redraw()
-	queued_order_overlay.queue_redraw()
-	objectives_overlay.queue_redraw()
+	if not preview_rendering:
+		_update_fog(_state())
+		fog_overlay.queue_redraw()
+		queued_order_overlay.queue_redraw()
+		objectives_overlay.queue_redraw()
 	celestial_view.begin_frame()
 	planet_traffic.begin_frame()
 	world_batches.begin_frame()
@@ -6976,11 +7093,12 @@ func _draw_map_content() -> void:
 		return
 	celestial_view.prepare_map(state)
 	var viewport_bounds := Rect2(Vector2.ZERO, map_canvas.size)
-	var render_scale: float = _fit() * camera.zoom
+	var render_scale: float = _fit() * _render_zoom()
 	var points: Array = state["map"]["points"]
-	var poses: Dictionary = _ship_poses(state)
-	logistics_view.sample_traffic(state, poses, _map_size(), _empire_color)
-	logistics_view.position_traffic(_screen_point(Vector2.ZERO), _map_size() * render_scale)
+	var poses: Dictionary = preview_poses if preview_rendering else _ship_poses(state)
+	if not preview_rendering:
+		logistics_view.sample_traffic(state, poses, _map_size(), _empire_color)
+		logistics_view.position_traffic(_screen_point(Vector2.ZERO), _map_size() * render_scale)
 	var remembered_state: Dictionary = fog_state.observed_state(state, _map_size())
 	var station_view: Dictionary = fog_state.station_observed_state(state, _map_size())
 	_prepare_world_lighting(state, points, poses, viewport_bounds, render_scale, station_view)
@@ -7226,6 +7344,8 @@ func _draw_map_content() -> void:
 		if not viewport_bounds.grow(maxf(32.0, 80.0 * scale)).has_point(point):
 			continue
 		var direction: Vector2 = pose["direction"]
+		if preview_rendering and ship_id == selection_inspector.preview_id():
+			selection_inspector.show_camera(direction)
 		var empire: Color
 		if owner_color_cache.has(owner):
 			empire = owner_color_cache[owner]
@@ -7257,7 +7377,7 @@ func _draw_map_content() -> void:
 					var age: float = fposmod(visual_clock * 4.0 + float(k) * 0.33 + sign * 0.12, 1.0)
 					var spark: Vector2 = impact - direction * age * 6.0 + side * sign * age * float(k + 1) * 2.0
 					map_canvas.draw_circle(spark, maxf(0.7, scale * (1.0 - age)), Color(1.0, 0.85, 0.45, 1.0 - age), false)
-		if ship_id == selected_ship_id or selected_lookup.has(ship_id):
+		if not preview_rendering and (ship_id == selected_ship_id or selected_lookup.has(ship_id)):
 			if weapon_arc_lens and owner == _me() and selected_units.size() <= 32:
 				_draw_weapon_arcs(ship, poses[ship_id])
 			var radius: float = maxf(5.0, hull_art.ui_radius(kind) * scale)
@@ -7344,7 +7464,7 @@ func _draw_map_content() -> void:
 		var text_width: float = font.get_string_size(count_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
 		map_canvas.draw_string(font, center + Vector2(-text_width * 0.5, -radius - 4.0), count_text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 13, Color(tint.lightened(0.3), flag_opacity))
 	# Council intelligence is an icon-only contact, never a fog reveal.
-	if not fog_state.observing and ECONOMY.faction_has_shared_technology(state, _me(), "pirate_early_warning"):
+	if not preview_rendering and not fog_state.observing and ECONOMY.faction_has_shared_technology(state, _me(), "pirate_early_warning"):
 		for ship in state["ships"]:
 			if int(ship["owner"]) != ECONOMY.PIRATE_OWNER or poses.has(int(ship["id"])):
 				continue
