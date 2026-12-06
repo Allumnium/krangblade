@@ -1978,6 +1978,10 @@ static func pirate_aggression(state: Dictionary) -> float:
 	return clampf((float(state.get("elapsed", 0.0)) - PIRATE_GRACE_YEARS) / PIRATE_AGGRESSION_RAMP_YEARS, 0.0, 1.0)
 
 static func _pirate_faction_aggressive(state: Dictionary, faction: int) -> bool:
+	# Scripted Chapter 1 raider is hostile independently of the skirmish clock.
+	var mission: Dictionary = state.get("campaign_mission", {})
+	if int(mission.get("chapter", 0)) == 1 and faction > 0 and faction == int(mission.get("radio_state", {}).get("scavenger_id", -1)):
+		return true
 	var aggression: float = pirate_aggression(state)
 	if aggression <= 0.0:
 		return false
@@ -1996,7 +2000,7 @@ static func _pirate_decisions(state: Dictionary) -> void:
 	for craft in state["ships"]:
 		if craft.get("kind", "") == "pirate_base" and int(craft["owner"]) == PIRATE_OWNER and float(craft["hp"]) > EPS:
 			bases.append(craft)
-		elif bool(craft.get("rogue", false)) and not bool(craft.get("tutorial_target", false)):
+		elif bool(craft.get("rogue", false)) and not bool(craft.get("tutorial_target", false)) and craft.get("campaign_unit", "") != "rescue_scavenger":
 			pirates.append(craft)
 	bases.append_array(_pirate_station_sources(state))
 	if pirates.is_empty():
@@ -2208,6 +2212,9 @@ static func _pirate_pursuit_goal(ship: Dictionary, target: Dictionary, dt: float
 	return live.move_toward(point, REPAIR_BEAM_RANGE * 2.0)
 
 static func _work_pirate(state: Dictionary, ship: Dictionary, dt: float, frame: STEP_FRAME = null) -> void:
+	if ship.get("campaign_unit", "") == "rescue_scavenger":
+		_campaign_scavenger_work(state, ship, dt)
+		return
 	if bool(ship.get("tutorial_target", false)):
 		return # Stationary training opponent still uses normal mounted weapons.
 	var point: Vector2 = ship["position"]
@@ -18814,6 +18821,67 @@ static func _campaign_rescue_spawn(state: Dictionary, route: Dictionary, mission
 	command_hold_units(state, int(transport["owner"]), [id], false)
 	mission["radio_state"]["rescue_transport_id"] = id
 
+# One authored raider, not a generic pirate faction or replenishing base.
+# The contact starts only after the player reaches the transport.
+static func _campaign_scavenger_spawn(state: Dictionary, mission: Dictionary, transport: Dictionary) -> void:
+	var radio: Dictionary = mission["radio_state"]
+	if radio.has("scavenger_id"):
+		return
+	var map_data: Dictionary = state["map"]
+	var anchor: Vector2 = CAMPAIGN_MISSION.rescue_point(map_data)
+	var home: Vector2 = map_data["points"][int(map_data["campaign_route"]["home_system"])]
+	var axis: Vector2 = home.direction_to(anchor)
+	var point: Vector2 = anchor
+	for angle in [0.7, -0.7, PI * 0.5, -PI * 0.5, PI]:
+		var candidate: Vector2 = REGIONAL_TRANSIT.clip_motion(map_data, anchor, anchor + axis.rotated(angle) * CAMPAIGN_MISSION.SCAVENGER_START_DISTANCE)
+		if candidate.distance_to(anchor) >= CAMPAIGN_MISSION.SCAVENGER_START_DISTANCE - 1.0 and _point_clear_of_rocks(candidate, 80.0):
+			point = candidate
+			break
+	if point.is_equal_approx(anchor):
+		point = REGIONAL_TRANSIT.clip_motion(map_data, anchor, anchor + axis.rotated(PI * 0.5) * CAMPAIGN_MISSION.SCAVENGER_START_DISTANCE)
+	var base: Dictionary = {"id": int(state["next_id"]), "origin": int(transport["at"]), "at": int(transport["at"]), "position": point - Vector2(120.0, 0.0)}
+	var raider: Dictionary = _spawn_pirate_hull(state, base, "fighter", 0)
+	raider["campaign_unit"] = "rescue_scavenger"
+	raider["pirate_phase"] = "hunt"
+	raider["pirate_target"] = int(transport["id"])
+	radio["scavenger_id"] = int(raider["id"])
+	# Reuse the existing authority hostility and combat permission paths.
+	if not state.has("pirate_provocations"):
+		state["pirate_provocations"] = {}
+	state["pirate_provocations"][1] = true
+	state["pirate_provocations"][int(transport["owner"])] = true
+
+static func _campaign_scavenger_prey(state: Dictionary, raider: Dictionary) -> Dictionary:
+	var mission: Dictionary = state.get("campaign_mission", {})
+	if int(mission.get("chapter", 0)) != 1 or mission.get("status", "") != "running" or bool(mission.get("flags", {}).get("rescue_finished", false)) or raider.get("pirate_phase", "") != "hunt":
+		return {}
+	var id: int = int(raider.get("pirate_target", -1))
+	if id < 0:
+		return {}
+	var prey: Dictionary = service_targets(state, id).get(id, {}).get("entity", {})
+	if prey.is_empty() or float(prey.get("hp", 0.0)) <= EPS:
+		return {}
+	var anchor: Vector2 = CAMPAIGN_MISSION.rescue_point(state["map"])
+	if (prey["position"] as Vector2).distance_to(anchor) > CAMPAIGN_MISSION.SCAVENGER_LEASH or not _same_playable_region(state, raider["position"], prey["position"]):
+		return {}
+	return prey
+
+static func _campaign_scavenger_work(state: Dictionary, raider: Dictionary, dt: float) -> void:
+	var prey: Dictionary = _campaign_scavenger_prey(state, raider)
+	var destination: Vector2 = raider["pirate_goal"]
+	if not prey.is_empty():
+		destination = _pirate_pursuit_goal(raider, prey, dt)
+		var pos: Vector2 = raider["position"]
+		raider["motion_facing_target"] = _best_weapon_heading(str(raider["kind"]), raider.get("heading", Vector2.UP), (prey["position"] as Vector2) - pos)
+	else:
+		# Disengagement is permanent: never follow the player to the station or
+		# across a gateway, and never respawn a destroyed scavenger.
+		raider["pirate_phase"] = "retreat"
+		raider["pirate_target"] = -1
+	destination = REGIONAL_TRANSIT.clip_motion(state["map"], raider["position"], destination)
+	var budget: float = _navigation_budget(raider, destination, dt) * CAMPAIGN_MISSION.SCAVENGER_PACE
+	_navigate(raider, destination, budget)
+
 static func _campaign_rescue_facts(state: Dictionary, mission: Dictionary, route: Dictionary, marcus: Dictionary) -> Dictionary:
 	var facts: Dictionary = {"rescue_contact": 0, "rescue_safe": 0}
 	var flags: Dictionary = mission["flags"]
@@ -18834,6 +18902,7 @@ static func _campaign_rescue_facts(state: Dictionary, mission: Dictionary, route
 		if distance <= CAMPAIGN_MISSION.RESCUE_CONTACT_RADIUS:
 			# Neutral Move-follow, no combat or ownership transfer.
 			if _order_follow(state, int(transport["owner"]), [id], {"kind": "follow", "target": int(marcus["id"]), "guard": false}, int(marcus["id"])):
+				_campaign_scavenger_spawn(state, mission, transport)
 				facts["rescue_contact"] = 1
 		return facts
 	facts["rescue_contact"] = 1

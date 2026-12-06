@@ -5,12 +5,16 @@ const DIALOGUE = preload("res://scripts/campaign_dialogue.gd")
 const INVESTIGATION_RADIUS: float = 650.0
 const RESCUE_CONTACT_RADIUS: float = 500.0
 const RESCUE_SAFE_RADIUS: float = 650.0
+const SCAVENGER_START_DISTANCE: float = 1200.0
+const SCAVENGER_LEASH: float = 2400.0
+const SCAVENGER_PACE: float = 0.78
 
 # Distinct campaign unit identities deliberately reuse proven hull behavior.
 # Never add these IDs to the standard shipyard recipe roster.
 const NAMED_UNITS = {
 	"scout_marcus": {"hull": "scout", "name": "Scout - Marcus", "voice": "marcus", "disbandable": false, "hp_multiplier": 1.0, "abilities": []},
-	"rescue_transport": {"hull": "ship", "name": "Damaged Transport", "voice": "", "disbandable": false, "hp_multiplier": 1.0, "abilities": []}
+	"rescue_transport": {"hull": "ship", "name": "Damaged Transport", "voice": "", "disbandable": false, "hp_multiplier": 1.0, "abilities": []},
+	"rescue_scavenger": {"hull": "fighter", "name": "Scavenger", "voice": "", "disbandable": false, "hp_multiplier": 1.0, "abilities": []}
 }
 
 static func named_unit(id: String) -> Dictionary:
@@ -37,8 +41,8 @@ static func definition(chapter: int) -> Dictionary:
 			"failure_actions": [_radio("failure")], "success_actions": [_radio("success")],
 			"objectives": [
 				{"id": "survey_systems", "text": "Investigate convoy trail", "metric": "investigated_sites", "target": 3.0, "actions": [{ "kind": "flag", "id": "rescue_available" }, _radio("rescue_signal")]},
-				{"id": "rescue_contact", "text": "Approach the damaged transport", "metric": "rescue_contact", "target": 1.0, "requires": ["survey_systems"], "actions": [{"kind": "flag", "id": "rescue_contacted"}, _radio("rescue_contact")]},
-				{"id": "rescue_escort", "text": "Lead the transport back to Meridian Station", "metric": "rescue_safe", "target": 1.0, "requires": ["rescue_contact"], "actions": [{"kind": "flag", "id": "rescue_finished"}, _radio("rescue_safe"), _radio("gate")]},
+				{"id": "rescue_contact", "text": "Approach the damaged transport", "metric": "rescue_contact", "target": 1.0, "requires": ["survey_systems"], "actions": [{"kind": "flag", "id": "rescue_contacted"}, _radio("rescue_contact"), _radio("scavenger_warning")]},
+				{"id": "rescue_escort", "text": "Evade the scavenger and escort the transport to Meridian", "metric": "rescue_safe", "target": 1.0, "requires": ["rescue_contact"], "actions": [{"kind": "flag", "id": "rescue_finished"}, _radio("rescue_safe"), _radio("gate")]},
 				{"id": "survey_gate", "text": "Discover the alternate gateway", "metric": "alternate_gate", "target": 1.0, "requires": ["rescue_escort"]},
 				{"id": "confirm_route", "text": "Travel through the alternate gateway", "metric": "scout_arrived", "target": 1.0, "requires": ["survey_gate"], "actions": [{"kind": "flag", "id": "route_surveyed"}, _radio("route_confirm"), _radio("route_reply")]}
 			]}
