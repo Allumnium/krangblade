@@ -1,5 +1,7 @@
 # Solarchy — active thoughts
 
+- v0.224.0: REG-2 Shipyard replacement and station residents. Dismantling an owned Shipyard cancels and refunds pending yard jobs, returns half of actual completed construction and upgrade costs, and releases only its port. Free starters have no invested construction cost. Track construction identity for stale request rejection and use the same slot compaction as combat loss. Residents use one station population ledger and remain after yard loss. Extend the Individual network scenario through real yard replacement and per-peer snapshot acknowledgments. Update the old network opening assertion to match approved one-way Imperial vision, preserving the trade and neutral checks.
+
 - v0.223.0: REG-2 station demographics. Every owned station supplies 0.25 Food/s and supports 750 Pop before housing. Each Habitation level adds 250 Pop capacity, including on planetless systems. Legacy Housing and Orbital Housing contribute during migration. Growth stops at capacity and capacity loss preserves residents. The station base is excluded from planetary production displays. Regional AI builds its first Scout before committing to a Laboratory, restoring Easy Crown survey progression. Update Codex, focused economy/production checks and outdated solo tutorial expectations.
 
 - v0.222.0: REG-2 module lifecycle and defense. Non-yard attachments are independently targetable, damageable and repairable at their orbital ports. Combat loss clears the module and its pending upgrade. Owner-confirmed dismantling returns half the completed tier costs and refunds any pending upgrade. Fortifications reuse planetary defense range and cadence, with damage proportional to level. Rename the Lab hull to Disruptor in active UI and Codex. Update the threaded Individual ENet fixture to build Laboratories through the normal operation request, verify the research gate, exercise independent project selection and dismantle the facilities. The broader legacy construction/economy/solo and normal ENet backlog remains open.
@@ -1761,6 +1763,8 @@ Status: user approved implementation in four independently versioned stages; v0.
 A running log of potential issues, UX improvements and gameplay ideas noticed during development. These are observations and proposals, not approved tasks. Use stable identifiers; label verified issues versus hypotheses, and keep entries concise. Update or deduplicate existing entries. Once an idea is resolved, move the full entry into THOUGHTS_ARCHIVE.md with its outcome and evidence. Approved work belongs in TODO.md.
 
 ## Active observations (v0.8.0)
+
+- ENet verification after the Imperial opening expectation was corrected: the threaded and host-disconnect scenarios reached their intended checks and passed locally. The legacy normal scenario advanced into gameplay and still has several older command expectations, including station plating. Preserve scenario coverage while migrating its fixtures onto current operations.
 
 - REG-2 station demographics: 750 base Pop leaves room to reach the 500-Pop Colony requirement. Test that 0.25 Food/s and +250 capacity per Habitation level make Agriculture and Habitation worthwhile on different station layouts. Watch whether established Imperial settlements remain above capacity too long while legacy production is still live.
 

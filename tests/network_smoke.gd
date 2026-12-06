@@ -47,6 +47,8 @@ var threaded_client_stage: int = 0
 var threaded_host_stage: int = 0
 var individual_stage: int = 0
 var individual_started_project: bool = false
+var individual_yard_requested: bool = false
+var individual_yard_observed: bool = false
 const REGIONAL = preload("res://scripts/regional_topology.gd")
 var regional_stage: int = 0
 var regional_ship: int = -1
@@ -254,8 +256,8 @@ func _phase_changed() -> void:
 			if not state.has("favor_breakdown") or not state.get("imperial_favor", {}).has(player) or ECON.imperial_favor(state, int(player)) != 0.0:
 				_fail("Initial Imperial favor did not replicate.")
 				return
-			if ECON.diplomatic_relation(state, imperial, int(player)) != ECON.DIPLO_NEUTRAL or not ECON.open_borders(state, imperial, int(player)) or not ECON.diplomacy_allows(state, imperial, int(player), "trade") or not ECON.diplomacy_allows(state, int(player), imperial, "trade") or ECON.shares_group_vision(state, int(player), imperial):
-				_fail("Imperial neutral trade or private vision opening did not replicate.")
+			if ECON.diplomatic_relation(state, imperial, int(player)) != ECON.DIPLO_NEUTRAL or not ECON.open_borders(state, imperial, int(player)) or not ECON.diplomacy_allows(state, imperial, int(player), "trade") or not ECON.diplomacy_allows(state, int(player), imperial, "trade") or not ECON.shares_group_vision(state, int(player), imperial) or ECON.shares_group_vision(state, imperial, int(player)):
+				_fail("Imperial neutral trade or one-way vision opening did not replicate.")
 				return
 		if state["ships"].filter(func(craft: Dictionary) -> bool: return int(craft["owner"]) == imperial and craft["kind"] == "wall_segment").size() != ECON.IMPERIAL_WALL_SEGMENTS:
 			_fail("Imperial perimeter missing.")
@@ -509,7 +511,7 @@ func _phase_changed() -> void:
 			if mode in ["regional", "regional-crown"] and regional_stage != 4:
 				_fail("Returned before regional gate round trip was verified.")
 				return
-			if mode == "individual" and individual_stage != (4 if role == "host" else 3):
+			if mode == "individual" and (individual_stage != (4 if role == "host" else 3) or not individual_yard_observed):
 				_fail("Returned before individual research round trip was verified.")
 				return
 			if bool(session.get("threaded_authority_active")) or not (session.get("economy") as Dictionary).is_empty():
@@ -705,6 +707,13 @@ func _check_individual_network() -> void:
 		individual_started_project = true
 		session.call("request_research_vote", _individual_initial_project(self_id, ordered))
 		session.call("request_research_vote", "invalid_project")
+	if individual_stage == 3 and lab.is_empty() and not individual_yard_requested:
+		individual_yard_requested = true
+		session.call("request_operation", index, "yard_dismantle", "1:-1")
+		session.call("request_operation", index, "yard", "port:1")
+	if individual_yard_requested and not individual_yard_observed and _individual_yard_replaced(state, self_id):
+		individual_yard_observed = true
+		session.call("send_chat", "station module replacement verified")
 	var host_project: String = str(ECON.research_state_for(state, 1).get("active", ""))
 	if not str(state.get("shared_research", {}).get("active", "")).is_empty():
 		_fail("Individual requests modified shared research.")
@@ -721,11 +730,16 @@ func _check_individual_network() -> void:
 		elif individual_stage == 2 and host_project == "harvester_standardization" and guests.all(func(peer: int) -> bool: return ECON.research_state_for(state, peer).get("active") == "planetary_engineering"):
 			individual_stage = 3
 			session.call("request_operation", index, "attachment_dismantle", "2:%d" % int(lab["id"]))
-		elif individual_stage == 3 and ordered.all(func(peer: int) -> bool: return not ECON.has_research_facility(state, peer)):
-			individual_stage = 4
-			print("PASS: authenticated Laboratory construction, individual research and dismantling over ENet")
-			session.call("return_to_lobby")
-			return
+		elif individual_stage == 3:
+			var verified: Dictionary = {}
+			for item in session.get("match_chat"):
+				if item.get("message", "") == "station module replacement verified":
+					verified[int(item.get("sender", 0))] = true
+			if ordered.all(func(peer: int) -> bool: return verified.has(peer) and _individual_yard_replaced(state, peer)):
+				individual_stage = 4
+				print("PASS: Laboratory construction, individual research, dismantling and shipyard replacement over ENet")
+				session.call("return_to_lobby")
+				return
 	else:
 		var own_project: String = str(ECON.research_state_for(state, self_id).get("active", ""))
 		if individual_stage == 0 and host_project == "shield" and own_project == _individual_initial_project(self_id, ordered):
@@ -738,6 +752,11 @@ func _check_individual_network() -> void:
 			individual_stage = 3
 			session.call("request_operation", index, "attachment_dismantle", "2:%d" % int(lab["id"]))
 	create_timer(0.1).timeout.connect(_check_individual_network)
+
+func _individual_yard_replaced(state: Dictionary, player: int) -> bool:
+	var system: Dictionary = state["planets"][ECON.military_home(state, player)]
+	var slot: int = ECON.shipyard_at_port(system, 1)
+	return not ECON.has_research_facility(state, player) and slot >= 0 and system["yards"][slot].has("construction_id") and not ECON.shipyard_dismantle_refund(system["yards"][slot]).is_empty()
 
 func _begin_threaded_network_check(state: Dictionary) -> void:
 	var expected_active: bool = role == "host"

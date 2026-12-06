@@ -1807,7 +1807,9 @@ func _build_yard_command_card(parent: VBoxContainer) -> void:
 	command_card_ui.set_face(station_button, "Station", command_card_ui.icon("select_station"))
 	command_card_ui.set_hint(station_button, "Select parent station")
 	hotkeys.register(station_button, "yard_station")
-	var station_spacer: Control = command_card_ui.add_spacer(grid)
+	var dismantle_button := _button("", _confirm_shipyard_dismantle, grid)
+	command_card_ui.set_face(dismantle_button, "Dismantle", command_card_ui.icon("cancel"))
+	yard_commands["dismantle"] = dismantle_button
 	var clear := _button("", func() -> void:
 		pending_command = ""
 		_refresh_command_mode()
@@ -1825,7 +1827,7 @@ func _build_yard_command_card(parent: VBoxContainer) -> void:
 	grid.add_child(rally_button)
 	yard_commands["rally"] = rally_button
 	hotkeys.register(rally_button, "yard_rally")
-	yard_bottom_slots.assign([station_button, station_spacer, clear, rally_button])
+	yard_bottom_slots.assign([station_button, dismantle_button, clear, rally_button])
 	_layout_yard_classes(1, true, false, [])
 	yard_command_scroll.hide()
 
@@ -2047,12 +2049,28 @@ func _confirm_attachment_dismantle() -> void:
 	var module: Dictionary = ECONOMY.attachment_at_port(system, selected_attachment_port)
 	if module.is_empty() or int(system["owner"]) != _me():
 		return
-	attachment_dismantle_request = [selected, "%d:%d" % [selected_attachment_port, int(module["id"])]]
-	attachment_dismantle_dialog.dialog_text = "Dismantle %s and recover %.0f GC?" % [str(module["kind"]).capitalize(), ECONOMY.attachment_refund(module)]
+	_show_dismantle_dialog(selected, "attachment_dismantle", selected_attachment_port, int(module["id"]), str(module["kind"]).capitalize(), {"GC": ECONOMY.attachment_refund(module)})
+
+func _confirm_shipyard_dismantle() -> void:
+	var state: Dictionary = _state()
+	var yards: Array[Vector2i] = _selected_yards(state, true)
+	if yards.size() != 1:
+		return
+	var ref: Vector2i = yards[0]
+	var system: Dictionary = state["planets"][ref.x]
+	var yard: Dictionary = system["yards"][ref.y]
+	_show_dismantle_dialog(ref.x, "yard_dismantle", ECONOMY.shipyard_port(system, ref.y), int(yard.get("construction_id", -1)), "Shipyard", ECONOMY.shipyard_dismantle_refund(yard))
+
+func _show_dismantle_dialog(index: int, operation: String, port: int, construction_id: int, label: String, refund: Dictionary) -> void:
+	attachment_dismantle_request = [index, operation, "%d:%d" % [port, construction_id]]
+	var amounts: PackedStringArray = []
+	for resource in refund:
+		amounts.append("%s %s" % [UI_TEXT.resource_amount(float(refund[resource]), 2), resource])
+	attachment_dismantle_dialog.dialog_text = "Dismantle %s?" % label if amounts.is_empty() else "Dismantle %s and recover %s?" % [label, ", ".join(amounts)]
 	attachment_dismantle_dialog.popup_centered()
 
 func _dismantle_attachment() -> void:
-	session.call("request_operation", int(attachment_dismantle_request[0]), "attachment_dismantle", str(attachment_dismantle_request[1]))
+	session.call("request_operation", int(attachment_dismantle_request[0]), str(attachment_dismantle_request[1]), str(attachment_dismantle_request[2]))
 	attachment_dismantle_request.clear()
 
 func _refresh_attachment_build(p: Dictionary) -> void:
@@ -2450,6 +2468,7 @@ func _refresh_yard_overview(system: Dictionary, owned: bool) -> void:
 	rally_button.disabled = not owned
 	rally_button.set_pressed_no_signal(pending_command == "rally")
 	yard_commands["clear"].disabled = not owned or rally.is_empty()
+	yard_commands["dismantle"].disabled = not owned
 	for target_level in [2, 3]:
 		var upgrade: Button = yard_upgrades[target_level]
 		var eligible: bool = level == target_level - 1
@@ -5176,6 +5195,7 @@ func _refresh_group_yard_commands(state: Dictionary) -> void:
 			command_card_ui.add_build_blocker(upgrade, "No selected shipyard meets all requirements")
 	yard_commands["rally"].disabled = refs.is_empty()
 	yard_commands["clear"].disabled = not can_clear
+	yard_commands["dismantle"].disabled = refs.size() != 1
 
 func _attachment_hit(point: Vector2, state: Dictionary) -> Vector2i:
 	var result := Vector2i(-1, -1)

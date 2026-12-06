@@ -136,7 +136,7 @@ const ECONOMY_BUILDINGS = {
 }
 # Population is measured in Pop (one Pop represents 100 people).
 # All material quantities are unitless; fractional quantities remain authoritative.
-const HOME_POPULATION: float = 400.0 # plus 50 orbital residents: 450 total
+const HOME_POPULATION: float = 400.0 # Scaling reference; opening stations start with 450 Pop.
 const ORBITAL_HOUSING_POPULATION: float = 50.0
 const ECO_HOUSING_FOOD: float = 0.10
 const ORBITAL_HOUSING_COST: Dictionary = {"Metals": 25.0}
@@ -382,7 +382,7 @@ static func create(map_data: Dictionary, players: Dictionary, ordered: Array[int
 		credits[id] = STARTING_GC * economy_factor
 		if not is_equal_approx(economy_factor, 1.0):
 			var home: Dictionary = planets[i]
-			home["population"] = maxf(float(home["eco_population"]), float(home["population"]) * economy_factor)
+			home["population"] = maxf(ORBITAL_HOUSING_POPULATION, float(home["population"]) * economy_factor)
 			for resource in RESOURCES:
 				home["stock"][resource] = float(home["stock"][resource]) * economy_factor
 	state["galactic_credits"] = credits
@@ -435,9 +435,8 @@ static func initialize_imperial_core(state: Dictionary, opening_research_delay: 
 	for resource in EXTRACTED:
 		system["abundance"][resource] = maxf(1.0, float(system["abundance"][resource]))
 	system["bonuses"]["Food"] = maxf(1.5, float(system["bonuses"]["Food"]))
-	system["eco_population"] = eco_capacity(system)
 	# Preserve the established Imperial population, including any overcapacity.
-	system["population"] = (farm_potential(system) * POPULATION_PER_FOOD_RATE + eco_capacity(system)) * 0.80
+	system["population"] = (farm_potential(system) * POPULATION_PER_FOOD_RATE + 150.0) * 0.80
 	for resource in RESOURCES:
 		system["stock"][resource] = storage_capacity(system, resource) * 0.75
 	system["habitable_growth"] = true
@@ -596,7 +595,7 @@ static func _generate_system(rng: RandomNumberGenerator, i: int, ordered: Array[
 	var advanced: float = rng.randf_range(1.1, 1.6) if rng.randf() < 0.3 else 1.0
 	if home:
 		advanced = 1.0
-	return {"size_factor": lerpf(0.86, 1.18, clampf(richness / 6.8, 0.0, 1.0)), "advanced_bonus": advanced, "owner": owner, "home": home, "population": HOME_POPULATION + ORBITAL_HOUSING_POPULATION if home else 0.0, "eco_population": ORBITAL_HOUSING_POPULATION if home else 0.0, "population_velocity": 0.0, "farm_phase": float(i) * 2.399963, "farm_factor": 1.0, "stock": stock, "levels": levels,
+	return {"size_factor": lerpf(0.86, 1.18, clampf(richness / 6.8, 0.0, 1.0)), "advanced_bonus": advanced, "owner": owner, "home": home, "population": HOME_POPULATION + ORBITAL_HOUSING_POPULATION if home else 0.0, "population_velocity": 0.0, "farm_phase": float(i) * 2.399963, "farm_factor": 1.0, "stock": stock, "levels": levels,
 		"abundance": abundance, "bonuses": bonuses, "thresholds": thresholds,
 		"station": {"hp": STATION_HP, "weapons": [_new_pds(), _new_pds()]} if home else {}, "yards": yards, "queue": [], "continuous": {}, "buildings": {}, "warehouse_level": 0, "pds": {}}
 
@@ -2609,12 +2608,9 @@ static func _convert_colony(state: Dictionary, ship: Dictionary, at: int) -> boo
 	# predetermined angle on the opposite side of the star.
 	if ship["unit_order"].has("orbit_phase"):
 		colony["station"]["orbit_phase"] = ship["unit_order"]["orbit_phase"]
-	# Settlement transfers crew exactly once. The free yard adds capacity, not people.
+	# Settlement transfers crew exactly once into the new station.
 	colony["yards"] = [_starting_shipyard()]
-	# Planetless settlers remain aboard the founding station.
-	var settlers: float = maxf(0.0, float(ship.get("crew", 0.0)))
-	colony["population"] = settlers
-	colony["eco_population"] = minf(settlers, ORBITAL_HOUSING_POPULATION) if has_planets(colony) else settlers
+	colony["population"] = maxf(0.0, float(ship.get("crew", 0.0)))
 	colony["population_velocity"] = 0.0
 	for resource in RESOURCES:
 		var amount: float = float(ship.get("cargo", {}).get(resource, 0.0))
@@ -2700,28 +2696,8 @@ static func production_level(planet: Dictionary, resource: String) -> int:
 static func has_planets(system: Dictionary) -> bool:
 	return not bool(system.get("planetless", false))
 
-static func eco_housing_count(p: Dictionary) -> int:
-	return int(p.get("orbital_housing", 0)) + (p.get("yards", []) as Array).size()
-
-static func eco_capacity(p: Dictionary) -> float:
-	return (float(p.get("orbital_housing", 0)) * 5.0 + float((p.get("yards", []) as Array).size())) * ORBITAL_HOUSING_POPULATION
-
-static func eco_population(p: Dictionary) -> float:
-	var total: float = maxf(0.0, float(p.get("population", 0.0)))
-	if not has_planets(p):
-		return total
-	return clampf(float(p.get("eco_population", 0.0)), 0.0, total)
-
-static func planetary_population(p: Dictionary) -> float:
-	return maxf(0.0, float(p.get("population", 0.0)) - eco_population(p))
-
 static func eco_food(p: Dictionary) -> float:
 	return ECO_HOUSING_FOOD * int(p.get("orbital_housing", 0)) * (_rank_factor(p, "rank_orbital", 0.05) + 0.15 * reward_rank(p.get("conquest_rewards", []), "rank_synthetic")) if int(p.get("owner", 0)) != 0 else 0.0
-
-static func _add_eco_residents(p: Dictionary, count: float) -> void:
-	var residents: float = eco_population(p)
-	p["population"] = float(p["population"]) + count
-	p["eco_population"] = residents + count
 
 static func next_orbital_housing_level(p: Dictionary) -> int:
 	var level: int = int(p.get("orbital_housing", 0)) + 1
@@ -2855,8 +2831,6 @@ static func _update_station_population(station: Dictionary, dt: float, food_modi
 	var growth: float = added / maxf(EPS, dt)
 	station["population_velocity"] = growth
 	station["demographic_rate"] = growth
-	if not has_planets(station):
-		station["eco_population"] = station["population"]
 
 static func _update_population(planet: Dictionary, dt: float, _basis: Dictionary = {}) -> void:
 	var food_modifier: float = food_growth_modifier(float(planet["stock"].get("Food", 0.0)), storage_capacity(planet, "Food"))
@@ -3006,6 +2980,40 @@ static func dismantle_attachment(state: Dictionary, player: int, index: int, por
 			cancel(state, player, index, int(job["id"]))
 	system["attachments"].erase(module)
 	_refund_credits(state, player, attachment_refund(module))
+	return true
+
+static func shipyard_dismantle_refund(yard: Dictionary) -> Dictionary:
+	var refund: Dictionary = {}
+	var invested: Dictionary = yard.get("invested", {})
+	for resource in invested:
+		if float(invested[resource]) > EPS:
+			refund[resource] = float(invested[resource]) * ATTACHMENT_REFUND_FRACTION
+	return refund
+
+static func _record_shipyard_investment(yard: Dictionary, item: Dictionary) -> void:
+	var invested: Dictionary = yard.get("invested", {})
+	var paid: Dictionary = item.get("allocated", {})
+	for resource in paid:
+		if float(paid[resource]) > EPS:
+			invested[resource] = float(invested.get(resource, 0.0)) + float(paid[resource])
+	invested["GC"] = float(invested.get("GC", 0.0)) + float(item.get("credit_cost", 0.0))
+	yard["invested"] = invested
+
+static func dismantle_shipyard(state: Dictionary, player: int, index: int, port: int, construction_id: int) -> bool:
+	var system: Dictionary = _get_owned(state, player, index)
+	if system.is_empty():
+		return false
+	var slot: int = shipyard_at_port(system, port)
+	if slot < 0:
+		return false
+	var yard: Dictionary = system["yards"][slot]
+	if int(yard.get("construction_id", -1)) != construction_id:
+		return false
+	_remove_shipyard(state, index, slot, true)
+	var refund: Dictionary = shipyard_dismantle_refund(yard)
+	for resource in RESOURCES:
+		system["stock"][resource] += float(refund.get(resource, 0.0))
+	_refund_credits(state, player, float(refund.get("GC", 0.0)))
 	return true
 
 static func attachment_recipe(kind: String, level: int = 1) -> Dictionary:
@@ -3627,10 +3635,7 @@ static func cancel(state: Dictionary, player: int, index: int, job_id: int) -> b
 		# Refund the actual prepaid amounts, even if storage is now full.
 		for resource in RESOURCES:
 			p["stock"][resource] = float(p["stock"][resource]) + float(item["allocated"][resource])
-		var eco: float = eco_population(p)
-		var eco_refund: float = float(item.get("eco_allocated", 0.0))
 		p["population"] = float(p["population"]) + float(item.get("population_allocated", 0.0))
-		p["eco_population"] = eco + eco_refund
 		for yard in p["yards"]:
 			if int(yard["job"]) == job_id:
 				if SHIP_KINDS.has(item["kind"]):
@@ -3840,10 +3845,6 @@ static func _advance(p: Dictionary, item: Dictionary, work_budget: float, yard_s
 		if remaining <= EPS:
 			break
 		var recruited: float = minf(remaining, maxf(0.0, float(system["population"])))
-		var eco: float = eco_population(system)
-		var eco_crew: float = minf(eco, recruited)
-		system["eco_population"] = eco - eco_crew
-		item["eco_allocated"] = float(item.get("eco_allocated", 0.0)) + eco_crew
 		system["population"] = maxf(0.0, float(system["population"]) - recruited)
 		system["crew_rate"] = float(system.get("crew_rate", 0.0)) + recruited / maxf(EPS, float(system.get("flow_dt", 1.0)))
 		remaining -= recruited
@@ -4086,7 +4087,9 @@ static func _finish(state: Dictionary, index: int, p: Dictionary, item: Dictiona
 		"pds":
 			p["pds"][int(item["target"])] = _new_pds()
 		"yard":
-			p["yards"].append({"level": 1, "job": -1, "hp": YARD_HP, "station_slot": int(item.get("station_slot", item["level"]))})
+			var yard: Dictionary = {"level": 1, "job": -1, "hp": YARD_HP, "station_slot": int(item.get("station_slot", item["level"])), "construction_id": int(item["id"])}
+			_record_shipyard_investment(yard, item)
+			p["yards"].append(yard)
 		"reinforced_plating":
 			p["station"]["reinforced_plating"] = true
 			p["station"]["hp"] = minf(REINFORCED_STATION_HP, float(p["station"]["hp"]) + REINFORCED_STATION_HP - STATION_HP)
@@ -4096,8 +4099,10 @@ static func _finish(state: Dictionary, index: int, p: Dictionary, item: Dictiona
 			p["station"]["laser_matrix"] = true
 			p["station"]["weapons"] = p["station"].get("weapons", []) + [_new_pds(), _new_pds()]
 		"yard_upgrade":
-			p["yards"][int(item["target"])]["level"] = int(item["level"])
-			p["yards"][int(item["target"])]["hp"] = YARD_HP * int(item["level"])
+			var yard: Dictionary = p["yards"][int(item["target"])]
+			yard["level"] = int(item["level"])
+			yard["hp"] = YARD_HP * int(item["level"])
+			_record_shipyard_investment(yard, item)
 			if int(item["level"]) >= MAX_SHIPYARD_LEVEL:
 				p["continuous"]["yard_upgrade:" + str(item["target"])] = false
 		"ship", "colony_ship", "fighter", "miner", "science_ship", "scout", "cruiser", "destroyer", "railgun_ship", "construction_ship":
@@ -13020,7 +13025,6 @@ static func _destroy_station(state: Dictionary, graph: Dictionary, index: int) -
 		p.erase("council_enriched")
 	p["home"] = false
 	p["population"] = 0.0
-	p["eco_population"] = 0.0
 	p["population_velocity"] = 0.0
 	p["demographic_rate"] = 0.0
 	p["crew_rate"] = 0.0
@@ -15369,26 +15373,29 @@ static func _resolve_shipyard_damage(state: Dictionary, graph: Dictionary, yard_
 		if killed_by.has(id):
 			_award_combat_favor(state, int(killed_by[id]["owner"]), int(planet["owner"]), "shipyard")
 		_record_ship_destruction(state, graph, {"id": id, "kind": "shipyard", "owner": planet["owner"], "position": shipyard_position(state, location.x, location.y, float(state["elapsed"])), "heading": Vector2.UP})
-		var job_id: int = int(planet["yards"][location.y]["job"])
-		for item in planet["queue"].duplicate():
-			if int(item["id"]) == job_id or int(item.get("yard_slot", -1)) == location.y or (item["kind"] == "yard_upgrade" and int(item["target"]) == location.y):
-				planet["queue"].erase(item)
-			elif item["kind"] == "yard_upgrade" and int(item["target"]) > location.y:
-				item["target"] = str(int(item["target"]) - 1)
-			elif int(item.get("yard_slot", -1)) > location.y:
-				item["yard_slot"] = int(item["yard_slot"]) - 1
-		# Residents are lost proportionally when their housing is destroyed.
-		var eco: float = eco_population(planet)
-		var lost: float = minf(eco, eco * ORBITAL_HOUSING_POPULATION / maxf(ORBITAL_HOUSING_POPULATION, eco_capacity(planet)))
-		for y in range(planet["yards"].size()):
-			planet["yards"][y]["station_slot"] = shipyard_port(planet, y)
-		planet["yards"].remove_at(location.y)
-		_shift_yard_targets(state, location.x, location.y)
-		planet["population"] = maxf(0.0, float(planet["population"]) - lost)
-		planet["eco_population"] = maxf(0.0, eco - lost)
-		_compact_shipyard_orders(state, planet, location.y + 1)
-		for slot in range(3):
-			planet["continuous"].erase("yard_upgrade:%d" % slot)
+		_remove_shipyard(state, location.x, location.y, false)
+
+static func _remove_shipyard(state: Dictionary, index: int, slot: int, voluntary: bool) -> void:
+	var system: Dictionary = state["planets"][index]
+	var job_id: int = int(system["yards"][slot]["job"])
+	for item in system["queue"].duplicate():
+		var yard_upgrade: bool = item["kind"] == "yard_upgrade"
+		if int(item["id"]) == job_id or int(item.get("yard_slot", -1)) == slot or (yard_upgrade and int(item["target"]) == slot):
+			if voluntary:
+				cancel(state, int(system["owner"]), index, int(item["id"]))
+			else:
+				system["queue"].erase(item)
+		elif yard_upgrade and int(item["target"]) > slot:
+			item["target"] = str(int(item["target"]) - 1)
+		elif int(item.get("yard_slot", -1)) > slot:
+			item["yard_slot"] = int(item["yard_slot"]) - 1
+	for current in range(system["yards"].size()):
+		system["yards"][current]["station_slot"] = shipyard_port(system, current)
+	system["yards"].remove_at(slot)
+	_shift_yard_targets(state, index, slot)
+	_compact_shipyard_orders(state, system, slot + 1)
+	for current in range(MAX_SHIPYARDS):
+		system["continuous"].erase("yard_upgrade:%d" % current)
 
 # Strategic diplomacy is deliberately slower than tactical fleet orders.
 # All scores are provisional fighter-equivalent estimates, not hidden exact
@@ -18682,9 +18689,15 @@ static func authority_operation_for(state: Dictionary, id: int, index: int, kind
 		return station_place_site(state, id, index, Vector2(float(coordinates[0]), float(coordinates[1])), "resource_depot")
 	if kind == "station_perimeter":
 		return target.is_empty() and station_place_perimeter(state, id, index)
-	if kind == "attachment_dismantle":
+	if kind in ["attachment_dismantle", "yard_dismantle"]:
 		var parts: PackedStringArray = target.split(":")
-		return parts.size() == 2 and parts[0].is_valid_int() and parts[1].is_valid_int() and dismantle_attachment(state, id, index, int(parts[0]), int(parts[1]))
+		if parts.size() != 2 or not parts[0].is_valid_int() or not parts[1].is_valid_int():
+			return false
+		var port: int = int(parts[0])
+		var construction_id: int = int(parts[1])
+		if kind == "yard_dismantle":
+			return dismantle_shipyard(state, id, index, port, construction_id)
+		return dismantle_attachment(state, id, index, port, construction_id)
 	if kind == "station_cancel":
 		return target.is_valid_int() and station_site_order(state, id, index, int(target), false)
 	if kind == "planet_build":
