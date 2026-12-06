@@ -217,6 +217,12 @@ var foreign_trade_grid: GridContainer
 var planet_command_grid: GridContainer
 var planet_build_buttons: Dictionary = {}
 var station_primary_grid: GridContainer
+var station_attachment_grid: GridContainer
+var attachment_command_grid: GridContainer
+var attachment_build_buttons: Dictionary = {}
+var attachment_upgrade_button: Button
+var attachment_status: Label
+var selected_attachment_port: int = -1
 var station_select_yards_button: Button
 var station_upgrade_buttons: Dictionary = {}
 var constructor_build_grid: GridContainer
@@ -1408,6 +1414,9 @@ func _build_station_overview() -> void:
 	station_columns.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	planet_overview.add_child(station_columns)
 	_build_neutral_system_details()
+	attachment_status = _label("", 12)
+	station_columns.add_child(attachment_status)
+	attachment_status.hide()
 	population_label = _label("", 13)
 	population_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 	population_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1569,7 +1578,7 @@ func _layout_command_grids() -> void:
 	var slot_width: float = maxf(36.0, floorf((inspector_panel.custom_minimum_size.x - padding.x - 9.0) / 4.0))
 	var slot_height: float = floorf((inspector_slot.size.y - padding.y - 9.0) / 4.0) if inspector_slot.size.y > 0.0 else 52.0
 	var slot_size := Vector2(slot_width, maxf(32.0, slot_height))
-	for grid in [command_card, field_command_grid, yard_command_grid, station_primary_grid, constructor_build_grid, planet_command_grid, star_command_grid]:
+	for grid in [command_card, field_command_grid, yard_command_grid, station_primary_grid, constructor_build_grid, planet_command_grid, star_command_grid, station_attachment_grid, attachment_command_grid]:
 		if not is_instance_valid(grid):
 			continue
 		for slot in grid.get_children():
@@ -1902,8 +1911,8 @@ func _build_station_command_card(parent: Container) -> void:
 			button.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 			button.hide()
 		hotkeys.register(button, "build_" + key)
-	# The first two rows have fixed slots, including the research-locked Incubator.
-	command_card_ui.add_spacer(station_primary_grid)
+	# Keep legacy production available until its physical replacement is functional.
+	_station_button(station_primary_grid, "Modules", "build", _station_card_to.bind("attachments"))
 	command_card_ui.add_spacer(station_primary_grid)
 	# Bottom row: Shipyards, empty, Trade, empty.
 	station_select_yards_button = _station_button(station_primary_grid, "Shipyards", "yard", _station_select_yards)
@@ -1911,6 +1920,15 @@ func _build_station_command_card(parent: Container) -> void:
 	command_card_ui.add_spacer(station_primary_grid)
 	hotkeys.register(_station_button(station_primary_grid, "Trade", "trade", _open_trade), "station_trade")
 	command_card_ui.add_spacer(station_primary_grid)
+	station_attachment_grid = command_card_ui.create_grid(station_commands)
+	for kind in ECONOMY.ATTACHMENT_KINDS:
+		var icon_kind: String = _attachment_icon(kind)
+		attachment_build_buttons[kind] = _station_button(station_attachment_grid, kind.capitalize(), icon_kind, _build_attachment.bind(kind))
+	_station_button(station_attachment_grid, "Return", "return", _station_card_to.bind("primary"))
+	attachment_command_grid = command_card_ui.create_grid(parent)
+	_station_button(attachment_command_grid, "Select\nStation", "station", _select_yard_station)
+	attachment_upgrade_button = _station_button(attachment_command_grid, "Upgrade", "upgrade", _upgrade_attachment)
+	attachment_command_grid.hide()
 	station_trade = VBoxContainer.new()
 	station_trade.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	station_commands.add_child(station_trade)
@@ -1996,8 +2014,38 @@ func _station_card_to(card: String) -> void:
 
 func _sync_station_card() -> void:
 	station_primary_grid.visible = station_card == "primary"
+	station_attachment_grid.visible = station_card == "attachments"
 	station_trade.visible = station_card == "trade"
 	_layout_right_panel()
+
+func _attachment_icon(kind: String) -> String:
+	return {"shipyard": "yard", "industry": "Metals", "agriculture": "Food", "habitation": "habitation", "warehouse": "warehouse", "laboratory": "science_ship", "fortification": "build_cannon"}.get(kind, "build")
+
+func _build_attachment(kind: String) -> void:
+	var state: Dictionary = _state()
+	for index in _owned_station_selection(state):
+		session.call("request_operation", index, "yard" if kind == "shipyard" else "attachment", "" if kind == "shipyard" else kind)
+
+func _upgrade_attachment() -> void:
+	if building_selection_kind == "attachment" and selected_attachment_port > 0:
+		session.call("request_operation", selected, "attachment_upgrade", str(selected_attachment_port))
+
+func _refresh_attachment_build(p: Dictionary) -> void:
+	var state: Dictionary = _state()
+	for kind in attachment_build_buttons:
+		var button: Button = attachment_build_buttons[kind]
+		var available: bool = false
+		var recipe: Dictionary = ECONOMY.attachment_recipe(kind)
+		for index in _owned_station_selection(state):
+			var system: Dictionary = state["planets"][index]
+			var cost: Dictionary = ECONOMY.construction_cost(system, "yard", ECONOMY.next_shipyard_slot(system)) if kind == "shipyard" and ECONOMY.next_shipyard_slot(system) > 0 else recipe
+			if ECONOMY.free_attachment_port(system) > 0 and ECONOMY.station_queue_count(system) < ECONOMY.STATION_QUEUE_LIMIT and ECONOMY.construction_affordable(state, system, cost):
+				available = true
+				recipe = cost
+				break
+		button.disabled = not available
+		command_card_ui.set_build_available(button, available)
+		_set_cost_tooltip(button, kind.capitalize() + "\nUses one of three shared station ports", recipe, 0.0, _available_cost_resources(p))
 
 func _station_build(key: String) -> void:
 	var p: Dictionary = _planet()
@@ -3913,7 +3961,7 @@ func _planet() -> Dictionary:
 	var state: Dictionary = _state()
 	if state.is_empty() or selected < 0 or selected >= state["planets"].size():
 		return {}
-	if building_selection_kind == "station":
+	if building_selection_kind in ["station", "attachment"]:
 		return state["planets"][selected] if fog_state.station_visible(state, selected, _map_size()) else {}
 	if selected_yard >= 0 and _building_valid(state, Vector2i(selected, selected_yard), "shipyard"):
 		return state["planets"][selected]
@@ -4059,6 +4107,7 @@ func _refresh() -> void:
 		selected_yard = -1
 	# A star/sector selection is not a station selection.
 	var station_selected: bool = building_selection_kind == "station"
+	var attachment_selected: bool = building_selection_kind == "attachment" and selected_attachment_port > 0 and not p.is_empty()
 	var system_live: bool = not p.is_empty() and (fog_state.station_visible(state, selected, _map_size()) if station_selected else _building_valid(state, Vector2i(selected, selected_yard), "shipyard") if yard_selected else _fog_visible(state["map"]["points"][selected]))
 	inspector_panel.visible = true
 	overview_panel.visible = true
@@ -4075,22 +4124,24 @@ func _refresh() -> void:
 		station_details.reparent(details_parent, false)
 		details_parent.move_child(station_details, 0)
 	station_details.visible = station_selected or yard_selected
-	neutral_system_details.visible = planet_overview.visible and not station_selected
+	neutral_system_details.visible = planet_overview.visible and not station_selected and not attachment_selected
+	attachment_status.visible = attachment_selected
 	_refresh_building_group(state)
 	var own_system: bool = system_live and int(p.get("owner", -1)) == _me()
 	var owned_station: bool = station_selected and not other_selected and not body_selected and not yard_selected and own_system and ECONOMY.has_station(p)
 	var owned_planet: bool = body_selected and not grouped_buildings and own_system and ECONOMY.has_station(p) and phase == "match"
 	var right_needed: bool = owned_planet or (field_selected and selected_rock < 0) or (ship_selected and state["ships"].any(func(craft: Dictionary) -> bool: return selected_units.has(int(craft["id"])) and int(craft["owner"]) == _me())) or (yard_selected and not _selected_yards(state, true).is_empty()) or owned_station or (not other_selected and not yard_selected and not body_selected and not grouped_buildings and not p.is_empty() and int(p["owner"]) == 0)
 	var foreign_sector: bool = not other_selected and not yard_selected and not body_selected and not grouped_buildings and not p.is_empty() and int(p.get("owner", 0)) > 0 and int(p.get("owner", 0)) != _me() and fog_state.discovered(state, _me(), "planets", selected)
-	foreign_trade_grid.visible = foreign_sector and not civilian
-	var star_selected: bool = not other_selected and not body_selected and not yard_selected and not station_selected and not grouped_buildings and not p.is_empty()
+	foreign_trade_grid.visible = foreign_sector and not civilian and not attachment_selected
+	var star_selected: bool = not other_selected and not body_selected and not yard_selected and not station_selected and not attachment_selected and not grouped_buildings and not p.is_empty()
 	star_command_grid.visible = star_selected and not civilian
 	star_station_button.disabled = not star_selected or not fog_state.station_visible(state, selected, _map_size())
 	star_dyson_button.visible = star_selected and own_system and ECONOMY.has_station(p) and (p.get("conquest_rewards", []).has("dyson_sphere") or bool(p.get("station", {}).get("dyson_sphere", false)))
 	star_dyson_button.disabled = not star_dyson_button.visible or not ECONOMY.station_upgrade_available(p, "dyson_sphere", state)
 	if star_dyson_button.visible:
 		_set_cost_tooltip(star_dyson_button, "Dyson Sphere", ECONOMY.construction_cost(p, "dyson_sphere", 1), 0.0, _available_cost_resources(p))
-	console_right_body.visible = right_needed or foreign_sector or star_command_grid.visible
+	console_right_body.visible = right_needed or foreign_sector or star_command_grid.visible or attachment_selected
+	attachment_command_grid.visible = attachment_selected and not civilian
 	inspector_panel.self_modulate.a = 1.0
 	inspector_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	console_profile.queue_redraw()
@@ -4124,6 +4175,21 @@ func _refresh() -> void:
 	fleet_detail.visible = other_selected
 	fleet_cargo_footer.hide()
 	station_queue_panel.hide()
+	if attachment_selected:
+		var module: Dictionary = ECONOMY.attachment_at_port(p, selected_attachment_port)
+		var kind: String = str(module.get("kind", ""))
+		var level: int = int(module.get("level", 1))
+		info.text = kind.capitalize()
+		system_owner_label.text = _empire_name(int(p["owner"]))
+		system_owner_label.add_theme_color_override("font_color", _empire_color(int(p["owner"])))
+		attachment_status.text = "Level %d · %.0f / %.0f HP\nPort %d · %s" % [level, float(module.get("hp", 0.0)), ECONOMY.YARD_HP * level, selected_attachment_port, _system_name(selected)]
+		var recipe: Dictionary = ECONOMY.attachment_recipe(kind, level + 1)
+		attachment_upgrade_button.disabled = int(p["owner"]) != _me() or level >= ECONOMY.building_level_cap(p, state) or not ECONOMY.construction_affordable(state, p, recipe)
+		for job in p.get("queue", []):
+			if job["kind"] == "attachment_upgrade" and int(job.get("station_slot", 0)) == selected_attachment_port:
+				attachment_upgrade_button.disabled = true
+		_set_cost_tooltip(attachment_upgrade_button, "Upgrade module", recipe, 0.0, _available_cost_resources(p))
+		return
 	if yard_selected:
 		_refresh_local_resources(p)
 		_refresh_yard_overview(p, own_system and phase == "match")
@@ -4180,6 +4246,7 @@ func _refresh() -> void:
 	if owned_station:
 		_refresh_station_primary(p, owned)
 		_refresh_station_build(p, owned)
+		_refresh_attachment_build(p)
 
 func _set_production_bonus(label: Label, p: Dictionary, resource: String, neutral_preview: bool = false) -> void:
 	if neutral_preview and not ECONOMY.production_available(p, resource):
@@ -4693,6 +4760,7 @@ func _clear_building_selection() -> void:
 	parked_building_types.clear()
 	selected_buildings = {}
 	building_selection_kind = ""
+	selected_attachment_port = -1
 
 func _build_control_group_strip() -> void:
 	control_group_strip = HBoxContainer.new()
@@ -4746,6 +4814,8 @@ func _prune_control_group(state: Dictionary, group: Dictionary) -> Dictionary:
 	return control_group_manager.prune(state, group, _me(), _building_valid)
 
 func _current_control_group(state: Dictionary) -> Dictionary:
+	if building_selection_kind == "attachment":
+		return {} # Single-module selection until mixed control groups migrate.
 	if not selected_units.is_empty():
 		return _prune_control_group(state, {"kind": "units", "ids": selected_units})
 	if not selected_buildings.is_empty():
@@ -4820,6 +4890,9 @@ func _building_valid(state: Dictionary, ref: Vector2i, kind: String, expected_co
 	if ref.x < 0 or ref.x >= planets.size() or ref.y < 0:
 		return false
 	var system: Dictionary = planets[ref.x]
+	if kind == "attachment":
+		var module: Dictionary = ECONOMY.attachment_at_port(system, ref.y)
+		return not module.is_empty() and (expected_count < 0 or int(module.get("id", -1)) == expected_count) and fog_state.station_visible(state, ref.x, _map_size()) and _fog_visible(_building_world(state, ref, kind))
 	if kind == "station":
 		return ref.y == 0 and fog_state.station_visible(state, ref.x, _map_size())
 	if kind == "shipyard":
@@ -4827,6 +4900,8 @@ func _building_valid(state: Dictionary, ref: Vector2i, kind: String, expected_co
 	return kind == "pds" and fog_state.discovered(state, _me(), "planets", ref.x) and _fog_visible(state["map"]["points"][ref.x]) and system.get("pds", {}).has(ref.y)
 
 func _building_world(state: Dictionary, ref: Vector2i, kind: String) -> Vector2:
+	if kind == "attachment":
+		return ECONOMY.shipyard_port_position(state, ref.x, ref.y, celestial_view.orbit_time(state))
 	if kind == "shipyard":
 		return ECONOMY.shipyard_position(state, ref.x, ref.y, float(state["elapsed"]))
 	if kind == "station":
@@ -4848,6 +4923,7 @@ func _selected_yards(state: Dictionary, owned_only: bool = false) -> Array[Vecto
 
 func _set_building_primary(state: Dictionary, ref: Vector2i, kind: String) -> void:
 	selected = ref.x
+	selected_attachment_port = ref.y if kind == "attachment" else -1
 	selected_yard = ref.y if kind == "shipyard" else -1
 	selected_body = ref.y if kind == "pds" else -1
 	selected_yard_count = state["planets"][ref.x]["yards"].size()
@@ -4862,9 +4938,9 @@ func _select_building_ref(ref: Vector2i, kind: String) -> void:
 		return
 	_clear_building_selection()
 	_set_building_primary(state, ref, kind)
-	if kind == "station":
+	if kind in ["station", "attachment"]:
 		building_selection_kind = kind
-		selected_buildings[ref] = 0
+		selected_buildings[ref] = int(ECONOMY.attachment_at_port(state["planets"][ref.x], ref.y).get("id", -1)) if kind == "attachment" else 0
 	camera.following = false
 	pending_command = ""
 	_load_thresholds()
@@ -4922,7 +4998,7 @@ func _prune_building_selection(state: Dictionary) -> void:
 		selected_body = -1
 		camera.following = false
 		return
-	var current := Vector2i(selected, selected_yard if building_selection_kind == "shipyard" else 0 if building_selection_kind == "station" else selected_body)
+	var current := Vector2i(selected, selected_attachment_port if building_selection_kind == "attachment" else selected_yard if building_selection_kind == "shipyard" else 0 if building_selection_kind == "station" else selected_body)
 	if not selected_buildings.has(current):
 		_set_building_primary(state, selected_buildings.keys()[0], building_selection_kind)
 
@@ -5065,12 +5141,31 @@ func _refresh_group_yard_commands(state: Dictionary) -> void:
 	yard_commands["rally"].disabled = refs.is_empty()
 	yard_commands["clear"].disabled = not can_clear
 
+func _attachment_hit(point: Vector2, state: Dictionary) -> Vector2i:
+	var result := Vector2i(-1, -1)
+	var closest: float = INF
+	for index in range(state["planets"].size()):
+		if not fog_state.station_visible(state, index, _map_size()):
+			continue
+		for module in state["planets"][index].get("attachments", []):
+			var ref := Vector2i(index, int(module.get("station_slot", 0)))
+			if not _building_valid(state, ref, "attachment"):
+				continue
+			var distance: float = point.distance_to(_screen_point(_building_world(state, ref, "attachment")))
+			var radius: float = maxf(7.0, 20.0 * _ship_scale(true))
+			if distance <= radius and distance < closest:
+				result = ref
+				closest = distance
+	return result
+
 func _select_at(point: Vector2, additive: bool = false, double_click: bool = false) -> void:
 	var state: Dictionary = _state()
 	if state.is_empty() or str(session.get("phase")) != "match":
 		return
 	sound_mixer.play_cue("select")
 	last_control_group_recall = -1
+	if building_selection_kind == "attachment" and additive:
+		_clear_building_selection()
 	if additive and not double_click and selected_units.is_empty():
 		var yard: Vector2i = _yard_hit(point, state)
 		var station: int = _station_hit(point, state)
@@ -5102,6 +5197,11 @@ func _select_at(point: Vector2, additive: bool = false, double_click: bool = fal
 	var picked: Dictionary = _ship_click_hit(state, poses, point)
 	var next_ship: int = int(picked.get("id", -1))
 	var ship_distance: float = float(picked.get("distance", INF))
+	if not additive:
+		var attachment_hit: Vector2i = _attachment_hit(point, state)
+		if attachment_hit.x >= 0 and (next_ship < 0 or point.distance_to(_screen_point(_building_world(state, attachment_hit, "attachment"))) <= ship_distance):
+			_select_building_ref(attachment_hit, "attachment")
+			return
 	var body_hit: Vector2i = _body_hit(point, state) if not additive else Vector2i(-1, -1)
 	var yard_hit: Vector2i = _yard_hit(point, state) if not additive else Vector2i(-1, -1)
 	if yard_hit.x >= 0:
@@ -6819,6 +6919,11 @@ func _draw_weapon_arcs(ship: Dictionary, pose: Dictionary) -> void:
 # simulation, no extra visibility query and no mutation of the main pose cache.
 # Celestial and resource selections are presentation targets, never combat entities.
 func _preview_world_subject(state: Dictionary) -> Dictionary:
+	if building_selection_kind == "attachment":
+		var ref := Vector2i(selected, selected_attachment_port)
+		if _building_valid(state, ref, "attachment", int(selected_buildings.get(ref, -1))):
+			return {"point": _building_world(state, ref, "attachment"), "radius": 20.0 / maxf(0.000001, _fit() * _render_zoom() / _ship_scale(true))}
+		return {}
 	if selected_field >= 0 and selected_field < state.get("map", {}).get("fields", []).size():
 		if selected_rock >= 0:
 			var rock: Dictionary = fog_state.rock_at(selected_field, selected_rock)
@@ -7266,6 +7371,7 @@ func _draw_map_content() -> void:
 				world_batches.queue_ship_flag(at, WORLD_RENDER_BATCHES.STATION_FLAG_RADIUS, Color(flag_tint, alpha), WORLD_RENDER_BATCHES.FLAG_STATION)
 				world_batches.queue_station_name(at, _system_name(i), Color(flag_tint, alpha))
 		structure_view.draw_shipyards(station_view, i, tint, structure_time, selected, selected_yard, building_selection_kind, selected_buildings)
+		structure_view.draw_attachments(station_view, i, tint, structure_time, selected_buildings if building_selection_kind == "attachment" and not preview_rendering else {})
 	var pose_overrides: Dictionary = {}
 	_draw_salvage(state, poses, viewport_bounds, font)
 	var service_refs: Dictionary = _frame_service_refs(state)

@@ -358,7 +358,7 @@ func _infrastructure() -> void:
 
 func _ships() -> void:
 	_body("Economy buildings have three levels. Miniaturization unlocks levels IV and V.")
-	_body("Select a shipyard to build ships. Upgrade it to unlock larger hulls; some also require research. Fleet upkeep uses Galactic Credits.")
+	_body("Stations have three shared module ports. Select a station and open Modules to build an attachment. Select a completed module to inspect or upgrade it. Other module effects are pending. Select a shipyard to build ships. Upgrade it to unlock larger hulls; some also require research. Fleet upkeep uses Galactic Credits.")
 	_table(["Role", "Purpose"], [["Harvester", "Mine and repair"], ["Freighter", "Trade and logistics"], ["Scout", "Explore"], ["Lab", "Hack hostile ships (5 s cast, 60 s cooldown; right-click for auto)"], ["Colony Ship", "Claim systems; no upkeep"], ["Warships", "Protect and attack"]])
 	_body("Use Rally to set a launch destination or follow an allied visible target. Construction commands queue one build per eligible structure. Build replacements manually; ship work can be automated, not construction.")
 	_body("Hub and Ring preview maps have disconnected regions; combat and vision stay within each region. Gate locations are always charted; live charge status is visible on links touching regions containing your ships or structures. Explore to survey connections, then right-click a known gateway to jump. Charging takes 20 simulation seconds, and ships can be attacked while waiting. The full map is revealed after the match ends.")
@@ -389,6 +389,6 @@ func _council() -> void:
 	_body("The HUD shows favor standings (leader remains visible when collapsed). Empire → Favor shows contributions. Reach %.0f favor to win." % E.IMPERIAL_FAVOR_MAX)
 	_section("Research")
 	_body("Vote on one of two proposals in Empire → Research. A proposal needs at least half of surviving competing factions to support it. Favor weights competing qualifying votes.")
-	_body("Scouts cost 25 Metals; Fighters cost 50 Metals before modifiers. Research requires a completed research facility (construction pending). Lab ships do not produce research. Shared research unlocks completed technologies for everyone; some exclude alternatives. In Individual research, each faction selects its own project, unlocks and exclusions, pays half the base RP, and retains progress when switching.")
+	_body("Scouts cost 25 Metals; Fighters cost 50 Metals before modifiers. Build a Laboratory in a station module port to unlock research. Each laboratory level consumes local Crystals to produce research points. Lab ships do not produce research. Shared research unlocks completed technologies for everyone; some exclude alternatives. In Individual research, each faction selects its own project, unlocks and exclusions, pays half the base RP, and retains progress when switching.")
 	_note("Shared research: first Council proposals appear after 60 seconds; later proposals wait 10 seconds after completion. The research tab remains locked without a facility; the top-bar indicator appears when one is owned.")
 	_related([0, 1, 4, 7, 10])
