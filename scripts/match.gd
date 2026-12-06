@@ -1169,6 +1169,7 @@ func _build_command_deck() -> void:
 	_build_global_selection_strip()
 	console_center.add_child(empty_selection)
 	selection_inspector.build_preview(deck)
+	selection_inspector.preview_display.gui_input.connect(_on_unit_camera_input)
 	selection_inspector.preview_slot.item_rect_changed.connect(_layout_control_group_strip)
 	var preview_canvas: Control = selection_inspector.preview_canvas
 	preview_batches.build(preview_canvas)
@@ -6869,6 +6870,29 @@ func _update_unit_camera(state: Dictionary, poses: Dictionary, delta: float) -> 
 	selection_inspector.preview_fog.queue_redraw()
 	selection_inspector.preview_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
 
+func _on_unit_camera_input(event: InputEvent) -> void:
+	if not event is InputEventMouseButton or event.button_index != MOUSE_BUTTON_LEFT or not event.pressed:
+		return
+	selection_inspector.preview_display.accept_event()
+	if not preview_camera_ready or not selection_inspector.preview_image.visible:
+		return
+	var state: Dictionary = _state()
+	var id: int = selection_inspector.preview_id()
+	var poses: Dictionary = _ship_poses(state)
+	var point: Vector2
+	if poses.has(id):
+		point = poses[id]["world"]
+	else:
+		var kind: String = building_selection_kind
+		var ref := Vector2i(selected, selected_yard if kind == "shipyard" else selected_body if kind == "pds" else 0)
+		if kind not in ["station", "shipyard", "pds"] or not _building_valid(state, ref, kind, selected_yard_count if kind == "shipyard" else -1):
+			return
+		point = _building_world(state, ref, kind)
+	camera.following = false
+	_center_world(point)
+	_position_territory()
+	map_canvas.queue_redraw()
+
 func _draw_unit_camera_fog() -> void:
 	if not preview_camera_ready or fog_state.texture == null:
 		return
@@ -6996,7 +7020,7 @@ func _prepare_world_lighting(state: Dictionary, points: Array, poses: Dictionary
 	for entry in impacts:
 		world_batches.queue_lamp_glow(entry[0], float(entry[1]) * 0.55, entry[2], minf(0.9, float(entry[3])))
 	for entry in mining_lights:
-		world_batches.queue_lamp_glow(entry[0], float(entry[1]) * 0.55, entry[2], 0.85)
+		world_batches.queue_lamp_glow(entry[0], float(entry[1]) * 0.55, entry[2], 0.35)
 	world_batches.set_world_lights((stars + impacts + mining_lights + flag_lights + lamps).slice(0, 16), blockers, station_blockers)
 
 # Each visible member adds 5% of the standard ship marker radius.

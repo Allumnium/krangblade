@@ -378,7 +378,8 @@ func _controls() -> void:
 
 func _multiplayer() -> void:
 	_body("Play solo or with up to eight players and AI factions. The host sets map and difficulty options.")
-	_table(["Empire → Diplomacy", "Purpose"], [["Hostile", "Declare war or offer peace"], ["Open Borders", "Permit passage through walls"], ["Vision", "Request shared vision"], ["Trade", "Permit trade"]])
+	_table(["Empire → Diplomacy", "Purpose"], [["Hostile", "Declare war or offer peace"], ["Open Borders", "Permit passage through walls"], ["Vision", "Share vision"], ["Trade", "Permit trade"]])
+	_body("The Empire grants vision and trade to every non-hostile empire. Click the selected-unit camera to center the map on its subject.")
 	_body("Attacking neutral factions requires confirmation. Mutual peace creates a temporary truce.")
 	_related([4, 8, 11])
 

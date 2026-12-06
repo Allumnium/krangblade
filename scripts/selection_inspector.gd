@@ -108,7 +108,8 @@ func build_preview(parent: Container) -> void:
 	preview_display = Control.new()
 	preview_display.name = "SelectedUnitViewport"
 	preview_display.clip_contents = true
-	preview_display.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	preview_display.mouse_filter = Control.MOUSE_FILTER_STOP
+	preview_display.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	preview_display.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	panel.add_child(preview_display)
 	preview_viewport = SubViewport.new()

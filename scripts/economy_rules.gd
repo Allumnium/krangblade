@@ -7985,7 +7985,7 @@ static func initialize_diplomacy(state: Dictionary) -> bool:
 	var imperial: int = int(state.get("imperial_owner", 0))
 	if imperial > 0:
 		for player in state.get("starting_empires", []):
-			state["diplomacy"][_diplomacy_pair(imperial, int(player))] = {"relation": DIPLO_NEUTRAL, "vision": {imperial: false, int(player): false}, "trade": {imperial: true, int(player): true}}
+			state["diplomacy"][_diplomacy_pair(imperial, int(player))] = {"relation": DIPLO_NEUTRAL, "vision": {imperial: true, int(player): false}, "trade": {imperial: true, int(player): true}}
 	# Legacy team exploration cannot be attributed to individual empires.
 	# Rebuild from their own stations rather than leaking former team data.
 	state["explored"] = {}
@@ -8141,10 +8141,7 @@ static func diplomacy_allows(state: Dictionary, a: int, b: int, permission: Stri
 			return false
 		if not state.has("diplomacy"):
 			return empires_allied(state, a, b)
-		var trade_entry: Dictionary = state["diplomacy"].get(_diplomacy_pair(a, b), {})
-		var trade_preferences: Dictionary = trade_entry.get("trade", {})
-		var imperial_pair: bool = is_imperial_owner(state, a) or is_imperial_owner(state, b)
-		return bool(trade_preferences.get(a, imperial_pair)) and bool(trade_preferences.get(b, imperial_pair))
+		return diplomacy_grants(state, a, b, "trade") and diplomacy_grants(state, b, a, "trade")
 	if permission == "vision" and state.has("diplomacy"):
 		return diplomacy_grants(state, b, a, "vision")
 	if permission not in ["vision", "repair"] or not empires_allied(state, a, b):
@@ -8164,6 +8161,8 @@ static func diplomacy_grants(state: Dictionary, a: int, b: int, permission: Stri
 		return open_borders(state, a, b)
 	if not state.has("diplomacy"):
 		return empires_allied(state, a, b)
+	if is_imperial_owner(state, a) and not conquest_enabled(state) and permission in ["vision", "trade"]:
+		return true
 	var entry: Dictionary = state["diplomacy"].get(_diplomacy_pair(a, b), {})
 	return bool(entry.get(permission, {}).get(a, (is_imperial_owner(state, a) or is_imperial_owner(state, b)) if permission == "trade" else empires_allied(state, a, b)))
 
@@ -8173,6 +8172,8 @@ static func diplomacy_set_permission(state: Dictionary, a: int, b: int, permissi
 	if permission not in ["vision", "trade"] or not _can_change_diplomacy(state, a, b):
 		return false
 	if empires_hostile(state, a, b) or empires_hostile(state, b, a):
+		return false
+	if is_imperial_owner(state, a) and not conquest_enabled(state):
 		return false
 	var entry: Dictionary = state["diplomacy"].get(_diplomacy_pair(a, b), {}).duplicate(true)
 	var preferences: Dictionary = entry.get(permission, {})
