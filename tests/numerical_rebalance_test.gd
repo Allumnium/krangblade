@@ -42,7 +42,7 @@ func _initialize() -> void:
 	assert(E.OBJECTIVE_SPECS["metals"][2] == 300 and E.OBJECTIVE_SPECS["population"][2] == 800)
 	assert(home["yards"].size() == 1 and home["yards"][0]["level"] == 1 and home["pds"].is_empty() and home["buildings"].is_empty())
 	for resource in E.RESOURCES:
-		assert(E.production_level(home, resource) == 0 and E.rate(home, resource) == 0.0)
+		assert(E.production_level(home, resource) == 0 and E.rate(home, resource) == (E.STATION_BASE_FOOD if resource == "Food" else 0.0))
 	assert(E.shipyard_operational(home, 0) and E.eco_food(home) == 0.0)
 	assert(home["stock"]["Crystals"] == 0.0 and home["population"] >= 450.0)
 	var before_stock: Dictionary = home["stock"].duplicate()

@@ -98,7 +98,7 @@ func _test_attachment_economic_effects() -> void:
 	assert(is_equal_approx(float(home["stock"]["Metals"]), ECON.rate(home, "Metals")))
 	# Isolate the remaining module types in the same completed port.
 	module["kind"] = "agriculture"
-	assert(is_equal_approx(ECON.rate(home, "Food"), ECON.eco_food(home) + 2.0 * ECON.FOOD_PER_LEVEL * ECON._farm_bonus(home)))
+	assert(is_equal_approx(ECON.rate(home, "Food"), ECON.STATION_BASE_FOOD + ECON.eco_food(home) + 2.0 * ECON.FOOD_PER_LEVEL * ECON._farm_bonus(home)))
 	module["kind"] = "habitation"
 	var growth_with: float = ECON.station_population_growth(home)
 	module["hp"] = 0.0
@@ -110,6 +110,31 @@ func _test_attachment_economic_effects() -> void:
 	assert(ECON.storage_capacity(home, "Crystals") >= storage_without + 2.0 * ECON.WAREHOUSE_CAPACITY_PER_LEVEL)
 	assert(ECON.storage_capacity(home, "Food") == float(home["population"]))
 	print("PASS: attachment economic effects, upgrades, duplicates, planetless production and inactive modules")
+
+func _test_station_food_and_capacity() -> void:
+	var state: Dictionary = _funded_fixture(_planetary_fixture(839, 2), {1: {"team": 1}, 2: {"team": 2}}, [1, 2], false)
+	var home: Dictionary = state["planets"][0]
+	var base_capacity: float = ECON.station_population_capacity(home)
+	home["planetless"] = true
+	assert(is_equal_approx(ECON.rate(home, "Food"), ECON.STATION_BASE_FOOD))
+	home["population"] = base_capacity - 0.1
+	home["stock"]["Food"] = base_capacity
+	ECON._work_planet(state, 0, 1.0)
+	assert(is_equal_approx(float(home["population"]), base_capacity))
+	assert(is_equal_approx(float(home["demographic_rate"]), 0.1))
+	assert(ECON.authority_operation_for(state, 1, 0, "attachment", "habitation:2"))
+	assert(is_equal_approx(ECON.station_population_capacity(home), base_capacity))
+	ECON._work_station_queue(state, 0, home, 100.0)
+	assert(is_equal_approx(ECON.station_population_capacity(home), base_capacity + ECON.HABITATION_CAPACITY_PER_LEVEL))
+	ECON._work_planet(state, 0, 1.0)
+	var inhabited: float = float(home["population"])
+	assert(inhabited > base_capacity)
+	var module: Dictionary = ECON.attachment_at_port(home, 2)
+	assert(ECON.authority_operation_for(state, 1, 0, "attachment_dismantle", "2:%d" % int(module["id"])))
+	ECON._begin_empire_demographics(state, 1.0, {})
+	assert(is_equal_approx(float(home["population"]), inhabited))
+	assert(is_zero_approx(float(home["demographic_rate"])))
+	print("PASS: station base Food, Habitation capacity, capped growth and overcapacity conservation")
 
 func _test_attachment_lifecycle() -> void:
 	var state: Dictionary = _funded_fixture(_planetary_fixture(713, 2), {1: {"team": 1}, 2: {"team": 2}}, [1, 2], false)
@@ -4461,6 +4486,7 @@ func _initialize() -> void:
 		_test_station_laboratory_research()
 		_test_attachment_ports()
 		_test_attachment_economic_effects()
+		_test_station_food_and_capacity()
 		_test_attachment_lifecycle()
 		_test_fortification_fire()
 		quit()
@@ -4625,6 +4651,7 @@ func _initialize() -> void:
 	_test_station_laboratory_research()
 	_test_attachment_ports()
 	_test_attachment_economic_effects()
+	_test_station_food_and_capacity()
 	_test_attachment_lifecycle()
 	_test_fortification_fire()
 	_test_hull_index()

@@ -25,11 +25,11 @@ func _initialize() -> void:
 	assert(p["yards"].size() == 1 and p["yards"][0]["level"] == 1 and p["pds"].is_empty() and p["buildings"].is_empty())
 	assert(p["stock"]["Crystals"] == 0.0)
 	for resource in E.RESOURCES:
-		assert(E.rate(p, resource) == 0.0)
+		assert(E.rate(p, resource) == (E.STATION_BASE_FOOD if resource == "Food" else 0.0))
 	for year in range(10):
 		E.step(state, 1.0)
 	assert(float(p["population"]) > 450.0 and float(p["population"]) <= 465.0)
-	assert(p["stock"]["Metals"] == 165.0 and p["stock"]["Crystals"] == 0.0 and p["stock"]["Food"] < 30.0)
+	assert(p["stock"]["Metals"] == 165.0 and p["stock"]["Crystals"] == 0.0 and p["stock"]["Food"] > 30.0)
 	var bodies: Array = E.system_bodies(p, int(state["map"]["seed"]), 0)
 	var site: int = E.planetary_resource_slot(bodies, "Food")
 	var before_stock: Dictionary = p["stock"].duplicate()
@@ -41,10 +41,10 @@ func _initialize() -> void:
 	var work: int = ceili(float(p["queue"][0]["work"]))
 	for year in range(work):
 		E.step(state, 1.0)
-	assert(E.rate(p, "Food") == 0.0 and p["queue"][0].has("delivery_slot"))
+	assert(E.rate(p, "Food") == E.STATION_BASE_FOOD and p["queue"][0].has("delivery_slot"))
 	for year in range(ceili(E.PLANET_UPGRADE_DELIVERY_TIME)):
 		E.step(state, 1.0)
-	assert(E.rate(p, "Food") > 0.0 and E.rate(p, "Metals") == 0.0 and E.rate(p, "Crystals") == 0.0)
+	assert(E.rate(p, "Food") > E.STATION_BASE_FOOD and E.rate(p, "Metals") == 0.0 and E.rate(p, "Crystals") == 0.0)
 	assert(E.planet_building_level(p, bodies, site, "Food") == 1)
 	assert(E.enqueue(state, 1, 0, "economy", "Metals"))
 	assert(E.enqueue(state, 1, 0, "economy", "Crystals"))
@@ -65,7 +65,7 @@ func _initialize() -> void:
 	var founded: Dictionary = state["planets"][target]
 	assert(founded["population"] == 250.0 and founded["yards"].size() == 1 and founded["yards"][0]["level"] == 1 and founded["stock"]["Food"] == 20.0)
 	for resource in E.RESOURCES:
-		assert(E.rate(founded, resource) == 0.0)
+		assert(E.rate(founded, resource) == (E.STATION_BASE_FOOD if resource == "Food" else 0.0))
 	# A roaming/retreating pirate must shoot nearby players without a hunt
 	# assignment, while ignoring closer pirates and neutral escapees.
 	state["elapsed"] = E.PIRATE_GRACE_YEARS - 1.0
