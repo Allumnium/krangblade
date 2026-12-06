@@ -4183,6 +4183,14 @@ func _refresh() -> void:
 		system_owner_label.text = _empire_name(int(p["owner"]))
 		system_owner_label.add_theme_color_override("font_color", _empire_color(int(p["owner"])))
 		attachment_status.text = "Level %d · %.0f / %.0f HP\nPort %d · %s" % [level, float(module.get("hp", 0.0)), ECONOMY.YARD_HP * level, selected_attachment_port, _system_name(selected)]
+		match kind:
+			"industry", "agriculture":
+				var resource: String = "Metals" if kind == "industry" else "Food"
+				attachment_status.text += "\n+%.2f %s/s potential" % [ECONOMY.attachment_production_per_level(p, resource) * level, resource]
+			"habitation":
+				attachment_status.text += "\n+%.2f Pop/s base growth" % (ECONOMY.habitation_growth_per_level(p) * level)
+			"warehouse":
+				attachment_status.text += "\n+%.0f base capacity per material" % (ECONOMY.WAREHOUSE_CAPACITY_PER_LEVEL * level)
 		var recipe: Dictionary = ECONOMY.attachment_recipe(kind, level + 1)
 		attachment_upgrade_button.disabled = int(p["owner"]) != _me() or level >= ECONOMY.building_level_cap(p, state) or not ECONOMY.construction_affordable(state, p, recipe)
 		for job in p.get("queue", []):

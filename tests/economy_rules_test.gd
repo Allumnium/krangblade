@@ -73,6 +73,44 @@ func _test_station_laboratory_research() -> void:
 	assert(ECON.faction_has_shared_technology(state, 1, "fleet_standardization"))
 	assert(not ECON.faction_has_shared_technology(state, 2, "fleet_standardization"))
 
+func _test_attachment_economic_effects() -> void:
+	var state: Dictionary = _funded_fixture(_planetary_fixture(731, 2), {1: {"team": 1}, 2: {"team": 2}}, [1, 2], false)
+	var home: Dictionary = state["planets"][0]
+	var metal_before: float = ECON.rate(home, "Metals")
+	var metal_per_level: float = ECON.attachment_production_per_level(home, "Metals")
+	assert(ECON.enqueue(state, 1, 0, "attachment", "industry:2"))
+	assert(is_equal_approx(ECON.rate(home, "Metals"), metal_before))
+	ECON._finish(state, 0, home, home["queue"][0])
+	assert(is_equal_approx(ECON.rate(home, "Metals"), metal_before + metal_per_level))
+	assert(ECON.enqueue(state, 1, 0, "attachment_upgrade", "2"))
+	ECON._finish(state, 0, home, home["queue"][0])
+	assert(is_equal_approx(ECON.rate(home, "Metals"), metal_before + 2.0 * metal_per_level))
+	assert(ECON.enqueue(state, 1, 0, "attachment", "industry:3"))
+	ECON._finish(state, 0, home, home["queue"][0])
+	assert(is_equal_approx(ECON.rate(home, "Metals"), metal_before + 3.0 * metal_per_level))
+	ECON.attachment_at_port(home, 3)["hp"] = 0.0
+	assert(is_equal_approx(ECON.rate(home, "Metals"), metal_before + 2.0 * metal_per_level))
+	home["planetless"] = true
+	var module: Dictionary = ECON.attachment_at_port(home, 2)
+	assert(is_equal_approx(ECON.rate(home, "Metals"), 2.0 * ECON.PRODUCTION_PER_LEVEL * ECON._industrial_bonus(home, "Metals")))
+	home["stock"]["Metals"] = 0.0
+	ECON._produce_planet_resources(state, home, 1.0, {}, true)
+	assert(is_equal_approx(float(home["stock"]["Metals"]), ECON.rate(home, "Metals")))
+	# Isolate the remaining module types in the same completed port.
+	module["kind"] = "agriculture"
+	assert(is_equal_approx(ECON.rate(home, "Food"), ECON.eco_food(home) + 2.0 * ECON.FOOD_PER_LEVEL * ECON._farm_bonus(home)))
+	module["kind"] = "habitation"
+	var growth_with: float = ECON.station_population_growth(home)
+	module["hp"] = 0.0
+	var growth_without: float = ECON.station_population_growth(home)
+	assert(is_equal_approx(growth_with - growth_without, 2.0 * ECON.habitation_growth_per_level(home) * ECON.system_population_modifier(home) * ECON._growth_bonus(home)))
+	module["kind"] = "warehouse"
+	var storage_without: float = ECON.storage_capacity(home, "Crystals")
+	module["hp"] = ECON.YARD_HP * 2.0
+	assert(ECON.storage_capacity(home, "Crystals") >= storage_without + 2.0 * ECON.WAREHOUSE_CAPACITY_PER_LEVEL)
+	assert(ECON.storage_capacity(home, "Food") == float(home["population"]))
+	print("PASS: attachment economic effects, upgrades, duplicates, planetless production and inactive modules")
+
 func _test_attachment_ports() -> void:
 	var state: Dictionary = _funded_fixture(_planetary_fixture(426), {1: {"team": 1}, 2: {"team": 2}}, [1, 2], false)
 	var station: Dictionary = state["planets"][0]
@@ -4515,6 +4553,7 @@ func _initialize() -> void:
 	_test_pirate_alignment_thresholds()
 	_test_station_laboratory_research()
 	_test_attachment_ports()
+	_test_attachment_economic_effects()
 	_test_hull_index()
 	_test_shipyard_rally()
 	_test_freighter_bays()
