@@ -144,6 +144,11 @@ const COLONY_POPULATION: float = 250.0
 const COLONY_TRANSFORM_TIME: float = 30.0
 const COLONY_MIN_ORIGIN_POPULATION: float = 500.0
 const STATION_POPULATION_GROWTH: float = 1.0
+# Leave room for the 500-Pop colony threshold without requiring a Habitation.
+const STATION_POPULATION_CAPACITY: float = 750.0
+const HABITATION_CAPACITY_PER_LEVEL: float = 250.0
+# Supports the opening 450 Pop (0.18 Food/s) before an Agriculture module.
+const STATION_BASE_FOOD: float = 0.25
 const HABITATION_POPULATION_GROWTH: float = 1.0
 const HABITABLE_GROWTH_BONUS: float = 0.25
 const FOOD_GROWTH_BONUS: float = 0.20
@@ -431,7 +436,7 @@ static func initialize_imperial_core(state: Dictionary, opening_research_delay: 
 		system["abundance"][resource] = maxf(1.0, float(system["abundance"][resource]))
 	system["bonuses"]["Food"] = maxf(1.5, float(system["bonuses"]["Food"]))
 	system["eco_population"] = eco_capacity(system)
-	# Preserve an established Imperial population without imposing a capacity.
+	# Preserve the established Imperial population, including any overcapacity.
 	system["population"] = (farm_potential(system) * POPULATION_PER_FOOD_RATE + eco_capacity(system)) * 0.80
 	for resource in RESOURCES:
 		system["stock"][resource] = storage_capacity(system, resource) * 0.75
@@ -2800,10 +2805,10 @@ static func rate(planet: Dictionary, resource: String, basis: Dictionary = {}) -
 	if not has_station(planet) or int(planet["owner"]) == 0 or not ACTIVE_PRODUCTION.has(resource):
 		return 0.0
 	var module_rate: float = attachment_production_rate(planet, resource)
-	if not has_planets(planet):
-		return module_rate + (eco_food(planet) if resource == "Food" else 0.0)
 	if resource == "Food":
-		return farm_potential(planet, basis) + eco_food(planet) + module_rate
+		return STATION_BASE_FOOD + farm_potential(planet, basis) + eco_food(planet) + module_rate
+	if not has_planets(planet):
+		return module_rate
 	var base: float = _industrial_base(planet, resource) if basis.is_empty() else float(basis["base"][resource])
 	var bonus: float = _industrial_bonus(planet, resource) if basis.is_empty() else float(basis["bonus"][resource])
 	return base * bonus + module_rate
@@ -2821,20 +2826,41 @@ static func habitation_growth_per_level(planet: Dictionary) -> float:
 static func system_population_modifier(planet: Dictionary) -> float:
 	return 1.0 + HABITABLE_GROWTH_BONUS if has_planets(planet) and bool(planet.get("habitable_growth", false)) else 1.0
 
-static func station_population_growth(planet: Dictionary, food_modifier: float = 0.0) -> float:
-	if int(planet.get("owner", 0)) <= 0 or not has_station(planet):
+static func _station_habitation_levels(station: Dictionary) -> int:
+	return int(station.get("habitation_level", 0)) + int(station.get("orbital_housing", 0)) + attachment_levels(station, "habitation")
+
+static func station_population_capacity(station: Dictionary) -> float:
+	if int(station.get("owner", 0)) <= 0 or not has_station(station):
 		return 0.0
-	var levels: int = int(planet.get("habitation_level", 0)) + int(planet.get("orbital_housing", 0)) + attachment_levels(planet, "habitation")
-	var base: float = STATION_POPULATION_GROWTH + float(levels) * habitation_growth_per_level(planet)
-	return base * system_population_modifier(planet) * _growth_bonus(planet) * (1.0 + clampf(food_modifier, -1.0, FOOD_GROWTH_BONUS))
+	return STATION_POPULATION_CAPACITY + _station_habitation_levels(station) * HABITATION_CAPACITY_PER_LEVEL
+
+static func _station_growth_potential(station: Dictionary, levels: int, food_modifier: float) -> float:
+	var base: float = STATION_POPULATION_GROWTH + float(levels) * habitation_growth_per_level(station)
+	return base * system_population_modifier(station) * _growth_bonus(station) * (1.0 + clampf(food_modifier, -1.0, FOOD_GROWTH_BONUS))
+
+static func station_population_growth(station: Dictionary, food_modifier: float = 0.0) -> float:
+	if int(station.get("owner", 0)) <= 0 or not has_station(station):
+		return 0.0
+	var levels: int = _station_habitation_levels(station)
+	if STATION_POPULATION_CAPACITY + levels * HABITATION_CAPACITY_PER_LEVEL <= float(station["population"]):
+		return 0.0
+	return _station_growth_potential(station, levels, food_modifier)
+
+static func _update_station_population(station: Dictionary, dt: float, food_modifier: float) -> void:
+	var population: float = maxf(0.0, float(station["population"]))
+	var levels: int = _station_habitation_levels(station)
+	var capacity: float = STATION_POPULATION_CAPACITY + levels * HABITATION_CAPACITY_PER_LEVEL
+	var added: float = minf(maxf(0.0, capacity - population), _station_growth_potential(station, levels, food_modifier) * dt)
+	station["population"] = population + added
+	var growth: float = added / maxf(EPS, dt)
+	station["population_velocity"] = growth
+	station["demographic_rate"] = growth
+	if not has_planets(station):
+		station["eco_population"] = station["population"]
 
 static func _update_population(planet: Dictionary, dt: float, _basis: Dictionary = {}) -> void:
 	var food_modifier: float = food_growth_modifier(float(planet["stock"].get("Food", 0.0)), storage_capacity(planet, "Food"))
-	var growth: float = station_population_growth(planet, food_modifier)
-	planet["population"] = maxf(0.0, float(planet["population"])) + growth * dt
-	planet["population_velocity"] = growth
-	if not has_planets(planet):
-		planet["eco_population"] = planet["population"]
+	_update_station_population(planet, dt, food_modifier)
 
 static func ship_size(kind: String) -> int:
 	return int(SHIP_SIZES.get(kind, 1))
@@ -4367,9 +4393,7 @@ static func _work_planet(state: Dictionary, index: int, dt: float, basis: Dictio
 	p["flow_dt"] = dt
 	if not empire_demographics:
 		p["crew_rate"] = 0.0
-		var before_population: float = float(p["population"])
 		_update_population(p, dt, basis)
-		p["demographic_rate"] = (float(p["population"]) - before_population) / maxf(EPS, dt)
 	p["farm_factor"] = 1.0
 	_produce_planet_resources(state, p, dt, basis, empire_demographics)
 	_work_attachment_research(state, p, dt)
@@ -4424,10 +4448,12 @@ static func _produce_planet_resources(state: Dictionary, p: Dictionary, dt: floa
 		# Presentation accounting only: actual accepted planetary output,
 		# excluding orbital food as in the planet inspector.
 		if int(p.get("buildings", {}).get(resource, 0)) > 0:
-			var planetary: float = maxf(0.0, produced - (eco_food(p) * dt if resource == "Food" else 0.0))
-			var module_output: float = attachment_production_rate(p, resource) * dt
-			if module_output > EPS and potential > EPS:
-				planetary = produced * clampf((potential - module_output - (eco_food(p) * dt if resource == "Food" else 0.0)) / potential, 0.0, 1.0)
+			var planetary: float = produced
+			var orbital_output: float = attachment_production_rate(p, resource)
+			if resource == "Food":
+				orbital_output += STATION_BASE_FOOD + eco_food(p)
+			if orbital_output > EPS and potential > EPS:
+				planetary *= clampf(1.0 - orbital_output * dt / potential, 0.0, 1.0)
 			_record_planet_production_cycle(p, resource, planetary, dt, float(state["elapsed"]))
 		if state.get("objectives", {}).has(int(p["owner"])):
 			var progress: Dictionary = state["objectives"][int(p["owner"])]
@@ -16476,7 +16502,6 @@ static func _ai_turn(state: Dictionary, graph: Dictionary, player: int) -> void:
 		if not ballot.is_empty() and str(state["shared_research"].get("ballots", {}).get(2, "")) != ballot and _cast_council_ballot(state, player, ballot):
 			_select_council_research(state)
 		return
-	_ai_research_policy(state, player)
 	var conquest: bool = conquest_enabled(state)
 	var regional: bool = state["map"].has("regions")
 	if conquest or regional or _ai_favor_tier(state, player) > 0:
@@ -16491,6 +16516,9 @@ static func _ai_turn(state: Dictionary, graph: Dictionary, player: int) -> void:
 	var census: Dictionary = _ai_census(state, player, home)
 	var owned: Array[int] = census["owned"]
 	var counts: Dictionary = census["counts"]
+	# Regional openings need a commissioned Scout before reserving Lab funds.
+	if not regional or counts["scout"] > 0:
+		_ai_research_policy(state, player)
 	var reserved: Dictionary = census["reserved"]
 	# Develop and defend each existing system before committing another colony.
 	var developed: bool = owned.all(func(node: int) -> bool:
@@ -19980,12 +20008,7 @@ static func _begin_empire_demographics(state: Dictionary, dt: float, _bases: Dic
 		var food_modifier: float = food_growth_modifier(float(info["food"]), float(info["food_capacity"]))
 		var stations: Array = info["stations"]
 		for system in stations:
-			var growth: float = station_population_growth(system, food_modifier)
-			system["population"] = maxf(0.0, float(system["population"])) + growth * dt
-			system["population_velocity"] = growth
-			system["demographic_rate"] = growth
-			if not has_planets(system):
-				system["eco_population"] = system["population"]
+			_update_station_population(system, dt, food_modifier)
 		var demand: float = float(info["population"]) / POPULATION_PER_FOOD_RATE * dt
 		info["remaining_food"] = demand - _empire_food_draw(stations, demand)
 	return owners

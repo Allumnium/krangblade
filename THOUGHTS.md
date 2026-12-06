@@ -1,5 +1,7 @@
 # Solarchy — active thoughts
 
+- v0.223.0: REG-2 station demographics. Every owned station supplies 0.25 Food/s and supports 750 Pop before housing. Each Habitation level adds 250 Pop capacity, including on planetless systems. Legacy Housing and Orbital Housing contribute during migration. Growth stops at capacity and capacity loss preserves residents. The station base is excluded from planetary production displays. Regional AI builds its first Scout before committing to a Laboratory, restoring Easy Crown survey progression. Update Codex, focused economy/production checks and outdated solo tutorial expectations.
+
 - v0.222.0: REG-2 module lifecycle and defense. Non-yard attachments are independently targetable, damageable and repairable at their orbital ports. Combat loss clears the module and its pending upgrade. Owner-confirmed dismantling returns half the completed tier costs and refunds any pending upgrade. Fortifications reuse planetary defense range and cadence, with damage proportional to level. Rename the Lab hull to Disruptor in active UI and Codex. Update the threaded Individual ENet fixture to build Laboratories through the normal operation request, verify the research gate, exercise independent project selection and dismantle the facilities. The broader legacy construction/economy/solo and normal ENet backlog remains open.
 
 - v0.221.0: REG-2 transitional economic effects: completed living Industry/Agriculture modules add existing per-level Metals/Food production (neutral modifier in planetless systems), Habitation adds existing per-level population growth, Warehouse adds existing per-level Metals/Crystals capacity. Effects stack and use existing accounting, resource limits and rewards; module output is outside the cached legacy rate basis. Add selected-module effect text, Codex update and focused assertions. Legacy controls retained; base station food, habitation capacity, storage policy, legacy economy migration, Fortification, destruction/dismantling, AI specialization and runtime/ENet acceptance pending. Provisional values reuse current balance constants; no new resource recipes or faction rules.
@@ -1759,6 +1761,8 @@ Status: user approved implementation in four independently versioned stages; v0.
 A running log of potential issues, UX improvements and gameplay ideas noticed during development. These are observations and proposals, not approved tasks. Use stable identifiers; label verified issues versus hypotheses, and keep entries concise. Update or deduplicate existing entries. Once an idea is resolved, move the full entry into THOUGHTS_ARCHIVE.md with its outcome and evidence. Approved work belongs in TODO.md.
 
 ## Active observations (v0.8.0)
+
+- REG-2 station demographics: 750 base Pop leaves room to reach the 500-Pop Colony requirement. Test that 0.25 Food/s and +250 capacity per Habitation level make Agriculture and Habitation worthwhile on different station layouts. Watch whether established Imperial settlements remain above capacity too long while legacy production is still live.
 
 - REG-2 balance to playtest: a Fortification fires from its own orbit, and multiple modules can stack damage at the cost of industrial or research space. Verify coverage against mobile enemies and test whether stacked batteries dominate three-port station layouts.
 

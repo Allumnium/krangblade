@@ -330,7 +330,7 @@ func _resources() -> void:
 	_related([2, 3, 4, 6])
 
 func _population() -> void:
-	_body("Residents pay taxes, provide ship crews and consume Food. Housing increases growth; habitable systems grow faster. Empty Food storage stops growth but does not kill residents.")
+	_body("Station residents pay taxes, provide ship crews and consume Food. A station produces 0.25 Food/s and supports 750 Pop before housing. Each Habitation level adds 250 Pop capacity and increases growth. Habitable systems grow faster. Running out of Food or space stops growth. Existing residents stay if capacity drops.")
 	_body("Planetless systems use orbital housing.")
 	_related([1, 5, 6])
 
@@ -358,7 +358,7 @@ func _infrastructure() -> void:
 
 func _ships() -> void:
 	_body("Economy buildings have three levels. Miniaturization unlocks levels IV and V.")
-	_body("Stations have three shared module ports. Select a station and open Modules to build an attachment. Select a completed module to inspect, upgrade or dismantle it for half the completed tiers’ GC cost. Enemy ships can destroy a module without destroying the station. Industry and Agriculture add Metals and Food production; Habitation adds resident growth; Warehouse adds Metals and Crystals capacity. Laboratories consume Crystals for research. Fortifications fire independently from their ports. More levels increase their damage. Habitation capacity and the removal of legacy planetary production are pending. Select a shipyard to build ships. Upgrade it to unlock larger hulls; some also require research. Fleet upkeep uses Galactic Credits.")
+	_body("Stations have three shared module ports. Select a station and open Modules to build an attachment. Select a completed module to inspect, upgrade or dismantle it for half the completed tiers’ GC cost. Enemy ships can destroy a module without destroying the station. Industry and Agriculture add Metals and Food production; Habitation adds resident capacity and growth; Warehouse adds Metals and Crystals capacity. Laboratories consume Crystals for research. Fortifications fire independently from their ports. More levels increase their damage. Select a shipyard to build ships. Upgrade it to unlock larger hulls; some also require research. Fleet upkeep uses Galactic Credits.")
 	_table(["Role", "Purpose"], [["Harvester", "Mine and repair"], ["Freighter", "Trade and logistics"], ["Scout", "Explore"], ["Disruptor", "Hack hostile ships (5 s cast, 60 s cooldown; right-click for auto)"], ["Colony Ship", "Claim systems; no upkeep"], ["Warships", "Protect and attack"]])
 	_body("Use Rally to set a launch destination or follow an allied visible target. Construction commands queue one build per eligible structure. Build replacements manually; ship work can be automated, not construction.")
 	_body("Hub and Ring preview maps have disconnected regions; combat and vision stay within each region. Gate locations are always charted; live charge status is visible on links touching regions containing your ships or structures. Explore to survey connections, then right-click a known gateway to jump. Charging takes 20 simulation seconds, and ships can be attacked while waiting. The full map is revealed after the match ends.")
