@@ -35,7 +35,7 @@ const DEFINITIONS = {
 	"yard_colony_ship": ["Shipyard", KEY_C, "Colony"],
 	"yard_fighter": ["Shipyard", KEY_A, "Fighter"],
 	"yard_miner": ["Shipyard", KEY_S, "Harvester"],
-	"yard_science_ship": ["Shipyard", KEY_V, "Lab"],
+	"yard_science_ship": ["Shipyard", KEY_V, "Disruptor"],
 	"yard_scout": ["Shipyard", KEY_Q, "Scout"],
 	"yard_cruiser": ["Shipyard", KEY_E, "Cruiser"],
 	"yard_destroyer": ["Shipyard", KEY_F, "Destroyer"],
@@ -75,7 +75,7 @@ const EDITOR_CATEGORIES = {
 	"Harvester": "miner",
 	"Freighter": "ship",
 	"Colony Ship": "colony_ship",
-	"Lab": "science_ship",
+	"Disruptor": "science_ship",
 	"Space Station": "Station",
 	"Shipyard": "Shipyard",
 	"Planet": "Planet",
@@ -126,7 +126,7 @@ static func editor_shared_categories(id: String) -> Array[String]:
 
 static func editor_title(category: String, id: String) -> String:
 	if id == "fleet_transform":
-		if category == "Lab":
+		if category == "Disruptor":
 			return "Deploy Warp Gate"
 		if category == "Warp Gate":
 			return "Cycle link destination"

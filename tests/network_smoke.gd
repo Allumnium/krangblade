@@ -46,6 +46,7 @@ var threaded_guest_ids: Array[int] = []
 var threaded_client_stage: int = 0
 var threaded_host_stage: int = 0
 var individual_stage: int = 0
+var individual_started_project: bool = false
 const REGIONAL = preload("res://scripts/regional_topology.gd")
 var regional_stage: int = 0
 var regional_ship: int = -1
@@ -508,7 +509,7 @@ func _phase_changed() -> void:
 			if mode in ["regional", "regional-crown"] and regional_stage != 4:
 				_fail("Returned before regional gate round trip was verified.")
 				return
-			if mode == "individual" and individual_stage != (3 if role == "host" else 2):
+			if mode == "individual" and individual_stage != (4 if role == "host" else 3):
 				_fail("Returned before individual research round trip was verified.")
 				return
 			if bool(session.get("threaded_authority_active")) or not (session.get("economy") as Dictionary).is_empty():
@@ -684,8 +685,9 @@ func _begin_individual_network_check() -> void:
 			_fail("Independent research catalog or RP cost did not replicate.")
 			return
 	var self_id: int = session.multiplayer.get_unique_id()
+	var index: int = ECON.military_home(state, self_id)
 	session.call_deferred("request_research_vote", _individual_initial_project(self_id, ordered))
-	session.call_deferred("request_research_vote", "invalid_project")
+	session.call_deferred("request_operation", index, "attachment", "laboratory:2")
 	create_timer(0.1).timeout.connect(_check_individual_network)
 
 func _check_individual_network() -> void:
@@ -694,6 +696,15 @@ func _check_individual_network() -> void:
 	var state: Dictionary = session.get("economy")
 	var ordered: Array[int] = RULES.ordered_peers(session.get("players"))
 	var self_id: int = session.multiplayer.get_unique_id()
+	var index: int = ECON.military_home(state, self_id)
+	var lab: Dictionary = ECON.attachment_at_port(state["planets"][index], 2)
+	if not individual_started_project and ECON.attachment_live(lab):
+		if not str(ECON.research_state_for(state, self_id).get("active", "")).is_empty():
+			_fail("Research request was accepted before the Laboratory completed.")
+			return
+		individual_started_project = true
+		session.call("request_research_vote", _individual_initial_project(self_id, ordered))
+		session.call("request_research_vote", "invalid_project")
 	var host_project: String = str(ECON.research_state_for(state, 1).get("active", ""))
 	if not str(state.get("shared_research", {}).get("active", "")).is_empty():
 		_fail("Individual requests modified shared research.")
@@ -709,7 +720,10 @@ func _check_individual_network() -> void:
 			session.call("request_research_vote", "harvester_standardization")
 		elif individual_stage == 2 and host_project == "harvester_standardization" and guests.all(func(peer: int) -> bool: return ECON.research_state_for(state, peer).get("active") == "planetary_engineering"):
 			individual_stage = 3
-			print("PASS: independent research selection and worker snapshots over ENet")
+			session.call("request_operation", index, "attachment_dismantle", "2:%d" % int(lab["id"]))
+		elif individual_stage == 3 and ordered.all(func(peer: int) -> bool: return not ECON.has_research_facility(state, peer)):
+			individual_stage = 4
+			print("PASS: authenticated Laboratory construction, individual research and dismantling over ENet")
 			session.call("return_to_lobby")
 			return
 	else:
@@ -720,6 +734,9 @@ func _check_individual_network() -> void:
 		elif individual_stage == 1 and host_project == "harvester_standardization" and own_project == "crystal_incubation":
 			individual_stage = 2
 			session.call("request_research_vote", "planetary_engineering")
+		elif individual_stage == 2 and own_project == "planetary_engineering":
+			individual_stage = 3
+			session.call("request_operation", index, "attachment_dismantle", "2:%d" % int(lab["id"]))
 	create_timer(0.1).timeout.connect(_check_individual_network)
 
 func _begin_threaded_network_check(state: Dictionary) -> void:

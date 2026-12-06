@@ -111,6 +111,69 @@ func _test_attachment_economic_effects() -> void:
 	assert(ECON.storage_capacity(home, "Food") == float(home["population"]))
 	print("PASS: attachment economic effects, upgrades, duplicates, planetless production and inactive modules")
 
+func _test_attachment_lifecycle() -> void:
+	var state: Dictionary = _funded_fixture(_planetary_fixture(713, 2), {1: {"team": 1}, 2: {"team": 2}}, [1, 2], false)
+	var station: Dictionary = state["planets"][0]
+	var start_credits: float = ECON.credit_balance(state, 1)
+	assert(ECON.authority_operation_for(state, 1, 0, "attachment", "laboratory:2"))
+	ECON._work_station_queue(state, 0, station, 100.0)
+	var lab: Dictionary = ECON.attachment_at_port(station, 2)
+	var lab_id: int = ECON.attachment_target_id(lab)
+	var request: String = "2:%d" % int(lab["id"])
+	assert(ECON.has_research_facility(state, 1))
+	assert(not ECON.authority_operation_for(state, 2, 0, "attachment_dismantle", request))
+	assert(ECON.authority_operation_for(state, 1, 0, "attachment_upgrade", "2"))
+	assert(ECON.authority_operation_for(state, 1, 0, "attachment_dismantle", request))
+	assert(is_equal_approx(ECON.credit_balance(state, 1), start_credits - 250.0))
+	assert(not ECON.has_research_facility(state, 1) and station["queue"].is_empty())
+	assert(ECON.authority_operation_for(state, 1, 0, "attachment", "warehouse:2"))
+	ECON._work_station_queue(state, 0, station, 100.0)
+	var warehouse: Dictionary = ECON.attachment_at_port(station, 2)
+	var warehouse_id: int = ECON.attachment_target_id(warehouse)
+	assert(not ECON.authority_operation_for(state, 1, 0, "attachment_dismantle", request))
+	assert(not ECON.service_targets(state, lab_id).has(lab_id))
+	assert(ECON.service_targets(state, warehouse_id)[warehouse_id]["entity"] == warehouse)
+	assert(ECON.authority_operation_for(state, 1, 0, "attachment_upgrade", "2"))
+	var paid_credits: float = ECON.credit_balance(state, 1)
+	var stock: float = float(station["stock"]["Metals"])
+	var graph: Dictionary = ECON.military_graph(state)
+	var frame = ECON._build_combat_frame(state, graph, state["ships"], {})
+	assert(frame.attachment_targets[warehouse_id] == Vector2i(0, 2))
+	frame.damage[warehouse_id] = ECON.YARD_HP * 2.0
+	ECON._resolve_combat_damage(state, graph, frame, state["ships"])
+	assert(ECON.has_station(station) and station["yards"].size() == 1 and ECON.free_attachment_port(station) == 2)
+	assert(station["queue"].is_empty() and is_equal_approx(ECON.credit_balance(state, 1), paid_credits))
+	assert(is_equal_approx(float(station["stock"]["Metals"]), stock))
+	print("PASS: stable module targets, owner-only dismantling, refunds and independent combat loss")
+
+func _test_fortification_fire() -> void:
+	var state: Dictionary = _funded_fixture(_planetary_fixture(717, 2), {1: {"team": 1}, 2: {"team": 2}}, [1, 2], false)
+	ECON.initialize_diplomacy(state)
+	_disarm_structures(state)
+	var station: Dictionary = state["planets"][0]
+	assert(ECON.authority_operation_for(state, 1, 0, "attachment", "fortification:2"))
+	ECON._work_station_queue(state, 0, station, 100.0)
+	assert(ECON.authority_operation_for(state, 1, 0, "attachment_upgrade", "2"))
+	ECON._work_station_queue(state, 0, station, 100.0)
+	var turret: Dictionary = ECON.attachment_at_port(station, 2)
+	var origin: Vector2 = ECON.shipyard_port_position(state, 0, 2, 0.0)
+	ECON._finish(state, 1, state["planets"][1], {"kind": "fighter", "id": 10001, "population_allocated": 0.0})
+	var target: Dictionary = state["ships"].back()
+	target["position"] = origin + Vector2(100.0, 0.0)
+	var graph: Dictionary = ECON.military_graph(state)
+	var neutral = ECON._build_combat_frame(state, graph, state["ships"], {})
+	ECON._fire_planetary_defenses(state, graph, neutral, 1.0)
+	assert(neutral.damage.is_empty())
+	assert(ECON.diplomacy_declare_war(state, 1, 2))
+	var hostile = ECON._build_combat_frame(state, graph, state["ships"], {})
+	ECON._fire_planetary_defenses(state, graph, hostile, 1.0)
+	assert(is_equal_approx(float(hostile.damage.get(10001, 0.0)), 2.0 * ECON.PDS_DAMAGE))
+	assert(int(turret["target"]) == 10001)
+	var cooldown_frame = ECON._build_combat_frame(state, graph, state["ships"], {})
+	ECON._fire_planetary_defenses(state, graph, cooldown_frame, 0.5)
+	assert(cooldown_frame.damage.is_empty())
+	print("PASS: orbital Fortification hostility, damage scaling and cooldown")
+
 func _test_attachment_ports() -> void:
 	var state: Dictionary = _funded_fixture(_planetary_fixture(426), {1: {"team": 1}, 2: {"team": 2}}, [1, 2], false)
 	var station: Dictionary = state["planets"][0]
@@ -4394,6 +4457,14 @@ func _test_civilian_threat_navigation() -> void:
 	print("PASS: civilian threat segment detours, outward escape, explicit orders and retreat exclusion")
 
 func _initialize() -> void:
+	if "--attachments" in OS.get_cmdline_user_args():
+		_test_station_laboratory_research()
+		_test_attachment_ports()
+		_test_attachment_economic_effects()
+		_test_attachment_lifecycle()
+		_test_fortification_fire()
+		quit()
+		return
 	_test_civilian_threat_navigation()
 	if OS.get_cmdline_user_args().has("--native-kernels-only"):
 		_test_optional_native_kernels()
@@ -4554,6 +4625,8 @@ func _initialize() -> void:
 	_test_station_laboratory_research()
 	_test_attachment_ports()
 	_test_attachment_economic_effects()
+	_test_attachment_lifecycle()
+	_test_fortification_fire()
 	_test_hull_index()
 	_test_shipyard_rally()
 	_test_freighter_bays()

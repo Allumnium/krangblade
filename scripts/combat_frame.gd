@@ -9,6 +9,7 @@ var team_by_id: Dictionary = {}
 var health: Dictionary = {}
 var yard_targets: Dictionary = {}
 var station_targets: Dictionary = {}
+var attachment_targets: Dictionary = {}
 
 # Dense per-hull arrays indexed by hull_slots[id], in state["ships"] order.
 var hull_slots: Dictionary = {}

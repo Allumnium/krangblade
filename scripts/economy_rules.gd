@@ -2928,12 +2928,15 @@ const ATTACHMENT_KINDS: Array[String] = ["shipyard", "industry", "agriculture", 
 
 # Existing yards remain canonical production entities during migration.
 # Only completed, living modules contribute; queued or ruined ones do not.
+static func attachment_live(module: Dictionary) -> bool:
+	return bool(module.get("completed", false)) and float(module.get("hp", 0.0)) > EPS
+
 static func attachment_levels(p: Dictionary, kind: String) -> int:
 	if int(p.get("owner", 0)) <= 0 or not has_station(p):
 		return 0
 	var levels: int = 0
 	for module in p.get("attachments", []):
-		if str(module.get("kind", "")) == kind and bool(module.get("completed", false)) and float(module.get("hp", 0.0)) > EPS:
+		if str(module.get("kind", "")) == kind and attachment_live(module):
 			levels += int(module.get("level", 1))
 	return levels
 
@@ -2956,6 +2959,28 @@ static func free_attachment_port(p: Dictionary) -> int:
 		if attachment_port_available(p, port):
 			return port
 	return 0
+
+const ATTACHMENT_REFUND_FRACTION: float = 0.5
+
+static func attachment_refund(module: Dictionary) -> float:
+	var total: float = 0.0
+	for level in range(1, int(module.get("level", 0)) + 1):
+		total += float(attachment_recipe(str(module["kind"]), level).get("GC", 0.0))
+	return total * ATTACHMENT_REFUND_FRACTION
+
+static func dismantle_attachment(state: Dictionary, player: int, index: int, port: int, module_id: int) -> bool:
+	var system: Dictionary = _get_owned(state, player, index)
+	if system.is_empty():
+		return false
+	var module: Dictionary = attachment_at_port(system, port)
+	if not attachment_live(module) or int(module["id"]) != module_id:
+		return false
+	for job in system["queue"].duplicate():
+		if job["kind"] == "attachment_upgrade" and int(job["station_slot"]) == port:
+			cancel(state, player, index, int(job["id"]))
+	system["attachments"].erase(module)
+	_refund_credits(state, player, attachment_refund(module))
+	return true
 
 static func attachment_recipe(kind: String, level: int = 1) -> Dictionary:
 	if kind not in ATTACHMENT_KINDS or kind == "shipyard" or level < 1 or level > 5:
@@ -3218,7 +3243,7 @@ static func _resolve_enqueue(p: Dictionary, kind: String, target: String, planet
 				return {}
 			station_slot = int(target)
 			var module: Dictionary = attachment_at_port(p, station_slot)
-			if module.is_empty() or float(module.get("hp", 0.0)) <= EPS:
+			if not attachment_live(module):
 				return {}
 			level = int(module.get("level", 1)) + 1
 			if level > building_level_cap(p, state):
@@ -8663,6 +8688,12 @@ static func service_targets(state: Dictionary, only_id: int = -1, requested: Var
 				continue
 			var yard: Dictionary = p["yards"][slot]
 			targets[-2 - node * 3 - slot] = {"owner": p["owner"], "entity": yard, "position": shipyard_position(state, node, slot, float(state["elapsed"])), "max_hp": YARD_HP * int(yard["level"]), "node": node, "kind": "yard"}
+		for module in p.get("attachments", []):
+			var target_id: int = attachment_target_id(module)
+			if not attachment_live(module) or (only_id != -1 and only_id != target_id) or (requested != null and not requested.has(target_id)):
+				continue
+			var point: Vector2 = shipyard_port_position(state, node, int(module["station_slot"]), float(state["elapsed"]))
+			targets[target_id] = {"owner": p["owner"], "entity": module, "position": point, "max_hp": YARD_HP * int(module["level"]), "node": node, "kind": "attachment"}
 		var defenses: Dictionary = p.get("pds", {})
 		if not defenses.is_empty():
 			if only_id != -1 or requested != null:
@@ -9349,8 +9380,7 @@ static func research_state_for(state: Dictionary, owner: int) -> Dictionary:
 		return state["individual_research"].get(owner, {})
 	return state.get("shared_research", {})
 
-# REG-2 integration point: completed station laboratory attachments only.
-# Queued jobs do not count; facility production is a separate migration.
+# Only completed, living station Laboratories grant access to research.
 static func has_research_facility(state: Dictionary, owner: int) -> bool:
 	if owner <= 0 or state.get("eliminated", []).has(owner):
 		return false
@@ -9358,7 +9388,7 @@ static func has_research_facility(state: Dictionary, owner: int) -> bool:
 		if int(system.get("owner", 0)) != owner or not has_station(system):
 			continue
 		for attachment in system.get("attachments", []):
-			if attachment.get("kind", "") == "laboratory" and bool(attachment.get("completed", false)) and float(attachment.get("hp", 0.0)) > EPS:
+			if attachment.get("kind", "") == "laboratory" and attachment_live(attachment):
 				return true
 	return false
 
@@ -12987,6 +13017,12 @@ static func _destroy_station(state: Dictionary, graph: Dictionary, index: int) -
 		p["thresholds"][resource] = {"min": DEFAULT_IMPORT_PERCENT, "max": DEFAULT_EXPORT_PERCENT, "import": false, "export": true}
 	_reroute_after_capture(state, index)
 
+# Use the built module ID, so orders cannot retarget a replacement at the same port.
+const ATTACHMENT_TARGET_BASE: int = -1000000000
+
+static func attachment_target_id(module: Dictionary) -> int:
+	return ATTACHMENT_TARGET_BASE - int(module["id"])
+
 static func station_target_id(state: Dictionary, index: int) -> int:
 	# Three yard IDs plus six possible PDS IDs per system precede stations.
 	return -2 - state["planets"].size() * 9 - index
@@ -14109,6 +14145,17 @@ static func _index_combat_structures(state: Dictionary, frame: COMBAT_FRAME, per
 			team_by_id[target_id] = _combat_group(state, int(system["owner"]))
 			_insert_combat_structure(cells, pos, {"id": target_id, "owner": system["owner"], "kind": "shipyard"}, detached, persistent_buckets)
 			_include_combat_activity_cell(frame.activity_bounds, int(team_by_id[target_id]), Vector2i(floori(pos.x / LASER_RANGE), floori(pos.y / LASER_RANGE)))
+		for module in system.get("attachments", []):
+			if not attachment_live(module):
+				continue
+			var target_id: int = attachment_target_id(module)
+			var pos: Vector2 = shipyard_port_position(state, index, int(module["station_slot"]), float(state["elapsed"]))
+			frame.attachment_targets[target_id] = Vector2i(index, int(module["station_slot"]))
+			health[target_id] = float(module["hp"])
+			positions[target_id] = pos
+			team_by_id[target_id] = _combat_group(state, int(system["owner"]))
+			_insert_combat_structure(cells, pos, {"id": target_id, "owner": system["owner"], "kind": "attachment"}, detached, persistent_buckets)
+			_include_combat_activity_cell(frame.activity_bounds, int(team_by_id[target_id]), Vector2i(floori(pos.x / LASER_RANGE), floori(pos.y / LASER_RANGE)))
 	frame.yard_targets = yard_targets
 	frame.station_targets = station_targets
 
@@ -15139,48 +15186,60 @@ static func _fire_station_weapons(state: Dictionary, frame: COMBAT_FRAME, dt: fl
 				weapon["laser_until"] = float(state["elapsed"]) + 0.2
 			weapon["cooldown"] = cooldown
 
-# Planets are visual orbits around a shared authoritative system waypoint.
-# Use that waypoint for range; each installed battery fires independently.
+# Planets use the system waypoint as their authoritative firing position.
+# Fortifications use their own physical station port.
 static func _fire_planetary_defenses(state: Dictionary, graph: Dictionary, frame: COMBAT_FRAME, dt: float) -> void:
-	var positions: Dictionary = frame.positions
-	var team_by_id: Dictionary = frame.team_by_id
-	var damage: Dictionary = frame.damage
 	for index in range((state["planets"] as Array).size()):
 		var system: Dictionary = state["planets"][index]
 		var defenses: Dictionary = system.get("pds", {})
-		if defenses.is_empty():
+		var modules: Array = system.get("attachments", [])
+		if defenses.is_empty() and modules.is_empty():
 			continue
-		var team: int = _combat_group(state, int(system["owner"]))
+		var owner: int = int(system["owner"])
+		var team: int = _combat_group(state, owner)
 		if team <= 0:
 			continue
-		var origin: Vector2 = graph["points"][index]
-		var cell := Vector2i(floori(origin.x / LASER_RANGE), floori(origin.y / LASER_RANGE))
-		var target: int = -1
-		var best: float = PDS_RANGE * PDS_RANGE
-		var reach: int = ceili(PDS_RANGE / LASER_RANGE)
-		if _combat_window_may_have_hostile(state, frame, team, cell, reach):
-			for x in range(-reach, reach + 1):
-				for y in range(-reach, reach + 1):
-					for other in _hostile_bucket(state, frame.cells, frame.hostile_cache, cell + Vector2i(x, y), team, team_by_id):
-						if int(team_by_id[int(other["id"])]) == team:
-							continue
-						var other_id: int = int(other["id"])
-						if other_id < 0 or not _same_playable_region(state, origin, positions[other_id]):
-							continue
-						var distance: float = origin.distance_squared_to(positions[other_id])
-						if distance < best or (distance <= best and (target < 0 or other_id < target)):
-							target = other_id
-							best = distance
-		for battery in defenses.values():
-			if int(battery["target"]) != target:
-				battery["laser_until"] = -1.0
-			battery["target"] = target
-			var cooldown: float = maxf(0.0, float(battery["cooldown"]) - dt)
-			if target >= 0 and cooldown <= EPS:
-				_station_laser_hit(state, origin, positions[target], int(system["owner"]), target, PDS_DAMAGE, damage, battery, station_target_id(state, index), frame)
-				cooldown = 1.0
-				battery["laser_until"] = float(state["elapsed"]) + 0.2
-			battery["cooldown"] = cooldown
+		if not defenses.is_empty():
+			var origin: Vector2 = graph["points"][index]
+			var target: int = _defense_target(state, frame, team, origin)
+			for battery in defenses.values():
+				_fire_defense_battery(state, frame, dt, battery, origin, owner, station_target_id(state, index), target, PDS_DAMAGE)
+		for module in modules:
+			if module["kind"] != "fortification" or not attachment_live(module):
+				continue
+			var origin: Vector2 = shipyard_port_position(state, index, int(module["station_slot"]), float(state["elapsed"]))
+			var target: int = _defense_target(state, frame, team, origin)
+			_fire_defense_battery(state, frame, dt, module, origin, owner, attachment_target_id(module), target, PDS_DAMAGE * int(module["level"]))
+
+static func _defense_target(state: Dictionary, frame: COMBAT_FRAME, team: int, origin: Vector2) -> int:
+	var cell := Vector2i(floori(origin.x / LASER_RANGE), floori(origin.y / LASER_RANGE))
+	var target: int = -1
+	var best: float = PDS_RANGE * PDS_RANGE
+	var reach: int = ceili(PDS_RANGE / LASER_RANGE)
+	if not _combat_window_may_have_hostile(state, frame, team, cell, reach):
+		return target
+	for x in range(-reach, reach + 1):
+		for y in range(-reach, reach + 1):
+			for other in _hostile_bucket(state, frame.cells, frame.hostile_cache, cell + Vector2i(x, y), team, frame.team_by_id):
+				var id: int = int(other["id"])
+				if id < 0 or int(frame.team_by_id[id]) == team or not _same_playable_region(state, origin, frame.positions[id]):
+					continue
+				var distance: float = origin.distance_squared_to(frame.positions[id])
+				if distance < best or (distance <= best and (target < 0 or id < target)):
+					target = id
+					best = distance
+	return target
+
+static func _fire_defense_battery(state: Dictionary, frame: COMBAT_FRAME, dt: float, battery: Dictionary, origin: Vector2, owner: int, attacker: int, target: int, damage: float) -> void:
+	if int(battery.get("target", -1)) != target:
+		battery["laser_until"] = -1.0
+	battery["target"] = target
+	var cooldown: float = maxf(0.0, float(battery.get("cooldown", 0.0)) - dt)
+	if target >= 0 and cooldown <= EPS:
+		_station_laser_hit(state, origin, frame.positions[target], owner, target, damage, frame.damage, battery, attacker, frame)
+		cooldown = 1.0
+		battery["laser_until"] = float(state["elapsed"]) + 0.2
+	battery["cooldown"] = cooldown
 
 # Apply accumulated damage simultaneously: hulls, then shipyards, then stations.
 static func _resolve_combat_damage(state: Dictionary, graph: Dictionary, frame: COMBAT_FRAME, ships: Array) -> void:
@@ -15229,6 +15288,20 @@ static func _resolve_combat_damage(state: Dictionary, graph: Dictionary, frame: 
 				_record_ship_destruction(state, graph, ship)
 				_remove_indexed_hull(state, ship)
 	_resolve_shipyard_damage(state, graph, frame.yard_targets, damage, killed_by)
+	for id in frame.attachment_targets:
+		if not damage.has(id):
+			continue
+		var site: Vector2i = frame.attachment_targets[id]
+		var system: Dictionary = state["planets"][site.x]
+		var module: Dictionary = attachment_at_port(system, site.y)
+		module["hp"] = maxf(0.0, float(module["hp"]) - float(damage[id]))
+		_record_repair_damage(module, float(state["elapsed"]))
+		if float(module["hp"]) <= EPS:
+			_stat_destruction(state, int(system["owner"]), int(killed_by.get(id, {}).get("owner", 0)), true)
+			for job in system["queue"].duplicate():
+				if job["kind"] == "attachment_upgrade" and int(job["station_slot"]) == site.y:
+					system["queue"].erase(job)
+			system["attachments"].erase(module)
 	var capital_attacker: int = 0
 	var capital: int = int(state["map"].get("imperial_system", -1))
 	for id in frame.station_targets:
@@ -18581,6 +18654,9 @@ static func authority_operation_for(state: Dictionary, id: int, index: int, kind
 		return station_place_site(state, id, index, Vector2(float(coordinates[0]), float(coordinates[1])), "resource_depot")
 	if kind == "station_perimeter":
 		return target.is_empty() and station_place_perimeter(state, id, index)
+	if kind == "attachment_dismantle":
+		var parts: PackedStringArray = target.split(":")
+		return parts.size() == 2 and parts[0].is_valid_int() and parts[1].is_valid_int() and dismantle_attachment(state, id, index, int(parts[0]), int(parts[1]))
 	if kind == "station_cancel":
 		return target.is_valid_int() and station_site_order(state, id, index, int(target), false)
 	if kind == "planet_build":
