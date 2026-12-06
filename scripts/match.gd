@@ -221,6 +221,9 @@ var station_attachment_grid: GridContainer
 var attachment_command_grid: GridContainer
 var attachment_build_buttons: Dictionary = {}
 var attachment_upgrade_button: Button
+var attachment_dismantle_button: Button
+var attachment_dismantle_dialog: ConfirmationDialog
+var attachment_dismantle_request: Array = []
 var attachment_status: Label
 var selected_attachment_port: int = -1
 var station_select_yards_button: Button
@@ -1783,7 +1786,7 @@ func _build_yard_command_card(parent: VBoxContainer) -> void:
 		if kind == "construction_ship":
 			continue
 		var button := CostButton.new()
-		var caption: String = {"ship": "Freighter", "colony_ship": "Colony", "fighter": "Fighter", "miner": "Harvester", "science_ship": "Lab", "scout": "Scout", "cruiser": "Cruiser", "destroyer": "Destroyer", "railgun_ship": "Railgun", "construction_ship": "Constructor"}[kind]
+		var caption: String = {"ship": "Freighter", "colony_ship": "Colony", "fighter": "Fighter", "miner": "Harvester", "science_ship": "Disruptor", "scout": "Scout", "cruiser": "Cruiser", "destroyer": "Destroyer", "railgun_ship": "Railgun", "construction_ship": "Constructor"}[kind]
 		var art: TextureRect = command_card_ui.set_face(button, caption, hull_art.production_icon(kind, HUD.ACCENT))
 		button.set_meta("portrait", art)
 		button.pressed.connect(_build_at_yard.bind(kind))
@@ -1928,6 +1931,12 @@ func _build_station_command_card(parent: Container) -> void:
 	attachment_command_grid = command_card_ui.create_grid(parent)
 	_station_button(attachment_command_grid, "Select\nStation", "station", _select_yard_station)
 	attachment_upgrade_button = _station_button(attachment_command_grid, "Upgrade", "upgrade", _upgrade_attachment)
+	attachment_dismantle_button = _station_button(attachment_command_grid, "Dismantle", "cancel", _confirm_attachment_dismantle)
+	attachment_dismantle_dialog = ConfirmationDialog.new()
+	attachment_dismantle_dialog.title = "Dismantle module?"
+	attachment_dismantle_dialog.ok_button_text = "Dismantle"
+	attachment_dismantle_dialog.confirmed.connect(_dismantle_attachment)
+	add_child(attachment_dismantle_dialog)
 	attachment_command_grid.hide()
 	station_trade = VBoxContainer.new()
 	station_trade.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -2029,6 +2038,22 @@ func _build_attachment(kind: String) -> void:
 func _upgrade_attachment() -> void:
 	if building_selection_kind == "attachment" and selected_attachment_port > 0:
 		session.call("request_operation", selected, "attachment_upgrade", str(selected_attachment_port))
+
+func _confirm_attachment_dismantle() -> void:
+	if building_selection_kind != "attachment" or selected_attachment_port <= 0:
+		return
+	var state: Dictionary = _state()
+	var system: Dictionary = state["planets"][selected]
+	var module: Dictionary = ECONOMY.attachment_at_port(system, selected_attachment_port)
+	if module.is_empty() or int(system["owner"]) != _me():
+		return
+	attachment_dismantle_request = [selected, "%d:%d" % [selected_attachment_port, int(module["id"])]]
+	attachment_dismantle_dialog.dialog_text = "Dismantle %s and recover %.0f GC?" % [str(module["kind"]).capitalize(), ECONOMY.attachment_refund(module)]
+	attachment_dismantle_dialog.popup_centered()
+
+func _dismantle_attachment() -> void:
+	session.call("request_operation", int(attachment_dismantle_request[0]), "attachment_dismantle", str(attachment_dismantle_request[1]))
+	attachment_dismantle_request.clear()
 
 func _refresh_attachment_build(p: Dictionary) -> void:
 	var state: Dictionary = _state()
@@ -3167,7 +3192,7 @@ func _refresh_autocast_cards() -> void:
 		if mode in ["mine_metal", "mine_crystal", "salvage", "repair", "trade", "logistics", "explore", "research"]:
 			command_card_ui.set_hint(button, command_card_ui.hint(button) + "\n" + UI_COMMAND_DETAILS.get(id, ""))
 		if mode == "scan":
-			command_card_ui.set_hint(button, "Hack · Auto: %s\n[%s] Select hostile ship · Right-click: Auto\n%.0f s takeover · %.0f s cooldown · One Lab per target" % [status, shortcut, ECONOMY.HACK_DURATION, duration])
+			command_card_ui.set_hint(button, "Hack · Auto: %s\n[%s] Select hostile ship · Right-click: Auto\n%.0f s takeover · %.0f s cooldown · One Disruptor per target" % [status, shortcut, ECONOMY.HACK_DURATION, duration])
 		elif mode == "retreat":
 			command_card_ui.set_hint(button, command_card_ui.hint(button) + "\nRetreat at %.0f%% HP; resume after repair." % (100.0 * ECONOMY.AUTO_REPAIR_HP_FRACTION))
 
@@ -4189,6 +4214,8 @@ func _refresh() -> void:
 				attachment_status.text += "\n+%.2f %s/s potential" % [ECONOMY.attachment_production_per_level(p, resource) * level, resource]
 			"habitation":
 				attachment_status.text += "\n+%.2f Pop/s base growth" % (ECONOMY.habitation_growth_per_level(p) * level)
+			"fortification":
+				attachment_status.text += "\n%.0f damage/s · %.0f range" % [ECONOMY.PDS_DAMAGE * level, ECONOMY.PDS_RANGE]
 			"warehouse":
 				attachment_status.text += "\n+%.0f base capacity per material" % (ECONOMY.WAREHOUSE_CAPACITY_PER_LEVEL * level)
 		var recipe: Dictionary = ECONOMY.attachment_recipe(kind, level + 1)
@@ -4196,6 +4223,7 @@ func _refresh() -> void:
 		for job in p.get("queue", []):
 			if job["kind"] == "attachment_upgrade" and int(job.get("station_slot", 0)) == selected_attachment_port:
 				attachment_upgrade_button.disabled = true
+		attachment_dismantle_button.disabled = int(p["owner"]) != _me() or module.is_empty()
 		_set_cost_tooltip(attachment_upgrade_button, "Upgrade module", recipe, 0.0, _available_cost_resources(p))
 		return
 	if yard_selected:
@@ -5387,6 +5415,9 @@ func _entity_hit(state: Dictionary, point: Vector2, prefer_hostile_station: bool
 			return ECONOMY.station_target_id(state, station)
 	if target != -1:
 		return target
+	var attachment: Vector2i = _attachment_hit(point, state)
+	if attachment.x >= 0:
+		return ECONOMY.attachment_target_id(ECONOMY.attachment_at_port(state["planets"][attachment.x], attachment.y))
 	var yard: Vector2i = _yard_hit(point, state)
 	if yard.x >= 0:
 		return -2 - yard.x * 3 - yard.y
@@ -7407,6 +7438,14 @@ func _draw_map_content() -> void:
 			var endpoint: Vector2 = _screen_point(weapon["wall_laser_endpoint"]) if weapon.has("wall_laser_endpoint") else poses[target]["point"]
 			var offset: Vector2 = center.direction_to(endpoint).orthogonal() * (float(emitter) * 2.0 - float(weapons.size() - 1)) * 4.0 * _ship_scale(true)
 			_draw_owned_laser(center + offset, endpoint, int(system["owner"]), 1.5)
+		if station_live:
+			for module in system.get("attachments", []):
+				var target: int = int(module.get("target", -1))
+				if float(module.get("laser_until", -1.0)) < float(state["elapsed"]) or (not poses.has(target) and not module.has("wall_laser_endpoint")):
+					continue
+				var origin: Vector2 = _screen_point(ECONOMY.shipyard_port_position(state, index, int(module["station_slot"]), celestial_view.orbit_time(state)))
+				var endpoint: Vector2 = _screen_point(module["wall_laser_endpoint"]) if module.has("wall_laser_endpoint") else poses[target]["point"]
+				_draw_owned_laser(origin, endpoint, int(system["owner"]), 2.0)
 		var defenses: Dictionary = state["planets"][index].get("pds", {}) if star_live else {}
 		if defenses.is_empty():
 			continue
@@ -7467,7 +7506,12 @@ func _draw_map_content() -> void:
 			if not wall_beam and poses.has(shooter) and yard_target < -1 and float(ship.get("yard_laser_until", -1.0)) >= float(state["elapsed"]):
 				var encoded: int = -2 - yard_target
 				var count: int = (state["planets"] as Array).size()
-				if encoded < count * 3:
+				if yard_target <= ECONOMY.ATTACHMENT_TARGET_BASE:
+					var module_target: Dictionary = service_refs.get(yard_target, {})
+					if not module_target.is_empty():
+						var module_point: Vector2 = ECONOMY.shipyard_port_position(state, int(module_target["node"]), int(module_target["entity"]["station_slot"]), celestial_view.orbit_time(state))
+						pose_overrides[shooter] = _draw_ship_laser(ship, pose_overrides.get(shooter, poses[shooter]), _screen_point(module_point), 1.5)
+				elif encoded < count * 3:
 					var index: int = floori(float(encoded) / 3.0)
 					var slot: int = posmod(encoded, 3)
 					if slot < state["planets"][index]["yards"].size():
