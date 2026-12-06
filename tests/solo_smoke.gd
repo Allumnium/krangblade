@@ -280,6 +280,9 @@ func _initialize() -> void:
 		turn_times.append(float(craft["cruise_time"]))
 	assert(turn_times[0] > turn_times[1] and turn_times[1] > turn_times[2] and turn_times[2] > 0.0)
 	var inspector = preload("res://scripts/selection_inspector.gd")
+	for heading in [Vector2.RIGHT, Vector2.UP, Vector2.LEFT, Vector2.DOWN, Vector2(0.3, -0.7).normalized()]:
+		assert((heading as Vector2).rotated(inspector.camera_rotation(heading)).is_equal_approx(Vector2.UP))
+	assert(inspector.camera_side(Vector2(120, 160)) >= 200)
 	var mixed: Dictionary = {"ships": [{"id": 8, "kind": "scout", "owner": 1}, {"id": 3, "kind": "fighter", "owner": 1}, {"id": 2, "kind": "scout", "owner": 1}, {"id": 6, "kind": "fighter", "owner": 2}]}
 	var mixed_ids: Array[int] = [8, 2, 6, 3]
 	var sorted: Array = inspector.ordered_ships(mixed, mixed_ids)

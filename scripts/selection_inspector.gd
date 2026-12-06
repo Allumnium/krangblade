@@ -22,10 +22,11 @@ var preview_spacer: Control
 var preview_viewport: SubViewport
 var preview_canvas: Control
 var preview_ship: Dictionary = {}
-var preview_pose: Dictionary = {}
-var preview_texture: Texture2D
-var preview_color: Callable
-var preview_thrust: float = 0.0
+var preview_display: Control
+var preview_image: TextureRect
+var preview_empty: Label
+var preview_backdrop: ColorRect
+var preview_fog: Control
 const PORTRAIT_GREEN = Color("#55c88b")
 const PORTRAIT_ORANGE = Color("#eaa04c")
 const PORTRAIT_RED = Color("#e45b60")
@@ -81,8 +82,15 @@ static func preview_target(state: Dictionary, ids: Array[int], primary: int, foc
 			return craft
 	return entries[0] if not entries.is_empty() else {}
 
-func build_preview(parent: Container, empire_color: Callable) -> void:
-	preview_color = empire_color
+# Render a square overscan, then rotate the completed scene in a clipped
+# rectangular panel. Lighting shaders retain their native projection.
+static func camera_rotation(heading: Vector2) -> float:
+	return -PI * 0.5 - heading.angle() if not heading.is_zero_approx() else 0.0
+
+static func camera_side(panel_size: Vector2) -> int:
+	return maxi(2, ceili(panel_size.length()) + 2)
+
+func build_preview(parent: Container) -> void:
 	preview_slot = VBoxContainer.new()
 	preview_slot.name = "SelectedUnitViewportColumn"
 	preview_slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -97,26 +105,55 @@ func build_preview(parent: Container, empire_color: Callable) -> void:
 	panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	panel.add_theme_stylebox_override("panel", HUD.surface(HUD.CONSOLE_BACKGROUND, Color("#345570"), 2, 3))
 	preview_slot.add_child(panel)
-	var container := SubViewportContainer.new()
-	container.name = "SelectedUnitViewport"
-	container.stretch = true
-	container.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	container.focus_mode = Control.FOCUS_NONE
-	container.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	panel.add_child(container)
+	preview_display = Control.new()
+	preview_display.name = "SelectedUnitViewport"
+	preview_display.clip_contents = true
+	preview_display.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	preview_display.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	panel.add_child(preview_display)
 	preview_viewport = SubViewport.new()
 	preview_viewport.disable_3d = true
+	preview_viewport.world_2d = World2D.new()
 	preview_viewport.gui_disable_input = true
-	preview_viewport.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
-	container.add_child(preview_viewport)
+	preview_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	preview_display.add_child(preview_viewport)
+	preview_backdrop = ColorRect.new()
+	preview_backdrop.set_script(preload("res://scripts/space_background.gd"))
+	preview_viewport.add_child(preview_backdrop)
+	preview_backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	preview_canvas = Control.new()
 	preview_canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	preview_canvas.clip_contents = true
 	preview_canvas.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	preview_viewport.add_child(preview_canvas)
 	preview_canvas.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	preview_canvas.draw.connect(_draw_preview)
-	preview_canvas.resized.connect(preview_canvas.queue_redraw)
+	preview_fog = Control.new()
+	preview_fog.z_index = 2
+	preview_fog.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	preview_fog.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	preview_canvas.add_child(preview_fog)
+	preview_image = TextureRect.new()
+	preview_image.texture = preview_viewport.get_texture()
+	preview_image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	preview_image.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	preview_image.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	preview_display.add_child(preview_image)
+	preview_image.hide()
+	preview_empty = Label.new()
+	preview_empty.text = "No unit"
+	preview_empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	preview_empty.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	preview_empty.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	preview_display.add_child(preview_empty)
+	preview_empty.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	preview_display.resized.connect(_layout_preview_image)
+	_layout_preview_image()
+
+func _layout_preview_image() -> void:
+	var side: int = camera_side(preview_display.size)
+	preview_viewport.size = Vector2i(side, side)
+	preview_image.size = Vector2.ONE * float(side)
+	preview_image.pivot_offset = preview_image.size * 0.5
+	preview_image.position = (preview_display.size - preview_image.size) * 0.5
 
 func layout_preview(width: float, inset: float) -> void:
 	if is_instance_valid(preview_slot):
@@ -124,58 +161,24 @@ func layout_preview(width: float, inset: float) -> void:
 		preview_spacer.custom_minimum_size.y = inset
 
 func refresh_preview(ship: Dictionary) -> void:
-	if not is_instance_valid(preview_canvas):
-		return
-	if int(preview_ship.get("id", -1)) != int(ship.get("id", -1)):
-		preview_pose = {}
-		preview_thrust = 0.0
+	if int(preview_ship.get("id", -1)) != int(ship.get("id", -1)) and is_instance_valid(preview_image):
+		preview_image.hide()
+		preview_empty.show()
+		preview_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	preview_ship = ship
-	preview_texture = null
-	if not ship.is_empty():
-		preview_texture = hull_art.hull_texture(str(ship["kind"]), preview_color.call(int(ship["owner"])), true, int(ship["owner"]))
-	preview_canvas.queue_redraw()
 
 func preview_id() -> int:
 	return int(preview_ship.get("id", -1))
 
-func refresh_preview_pose(poses: Dictionary, thrust: float) -> void:
-	if not is_instance_valid(preview_canvas) or preview_ship.is_empty():
-		return
-	preview_pose = poses.get(preview_id(), {})
-	preview_thrust = thrust
-	preview_canvas.queue_redraw()
+func show_camera(heading: Vector2) -> void:
+	preview_image.rotation = camera_rotation(heading)
+	preview_image.show()
+	preview_empty.hide()
 
-func _draw_preview() -> void:
-	var bounds := Rect2(Vector2.ZERO, preview_canvas.size)
-	preview_canvas.draw_rect(bounds, Color("#07131f"))
-	for i in range(18):
-		var uv := Vector2(float(posmod(i * 137 + 29, 997)), float(posmod(i * 233 + 61, 991))) / Vector2(997.0, 991.0)
-		preview_canvas.draw_circle(bounds.size * uv, 0.7, Color("#4f677a"))
-	var font: Font = ThemeDB.fallback_font
-	if preview_ship.is_empty() or preview_pose.is_empty() or preview_texture == null:
-		preview_canvas.draw_string(font, Vector2(0.0, bounds.size.y * 0.5), "No unit", HORIZONTAL_ALIGNMENT_CENTER, bounds.size.x, 12, HUD.MUTED)
-		return
-	var kind: String = str(preview_ship["kind"])
-	var name: String = str(ECONOMY.campaign_unit_definition(preview_ship).get("name", UI_TEXT.ship_kind_name(kind)))
-	var direction: Vector2 = preview_pose.get("direction", Vector2.UP)
-	var center: Vector2 = bounds.size * Vector2(0.5, 0.52)
-	var radius: float = maxf(1.0, minf(bounds.size.x, bounds.size.y - 38.0) * 0.43)
-	if preview_thrust > 0.01 and not ECONOMY.is_static_structure(preview_ship):
-		var tail: Vector2 = center - direction * radius * 0.65
-		preview_canvas.draw_line(tail, tail - direction * radius * clampf(preview_thrust, 0.05, 0.65), Color("#64c9ff"), 2.0, true)
-	var shield: float = shield_fraction.call(preview_ship)
-	if shield > 0.0:
-		preview_canvas.draw_arc(center, radius * 0.95, 0.0, TAU, 48, Color(0.35, 0.72, 1.0, 0.18 + 0.42 * shield), 1.0, true)
-	preview_canvas.draw_set_transform(center, direction.angle() + HULL_ART.sprite_heading_offset(kind))
-	preview_canvas.draw_texture_rect(preview_texture, Rect2(-Vector2.ONE * radius, Vector2.ONE * radius * 2.0), false)
-	preview_canvas.draw_set_transform(Vector2.ZERO)
-	preview_canvas.draw_string(font, Vector2(2.0, 14.0), name, HORIZONTAL_ALIGNMENT_CENTER, maxf(0.0, bounds.size.x - 4.0), 12, Color.WHITE)
-	var maximum: float = ECONOMY.hull_max_hp(preview_ship)
-	var hp: float = float(preview_ship.get("hp", maximum))
-	var ratio: float = clampf(hp / maxf(1.0, maximum), 0.0, 1.0)
-	var bar := Rect2(Vector2(7.0, bounds.size.y - 10.0), Vector2(maxf(0.0, bounds.size.x - 14.0), 3.0))
-	preview_canvas.draw_rect(bar, Color("#203545"))
-	preview_canvas.draw_rect(Rect2(bar.position, Vector2(bar.size.x * ratio, bar.size.y)), damage_text_color(ratio))
+func hide_camera() -> void:
+	preview_image.hide()
+	preview_empty.show()
+	preview_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
 
 func build_tiles(ship_overview: VBoxContainer) -> void:
 	selection_grid = GridContainer.new()
