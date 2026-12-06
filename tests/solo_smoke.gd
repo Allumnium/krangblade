@@ -209,7 +209,7 @@ func _initialize() -> void:
 	var scout_threats: Array[Vector2] = [Vector2(4000, 0)]
 	assert(not ECON._scout_route_safe(Vector2.ZERO, Vector2(8000, 0), scout_threats))
 	assert(ECON._scout_route_safe(Vector2.ZERO, Vector2(0, 8000), scout_threats))
-	assert(ECON._scout_route_safe(Vector2(3000, 0), Vector2(-1000, 0), scout_threats))
+	assert(ECON._scout_route_safe(Vector2(3000, 0), Vector2(-3000, 0), scout_threats))
 	assert(not ECON._scout_route_safe(Vector2(3000, 0), Vector2(8000, 0), scout_threats))
 	assert(ECON.sight_radius("scout") == 6000.0 and ECON.sight_radius("fighter") == 3000.0)
 	assert(ECON.ship_upkeep("colony_ship") == 0.0)
@@ -252,12 +252,10 @@ func _initialize() -> void:
 	assert(not ECON.STATION_UPGRADES.has("reinforced_plating") and not ECON.STATION_UPGRADES.has("laser_matrix"))
 	assert(not ECON.supports_autocast({"kind": "colony_ship"}, "farm"))
 	for resource in ECON.RESOURCES:
-		var tier_one: Dictionary = ECON.building_tier_cost(resource, 1)
-		var tier_three: Dictionary = ECON.building_tier_cost(resource, 3)
-		for material in tier_one:
-			assert(is_equal_approx(float(tier_three[material]), 3.0 * float(tier_one[material])))
+		assert(ECON.building_tier_cost(resource, 1) == {"GC": 300.0})
+		assert(ECON.building_tier_cost(resource, 3) == {"GC": 600.0})
 	assert(ECON.base_recipe_cost("pds", 1) == ECON.base_recipe_cost("pds", 3))
-	assert(is_equal_approx(float(ECON.base_recipe_cost("orbital_housing", 3)["Metals"]), 75.0))
+	assert(ECON.base_recipe_cost("orbital_housing", 3) == {"GC": 600.0})
 	var geometry = preload("res://scripts/system_geometry.gd")
 	var rich_system: Dictionary = {"abundance": {"Metals": 2.0}, "bonuses": {"Food": 1.5}}
 	assert(geometry.planet_type(rich_system, "", 3) == "Desolate")
@@ -273,7 +271,7 @@ func _initialize() -> void:
 	assert(LIGHT_BATCHES.ship_flag_role("miner") == LIGHT_BATCHES.FLAG_ECONOMY)
 	assert(LIGHT_BATCHES.ship_flag_role("construction_ship") == LIGHT_BATCHES.FLAG_BUILDER)
 	assert(is_equal_approx(ECON.TRACTOR_RANGE, 180.0) and is_equal_approx(ECON.STATION_DOCK_RANGE, 256.0))
-	assert(is_equal_approx(ECON.STATION_ORBIT_RADIUS, 1150.0))
+	assert(is_equal_approx(ECON.STATION_ORBIT_RADIUS, 2400.0))
 	assert(is_equal_approx(ECON.SHIPYARD_PORT_RADIUS, 150.0))
 	var territory_lens_test = preload("res://scripts/territory_view.gd").new()
 	assert(territory_lens_test.display_mode == 0)
@@ -1242,7 +1240,7 @@ func _test_stance_acquisition() -> void:
 	assert(defender["stance_leash"] == ECON.DEFENSIVE_CHASE_RADIUS)
 	frame.positions[20] = Vector2(300, 0)
 	assert(ECON._stance_select_target(state, frame, defender, Vector2.ZERO, 1, true, false) == 20)
-	frame.positions[20] = Vector2(600, 0)
+	frame.positions[20] = Vector2(ECON.DEFENSIVE_CHASE_RADIUS + ECON._stance_weapon_range(defender) + 100.0, 0)
 	assert(ECON._stance_select_target(state, frame, defender, Vector2.ZERO, 1, true, false) == -1)
 	assert(defender.has("stance_anchor"))
 	ECON._clear_stance(defender)
@@ -1303,5 +1301,5 @@ func _test_weapon_arcs() -> void:
 	var blaster: Dictionary = ECON.weapon_mounts("scout")[0]
 	assert(ECON.mount_can_fire(blaster, Vector2.RIGHT, Vector2(100, 0)))
 	assert(not ECON.mount_can_fire(blaster, Vector2.RIGHT, Vector2(-100, 0)))
-	assert(not ECON.mount_can_fire(blaster, Vector2.RIGHT, Vector2(200, 0)))
+	assert(not ECON.mount_can_fire(blaster, Vector2.RIGHT, Vector2(ECON.BLASTER_RANGE + 10.0, 0)))
 	assert(ECON._best_weapon_heading("scout", Vector2.LEFT, Vector2(100, 0)).dot(Vector2.RIGHT) > 0.99)

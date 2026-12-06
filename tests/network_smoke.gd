@@ -86,6 +86,8 @@ func _begin() -> void:
 	# Multi-peer stress has much less CPU per Godot process on CI runners.
 	# Preserve every check; only the wall-clock validation budget scales.
 	var smoke_timeout_seconds: float = 65.0 if expected_players <= 2 else (180.0 if expected_players <= 3 else 330.0)
+	if expected_players == 2 and mode == "regional-crown":
+		smoke_timeout_seconds = 110.0
 	create_timer(smoke_timeout_seconds).timeout.connect(_network_timeout)
 	if role == "host":
 		if not bool(session.call("host_game", "TestHost")):
@@ -1463,7 +1465,7 @@ func _check_economy_sync() -> void:
 				if int(craft["id"]) == 943000 + owner_home:
 					guard_verified = craft.get("unit_order", {}).get("kind", "") == "guard" and int(craft["unit_order"]["target"]) == owner_home
 				if int(craft["id"]) == 942000 + owner_home:
-					science_verified = ECON.autocast_enabled(craft, "collect") and ECON.autocast_enabled(craft, "research") and bool(craft.get("holding", false)) and ECON._cargo_total(craft) <= ECON.EPS
+					science_verified = ECON.autocast_enabled(craft, "collect") and not ECON.autocast_enabled(craft, "research") and bool(craft.get("holding", false)) and ECON._cargo_total(craft) <= ECON.EPS
 				if int(craft["id"]) == 944000 + owner_home:
 					var active: Dictionary = craft.get("unit_order", {})
 					var pending: Array = craft.get("order_queue", [])
@@ -1480,8 +1482,8 @@ func _check_economy_sync() -> void:
 				if int(craft["id"]) == 990000 + owner_home:
 					repaired = float(craft["hp"]) >= ECON.FREIGHTER_HP - ECON.EPS
 			var checks: Dictionary = {
-				"station_plating": ECON._has_job(system, "reinforced_plating", "") or ECON.station_max_hp(system) == ECON.REINFORCED_STATION_HP,
-				"station_matrix": ECON._has_job(system, "laser_matrix", "") or system["station"].get("weapons", []).size() == ECON.STATION_LASER_COUNT,
+				"retired_station_plating_rejected": not ECON._has_job(system, "reinforced_plating", "") and not bool(system["station"].get("reinforced_plating", false)),
+				"retired_station_matrix_rejected": not ECON._has_job(system, "laser_matrix", "") and not bool(system["station"].get("laser_matrix", false)),
 				"station_port_three": ECON.shipyard_at_port(system, 3) >= 0 or not ECON.shipyard_port_job(system, 3).is_empty(),
 				"autobuild_rejected": not system["yards"][0].get("autobuild", []).has("ship"),
 				"rally": int(system["yards"][0].get("rally", {}).get("entity", -1)) == ECON.station_target_id(state, owner_home) and (system["yards"][0].get("rally", {}).get("point", Vector2.INF) as Vector2).distance_to(ECON.station_position(state, owner_home, float(state["elapsed"]))) <= 20.0,

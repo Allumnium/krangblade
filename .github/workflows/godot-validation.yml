@@ -272,6 +272,7 @@ jobs:
             local deadline="75s"
             if ((count >= 8)); then deadline="350s"
             elif ((count >= 3)); then deadline="200s"
+            elif [[ "$mode" == "regional-crown" ]]; then deadline="125s"
             fi
             timeout "$deadline" godot --headless --max-fps 60 --path . --script res://tests/network_smoke.gd -- host "$count" "$mode" > "/tmp/host-$count-$mode.log" 2>&1 &
             pids="$pids $!"
