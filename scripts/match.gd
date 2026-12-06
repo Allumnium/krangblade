@@ -2544,6 +2544,16 @@ func _draw_convoy_trail(state: Dictionary) -> void:
 		var font: Font = get_theme_default_font()
 		queued_order_overlay.draw_string_outline(font, point + Vector2(-55, -26), label, HORIZONTAL_ALIGNMENT_CENTER, 110, 12, 4, Color.BLACK)
 		queued_order_overlay.draw_string(font, point + Vector2(-55, -26), label, HORIZONTAL_ALIGNMENT_CENTER, 110, 12, color)
+	var flags: Dictionary = mission.get("flags", {})
+	if bool(flags.get("rescue_available", false)) and not bool(flags.get("rescue_finished", false)):
+		var contacted: bool = bool(flags.get("rescue_contacted", false))
+		var destination: Vector2 = ECONOMY.station_position(state, int(route["home_system"]), celestial_view.orbit_time(state)) if contacted else ECONOMY.CAMPAIGN_MISSION.rescue_point(state["map"])
+		var marker: Vector2 = _screen_point(destination)
+		var label: String = "Meridian · Escort destination" if contacted else "Distress signal"
+		var font: Font = get_theme_default_font()
+		queued_order_overlay.draw_arc(marker, 25.0, 0.0, TAU, 40, tint, 2.0, true)
+		queued_order_overlay.draw_string_outline(font, marker + Vector2(-100, 40), label, HORIZONTAL_ALIGNMENT_CENTER, 200, 12, 4, Color.BLACK)
+		queued_order_overlay.draw_string(font, marker + Vector2(-100, 40), label, HORIZONTAL_ALIGNMENT_CENTER, 200, 12, tint)
 
 # Command intent is UI, not world geometry. Keep it above all fog, including
 # unexplored space, while limiting live entity targets to observed information.

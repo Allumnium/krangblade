@@ -126,6 +126,33 @@ func _test_mission() -> void:
 		ECON.update_match_outcome(state)
 		assert(objective["progress"] == float(i + 1))
 	assert(objective["status"] == "complete")
+	# Spawn once, and require actual proximity before the neutral transport follows.
+	scout["position"] = map_data["points"][int(route["home_system"])]
+	ECON.update_match_outcome(state)
+	assert(state["ships"].size() == 2)
+	var transport: Dictionary = state["ships"][1]
+	assert(transport["campaign_unit"] == "rescue_transport" and transport["owner"] == 2)
+	assert(float(transport["hp"]) < ECON.hull_max_hp(transport))
+	assert(not state["campaign_mission"]["flags"].get("rescue_contacted", false))
+	ECON.update_match_outcome(state)
+	assert(state["ships"].size() == 2)
+	scout["position"] = transport["position"]
+	ECON.update_match_outcome(state)
+	assert(state["campaign_mission"]["flags"]["rescue_contacted"])
+	# Losing the transport before reaching safety fails rather than respawning it.
+	var lost: Dictionary = state.duplicate(true)
+	lost["ships"][1]["hp"] = 0.0
+	assert(ECON.update_match_outcome(lost))
+	assert(lost["match_result"]["reason"] == "campaign_failed")
+	assert(transport["unit_order"]["kind"] == "follow" and transport["unit_order"]["target"] == scout["id"])
+	var dock: Vector2 = ECON.station_position(state, int(route["home_system"]), float(state["elapsed"]))
+	scout["position"] = dock
+	ECON.update_match_outcome(state)
+	assert(not state["campaign_mission"]["flags"].get("rescue_finished", false))
+	transport["position"] = dock
+	ECON.update_match_outcome(state)
+	assert(state["campaign_mission"]["flags"]["rescue_finished"])
+	assert(transport.get("holding", false))
 	own["gates"] = {int(route["gate"]): true}
 	ECON.update_match_outcome(state)
 	scout["position"] = map_data["regions"][1]["center"]
@@ -257,7 +284,7 @@ func _test_dialogue() -> void:
 			if str(entry["trigger"]).begins_with("after:"):
 				assert(keys.has(str(entry["trigger"]).trim_prefix("after:")))
 		assert(keys.has("arrival") and keys.has("success") and keys.has("failure") and keys.has("retry"))
-	assert(live_count == 7)
+	assert(live_count == 10)
 	assert(DIALOGUE.events(0).is_empty() and DIALOGUE.live_action(9, "arrival").is_empty())
 
 func _test_campaign_chat() -> void:

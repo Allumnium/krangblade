@@ -8980,8 +8980,8 @@ static func _valid_follow_target(state: Dictionary, ship: Dictionary, target: in
 	if ref.get("kind", "") != "ship":
 		return false
 	var owner: int = int(ship["owner"])
-	var other: int = int(ref.get("owner", 0))
-	var service_escort: bool = (bool(ship.get("peacekeeper", false)) or int(ship.get("paid_escort_for", 0)) == int(ref.get("entity", {}).get("owner", -1))) and ref.get("entity", {}).get("kind", "") == "ship" and not empires_hostile(state, owner, other)
+	var target_owner: int = int(ref.get("owner", 0))
+	var service_escort: bool = (bool(ship.get("peacekeeper", false)) or int(ship.get("paid_escort_for", 0)) == int(ref.get("entity", {}).get("owner", -1))) and ref.get("entity", {}).get("kind", "") == "ship" and not empires_hostile(state, owner, target_owner)
 	if not _friendly_target(state, owner, ref) and not service_escort and (guard or not move_follow_target(state, owner, ref)):
 		return false
 	var seen: Dictionary = {int(ship["id"]): true}
@@ -18794,6 +18794,55 @@ static func initialize_campaign_mission(state: Dictionary) -> void:
 			state["galactic_credits"][1] = 1500.0
 			_campaign_civilian_opening(state)
 
+# Chapter 1 only: spawn once at the last investigation site. The transport
+# belongs to Meridian, not the player, and uses the normal hull and follow worker.
+static func _campaign_rescue_spawn(state: Dictionary, route: Dictionary, mission: Dictionary) -> void:
+	var site: int = int(route["survey_systems"][-1])
+	var home: int = int(route["home_system"])
+	var id: int = int(state["next_id"])
+	state["next_id"] = id + 1
+	var definition: Dictionary = CAMPAIGN_MISSION.named_unit("rescue_transport")
+	_launch_finished_hull(state, home, state["planets"][home], {"id": id, "kind": definition["hull"], "population_allocated": 0.0})
+	var transport: Dictionary = state["ships"].back()
+	var point: Vector2 = CAMPAIGN_MISSION.rescue_point(state["map"])
+	transport["campaign_unit"] = "rescue_transport"
+	transport["position"] = point
+	transport["navigation_target"] = point
+	transport["origin"] = site
+	transport["at"] = site
+	transport["hp"] = hull_max_hp(transport) * 0.45
+	command_hold_units(state, int(transport["owner"]), [id], false)
+	mission["radio_state"]["rescue_transport_id"] = id
+
+static func _campaign_rescue_facts(state: Dictionary, mission: Dictionary, route: Dictionary, marcus: Dictionary) -> Dictionary:
+	var facts: Dictionary = {"rescue_contact": 0, "rescue_safe": 0}
+	var flags: Dictionary = mission["flags"]
+	if route.is_empty() or marcus.is_empty() or not bool(flags.get("rescue_available", false)):
+		return facts
+	if bool(flags.get("rescue_finished", false)):
+		return {"rescue_contact": 1, "rescue_safe": 1}
+	var radio: Dictionary = mission["radio_state"]
+	if not radio.has("rescue_transport_id"):
+		_campaign_rescue_spawn(state, route, mission)
+	var id: int = int(radio["rescue_transport_id"])
+	var transport: Dictionary = service_targets(state, id).get(id, {}).get("entity", {})
+	if transport.is_empty() or float(transport.get("hp", 0.0)) <= 0.0:
+		facts["viable"] = false
+		return facts
+	var distance: float = (marcus["position"] as Vector2).distance_to(transport["position"])
+	if not bool(flags.get("rescue_contacted", false)):
+		if distance <= CAMPAIGN_MISSION.RESCUE_CONTACT_RADIUS:
+			# Neutral Move-follow, no combat or ownership transfer.
+			if _order_follow(state, int(transport["owner"]), [id], {"kind": "follow", "target": int(marcus["id"]), "guard": false}, int(marcus["id"])):
+				facts["rescue_contact"] = 1
+		return facts
+	facts["rescue_contact"] = 1
+	var station: Vector2 = station_position(state, int(route["home_system"]), float(state["elapsed"]))
+	if distance <= CAMPAIGN_MISSION.RESCUE_SAFE_RADIUS and (transport["position"] as Vector2).distance_to(station) <= CAMPAIGN_MISSION.RESCUE_SAFE_RADIUS and (marcus["position"] as Vector2).distance_to(station) <= CAMPAIGN_MISSION.RESCUE_SAFE_RADIUS:
+		command_hold_units(state, int(transport["owner"]), [id], false)
+		facts["rescue_safe"] = 1
+	return facts
+
 static func _advance_campaign_mission(state: Dictionary) -> bool:
 	if not state.has("campaign_mission"):
 		initialize_campaign_mission(state)
@@ -18808,10 +18857,12 @@ static func _advance_campaign_mission(state: Dictionary) -> bool:
 		var scouts: int = 0
 		var arrived: bool = false
 		var viable: bool = false
+		var marcus: Dictionary = {}
 		for ship in state.get("ships", []):
 			if int(ship.get("owner", 0)) != 1 or float(ship.get("hp", 0.0)) <= 0.0:
 				continue
 			if ship.get("campaign_unit", "") == "scout_marcus":
+				marcus = ship
 				scouts += 1
 				viable = true
 				if not route.is_empty() and int(ship.get("regional_jump_sequence", 0)) > 0 and REGIONAL_TOPOLOGY.region_at(map_data, ship.get("position", Vector2.ZERO)) == int(route["destination_region"]):
@@ -18834,6 +18885,7 @@ static func _advance_campaign_mission(state: Dictionary) -> bool:
 		facts.merge({"scouts": scouts,
 			"investigated_sites": investigated, "alternate_gate": 1 if gate_known else 0,
 			"scout_arrived": 1 if arrived else 0, "viable": viable})
+		facts.merge(_campaign_rescue_facts(state, mission, route, marcus), true)
 	var changed: bool = CAMPAIGN_MISSION.advance(mission, facts)
 	if mission["status"] == "complete" or mission["status"] == "failed":
 		var success: bool = mission["status"] == "complete"
