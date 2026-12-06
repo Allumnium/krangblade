@@ -615,7 +615,7 @@ static func scene_music_path(page: Dictionary) -> String:
 static func cue_expression(cue: Dictionary) -> String:
 	if cue.has("expression"):
 		return str(cue["expression"])
-	match str(cue.get("id", "")):
+	match str(cue.get("line_id", cue.get("id", ""))):
 		"act1_ch01_radio_arrival_reply":
 			return "concerned"
 		"act1_ch01_radio_route_reply":

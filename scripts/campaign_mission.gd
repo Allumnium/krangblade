@@ -3,6 +3,15 @@ extends RefCounted
 ## owns solo launch; local UI consumes immutable ordered message snapshots.
 const DIALOGUE = preload("res://scripts/campaign_dialogue.gd")
 
+# Distinct campaign unit identities deliberately reuse proven hull behavior.
+# Never add these IDs to the standard shipyard recipe roster.
+const NAMED_UNITS = {
+	"scout_marcus": {"hull": "scout", "name": "Scout - Marcus", "voice": "marcus", "disbandable": false, "hp_multiplier": 1.0, "abilities": []}
+}
+
+static func named_unit(id: String) -> Dictionary:
+	return NAMED_UNITS.get(id, {}).duplicate(true)
+
 static func _radio(key: String) -> Dictionary:
 	return DIALOGUE.live_action(1, key)
 

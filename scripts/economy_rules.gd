@@ -10697,6 +10697,8 @@ static func hull_max_hp(ship: Dictionary) -> float:
 	if ship.get("kind", "") == "defense_cannon" and cannon_level(ship) > 0:
 		return float(CANNON_HP[cannon_level(ship) - 1])
 	var maximum: float = ship_max_hp(str(ship.get("kind", "")))
+	if ship.has("campaign_unit"):
+		maximum *= float(campaign_unit_definition(ship).get("hp_multiplier", 1.0))
 	return maximum * lerpf(0.1, 1.0, clampf(float(ship.get("build_progress", 0.0)), 0.0, 1.0)) if is_static_structure(ship) else maximum
 
 # Each site owns per-station escrow. Plan against detached stock so admission
@@ -15362,7 +15364,7 @@ static func authority_disband_for(state: Dictionary, player: int, ids: Array) ->
 	if not _authority_active_player(state, player) or not state.has("diplomacy") or ids.is_empty() or ids.size() > state["ships"].size():
 		return false
 	var units: Array = _owned_units(state, player, ids)
-	if units.is_empty() or units.any(func(craft: Dictionary) -> bool: return not SHIP_KINDS.has(craft["kind"]) or bool(craft.get("rogue", false))):
+	if units.is_empty() or units.any(func(craft: Dictionary) -> bool: return not SHIP_KINDS.has(craft["kind"]) or bool(craft.get("rogue", false)) or not campaign_unit_disbandable(craft)):
 		return false
 	# Voluntary release shares the wage-defection transition, not its warning.
 	for craft in units:
@@ -18744,12 +18746,22 @@ static func campaign_allows(state: Dictionary, player: int, feature: String) -> 
 		return true
 	return bool(state.get("campaign_mission", {}).get("capabilities", {}).get(feature, true))
 
+static func campaign_unit_definition(ship: Dictionary) -> Dictionary:
+	return CAMPAIGN_MISSION.named_unit(str(ship.get("campaign_unit", "")))
+
+static func campaign_unit_disbandable(ship: Dictionary) -> bool:
+	return bool(campaign_unit_definition(ship).get("disbandable", true))
+
 static func _campaign_civilian_opening(state: Dictionary) -> void:
 	var home: Dictionary = state["planets"][0]
 	# Launch with the normal hull constructor before transferring the station.
 	var id: int = int(state["next_id"])
 	state["next_id"] = id + 1
-	_launch_finished_hull(state, 0, home, {"id": id, "kind": "scout", "population_allocated": 0.0, "spawn_offset": Vector2(200, 0)})
+	var definition: Dictionary = CAMPAIGN_MISSION.named_unit("scout_marcus")
+	_launch_finished_hull(state, 0, home, {"id": id, "kind": definition["hull"], "population_allocated": 0.0, "spawn_offset": Vector2(200, 0)})
+	var marcus: Dictionary = state["ships"].back()
+	marcus["campaign_unit"] = "scout_marcus"
+	marcus["hp"] = hull_max_hp(marcus)
 	home["owner"] = 2
 	home["home"] = false
 	state["teams"][2] = 2
@@ -18788,7 +18800,7 @@ static func _advance_campaign_mission(state: Dictionary) -> bool:
 		for ship in state.get("ships", []):
 			if int(ship.get("owner", 0)) != 1 or float(ship.get("hp", 0.0)) <= 0.0:
 				continue
-			if ship.get("kind", "") == "scout":
+			if ship.get("campaign_unit", "") == "scout_marcus":
 				scouts += 1
 				viable = true
 				if not route.is_empty() and int(ship.get("regional_jump_sequence", 0)) > 0 and REGIONAL_TOPOLOGY.region_at(map_data, ship.get("position", Vector2.ZERO)) == int(route["destination_region"]):
