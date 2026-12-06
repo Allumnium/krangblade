@@ -610,26 +610,3 @@ static func illustration(key: String) -> Texture2D:
 # Optional authored scene score; never substitute the random gameplay/menu score.
 static func scene_music_path(page: Dictionary) -> String:
 	return str(page.get("music", ""))
-
-# Transparent waist-up sprites, reusable across backgrounds. Narration has no sprite.
-static func cue_expression(cue: Dictionary) -> String:
-	if cue.has("expression"):
-		return str(cue["expression"])
-	match str(cue.get("line_id", cue.get("id", ""))):
-		"act1_ch01_radio_arrival_reply":
-			return "concerned"
-		"act1_ch01_radio_route_reply":
-			return "neutral"
-		"act1_ch01_radio_success":
-			return "happy"
-	return "neutral"
-
-static func speaker_portrait(speaker: String, expression: String = "neutral") -> Texture2D:
-	if speaker.is_empty() or speaker == "Narrator":
-		return null
-	var key: String = speaker.to_lower().replace(" ", "_")
-	for suffix in ["_" + expression, "_neutral", ""]:
-		var path: String = "res://assets/campaign/portraits/%s%s.png" % [key, suffix]
-		if ResourceLoader.exists(path):
-			return load(path) as Texture2D
-	return null

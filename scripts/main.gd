@@ -801,16 +801,6 @@ func _show_campaign_story(chapter: int, ending: bool, index: int = 0) -> void:
 	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	stage.add_child(art)
 	art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var portrait := TextureRect.new()
-	portrait.name = "CampaignSpeakerPortrait"
-	portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	stage.add_child(portrait)
-	portrait.anchor_left = 0.18
-	portrait.anchor_right = 0.82
-	portrait.anchor_top = 0.04
-	portrait.anchor_bottom = 0.76
 	var panel := PanelContainer.new()
 	panel.name = "CampaignDialoguePanel"
 	stage.add_child(panel)
@@ -865,8 +855,6 @@ func _show_campaign_story(chapter: int, ending: bool, index: int = 0) -> void:
 	state["show_speaker"] = func(cue: Dictionary) -> void:
 		var speaker: String = str(cue.get("speaker", "Narrator"))
 		speaker_name.text = "Narration" if speaker == "Narrator" else speaker
-		portrait.texture = CAMPAIGN.speaker_portrait(speaker, CAMPAIGN.cue_expression(cue))
-		portrait.visible = portrait.texture != null
 	var controls := HBoxContainer.new()
 	col.add_child(controls)
 	var pause_button := Button.new()
@@ -899,7 +887,6 @@ func _show_campaign_story(chapter: int, ending: bool, index: int = 0) -> void:
 		player.stop()
 		state["index"] = lines.size()
 		state["read_all"] = true
-		portrait.hide()
 		speaker_name.text = "Transcript"
 		for label in labels:
 			label.show()
