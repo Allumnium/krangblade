@@ -1907,7 +1907,7 @@ func _build_station_command_card(parent: Container) -> void:
 	var captions: Dictionary = {"warehouse": "Warehouse", "housing": "Housing", "build_cannon": "Defense\nCannon", "build_wall": "Perimeter\nWall", "build_depot": "Depot", "cancel_site": "Cancel\nSite", "upgrade_cannon": "Upgrade\nCannon", "yard": "Shipyard"}
 	for resource in ECONOMY.RESOURCES:
 		captions[resource] = str(ECONOMY.ECONOMY_BUILDINGS[resource]["name"]).replace(" ", "\n")
-	for key in ["Metals", "Food", "housing", "warehouse", "reserved", "reserved", "yard", "Crystals", "reserved", "reserved"]:
+	for key in ["reserved", "reserved", "reserved", "reserved", "reserved", "reserved", "yard", "Crystals", "reserved", "reserved"]:
 		if key == "reserved":
 			command_card_ui.add_spacer(station_primary_grid)
 			continue
@@ -1920,7 +1920,7 @@ func _build_station_command_card(parent: Container) -> void:
 			button.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 			button.hide()
 		hotkeys.register(button, "build_" + key)
-	# Keep legacy production available until its physical replacement is functional.
+	# Economic construction now uses the shared module ports.
 	station_modules_button = _station_button(station_primary_grid, "Modules", "build", _station_card_to.bind("attachments"))
 	command_card_ui.add_spacer(station_primary_grid)
 	# Bottom row: Shipyards, empty, Trade, empty.
@@ -1952,7 +1952,7 @@ func _build_station_command_card(parent: Container) -> void:
 
 func _build_planet_command_card(parent: Container) -> void:
 	planet_command_grid = command_card_ui.create_grid(parent)
-	for key in ["Metals", "Food", "habitation", "reserved_0", "reserved_1", "reserved_2", "reserved_3", "Crystals"]:
+	for key in ["reserved_4", "reserved_5", "reserved_6", "reserved_0", "reserved_1", "reserved_2", "reserved_3", "Crystals"]:
 		if key.begins_with("reserved_"):
 			command_card_ui.add_spacer(planet_command_grid)
 			continue

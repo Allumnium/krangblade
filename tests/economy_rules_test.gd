@@ -174,6 +174,9 @@ func _test_attachment_lifecycle() -> void:
 func _test_ai_economy_attachments() -> void:
 	var state: Dictionary = _funded_fixture(_planetary_fixture(755, 2), {1: {"team": 1, "ai": true}, 2: {"team": 2}}, [1, 2], false)
 	var home: Dictionary = state["planets"][0]
+	assert(ECON._ai_needs_agriculture(home))
+	ECON._ai_research_policy(state, 1)
+	assert(home["queue"].is_empty())
 	ECON._ai_pursue_station_goal(state, 1, 0, "economy", "Metals", {})
 	assert(home["queue"].size() == 1 and home["queue"][0]["kind"] == "attachment" and home["queue"][0]["target"] == "industry")
 	ECON._ai_pursue_station_goal(state, 1, 0, "economy", "Metals", {})
@@ -189,8 +192,9 @@ func _test_ai_economy_attachments() -> void:
 	ECON._work_station_queue(state, 0, home, 100.0)
 	assert(ECON.free_attachment_port(home) == 0)
 	ECON._ai_pursue_station_goal(state, 1, 0, "economy", "Food", {})
-	assert(home["queue"].size() == 1 and home["queue"][0]["kind"] == "economy_building" and home["queue"][0]["target"] == "Food")
-	print("PASS: AI economy module build, upgrade, existing output and full-port fallback")
+	assert(home["queue"].is_empty())
+	assert(not ECON.authority_operation_for(state, 1, 0, "economy", "Food"))
+	print("PASS: AI economy module build, upgrade, existing output and full-port limit")
 
 func _test_shipyard_dismantle() -> void:
 	var state: Dictionary = _funded_fixture(_planetary_fixture(727, 2), {1: {"team": 1}, 2: {"team": 2}}, [1, 2], false)
