@@ -7505,6 +7505,8 @@ func _draw_map_content() -> void:
 			transfer_poses[id] = pose_overrides[id]
 	world_effects.draw_cargo_transfers(state, transfer_poses, service_refs, viewport_bounds, visual_clock, _ship_scale, map_canvas, _transfer_anchor)
 	world_batches.flush_indicators()
+	if not preview_rendering:
+		world_effects.draw_collection_text(state, transfer_poses, viewport_bounds, map_canvas, font)
 
 func _draw_objectives_overlay() -> void:
 	if session == null:

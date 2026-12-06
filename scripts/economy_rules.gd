@@ -4025,6 +4025,24 @@ static func _cargo_stat(ship: Dictionary, key: String, resource: String, amount:
 	if ship.has("kind") and cargo_capacity(str(ship["kind"])) > EPS and resource != ANTIMATTER and amount > EPS:
 		ship[key] = float(ship.get(key, 0.0)) + amount
 
+# Bounded presentation facts: group continuous collection by one-second
+# simulation buckets. Retain two prior buckets for replicated clients.
+const COLLECTION_TEXT_INTERVAL: float = 1.0
+const COLLECTION_TEXT_LIFETIME: float = 2.0
+
+static func record_collection_text(ship: Dictionary, resource: String, amount: float, elapsed: float) -> void:
+	if amount <= EPS:
+		return
+	var bucket: int = floori(elapsed / COLLECTION_TEXT_INTERVAL)
+	var batches: Dictionary = ship.get("collection_text", {})
+	for key in batches.keys():
+		if int(key) < bucket - 2:
+			batches.erase(key)
+	var batch: Dictionary = batches.get(bucket, {})
+	batch[resource] = float(batch.get(resource, 0.0)) + amount
+	batches[bucket] = batch
+	ship["collection_text"] = batches
+
 const FREIGHTER_TRANSFER_REVERSE_COOLDOWN: float = 3.0
 const FREIGHTER_PICKUP_LINGER: float = 3.0
 
@@ -7503,6 +7521,7 @@ static func _miner_extract(state: Dictionary, ship: Dictionary, field: Dictionar
 		var amount: float = minf(free, minf(float(chunk["remaining"]), minf(MINER_RATE * _player_factor(state, int(ship["owner"]), "rank_extraction", 0.10) * float(field[resource]) * dt, float(budgets[field_index][resource]))))
 		ship["mining_active"] = amount > EPS
 		_cargo_stat(ship, "tons_picked", resource, amount)
+		record_collection_text(ship, resource, amount, elapsed)
 		_stat_add(state, int(ship["owner"]), "mined", amount)
 		ship["cargo"][resource] = float(ship["cargo"].get(resource, 0.0)) + amount
 		chunk["remaining"] = maxf(0.0, float(chunk["remaining"]) - amount)
@@ -9648,6 +9667,7 @@ static func _work_science(state: Dictionary, graph: Dictionary, ship: Dictionary
 			_finish_manual(ship)
 			return true
 		ship["cargo"][ANTIMATTER] = 1.0
+		record_collection_text(ship, ANTIMATTER, 1.0, float(state["elapsed"]))
 		if state.get("objectives", {}).has(int(ship["owner"])):
 			var progress: Dictionary = state["objectives"][int(ship["owner"])]
 			progress["antimatter_processed"] = int(progress.get("antimatter_processed", 0)) + 1
@@ -13259,6 +13279,7 @@ static func _collect_salvage(ship: Dictionary, pile: Dictionary, dt: float, stat
 		ship["cargo"] = empty_stock()
 	if not state.is_empty():
 		_mark_freighter_transfer(state, ship, true)
+		record_collection_text(ship, resource, amount, float(state["elapsed"]))
 	_cargo_stat(ship, "tons_picked", resource, amount)
 	ship["cargo"][resource] = float(ship["cargo"].get(resource, 0.0)) + amount
 	pile["amount"] -= amount
@@ -20582,6 +20603,7 @@ static func _collect_resource_drops(state: Dictionary, frame: STEP_FRAME, dt: fl
 			var amount: float = deposit_station_stock(state, station, resource, float(pile["amount"]))
 			if amount <= 0.0:
 				continue
+			record_collection_text(ship, resource, amount, float(state["elapsed"]))
 			ship["resource_pickup_count"] = int(ship.get("resource_pickup_count", 0)) + 1
 			_record_flow(station, "Resource pickups", resource, amount)
 			pile["amount"] = maxf(0.0, float(pile["amount"]) - amount)

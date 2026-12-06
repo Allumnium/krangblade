@@ -18,6 +18,39 @@ var blaster_visuals: Dictionary = {} # local shot playback, fixed world origin a
 var blaster_visual_seed: int = -1
 var blaster_prune_frame: int = -1
 
+# Use the same small, resource-colored outlined text as planetary output.
+# Poses already enforce live hull visibility; never draw sensor-only contacts.
+func draw_collection_text(state: Dictionary, poses: Dictionary, bounds: Rect2, canvas: Control, font: Font) -> void:
+	var elapsed: float = float(state.get("elapsed", 0.0))
+	for ship in state.get("ships", []):
+		var id: int = int(ship["id"])
+		if not poses.has(id) or not ship.has("collection_text"):
+			continue
+		var point: Vector2 = poses[id]["point"]
+		if not bounds.grow(64.0).has_point(point):
+			continue
+		var batches: Dictionary = ship["collection_text"]
+		for bucket in batches:
+			var age: float = maxf(0.0, elapsed - float(bucket) * ECONOMY.COLLECTION_TEXT_INTERVAL)
+			if age >= ECONOMY.COLLECTION_TEXT_LIFETIME:
+				continue
+			var batch: Dictionary = batches[bucket]
+			var resources: Array = batch.keys()
+			var fade: float = 1.0 - smoothstep(0.8, ECONOMY.COLLECTION_TEXT_LIFETIME, age)
+			var row_width: float = 0.0
+			var labels: Array[String] = []
+			for resource in resources:
+				var label: String = "+%s" % String.num(float(batch[resource]), 3)
+				labels.append(label)
+				row_width += font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x + 6.0
+			var text_at: Vector2 = point + Vector2(-maxf(0.0, row_width - 6.0) * 0.5, -16.0 - age * 22.0)
+			for index in range(resources.size()):
+				var label: String = labels[index]
+				var tint: Color = HUD.COLORS.get(resources[index], Color.WHITE)
+				canvas.draw_string_outline(font, text_at, label, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, 2, Color(Color("#0a111b"), fade))
+				canvas.draw_string(font, text_at, label, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(tint, fade))
+				text_at.x += font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x + 6.0
+
 func reset_destructions() -> void:
 	ship_destructions.clear()
 	last_destruction_sequence = 0
