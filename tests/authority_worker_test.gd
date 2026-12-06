@@ -106,9 +106,9 @@ func _run() -> void:
 	# match the public full scan, regardless of requested-ID order.
 	var ids: Array = []
 	for craft in initial["ships"]:
-		if int(craft["owner"]) == 1 and craft["kind"] == "fighter":
+		if int(craft["owner"]) == 1 and craft["kind"] == "miner" and ids.size() < 2:
 			ids.push_front(craft["id"])
-	_check(ids.size() == 2, "group command fixture missing fighters")
+	_check(ids.size() == 2, "group command fixture missing harvesters")
 	_check(worker.submit({"kind": "command", "method": "authority_unit_hold_for", "args": [1, ids, false]}), "initial group hold rejected")
 	var held: Dictionary = await _await_result(worker)
 	_check(ECON.authority_unit_hold_for(reference, 1, ids, false), "reference group hold rejected")
