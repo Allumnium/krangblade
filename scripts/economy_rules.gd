@@ -1317,7 +1317,7 @@ static func storage_capacity(p: Dictionary, resource: String = "Food") -> float:
 	if resource == "Food":
 		return maxf(0.0, float(p.get("population", 0.0)))
 	var level: int = clampi(int(p.get("warehouse_level", 0)), 0, WAREHOUSE_CAPACITIES.size() - 1)
-	var base: float = (BASE_METAL_CAPACITY if resource == "Metals" else float(WAREHOUSE_CAPACITIES[0])) + WAREHOUSE_CAPACITY_PER_LEVEL * level
+	var base: float = (BASE_METAL_CAPACITY if resource == "Metals" else float(WAREHOUSE_CAPACITIES[0])) + WAREHOUSE_CAPACITY_PER_LEVEL * (level + attachment_levels(p, "warehouse"))
 	return base * (1.0 + (0.20 if int(p["owner"]) != 0 and has_reward(p, "storage") else 0.0) + 0.08 * reward_rank(p.get("conquest_rewards", []), "rank_storage"))
 
 static func storage_free(p: Dictionary, resource: String) -> float:
@@ -2780,16 +2780,33 @@ static func _industrial_bonus(planet: Dictionary, resource: String) -> float:
 		return _rank_factor(planet, "rank_crystals", 0.05) + (0.25 if has_reward(planet, "crystals") else 0.0)
 	return 1.0
 
+# Modules contribute outside the cached legacy planetary basis. Planetless
+# stations have a neutral production modifier rather than no production.
+static func attachment_production_per_level(planet: Dictionary, resource: String) -> float:
+	var modifier: float = production_modifier(planet, resource) if has_planets(planet) else 1.0
+	if resource == "Metals":
+		return PRODUCTION_PER_LEVEL * modifier * _industrial_bonus(planet, resource)
+	if resource == "Food":
+		return FOOD_PER_LEVEL * modifier * _farm_bonus(planet)
+	return 0.0
+
+static func attachment_production_rate(planet: Dictionary, resource: String) -> float:
+	var kind: String = "industry" if resource == "Metals" else "agriculture" if resource == "Food" else ""
+	if kind.is_empty():
+		return 0.0
+	return attachment_production_per_level(planet, resource) * attachment_levels(planet, kind)
+
 static func rate(planet: Dictionary, resource: String, basis: Dictionary = {}) -> float:
 	if not has_station(planet) or int(planet["owner"]) == 0 or not ACTIVE_PRODUCTION.has(resource):
 		return 0.0
+	var module_rate: float = attachment_production_rate(planet, resource)
 	if not has_planets(planet):
-		return eco_food(planet) if resource == "Food" else 0.0
+		return module_rate + (eco_food(planet) if resource == "Food" else 0.0)
 	if resource == "Food":
-		return farm_potential(planet, basis) + eco_food(planet)
+		return farm_potential(planet, basis) + eco_food(planet) + module_rate
 	var base: float = _industrial_base(planet, resource) if basis.is_empty() else float(basis["base"][resource])
 	var bonus: float = _industrial_bonus(planet, resource) if basis.is_empty() else float(basis["bonus"][resource])
-	return base * bonus
+	return base * bonus + module_rate
 
 static func food_growth_modifier(stock: float, capacity: float) -> float:
 	var fraction: float = clampf(stock / capacity, 0.0, 1.0) if capacity > EPS else 0.0
@@ -2807,7 +2824,7 @@ static func system_population_modifier(planet: Dictionary) -> float:
 static func station_population_growth(planet: Dictionary, food_modifier: float = 0.0) -> float:
 	if int(planet.get("owner", 0)) <= 0 or not has_station(planet):
 		return 0.0
-	var levels: int = int(planet.get("habitation_level", 0)) + int(planet.get("orbital_housing", 0))
+	var levels: int = int(planet.get("habitation_level", 0)) + int(planet.get("orbital_housing", 0)) + attachment_levels(planet, "habitation")
 	var base: float = STATION_POPULATION_GROWTH + float(levels) * habitation_growth_per_level(planet)
 	return base * system_population_modifier(planet) * _growth_bonus(planet) * (1.0 + clampf(food_modifier, -1.0, FOOD_GROWTH_BONUS))
 
@@ -2910,6 +2927,16 @@ static func shipyard_at_port(p: Dictionary, port: int) -> int:
 const ATTACHMENT_KINDS: Array[String] = ["shipyard", "industry", "agriculture", "habitation", "warehouse", "laboratory", "fortification"]
 
 # Existing yards remain canonical production entities during migration.
+# Only completed, living modules contribute; queued or ruined ones do not.
+static func attachment_levels(p: Dictionary, kind: String) -> int:
+	if int(p.get("owner", 0)) <= 0 or not has_station(p):
+		return 0
+	var levels: int = 0
+	for module in p.get("attachments", []):
+		if str(module.get("kind", "")) == kind and bool(module.get("completed", false)) and float(module.get("hp", 0.0)) > EPS:
+			levels += int(module.get("level", 1))
+	return levels
+
 static func attachment_at_port(p: Dictionary, port: int) -> Dictionary:
 	for attachment in p.get("attachments", []):
 		if int(attachment.get("station_slot", 0)) == port:
@@ -4373,6 +4400,9 @@ static func _produce_planet_resources(state: Dictionary, p: Dictionary, dt: floa
 		# excluding orbital food as in the planet inspector.
 		if int(p.get("buildings", {}).get(resource, 0)) > 0:
 			var planetary: float = maxf(0.0, produced - (eco_food(p) * dt if resource == "Food" else 0.0))
+			var module_output: float = attachment_production_rate(p, resource) * dt
+			if module_output > EPS and potential > EPS:
+				planetary = produced * clampf((potential - module_output - (eco_food(p) * dt if resource == "Food" else 0.0)) / potential, 0.0, 1.0)
 			_record_planet_production_cycle(p, resource, planetary, dt, float(state["elapsed"]))
 		if state.get("objectives", {}).has(int(p["owner"])):
 			var progress: Dictionary = state["objectives"][int(p["owner"])]
@@ -9631,10 +9661,7 @@ static func _work_attachment_research(state: Dictionary, p: Dictionary, dt: floa
 	var owner: int = int(p["owner"])
 	if owner <= 0 or state.get("eliminated", []).has(owner) or not state.get("match_result", {}).is_empty():
 		return
-	var levels: int = 0
-	for module in p.get("attachments", []):
-		if module.get("kind", "") == "laboratory" and bool(module.get("completed", false)) and float(module.get("hp", 0.0)) > EPS:
-			levels += int(module.get("level", 1))
+	var levels: int = attachment_levels(p, "laboratory")
 	if levels <= 0:
 		return
 	var research: Dictionary = research_state_for(state, owner)
