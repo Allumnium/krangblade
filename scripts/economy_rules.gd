@@ -144,7 +144,7 @@ const COLONY_POPULATION: float = 250.0
 const COLONY_TRANSFORM_TIME: float = 30.0
 const COLONY_MIN_ORIGIN_POPULATION: float = 500.0
 const STATION_POPULATION_GROWTH: float = 1.0
-const HABITATION_POPULATION_GROWTH: float = 5.0
+const HABITATION_POPULATION_GROWTH: float = 1.0
 const HABITABLE_GROWTH_BONUS: float = 0.25
 const FOOD_GROWTH_BONUS: float = 0.20
 const FOOD_GROWTH_THRESHOLD: float = 0.5
@@ -926,6 +926,8 @@ static func _vision_row_spans(radius: float) -> PackedInt32Array:
 # In bilateral mode, group IDs are empire IDs. Only direct consenting
 # allies contribute live sensor coverage, never an ally's ally.
 static func _shares_group_vision(state: Dictionary, viewer: int, source: int) -> bool:
+	if source == PIRATE_COMBAT_GROUP and pirate_aligned(state, viewer):
+		return true
 	if state.has("diplomacy"):
 		return diplomacy_allows(state, viewer, source, "vision")
 	return viewer > 0 and viewer == source
@@ -1139,6 +1141,8 @@ static func discovered(state: Dictionary, player: int, kind: String, index: int)
 			return index < (state.get("map", {}).get("gates", []) as Array).size()
 		return false
 	var explored: Dictionary = state.get("explored", {})
+	if pirate_aligned(state, player) and bool(explored.get(PIRATE_COMBAT_GROUP, {}).get(kind, {}).get(index, false)):
+		return true
 	if bool(explored.get(team, {}).get(kind, {}).get(index, false)):
 		return true
 	if state.has("diplomacy"):
@@ -1257,6 +1261,9 @@ static func update_exploration(state: Dictionary) -> void:
 		if team > 0:
 			_survey(state, team, i)
 	if not state["map"].has("regions"):
+		for player in state.get("pirate_alignment", {}):
+			if pirate_aligned(state, int(player)):
+				_merge_pirate_knowledge(state, int(player))
 		return
 	for ship in state["ships"]:
 		if float(ship.get("hp", 0.0)) <= 0.0:
@@ -1274,6 +1281,9 @@ static func update_exploration(state: Dictionary) -> void:
 			_regional_observe(state, group, station_position(state, index, float(state["elapsed"])), STATION_SIGHT)
 		for slot in range(system["yards"].size()):
 			_regional_observe(state, group, shipyard_position(state, index, slot, float(state["elapsed"])), YARD_SIGHT)
+	for player in state.get("pirate_alignment", {}):
+		if pirate_aligned(state, int(player)):
+			_merge_pirate_knowledge(state, int(player))
 
 static func mining_policy(state: Dictionary, player: int, index: int) -> Dictionary:
 	var fields: Array = state.get("map", {}).get("fields", [])
@@ -1846,7 +1856,7 @@ static func _pirate_claims(state: Dictionary) -> Array:
 	var base: float = territory_base_radius(state["map"])
 	for index in range(state["planets"].size()):
 		var system: Dictionary = state["planets"][index]
-		if int(system["owner"]) <= 0 or not has_station(system):
+		if int(system["owner"]) <= 0 or pirate_aligned(state, int(system["owner"])) or not has_station(system):
 			continue
 		var radius: float = maxf(territory_kernel_reach(base, system_presence_weight(system)) * 1.15, MISSILE_RANGE + 180.0)
 		if is_imperial_owner(state, int(system["owner"])):
@@ -2020,7 +2030,7 @@ static func _pirate_decisions(state: Dictionary) -> void:
 	var targets_by_id: Dictionary = {}
 	var pirate_cells: Dictionary = {}
 	for craft in state["ships"]:
-		if int(craft["owner"]) <= 0:
+		if int(craft["owner"]) <= 0 or pirate_aligned(state, int(craft["owner"])):
 			continue
 		targets.append(craft)
 		targets_by_id[int(craft["id"])] = craft
@@ -2228,7 +2238,7 @@ static func _work_pirate(state: Dictionary, ship: Dictionary, dt: float, frame: 
 	if ship.get("pirate_phase", "") == "hunt":
 		var target_id: int = int(ship.get("pirate_target", -1))
 		var target: Dictionary = _hulls_by_id.get(target_id, {})
-		if not target.is_empty() and int(target["owner"]) > 0 and float(target.get("hp", 1.0)) > EPS:
+		if not target.is_empty() and int(target["owner"]) > 0 and not pirate_aligned(state, int(target["owner"])) and float(target.get("hp", 1.0)) > EPS:
 			var live: Vector2 = frame.combat_positions.get(target_id, target["position"]) if frame != null else target["position"]
 			var velocity: Vector2 = frame.motion_velocities.get(target_id, Vector2.ZERO) if frame != null else target.get("motion_velocity", Vector2.ZERO)
 			var motion: Dictionary = {"kind": target["kind"], "position": live, "motion_velocity": velocity}
@@ -8074,10 +8084,41 @@ static func diplomatic_relation(state: Dictionary, a: int, b: int) -> String:
 		return DIPLO_NEUTRAL
 	return relation
 
+static func pirate_aligned(state: Dictionary, player: int) -> bool:
+	return player > 0 and bool(state.get("pirate_alignment", {}).get(player, false))
+
+static func _update_pirate_alignment(state: Dictionary, player: int, favor: float) -> void:
+	var prior: bool = pirate_aligned(state, player)
+	var aligned: bool = favor <= -75.0 if prior else favor < -80.0
+	if aligned == prior:
+		return
+	var flags: Dictionary = state.get("pirate_alignment", {})
+	flags[player] = aligned
+	state["pirate_alignment"] = flags
+	var revisions: Dictionary = state.get("pirate_alignment_revisions", {})
+	revisions[player] = int(revisions.get(player, 0)) + 1
+	state["pirate_alignment_revisions"] = revisions
+	state["diplomacy_revision"] = int(state.get("diplomacy_revision", 0)) + 1
+	state.erase("_pirate_epoch")
+	# Retain charted pirate systems after the relationship ends.
+	if aligned:
+		_merge_pirate_knowledge(state, player)
+
+static func _merge_pirate_knowledge(state: Dictionary, player: int) -> void:
+	var explored: Dictionary = state.get("explored", {})
+	var knowledge: Dictionary = explored.get(player, {})
+	var shared: Dictionary = explored.get(PIRATE_COMBAT_GROUP, {})
+	for kind in shared:
+		var known: Dictionary = knowledge.get(kind, {})
+		known.merge(shared[kind], true)
+		knowledge[kind] = known
+	explored[player] = knowledge
+	state["explored"] = explored
+
 static func empires_hostile(state: Dictionary, a: int, b: int) -> bool:
 	if a == PIRATE_OWNER or b == PIRATE_OWNER:
 		var empire: int = b if a == PIRATE_OWNER else a
-		return empire > 0 and state["teams"].has(empire) and (float(state.get("elapsed", 0.0)) >= PIRATE_GRACE_YEARS or _tutorial_combat_active(state) or state.get("pirate_provocations", {}).has(empire))
+		return empire > 0 and not pirate_aligned(state, empire) and state["teams"].has(empire) and (float(state.get("elapsed", 0.0)) >= PIRATE_GRACE_YEARS or _tutorial_combat_active(state) or state.get("pirate_provocations", {}).has(empire))
 	return diplomatic_relation(state, a, b) == DIPLO_WAR
 
 static func empires_allied(state: Dictionary, a: int, b: int) -> bool:
@@ -8254,14 +8295,14 @@ static func _combat_group(state: Dictionary, owner: int) -> int:
 
 static func _combat_groups_hostile(state: Dictionary, a: int, b: int) -> bool:
 	if a == PIRATE_COMBAT_GROUP or b == PIRATE_COMBAT_GROUP:
-		return a > 0 and b > 0 and a != b and (float(state.get("elapsed", 0.0)) >= PIRATE_GRACE_YEARS or _tutorial_combat_active(state) or (state.has("diplomacy") and state.get("pirate_provocations", {}).has(b if a == PIRATE_COMBAT_GROUP else a)))
+		return a > 0 and b > 0 and a != b and not pirate_aligned(state, b if a == PIRATE_COMBAT_GROUP else a) and (float(state.get("elapsed", 0.0)) >= PIRATE_GRACE_YEARS or _tutorial_combat_active(state) or (state.has("diplomacy") and state.get("pirate_provocations", {}).has(b if a == PIRATE_COMBAT_GROUP else a)))
 	if state.has("diplomacy"):
 		return empires_hostile(state, a, b)
 	# Preserve historical bucket behavior, including unowned targets.
 	return a != b
 
 static func can_provoke_pirates(state: Dictionary, player: int, target: Dictionary) -> bool:
-	return state.has("diplomacy") and player > 0 and state["teams"].has(player) and int(target.get("owner", 0)) == PIRATE_OWNER and target.get("kind", "") != "pds" and ship_visible_to_team(state, target.get("entity", target), _combat_group(state, player)) and (not bool(state.get("fog_of_war", DEFAULT_FOG_OF_WAR)) or team_vision(state, _combat_group(state, player)).has(vision_cell(target["position"])))
+	return state.has("diplomacy") and player > 0 and not pirate_aligned(state, player) and state["teams"].has(player) and int(target.get("owner", 0)) == PIRATE_OWNER and target.get("kind", "") != "pds" and ship_visible_to_team(state, target.get("entity", target), _combat_group(state, player)) and (not bool(state.get("fog_of_war", DEFAULT_FOG_OF_WAR)) or team_vision(state, _combat_group(state, player)).has(vision_cell(target["position"])))
 
 static func _pirate_can_defend(state: Dictionary, faction: int) -> bool:
 	return _pirate_faction_aggressive(state, faction) or (float(state.get("elapsed", 0.0)) < PIRATE_GRACE_YEARS and not state.get("pirate_provocations", {}).is_empty())
@@ -20822,6 +20863,7 @@ static func adjust_imperial_favor(state: Dictionary, player: int, delta: float, 
 	if previous == updated:
 		return false
 	scores[player] = updated
+	_update_pirate_alignment(state, player, updated)
 	# Persist first crossings on authority; a transient crossing between
 	# replicated snapshots must still produce one notification per threshold.
 	var milestones: Dictionary = state.get("favor_milestones", {})
@@ -20861,6 +20903,7 @@ static func _decay_imperial_favor(state: Dictionary, dt: float) -> void:
 		if value != 0.0 and int(state.get("_favor_first", -1)) != id:
 			var updated: float = move_toward(value, 0.0, amount)
 			scores[player] = updated
+			_update_pirate_alignment(state, id, updated)
 			# Preserve net linear decay while shrinking signed source balances.
 			var all_scores: Dictionary = state.get("favor_breakdown", {})
 			var totals: Dictionary = all_scores.get(id, {})

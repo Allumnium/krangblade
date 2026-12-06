@@ -210,6 +210,9 @@ var match_settings := MATCH_SETTINGS.new()
 var notice_ui := MATCH_NOTICE_UI.new()
 var campaign_leave_button: Button
 var station_commands: VBoxContainer
+var star_command_grid: GridContainer
+var star_station_button: Button
+var star_dyson_button: Button
 var foreign_trade_grid: GridContainer
 var planet_command_grid: GridContainer
 var planet_build_buttons: Dictionary = {}
@@ -1460,6 +1463,11 @@ func _build_station_interaction(body: VBoxContainer) -> void:
 	_station_button(foreign_trade_grid, "Trade", "trade", _open_trade)
 	command_card_ui.fill_grid(foreign_trade_grid)
 	foreign_trade_grid.hide()
+	star_command_grid = command_card_ui.create_grid(body)
+	star_station_button = _station_button(star_command_grid, "Select\nStation", "station", _select_yard_station)
+	star_dyson_button = _station_button(star_command_grid, "Dyson\nSphere", "dyson_sphere", _operation.bind("dyson_sphere", ""))
+	hotkeys.register(star_dyson_button, "station_dyson")
+	star_command_grid.hide()
 	_build_station_command_card(body)
 	_build_planet_command_card(body)
 
@@ -1561,7 +1569,7 @@ func _layout_command_grids() -> void:
 	var slot_width: float = maxf(36.0, floorf((inspector_panel.custom_minimum_size.x - padding.x - 9.0) / 4.0))
 	var slot_height: float = floorf((inspector_slot.size.y - padding.y - 9.0) / 4.0) if inspector_slot.size.y > 0.0 else 52.0
 	var slot_size := Vector2(slot_width, maxf(32.0, slot_height))
-	for grid in [command_card, field_command_grid, yard_command_grid, station_primary_grid, constructor_build_grid, planet_command_grid]:
+	for grid in [command_card, field_command_grid, yard_command_grid, station_primary_grid, constructor_build_grid, planet_command_grid, star_command_grid]:
 		if not is_instance_valid(grid):
 			continue
 		for slot in grid.get_children():
@@ -1692,7 +1700,7 @@ func _build_production_summary() -> void:
 	var blank := Control.new()
 	blank.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(blank)
-	for column in [["Lv", 18], ["/s", 44], ["Bonus", 36]]:
+	for column in [["Lv", 18], ["/s", 44]]:
 		var title_label := _label(str(column[0]), 10)
 		title_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 		title_label.custom_minimum_size.x = float(column[1])
@@ -1726,12 +1734,7 @@ func _build_production_summary() -> void:
 		rate_label.custom_minimum_size.x = 44
 		rate_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		row.add_child(rate_label)
-		var bonus := _label("", 11)
-		bonus.autowrap_mode = TextServer.AUTOWRAP_OFF
-		bonus.custom_minimum_size.x = 36
-		bonus.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		row.add_child(bonus)
-		production_values[resource] = {"row": row, "stock": stock, "level": level, "rate": rate_label, "bonus": bonus}
+		production_values[resource] = {"row": row, "stock": stock, "level": level, "rate": rate_label}
 
 func _body_name(system_index: int, slot: int) -> String:
 	var suffixes: Array[String] = ["I", "II", "III", "IV", "V", "VI"]
@@ -1900,13 +1903,7 @@ func _build_station_command_card(parent: Container) -> void:
 			button.hide()
 		hotkeys.register(button, "build_" + key)
 	# The first two rows have fixed slots, including the research-locked Incubator.
-	var dyson_button: Button = _station_button(station_primary_grid, "Dyson\nSphere", "dyson_sphere", _station_upgrade_pressed.bind("dyson_sphere"))
-	var dyson_slot: Control = command_card_ui.add_spacer(station_primary_grid)
-	dyson_slot.custom_minimum_size = dyson_button.custom_minimum_size
-	dyson_button.reparent(dyson_slot, false)
-	dyson_button.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	station_upgrade_buttons["dyson_sphere"] = dyson_button
-	hotkeys.register(dyson_button, "station_dyson")
+	command_card_ui.add_spacer(station_primary_grid)
 	command_card_ui.add_spacer(station_primary_grid)
 	# Bottom row: Shipyards, empty, Trade, empty.
 	station_select_yards_button = _station_button(station_primary_grid, "Shipyards", "yard", _station_select_yards)
@@ -4078,7 +4075,7 @@ func _refresh() -> void:
 		station_details.reparent(details_parent, false)
 		details_parent.move_child(station_details, 0)
 	station_details.visible = station_selected or yard_selected
-	neutral_system_details.visible = planet_overview.visible and not station_selected and int(p.get("owner", -1)) == 0
+	neutral_system_details.visible = planet_overview.visible and not station_selected
 	_refresh_building_group(state)
 	var own_system: bool = system_live and int(p.get("owner", -1)) == _me()
 	var owned_station: bool = station_selected and not other_selected and not body_selected and not yard_selected and own_system and ECONOMY.has_station(p)
@@ -4086,7 +4083,14 @@ func _refresh() -> void:
 	var right_needed: bool = owned_planet or (field_selected and selected_rock < 0) or (ship_selected and state["ships"].any(func(craft: Dictionary) -> bool: return selected_units.has(int(craft["id"])) and int(craft["owner"]) == _me())) or (yard_selected and not _selected_yards(state, true).is_empty()) or owned_station or (not other_selected and not yard_selected and not body_selected and not grouped_buildings and not p.is_empty() and int(p["owner"]) == 0)
 	var foreign_sector: bool = not other_selected and not yard_selected and not body_selected and not grouped_buildings and not p.is_empty() and int(p.get("owner", 0)) > 0 and int(p.get("owner", 0)) != _me() and fog_state.discovered(state, _me(), "planets", selected)
 	foreign_trade_grid.visible = foreign_sector and not civilian
-	console_right_body.visible = right_needed or foreign_sector
+	var star_selected: bool = not other_selected and not body_selected and not yard_selected and not station_selected and not grouped_buildings and not p.is_empty()
+	star_command_grid.visible = star_selected and not civilian
+	star_station_button.disabled = not star_selected or not fog_state.station_visible(state, selected, _map_size())
+	star_dyson_button.visible = star_selected and own_system and ECONOMY.has_station(p) and (p.get("conquest_rewards", []).has("dyson_sphere") or bool(p.get("station", {}).get("dyson_sphere", false)))
+	star_dyson_button.disabled = not star_dyson_button.visible or not ECONOMY.station_upgrade_available(p, "dyson_sphere", state)
+	if star_dyson_button.visible:
+		_set_cost_tooltip(star_dyson_button, "Dyson Sphere", ECONOMY.construction_cost(p, "dyson_sphere", 1), 0.0, _available_cost_resources(p))
+	console_right_body.visible = right_needed or foreign_sector or star_command_grid.visible
 	inspector_panel.self_modulate.a = 1.0
 	inspector_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	console_profile.queue_redraw()
@@ -4192,7 +4196,6 @@ func _set_production_bonus(label: Label, p: Dictionary, resource: String, neutra
 func _refresh_local_resources(p: Dictionary) -> void:
 	for resource in ECONOMY.RESOURCES:
 		production_values[resource]["level"].text = str(int(p["levels"][resource]) + int(p.get("buildings", {}).get(resource, 0)))
-		_set_production_bonus(production_values[resource]["bonus"], p, resource)
 		var annual: float = ECONOMY.rate(p, resource)
 		var delta_label: Label = production_values[resource]["rate"]
 		MATCH_RESOURCE_HUD.set_resource_delta(delta_label, annual)
@@ -6814,12 +6817,36 @@ func _draw_weapon_arcs(ship: Dictionary, pose: Dictionary) -> void:
 
 # Use the same world renderer with an isolated canvas and batches. No second
 # simulation, no extra visibility query and no mutation of the main pose cache.
+# Celestial and resource selections are presentation targets, never combat entities.
+func _preview_world_subject(state: Dictionary) -> Dictionary:
+	if selected_field >= 0 and selected_field < state.get("map", {}).get("fields", []).size():
+		if selected_rock >= 0:
+			var rock: Dictionary = fog_state.rock_at(selected_field, selected_rock)
+			if not rock.is_empty() and _fog_visible(rock.get("position", Vector2.INF)):
+				return {"point": rock["position"], "radius": maxf(1.0, float(rock["radius"]))}
+		elif fog_state.discovered(state, _me(), "fields", selected_field):
+			var field: Dictionary = state["map"]["fields"][selected_field]
+			return {"point": field["position"], "radius": maxf(1.0, float(field.get("rock_extent", field["radius"])))}
+		return {}
+	if selected < 0 or selected >= state.get("planets", []).size() or not fog_state.discovered(state, _me(), "planets", selected):
+		return {}
+	if selected_body >= 0 and building_selection_kind != "pds":
+		var bodies: Array = celestial_view.system_visual(selected, state)["bodies"]
+		if selected_body < bodies.size():
+			var body: Dictionary = bodies[selected_body]
+			var radius: float = celestial_view.system_world_radius(selected, state)
+			return {"point": _building_world(state, Vector2i(selected, selected_body), "pds"), "radius": radius * float(body["size"]) * 0.55}
+	if selected_body < 0 and selected_yard < 0 and building_selection_kind.is_empty():
+		return {"point": state["map"]["points"][selected], "radius": celestial_view.star_draw_radius(celestial_view.system_world_radius(selected, state))}
+	return {}
+
 func _update_unit_camera(state: Dictionary, poses: Dictionary, delta: float) -> void:
 	var id: int = selection_inspector.preview_id()
-	var structure_kind: String = building_selection_kind if id < 0 else ""
+	var structure_kind: String = ("shipyard" if selected_yard >= 0 else building_selection_kind) if id < 0 else ""
+	var subject: Dictionary = _preview_world_subject(state) if id < 0 else {}
 	var ref := Vector2i(selected, selected_yard if structure_kind == "shipyard" else selected_body if structure_kind == "pds" else 0)
 	var structure_valid: bool = structure_kind in ["station", "shipyard", "pds"] and _building_valid(state, ref, structure_kind, selected_yard_count if structure_kind == "shipyard" else -1)
-	if (not poses.has(id) and not structure_valid) or selection_inspector.preview_display.size.x < 4.0 or selection_inspector.preview_display.size.y < 4.0:
+	if (not poses.has(id) and not structure_valid and subject.is_empty()) or selection_inspector.preview_display.size.x < 4.0 or selection_inspector.preview_display.size.y < 4.0:
 		preview_camera_ready = false
 		preview_poses.clear()
 		selection_inspector.hide_camera()
@@ -6830,8 +6857,8 @@ func _update_unit_camera(state: Dictionary, poses: Dictionary, delta: float) -> 
 	var frame_dt: float = preview_elapsed
 	preview_elapsed = 0.0
 	var pose: Dictionary = poses.get(id, {})
-	var kind: String = structure_kind if structure_valid else str(pose["kind"])
-	preview_center = _building_world(state, ref, structure_kind) if structure_valid else pose["world"]
+	var kind: String = structure_kind if structure_valid else "station" if not subject.is_empty() else str(pose["kind"])
+	preview_center = _building_world(state, ref, structure_kind) if structure_valid else subject["point"] if not subject.is_empty() else pose["world"]
 	var square: Vector2 = Vector2(selection_inspector.preview_viewport.size)
 	var panel: Vector2 = selection_inspector.preview_display.size
 	# Keep the selected hull around half the panel's shorter dimension.
@@ -6839,7 +6866,9 @@ func _update_unit_camera(state: Dictionary, poses: Dictionary, delta: float) -> 
 	var art_scale: float = minf(panel.x, panel.y) * 0.27 / art_extent
 	preview_fit = camera.fit(square, _map_size())
 	preview_zoom = art_scale / maxf(0.000001, CAMERA_VIEW.ship_art_scale(preview_fit, 1.0))
-	if structure_kind == "station" and structure_valid:
+	if not subject.is_empty() and not structure_valid:
+		preview_zoom = minf(panel.x, panel.y) * 0.27 / maxf(0.000001, float(subject["radius"]) * preview_fit)
+	elif structure_kind == "station" and structure_valid:
 		preview_zoom = minf(panel.x, panel.y) * 0.20 / maxf(0.000001, ECONOMY.STATION_VISUAL_RADIUS * preview_fit)
 	elif structure_valid:
 		preview_zoom = minf(panel.x, panel.y) * 0.27 / maxf(0.000001, HULL_ART.SHIPYARD_HALF_LENGTH * CAMERA_VIEW.ship_art_scale(preview_fit, 1.0))
@@ -6865,7 +6894,7 @@ func _update_unit_camera(state: Dictionary, poses: Dictionary, delta: float) -> 
 		material.set_shader_parameter("camera_shift", main_material.get_shader_parameter("camera_shift"))
 		material.set_shader_parameter("camera_zoom_log", main_material.get_shader_parameter("camera_zoom_log"))
 	preview_camera_ready = true
-	selection_inspector.show_camera(Vector2.UP if structure_valid else pose["direction"])
+	selection_inspector.show_camera(Vector2.UP if structure_valid or not subject.is_empty() else pose["direction"])
 	selection_inspector.preview_canvas.queue_redraw()
 	selection_inspector.preview_fog.queue_redraw()
 	selection_inspector.preview_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
@@ -6883,7 +6912,14 @@ func _on_unit_camera_input(event: InputEvent) -> void:
 	if poses.has(id):
 		point = poses[id]["world"]
 	else:
-		var kind: String = building_selection_kind
+		var subject: Dictionary = _preview_world_subject(state)
+		if not subject.is_empty():
+			camera.following = false
+			_center_world(subject["point"])
+			_position_territory()
+			map_canvas.queue_redraw()
+			return
+		var kind: String = "shipyard" if selected_yard >= 0 else building_selection_kind
 		var ref := Vector2i(selected, selected_yard if kind == "shipyard" else selected_body if kind == "pds" else 0)
 		if kind not in ["station", "shipyard", "pds"] or not _building_valid(state, ref, kind, selected_yard_count if kind == "shipyard" else -1):
 			return
@@ -7414,16 +7450,6 @@ func _draw_map_content() -> void:
 					plume = world_batches.exhaust_center(kind, point, engine_axis, scale, thrust)
 				world_batches.queue_lamp_glow(plume, (9.0 + 8.0 * thrust) * scale, empire, 0.22 * thrust)
 
-		if WORLD_EFFECTS.mining_beam_active(ship) and viewport_bounds.grow(maxf(32.0, 14.0 * scale)).has_point(point) and scale >= 0.65:
-			var rock: Vector2 = _screen_point(ECONOMY.mining_visual_rock(state, ship, celestial_view.orbit_time(state)))
-			for sign in [-1.0, 1.0]:
-				var emitter: Vector2 = point + direction * WORLD_EFFECTS.MINER_MUZZLE.x + side * sign * WORLD_EFFECTS.MINER_MUZZLE.y
-				var impact: Vector2 = rock + side * sign * 2.0
-				_draw_owned_laser(emitter, impact, int(ship["owner"]), maxf(0.8, scale))
-				for k in range(3 if scale >= 1.0 else 1):
-					var age: float = fposmod(visual_clock * 4.0 + float(k) * 0.33 + sign * 0.12, 1.0)
-					var spark: Vector2 = impact - direction * age * 6.0 + side * sign * age * float(k + 1) * 2.0
-					map_canvas.draw_circle(spark, maxf(0.7, scale * (1.0 - age)), Color(1.0, 0.85, 0.45, 1.0 - age), false)
 		if not preview_rendering and (ship_id == selected_ship_id or selected_lookup.has(ship_id)):
 			if weapon_arc_lens and owner == _me() and selected_units.size() <= 32:
 				_draw_weapon_arcs(ship, poses[ship_id])
@@ -7492,6 +7518,26 @@ func _draw_map_content() -> void:
 			art_point += (drift_axis * sin(drift_time + phase) + drift_axis.orthogonal() * sin(drift_time * 0.73 + phase * 1.7) * 0.65) * 2.5 * scale * idle_weight
 		if not ECONOMY.is_static_structure(ship) and simulation_running and scale >= 0.65:
 			art_point += WORLD_EFFECTS.weapon_recoil(ship, celestial_view.orbit_time(state), direction.normalized()) * scale
+		# Anchor the beam to the same cosmetic drift as the sprite. Draw on
+		# the parent canvas, behind the mobile hull batches.
+		if not cloaked and WORLD_EFFECTS.mining_beam_active(ship) and scale >= 0.65:
+			var rock: Vector2 = _screen_point(ECONOMY.mining_visual_rock(state, ship, celestial_view.orbit_time(state)))
+			for sign in [-1.0, 1.0]:
+				var emitter: Vector2 = art_point + direction * 5.0 + side * sign * WORLD_EFFECTS.MINER_MUZZLE.y
+				var impact: Vector2 = rock + side * sign * 2.0
+				var width: float = maxf(0.6, scale * 0.42)
+				map_canvas.draw_line(emitter, impact, Color(empire, 0.18), width * 2.6, true)
+				map_canvas.draw_line(emitter, impact, empire.lightened(0.30), width, true)
+				var beam_axis: Vector2 = emitter.direction_to(impact)
+				for k in range(4):
+					var phase: float = fposmod(game_visual_clock * 1.8 + float(k) * 0.25 + sign * 0.1, 1.0)
+					var wave: Vector2 = emitter.lerp(impact, phase)
+					var wing: Vector2 = beam_axis.orthogonal() * width * 1.5 * sin(phase * PI)
+					map_canvas.draw_line(wave - wing, wave + wing, Color(empire.lightened(0.6), sin(phase * PI) * 0.65), width * 0.65, true)
+				for k in range(3):
+					var age: float = fposmod(game_visual_clock * 3.0 + float(k) / 3.0, 1.0)
+					var spark: Vector2 = impact - beam_axis * age * 6.0 * scale + beam_axis.orthogonal() * sign * age * float(k + 1) * scale
+					map_canvas.draw_circle(spark, maxf(0.5, width * (1.0 - age)), Color(1.0, 0.85, 0.45, 1.0 - age))
 		if shield > 0.0 and half_size * scale >= 3.0 and visible_flag_opacity < 0.98:
 			world_batches.queue_overview_hull(hull_art.shield_texture(kind, texture), art_point, art_angle, half_size * scale * HULL_ART.shield_extent_multiplier(), cloaked, draw_order - 0.1 if draw_order >= 0.0 else -1.0, shield, WORLD_RENDER_BATCHES.shield_impact(ship, float(state["elapsed"])))
 		world_batches.queue_overview_hull(texture, art_point, art_angle, half_size * scale, cloaked, draw_order, 0.0 if cloaked else 1.0)
