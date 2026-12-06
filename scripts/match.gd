@@ -942,6 +942,7 @@ func _build_map_layers() -> void:
 	queued_order_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	queued_order_overlay.z_index = 3
 	queued_order_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	queued_order_overlay.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	queued_order_overlay.draw.connect(_draw_queued_order_overlay)
 	logistics_view.configure(map_canvas)
 	objectives_overlay = Control.new()
@@ -2513,9 +2514,41 @@ func _draw_queued_order_overlay() -> void:
 	_draw_command_overlay_content(state)
 	_draw_projection_active = false
 
+# Authored last-known convoy coordinates are public briefing information, not live fog data.
+func _draw_convoy_trail(state: Dictionary) -> void:
+	var mission: Dictionary = state.get("campaign_mission", {})
+	if int(mission.get("chapter", 0)) != 1 or mission.get("status", "") != "running":
+		return
+	var route: Dictionary = state["map"].get("campaign_route", {})
+	if route.is_empty():
+		return
+	var visited: int = 0
+	for row in mission["objectives"]:
+		if row["id"] == "survey_systems":
+			visited = int(row["progress"])
+			break
+	var points: Array = state["map"]["points"]
+	var sites: Array = route["survey_systems"]
+	var tint := Color("#e4c279")
+	var legs: Array = route.get("trail_legs", [])
+	if not legs.is_empty():
+		var trail: ImageTexture = logistics_view.historical_trail(legs, visited + 1, _map_size(), tint)
+		queued_order_overlay.draw_texture_rect(trail, Rect2(_screen_point(Vector2.ZERO), _map_size() * _fit() * camera.zoom), false)
+	for i in range(mini(visited + 1, sites.size())):
+		var point: Vector2 = _screen_point(points[int(sites[i])])
+		var color: Color = Color(tint, 0.4) if i < visited else tint
+		queued_order_overlay.draw_arc(point, 15.0, 0.0, TAU, 32, color, 2.0, true)
+		if i == visited:
+			queued_order_overlay.draw_arc(point, 21.0, 0.0, TAU, 32, color, 1.0, true)
+		var label: String = "Trail %d%s" % [i + 1, " · Investigate" if i == visited else (" · Clear" if i < visited else "")]
+		var font: Font = get_theme_default_font()
+		queued_order_overlay.draw_string_outline(font, point + Vector2(-55, -26), label, HORIZONTAL_ALIGNMENT_CENTER, 110, 12, 4, Color.BLACK)
+		queued_order_overlay.draw_string(font, point + Vector2(-55, -26), label, HORIZONTAL_ALIGNMENT_CENTER, 110, 12, color)
+
 # Command intent is UI, not world geometry. Keep it above all fog, including
 # unexplored space, while limiting live entity targets to observed information.
 func _draw_command_overlay_content(state: Dictionary) -> void:
+	_draw_convoy_trail(state)
 	var viewport_bounds := Rect2(Vector2.ZERO, map_canvas.size)
 	var gate_status: Dictionary = ECONOMY.regional_gate_status_ids(state, _me())
 	REGIONAL_VIEW.draw(queued_order_overlay, state["map"], _screen_point, _fit() * camera.zoom, func(id: int) -> bool: return fog_state.discovered(state, _me(), "gates", id), state.get("regional_gate_deadlines", {}), float(state["elapsed"]), true, func(id: int) -> bool: return gate_status.has(id) or _fog_visible(state["map"]["gates"][id]["position"]))

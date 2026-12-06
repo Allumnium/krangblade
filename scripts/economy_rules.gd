@@ -18806,13 +18806,22 @@ static func _advance_campaign_mission(state: Dictionary) -> bool:
 				if not route.is_empty() and int(ship.get("regional_jump_sequence", 0)) > 0 and REGIONAL_TOPOLOGY.region_at(map_data, ship.get("position", Vector2.ZERO)) == int(route["destination_region"]):
 					arrived = true
 
-		var surveyed: int = 0
-		for index in route.get("survey_systems", []):
-			if bool(own_knowledge.get("planets", {}).get(index, false)):
-				surveyed += 1
+		# Persist ordered physical visits in mission objective progress, not fog knowledge.
+		var investigated: int = 0
+		for row in mission["objectives"]:
+			if row["id"] == "survey_systems":
+				investigated = int(row["progress"])
+				break
+		var sites: Array = route.get("survey_systems", [])
+		if investigated < sites.size():
+			var site: Vector2 = map_data["points"][int(sites[investigated])]
+			for ship in state.get("ships", []):
+				if int(ship.get("owner", 0)) == 1 and ship.get("campaign_unit", "") == "scout_marcus" and float(ship.get("hp", 0.0)) > 0.0 and (ship.get("position", Vector2.INF) as Vector2).distance_to(site) <= CAMPAIGN_MISSION.INVESTIGATION_RADIUS:
+					investigated += 1
+					break
 		var gate_known: bool = not route.is_empty() and bool(own_knowledge.get("gates", {}).get(int(route["gate"]), false))
 		facts.merge({"scouts": scouts,
-			"surveyed_systems": surveyed, "alternate_gate": 1 if gate_known else 0,
+			"investigated_sites": investigated, "alternate_gate": 1 if gate_known else 0,
 			"scout_arrived": 1 if arrived else 0, "viable": viable})
 	var changed: bool = CAMPAIGN_MISSION.advance(mission, facts)
 	if mission["status"] == "complete" or mission["status"] == "failed":

@@ -1,5 +1,7 @@
 # Solarchy — development TODO
 
+- v0.213.0: Recover Chapter 1 convoy investigations: three ordered physical visits by Scout - Marcus; persistent authored route legs use existing ship-traffic raster resolution, filtering and opacity above fog, reveal one leg at a time, and retain completed markers. Existing gateway escape retained. Preserve v0.212.2 voice assets. Prior local campaign regression, snapshot codec and match parse passed; exact merged runtime, graphical and ENet validation pending. Rescue, scavengers, abilities, services and pursuit pending.
+
 - v0.212.2: Publish eight approved Callum Marcus unit voice clips; import and campaign regression passed on runner. Listening and multiplayer validation pending.
 
 - v0.212.1: Prepare bounded eight-line Marcus command voice generation using locked Callum cast and existing unit radio processing. Main-push workflow uses existing secret, preserves raw takes in artifact, imports and tests complete batch before versioned publication; no gameplay changes. Generation, listening and multiplayer validation pending.
@@ -234,7 +236,7 @@ Meridian is a young, poor frontier society whose scarcity encouraged autonomous 
 
 ## CAM-5d — Progressive campaign UI and civilian opening (approved v0.208.1)
 
-- [ ] Approved Chapter 1 expansion: visible last-known convoy flight trail; damaged transport rescue/escort under scavenger pressure; investigate maintenance facility and evade Imperial patrol; civilian docking, repairs and personal GC engine/shield/sensor upgrades; gateway escape under pursuit and Nadi contact. Preserve later convoy wreckage/yellow bag and Rook revelations. Scout - Marcus is a named campaign-exclusive unit, not a buildable Scout variant. No disband; loss fails mission. Independent stats, Callum command responses, and Engine Boost, Silent Running and Emergency Repairs; balance/cooldowns and recording production pending. Avoid forced delays; measure first-play duration rather than assuming it.
+- [ ] Approved Chapter 1 expansion (v0.213.0: persistent progressively revealed ship-traffic trail and ordered physical investigations implemented; visual acceptance pending): visible last-known convoy flight trail; damaged transport rescue/escort under scavenger pressure; investigate maintenance facility and evade Imperial patrol; civilian docking, repairs and personal GC engine/shield/sensor upgrades; gateway escape under pursuit and Nadi contact. Preserve later convoy wreckage/yellow bag and Rook revelations. Scout - Marcus is a named campaign-exclusive unit, not a buildable Scout variant. No disband; loss fails mission. Independent stats, Callum command responses, and Engine Boost, Silent Running and Emergency Repairs; balance/cooldowns and recording production pending. Avoid forced delays; measure first-play duration rather than assuming it.
 
 This supersedes the station-owning Chapter 1 construction opening from v0.208.0, not its implemented status or the canonical Act I story. Campaign gameplay itself teaches the RTS; no skirmish rules or multiplayer UI changes.
 
