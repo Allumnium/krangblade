@@ -8,6 +8,17 @@ const LIGHT_CELESTIAL = preload("res://scripts/celestial_view.gd")
 const MINIMAP = preload("res://scripts/minimap_view.gd")
 
 func _initialize() -> void:
+	var collector: Dictionary = {}
+	ECON.record_collection_text(collector, "Metals", 0.0, 0.0)
+	assert(not collector.has("collection_text"))
+	ECON.record_collection_text(collector, "Metals", 1.25, 0.1)
+	ECON.record_collection_text(collector, "Metals", 2.5, 0.9)
+	ECON.record_collection_text(collector, "Crystals", 0.5, 0.9)
+	assert(is_equal_approx(float(collector["collection_text"][0]["Metals"]), 3.75))
+	assert(is_equal_approx(float(collector["collection_text"][0]["Crystals"]), 0.5))
+	ECON.record_collection_text(collector, "Metals", 1.0, 1.1)
+	ECON.record_collection_text(collector, "Metals", 1.0, 3.1)
+	assert(not collector["collection_text"].has(0) and collector["collection_text"].size() == 2)
 	assert(not ECON.match_used_favor({"map": {"mode": MAP.MODE_CONQUEST}, "imperial_favor": {1: 0.0}}))
 	assert(not ECON.match_used_favor({"imperial_favor": {1: 0.0}}))
 	assert(ECON.match_used_favor({"imperial_owner": 9, "imperial_favor": {1: 0.0}}))
