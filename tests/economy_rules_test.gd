@@ -171,6 +171,38 @@ func _test_attachment_lifecycle() -> void:
 	assert(is_equal_approx(float(station["stock"]["Metals"]), stock))
 	print("PASS: stable module targets, owner-only dismantling, refunds and independent combat loss")
 
+func _test_shipyard_dismantle() -> void:
+	var state: Dictionary = _funded_fixture(_planetary_fixture(727, 2), {1: {"team": 1}, 2: {"team": 2}}, [1, 2], false)
+	var system: Dictionary = state["planets"][0]
+	assert(ECON.authority_operation_for(state, 1, 0, "yard_dismantle", "1:-1"))
+	assert(system["yards"].is_empty() and ECON.has_station(system))
+	var starting_metals: float = float(system["stock"]["Metals"])
+	var starting_credits: float = ECON.credit_balance(state, 1)
+	var population: float = float(system["population"])
+	assert(ECON.authority_operation_for(state, 1, 0, "yard", "port:1"))
+	ECON._work_station_queue(state, 0, system, 100.0)
+	var first: Dictionary = system["yards"][0]
+	var request: String = "1:%d" % int(first["construction_id"])
+	assert(not ECON.authority_operation_for(state, 2, 0, "yard_dismantle", request))
+	assert(not ECON.authority_operation_for(state, 1, 0, "yard_dismantle", "1:-1"))
+	assert(ECON.authority_operation_for(state, 1, 0, "yard_upgrade", "0"))
+	assert(ECON.authority_operation_for(state, 1, 0, "shipyard_build", "0:scout"))
+	var scout_job_id: int = int(system["queue"][-1]["id"])
+	first["job"] = scout_job_id
+	assert(ECON.authority_operation_for(state, 1, 0, "yard_dismantle", request))
+	assert(system["yards"].is_empty() and system["queue"].is_empty())
+	assert(is_equal_approx(float(system["stock"]["Metals"]), starting_metals - 25.0))
+	assert(is_equal_approx(ECON.credit_balance(state, 1), starting_credits - 25.0))
+	assert(is_equal_approx(float(system["population"]), population))
+	assert(ECON.authority_operation_for(state, 1, 0, "yard", "port:1"))
+	ECON._work_station_queue(state, 0, system, 100.0)
+	ECON._resolve_shipyard_damage(state, ECON.military_graph(state), {-2: Vector2i(0, 0)}, {-2: ECON.YARD_HP})
+	assert(system["yards"].is_empty() and is_equal_approx(float(system["population"]), population))
+	assert(ECON.authority_operation_for(state, 1, 0, "attachment", "industry:1"))
+	ECON._work_station_queue(state, 0, system, 100.0)
+	assert(ECON.attachment_live(ECON.attachment_at_port(system, 1)))
+	print("PASS: shipyard refunds, cancellation, stable port identity, resident conservation and module replacement")
+
 func _test_fortification_fire() -> void:
 	var state: Dictionary = _funded_fixture(_planetary_fixture(717, 2), {1: {"team": 1}, 2: {"team": 2}}, [1, 2], false)
 	ECON.initialize_diplomacy(state)
@@ -3937,7 +3969,7 @@ func _test_fleet_upkeep() -> void:
 	assert(ECON.HABITATION_POPULATION_GROWTH == 5.0 and ECON.ECO_HOUSING_FOOD == 0.10)
 	assert(ECON.WAREHOUSE_CAPACITY_PER_LEVEL == 2500.0 and ECON.WAREHOUSE_COSTS.size() == 5)
 	assert(ECON.habitation_level_cap({}) == 3)
-	assert(ECON.eco_capacity({"orbital_housing": 1, "yards": [{}]}) == 300.0)
+	assert(ECON.station_population_capacity({"owner": 1, "station": {"hp": 1.0}, "orbital_housing": 1, "yards": [{}]}) == 1000.0)
 	for level in range(1, tier_prices.size() + 1):
 		var expected: Dictionary = {"GC": tier_prices[level - 1]}
 		for resource in ECON.ECONOMY_BUILDINGS:
@@ -4489,6 +4521,7 @@ func _initialize() -> void:
 		_test_station_food_and_capacity()
 		_test_attachment_lifecycle()
 		_test_fortification_fire()
+		_test_shipyard_dismantle()
 		quit()
 		return
 	_test_civilian_threat_navigation()
@@ -4654,6 +4687,7 @@ func _initialize() -> void:
 	_test_station_food_and_capacity()
 	_test_attachment_lifecycle()
 	_test_fortification_fire()
+	_test_shipyard_dismantle()
 	_test_hull_index()
 	_test_shipyard_rally()
 	_test_freighter_bays()
@@ -8885,7 +8919,6 @@ func _test_orbital_housing() -> void:
 	assert(not ECON._work_colony(state, settlement, 1000.0))
 	assert(ECON._work_colony(state, settlement, ECON.COLONY_TRANSFORM_TIME))
 	assert(int(p["owner"]) == 1 and float(p["population"]) == ECON.COLONY_POPULATION and ECON.has_station(p))
-	assert(ECON.eco_population(p) == ECON.COLONY_POPULATION)
 	state["ships"].erase(settlement)
 	for resource in ECON.ORBITAL_HOUSING_COST:
 		p["stock"][resource] = float(ECON.ORBITAL_HOUSING_COST[resource]) * 3.0
@@ -8919,11 +8952,11 @@ func _test_eco_regrowth() -> void:
 	p["population"] = 100.0
 	p["orbital_housing"] = 1
 	p["stock"]["Food"] = ECON.storage_capacity(p, "Food")
-	assert(ECON.eco_population(p) == 100.0 and ECON.planetary_population(p) == 0.0)
+	assert(float(p["population"]) == 100.0)
 	var growth: float = (ECON.STATION_POPULATION_GROWTH + ECON.HABITATION_POPULATION_GROWTH) * (1.0 + ECON.FOOD_GROWTH_BONUS)
 	ECON._update_population(p, 60.0)
 	assert(is_equal_approx(float(p["population"]), 100.0 + 60.0 * growth))
-	assert(ECON.eco_population(p) == float(p["population"]))
+	assert(float(p["population"]) > 100.0)
 	p["stock"]["Food"] = 0.0
 	var remaining: float = float(p["population"])
 	ECON._update_population(p, 60.0)
