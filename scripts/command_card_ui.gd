@@ -20,6 +20,9 @@ var _hovered: Control
 var _signature: String = ""
 
 
+static func attachment_icon(kind: String) -> String:
+	return str({"shipyard": "yard", "industry": "Metals", "agriculture": "Food", "habitation": "habitation", "warehouse": "warehouse", "laboratory": "science_ship", "fortification": "build_cannon"}.get(kind, "build"))
+
 func create_grid(parent: Container) -> GridContainer:
 	var grid := GridContainer.new()
 	grid.columns = 4

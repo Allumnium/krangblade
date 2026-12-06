@@ -1,6 +1,7 @@
 extends RefCounted
 ## Local match control group storage, pruning, assignment and button presentation.
 const ECONOMY = preload("res://scripts/economy_rules.gd")
+const COMMAND_CARD_UI = preload("res://scripts/command_card_ui.gd")
 const GROUP_ICON_WIDTH: int = 16
 const EMPTY_GROUP_WIDTH: float = 20.0
 
@@ -109,7 +110,12 @@ func refresh(state: Dictionary, player: int, building_valid: Callable, hull_art:
 					highest = members
 					icon_kind = ship_kind
 		button.text = str(count)
-		button.icon = hull_art.selection_portrait_icon(icon_kind)
+		if kind == "attachment":
+			var ref: Vector2i = group["refs"].keys()[0]
+			var module: Dictionary = ECONOMY.attachment_at_port(state["planets"][ref.x], ref.y)
+			button.icon = command_card_ui.icon(COMMAND_CARD_UI.attachment_icon(str(module["kind"])))
+		else:
+			button.icon = hull_art.selection_portrait_icon(icon_kind)
 		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		button.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		var font: Font = button.get_theme_font("font")
@@ -117,4 +123,7 @@ func refresh(state: Dictionary, player: int, building_valid: Callable, hull_art:
 		var padding: float = button.get_theme_stylebox("normal").get_minimum_size().x
 		button.custom_minimum_size.x = GROUP_ICON_WIDTH + text_width + padding + button.get_theme_constant("h_separation") + 2.0
 		button.disabled = false
-		command_card_ui.set_hint(button, "Group %d · %d %s\n%d: Select · Twice: Center\nCtrl+%d: Replace · Shift+%d: Add" % [number, count, "ships" if kind == "units" else "structures", number, number, number])
+		if kind == "attachment":
+			command_card_ui.set_hint(button, "Group %d · Station module\n%d: Select · Twice: Center\nCtrl+%d: Replace" % [number, number, number])
+		else:
+			command_card_ui.set_hint(button, "Group %d · %d %s\n%d: Select · Twice: Center\nCtrl+%d: Replace · Shift+%d: Add" % [number, count, "ships" if kind == "units" else "structures", number, number, number])

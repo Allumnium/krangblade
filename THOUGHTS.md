@@ -1,5 +1,7 @@
 # Solarchy — active thoughts
 
+- v0.225.0: REG-2 module presentation and recall. Show three compact port markers at overview zoom for open, reserved and completed infrastructure. At local zoom, show distinct orbital silhouettes for Industry, Agriculture, Habitation, Warehouse, Laboratory and Fortification alongside the existing Shipyard. Bind one owned attachment to a control group, recall and center it through the existing selection camera, and prune a binding when its exact module ID is gone. Preserve the shared live/memory fog view. Godot parsing and headless startup passed; graphical readability and interaction playtest pending.
+
 - v0.224.0: REG-2 Shipyard replacement and station residents. Dismantling an owned Shipyard cancels and refunds pending yard jobs, returns half of actual completed construction and upgrade costs, and releases only its port. Free starters have no invested construction cost. Track construction identity for stale request rejection and use the same slot compaction as combat loss. Residents use one station population ledger and remain after yard loss. Extend the Individual network scenario through real yard replacement and per-peer snapshot acknowledgments. Update the old network opening assertion to match approved one-way Imperial vision, preserving the trade and neutral checks.
 
 - v0.223.0: REG-2 station demographics. Every owned station supplies 0.25 Food/s and supports 750 Pop before housing. Each Habitation level adds 250 Pop capacity, including on planetless systems. Legacy Housing and Orbital Housing contribute during migration. Growth stops at capacity and capacity loss preserves residents. The station base is excluded from planetary production displays. Regional AI builds its first Scout before committing to a Laboratory, restoring Easy Crown survey progression. Update Codex, focused economy/production checks and outdated solo tutorial expectations.
@@ -1763,6 +1765,8 @@ Status: user approved implementation in four independently versioned stages; v0.
 A running log of potential issues, UX improvements and gameplay ideas noticed during development. These are observations and proposals, not approved tasks. Use stable identifiers; label verified issues versus hypotheses, and keep entries concise. Update or deduplicate existing entries. Once an idea is resolved, move the full entry into THOUGHTS_ARCHIVE.md with its outcome and evidence. Approved work belongs in TODO.md.
 
 ## Active observations (v0.8.0)
+
+- REG-2 module presentation to verify graphically: confirm all three status markers can be read against the station flag and fog memory, the transition to individual picking is apparent at local zoom, and a recalled module centers without changing map zoom.
 
 - ENet verification after the Imperial opening expectation was corrected: the threaded and host-disconnect scenarios reached their intended checks and passed locally. The legacy normal scenario advanced into gameplay and still has several older command expectations, including station plating. Preserve scenario coverage while migrating its fixtures onto current operations.
 
