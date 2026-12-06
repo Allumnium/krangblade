@@ -12,7 +12,7 @@ config_version=5
 
 config/name="Solarchy - Crown of Suns"
 config/description="A real-time space strategy game of civilization, trade, diplomacy and conquest."
-config/version="0.215.0"
+config/version="0.216.0"
 run/main_scene="res://scenes/main.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 run/max_fps=120
@@ -33,6 +33,17 @@ window/vsync/vsync_mode=0
 
 theme/default_font_hinting=2
 theme/default_font_subpixel_positioning=0
+
+[input]
+
+ui_focus_next={
+"deadzone": 0.5,
+"events": []
+}
+ui_focus_prev={
+"deadzone": 0.5,
+"events": []
+}
 
 [rendering]
 
