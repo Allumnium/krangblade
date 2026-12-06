@@ -2884,7 +2884,7 @@ static func shipyard_count(p: Dictionary) -> int:
 # Completed and queued construction slots form one contiguous stack.
 static func next_shipyard_slot(p: Dictionary) -> int:
 	var count: int = shipyard_count(p)
-	return count + 1 if count < MAX_SHIPYARDS else 0
+	return count + 1 if free_attachment_port(p) > 0 else 0
 
 # Numbered attachment ports are stable; production indices and price tiers
 # retain their existing contiguous-array and refund semantics.
@@ -2896,6 +2896,34 @@ static func shipyard_at_port(p: Dictionary, port: int) -> int:
 		if shipyard_port(p, index) == port:
 			return index
 	return -1
+
+const ATTACHMENT_KINDS: Array[String] = ["shipyard", "industry", "agriculture", "habitation", "warehouse", "laboratory", "fortification"]
+
+# Existing yards remain canonical production entities during migration.
+static func attachment_at_port(p: Dictionary, port: int) -> Dictionary:
+	for attachment in p.get("attachments", []):
+		if int(attachment.get("station_slot", 0)) == port:
+			return attachment
+	return {}
+
+static func attachment_port_available(p: Dictionary, port: int) -> bool:
+	if port < 1 or port > MAX_SHIPYARDS or shipyard_at_port(p, port) >= 0 or not attachment_at_port(p, port).is_empty():
+		return false
+	for item in p.get("queue", []):
+		if item["kind"] in ["yard", "attachment"] and int(item.get("station_slot", item["level"])) == port:
+			return false
+	return true
+
+static func free_attachment_port(p: Dictionary) -> int:
+	for port in range(1, MAX_SHIPYARDS + 1):
+		if attachment_port_available(p, port):
+			return port
+	return 0
+
+static func attachment_recipe(kind: String, level: int = 1) -> Dictionary:
+	if kind not in ATTACHMENT_KINDS or kind == "shipyard" or level < 1 or level > 5:
+		return {}
+	return {"GC": 500.0 * float(level)}
 
 static func shipyard_port_job(p: Dictionary, port: int) -> Dictionary:
 	for item in p["queue"]:
@@ -3082,7 +3110,7 @@ static func enqueue(state: Dictionary, player: int, index: int, kind: String, ta
 	kind = resolved["kind"]
 	target = resolved["target"]
 	var level: int = resolved["level"]
-	var cost: Dictionary = building_tier_cost(target, level) if kind == "economy_building" else construction_cost(p, kind, level)
+	var cost: Dictionary = attachment_recipe(target, level) if kind in ["attachment", "attachment_upgrade"] else building_tier_cost(target, level) if kind == "economy_building" else construction_cost(p, kind, level)
 	var gc: float = construction_credit_cost(cost, kind)
 	if not affordable(p, cost, state) or not _pay_credits(state, player, gc):
 		return false
@@ -3094,9 +3122,9 @@ static func enqueue(state: Dictionary, player: int, index: int, kind: String, ta
 	var id: int = int(state["next_id"])
 	state["next_id"] = id + 1
 	p["queue"].append({"id": id, "kind": kind, "target": target, "yard_slot": yard_slot, "level": level,
-		"cost": cost, "credit_cost": gc, "work": _work(kind, level),
+		"cost": cost, "credit_cost": gc, "work": _work("yard", level) if kind in ["attachment", "attachment_upgrade"] else _work(kind, level),
 		"progress": 0.0, "allocated": paid, "population_cost": float(CREW_COSTS.get(kind, 0.0)), "population_allocated": 0.0, "size": ship_size(kind) if SHIP_KINDS.has(kind) else 0})
-	if kind == "yard":
+	if kind in ["yard", "attachment", "attachment_upgrade"]:
 		p["queue"][-1]["station_slot"] = resolved["station_slot"]
 	if planet_slot >= 0:
 		p["queue"][-1]["planet_slot"] = planet_slot
@@ -3138,6 +3166,30 @@ static func _resolve_enqueue(p: Dictionary, kind: String, target: String, planet
 			if station_slot == 0:
 				return {}
 			target = ""
+		"attachment":
+			var parts: PackedStringArray = target.split(":")
+			if parts.size() > 2 or parts[0] not in ATTACHMENT_KINDS or parts[0] == "shipyard" or planet_slot != -1:
+				return {}
+			if parts.size() == 2 and not parts[1].is_valid_int():
+				return {}
+			station_slot = int(parts[1]) if parts.size() == 2 else free_attachment_port(p)
+			if not attachment_port_available(p, station_slot):
+				return {}
+			target = parts[0]
+		"attachment_upgrade":
+			if not target.is_valid_int() or planet_slot != -1:
+				return {}
+			station_slot = int(target)
+			var module: Dictionary = attachment_at_port(p, station_slot)
+			if module.is_empty() or float(module.get("hp", 0.0)) <= EPS:
+				return {}
+			level = int(module.get("level", 1)) + 1
+			if level > building_level_cap(p, state):
+				return {}
+			for job in p["queue"]:
+				if job["kind"] == "attachment_upgrade" and int(job.get("station_slot", 0)) == station_slot:
+					return {}
+			target = str(module["kind"])
 		"dyson_sphere":
 			if not target.is_empty() or not station_upgrade_available(p, kind, state):
 				return {}
@@ -3194,13 +3246,13 @@ static func _enqueue_yard_port(p: Dictionary, target: String, level: int) -> int
 		if not requested.is_valid_int():
 			return 0
 		var port: int = int(requested)
-		if port < 1 or port > MAX_SHIPYARDS or shipyard_at_port(p, port) >= 0 or not shipyard_port_job(p, port).is_empty():
+		if not attachment_port_available(p, port):
 			return 0
 		return port
 	if not target.is_empty() and target != str(level):
 		return 0
 	for port in range(1, MAX_SHIPYARDS + 1):
-		if shipyard_at_port(p, port) < 0 and shipyard_port_job(p, port).is_empty():
+		if attachment_port_available(p, port):
 			return port
 	return 0
 
@@ -3459,7 +3511,7 @@ static func construction_position(state: Dictionary, index: int, item: Dictionar
 				destination += planetary_building_offset(radius * float(bodies[slot]["size"]) * 0.55, str(item["target"]))
 			var fraction: float = upgrade_delivery_fraction(p, item)
 			return (item.get("delivery_origin", station_position(state, index, elapsed)) as Vector2).lerp(destination, fraction)
-	if item["kind"] == "yard":
+	if item["kind"] in ["yard", "attachment", "attachment_upgrade"]:
 		return shipyard_port_position(state, index, int(item.get("station_slot", item["level"])), elapsed)
 	if SHIP_KINDS.has(item["kind"]):
 		for slot in range(p["yards"].size()):
@@ -3915,6 +3967,15 @@ static func _free_launch_position(state: Dictionary, node: int, origin: Vector2,
 
 static func _finish(state: Dictionary, index: int, p: Dictionary, item: Dictionary) -> void:
 	match str(item["kind"]):
+		"attachment":
+			var modules: Array = p.get("attachments", [])
+			modules.append({"id": int(item["id"]), "kind": str(item["target"]), "station_slot": int(item["station_slot"]), "level": 1, "completed": true, "hp": YARD_HP})
+			p["attachments"] = modules
+		"attachment_upgrade":
+			var module: Dictionary = attachment_at_port(p, int(item["station_slot"]))
+			if not module.is_empty():
+				module["level"] = int(item["level"])
+				module["hp"] = YARD_HP * int(item["level"])
 		"economy_building":
 			p["buildings"][item["target"]] = int(p["buildings"].get(item["target"], 0)) + 1
 			_record_planet_building(p, item, str(item["target"]))
@@ -9217,7 +9278,7 @@ static func research_state_for(state: Dictionary, owner: int) -> Dictionary:
 	return state.get("shared_research", {})
 
 # REG-2 integration point: completed station laboratory attachments only.
-# No current construction path creates these modules; queued jobs do not count.
+# Queued jobs do not count; facility production is a separate migration.
 static func has_research_facility(state: Dictionary, owner: int) -> bool:
 	if owner <= 0 or state.get("eliminated", []).has(owner):
 		return false
@@ -12814,6 +12875,7 @@ static func _destroy_station(state: Dictionary, graph: Dictionary, index: int) -
 	# Planet-side infrastructure survives station loss and can be inherited.
 	p.erase("planet_production_cycles")
 	p["yards"] = []
+	p.erase("attachments")
 	for battery in p.get("pds", {}).values():
 		battery["target"] = -1
 		battery["laser_until"] = -1.0
