@@ -325,6 +325,8 @@ var body_context: Label
 var body_status: Label
 var ship_overview: VBoxContainer
 var ship_title: Label
+var ship_owner_label: Label
+var preview_camera_ready: bool = false
 var ship_detail: RichTextLabel
 var ship_population: Label
 var ship_velocity: Label
@@ -1167,6 +1169,7 @@ func _build_command_deck() -> void:
 	_build_global_selection_strip()
 	console_center.add_child(empty_selection)
 	selection_inspector.build_preview(deck)
+	selection_inspector.preview_slot.item_rect_changed.connect(_layout_control_group_strip)
 	var preview_canvas: Control = selection_inspector.preview_canvas
 	preview_batches.build(preview_canvas)
 	preview_structures.configure(preview_canvas, preview_batches, hull_art, command_card_ui, _screen_point, _station_radius, _job_icon, _draw_damage_bar, _shield_fraction, _ship_scale)
@@ -1248,7 +1251,17 @@ func _build_selection_overview() -> VBoxContainer:
 	ship_overview.add_theme_constant_override("separation", 4)
 	overview.add_child(ship_overview)
 	ship_title = _label("", 16)
-	ship_overview.add_child(ship_title)
+	var ship_header := HBoxContainer.new()
+	ship_overview.add_child(ship_header)
+	ship_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ship_header.add_child(ship_title)
+	ship_owner_label = _label("", 11)
+	ship_owner_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ship_owner_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	ship_owner_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+	ship_owner_label.clip_text = true
+	ship_owner_label.custom_minimum_size.x = 72
+	ship_header.add_child(ship_owner_label)
 	selection_inspector.build_tiles(ship_overview)
 	ship_detail = HUD.currency_label(13)
 	ship_overview.add_child(ship_detail)
@@ -3710,21 +3723,20 @@ func _refresh_ship_panels(state: Dictionary, ship: Dictionary) -> void:
 	fleet_title.text = "Fleet"
 	fleet_detail.visible = true
 	var owned_count: int = 0
-	var selected_crew: float = 0.0
 	var loaded_owned: bool = false
 	var cargo: Dictionary = ECONOMY.empty_stock()
 	for craft in state["ships"]:
 		if not selected_units.has(int(craft["id"])):
 			continue
-		selected_crew += float(craft.get("crew", 0.0))
 		owned_count += int(int(craft["owner"]) == _me())
 		loaded_owned = loaded_owned or (int(craft["owner"]) == _me() and ECONOMY.cargo_total(craft) > ECONOMY.EPS)
 		for resource in ECONOMY.RESOURCES + [ECONOMY.ANTIMATTER]:
 			cargo[resource] = float(cargo.get(resource, 0.0)) + float(craft.get("cargo", {}).get(resource, 0.0))
-	if not multiple:
-		selected_crew = float(ship.get("crew", 0.0))
-	ship_population.text = ("Total crew: " if multiple else "Crew: ") + UI_TEXT.crew_text(selected_crew)
-	ship_population.get_parent().show()
+	ship_population.text = "Crew: " + UI_TEXT.crew_text(float(ship.get("crew", 0.0)))
+	ship_population.get_parent().visible = not multiple
+	ship_owner_label.text = _empire_name(owner)
+	ship_owner_label.tooltip_text = ship_owner_label.text
+	ship_owner_label.add_theme_color_override("font_color", _empire_color(owner).lerp(HUD.MUTED, 0.28))
 	ship_velocity.visible = not multiple and not morphing and not ECONOMY.is_static_structure(ship)
 	if ship_velocity.visible:
 		var velocity: Vector2 = ship.get("motion_velocity", Vector2.ZERO)
@@ -3788,11 +3800,7 @@ func _refresh_ship_panels(state: Dictionary, ship: Dictionary) -> void:
 		pending_command = ""
 	_refresh_command_mode()
 	var multiple_hulls: bool = selected_units.size() > 1
-	fleet_title.visible = multiple_hulls
-	if multiple_hulls:
-		fleet_title.text = "%d ships · %s" % [selected_units.size(), UI_TEXT.ship_kind_name(command_kind)]
-		if _command_kinds(state).size() > 1:
-			fleet_title.text += " · Tab"
+	fleet_title.hide()
 	fleet_detail.visible = multiple_hulls
 	if multiple_hulls:
 		_refresh_cluster_details(state, cargo)
@@ -3819,7 +3827,10 @@ func _refresh_cluster_details(state: Dictionary, cargo: Dictionary) -> void:
 		capacity += ECONOMY.cargo_capacity(str(craft["kind"]))
 		count += 1
 	var owner_name: String = _empire_name(int(owners.keys()[0])) if owners.size() == 1 else "Mixed selection"
-	fleet_detail.text = "%s\nAverage speed: %.0f u/s · Cargo: %.1f / %.0f" % [owner_name, speed / float(maxi(1, count)), ECONOMY.cargo_total({"cargo": cargo}), capacity]
+	ship_owner_label.text = owner_name
+	ship_owner_label.tooltip_text = owner_name
+	ship_owner_label.add_theme_color_override("font_color", _empire_color(int(owners.keys()[0])).lerp(HUD.MUTED, 0.28) if owners.size() == 1 else HUD.MUTED)
+	fleet_detail.text = "Average speed: %.0f u/s · Cargo: %.1f / %.0f" % [speed / float(maxi(1, count)), ECONOMY.cargo_total({"cargo": cargo}), capacity]
 	fleet_detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
 func _build_territory_layer() -> void:
@@ -4092,6 +4103,7 @@ func _refresh() -> void:
 	ship_task.hide()
 	colony_morph_progress.hide()
 	ship_title.visible = other_selected
+	ship_owner_label.visible = ship_selected
 	ship_detail.visible = other_selected
 	_sync_command_kind(state)
 	selection_inspector.refresh_tiles(state, selected_units, selected_ship_id, _select_tile, command_kind, _me())
@@ -4708,6 +4720,8 @@ func _layout_control_group_strip() -> void:
 		return
 	var left: float = console_center_spacer.global_position.x
 	var right: float = console_center.global_position.x + console_center.size.x
+	if is_instance_valid(selection_inspector.preview_slot):
+		right = selection_inspector.preview_slot.global_position.x + selection_inspector.preview_slot.size.x
 	var bottom: float = console_center_spacer.global_position.y + console_center_spacer.size.y + console_center.get_theme_constant("separation") - 3.0
 	var group_min: float = control_group_strip.get_combined_minimum_size().x
 	var group_right: float = right
@@ -4720,7 +4734,7 @@ func _layout_control_group_strip() -> void:
 		if group_right - left < group_min:
 			group_right = right
 			group_bottom = global_selection_strip.global_position.y - 3.0
-	var strip_width: float = minf(540.0, maxf(group_min, group_right - left))
+	var strip_width: float = maxf(group_min, group_right - left)
 	control_group_strip.size = Vector2(strip_width, 26.0)
 	control_group_strip.global_position = Vector2(left + maxf(0.0, (group_right - left - control_group_strip.size.x) * 0.5), group_bottom - control_group_strip.size.y)
 
@@ -6801,7 +6815,11 @@ func _draw_weapon_arcs(ship: Dictionary, pose: Dictionary) -> void:
 # simulation, no extra visibility query and no mutation of the main pose cache.
 func _update_unit_camera(state: Dictionary, poses: Dictionary, delta: float) -> void:
 	var id: int = selection_inspector.preview_id()
-	if not poses.has(id) or selection_inspector.preview_display.size.x < 4.0 or selection_inspector.preview_display.size.y < 4.0:
+	var structure_kind: String = building_selection_kind if id < 0 else ""
+	var ref := Vector2i(selected, selected_yard if structure_kind == "shipyard" else selected_body if structure_kind == "pds" else 0)
+	var structure_valid: bool = structure_kind in ["station", "shipyard", "pds"] and _building_valid(state, ref, structure_kind, selected_yard_count if structure_kind == "shipyard" else -1)
+	if (not poses.has(id) and not structure_valid) or selection_inspector.preview_display.size.x < 4.0 or selection_inspector.preview_display.size.y < 4.0:
+		preview_camera_ready = false
 		preview_poses.clear()
 		selection_inspector.hide_camera()
 		return
@@ -6810,9 +6828,9 @@ func _update_unit_camera(state: Dictionary, poses: Dictionary, delta: float) -> 
 		return
 	var frame_dt: float = preview_elapsed
 	preview_elapsed = 0.0
-	var pose: Dictionary = poses[id]
-	var kind: String = str(pose["kind"])
-	preview_center = pose["world"]
+	var pose: Dictionary = poses.get(id, {})
+	var kind: String = structure_kind if structure_valid else str(pose["kind"])
+	preview_center = _building_world(state, ref, structure_kind) if structure_valid else pose["world"]
 	var square: Vector2 = Vector2(selection_inspector.preview_viewport.size)
 	var panel: Vector2 = selection_inspector.preview_display.size
 	# Keep the selected hull around half the panel's shorter dimension.
@@ -6820,6 +6838,10 @@ func _update_unit_camera(state: Dictionary, poses: Dictionary, delta: float) -> 
 	var art_scale: float = minf(panel.x, panel.y) * 0.27 / art_extent
 	preview_fit = camera.fit(square, _map_size())
 	preview_zoom = art_scale / maxf(0.000001, CAMERA_VIEW.ship_art_scale(preview_fit, 1.0))
+	if structure_kind == "station" and structure_valid:
+		preview_zoom = minf(panel.x, panel.y) * 0.20 / maxf(0.000001, ECONOMY.STATION_VISUAL_RADIUS * preview_fit)
+	elif structure_valid:
+		preview_zoom = minf(panel.x, panel.y) * 0.27 / maxf(0.000001, HULL_ART.SHIPYARD_HALF_LENGTH * CAMERA_VIEW.ship_art_scale(preview_fit, 1.0))
 	preview_poses = {}
 	for ship_id in poses:
 		var entry: Dictionary = poses[ship_id].duplicate()
@@ -6841,13 +6863,14 @@ func _update_unit_camera(state: Dictionary, poses: Dictionary, delta: float) -> 
 		material.set_shader_parameter("camera_reference_aspect", reference_size.x / reference_size.y)
 		material.set_shader_parameter("camera_shift", main_material.get_shader_parameter("camera_shift"))
 		material.set_shader_parameter("camera_zoom_log", main_material.get_shader_parameter("camera_zoom_log"))
-	selection_inspector.show_camera(pose["direction"])
+	preview_camera_ready = true
+	selection_inspector.show_camera(Vector2.UP if structure_valid else pose["direction"])
 	selection_inspector.preview_canvas.queue_redraw()
 	selection_inspector.preview_fog.queue_redraw()
 	selection_inspector.preview_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 func _draw_unit_camera_fog() -> void:
-	if preview_poses.is_empty() or fog_state.texture == null:
+	if not preview_camera_ready or fog_state.texture == null:
 		return
 	var square: Vector2 = Vector2(selection_inspector.preview_viewport.size)
 	var scale: float = preview_fit * preview_zoom
@@ -6855,7 +6878,7 @@ func _draw_unit_camera_fog() -> void:
 	fog_state.draw(selection_inspector.preview_fog, Rect2(Vector2.ZERO, square), map_rect, _map_size())
 
 func _draw_unit_camera() -> void:
-	if preview_poses.is_empty() or not preview_poses.has(selection_inspector.preview_id()):
+	if not preview_camera_ready:
 		return
 	# The drawing calls are synchronous; all canvas-bound instances have
 	# their own nodes and GPU buffers. Restore the main context immediately.

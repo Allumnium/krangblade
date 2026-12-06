@@ -139,7 +139,7 @@ func build_preview(parent: Container) -> void:
 	preview_display.add_child(preview_image)
 	preview_image.hide()
 	preview_empty = Label.new()
-	preview_empty.text = "No unit"
+	preview_empty.text = "No selection"
 	preview_empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	preview_empty.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	preview_empty.mouse_filter = Control.MOUSE_FILTER_IGNORE
