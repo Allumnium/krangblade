@@ -105,6 +105,11 @@ var last_sent_motion: Dictionary = {}
 const MOTION_REFRESH_TICKS: int = 10
 
 func _ready() -> void:
+	# Global policy: Tab and Shift+Tab belong to RTS selection subgroups.
+	# Also enforce at startup if a future editor rewrites built-in bindings.
+	for action in [&"ui_focus_next", &"ui_focus_prev"]:
+		if InputMap.has_action(action):
+			InputMap.action_erase_events(action)
 	multiplayer.peer_connected.connect(_peer_connected)
 	multiplayer.peer_disconnected.connect(_peer_disconnected)
 	multiplayer.connected_to_server.connect(_connected)

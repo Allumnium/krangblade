@@ -17,6 +17,15 @@ var selection_portrait_shield: Label
 var selection_grid: GridContainer
 var selection_tiles: Dictionary = {}
 var selection_icons: Dictionary = {}
+var preview_slot: VBoxContainer
+var preview_spacer: Control
+var preview_viewport: SubViewport
+var preview_canvas: Control
+var preview_ship: Dictionary = {}
+var preview_pose: Dictionary = {}
+var preview_texture: Texture2D
+var preview_color: Callable
+var preview_thrust: float = 0.0
 const PORTRAIT_GREEN = Color("#55c88b")
 const PORTRAIT_ORANGE = Color("#eaa04c")
 const PORTRAIT_RED = Color("#e45b60")
@@ -26,6 +35,147 @@ func configure(art: HULL_ART, color_query: Callable, shield_query: Callable) -> 
 	hull_art = art
 	health_color = color_query
 	shield_fraction = shield_query
+
+# One stable type/id ordering drives both the tile grid and command focus.
+static func ordered_ships(state: Dictionary, ids: Array[int], primary: int = -1) -> Array:
+	var wanted: Dictionary = {}
+	for id in ids:
+		wanted[id] = true
+	if primary >= 0:
+		wanted[primary] = true
+	var entries: Array = []
+	for craft in state.get("ships", []) if not wanted.is_empty() else []:
+		if wanted.has(int(craft["id"])):
+			entries.append(craft)
+	entries.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var ka: String = str(a["kind"])
+		var kb: String = str(b["kind"])
+		return int(a["id"]) < int(b["id"]) if ka == kb else ka < kb)
+	return entries
+
+static func command_types(state: Dictionary, ids: Array[int], owner: int) -> Array[String]:
+	var types: Array[String] = []
+	for craft in ordered_ships(state, ids):
+		var kind: String = str(craft["kind"])
+		if int(craft["owner"]) == owner and kind != "probe" and not ECONOMY.is_static_structure(craft) and not ECONOMY.colony_morphing(craft) and not types.has(kind):
+			types.append(kind)
+	return types
+
+static func next_type(types: Array[String], current: String, reverse: bool) -> String:
+	if types.is_empty():
+		return ""
+	var index: int = types.find(current)
+	if index < 0:
+		return types[-1] if reverse else types[0]
+	return types[posmod(index + (-1 if reverse else 1), types.size())]
+
+static func preview_target(state: Dictionary, ids: Array[int], primary: int, focused_kind: String, owner: int) -> Dictionary:
+	var entries: Array = ordered_ships(state, ids, primary)
+	if not focused_kind.is_empty():
+		for craft in entries:
+			if str(craft["kind"]) == focused_kind and int(craft["owner"]) == owner:
+				return craft
+		return {}
+	for craft in entries:
+		if int(craft["id"]) == primary:
+			return craft
+	return entries[0] if not entries.is_empty() else {}
+
+func build_preview(parent: Container, empire_color: Callable) -> void:
+	preview_color = empire_color
+	preview_slot = VBoxContainer.new()
+	preview_slot.name = "SelectedUnitViewportColumn"
+	preview_slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	preview_slot.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	preview_slot.add_theme_constant_override("separation", 4)
+	parent.add_child(preview_slot)
+	preview_spacer = Control.new()
+	preview_spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	preview_slot.add_child(preview_spacer)
+	var panel := PanelContainer.new()
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	panel.add_theme_stylebox_override("panel", HUD.surface(HUD.CONSOLE_BACKGROUND, Color("#345570"), 2, 3))
+	preview_slot.add_child(panel)
+	var container := SubViewportContainer.new()
+	container.name = "SelectedUnitViewport"
+	container.stretch = true
+	container.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	container.focus_mode = Control.FOCUS_NONE
+	container.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	panel.add_child(container)
+	preview_viewport = SubViewport.new()
+	preview_viewport.disable_3d = true
+	preview_viewport.gui_disable_input = true
+	preview_viewport.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
+	container.add_child(preview_viewport)
+	preview_canvas = Control.new()
+	preview_canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	preview_canvas.clip_contents = true
+	preview_canvas.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	preview_viewport.add_child(preview_canvas)
+	preview_canvas.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	preview_canvas.draw.connect(_draw_preview)
+	preview_canvas.resized.connect(preview_canvas.queue_redraw)
+
+func layout_preview(width: float, inset: float) -> void:
+	if is_instance_valid(preview_slot):
+		preview_slot.custom_minimum_size.x = width
+		preview_spacer.custom_minimum_size.y = inset
+
+func refresh_preview(ship: Dictionary) -> void:
+	if not is_instance_valid(preview_canvas):
+		return
+	if int(preview_ship.get("id", -1)) != int(ship.get("id", -1)):
+		preview_pose = {}
+		preview_thrust = 0.0
+	preview_ship = ship
+	preview_texture = null
+	if not ship.is_empty():
+		preview_texture = hull_art.hull_texture(str(ship["kind"]), preview_color.call(int(ship["owner"])), true, int(ship["owner"]))
+	preview_canvas.queue_redraw()
+
+func preview_id() -> int:
+	return int(preview_ship.get("id", -1))
+
+func refresh_preview_pose(poses: Dictionary, thrust: float) -> void:
+	if not is_instance_valid(preview_canvas) or preview_ship.is_empty():
+		return
+	preview_pose = poses.get(preview_id(), {})
+	preview_thrust = thrust
+	preview_canvas.queue_redraw()
+
+func _draw_preview() -> void:
+	var bounds := Rect2(Vector2.ZERO, preview_canvas.size)
+	preview_canvas.draw_rect(bounds, Color("#07131f"))
+	for i in range(18):
+		var uv := Vector2(float(posmod(i * 137 + 29, 997)), float(posmod(i * 233 + 61, 991))) / Vector2(997.0, 991.0)
+		preview_canvas.draw_circle(bounds.size * uv, 0.7, Color("#4f677a"))
+	var font: Font = ThemeDB.fallback_font
+	if preview_ship.is_empty() or preview_pose.is_empty() or preview_texture == null:
+		preview_canvas.draw_string(font, Vector2(0.0, bounds.size.y * 0.5), "No unit", HORIZONTAL_ALIGNMENT_CENTER, bounds.size.x, 12, HUD.MUTED)
+		return
+	var kind: String = str(preview_ship["kind"])
+	var name: String = str(ECONOMY.campaign_unit_definition(preview_ship).get("name", UI_TEXT.ship_kind_name(kind)))
+	var direction: Vector2 = preview_pose.get("direction", Vector2.UP)
+	var center: Vector2 = bounds.size * Vector2(0.5, 0.52)
+	var radius: float = maxf(1.0, minf(bounds.size.x, bounds.size.y - 38.0) * 0.43)
+	if preview_thrust > 0.01 and not ECONOMY.is_static_structure(preview_ship):
+		var tail: Vector2 = center - direction * radius * 0.65
+		preview_canvas.draw_line(tail, tail - direction * radius * clampf(preview_thrust, 0.05, 0.65), Color("#64c9ff"), 2.0, true)
+	var shield: float = shield_fraction.call(preview_ship)
+	if shield > 0.0:
+		preview_canvas.draw_arc(center, radius * 0.95, 0.0, TAU, 48, Color(0.35, 0.72, 1.0, 0.18 + 0.42 * shield), 1.0, true)
+	preview_canvas.draw_set_transform(center, direction.angle() + HULL_ART.sprite_heading_offset(kind))
+	preview_canvas.draw_texture_rect(preview_texture, Rect2(-Vector2.ONE * radius, Vector2.ONE * radius * 2.0), false)
+	preview_canvas.draw_set_transform(Vector2.ZERO)
+	preview_canvas.draw_string(font, Vector2(2.0, 14.0), name, HORIZONTAL_ALIGNMENT_CENTER, maxf(0.0, bounds.size.x - 4.0), 12, Color.WHITE)
+	var maximum: float = ECONOMY.hull_max_hp(preview_ship)
+	var hp: float = float(preview_ship.get("hp", maximum))
+	var ratio: float = clampf(hp / maxf(1.0, maximum), 0.0, 1.0)
+	var bar := Rect2(Vector2(7.0, bounds.size.y - 10.0), Vector2(maxf(0.0, bounds.size.x - 14.0), 3.0))
+	preview_canvas.draw_rect(bar, Color("#203545"))
+	preview_canvas.draw_rect(Rect2(bar.position, Vector2(bar.size.x * ratio, bar.size.y)), damage_text_color(ratio))
 
 func build_tiles(ship_overview: VBoxContainer) -> void:
 	selection_grid = GridContainer.new()
@@ -201,15 +351,10 @@ func damage_portrait(kind: String, owner: int, fraction: float) -> Texture2D:
 
 func refresh_tiles(state: Dictionary, selected_units: Array[int], selected_ship_id: int, select_tile: Callable, focused_kind: String, owner: int) -> void:
 	var living: Dictionary = {}
-	var wanted: Dictionary = {}
-	for id in selected_units:
-		wanted[id] = true
-	if selected_ship_id >= 0:
-		wanted[selected_ship_id] = true
-	for craft in state.get("ships", []) if not wanted.is_empty() else []:
+	var ordered: Array = ordered_ships(state, selected_units, selected_ship_id)
+	for index in range(ordered.size()):
+		var craft: Dictionary = ordered[index]
 		var id: int = int(craft["id"])
-		if not wanted.has(id):
-			continue
 		living[id] = true
 		var tile: Button
 		if selection_tiles.has(id):
@@ -220,11 +365,13 @@ func refresh_tiles(state: Dictionary, selected_units: Array[int], selected_ship_
 			tile.pressed.connect(select_tile.bind(id))
 			selection_grid.add_child(tile)
 			selection_tiles[id] = tile
+		if tile.get_index() != index:
+			selection_grid.move_child(tile, index)
 		var focused: bool = not focused_kind.is_empty() and str(craft["kind"]) == focused_kind and int(craft["owner"]) == owner
-		if bool(tile.get_meta("command_focused", false)) != focused:
+		if not tile.has_meta("command_focused") or bool(tile.get_meta("command_focused")) != focused:
 			tile.set_meta("command_focused", focused)
-			tile.add_theme_stylebox_override("normal", HUD.surface(HUD.CONSOLE_BACKGROUND, Color.WHITE if focused else Color("#284661"), 2, 2))
-			tile.add_theme_stylebox_override("hover", HUD.surface(HUD.CONSOLE_BACKGROUND.lightened(0.06), Color.WHITE if focused else HUD.ACCENT, 2, 2))
+			tile.add_theme_stylebox_override("normal", HUD.surface(HUD.CONSOLE_BACKGROUND, Color.WHITE if focused else PORTRAIT_GREEN, 2, 2))
+			tile.add_theme_stylebox_override("hover", HUD.surface(HUD.CONSOLE_BACKGROUND.lightened(0.06), Color.WHITE if focused else PORTRAIT_GREEN.lightened(0.2), 2, 2))
 		var maximum: float = ECONOMY.hull_max_hp(craft)
 		var hp: float = clampf(float(craft.get("hp", maximum)) / maxf(1.0, maximum), 0.0, 1.0)
 		tile.icon = damage_portrait(str(craft["kind"]), int(craft["owner"]), hp)

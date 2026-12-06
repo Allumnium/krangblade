@@ -1155,6 +1155,7 @@ func _build_command_deck() -> void:
 	_build_control_group_strip()
 	_build_global_selection_strip()
 	console_center.add_child(empty_selection)
+	selection_inspector.build_preview(deck, _empire_color)
 	# Keep the right wing's footprint in the normal deck; its actual panel
 	# may extend upward for Trade without resizing the minimap or camera.
 	inspector_slot = Control.new()
@@ -1477,6 +1478,7 @@ func _layout_console() -> void:
 	# SC2-style raised wings: minimap and commands use the full deck height;
 	# selection details begin 20% lower, leaving more map visible centrally.
 	console_center_spacer.custom_minimum_size.y = roundf(height * 0.20)
+	selection_inspector.layout_preview(clampf(floorf(size.x * 0.13), 96.0, 184.0), console_center_spacer.custom_minimum_size.y)
 	console_profile.queue_redraw()
 	# Do not force the center wider than its allotted column.
 	overview_panel.custom_minimum_size.x = 0.0
@@ -4074,6 +4076,7 @@ func _refresh() -> void:
 	ship_detail.visible = other_selected
 	_sync_command_kind(state)
 	selection_inspector.refresh_tiles(state, selected_units, selected_ship_id, _select_tile, command_kind, _me())
+	selection_inspector.refresh_preview(SELECTION_INSPECTOR.preview_target(state, selected_units, selected_ship_id, command_kind, _me()) if ship_selected else {})
 	if not ship_selected and not (yard_selected and not _selected_yards(state, true).is_empty() and pending_command == "rally"):
 		pending_command = ""
 		_refresh_command_mode()
@@ -4685,7 +4688,7 @@ func _layout_control_group_strip() -> void:
 	if not is_instance_valid(control_group_strip):
 		return
 	var left: float = console_center_spacer.global_position.x
-	var right: float = inspector_slot.global_position.x if is_instance_valid(inspector_slot) else left + console_center.size.x
+	var right: float = console_center.global_position.x + console_center.size.x
 	var bottom: float = console_center_spacer.global_position.y + console_center_spacer.size.y + console_center.get_theme_constant("separation") - 3.0
 	var group_min: float = control_group_strip.get_combined_minimum_size().x
 	var group_right: float = right
@@ -5414,13 +5417,7 @@ func _command_at(point: Vector2, force_position: bool = false, patrol: bool = fa
 		session.call("request_unit_orders", entries, append)
 
 func _command_kinds(state: Dictionary) -> Array[String]:
-	var kinds: Array[String] = []
-	for craft in state.get("ships", []):
-		var kind: String = str(craft["kind"])
-		if selected_units.has(int(craft["id"])) and int(craft["owner"]) == _me() and kind != "probe" and not ECONOMY.is_static_structure(craft) and not ECONOMY.colony_morphing(craft) and not kinds.has(kind):
-			kinds.append(kind)
-	kinds.sort()
-	return kinds
+	return SELECTION_INSPECTOR.command_types(state, selected_units, _me())
 
 func _sync_command_kind(state: Dictionary) -> void:
 	var kinds: Array[String] = _command_kinds(state)
@@ -5470,7 +5467,7 @@ func _cycle_command_kind(reverse: bool) -> bool:
 	var kinds: Array[String] = _command_kinds(state)
 	if kinds.size() < 2:
 		return false
-	command_kind = kinds[posmod(kinds.find(command_kind) + (-1 if reverse else 1), kinds.size())]
+	command_kind = SELECTION_INSPECTOR.next_type(kinds, command_kind, reverse)
 	constructor_build_open = false
 	pending_command = ""
 	formation_button = 0
@@ -6194,6 +6191,14 @@ func _on_economy_changed() -> void:
 	_profiling_publication = false
 
 func _input(event: InputEvent) -> void:
+	# Reserve Tab before GUI controls can consume it; no station fallback.
+	if event is InputEventKey and event.physical_keycode in [KEY_TAB, KEY_BACKTAB]:
+		if event.pressed and not event.echo and not event.ctrl_pressed and not event.alt_pressed and not event.meta_pressed and direct_control_id < 0 and is_instance_valid(match_menu) and str(session.get("phase")) == "match" and not _dev_console_modal_open() and not notice_ui.is_open():
+			var focus: Control = get_viewport().gui_get_focus_owner()
+			if not (focus is LineEdit or focus is TextEdit):
+				_cycle_command_kind(event.shift_pressed or event.physical_keycode == KEY_BACKTAB)
+		get_viewport().set_input_as_handled()
+		return
 	if empire_ui.dialog_visible() and not empire_ui.war_confirmation_visible():
 		if event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT, MOUSE_BUTTON_MIDDLE]:
 			if empire_ui.dismiss_outside(get_viewport().get_mouse_position()):
@@ -6295,13 +6300,6 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	elif key == KEY_SPACE and not event.ctrl_pressed and not event.alt_pressed and not event.meta_pressed:
 		if conquest_ui.dialog_visible() or not conquest_ui.activate_latest_notification():
 			return
-	elif key == KEY_TAB and not event.ctrl_pressed and not event.alt_pressed and not event.meta_pressed:
-		if conquest_ui.dialog_visible():
-			return
-		if selected_units.size() > 1:
-			_cycle_command_kind(event.shift_pressed)
-		elif not _cycle_owned_station(event.shift_pressed):
-			return
 	elif binding == _empire_hotkey():
 		_toggle_empire()
 	elif binding == hotkeys.value("focus", hotkeys.overrides):
@@ -6311,23 +6309,6 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	elif not hotkeys.trigger(binding):
 		return
 	get_viewport().set_input_as_handled()
-
-func _cycle_owned_station(reverse: bool) -> bool:
-	var state: Dictionary = _state()
-	var owned: Array[int] = []
-	for index in range(state.get("planets", []).size()):
-		var system: Dictionary = state["planets"][index]
-		if int(system["owner"]) == _me() and ECONOMY.has_station(system):
-			owned.append(index)
-	if owned.is_empty():
-		return false
-	var at: int = owned.find(selected)
-	var index: int = owned[posmod(at + (-1 if reverse else 1), owned.size())] if at >= 0 else (owned.back() if reverse else owned[0])
-	_select_building_ref(Vector2i(index, 0), "station")
-	_center_world(ECONOMY.station_position(state, index, celestial_view.orbit_time(state)))
-	_position_territory()
-	map_canvas.queue_redraw()
-	return true
 
 func _build_global_selection_strip() -> void:
 	global_selection_strip = HBoxContainer.new()
@@ -6525,6 +6506,7 @@ func _process(delta: float) -> void:
 		celestial_view.update_orbit_clock(state, delta)
 		celestial_view.update_planet_detail(state, delta, _fit(), camera.zoom)
 		var poses: Dictionary = _ship_poses(state, delta)
+		selection_inspector.refresh_preview_pose(poses, ship_motion.thrust_for(selection_inspector.preview_id()))
 		if ship_velocity.is_visible_in_tree():
 			var pose: Dictionary = poses.get(selected_ship_id, {})
 			var velocity: Vector2 = pose.get("velocity", Vector2.ZERO)
