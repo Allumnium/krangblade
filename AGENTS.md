@@ -1,5 +1,7 @@
 # Solarchy — standing project instructions
 
+- v0.212.2: Publish eight approved Callum Marcus unit voice clips; import and campaign regression passed on runner. Listening and multiplayer validation pending.
+
 - v0.212.1: Prepare bounded eight-line Marcus command voice generation using locked Callum cast and existing unit radio processing. Main-push workflow uses existing secret, preserves raw takes in artifact, imports and tests complete batch before versioned publication; no gameplay changes. Generation, listening and multiplayer validation pending.
 
 - v0.212.0: Named campaign unit foundation: Scout - Marcus has distinct scout_marcus campaign definition and per-instance identity, reuses base Scout hull behavior, configurable hull HP and pilot voice role, cannot disband even when combat unlocked, and must survive Chapter 1. Missing Marcus command audio stays silent rather than using ordinary Scout. Fix radio expression lookup by authored line ID and campaign regression diplomacy argument parse error. Record approved longer mission flight trail/rescue/evasion/services/gateway pursuit; abilities and recording production remain pending. Static review; CI/runtime pending.
