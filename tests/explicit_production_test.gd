@@ -33,24 +33,21 @@ func _initialize() -> void:
 	var bodies: Array = E.system_bodies(p, int(state["map"]["seed"]), 0)
 	var site: int = E.planetary_resource_slot(bodies, "Food")
 	var before_stock: Dictionary = p["stock"].duplicate()
-	assert(not E.authority_operation_for(state, 1, 0, "planet_build", "%d:Food" % bodies.size()))
+	assert(not E.authority_operation_for(state, 1, 0, "planet_build", "%d:Food" % site))
+	assert(not E.authority_operation_for(state, 1, 0, "economy", "Food"))
 	assert(p["stock"] == before_stock and p["queue"].is_empty())
-	assert(E.authority_operation_for(state, 1, 0, "planet_build", "%d:Food" % site))
-	assert(int(p["queue"][0]["planet_slot"]) == site)
-	assert(E.planetary_upgrade_slot(state, 0, p["queue"][0]) == site)
-	var work: int = ceili(float(p["queue"][0]["work"]))
-	for year in range(work):
+	assert(E.authority_operation_for(state, 1, 0, "attachment", "agriculture:2"))
+	assert(E.rate(p, "Food") == E.STATION_BASE_FOOD)
+	for year in range(20):
 		E.step(state, 1.0)
-	assert(E.rate(p, "Food") == E.STATION_BASE_FOOD and p["queue"][0].has("delivery_slot"))
-	for year in range(ceili(E.PLANET_UPGRADE_DELIVERY_TIME)):
+	assert(E.authority_operation_for(state, 1, 0, "attachment", "industry:3"))
+	for year in range(8):
 		E.step(state, 1.0)
-	assert(E.rate(p, "Food") > E.STATION_BASE_FOOD and E.rate(p, "Metals") == 0.0 and E.rate(p, "Crystals") == 0.0)
-	assert(E.planet_building_level(p, bodies, site, "Food") == 1)
-	assert(E.enqueue(state, 1, 0, "economy", "Metals"))
-	assert(E.enqueue(state, 1, 0, "economy", "Crystals"))
-	for year in range(65):
-		E.step(state, 1.0)
-	assert(E.rate(p, "Metals") > 0.0 and E.rate(p, "Crystals") > 0.0)
+	assert(E.rate(p, "Food") > E.STATION_BASE_FOOD and E.rate(p, "Metals") > 0.0)
+	assert(E.rate(p, "Crystals") == 0.0 and p["buildings"].is_empty())
+	assert(E.free_attachment_port(p) == 0)
+	assert(not E.authority_operation_for(state, 1, 0, "economy", "warehouse"))
+	assert(not E.authority_operation_for(state, 1, 0, "attachment", "warehouse"))
 	var rates: Dictionary = {}
 	for resource in E.RESOURCES:
 		rates[resource] = E.rate(p, resource)
