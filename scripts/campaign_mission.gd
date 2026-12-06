@@ -3,15 +3,25 @@ extends RefCounted
 ## owns solo launch; local UI consumes immutable ordered message snapshots.
 const DIALOGUE = preload("res://scripts/campaign_dialogue.gd")
 const INVESTIGATION_RADIUS: float = 650.0
+const RESCUE_CONTACT_RADIUS: float = 500.0
+const RESCUE_SAFE_RADIUS: float = 650.0
 
 # Distinct campaign unit identities deliberately reuse proven hull behavior.
 # Never add these IDs to the standard shipyard recipe roster.
 const NAMED_UNITS = {
-	"scout_marcus": {"hull": "scout", "name": "Scout - Marcus", "voice": "marcus", "disbandable": false, "hp_multiplier": 1.0, "abilities": []}
+	"scout_marcus": {"hull": "scout", "name": "Scout - Marcus", "voice": "marcus", "disbandable": false, "hp_multiplier": 1.0, "abilities": []},
+	"rescue_transport": {"hull": "ship", "name": "Damaged Transport", "voice": "", "disbandable": false, "hp_multiplier": 1.0, "abilities": []}
 }
 
 static func named_unit(id: String) -> Dictionary:
 	return NAMED_UNITS.get(id, {}).duplicate(true)
+
+# The distress beacon lies along the previous convoy leg, away from the star.
+static func rescue_point(map_data: Dictionary) -> Vector2:
+	var sites: Array = map_data["campaign_route"]["survey_systems"]
+	var end: Vector2 = map_data["points"][int(sites[-1])]
+	var previous: Vector2 = map_data["points"][int(sites[-2])]
+	return end + end.direction_to(previous) * 850.0
 
 static func _radio(key: String) -> Dictionary:
 	return DIALOGUE.live_action(1, key)
@@ -26,8 +36,10 @@ static func definition(chapter: int) -> Dictionary:
 			"start_actions": [_radio("arrival"), _radio("arrival_reply")],
 			"failure_actions": [_radio("failure")], "success_actions": [_radio("success")],
 			"objectives": [
-				{"id": "survey_systems", "text": "Investigate convoy trail", "metric": "investigated_sites", "target": 3.0, "actions": [_radio("gate")]},
-				{"id": "survey_gate", "text": "Discover the alternate gateway", "metric": "alternate_gate", "target": 1.0, "requires": ["survey_systems"]},
+				{"id": "survey_systems", "text": "Investigate convoy trail", "metric": "investigated_sites", "target": 3.0, "actions": [{ "kind": "flag", "id": "rescue_available" }, _radio("rescue_signal")]},
+				{"id": "rescue_contact", "text": "Approach the damaged transport", "metric": "rescue_contact", "target": 1.0, "requires": ["survey_systems"], "actions": [{"kind": "flag", "id": "rescue_contacted"}, _radio("rescue_contact")]},
+				{"id": "rescue_escort", "text": "Lead the transport back to Meridian Station", "metric": "rescue_safe", "target": 1.0, "requires": ["rescue_contact"], "actions": [{"kind": "flag", "id": "rescue_finished"}, _radio("rescue_safe"), _radio("gate")]},
+				{"id": "survey_gate", "text": "Discover the alternate gateway", "metric": "alternate_gate", "target": 1.0, "requires": ["rescue_escort"]},
 				{"id": "confirm_route", "text": "Travel through the alternate gateway", "metric": "scout_arrived", "target": 1.0, "requires": ["survey_gate"], "actions": [{"kind": "flag", "id": "route_surveyed"}, _radio("route_confirm"), _radio("route_reply")]}
 			]}
 	return {"chapter": chapter, "seed": 8100 + chapter, "layout": "Hub", "opponents": [2],
