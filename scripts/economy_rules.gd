@@ -4320,6 +4320,7 @@ static func _work_planet(state: Dictionary, index: int, dt: float, basis: Dictio
 		p["demographic_rate"] = (float(p["population"]) - before_population) / maxf(EPS, dt)
 	p["farm_factor"] = 1.0
 	_produce_planet_resources(state, p, dt, basis, empire_demographics)
+	_work_attachment_research(state, p, dt)
 	if not p["queue"].is_empty() or not p.get("station_sites", []).is_empty():
 		_work_station_queue(state, index, p, dt)
 	if not state.has("diplomacy") or state.get("ai_players", []).has(int(p["owner"])) or is_imperial_owner(state, int(p["owner"])):
@@ -9622,28 +9623,35 @@ static func _record_shared_research_contribution(state: Dictionary, owner: int, 
 	research["contributions"] = all_contributions
 
 
-static func _contribute_shared_research(state: Dictionary, ship: Dictionary, dt: float) -> float:
-	var owner: int = int(ship.get("owner", 0))
+# Facility work is authoritative and consumes actual station stock. A
+# completed project uses the same adoption transaction as older research.
+static func _work_attachment_research(state: Dictionary, p: Dictionary, dt: float) -> void:
+	if dt <= 0.0 or not has_station(p):
+		return
+	var owner: int = int(p["owner"])
+	if owner <= 0 or state.get("eliminated", []).has(owner) or not state.get("match_result", {}).is_empty():
+		return
+	var levels: int = 0
+	for module in p.get("attachments", []):
+		if module.get("kind", "") == "laboratory" and bool(module.get("completed", false)) and float(module.get("hp", 0.0)) > EPS:
+			levels += int(module.get("level", 1))
+	if levels <= 0:
+		return
 	var research: Dictionary = research_state_for(state, owner)
-	if str(research.get("active", "")).is_empty() or not is_finite(dt) or dt <= 0.0:
-		return 0.0
-	if owner <= 0 or not state.get("teams", {}).has(owner) or state.get("eliminated", []).has(owner) or not _research_supply_available(state, ship):
-		return 0.0
-	if (ship.get("motion_velocity", Vector2.ZERO) as Vector2).length_squared() > 1.0:
-		return 0.0
-	var cargo: Dictionary = ship["cargo"]
-	var remaining: float = maxf(0.0, float(research["cost"]) - float(research["progress"]))
-	# Work is measured in RP; only the operating supply is measured in Crystals.
+	if str(research.get("active", "")).is_empty():
+		return
 	var point_rate: float = RESEARCH_POINTS_PER_SECOND * (0.5 if is_imperial_owner(state, owner) else 1.0)
 	var crystal_per_point: float = RESEARCH_CRYSTALS_PER_SECOND / point_rate
-	var amount: float = minf(remaining, minf(float(cargo.get("Crystals", 0.0)) / crystal_per_point, dt * point_rate))
-	if amount <= 0.0:
-		return 0.0
-	var consumed: float = amount * crystal_per_point
-	cargo["Crystals"] = maxf(0.0, float(cargo["Crystals"]) - consumed)
+	var remaining: float = maxf(0.0, float(research["cost"]) - float(research["progress"]))
+	var amount: float = minf(remaining, minf(float(p["stock"].get("Crystals", 0.0)) / crystal_per_point, dt * point_rate * levels))
+	if amount <= EPS:
+		return
+	_spend_material(p, "Research", "Crystals", amount * crystal_per_point)
+	_apply_facility_research(state, owner, research, amount)
+
+static func _apply_facility_research(state: Dictionary, owner: int, research: Dictionary, amount: float) -> void:
 	research["progress"] = minf(float(research["cost"]), float(research["progress"]) + amount)
 	_record_shared_research_contribution(state, owner, amount)
-	adjust_imperial_favor(state, owner, consumed / RESEARCH_CRYSTALS_PER_FAVOR, "Research")
 	if float(research["progress"]) >= float(research["cost"]):
 		var completed_id: String = str(research["active"])
 		research["completed"].append(completed_id)
@@ -9676,6 +9684,28 @@ static func _contribute_shared_research(state: Dictionary, ship: Dictionary, dt:
 			research["ballots"].clear()
 			research["vote_ready"] = {}
 			research["next_proposal_at"] = float(state.get("elapsed", 0.0)) + RESEARCH_PROPOSAL_DELAY
+
+static func _contribute_shared_research(state: Dictionary, ship: Dictionary, dt: float) -> float:
+	var owner: int = int(ship.get("owner", 0))
+	var research: Dictionary = research_state_for(state, owner)
+	if str(research.get("active", "")).is_empty() or not is_finite(dt) or dt <= 0.0:
+		return 0.0
+	if owner <= 0 or not state.get("teams", {}).has(owner) or state.get("eliminated", []).has(owner) or not _research_supply_available(state, ship):
+		return 0.0
+	if (ship.get("motion_velocity", Vector2.ZERO) as Vector2).length_squared() > 1.0:
+		return 0.0
+	var cargo: Dictionary = ship["cargo"]
+	var remaining: float = maxf(0.0, float(research["cost"]) - float(research["progress"]))
+	# Work is measured in RP; only the operating supply is measured in Crystals.
+	var point_rate: float = RESEARCH_POINTS_PER_SECOND * (0.5 if is_imperial_owner(state, owner) else 1.0)
+	var crystal_per_point: float = RESEARCH_CRYSTALS_PER_SECOND / point_rate
+	var amount: float = minf(remaining, minf(float(cargo.get("Crystals", 0.0)) / crystal_per_point, dt * point_rate))
+	if amount <= 0.0:
+		return 0.0
+	var consumed: float = amount * crystal_per_point
+	cargo["Crystals"] = maxf(0.0, float(cargo["Crystals"]) - consumed)
+	adjust_imperial_favor(state, owner, consumed / RESEARCH_CRYSTALS_PER_FAVOR, "Research")
+	_apply_facility_research(state, owner, research, amount)
 	ship["research_supply_status"] = "researching"
 	return amount
 
@@ -16222,6 +16252,20 @@ static func _ai_council_scores(state: Dictionary, player: int, options: Array) -
 
 static func _ai_research_policy(state: Dictionary, player: int) -> void:
 	if not has_research_facility(state, player):
+		if not individual_research_enabled(state) and not shared_research_enabled(state):
+			return
+		var candidate: int = -1
+		for index in range(state["planets"].size()):
+			var system: Dictionary = state["planets"][index]
+			if int(system["owner"]) != player or not has_station(system):
+				continue
+			for job in system["queue"]:
+				if job["kind"] == "attachment" and job["target"] == "laboratory":
+					return
+			if candidate < 0 and free_attachment_port(system) > 0 and construction_affordable(state, system, attachment_recipe("laboratory")):
+				candidate = index
+		if candidate >= 0:
+			enqueue(state, player, candidate, "attachment", "laboratory")
 		return
 	if individual_research_enabled(state):
 		var own_research: Dictionary = research_state_for(state, player)

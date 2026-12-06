@@ -40,6 +40,8 @@ func _job_name(item: Dictionary, selected_system: Dictionary) -> String:
 		"orbital_housing": return "Orbital Eco-Housing"
 		"pds": return "PDS"
 		"yard": return "Build Shipyard %d" % int(item.get("station_slot", item["level"]))
+		"attachment": return "%s · Port %d" % [str(item["target"]).capitalize(), int(item["station_slot"])]
+		"attachment_upgrade": return "%s → Lv %d" % [str(item["target"]).capitalize(), int(item["level"])]
 		"yard_upgrade": return "Shipyard %d → Lv %d" % [ECONOMY.shipyard_port(selected_system, int(item["target"])), int(item["level"])]
 		"reinforced_plating": return "Plating"
 		"laser_matrix": return "Lasers"

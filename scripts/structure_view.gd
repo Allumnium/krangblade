@@ -223,3 +223,43 @@ func draw_shipyards(state: Dictionary, index: int, tint: Color, elapsed: float, 
 				hull.append(point + side * vertex.x * scale * 0.5 + axis * vertex.y * scale * 0.5)
 			draw_construction_shape(map_canvas, hull, u, tint, 0.75 * scale)
 			break
+
+
+# Physical modules occupy the same orbital ports as shipyards. The
+# silhouette is a compact service pod; its glyph distinguishes its role.
+func draw_attachments(state: Dictionary, index: int, tint: Color, elapsed: float, selected_buildings: Dictionary) -> void:
+	var system: Dictionary = state["planets"][index]
+	var center: Vector2 = screen_point.call(ECONOMY.station_position(state, index, elapsed))
+	var scale: float = ship_scale.call(true)
+	var entries: Array = system.get("attachments", []).duplicate()
+	var pending: Dictionary = ECONOMY.station_construction_job(system)
+	if pending.get("kind", "") == "attachment":
+		entries.append({"kind": pending["target"], "station_slot": pending["station_slot"], "level": 1, "completed": false, "progress": float(pending["progress"]) / maxf(ECONOMY.EPS, float(pending["work"]))})
+	for module in entries:
+		var port: int = int(module["station_slot"])
+		var point: Vector2 = screen_point.call(ECONOMY.shipyard_port_position(state, index, port, elapsed))
+		var radius: float = maxf(4.0, 20.0 * scale)
+		if not Rect2(Vector2.ZERO, map_canvas.size).grow(radius + 4.0).has_point(point):
+			continue
+		var axis: Vector2 = center.direction_to(point)
+		var side: Vector2 = axis.orthogonal()
+		var completed: bool = bool(module.get("completed", false))
+		if scale < 0.3:
+			map_canvas.draw_circle(point, 3.0, tint, true, -1.0, true)
+			continue
+		var shape := PackedVector2Array([point + axis * radius, point + axis * radius * 0.55 + side * radius * 0.8, point - axis * radius * 0.65 + side * radius * 0.8, point - axis * radius, point - axis * radius * 0.65 - side * radius * 0.8, point + axis * radius * 0.55 - side * radius * 0.8])
+		map_canvas.draw_line(point - axis * radius, center, Color("#526775"), maxf(1.0, scale * 2.0), true)
+		if not completed:
+			draw_construction_shape(map_canvas, shape, float(module.get("progress", 0.0)), tint, scale)
+			continue
+		map_canvas.draw_colored_polygon(shape, Color("#293b4b"))
+		var outline: PackedVector2Array = shape.duplicate()
+		outline.append(shape[0])
+		map_canvas.draw_polyline(outline, tint, maxf(1.0, scale), true)
+		var icon_key: String = str({"industry": "Metals", "agriculture": "Food", "habitation": "habitation", "warehouse": "warehouse", "laboratory": "science_ship", "fortification": "build_cannon"}.get(str(module["kind"]), "build"))
+		var icon: Texture2D = command_card_ui.icon(icon_key)
+		map_canvas.draw_texture_rect(icon, Rect2(point - Vector2.ONE * radius * 0.6, Vector2.ONE * radius * 1.2), false)
+		if selected_buildings.has(Vector2i(index, port)):
+			world_batches.draw_selection_ring(point, radius + 4.0)
+		var maximum: float = ECONOMY.YARD_HP * int(module.get("level", 1))
+		draw_damage_bar.call(point, radius, float(module.get("hp", maximum)) / maximum, -1.0)
