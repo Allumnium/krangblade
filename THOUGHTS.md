@@ -1,5 +1,7 @@
 # Solarchy — active thoughts
 
+- v0.226.0: REG-2 AI economy adoption. The AI prefers Industry, Agriculture, Habitation and Warehouse modules when it has a shipyard, a free port and sufficient funds. It upgrades existing modules and counts their output in industry and agriculture planning. Legacy construction remains the fallback until the tutorial and legacy economy are migrated. The station inspector includes finished module levels. Regional AI commissions a Scout before funding Laboratories. Fix civilian route functions returning untyped empty arrays for unknown routes, a runner failure observed in the two-player Crown ENet Harvester planner. Avoid redundant line-width arguments when rendering filled overview port markers. Focused module, civilian route and regional NPC checks passed locally.
+
 - v0.225.0: REG-2 module presentation and recall. Show three compact port markers at overview zoom for open, reserved and completed infrastructure. At local zoom, show distinct orbital silhouettes for Industry, Agriculture, Habitation, Warehouse, Laboratory and Fortification alongside the existing Shipyard. Bind one owned attachment to a control group, recall and center it through the existing selection camera, and prune a binding when its exact module ID is gone. Preserve the shared live/memory fog view. Godot parsing and headless startup passed; graphical readability and interaction playtest pending.
 
 - v0.224.0: REG-2 Shipyard replacement and station residents. Dismantling an owned Shipyard cancels and refunds pending yard jobs, returns half of actual completed construction and upgrade costs, and releases only its port. Free starters have no invested construction cost. Track construction identity for stale request rejection and use the same slot compaction as combat loss. Residents use one station population ledger and remain after yard loss. Extend the Individual network scenario through real yard replacement and per-peer snapshot acknowledgments. Update the old network opening assertion to match approved one-way Imperial vision, preserving the trade and neutral checks.
@@ -1765,6 +1767,8 @@ Status: user approved implementation in four independently versioned stages; v0.
 A running log of potential issues, UX improvements and gameplay ideas noticed during development. These are observations and proposals, not approved tasks. Use stable identifiers; label verified issues versus hypotheses, and keep entries concise. Update or deduplicate existing entries. Once an idea is resolved, move the full entry into THOUGHTS_ARCHIVE.md with its outcome and evidence. Approved work belongs in TODO.md.
 
 ## Active observations (v0.8.0)
+
+- REG-2 cutover dependency: the Imperial capital starts with three fully upgraded yards and legacy Food, Metals and storage tiers. Its capital fleet, neutral market and AI all depend on that opening. The station-only cutover needs explicit starting port roles and a crystal-supply check for nonregional maps before removing the legacy production and storage paths.
 
 - REG-2 module presentation to verify graphically: confirm all three status markers can be read against the station flag and fog memory, the transition to individual picking is apparent at local zoom, and a recalled module centers without changing map zoom.
 

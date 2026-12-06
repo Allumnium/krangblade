@@ -2771,8 +2771,15 @@ static func attachment_production_per_level(planet: Dictionary, resource: String
 		return FOOD_PER_LEVEL * modifier * _farm_bonus(planet)
 	return 0.0
 
+static func _production_attachment_kind(resource: String) -> String:
+	return "industry" if resource == "Metals" else "agriculture" if resource == "Food" else ""
+
+static func station_production_level(planet: Dictionary, resource: String) -> int:
+	var kind: String = _production_attachment_kind(resource)
+	return production_level(planet, resource) + (attachment_levels(planet, kind) if not kind.is_empty() else 0)
+
 static func attachment_production_rate(planet: Dictionary, resource: String) -> float:
-	var kind: String = "industry" if resource == "Metals" else "agriculture" if resource == "Food" else ""
+	var kind: String = _production_attachment_kind(resource)
 	if kind.is_empty():
 		return 0.0
 	return attachment_production_per_level(planet, resource) * attachment_levels(planet, kind)
@@ -4713,7 +4720,9 @@ static func _path(state: Dictionary, teams: Array[int], team: int, a: int, b: in
 			return []
 	elif teams[a] != team or teams[b] != team:
 		return []
-	return _rally_path(state, a, b) if _civilian_known_path(state, team, a, b) else []
+	if not _civilian_known_path(state, team, a, b):
+		return []
+	return _rally_path(state, a, b)
 
 static func _civilian_route_cache(state: Dictionary, teams: Array[int]) -> Dictionary:
 	var map_data: Dictionary = state["map"]
@@ -7038,7 +7047,9 @@ static func _mining_path(state: Dictionary, teams: Array[int], team: int, start:
 		return []
 	if not _civilian_transit_allowed(state, team, teams[start]) or not _civilian_transit_allowed(state, team, teams[goal]):
 		return []
-	return _rally_path(state, start, goal) if _civilian_known_path(state, team, start, goal) else []
+	if not _civilian_known_path(state, team, start, goal):
+		return []
+	return _rally_path(state, start, goal)
 
 static func _mining_depot(state: Dictionary, ship: Dictionary, teams: Array[int], team: int, anchor: int, resource: String, _cache: Dictionary, point: Vector2 = Vector2.INF, allow_full: bool = false) -> int:
 	var best: float = INF
@@ -16511,9 +16522,13 @@ static func _ai_turn(state: Dictionary, graph: Dictionary, player: int) -> void:
 		return
 	var conquest: bool = conquest_enabled(state)
 	var regional: bool = state["map"].has("regions")
+	var active_scout: bool = false
 	if conquest or regional or _ai_favor_tier(state, player) > 0:
 		for craft in state["ships"]:
-			if int(craft["owner"]) == player and craft["kind"] == "scout" and not autocast_enabled(craft, "explore"):
+			if int(craft["owner"]) != player or craft["kind"] != "scout":
+				continue
+			active_scout = true
+			if not autocast_enabled(craft, "explore"):
 				set_autocast(state, player, [craft["id"]], "explore", true)
 	var home: int = military_home(state, player)
 	if home < 0:
@@ -16524,13 +16539,13 @@ static func _ai_turn(state: Dictionary, graph: Dictionary, player: int) -> void:
 	var owned: Array[int] = census["owned"]
 	var counts: Dictionary = census["counts"]
 	# Regional openings need a commissioned Scout before reserving Lab funds.
-	if not regional or counts["scout"] > 0:
+	if not regional or active_scout:
 		_ai_research_policy(state, player)
 	var reserved: Dictionary = census["reserved"]
 	# Develop and defend each existing system before committing another colony.
 	var developed: bool = owned.all(func(node: int) -> bool:
 		var p: Dictionary = planets[node]
-		return operational_shipyards(p) > 0 and (not has_planets(p) or production_level(p, "Food") > 0))
+		return operational_shipyards(p) > 0 and (not has_planets(p) or station_production_level(p, "Food") > 0))
 	var expansion_ready: bool = developed and counts["fighter"] >= maxi(3, owned.size() * 2) and reserved.is_empty()
 	if expansion_ready:
 		for ship in census["idle_colonies"]:
@@ -16545,11 +16560,12 @@ static func _ai_turn(state: Dictionary, graph: Dictionary, player: int) -> void:
 		if not (p["queue"] as Array).is_empty():
 			continue
 		if not has_planets(p) and float(p["population"]) < ORBITAL_HOUSING_POPULATION:
-			enqueue(state, player, index, "economy", "orbital_housing")
+			if not _ai_queue_economy_attachment(state, player, index, "orbital_housing"):
+				enqueue(state, player, index, "economy", "orbital_housing")
 			continue
 		var goal: Array = _ai_station_goal(state, player, home, index, census, expansion)
 		# Basic infrastructure remains a prerequisite.
-		if operational_shipyards(p) > 0 and (production_level(p, "Metals") > 0 or (conquest and not has_planets(p))) and (not has_planets(p) or production_level(p, "Food") > 0):
+		if operational_shipyards(p) > 0 and (station_production_level(p, "Metals") > 0 or (conquest and not has_planets(p))) and (not has_planets(p) or station_production_level(p, "Food") > 0):
 			if conquest:
 				goal = _ai_conquest_station_goal(state, player, p, census, goal, expansion and counts["colony_ship"] == 0 and index == home)
 			elif regional and index == home and counts["scout"] == 0:
@@ -16611,7 +16627,7 @@ static func _ai_conquest_station_goal(state: Dictionary, player: int, p: Diction
 				return ["miner", ""]
 			if spare >= ship_upkeep("fighter") and counts["fighter"] < mini(32, target * 2):
 				return ["fighter", ""]
-			if production_available(p, "Metals") and production_level(p, "Metals") < 2:
+			if production_available(p, "Metals") and station_production_level(p, "Metals") < 2:
 				return ["economy", "Metals"]
 			if has_planets(p) and next_habitation_level(p) <= habitation_level_cap(p, state):
 				return ["economy", "habitation"]
@@ -16827,7 +16843,7 @@ static func _ai_census(state: Dictionary, player: int, home: int) -> Dictionary:
 		for job in p["queue"]:
 			if SHIP_KINDS.has(job["kind"]):
 				counts[job["kind"]] += 1
-		var producer: bool = production_level(p, "Metals") > 0
+		var producer: bool = station_production_level(p, "Metals") > 0
 		set_thresholds(state, player, index, "Metals", 10.0 if bool(p["home"]) else (35.0 if producer else 90.0), 40.0 if bool(p["home"]) else (60.0 if producer else 95.0))
 		var crystal_source: bool = production_level(p, "Crystals") > 0 and index != home
 		set_thresholds(state, player, index, "Crystals", 0.0 if crystal_source else 50.0, 5.0 if crystal_source else 90.0)
@@ -16841,12 +16857,12 @@ static func _ai_station_goal(state: Dictionary, player: int, home: int, index: i
 	var owned: Array[int] = census["owned"]
 	var counts: Dictionary = census["counts"]
 	var useful_fields: int = census["useful_fields"]
-	var level: int = production_level(p, "Metals")
+	var level: int = station_production_level(p, "Metals")
 	var abundance: float = float(p["abundance"].get("Metals", 0.0))
 	var action: String = ""
 	var target: String = ""
 	var has_yard: bool = operational_shipyards(p) > 0
-	if has_planets(p) and production_level(p, "Food") == 0:
+	if has_planets(p) and station_production_level(p, "Food") == 0:
 		action = "economy"
 		target = "Food"
 	elif abundance > 0.0 and level == 0:
@@ -16893,9 +16909,9 @@ static func _ai_late_station_goal(p: Dictionary, home: int, index: int, census: 
 	var owned: Array[int] = census["owned"]
 	var counts: Dictionary = census["counts"]
 	var useful_fields: int = census["useful_fields"]
-	var level: int = production_level(p, "Metals")
+	var level: int = station_production_level(p, "Metals")
 	var abundance: float = float(p["abundance"].get("Metals", 0.0))
-	var farm: int = production_level(p, "Food")
+	var farm: int = station_production_level(p, "Food")
 	var has_yard: bool = operational_shipyards(p) > 0
 	var action: String = ""
 	var target: String = ""
@@ -16933,6 +16949,21 @@ static func _ai_late_station_goal(p: Dictionary, home: int, index: int, census: 
 				break
 	return [action, target]
 
+# Prefer a compatible physical module when the station can spare a port.
+# Until the remaining economy migration, legacy goals remain a fallback.
+static func _ai_queue_economy_attachment(state: Dictionary, player: int, index: int, target: String) -> bool:
+	var kind: String = str({"Metals": "industry", "Food": "agriculture", "habitation": "habitation", "orbital_housing": "habitation", "warehouse": "warehouse"}.get(target, ""))
+	var system: Dictionary = state["planets"][index]
+	if kind.is_empty() or system["yards"].is_empty():
+		return false
+	for job in system["queue"]:
+		if job["kind"] in ["attachment", "attachment_upgrade"] and job["target"] == kind:
+			return true
+	for module in system.get("attachments", []):
+		if module["kind"] == kind and attachment_live(module):
+			return enqueue(state, player, index, "attachment_upgrade", str(module["station_slot"]))
+	return enqueue(state, player, index, "attachment", kind)
+
 ## Funds and enqueues the chosen goal, substituting a shipyard or warehouse
 ## prerequisite or a missing economy building when the goal is blocked.
 static func _ai_pursue_station_goal(state: Dictionary, player: int, index: int, action: String, target: String, counts: Dictionary) -> void:
@@ -16956,6 +16987,8 @@ static func _ai_pursue_station_goal(state: Dictionary, player: int, index: int, 
 	var recipe_kind: String = action
 	var price: Dictionary
 	if action == "economy":
+		if _ai_queue_economy_attachment(state, player, index, target):
+			return
 		match target:
 			"habitation":
 				if not has_planets(p) or int(p.get("habitation_level", 0)) >= habitation_level_cap(p, state) or _has_job(p, "habitation", ""):
@@ -16992,7 +17025,7 @@ static func _ai_pursue_station_goal(state: Dictionary, player: int, index: int, 
 			continue
 		capacity_blocked = capacity_blocked or float(price[resource]) > float(capacity.get(resource, 0.0)) + EPS
 	if capacity_blocked:
-		if warehouse_available(p, state):
+		if not _ai_queue_economy_attachment(state, player, index, "warehouse") and warehouse_available(p, state):
 			enqueue(state, player, index, "economy", "warehouse")
 		return
 	if not affordable(p, price, state):

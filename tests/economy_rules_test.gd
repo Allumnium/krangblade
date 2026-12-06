@@ -171,6 +171,27 @@ func _test_attachment_lifecycle() -> void:
 	assert(is_equal_approx(float(station["stock"]["Metals"]), stock))
 	print("PASS: stable module targets, owner-only dismantling, refunds and independent combat loss")
 
+func _test_ai_economy_attachments() -> void:
+	var state: Dictionary = _funded_fixture(_planetary_fixture(755, 2), {1: {"team": 1, "ai": true}, 2: {"team": 2}}, [1, 2], false)
+	var home: Dictionary = state["planets"][0]
+	ECON._ai_pursue_station_goal(state, 1, 0, "economy", "Metals", {})
+	assert(home["queue"].size() == 1 and home["queue"][0]["kind"] == "attachment" and home["queue"][0]["target"] == "industry")
+	ECON._ai_pursue_station_goal(state, 1, 0, "economy", "Metals", {})
+	assert(home["queue"].size() == 1)
+	ECON._work_station_queue(state, 0, home, 100.0)
+	assert(ECON.station_production_level(home, "Metals") == 1 and ECON.production_level(home, "Metals") == 0)
+	ECON._ai_pursue_station_goal(state, 1, 0, "economy", "Metals", {})
+	assert(home["queue"].size() == 1 and home["queue"][0]["kind"] == "attachment_upgrade")
+	ECON._work_station_queue(state, 0, home, 100.0)
+	assert(ECON.station_production_level(home, "Metals") == 2)
+	ECON._ai_pursue_station_goal(state, 1, 0, "economy", "warehouse", {})
+	assert(home["queue"].size() == 1 and home["queue"][0]["kind"] == "attachment" and home["queue"][0]["target"] == "warehouse")
+	ECON._work_station_queue(state, 0, home, 100.0)
+	assert(ECON.free_attachment_port(home) == 0)
+	ECON._ai_pursue_station_goal(state, 1, 0, "economy", "Food", {})
+	assert(home["queue"].size() == 1 and home["queue"][0]["kind"] == "economy_building" and home["queue"][0]["target"] == "Food")
+	print("PASS: AI economy module build, upgrade, existing output and full-port fallback")
+
 func _test_shipyard_dismantle() -> void:
 	var state: Dictionary = _funded_fixture(_planetary_fixture(727, 2), {1: {"team": 1}, 2: {"team": 2}}, [1, 2], false)
 	var system: Dictionary = state["planets"][0]
@@ -4522,6 +4543,7 @@ func _initialize() -> void:
 		_test_attachment_lifecycle()
 		_test_fortification_fire()
 		_test_shipyard_dismantle()
+		_test_ai_economy_attachments()
 		quit()
 		return
 	_test_civilian_threat_navigation()
@@ -4688,6 +4710,7 @@ func _initialize() -> void:
 	_test_attachment_lifecycle()
 	_test_fortification_fire()
 	_test_shipyard_dismantle()
+	_test_ai_economy_attachments()
 	_test_hull_index()
 	_test_shipyard_rally()
 	_test_freighter_bays()

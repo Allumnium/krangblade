@@ -10,8 +10,10 @@ func _initialize() -> void:
 	state["fog_of_war"] = true
 	var teams: Array[int] = E.planet_teams(state)
 	assert(E.initialize_diplomacy(state))
-	assert(E._path(state, teams, 1, 0, 2, {}).is_empty())
-	assert(E._mining_path(state, teams, 1, 0, 2, {}).is_empty())
+	var blocked_freighter_route: Array[int] = E._path(state, teams, 1, 0, 2, {})
+	var blocked_miner_route: Array[int] = E._mining_path(state, teams, 1, 0, 2, {})
+	assert(blocked_freighter_route.is_empty() and blocked_freighter_route.is_typed())
+	assert(blocked_miner_route.is_empty() and blocked_miner_route.is_typed())
 	state["explored"][1]["gates"] = {0: true}
 	assert(E._path(state, teams, 1, 0, 2, {}) == [0, 2])
 	assert(E._mining_path(state, teams, 1, 0, 2, {}) == [0, 2])

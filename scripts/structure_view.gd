@@ -286,4 +286,4 @@ func _draw_module_ports(system: Dictionary, center: Vector2, tint: Color) -> voi
 		var point: Vector2 = baseline + Vector2(float(port - 2) * 7.0, 0.0)
 		var occupied: bool = ECONOMY.shipyard_at_port(system, port) >= 0 or ECONOMY.attachment_live(ECONOMY.attachment_at_port(system, port))
 		var color: Color = Color("#526775", tint.a) if ECONOMY.attachment_port_available(system, port) else tint
-		map_canvas.draw_circle(point, 2.0, color, occupied, 1.0, true)
+		map_canvas.draw_circle(point, 2.0, color, occupied, -1.0 if occupied else 1.0, true)
