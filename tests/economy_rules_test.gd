@@ -35,6 +35,30 @@ func _funded_fixture(map_data: Dictionary, players: Dictionary, ordered: Array[i
 		state["galactic_credits"][player] = 1000000.0
 	return state
 
+func _test_attachment_ports() -> void:
+	var state: Dictionary = _funded_fixture(_planetary_fixture(426), {1: {"team": 1}, 2: {"team": 2}}, [1, 2], false)
+	var station: Dictionary = state["planets"][0]
+	assert(ECON.free_attachment_port(station) == 2)
+	assert(not ECON.enqueue(state, 2, 0, "attachment", "laboratory:2"))
+	assert(not ECON.enqueue(state, 1, 0, "attachment", "laboratory:1"))
+	assert(ECON.enqueue(state, 1, 0, "attachment", "laboratory:2"))
+	assert(not ECON.has_research_facility(state, 1))
+	assert(not ECON.enqueue(state, 1, 0, "yard", "port:2"))
+	assert(ECON.enqueue(state, 1, 0, "attachment", "industry:3"))
+	assert(ECON.free_attachment_port(station) == 0)
+	assert(not ECON.enqueue(state, 1, 0, "yard"))
+	var job: Dictionary = station["queue"][0]
+	ECON._finish(state, 0, station, job)
+	assert(ECON.has_research_facility(state, 1))
+	assert(ECON.attachment_at_port(station, 2)["kind"] == "laboratory")
+	assert(ECON.cancel(state, 1, 0, int(station["queue"][0]["id"])))
+	assert(ECON.free_attachment_port(station) == 3)
+	assert(ECON.enqueue(state, 1, 0, "attachment_upgrade", "2"))
+	assert(not ECON.enqueue(state, 1, 0, "attachment_upgrade", "2"))
+	ECON._finish(state, 0, station, station["queue"][0])
+	assert(ECON.attachment_at_port(station, 2)["level"] == 2)
+	print("PASS: attachment port ownership, reservation, cancellation and completion")
+
 func _test_hull_index() -> void:
 	var map: Dictionary = _planetary_fixture(426)
 	var state: Dictionary = _funded_fixture(map, {1: {"team": 1}, 2: {"team": 2}}, [1, 2])
@@ -4450,6 +4474,7 @@ func _initialize() -> void:
 	_test_soft_separation()
 	_test_explicit_hold_pose()
 	_test_rounded_sector_limits()
+	_test_attachment_ports()
 	_test_hull_index()
 	_test_shipyard_rally()
 	_test_freighter_bays()
