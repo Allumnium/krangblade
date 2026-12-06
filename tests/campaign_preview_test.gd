@@ -2,6 +2,7 @@ extends SceneTree
 const CAMPAIGN = preload("res://scripts/campaign_preview.gd")
 const DIALOGUE = preload("res://scripts/campaign_dialogue.gd")
 const ECON = preload("res://scripts/economy_rules.gd")
+const TRAILS = preload("res://scripts/logistics_view.gd")
 const NOTICE_UI = preload("res://scripts/match_notice_ui.gd")
 
 class ChatSessionStub extends Node:
@@ -70,6 +71,8 @@ func _initialize() -> void:
 				assert(not page["lines"].is_empty())
 	_test_dialogue()
 	_test_mission()
+	_test_convoy_flight()
+	_test_historical_trail()
 	_test_runner()
 	_test_campaign_chat()
 	print("Campaign preview content and authority mission outcomes passed.")
@@ -105,13 +108,25 @@ func _test_mission() -> void:
 	state["campaign_mission"]["capabilities"]["combat"] = false
 	var route: Dictionary = map_data["campaign_route"]
 	var own: Dictionary = state["explored"][1]
-	for index in route["survey_systems"].slice(0, 2):
+	var sites: Array = route["survey_systems"]
+	var scout: Dictionary = state["ships"][0]
+	var objective: Dictionary = state["campaign_mission"]["objectives"][0]
+	for index in sites:
 		own["planets"][index] = true
 	ECON.update_match_outcome(state)
-	assert(state["campaign_mission"]["objectives"][0]["status"] == "complete")
+	assert(objective["progress"] == 0.0)
+	scout["position"] = map_data["points"][sites[2]]
+	ECON.update_match_outcome(state)
+	assert(objective["progress"] == 0.0)
+	for i in range(sites.size()):
+		scout["position"] = map_data["points"][sites[i]]
+		ECON.update_match_outcome(state)
+		assert(objective["progress"] == float(i + 1))
+		ECON.update_match_outcome(state)
+		assert(objective["progress"] == float(i + 1))
+	assert(objective["status"] == "complete")
 	own["gates"] = {int(route["gate"]): true}
 	ECON.update_match_outcome(state)
-	var scout: Dictionary = state["ships"][0]
 	scout["position"] = map_data["regions"][1]["center"]
 	assert(not ECON.update_match_outcome(state))
 	scout["regional_jump_sequence"] = 1
@@ -122,6 +137,61 @@ func _test_mission() -> void:
 	assert(ECON.update_match_outcome(retry))
 	assert(retry["match_result"]["reason"] == "campaign_failed")
 	assert(ECON.campaign_allows({}, 1, "construction"))
+
+func _test_convoy_flight() -> void:
+	var spec: Dictionary = ECON.CAMPAIGN_MISSION.definition(1)
+	var map_data: Dictionary = ECON.MAP.campaign_expedition(8101, spec["settings"])
+	map_data["campaign_preview_chapter"] = 1
+	var ordered: Array[int] = [1]
+	var state: Dictionary = ECON.create(map_data, {1: {"team": 1}}, ordered)
+	ECON.initialize_conquest(state)
+	ECON.initialize_diplomacy(state)
+	state["time_speed"] = 1
+	state["match_result"] = {}
+	ECON.initialize_campaign_mission(state)
+	var scout: Dictionary = state["ships"][0]
+	var sites: Array = map_data["campaign_route"]["survey_systems"]
+	var row: Dictionary = state["campaign_mission"]["objectives"][0]
+	for i in range(sites.size()):
+		var point: Vector2 = map_data["points"][sites[i]]
+		var graph: Dictionary = ECON.military_graph(state)
+		var anchor: int = ECON.patrol_node(state, graph, 1, point)
+		assert(anchor >= 0)
+		assert(ECON.authority_unit_orders_for(state, 1, [{"ids": [scout["id"]], "order": {"kind": "position", "target": anchor, "point": point, "move_only": true}}], false))
+		for tick in range(600):
+			ECON.advance_authority_substep(state, 0.25)
+			if int(row["progress"]) > i:
+				break
+		assert(int(row["progress"]) == i + 1)
+	print("PASS: live convoy trail navigation")
+
+func _test_historical_trail() -> void:
+	var data: Dictionary = ECON.MAP.campaign_expedition(8101, ECON.CAMPAIGN_MISSION.definition(1)["settings"])
+	var route: Dictionary = data["campaign_route"]
+	var legs: Array = route["trail_legs"]
+	assert(legs.size() == route["survey_systems"].size())
+	assert(legs[0][0] == data["points"][route["home_system"]])
+	for i in range(legs.size()):
+		assert(legs[i][-1] == data["points"][route["survey_systems"][i]])
+		if i > 0:
+			assert(legs[i][0] == legs[i - 1][-1])
+	var view = TRAILS.new()
+	var first: ImageTexture = view.historical_trail(legs, 1, data["size"], Color.GOLD)
+	assert(first == view.historical_trail(legs, 1, data["size"], Color.GOLD))
+	var all: ImageTexture = view.historical_trail(legs, 3, data["size"], Color.GOLD)
+	var first_image: Image = first.get_image()
+	var all_image: Image = all.get_image()
+	var first_count: int = 0
+	var all_count: int = 0
+	for y in range(first_image.get_height()):
+		for x in range(first_image.get_width()):
+			if first_image.get_pixel(x, y).a > 0.0:
+				first_count += 1
+				assert(all_image.get_pixel(x, y) == first_image.get_pixel(x, y))
+			if all_image.get_pixel(x, y).a > 0.0:
+				all_count += 1
+	assert(first_count > 0 and all_count > first_count)
+	print("PASS: persistent progressive historical traffic raster")
 
 func _test_runner() -> void:
 	var runner = ECON.CAMPAIGN_MISSION

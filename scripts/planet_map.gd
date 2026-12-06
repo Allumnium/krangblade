@@ -463,7 +463,14 @@ static func campaign_expedition(seed_value: int, settings: Dictionary = {}) -> D
 		result["names"][int(home[i])] = local_names[i]
 	for i in range(frontier.size()):
 		result["names"][int(frontier[i])] = frontier_names[i]
-	result["campaign_route"] = {"home_system": int(home[0]), "survey_systems": home.slice(1), "gate": 0, "destination_region": 1}
+	# Authored bends in local flight legs; endpoints follow the fixed scenario map.
+	var trail: Array = []
+	for i in range(1, home.size()):
+		var a: Vector2 = result["points"][int(home[i - 1])]
+		var b: Vector2 = result["points"][int(home[i])]
+		var offset: Vector2 = (b - a).orthogonal() * (0.12 if i % 2 == 1 else -0.09)
+		trail.append([a, a.lerp(b, 0.35) + offset, a.lerp(b, 0.7) + offset * 0.6, b])
+	result["campaign_route"] = {"home_system": int(home[0]), "survey_systems": home.slice(1), "trail_legs": trail, "gate": 0, "destination_region": 1}
 	return result
 
 static func tutorial_opening(seed_value: int) -> Dictionary:

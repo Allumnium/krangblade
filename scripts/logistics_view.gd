@@ -121,6 +121,36 @@ func sample_traffic(state: Dictionary, poses: Dictionary, map_extent: Vector2, e
 		traffic_dirty[index] = true
 	_upload_traffic(empire_color)
 
+# Historical traffic shares the live trail raster, filtering and opacity curve,
+# but is not deposited in the decaying live traffic counts.
+var historical_texture: ImageTexture
+var historical_key: Array = []
+
+static func _trail_opacity(weight: float) -> float:
+	return minf(0.15, weight * 0.025)
+
+func historical_trail(legs: Array, revealed: int, extent: Vector2, tint: Color) -> ImageTexture:
+	var key: Array = [legs, revealed, extent, tint]
+	if key == historical_key and historical_texture != null:
+		return historical_texture
+	historical_key = key.duplicate(true)
+	var factor: float = float(TRAFFIC_AXIS) / maxf(1.0, maxf(extent.x, extent.y))
+	var dims := Vector2i(maxi(2, ceili(extent.x * factor)), maxi(2, ceili(extent.y * factor)))
+	var raster := Image.create(dims.x, dims.y, false, Image.FORMAT_RGBA8)
+	var color := Color(tint, _trail_opacity(log(1.0 + 65535.0)))
+	for i in range(mini(revealed, legs.size())):
+		var leg: Array = legs[i]
+		for j in range(1, leg.size()):
+			var a: Vector2 = leg[j - 1] / extent.max(Vector2.ONE) * Vector2(dims)
+			var b: Vector2 = leg[j] / extent.max(Vector2.ONE) * Vector2(dims)
+			var steps: int = maxi(1, ceili(a.distance_to(b) * 2.0))
+			for k in range(steps + 1):
+				var cell := Vector2i(a.lerp(b, float(k) / steps).floor())
+				if Rect2i(Vector2i.ZERO, dims).has_point(cell):
+					raster.set_pixel(cell.x, cell.y, color)
+	historical_texture = ImageTexture.create_from_image(raster)
+	return historical_texture
+
 func _upload_traffic(empire_color: Callable) -> void:
 	if traffic_dirty.is_empty() or not traffic_enabled:
 		return
@@ -144,7 +174,7 @@ func _upload_traffic(empire_color: Callable) -> void:
 			traffic_image.set_pixel(int(index) % traffic_dimensions.x, floori(float(index) / traffic_dimensions.x), Color(0, 0, 0, 0))
 			continue
 		rgb /= total
-		traffic_image.set_pixel(int(index) % traffic_dimensions.x, floori(float(index) / traffic_dimensions.x), Color(rgb.x, rgb.y, rgb.z, minf(0.15, total * 0.025)))
+		traffic_image.set_pixel(int(index) % traffic_dimensions.x, floori(float(index) / traffic_dimensions.x), Color(rgb.x, rgb.y, rgb.z, _trail_opacity(total)))
 	traffic_dirty.clear()
 	if traffic_texture == null:
 		traffic_texture = ImageTexture.create_from_image(traffic_image)

@@ -3,8 +3,8 @@ extends RefCounted
 ## triggers are not implemented facts. CampaignMission owns actual dispatch.
 ## "after" references the preceding event key within the same chapter.
 const CHAPTERS = [
-	{"brief": "The northern gateway has been deliberately shut down. Six thousand passengers are missing, including Evelyn Vale. Take your Scout and survey an alternate connection.", "events": [
-		{"id":"act1_ch01_radio_arrival","key":"arrival","trigger":"start","speaker":"Sable","text":"Your Scout is ready, Marcus. Survey the neighboring systems for another route.","audio":"","delivery":"radio","status":"live"},
+	{"brief": "The northern gateway has been deliberately shut down. Six thousand passengers are missing, including Evelyn Vale. Follow the convoy’s last known flight trail in your Scout, then survey the alternate gateway.", "events": [
+		{"id":"act1_ch01_radio_arrival","key":"arrival","trigger":"start","speaker":"Sable","text":"Your Scout is ready, Marcus. Follow the numbered convoy trail in order. Fly close to each marker to investigate.","audio":"","delivery":"radio","status":"live"},
 		{"id":"act1_ch01_radio_arrival_reply","key":"arrival_reply","trigger":"after:arrival","speaker":"Marcus","text":"Every hour matters. Let's get moving.","audio":"res://assets/audio/campaign/audiobook/act1_ch01_radio_arrival_reply.mp3","delivery":"radio","status":"live"},
 		{"id":"act1_ch01_radio_industry","key":"industry","trigger":"objective:industry_ready","speaker":"Quartermaster","text":"Metal production is online.","audio":"res://assets/audio/campaign/audiobook/act1_ch01_radio_industry.mp3","delivery":"radio","status":"planned"},
 		{"id":"act1_ch01_radio_yard","key":"yard","trigger":"objective:yard_ready","speaker":"Sable","text":"We can begin constructing exploration vessels.","audio":"res://assets/audio/campaign/audiobook/act1_ch01_radio_yard.mp3","delivery":"radio","status":"planned"},

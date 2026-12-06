@@ -2,6 +2,7 @@ extends RefCounted
 ## Deterministic scenario rules. EconomyRules owns observations; GameSession
 ## owns solo launch; local UI consumes immutable ordered message snapshots.
 const DIALOGUE = preload("res://scripts/campaign_dialogue.gd")
+const INVESTIGATION_RADIUS: float = 650.0
 
 # Distinct campaign unit identities deliberately reuse proven hull behavior.
 # Never add these IDs to the standard shipyard recipe roster.
@@ -25,7 +26,7 @@ static func definition(chapter: int) -> Dictionary:
 			"start_actions": [_radio("arrival"), _radio("arrival_reply")],
 			"failure_actions": [_radio("failure")], "success_actions": [_radio("success")],
 			"objectives": [
-				{"id": "survey_systems", "text": "Survey neighboring systems", "metric": "surveyed_systems", "target": 2.0, "actions": [_radio("gate")]},
+				{"id": "survey_systems", "text": "Investigate convoy trail", "metric": "investigated_sites", "target": 3.0, "actions": [_radio("gate")]},
 				{"id": "survey_gate", "text": "Discover the alternate gateway", "metric": "alternate_gate", "target": 1.0, "requires": ["survey_systems"]},
 				{"id": "confirm_route", "text": "Travel through the alternate gateway", "metric": "scout_arrived", "target": 1.0, "requires": ["survey_gate"], "actions": [{"kind": "flag", "id": "route_surveyed"}, _radio("route_confirm"), _radio("route_reply")]}
 			]}

@@ -1,5 +1,7 @@
 # Solarchy — standing project instructions
 
+- v0.213.0: Recover Chapter 1 convoy investigations: three ordered physical visits by Scout - Marcus; persistent authored route legs use existing ship-traffic raster resolution, filtering and opacity above fog, reveal one leg at a time, and retain completed markers. Existing gateway escape retained. Preserve v0.212.2 voice assets. Prior local campaign regression, snapshot codec and match parse passed; exact merged runtime, graphical and ENet validation pending. Rescue, scavengers, abilities, services and pursuit pending.
+
 - v0.212.2: Publish eight approved Callum Marcus unit voice clips; import and campaign regression passed on runner. Listening and multiplayer validation pending.
 
 - v0.212.1: Prepare bounded eight-line Marcus command voice generation using locked Callum cast and existing unit radio processing. Main-push workflow uses existing secret, preserves raw takes in artifact, imports and tests complete batch before versioned publication; no gameplay changes. Generation, listening and multiplayer validation pending.
