@@ -220,6 +220,7 @@ var station_primary_grid: GridContainer
 var station_attachment_grid: GridContainer
 var attachment_command_grid: GridContainer
 var attachment_build_buttons: Dictionary = {}
+var station_modules_button: Button
 var attachment_upgrade_button: Button
 var attachment_dismantle_button: Button
 var attachment_dismantle_dialog: ConfirmationDialog
@@ -594,6 +595,13 @@ func _tutorial_mark_button(button: Control, fallback: Control = null) -> void:
 		elif fallback == global_selection_strip.get_child(0):
 			tutorial_world_kind = "station"
 
+func _tutorial_mark_station_module(kind: String, fallback: Control) -> void:
+	var module_button: Control = attachment_build_buttons.get(kind)
+	if is_instance_valid(module_button) and module_button.is_visible_in_tree():
+		_tutorial_mark_visible(module_button)
+	else:
+		_tutorial_mark_button(station_modules_button, fallback)
+
 func _update_tutorial_highlight(state: Dictionary, poses: Dictionary) -> void:
 	if not is_instance_valid(tutorial_highlight):
 		return
@@ -764,14 +772,11 @@ func _refresh_tutorial_opening_hint(state: Dictionary) -> void:
 		_tutorial_apply_actions(state)
 		return
 	elif not bool(buildings.get("Metals", false)):
-		hint = "Build Industry\nHarvesters mine asteroids and deliver resources automatically. Select your station and choose Industry to produce Metals. Wait until construction finishes."
-		_tutorial_mark_button(station_build_buttons.get("Metals"), stations)
+		hint = "Build Industry\nSelect your station, open Modules, and build an Industry module to produce Metals."
+		_tutorial_mark_station_module("industry", stations)
 	elif not bool(buildings.get("Food", false)):
-		hint = "Build a Farm\nFood supports population growth. Select your station and build a Farm."
-		_tutorial_mark_button(station_build_buttons.get("Food"), stations)
-	elif not bool(buildings.get("habitation", false)):
-		hint = "Build Housing\nMore residents provide tax income and ship crews. Build Housing at your station."
-		_tutorial_mark_button(station_build_buttons.get("housing"), stations)
+		hint = "Build Agriculture\nSelect your station, open Modules, and build an Agriculture module to support population growth."
+		_tutorial_mark_station_module("agriculture", stations)
 	elif not bool(progress.get("shipyard", false)):
 		hint = "Upgrade your shipyard\nSelect the shipyard beside your station. Choose Upgrade to Medium to unlock more ships."
 		_tutorial_mark_button(yard_upgrades.get(2), yards)
@@ -783,13 +788,11 @@ func _refresh_tutorial_opening_hint(state: Dictionary) -> void:
 		var job_target: String = ""
 		if active == 1:
 			if not bool(buildings.get("Metals", false)):
-				job_kind = "economy_building"
-				job_target = "Metals"
+				job_kind = "attachment"
+				job_target = "industry"
 			elif not bool(buildings.get("Food", false)):
-				job_kind = "economy_building"
-				job_target = "Food"
-			elif not bool(buildings.get("habitation", false)):
-				job_kind = "habitation"
+				job_kind = "attachment"
+				job_target = "agriculture"
 			elif not bool(progress.get("shipyard", false)):
 				job_kind = "yard_upgrade"
 			else:
@@ -1418,6 +1421,7 @@ func _build_station_overview() -> void:
 	planet_overview.add_child(station_columns)
 	_build_neutral_system_details()
 	attachment_status = _label("", 12)
+	attachment_status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	station_columns.add_child(attachment_status)
 	attachment_status.hide()
 	population_label = _label("", 13)
@@ -1917,7 +1921,7 @@ func _build_station_command_card(parent: Container) -> void:
 			button.hide()
 		hotkeys.register(button, "build_" + key)
 	# Keep legacy production available until its physical replacement is functional.
-	_station_button(station_primary_grid, "Modules", "build", _station_card_to.bind("attachments"))
+	station_modules_button = _station_button(station_primary_grid, "Modules", "build", _station_card_to.bind("attachments"))
 	command_card_ui.add_spacer(station_primary_grid)
 	# Bottom row: Shipyards, empty, Trade, empty.
 	station_select_yards_button = _station_button(station_primary_grid, "Shipyards", "yard", _station_select_yards)
@@ -2217,6 +2221,9 @@ func _refresh_station_build(primary: Dictionary, owned: bool) -> void:
 	for key in station_build_buttons:
 		var button: Button = station_build_buttons[key]
 		var p: Dictionary = primary
+		if state.get("map", {}).has("tutorial_active_systems") and (key in ECONOMY.RESOURCES or key in ["housing", "warehouse"]):
+			button.hide()
+			continue
 		if key in ["build_cannon", "build_wall", "build_depot", "cancel_site", "upgrade_cannon"]:
 			var can_place: bool = owned and (key == "cancel_site" or p.get("station_sites", []).size() < ECONOMY.STATION_SITE_LIMIT)
 			if key == "build_wall":
@@ -4187,7 +4194,7 @@ func _refresh() -> void:
 	inspector_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	console_profile.queue_redraw()
 	station_commands.visible = owned_station
-	planet_command_grid.visible = owned_planet
+	planet_command_grid.visible = owned_planet and not state.get("map", {}).has("tutorial_active_systems")
 	var station_index: int = selected if owned_station else -1
 	if station_index != station_selected_index:
 		station_selected_index = station_index

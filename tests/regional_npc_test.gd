@@ -15,6 +15,13 @@ func _initialize() -> void:
 				var graph: Dictionary = M.generate(seed_value, count, "", M.DEFAULT_PIRATES, {}, "Crown of the Sun", preset)
 				var state: Dictionary = E.create(graph, players, ordered)
 				assert(E.initialize_imperial_core(state))
+				var capital: Dictionary = state["planets"][graph["imperial_system"]]
+				assert(capital["yards"].size() == 1 and capital["yards"][0]["level"] == E.MAX_SHIPYARD_LEVEL)
+				assert(E.attachment_at_port(capital, 2)["kind"] == "agriculture")
+				assert(E.attachment_at_port(capital, 3)["kind"] == "warehouse")
+				assert(capital["buildings"].is_empty() and E.free_attachment_port(capital) == 0)
+				assert(E.rate(capital, "Food") > E.food_demand(capital))
+				assert(float(capital["stock"]["Crystals"]) > 0.0)
 				assert(E.initialize_frontier_pirates(state))
 				var bases: int = 0
 				for craft in state["ships"]:

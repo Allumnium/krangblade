@@ -317,13 +317,13 @@ func _overview() -> void:
 	_body("Chapter 1: follow convoy trail markers, escort the damaged transport away from a scavenger and escape through the alternate gateway. Radio messages appear in chat and play recorded audio when available. Chapters 2–8 are temporary previews.")
 	_section("First steps")
 	_note("Choose Tutorial for guided exploration, construction, colonization, trade, fleet orders, research and Imperial favor. Follow glowing controls and objects.")
-	_table(["Priority", "Action"], [["Economy", "Mine Metals; build Industry, Farm and Housing."], ["Fleet", "Upgrade your shipyard; build escorts and a Scout."], ["Expansion", "Build a Colony Ship and claim a neutral system."]])
+	_table(["Priority", "Action"], [["Economy", "Mine Metals and use station ports for Industry, Agriculture and Habitation."], ["Fleet", "Upgrade your shipyard; build escorts and a Scout."], ["Expansion", "Build a Colony Ship and claim a neutral system."]])
 	_note("Pirates become hostile after the opening grace period.")
 	_related([1, 5, 7, 11, 9])
 
 func _resources() -> void:
 	_resource_card("Metals", "Construction. Mine asteroids or build Industry.")
-	_resource_card("Food", "Supports population growth and construction. Build Farms.")
+	_resource_card("Food", "Supports population growth and construction. Stations produce a little Food, and Agriculture adds more.")
 	_resource_card("Crystals", "Advanced construction and research. Mine frontier deposits (neutral belts if no standalone fields) or research Incubators.")
 	_resource_card("GC", "Galactic Credits pay for construction and fleet upkeep. Earn them through taxes and trade.", "Galactic Credits")
 	_note("The top bar shows shared spendable stock, not cargo aboard ships or depots. Unpaid ships may defect.")
