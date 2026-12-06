@@ -20,6 +20,7 @@ func _initialize() -> void:
 	assert(CAMPAIGN.speaker_portrait("Marcus", "missing_expression") == CAMPAIGN.speaker_portrait("Marcus"))
 	assert(CAMPAIGN.cue_expression({"id": "act1_ch01_radio_arrival_reply"}) == "concerned")
 	assert(CAMPAIGN.cue_expression({"expression": "sad"}) == "sad")
+	assert(CAMPAIGN.cue_expression({"id": "arrival:1", "line_id": "act1_ch01_radio_arrival_reply"}) == "concerned")
 	assert(CAMPAIGN.STANZAS.size() == 7)
 	assert(CAMPAIGN.TITLES.size() == 8)
 	assert(CAMPAIGN.SPLASH_FALLBACKS.size() == 8)
@@ -89,11 +90,19 @@ func _test_mission() -> void:
 	assert(state["galactic_credits"][1] == 1500.0 and state["ai_players"].is_empty())
 	assert(state["planets"][0]["owner"] == 2 and state["ships"].size() == 1)
 	assert(state["ships"][0]["kind"] == "scout" and state["ships"][0]["owner"] == 1)
+	assert(state["ships"][0]["campaign_unit"] == "scout_marcus")
+	assert(ECON.campaign_unit_definition(state["ships"][0])["name"] == "Scout - Marcus")
+	assert(not ECON.campaign_unit_disbandable(state["ships"][0]))
+	assert(ECON.campaign_unit_disbandable({"kind": "scout"}))
+	assert(not ECON.SHIP_KINDS.has("scout_marcus"))
 	assert(ECON.base_galactic_income(state, 1) == 0.0)
 	assert(not ECON.campaign_allows(state, 1, "construction"))
 	assert(not ECON.authority_operation_for(state, 1, 0, "scout", ""))
-	assert(not ECON.authority_diplomacy_for(state, 1, "declare_war", 2))
+	assert(not ECON.authority_diplomacy_for(state, 1, "declare_war", 2, true))
 	assert(not ECON.authority_disband_for(state, 1, [state["ships"][0]["id"]]))
+	state["campaign_mission"]["capabilities"]["combat"] = true
+	assert(not ECON.authority_disband_for(state, 1, [state["ships"][0]["id"]]))
+	state["campaign_mission"]["capabilities"]["combat"] = false
 	var route: Dictionary = map_data["campaign_route"]
 	var own: Dictionary = state["explored"][1]
 	for index in route["survey_systems"].slice(0, 2):

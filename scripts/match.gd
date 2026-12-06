@@ -3208,6 +3208,9 @@ func _update_direct_control(state: Dictionary, poses: Dictionary, delta: float) 
 
 func _disband_selected() -> void:
 	var owned: Array[int] = _selected_owned_units(_state(), true)
+	for craft in _state().get("ships", []):
+		if owned.has(int(craft["id"])) and not ECONOMY.campaign_unit_disbandable(craft):
+			return
 	if owned.is_empty():
 		return
 	pending_command = ""
@@ -3595,7 +3598,7 @@ func _refresh_ship_panels(state: Dictionary, ship: Dictionary) -> void:
 	field_command_grid.hide()
 	var kind: String = ship.get("kind", "ship")
 	var owner: int = int(ship["owner"])
-	ship_title.text = ("Pirate " if int(ship["owner"]) == ECONOMY.PIRATE_OWNER else ("Independent " if bool(ship.get("rogue", false)) else "")) + UI_TEXT.ship_kind_name(kind)
+	ship_title.text = ("Pirate " if int(ship["owner"]) == ECONOMY.PIRATE_OWNER else ("Independent " if bool(ship.get("rogue", false)) else "")) + str(ECONOMY.campaign_unit_definition(ship).get("name", UI_TEXT.ship_kind_name(kind)))
 	# Hull statistics remain separate from the live task line.
 	var status: String = ""
 	if kind == "colony_ship":
@@ -5898,6 +5901,10 @@ func _play_unit_voice(line: String, selected_id: int = -1, command: String = "")
 				unit_voice_selection_ms.erase(old_id)
 
 func _unit_voice_role(craft: Dictionary) -> String:
+	if craft.has("campaign_unit"):
+		var role: String = str(ECONOMY.campaign_unit_definition(craft).get("voice", ""))
+		if not role.is_empty():
+			return role
 	return str({"fighter": "fighter", "cruiser": "cruiser", "destroyer": "destroyer", "railgun_ship": "railgun", "scout": "scout", "miner": "harvester", "colony_ship": "colony", "ship": "freighter", "science_ship": "lab"}.get(str(craft.get("kind", "")), ""))
 
 func _voice_selected_ship(state: Dictionary) -> void:
