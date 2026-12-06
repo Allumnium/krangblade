@@ -4314,7 +4314,7 @@ func _set_production_bonus(label: Label, p: Dictionary, resource: String, neutra
 
 func _refresh_local_resources(p: Dictionary) -> void:
 	for resource in ECONOMY.RESOURCES:
-		production_values[resource]["level"].text = str(int(p["levels"][resource]) + int(p.get("buildings", {}).get(resource, 0)))
+		production_values[resource]["level"].text = str(ECONOMY.station_production_level(p, resource))
 		var annual: float = ECONOMY.rate(p, resource)
 		var delta_label: Label = production_values[resource]["rate"]
 		MATCH_RESOURCE_HUD.set_resource_delta(delta_label, annual)
