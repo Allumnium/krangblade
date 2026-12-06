@@ -5902,11 +5902,9 @@ func _pulse_campaign_radio() -> void:
 		return
 	if Time.get_ticks_msec() < campaign_radio_read_until:
 		return
-	conquest_ui.clear_campaign_message()
 	while not campaign_radio_queue.is_empty():
 		var message: Dictionary = campaign_radio_queue.pop_front()
 		notice_ui.post_campaign_message(int(mission["chapter"]), message)
-		conquest_ui.show_campaign_message(message)
 		campaign_radio_read_until = Time.get_ticks_msec() + clampi(str(message.get("text", "")).length() * 45, 2200, 7000)
 		var path: String = str(message.get("audio", ""))
 		if muted or path.is_empty() or not ResourceLoader.exists(path):

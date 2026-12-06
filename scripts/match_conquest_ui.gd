@@ -2,7 +2,6 @@ extends RefCounted
 ## Objectives and Imperial Council standings; no client-side gameplay mutations.
 const ECONOMY = preload("res://scripts/economy_rules.gd")
 const HUD = preload("res://scripts/ui_theme.gd")
-const CAMPAIGN = preload("res://scripts/campaign_preview.gd")
 const OBJECTIVES_WIDTH: float = 370.0
 const FAVOR_WIDTH: float = 250.0
 const HUD_INSET: float = 8.0
@@ -101,7 +100,6 @@ func _make_toggle(label: String, hint: String, action: Callable) -> Button:
 
 func pulse(_delta: float) -> void:
 	var state: Dictionary = session.get("economy")
-	_layout_radio_panel()
 	if is_instance_valid(notification_panel) and notification_panel.visible:
 		_layout_notifications()
 	var now: int = Time.get_ticks_msec()
@@ -193,8 +191,6 @@ func draw(state: Dictionary) -> void:
 	_draw_favor_bar(x, y + 7.0, maxf(1.0, edge - x), value)
 	_draw_standings(state, font, x, edge, y + 25.0, not favor_expanded)
 
-var campaign_message: Dictionary = {}
-
 func _draw_campaign_objectives(mission: Dictionary, font: Font, x: float, edge: float, y: float) -> void:
 	for row in mission.get("objectives", []):
 		if row["status"] == "locked":
@@ -205,64 +201,6 @@ func _draw_campaign_objectives(mission: Dictionary, font: Font, x: float, edge: 
 		objectives_overlay.draw_string_outline(font, Vector2(x, y), label, HORIZONTAL_ALIGNMENT_RIGHT, edge - x, 12, 4, OUTLINE)
 		objectives_overlay.draw_string(font, Vector2(x, y), label, HORIZONTAL_ALIGNMENT_RIGHT, edge - x, 12, DONE_TINT if done else HEADER_TINT)
 		y += 19.0
-
-# Presentation-only radio panel, independent of the objectives toggle.
-var radio_panel: PanelContainer
-var radio_portrait: TextureRect
-var radio_name: Label
-var radio_text: Label
-
-func show_campaign_message(message: Dictionary) -> void:
-	campaign_message = message
-	if not is_instance_valid(radio_panel):
-		radio_panel = PanelContainer.new()
-		radio_panel.name = "CampaignRadioPanel"
-		radio_panel.z_index = 5
-		radio_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		radio_panel.add_theme_stylebox_override("panel", HUD.surface(Color("#102337"), Color("#6c9bb7"), 8, 4))
-		map_canvas.add_child(radio_panel)
-		var row := HBoxContainer.new()
-		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		radio_panel.add_child(row)
-		radio_portrait = TextureRect.new()
-		radio_portrait.custom_minimum_size = Vector2(112, 112)
-		radio_portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		radio_portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		radio_portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		row.add_child(radio_portrait)
-		var words := VBoxContainer.new()
-		words.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		row.add_child(words)
-		radio_name = Label.new()
-		radio_name.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		radio_name.add_theme_color_override("font_color", HEADER_TINT)
-		words.add_child(radio_name)
-		radio_text = Label.new()
-		radio_text.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		radio_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		words.add_child(radio_text)
-	var speaker: String = str(message.get("speaker", ""))
-	radio_name.text = speaker
-	radio_text.text = str(message.get("text", ""))
-	radio_portrait.texture = CAMPAIGN.speaker_portrait(speaker, CAMPAIGN.cue_expression(message))
-	radio_portrait.visible = radio_portrait.texture != null
-	radio_panel.show()
-	_layout_radio_panel()
-
-func clear_campaign_message() -> void:
-	campaign_message.clear()
-	if is_instance_valid(radio_panel):
-		radio_panel.hide()
-
-func _layout_radio_panel() -> void:
-	if not is_instance_valid(radio_panel) or not radio_panel.visible:
-		return
-	var bottom: float = world_bottom if world_bottom > 0.0 else map_canvas.size.y
-	var width: float = minf(620.0, maxf(1.0, map_canvas.size.x - 32.0))
-	radio_panel.size = Vector2(width, 0.0)
-	radio_panel.position = Vector2((map_canvas.size.x - width) * 0.5, maxf(header_height, bottom - radio_panel.size.y - 10.0))
-
 
 func _draw_victory_objectives(font: Font, x: float, edge: float, y: float, _state: Dictionary) -> void:
 	if ECONOMY.conquest_enabled(_state):
