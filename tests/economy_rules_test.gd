@@ -35,6 +35,23 @@ func _funded_fixture(map_data: Dictionary, players: Dictionary, ordered: Array[i
 		state["galactic_credits"][player] = 1000000.0
 	return state
 
+func _test_pirate_alignment_thresholds() -> void:
+	var state: Dictionary = _funded_fixture(_planetary_fixture(426), {1: {"team": 1}, 2: {"team": 2}}, [1, 2], false)
+	state["imperial_favor"] = {1: 0.0, 2: 0.0}
+	state["elapsed"] = ECON.PIRATE_GRACE_YEARS + 1.0
+	assert(ECON.adjust_imperial_favor(state, 1, -80.0))
+	assert(not ECON.pirate_aligned(state, 1))
+	assert(ECON.adjust_imperial_favor(state, 1, -1.0))
+	assert(ECON.pirate_aligned(state, 1))
+	assert(not ECON.empires_hostile(state, ECON.PIRATE_OWNER, 1))
+	assert(ECON.shares_group_vision(state, 1, ECON.PIRATE_COMBAT_GROUP))
+	assert(ECON.empires_hostile(state, ECON.PIRATE_OWNER, 2))
+	assert(ECON.adjust_imperial_favor(state, 1, 6.0))
+	assert(ECON.pirate_aligned(state, 1))
+	assert(ECON.adjust_imperial_favor(state, 1, 0.1))
+	assert(not ECON.pirate_aligned(state, 1))
+	assert(not ECON.shares_group_vision(state, 1, ECON.PIRATE_COMBAT_GROUP))
+
 func _test_attachment_ports() -> void:
 	var state: Dictionary = _funded_fixture(_planetary_fixture(426), {1: {"team": 1}, 2: {"team": 2}}, [1, 2], false)
 	var station: Dictionary = state["planets"][0]
@@ -4474,6 +4491,7 @@ func _initialize() -> void:
 	_test_soft_separation()
 	_test_explicit_hold_pose()
 	_test_rounded_sector_limits()
+	_test_pirate_alignment_thresholds()
 	_test_attachment_ports()
 	_test_hull_index()
 	_test_shipyard_rally()

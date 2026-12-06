@@ -270,7 +270,7 @@ func empire_name(id: int) -> String:
 	if ECONOMY.is_imperial_owner(session.get("economy"), id):
 		return "Empire"
 	var roster: Dictionary = session.get("players")
-	return str(roster.get(id, {}).get("name", "Empire %d" % id))
+	return str(roster.get(id, {}).get("name", "Empire %d" % id)) + (" (Pirate)" if ECONOMY.pirate_aligned(session.get("economy"), id) else "")
 
 func confirm_war(other: int, ids: Array = [], target: int = -1) -> void:
 	if is_instance_valid(war_confirmation):

@@ -651,6 +651,8 @@ func _accept_chat(sender: int, value: String) -> void:
 	last_message[sender] = now
 	var name: String = str((players[sender] as Dictionary).get("name", "Player"))
 	if phase == "match":
+		if ECONOMY.pirate_aligned(economy, sender):
+			name += " (Pirate)"
 		var item: Dictionary = {"round": round_id, "sender": sender, "sender_name": name, "sender_color": int(players[sender].get("color", 0)), "message": message, "text": "%s: %s" % [name, message]}
 		_store_chat(item)
 		if not is_solo:
@@ -1854,6 +1856,29 @@ func _stop_authority_worker() -> void:
 func _exit_tree() -> void:
 	_stop_authority_worker()
 
+var pirate_chat_seen: Dictionary = {}
+var pirate_chat_round: int = -1
+
+func _publish_pirate_alignment_chat() -> void:
+	if not is_solo and not multiplayer.is_server():
+		return
+	if pirate_chat_round != round_id:
+		pirate_chat_round = round_id
+		pirate_chat_seen.clear()
+	for id in economy.get("pirate_alignment_revisions", {}):
+		var revision: int = int(economy["pirate_alignment_revisions"][id])
+		var prior: int = int(pirate_chat_seen.get(id, 0))
+		var name: String = str(players.get(id, {}).get("name", "Empire %d" % id))
+		for transition in range(prior + 1, revision + 1):
+			var aligned: bool = transition % 2 == 1
+			var message: String = "%s (Pirate) is now aligned with pirates and receives their vision." % name if aligned else "%s has lost pirate alignment." % name
+			var item: Dictionary = {"round": round_id, "sender": 0, "message": message, "text": message}
+			_store_chat(item)
+			if not is_solo:
+				for guest in _connected_guests():
+					_rpc_chat_item.rpc_id(guest, item)
+		pirate_chat_seen[id] = revision
+
 var ai_policy_chat_seen: Dictionary = {}
 var ai_policy_chat_round: int = -1
 
@@ -1893,6 +1918,7 @@ func _publish_economy(urgent: bool = true) -> void:
 		players[2] = {"name": "Neighbor (AI)", "team": 2, "ready": true, "ai": true, "color": 2}
 		roster_changed.emit()
 	_publish_ai_policy_chat()
+	_publish_pirate_alignment_chat()
 	snapshot_revision += 1
 	if urgent:
 		urgent_snapshot_revision = snapshot_revision
