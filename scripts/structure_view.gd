@@ -31,6 +31,16 @@ func configure(canvas: Control, batches: WORLD_RENDER_BATCHES, art: HULL_ART, ca
 	ship_scale = scale_query
 
 const STATION_ROTATION_RATE: float = 0.008
+const MODULE_DETAIL_SCALE: float = 0.3
+# Radial and tangential coordinates relative to each module's port.
+const MODULE_OUTLINES = {
+	"industry": [Vector2(1, 0.40), Vector2(0.55, 0.82), Vector2(-0.85, 0.82), Vector2(-1, 0), Vector2(-0.85, -0.82), Vector2(0.55, -0.82), Vector2(1, -0.40)],
+	"agriculture": [Vector2(1, 0), Vector2(0.65, 0.68), Vector2(-0.55, 0.68), Vector2(-0.90, 0), Vector2(-0.55, -0.68), Vector2(0.65, -0.68)],
+	"habitation": [Vector2(1, 0.25), Vector2(0.28, 0.95), Vector2(-0.48, 0.95), Vector2(-0.95, 0.30), Vector2(-0.95, -0.30), Vector2(-0.48, -0.95), Vector2(0.28, -0.95), Vector2(1, -0.25)],
+	"warehouse": [Vector2(0.8, 0.8), Vector2(-0.8, 0.8), Vector2(-0.8, -0.8), Vector2(0.8, -0.8)],
+	"laboratory": [Vector2(1.05, 0), Vector2(0.15, 0.80), Vector2(-0.85, 0.48), Vector2(-0.85, -0.48), Vector2(0.15, -0.80)],
+	"fortification": [Vector2(1, 0.62), Vector2(0.13, 0.91), Vector2(-0.77, 0.47), Vector2(-1, 0), Vector2(-0.77, -0.47), Vector2(0.13, -0.91), Vector2(1, -0.62), Vector2(0.64, 0)],
+}
 # The diffuse has a small transparent border around the station ring.
 const STATION_TEXTURE_EXTENT: float = 1.10
 
@@ -182,6 +192,8 @@ func _draw_shipyard_construction(state: Dictionary, index: int, job: Dictionary,
 		world_batches.queue_overview_hull(hull_art.hull_texture("shipyard", tint, true), point, axis.orthogonal().angle(), half * smoothstep(0.0, 1.0, u))
 
 func draw_shipyards(state: Dictionary, index: int, tint: Color, elapsed: float, selected: int, selected_yard: int, building_selection_kind: String, selected_buildings: Dictionary) -> void:
+	if float(ship_scale.call(true)) < MODULE_DETAIL_SCALE:
+		return
 	var planet: Dictionary = state["planets"][index]
 	var pending: Dictionary = ECONOMY.station_construction_job(planet)
 	if pending.get("kind", "") == "yard":
@@ -225,14 +237,17 @@ func draw_shipyards(state: Dictionary, index: int, tint: Color, elapsed: float, 
 			break
 
 
-# Physical modules occupy the same orbital ports as shipyards. The
-# silhouette is a compact service pod; its glyph distinguishes its role.
+# Physical modules occupy the same orbital ports as shipyards.
+# At overview zoom, show the occupied ports under their parent station.
 func draw_attachments(state: Dictionary, index: int, tint: Color, elapsed: float, selected_buildings: Dictionary) -> void:
 	var system: Dictionary = state["planets"][index]
 	var center: Vector2 = screen_point.call(ECONOMY.station_position(state, index, elapsed))
 	var scale: float = ship_scale.call(true)
-	var entries: Array = system.get("attachments", []).duplicate()
 	var pending: Dictionary = ECONOMY.station_construction_job(system)
+	if scale < MODULE_DETAIL_SCALE:
+		_draw_module_ports(system, center, tint)
+		return
+	var entries: Array = system.get("attachments", []).duplicate()
 	if pending.get("kind", "") == "attachment":
 		entries.append({"kind": pending["target"], "station_slot": pending["station_slot"], "level": 1, "completed": false, "progress": float(pending["progress"]) / maxf(ECONOMY.EPS, float(pending["work"]))})
 	for module in entries:
@@ -244,10 +259,9 @@ func draw_attachments(state: Dictionary, index: int, tint: Color, elapsed: float
 		var axis: Vector2 = center.direction_to(point)
 		var side: Vector2 = axis.orthogonal()
 		var completed: bool = bool(module.get("completed", false))
-		if scale < 0.3:
-			map_canvas.draw_circle(point, 3.0, tint, true, -1.0, true)
-			continue
-		var shape := PackedVector2Array([point + axis * radius, point + axis * radius * 0.55 + side * radius * 0.8, point - axis * radius * 0.65 + side * radius * 0.8, point - axis * radius, point - axis * radius * 0.65 - side * radius * 0.8, point + axis * radius * 0.55 - side * radius * 0.8])
+		var shape := PackedVector2Array()
+		for vertex: Vector2 in MODULE_OUTLINES[str(module["kind"])]:
+			shape.append(point + (axis * vertex.x + side * vertex.y) * radius)
 		map_canvas.draw_line(point - axis * radius, center, Color("#526775"), maxf(1.0, scale * 2.0), true)
 		if not completed:
 			draw_construction_shape(map_canvas, shape, float(module.get("progress", 0.0)), tint, scale)
@@ -256,10 +270,20 @@ func draw_attachments(state: Dictionary, index: int, tint: Color, elapsed: float
 		var outline: PackedVector2Array = shape.duplicate()
 		outline.append(shape[0])
 		map_canvas.draw_polyline(outline, tint, maxf(1.0, scale), true)
-		var icon_key: String = str({"industry": "Metals", "agriculture": "Food", "habitation": "habitation", "warehouse": "warehouse", "laboratory": "science_ship", "fortification": "build_cannon"}.get(str(module["kind"]), "build"))
-		var icon: Texture2D = command_card_ui.icon(icon_key)
+		var icon: Texture2D = command_card_ui.icon(COMMAND_CARD_UI.attachment_icon(str(module["kind"])))
 		map_canvas.draw_texture_rect(icon, Rect2(point - Vector2.ONE * radius * 0.6, Vector2.ONE * radius * 1.2), false)
 		if selected_buildings.has(Vector2i(index, port)):
 			world_batches.draw_selection_ring(point, radius + 4.0)
 		var maximum: float = ECONOMY.YARD_HP * int(module.get("level", 1))
 		draw_damage_bar.call(point, radius, float(module.get("hp", maximum)) / maximum, -1.0)
+
+
+func _draw_module_ports(system: Dictionary, center: Vector2, tint: Color) -> void:
+	var baseline: Vector2 = center + Vector2(0, maxf(11.0, float(station_radius.call()) + 5.0))
+	if not Rect2(Vector2.ZERO, map_canvas.size).grow(8.0).has_point(baseline):
+		return
+	for port in range(1, ECONOMY.MAX_SHIPYARDS + 1):
+		var point: Vector2 = baseline + Vector2(float(port - 2) * 7.0, 0.0)
+		var occupied: bool = ECONOMY.shipyard_at_port(system, port) >= 0 or ECONOMY.attachment_live(ECONOMY.attachment_at_port(system, port))
+		var color: Color = Color("#526775", tint.a) if ECONOMY.attachment_port_available(system, port) else tint
+		map_canvas.draw_circle(point, 2.0, color, occupied, 1.0, true)

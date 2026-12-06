@@ -1927,7 +1927,7 @@ func _build_station_command_card(parent: Container) -> void:
 	command_card_ui.add_spacer(station_primary_grid)
 	station_attachment_grid = command_card_ui.create_grid(station_commands)
 	for kind in ECONOMY.ATTACHMENT_KINDS:
-		var icon_kind: String = _attachment_icon(kind)
+		var icon_kind: String = COMMAND_CARD_UI.attachment_icon(kind)
 		attachment_build_buttons[kind] = _station_button(station_attachment_grid, kind.capitalize(), icon_kind, _build_attachment.bind(kind))
 	_station_button(station_attachment_grid, "Return", "return", _station_card_to.bind("primary"))
 	attachment_command_grid = command_card_ui.create_grid(parent)
@@ -2028,9 +2028,6 @@ func _sync_station_card() -> void:
 	station_attachment_grid.visible = station_card == "attachments"
 	station_trade.visible = station_card == "trade"
 	_layout_right_panel()
-
-func _attachment_icon(kind: String) -> String:
-	return {"shipyard": "yard", "industry": "Metals", "agriculture": "Food", "habitation": "habitation", "warehouse": "warehouse", "laboratory": "science_ship", "fortification": "build_cannon"}.get(kind, "build")
 
 func _build_attachment(kind: String) -> void:
 	var state: Dictionary = _state()
@@ -4771,6 +4768,8 @@ func _body_hit(point: Vector2, state: Dictionary) -> Vector2i:
 	return hit
 
 func _yard_hit(point: Vector2, state: Dictionary) -> Vector2i:
+	if _ship_scale(true) < STRUCTURE_VIEW.MODULE_DETAIL_SCALE:
+		return Vector2i(-1, -1)
 	var hit := Vector2i(-1, -1)
 	var nearest: float = INF
 	var elapsed: float = celestial_view.orbit_time(state)
@@ -4869,8 +4868,6 @@ func _prune_control_group(state: Dictionary, group: Dictionary) -> Dictionary:
 	return control_group_manager.prune(state, group, _me(), _building_valid)
 
 func _current_control_group(state: Dictionary) -> Dictionary:
-	if building_selection_kind == "attachment":
-		return {} # Single-module selection until mixed control groups migrate.
 	if not selected_units.is_empty():
 		return _prune_control_group(state, {"kind": "units", "ids": selected_units})
 	if not selected_buildings.is_empty():
@@ -4928,7 +4925,7 @@ func _recall_control_group(number: int, additive: bool = false) -> void:
 		_set_building_primary(state, first, kind)
 		if kind == "planet":
 			selected_body = first.y
-		elif kind in ["shipyard", "station", "pds"]:
+		elif kind in ["shipyard", "station", "pds", "attachment"]:
 			building_selection_kind = kind
 			selected_buildings = refs
 		_load_thresholds()
@@ -5198,6 +5195,8 @@ func _refresh_group_yard_commands(state: Dictionary) -> void:
 	yard_commands["dismantle"].disabled = refs.size() != 1
 
 func _attachment_hit(point: Vector2, state: Dictionary) -> Vector2i:
+	if _ship_scale(true) < STRUCTURE_VIEW.MODULE_DETAIL_SCALE:
+		return Vector2i(-1, -1)
 	var result := Vector2i(-1, -1)
 	var closest: float = INF
 	for index in range(state["planets"].size()):
