@@ -132,6 +132,16 @@ func _test_mission() -> void:
 	scout["position"] = transport["position"]
 	ECON.update_match_outcome(state)
 	assert(state["campaign_mission"]["flags"]["rescue_contacted"])
+	assert(state["ships"].size() == 3)
+	var scavenger: Dictionary = state["ships"][2]
+	assert(scavenger["campaign_unit"] == "rescue_scavenger" and scavenger["owner"] == ECON.PIRATE_OWNER)
+	assert(scavenger["pirate_target"] == transport["id"])
+	assert(ECON.empires_hostile(state, 1, ECON.PIRATE_OWNER))
+	assert(ECON.empires_hostile(state, 2, ECON.PIRATE_OWNER))
+	assert(ECON._pirate_faction_aggressive(state, int(scavenger["id"])))
+	assert(ECON._campaign_scavenger_prey(state, scavenger)["id"] == transport["id"])
+	ECON.update_match_outcome(state)
+	assert(state["ships"].size() == 3)
 	# Losing the transport before reaching safety fails rather than respawning it.
 	var lost: Dictionary = state.duplicate(true)
 	lost["ships"][1]["hp"] = 0.0
@@ -146,6 +156,7 @@ func _test_mission() -> void:
 	ECON.update_match_outcome(state)
 	assert(state["campaign_mission"]["flags"]["rescue_finished"])
 	assert(transport.get("holding", false))
+	assert(ECON._campaign_scavenger_prey(state, scavenger).is_empty())
 	own["gates"] = {int(route["gate"]): true}
 	ECON.update_match_outcome(state)
 	scout["position"] = map_data["regions"][1]["center"]
@@ -277,7 +288,7 @@ func _test_dialogue() -> void:
 			if str(entry["trigger"]).begins_with("after:"):
 				assert(keys.has(str(entry["trigger"]).trim_prefix("after:")))
 		assert(keys.has("arrival") and keys.has("success") and keys.has("failure") and keys.has("retry"))
-	assert(live_count == 10)
+	assert(live_count == 11)
 	assert(DIALOGUE.events(0).is_empty() and DIALOGUE.live_action(9, "arrival").is_empty())
 
 func _test_campaign_chat() -> void:

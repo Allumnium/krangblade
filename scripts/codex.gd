@@ -314,7 +314,7 @@ func _overview() -> void:
 	_section("Conquest")
 	_body("Control 60% of star systems for 60 consecutive seconds or be the last surviving faction. No Empire or pirates. Scramble and Individual research are the defaults; other layouts and Shared research are optional.")
 	_section("Campaign preview")
-	_body("Chapter 1: follow convoy trail markers, rescue the damaged transport and escape through the alternate gateway. Radio messages appear in chat and play recorded audio when available. Chapters 2–8 are temporary previews.")
+	_body("Chapter 1: follow convoy trail markers, escort the damaged transport away from a scavenger and escape through the alternate gateway. Radio messages appear in chat and play recorded audio when available. Chapters 2–8 are temporary previews.")
 	_section("First steps")
 	_note("Choose Tutorial for guided exploration, construction, colonization, trade, fleet orders, research and Imperial favor. Follow glowing controls and objects.")
 	_table(["Priority", "Action"], [["Economy", "Mine Metals; build Industry, Farm and Housing."], ["Fleet", "Upgrade your shipyard; build escorts and a Scout."], ["Expansion", "Build a Colony Ship and claim a neutral system."]])
