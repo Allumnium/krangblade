@@ -84,6 +84,7 @@ const EXTRACTED = ["Metals", "Crystals"]
 const ACTIVE_PRODUCTION = RESOURCES
 const STARTING_STOCK = {"Metals": 165.0, "Food": 30.0, "Crystals": 0.0}
 const STARTING_GC: float = 500.0
+const TUTORIAL_STARTING_GC: float = 1500.0
 const BASE_GALACTIC_INCOME: float = 24.0
 const RESIDENT_TAX_RATE: float = 0.05
 # Derived slow-rate coefficients only. Live stock, residents and credits are
@@ -379,7 +380,7 @@ static func create(map_data: Dictionary, players: Dictionary, ordered: Array[int
 	var economy_factor: float = MAP.preset_factor(map_data.get("settings", {}), "economy", 0.75, 1.50)
 	for i in range(ordered.size()):
 		var id: int = ordered[i]
-		credits[id] = STARTING_GC * economy_factor
+		credits[id] = (TUTORIAL_STARTING_GC if id == 1 and map_data.has("tutorial_active_systems") else STARTING_GC) * economy_factor
 		if not is_equal_approx(economy_factor, 1.0):
 			var home: Dictionary = planets[i]
 			home["population"] = maxf(ORBITAL_HOUSING_POPULATION, float(home["population"]) * economy_factor)
@@ -425,18 +426,15 @@ static func initialize_imperial_core(state: Dictionary, opening_research_delay: 
 	system["owner"] = owner
 	system["planetless"] = false
 	system["station"] = {"hp": REINFORCED_STATION_HP, "reinforced_plating": true, "laser_matrix": true, "weapons": [_new_pds(), _new_pds(), _new_pds(), _new_pds()]}
-	system["yards"] = []
-	for slot in range(1, MAX_SHIPYARDS + 1):
-		system["yards"].append({"level": MAX_SHIPYARD_LEVEL, "job": -1, "hp": YARD_HP * MAX_SHIPYARD_LEVEL, "station_slot": slot})
-	system["warehouse_level"] = building_level_cap(system, state)
-	system["habitation_level"] = habitation_level_cap(system, state)
-	for resource in RESOURCES:
-		system["buildings"][resource] = 3 if resource == "Food" else (0 if resource == "Crystals" else 2)
+	system["yards"] = [{"level": MAX_SHIPYARD_LEVEL, "job": -1, "hp": YARD_HP * MAX_SHIPYARD_LEVEL, "station_slot": 1}]
+	var economic_level: int = building_level_cap(system, state)
+	_seed_station_attachment(state, system, "agriculture", 2, 3)
+	_seed_station_attachment(state, system, "warehouse", 3, economic_level)
 	for resource in EXTRACTED:
 		system["abundance"][resource] = maxf(1.0, float(system["abundance"][resource]))
 	system["bonuses"]["Food"] = maxf(1.5, float(system["bonuses"]["Food"]))
 	# Preserve the established Imperial population, including any overcapacity.
-	system["population"] = (farm_potential(system) * POPULATION_PER_FOOD_RATE + 150.0) * 0.80
+	system["population"] = (attachment_production_rate(system, "Food") * POPULATION_PER_FOOD_RATE + 150.0) * 0.80
 	for resource in RESOURCES:
 		system["stock"][resource] = storage_capacity(system, resource) * 0.75
 	system["habitable_growth"] = true
@@ -4061,12 +4059,20 @@ static func _free_launch_position(state: Dictionary, node: int, origin: Vector2,
 	# Extremely crowded or narrow sectors use the regular collision pass.
 	return origin
 
+static func _add_station_attachment(system: Dictionary, id: int, kind: String, port: int, level: int) -> void:
+	var modules: Array = system.get("attachments", [])
+	modules.append({"id": id, "kind": kind, "station_slot": port, "level": level, "completed": true, "hp": YARD_HP * level})
+	system["attachments"] = modules
+
+static func _seed_station_attachment(state: Dictionary, system: Dictionary, kind: String, port: int, level: int) -> void:
+	var id: int = int(state["next_id"])
+	state["next_id"] = id + 1
+	_add_station_attachment(system, id, kind, port, level)
+
 static func _finish(state: Dictionary, index: int, p: Dictionary, item: Dictionary) -> void:
 	match str(item["kind"]):
 		"attachment":
-			var modules: Array = p.get("attachments", [])
-			modules.append({"id": int(item["id"]), "kind": str(item["target"]), "station_slot": int(item["station_slot"]), "level": 1, "completed": true, "hp": YARD_HP})
-			p["attachments"] = modules
+			_add_station_attachment(p, int(item["id"]), str(item["target"]), int(item["station_slot"]), 1)
 		"attachment_upgrade":
 			var module: Dictionary = attachment_at_port(p, int(item["station_slot"]))
 			if not module.is_empty():
@@ -18733,6 +18739,8 @@ static func authority_operation_for(state: Dictionary, id: int, index: int, kind
 		return dismantle_attachment(state, id, index, port, construction_id)
 	if kind == "station_cancel":
 		return target.is_valid_int() and station_site_order(state, id, index, int(target), false)
+	if state["map"].has("tutorial_active_systems") and kind in ["planet_build", "economy"]:
+		return false
 	if kind == "planet_build":
 		var parts: PackedStringArray = target.split(":")
 		if parts.size() != 2 or not parts[0].is_valid_int() or int(parts[0]) < 0:
@@ -18971,7 +18979,8 @@ static func tutorial_advance(state: Dictionary) -> bool:
 		if not bool(lesson.get("explored", false)):
 			return false
 		var progress: Dictionary = getting_started_status(state, 1)
-		if int(progress.get("building_count", 0)) != GETTING_STARTED_BUILDINGS.size() or not bool(progress.get("shipyard", false)):
+		var buildings: Dictionary = progress.get("buildings", {})
+		if not bool(buildings.get("Metals", false)) or not bool(buildings.get("Food", false)) or not bool(progress.get("shipyard", false)):
 			return false
 		if not state["ships"].any(func(ship: Dictionary) -> bool: return int(ship["owner"]) == 1 and ship["kind"] == "fighter"):
 			return false
@@ -19015,8 +19024,8 @@ static func _tutorial_activate_neighbor(state: Dictionary) -> void:
 	var bodies: Array = system_bodies(system, int(state["map"]["seed"]), 2)
 	system["planet_count"] = bodies.size()
 	system["habitable_growth"] = bodies.any(func(body: Dictionary) -> bool: return body.get("type", "") in ["Habitable", "Rich"])
-	system["buildings"]["Food"] = 2
-	system["buildings"]["Metals"] = 1
+	_seed_station_attachment(state, system, "agriculture", 2, 2)
+	_seed_station_attachment(state, system, "industry", 3, 1)
 	state["planets"][2] = system
 	state["teams"][2] = 2
 	state["ai_players"].append(2)
@@ -21014,6 +21023,10 @@ static func _record_getting_started_upgrade(state: Dictionary, player: int, item
 		progress[str(item["target"])] = true
 	elif kind == "habitation":
 		progress["habitation"] = true
+	elif kind == "attachment":
+		var milestone: String = str({"industry": "Metals", "agriculture": "Food", "habitation": "habitation"}.get(item["target"], ""))
+		if not milestone.is_empty():
+			progress[milestone] = true
 	elif kind == "yard_upgrade" and int(item.get("level", 0)) >= 2:
 		progress["shipyard"] = true
 	_award_discovery_rewards(state, player, progress)
@@ -21030,7 +21043,7 @@ static func _record_getting_started_colony(state: Dictionary, player: int) -> vo
 static func _award_discovery_rewards(state: Dictionary, player: int, progress: Dictionary) -> void:
 	if not state.get("map", {}).has("tutorial_active_systems") or player != 1:
 		return
-	var buildings_done: bool = GETTING_STARTED_BUILDINGS.keys().all(func(key) -> bool: return bool(progress.get(key, false)))
+	var buildings_done: bool = bool(progress.get("Metals", false)) and bool(progress.get("Food", false))
 	for key in DISCOVERY_REWARDS:
 		var done: bool = buildings_done if key == "buildings" else bool(progress.get(key, false))
 		var paid: String = "rewarded_" + str(key)

@@ -58,7 +58,17 @@ func _initialize() -> void:
 	var old_home: Vector2 = tutorial_map["points"][0]
 	var old_graph: Dictionary = ECON.military_graph(tutorial_state)
 	var old_hull_count: int = tutorial_state["ships"].size()
-	tutorial_state["getting_started"][1] = {"Metals": true, "Food": true, "habitation": true, "shipyard": true}
+	assert(not ECON.authority_operation_for(tutorial_state, 1, 0, "economy", "Food"))
+	var tutorial_home: Dictionary = tutorial_state["planets"][0]
+	assert(ECON.authority_operation_for(tutorial_state, 1, 0, "attachment", "industry"))
+	assert(ECON.authority_operation_for(tutorial_state, 1, 0, "attachment", "agriculture"))
+	assert(ECON.getting_started_status(tutorial_state, 1)["building_count"] == 0)
+	ECON._work_station_queue(tutorial_state, 0, tutorial_home, 60.0)
+	assert(ECON.getting_started_status(tutorial_state, 1)["building_count"] == 2)
+	assert(ECON.free_attachment_port(tutorial_home) == 0 and tutorial_home["buildings"].is_empty())
+	assert(ECON.authority_operation_for(tutorial_state, 1, 0, "yard_upgrade", "0"))
+	ECON._work_planet(tutorial_state, 0, 60.0)
+	assert(ECON.getting_started_status(tutorial_state, 1)["shipyard"])
 	assert(not ECON.tutorial_advance(tutorial_state))
 	var fighter: Dictionary = tutorial_state["ships"][0].duplicate(true)
 	fighter["kind"] = "fighter"
@@ -375,7 +385,7 @@ func _run() -> void:
 	menu_keys.sync_bindings(card_ui)
 	assert(move_button.get_meta("hotkey") == "M")
 	move_button.free()
-	var menu_theme := load("res://assets/music/Orbital Cadence - menu.mp3") as AudioStreamMP3
+	var menu_theme := load("res://assets/music/Orbital Cadence-menu.mp3") as AudioStreamMP3
 	assert(menu_theme != null and menu_theme.get_length() > 0.0 and menu_theme.loop)
 	# Adaptive zero is silence, not an absent track tier. Exercise both fades.
 	var music_host := Node.new()

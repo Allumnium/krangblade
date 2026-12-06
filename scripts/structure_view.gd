@@ -279,7 +279,7 @@ func draw_attachments(state: Dictionary, index: int, tint: Color, elapsed: float
 
 
 func _draw_module_ports(system: Dictionary, center: Vector2, tint: Color) -> void:
-	var baseline: Vector2 = center + Vector2(0, maxf(11.0, float(station_radius.call()) + 5.0))
+	var baseline: Vector2 = center + Vector2(0, maxf(WORLD_RENDER_BATCHES.STATION_FLAG_RADIUS, float(station_radius.call())) + 7.0)
 	if not Rect2(Vector2.ZERO, map_canvas.size).grow(8.0).has_point(baseline):
 		return
 	for port in range(1, ECONOMY.MAX_SHIPYARDS + 1):
