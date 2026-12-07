@@ -16,15 +16,7 @@ func _run() -> void:
 	_test_coarse_mask_deltas()
 	_test_disk_span_parity()
 	_test_row_algebra()
-	# Art variant assignment is independent of observation, resource and time.
-	var tiles: Dictionary = {}
-	for id in range(64):
-		var tile: int = CELESTIAL.asteroid_tile(id)
-		assert(tile >= 0 and tile < 64)
-		assert(tile == CELESTIAL.asteroid_tile(id + 64))
-		tiles[tile] = true
-	assert(tiles.size() == 64)
-	assert(CELESTIAL.ROCK_ATLAS.get_size() == Vector2(256, 256))
+	_test_asteroid_tiles()
 	var state: Dictionary = ECON.create(MAP.generate(827, 2, "Grid"), {1: {"team": 1}, 2: {"team": 2}}, [1, 2], false)
 	ECON.initialize_diplomacy(state)
 	var cache: Dictionary = {}
@@ -85,6 +77,20 @@ func _run() -> void:
 	print("PASS: exact static and orbital vision cache, detached masks, diplomacy, ownership, geometry, fog pixels and live observation")
 	quit()
 
+
+func _test_asteroid_tiles() -> void:
+	var atlas_tiles: Dictionary = {}
+	for resource in ["", "Metals", "Crystals"]:
+		var variants: Dictionary = {}
+		for id in range(64):
+			var tile: int = CELESTIAL.asteroid_tile(id, resource)
+			assert(tile >= 0 and tile < 64)
+			variants[tile] = true
+		assert(variants.size() in [21, 22])
+		for tile in variants:
+			assert(not atlas_tiles.has(tile), "Asteroid variants overlap between resource types")
+			atlas_tiles[tile] = true
+	assert(atlas_tiles.size() == 64)
 
 
 func _rows_from_cells(cells: Dictionary) -> Dictionary:
