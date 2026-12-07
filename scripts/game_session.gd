@@ -2138,9 +2138,6 @@ func _encode_replica(state: Dictionary, template: Dictionary, needs_template: bo
 func _planet_template(planets: Array) -> Array:
 	return SNAPSHOT_CODEC.planet_template(planets)
 
-func _compact_planets(planets: Array, template: Array) -> Array:
-	return SNAPSHOT_CODEC.compact_planets(planets, template)
-
 func _restore_planets(planets: Array, template: Array) -> Array:
 	return SNAPSHOT_CODEC.restore_planets(planets, template)
 
