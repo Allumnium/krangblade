@@ -225,6 +225,7 @@ var attachment_dismantle_dialog: ConfirmationDialog
 var attachment_dismantle_request: Array = []
 var attachment_status: Label
 var selected_attachment_port: int = -1
+var selected_empty_port: int = 0
 var station_select_yards_button: Button
 var station_upgrade_buttons: Dictionary = {}
 var constructor_build_grid: GridContainer
@@ -1948,6 +1949,9 @@ func _build_station_command_card(parent: Container) -> void:
 	station_commands.hide()
 
 func _station_card_to(card: String) -> void:
+	if card != "attachments":
+		selected_empty_port = 0
+		map_canvas.queue_redraw()
 	station_card = card
 	_sync_station_card()
 
@@ -1959,8 +1963,16 @@ func _sync_station_card() -> void:
 
 func _build_attachment(kind: String) -> void:
 	var state: Dictionary = _state()
+	var operation: String = "yard" if kind == "shipyard" else "attachment"
+	if selected_empty_port > 0:
+		if _can_select_station_ports(state) and ECONOMY.attachment_port_available(state["planets"][selected], selected_empty_port):
+			var target: String = "port:%d" % selected_empty_port if operation == "yard" else "%s:%d" % [kind, selected_empty_port]
+			session.call("request_operation", selected, operation, target)
+		else:
+			_refresh()
+		return
 	for index in _owned_station_selection(state):
-		session.call("request_operation", index, "yard" if kind == "shipyard" else "attachment", "" if kind == "shipyard" else kind)
+		session.call("request_operation", index, operation, "" if operation == "yard" else kind)
 
 func _upgrade_attachment() -> void:
 	if building_selection_kind == "attachment" and selected_attachment_port > 0:
@@ -2000,7 +2012,9 @@ func _dismantle_attachment() -> void:
 
 func _refresh_attachment_build(p: Dictionary) -> void:
 	var state: Dictionary = _state()
-	var indices: Array[int] = _owned_station_selection(state)
+	var indices: Array[int] = [selected]
+	if selected_empty_port == 0:
+		indices = _owned_station_selection(state)
 	for kind in attachment_build_buttons:
 		var button: Button = attachment_build_buttons[kind]
 		var incubator: bool = kind == ECONOMY.INCUBATOR
@@ -2012,7 +2026,8 @@ func _refresh_attachment_build(p: Dictionary) -> void:
 			if incubator and not ECONOMY.incubator_can_build(system, state):
 				continue
 			var cost: Dictionary = ECONOMY.construction_cost(system, "yard", ECONOMY.next_shipyard_slot(system)) if kind == "shipyard" and ECONOMY.next_shipyard_slot(system) > 0 else recipe
-			if ECONOMY.free_attachment_port(system) > 0 and ECONOMY.station_queue_count(system) < ECONOMY.STATION_QUEUE_LIMIT and ECONOMY.construction_affordable(state, system, cost):
+			var port: int = selected_empty_port if selected_empty_port > 0 else ECONOMY.free_attachment_port(system)
+			if port > 0 and ECONOMY.station_queue_count(system) < ECONOMY.STATION_QUEUE_LIMIT and ECONOMY.construction_affordable(state, system, cost):
 				available = true
 				recipe = cost
 				break
@@ -2567,6 +2582,8 @@ func _draw_queued_order_overlay() -> void:
 		return
 	_begin_draw_projection()
 	_draw_command_overlay_content(state)
+	if _can_select_station_ports(state):
+		structure_view.draw_station_port_markers(queued_order_overlay, state, selected, celestial_view.orbit_time(state), _empire_color(_me()), selected_empty_port)
 	_draw_projection_active = false
 
 # Authored last-known convoy coordinates are public briefing information, not live fog data.
@@ -4113,6 +4130,8 @@ func _refresh() -> void:
 	if station_index != station_selected_index:
 		station_selected_index = station_index
 		station_card = "primary"
+	if selected_empty_port > 0 and (not owned_station or not ECONOMY.campaign_allows(state, _me(), "construction") or not ECONOMY.attachment_port_available(p, selected_empty_port)):
+		_clear_empty_station_port()
 	_sync_station_card()
 	yard_command_scroll.visible = yard_selected
 	interaction_scroll.visible = not civilian and not other_selected and not body_selected and not yard_selected and not p.is_empty() and int(p["owner"]) == 0 and not grouped_buildings
@@ -4731,6 +4750,12 @@ func _clear_building_selection() -> void:
 	selected_buildings = {}
 	building_selection_kind = ""
 	selected_attachment_port = -1
+	_clear_empty_station_port()
+
+func _clear_empty_station_port() -> void:
+	if selected_empty_port > 0:
+		selected_empty_port = 0
+		station_card = "primary"
 
 func _build_control_group_strip() -> void:
 	control_group_strip = HBoxContainer.new()
@@ -4889,6 +4914,7 @@ func _selected_yards(state: Dictionary, owned_only: bool = false) -> Array[Vecto
 	return result
 
 func _set_building_primary(state: Dictionary, ref: Vector2i, kind: String) -> void:
+	_clear_empty_station_port()
 	selected = ref.x
 	selected_attachment_port = ref.y if kind == "attachment" else -1
 	selected_yard = ref.y if kind == "shipyard" else -1
@@ -5127,12 +5153,33 @@ func _attachment_hit(point: Vector2, state: Dictionary) -> Vector2i:
 				closest = distance
 	return result
 
+func _can_select_station_ports(state: Dictionary) -> bool:
+	return building_selection_kind == "station" and str(session.get("phase")) == "match" and _building_valid(state, Vector2i(selected, 0), "station") and int(state["planets"][selected]["owner"]) == _me() and ECONOMY.campaign_allows(state, _me(), "construction")
+
+func _empty_station_port_hit(point: Vector2, state: Dictionary) -> int:
+	if not _can_select_station_ports(state):
+		return 0
+	var system: Dictionary = state["planets"][selected]
+	var elapsed: float = celestial_view.orbit_time(state)
+	for port in range(1, ECONOMY.MAX_SHIPYARDS + 1):
+		if ECONOMY.attachment_port_available(system, port) and point.distance_to(structure_view.station_port_marker_center(state, selected, port, elapsed)) <= STRUCTURE_VIEW.EMPTY_PORT_RADIUS:
+			return port
+	return 0
+
 func _select_at(point: Vector2, additive: bool = false, double_click: bool = false) -> void:
 	var state: Dictionary = _state()
 	if state.is_empty() or str(session.get("phase")) != "match":
 		return
 	sound_mixer.play_cue("select")
 	last_control_group_recall = -1
+	if not additive:
+		var port: int = _empty_station_port_hit(point, state)
+		if port > 0:
+			selected_empty_port = port
+			station_card = "attachments"
+			camera.following = false
+			_refresh()
+			return
 	if building_selection_kind == "attachment" and additive:
 		_clear_building_selection()
 	if additive and not double_click and selected_units.is_empty():
@@ -7321,6 +7368,7 @@ func _draw_map_content() -> void:
 				var start: float = float(angle) * TAU / 4.0 + 0.1
 				map_canvas.draw_arc(pos, maxf(5.0, celestial_view.star_draw_radius(radius)) + 8.0, start, start + 1.15, 14, Color(HUD.ACCENT, phase), 2.0, true)
 	# Separate draw pass: stations are independent of star sight and position.
+	var show_port_markers: bool = not preview_rendering and _can_select_station_ports(state)
 	for i in range(points.size()):
 		var system: Dictionary = station_view["planets"][i]
 		if not ECONOMY.has_station(system):
@@ -7336,7 +7384,7 @@ func _draw_map_content() -> void:
 				world_batches.queue_ship_flag(at, WORLD_RENDER_BATCHES.STATION_FLAG_RADIUS, Color(flag_tint, alpha), WORLD_RENDER_BATCHES.FLAG_STATION)
 				world_batches.queue_station_name(at, _system_name(i), Color(flag_tint, alpha))
 		structure_view.draw_shipyards(station_view, i, tint, structure_time, selected, selected_yard, building_selection_kind, selected_buildings)
-		structure_view.draw_attachments(station_view, i, tint, structure_time, selected_buildings if building_selection_kind == "attachment" else {})
+		structure_view.draw_attachments(station_view, i, tint, structure_time, selected_buildings if building_selection_kind == "attachment" else {}, show_port_markers and i == selected)
 	var pose_overrides: Dictionary = {}
 	_draw_salvage(state, poses, viewport_bounds, font)
 	var service_refs: Dictionary = _frame_service_refs(state)
