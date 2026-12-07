@@ -33,6 +33,8 @@ func configure(canvas: Control, batches: WORLD_RENDER_BATCHES, art: HULL_ART, ca
 const STATION_ROTATION_RATE: float = 0.008
 const MODULE_DETAIL_SCALE: float = 0.3
 const EMPTY_PORT_RADIUS: float = 11.0
+const OVERVIEW_PORT_RADIUS: float = 9.0
+const OVERVIEW_PORT_ICON_SIZE: float = 14.0
 # Radial and tangential coordinates relative to each module's port.
 const MODULE_OUTLINES = {
 	"industry": [Vector2(1, 0.40), Vector2(0.55, 0.82), Vector2(-0.85, 0.82), Vector2(-1, 0), Vector2(-0.85, -0.82), Vector2(0.55, -0.82), Vector2(1, -0.40)],
@@ -262,16 +264,16 @@ func draw_shipyards(state: Dictionary, index: int, tint: Color, elapsed: float, 
 
 
 # Physical modules occupy the same orbital ports as shipyards.
-# At overview zoom, show the occupied ports under their parent station.
+# At overview zoom, show each port's role under its parent station.
 func draw_attachments(state: Dictionary, index: int, tint: Color, elapsed: float, selected_buildings: Dictionary, show_port_markers: bool) -> void:
 	var system: Dictionary = state["planets"][index]
 	var center: Vector2 = screen_point.call(ECONOMY.station_position(state, index, elapsed))
 	var scale: float = ship_scale.call(true)
-	var pending: Dictionary = ECONOMY.station_construction_job(system)
 	if scale < MODULE_DETAIL_SCALE:
 		if not show_port_markers:
-			_draw_module_ports(system, center, tint)
+			_draw_overview_ports(map_canvas, system, center, tint)
 		return
+	var pending: Dictionary = ECONOMY.station_construction_job(system)
 	var entries: Array = system.get("attachments", []).duplicate()
 	if pending.get("kind", "") == "attachment":
 		entries.append({"kind": ECONOMY.attachment_family(str(pending["target"])), "station_slot": pending["station_slot"], "level": 1, "completed": false, "progress": float(pending["progress"]) / maxf(ECONOMY.EPS, float(pending["work"]))})
@@ -311,40 +313,56 @@ func station_port_marker_center(state: Dictionary, index: int, port: int, elapse
 	if float(ship_scale.call(true)) >= MODULE_DETAIL_SCALE:
 		return screen_point.call(port_visual_position(state, index, port, elapsed))
 	var station: Vector2 = screen_point.call(ECONOMY.station_position(state, index, elapsed))
+	return _overview_port_center(station, port, ECONOMY.station_port_count(state["planets"][index]), EMPTY_PORT_RADIUS)
+
+func _overview_port_center(station: Vector2, port: int, count: int, slot_radius: float) -> Vector2:
 	var edge: float = maxf(WORLD_RENDER_BATCHES.STATION_FLAG_RADIUS, float(station_radius.call()))
-	var middle: float = float(ECONOMY.station_port_count(state["planets"][index]) + 1) * 0.5
-	return station + Vector2((float(port) - middle) * (2.0 * EMPTY_PORT_RADIUS + 5.0), edge + EMPTY_PORT_RADIUS + 7.0)
+	var middle: float = float(count + 1) * 0.5
+	return station + Vector2((float(port) - middle) * (2.0 * slot_radius + 5.0), edge + slot_radius + 7.0)
 
 func draw_station_port_markers(canvas: Control, state: Dictionary, index: int, elapsed: float, tint: Color, active_port: int) -> void:
 	var system: Dictionary = state["planets"][index]
-	var overview: bool = float(ship_scale.call(true)) < MODULE_DETAIL_SCALE
+	if float(ship_scale.call(true)) < MODULE_DETAIL_SCALE:
+		var station: Vector2 = screen_point.call(ECONOMY.station_position(state, index, elapsed))
+		_draw_overview_ports(canvas, system, station, tint, true, active_port)
+		return
 	var bounds: Rect2 = Rect2(Vector2.ZERO, canvas.size).grow(EMPTY_PORT_RADIUS)
 	for port in range(1, ECONOMY.station_port_count(system) + 1):
-		var available: bool = ECONOMY.attachment_port_available(system, port)
-		if not available and not overview:
+		if not ECONOMY.attachment_port_available(system, port):
 			continue
 		var point: Vector2 = station_port_marker_center(state, index, port, elapsed)
-		if not bounds.has_point(point):
-			continue
-		if not available:
-			var occupied: bool = ECONOMY.shipyard_at_port(system, port) >= 0 or ECONOMY.attachment_live(ECONOMY.attachment_at_port(system, port))
-			canvas.draw_circle(point, 4.0, tint, occupied, -1.0 if occupied else 1.5, true)
-			continue
-		var active: bool = port == active_port
-		var edge: Color = HUD.ACCENT.lightened(0.35 if active else 0.0)
-		canvas.draw_circle(point, EMPTY_PORT_RADIUS, Color("#183649") if active else Color("#122131"), true, -1.0, true)
-		canvas.draw_circle(point, EMPTY_PORT_RADIUS, edge, false, 2.5 if active else 1.5, true)
-		canvas.draw_line(point - Vector2(4, 0), point + Vector2(4, 0), edge, 2.0, true)
-		canvas.draw_line(point - Vector2(0, 4), point + Vector2(0, 4), edge, 2.0, true)
+		if bounds.has_point(point):
+			_draw_empty_port_button(canvas, point, port == active_port)
 
+func _draw_empty_port_button(canvas: Control, point: Vector2, active: bool) -> void:
+	var edge: Color = HUD.ACCENT.lightened(0.35 if active else 0.0)
+	canvas.draw_circle(point, EMPTY_PORT_RADIUS, Color("#183649") if active else Color("#122131"), true, -1.0, true)
+	canvas.draw_circle(point, EMPTY_PORT_RADIUS, edge, false, 2.5 if active else 1.5, true)
+	canvas.draw_line(point - Vector2(4, 0), point + Vector2(4, 0), edge, 2.0, true)
+	canvas.draw_line(point - Vector2(0, 4), point + Vector2(0, 4), edge, 2.0, true)
 
-func _draw_module_ports(system: Dictionary, center: Vector2, tint: Color) -> void:
-	var baseline: Vector2 = center + Vector2(0, maxf(WORLD_RENDER_BATCHES.STATION_FLAG_RADIUS, float(station_radius.call())) + 7.0)
-	if not Rect2(Vector2.ZERO, map_canvas.size).grow(8.0).has_point(baseline):
-		return
+func _draw_overview_ports(canvas: Control, system: Dictionary, center: Vector2, tint: Color, show_build_buttons: bool = false, active_port: int = 0) -> void:
+	var radius: float = EMPTY_PORT_RADIUS if show_build_buttons else OVERVIEW_PORT_RADIUS
+	var bounds: Rect2 = Rect2(Vector2.ZERO, canvas.size).grow(radius)
 	var count: int = ECONOMY.station_port_count(system)
 	for port in range(1, count + 1):
-		var point: Vector2 = baseline + Vector2((float(port) - float(count + 1) * 0.5) * 7.0, 0.0)
-		var occupied: bool = ECONOMY.shipyard_at_port(system, port) >= 0 or ECONOMY.attachment_live(ECONOMY.attachment_at_port(system, port))
-		var color: Color = Color("#526775", tint.a) if ECONOMY.attachment_port_available(system, port) else tint
-		map_canvas.draw_circle(point, 2.0, color, occupied, -1.0 if occupied else 1.0, true)
+		var point: Vector2 = _overview_port_center(center, port, count, radius)
+		if not bounds.has_point(point):
+			continue
+		var module: Dictionary = ECONOMY.attachment_at_port(system, port)
+		var icon_kind: String = ""
+		if ECONOMY.shipyard_at_port(system, port) >= 0:
+			icon_kind = "shipyard_port"
+		elif ECONOMY.attachment_live(module):
+			icon_kind = COMMAND_CARD_UI.attachment_icon(ECONOMY.attachment_variant(module))
+		if not icon_kind.is_empty():
+			canvas.draw_circle(point, OVERVIEW_PORT_RADIUS, Color("#122131", tint.a), true, -1.0, true)
+			canvas.draw_circle(point, OVERVIEW_PORT_RADIUS, Color(tint, tint.a * 0.7), false, 1.0, true)
+			var size: Vector2 = Vector2.ONE * OVERVIEW_PORT_ICON_SIZE
+			canvas.draw_texture_rect(command_card_ui.icon(icon_kind), Rect2((point - size * 0.5).round(), size), false)
+		elif not ECONOMY.attachment_port_available(system, port):
+			canvas.draw_circle(point, 4.0, tint, false, 1.5, true)
+		elif show_build_buttons:
+			_draw_empty_port_button(canvas, point, port == active_port)
+		else:
+			canvas.draw_circle(point, 2.0, Color("#526775", tint.a), false, 1.0, true)
