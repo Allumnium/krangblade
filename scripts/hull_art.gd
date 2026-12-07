@@ -9,6 +9,11 @@ const HARVESTER_SPRITE = preload("res://assets/sprites/harvester/pixellab-top-do
 const STATION_SPRITE = preload("res://assets/sprites/space-station/pixellab-white-space-station-with-red-d-1796607597106_d.png")
 const OUTPOST_SPRITE = preload("res://assets/sprites/space-station/pixellab-top-down-circular-white-large--1795936943442_d.png")
 const SHIPYARD_SPRITE = preload("res://assets/sprites/shipyard/pixellab-top-down-rectangular-white-lar-1795940016505_d.png")
+const INDUSTRY_SPRITE = preload("res://assets/sprites/ind-module/pixellab-TOP-DOWN-ORTHOGRAPHIC-white-sp-1796612256343_d.png")
+const AGRICULTURE_SPRITE = preload("res://assets/sprites/ag-module/pixellab-TOP-DOWN-ORTHOGRAPHIC-white-sp-1796612243152_d.png")
+# Emitter centers and falloff radii in diffuse-map UV space.
+const INDUSTRY_EMITTER := Vector3(0.609, 0.582, 0.193)
+const AGRICULTURE_EMITTER := Vector3(0.307, 0.262, 0.234)
 # Client art extent; authority targeting geometry remains separate.
 const STATION_RADIUS: float = 176.0
 const SHIPYARD_HALF_LENGTH: float = 48.0
@@ -74,7 +79,7 @@ func variant_for(kind: String, owner: int = 0) -> int:
 func texture_variant(texture: Texture2D) -> int:
 	return int(sprite_variants.get(texture, DEFAULT_SPRITE_VARIANT))
 
-const AUTHORED_SPRITE_KINDS: Array[String] = ["science_ship", "fighter", "scout", "ship", "miner", "station", "shipyard", "pirate_base"]
+const AUTHORED_SPRITE_KINDS: Array[String] = ["science_ship", "fighter", "scout", "ship", "miner", "station", "shipyard", "pirate_base", "industry", "agriculture"]
 
 static func has_authored_sprite(kind: String) -> bool:
 	return kind in AUTHORED_SPRITE_KINDS
@@ -139,6 +144,10 @@ static func sprite_image(kind: String, variant: int = DEFAULT_SPRITE_VARIANT) ->
 		return OUTPOST_SPRITE.get_image()
 	if kind == "shipyard":
 		return shipyard_image(SHIPYARD_SPRITE)
+	if kind == "industry":
+		return INDUSTRY_SPRITE.get_image()
+	if kind == "agriculture":
+		return AGRICULTURE_SPRITE.get_image()
 	return SCIENCE_SPRITE.get_image()
 
 func sprite_texture(kind: String, empire: Color, owner: int = 0) -> Texture2D:
@@ -149,6 +158,8 @@ func sprite_texture(kind: String, empire: Color, owner: int = 0) -> Texture2D:
 		if image.is_compressed():
 			image.decompress()
 		image.convert(Image.FORMAT_RGBA8)
+		var size := Vector2(image.get_size())
+		var furnace_uv := Vector2(INDUSTRY_EMITTER.x, INDUSTRY_EMITTER.y)
 		for y in range(image.get_height()):
 			for x in range(image.get_width()):
 				var c: Color = image.get_pixel(x, y)
@@ -158,7 +169,8 @@ func sprite_texture(kind: String, empire: Color, owner: int = 0) -> Texture2D:
 					# Recolor the authored decals, not neutral hull plating.
 					# Authored trim is red except for the cyan Disruptor.
 					var trim: bool = c.r > maxf(c.g, c.b) * 1.20 and c.r - minf(c.g, c.b) > 0.08 if kind != "science_ship" else minf(c.g, c.b) > c.r * 1.16 and maxf(c.g, c.b) - c.r > 0.07
-					if trim:
+					var furnace: bool = kind == "industry" and c.g > c.b + 0.08 and ((Vector2(x, y) + Vector2.ONE * 0.5) / size).distance_to(furnace_uv) < INDUSTRY_EMITTER.z
+					if trim and not furnace:
 						image.set_pixel(x, y, c.lerp(accent, 0.94))
 		var texture: Texture2D = ImageTexture.create_from_image(image)
 		sprite_textures[key] = texture

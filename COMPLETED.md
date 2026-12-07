@@ -18,6 +18,7 @@
 
 ## Art and selection
 
+- 2026-12-06 - v0.229.8: Integrate Industry and Agriculture module art. The orange furnace lights only with positive station Metals stock; the Agriculture dome is always lit. Verified rendered stock transitions, 64 stellar lighting cases per hull, native solo picking at 1280x720 and 1024x680, and threaded two-peer ENet.
 - 2026-12-06 - v0.229.7: Integrate the 512x512 station art at double the previous draw scale and reuse the old station hull and material for pirate Outposts. Keep shipyards visible over the larger station without moving ports. Verified native rendering and port interaction in two window sizes, 64 directional lighting cases for each hull, and two-peer ENet.
 - 2026-12-06 - v0.229.4: Click the details portrait to follow the displayed hull; pan to cancel. Explore is an explicit scout order that ends when another order takes over, including Shift-queued orders. Station module hints show functional rates, capacities or limits, and Freighters now have 40 HP. Verified native solo follow, group focus and module hints at 1280x720 and 1024x680, focused scout and spawn rules, and threaded two- and three-peer ENet.
 - 2026-12-06 - v0.229.3: Keep floating numbers for resource pickups, not extraction. Decouple detail stars from main-map pan/zoom and draw shipyard construction with the queued hull's sprite silhouette. Focused pickup/extraction, native rendering and solo return, import, and two-peer threaded ENet passed.

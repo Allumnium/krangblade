@@ -94,6 +94,8 @@ Update this map when responsibility moves. Use the named functions as search anc
 
 Source texel pitch is the rendered world span divided by source pixels, before camera projection. Scale lives in HullArt; do not alter authoritative combat radii or orbital port positions to resize artwork. Atlas variants retain identical pitch despite different silhouettes.
 
+Industry and Agriculture use sprite-local lights: the furnace follows the station's observed Metals stock (`> 0`), and the dome stays lit. Use `--module-lighting-test` with the native `tests/solo_smoke.gd` runner to check emission and stellar direction.
+
 | Art | Source cell | World units / source texel |
 | --- | --- | --- |
 | Scout | 64x64 (16 variants) | 0.586 |
@@ -102,6 +104,7 @@ Source texel pitch is the rendered world span divided by source pixels, before c
 | Freighter | 64x64 (16 variants) | 0.750 |
 | Disruptor | 64x64 | 0.844 |
 | Station | 512x512 | 0.756 |
+| Industry, Agriculture | 256x256 | 0.156 |
 | Pirate Outpost | 256x256 (former station hull) | 0.469 |
 | Shipyard I / II / III | 256x192, padded to 256x256 | 0.563 / 0.675 / 0.810 |
 
