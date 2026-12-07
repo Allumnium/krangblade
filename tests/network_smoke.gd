@@ -820,18 +820,27 @@ func _check_threaded_client() -> void:
 		return
 	var state: Dictionary = session.get("economy")
 	var speed: int = int(state.get("time_speed", -1))
+	var scout: Dictionary = _threaded_scout(state, threaded_guest_ids[0])
 	if threaded_client_stage == 0 and float(state.get("elapsed", 0.0)) > threaded_start_elapsed and speed == 1:
 		print("DEBUG: threaded guest requests replicated threshold update")
 		session.call("request_thresholds", home_index, "Crystals", 7.0, 93.0)
+		session.call("request_operation", home_index, "shipyard_build", "0:scout")
 		threaded_client_stage = 1
-	elif threaded_client_stage == 1 and _threaded_thresholds_match(state, threaded_guest_ids[0], 7.0, 93.0) and speed == 2:
+	elif threaded_client_stage == 1 and _threaded_thresholds_match(state, threaded_guest_ids[0], 7.0, 93.0) and speed == 2 and not scout.is_empty():
 		print("DEBUG: threaded guest observed threshold update and 2x snapshot")
-		session.call("request_thresholds", home_index, "Crystals", 8.0, 92.0)
+		session.call("request_unit_orders", [{"ids": [scout["id"]], "order": {"kind": "explore"}}], false)
 		threaded_client_stage = 2
-	elif threaded_client_stage == 2 and _threaded_thresholds_match(state, threaded_guest_ids[0], 8.0, 92.0) and speed == 1:
-		print("DEBUG: threaded guest observed 1x snapshot")
-		session.call("request_thresholds", home_index, "Crystals", 9.0, 91.0)
+	elif threaded_client_stage == 2 and ECON.autocast_enabled(scout, "explore") and bool(scout.get("unit_order", {}).get("exploration", false)):
+		session.call("request_unit_orders", [{"ids": [scout["id"]], "order": {"kind": "hold"}}], false)
 		threaded_client_stage = 3
+	elif threaded_client_stage == 3 and bool(scout.get("holding", false)) and not ECON.autocast_enabled(scout, "explore"):
+		session.call("request_unit_orders", [{"ids": [scout["id"]], "order": {"kind": "explore"}}], false)
+		session.call("request_thresholds", home_index, "Crystals", 8.0, 92.0)
+		threaded_client_stage = 4
+	elif threaded_client_stage == 4 and _threaded_thresholds_match(state, threaded_guest_ids[0], 8.0, 92.0) and speed == 1 and ECON.autocast_enabled(scout, "explore") and not bool(scout.get("holding", false)):
+		print("PASS: guest observed Explore, Hold interruption and explicit restart over ENet")
+		session.call("request_thresholds", home_index, "Crystals", 9.0, 91.0)
+		threaded_client_stage = 5
 	create_timer(0.1).timeout.connect(_check_threaded_client)
 
 func _check_threaded_host() -> void:
@@ -862,10 +871,20 @@ func _check_threaded_host() -> void:
 		session.call("request_time_speed", 1)
 		threaded_host_stage = 2
 	elif threaded_host_stage == 2 and speed == 1 and guest_acknowledged:
+		for guest_id in threaded_guest_ids:
+			if not ECON.autocast_enabled(_threaded_scout(state, guest_id), "explore"):
+				_fail("Authority lost the guest's restarted Explore order.")
+				return
 		print("PASS: threaded authority command and detached snapshot round trip over ENet")
 		session.call("return_to_lobby")
 		return
 	create_timer(0.1).timeout.connect(_check_threaded_host)
+
+func _threaded_scout(state: Dictionary, owner: int) -> Dictionary:
+	for craft in state["ships"]:
+		if int(craft["owner"]) == owner and craft["kind"] == "scout":
+			return craft
+	return {}
 
 func _threaded_thresholds_match(state: Dictionary, guest_id: int, minimum: float, maximum: float) -> bool:
 	for system in state.get("planets", []):
@@ -1179,7 +1198,7 @@ func _send_commands() -> void:
 	session.call("request_operation", (home_index + 1) % expected_players, "shipyard_autobuild", "0:ship:0")
 	session.call("request_shipyard_rally", home_index, 0, home_index, graph["points"][home_index], ECON.station_target_id(initial, home_index))
 	session.call("request_shipyard_rally", (home_index + 1) % expected_players, 0, home_index, graph["points"][home_index])
-	session.call("request_autocast", [976000 + home_index], "explore", true)
+	session.call("request_unit_orders", [{"ids": [976000 + home_index], "order": {"kind": "explore"}}], false)
 	var colony_candidates: Array[int] = []
 	for index in range(expected_players, initial["planets"].size()):
 		if int(initial["planets"][index]["owner"]) == 0 and not ECON.has_station(initial["planets"][index]):

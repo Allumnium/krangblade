@@ -16,6 +16,7 @@
 
 ## Art and selection
 
+- 2026-12-06 - v0.229.4: Click the details portrait to follow the displayed hull; pan to cancel. Explore is an explicit scout order that ends when another order takes over, including Shift-queued orders. Station module hints show functional rates, capacities or limits, and Freighters now have 40 HP. Verified native solo follow, group focus and module hints at 1280x720 and 1024x680, focused scout and spawn rules, and threaded two- and three-peer ENet.
 - 2026-12-06 - v0.229.3: Keep floating numbers for resource pickups, not extraction. Decouple detail stars from main-map pan/zoom and draw shipyard construction with the queued hull's sprite silhouette. Focused pickup/extraction, native rendering and solo return, import, and two-peer threaded ENet passed.
 - 2026-12-06 - v0.229.2: Restore Laigter normal and depth relief and stronger specular highlights under dynamic hull lighting. Occlusion dims ambient fill instead of direct light. Native Freighter normal response rose from 0.014 to 0.049; directional checks added no failures beyond the eight baseline Probe groups. Import, native solo and two-peer threaded ENet passed.
 - 2026-12-06 - v0.229.1: Replace the Freighter atlas and material maps and remove the retired set. All 16 designs passed 1,024 native directional-lighting cases. Import, script parsing, native solo start/selection/return, and focused two-peer ENet passed. The eight Probe lighting failures also reproduce on v0.229.0.

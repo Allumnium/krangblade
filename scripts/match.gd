@@ -27,7 +27,7 @@ const UI_COMMAND_DETAILS = {
 	"deliver_farm": "Unload carried cargo at a nearby station.",
 	"guard": "Click to defend a point or friendly ship; drag from the center to patrol a circle.",
 	"transform": "Establish a station in an eligible neutral system.",
-	"auto_explore": "Start exploring immediately; seek unexplored fog, then refresh vision. Avoid sensor-detected hostiles.",
+	"auto_explore": "Surveys fog and avoids detected hostiles. Another order ends exploration.",
 	"stance": "Defensive: engage nearby enemies, briefly chase and protect visible allies when idle. Aggressive: seek sensed enemies when idle.",
 	"auto_mine": "Automatically mine Metals and deliver cargo.",
 	"auto_mine_crystal": "Automatically mine Crystals and deliver cargo.",
@@ -65,7 +65,7 @@ const OVERVIEW_WIDTH: float = 286.0
 const YARD_WIDTH: float = 252.0
 const HEADER_HEIGHT: float = 42.0
 const LENS_STRIP_WIDTH: float = 32.0
-const AUTOCAST_SLOTS = {"auto_explore": "explore", "auto_mine": "mine_metal", "auto_mine_crystal": "mine_crystal", "auto_salvage": "salvage", "auto_repair": "repair", "auto_trade": "trade", "auto_logistics": "logistics", "scan": "scan"}
+const AUTOCAST_SLOTS = {"auto_mine": "mine_metal", "auto_mine_crystal": "mine_crystal", "auto_salvage": "salvage", "auto_repair": "repair", "auto_trade": "trade", "auto_logistics": "logistics", "scan": "scan"}
 const TRADE_MAX_EXTRA_HEIGHT: float = 48.0
 # Projected system radius in logical screen pixels, independent of selection.
 
@@ -1422,6 +1422,7 @@ func _build_station_overview() -> void:
 	_build_neutral_system_details()
 	attachment_status = _label("", 12)
 	attachment_status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	attachment_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	station_columns.add_child(attachment_status)
 	attachment_status.hide()
 	population_label = _label("", 13)
@@ -2024,6 +2025,7 @@ func _refresh_attachment_build(p: Dictionary) -> void:
 		button.visible = not incubator or ECONOMY.incubator_researched(state, _me())
 		var available: bool = false
 		var recipe: Dictionary = ECONOMY.attachment_recipe(kind)
+		var preview_system: Dictionary = p
 		for index in indices:
 			var system: Dictionary = state["planets"][index]
 			if incubator and not ECONOMY.incubator_can_build(system, state):
@@ -2033,11 +2035,12 @@ func _refresh_attachment_build(p: Dictionary) -> void:
 			if port > 0 and ECONOMY.station_queue_count(system) < ECONOMY.STATION_QUEUE_LIMIT and ECONOMY.construction_affordable(state, system, cost):
 				available = true
 				recipe = cost
+				preview_system = system
 				break
 		button.disabled = not available
 		command_card_ui.set_build_available(button, available)
-		var hint: String = "Incubator\nProduces Crystals. Requires a deposit and a free port." if incubator else kind.capitalize() + "\nUses one of three shared station ports"
-		_set_cost_tooltip(button, hint, recipe, 0.0, _available_cost_resources(p))
+		var hint: String = kind.capitalize() + "\n" + UI_TEXT.attachment_effect(state, preview_system, kind)
+		_set_cost_tooltip(button, hint, recipe, 0.0, _available_cost_resources(preview_system))
 
 func _station_build(key: String) -> void:
 	var p: Dictionary = _planet()
@@ -2992,6 +2995,8 @@ func _build_command_card(parent: VBoxContainer) -> void:
 			command_card_ui.fill_grid(command_card)
 			_command_slot("guard", "Guard · defend a point, escort a ship or patrol a circle", _arm_command.bind("guard"))
 			_command_slot("transform", "Transform into Space Station", _transform_selected)
+			_command_slot(id, "Explore", _explore_selected).toggle_mode = false
+			continue
 		var mode: String = AUTOCAST_SLOTS[id]
 		var title_text: String = _autocast_title(mode)
 		var action: Callable = _arm_command.bind("collect") if mode == "collect" else _toggle_autocast.bind(mode)
@@ -3066,7 +3071,6 @@ func _autocast_title(mode: String) -> String:
 		"mine_metal": return "Auto-Mine Metal"
 		"mine_crystal": return "Auto-Mine Crystal"
 		"scan": return "Hack"
-		"explore": return mode.capitalize()
 	return "Auto-" + mode.capitalize()
 
 func _autocast_units(state: Dictionary, mode: String) -> Array:
@@ -3083,6 +3087,12 @@ func _toggle_autocast(mode: String) -> void:
 	var all_on: bool = units.all(func(ship: Dictionary) -> bool: return ECONOMY.autocast_enabled(ship, mode))
 	var ids: Array = units.map(func(ship: Dictionary) -> int: return int(ship["id"]))
 	session.call("request_autocast", ids, mode, not all_on)
+
+func _explore_selected() -> void:
+	pending_command = ""
+	var ids: Array = _autocast_units(_state(), "explore").map(func(ship: Dictionary) -> int: return int(ship["id"]))
+	_issue_order(ids, {"kind": "explore"})
+	_refresh_command_mode()
 
 func _autocast_input(event: InputEvent, mode: String, button: Button) -> void:
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT and event.pressed and not button.disabled:
@@ -3161,7 +3171,7 @@ func _refresh_autocast_cards() -> void:
 		command_card_ui.set_hint(button, "%s · %s\nToggle [%s]" % [title_text, status, shortcut])
 		if duration > 0.0:
 			command_card_ui.set_hint(button, command_card_ui.hint(button) + "\nCooldown: %.1f s" % duration)
-		if mode in ["mine_metal", "mine_crystal", "salvage", "repair", "trade", "logistics", "explore", "research"]:
+		if mode in ["mine_metal", "mine_crystal", "salvage", "repair", "trade", "logistics", "research"]:
 			command_card_ui.set_hint(button, command_card_ui.hint(button) + "\n" + UI_COMMAND_DETAILS.get(id, ""))
 		if mode == "scan":
 			command_card_ui.set_hint(button, "Hack · Auto: %s\n[%s] Select hostile ship · Right-click: Auto\n%.0f s takeover · %.0f s cooldown · One Disruptor per target" % [status, shortcut, ECONOMY.HACK_DURATION, duration])
@@ -3202,6 +3212,8 @@ func _active_command(ship: Dictionary) -> String:
 		return ""
 	if bool(ship.get("holding", false)):
 		return "hold"
+	if ECONOMY.autocast_enabled(ship, "explore"):
+		return "auto_explore"
 	if not ECONOMY.unit_order_running(ship):
 		return ""
 	var order: Dictionary = ship.get("unit_order", {})
@@ -3230,11 +3242,14 @@ func _refresh_command_mode() -> void:
 				active[command] = true
 	for id in command_buttons:
 		var button: Button = command_buttons[id]
-		button.set_pressed_no_signal(id == pending_command or active.has(id) or (id == "direct_control" and direct_control_id >= 0))
+		if button.toggle_mode:
+			button.set_pressed_no_signal(id == pending_command or active.has(id) or (id == "direct_control" and direct_control_id >= 0))
 		var border: Control = button.get_meta("active_border")
 		border.visible = active.has(id)
 		border.queue_redraw()
 	_refresh_autocast_cards()
+	var explore: Button = command_buttons["auto_explore"]
+	explore.disabled = _autocast_units(_state(), "explore").is_empty()
 	_layout_fleet_card(_state())
 	if hotkeys.mode == "Grid":
 		hotkeys.sync_bindings(command_card_ui)
@@ -4167,16 +4182,7 @@ func _refresh() -> void:
 		system_owner_label.text = _empire_name(int(p["owner"]))
 		system_owner_label.add_theme_color_override("font_color", _empire_color(int(p["owner"])))
 		attachment_status.text = "Level %d · %.0f / %.0f HP\nPort %d · %s" % [level, float(module.get("hp", 0.0)), ECONOMY.YARD_HP * level, selected_attachment_port, _system_name(selected)]
-		match kind:
-			"industry", "agriculture", ECONOMY.INCUBATOR:
-				var resource: String = "Crystals" if kind == ECONOMY.INCUBATOR else ("Metals" if kind == "industry" else "Food")
-				attachment_status.text += "\n+%.2f %s/s potential" % [ECONOMY.attachment_production_per_level(p, resource) * level, resource]
-			"habitation":
-				attachment_status.text += "\n+%.0f Pop capacity · +%.2f Pop/s base growth" % [ECONOMY.HABITATION_CAPACITY_PER_LEVEL * level, ECONOMY.habitation_growth_per_level(p) * level]
-			"fortification":
-				attachment_status.text += "\n%.0f damage/s · %.0f range" % [ECONOMY.PDS_DAMAGE * level, ECONOMY.PDS_RANGE]
-			"warehouse":
-				attachment_status.text += "\n+%.0f base capacity per material" % (ECONOMY.WAREHOUSE_CAPACITY_PER_LEVEL * level)
+		attachment_status.text += "\n" + UI_TEXT.attachment_effect(state, p, kind, level)
 		var upgrade_level: int = ECONOMY.attachment_upgrade_level(p, selected_attachment_port, state)
 		var recipe: Dictionary = ECONOMY.attachment_recipe(kind, upgrade_level)
 		attachment_upgrade_button.disabled = int(p["owner"]) != _me() or upgrade_level == 0 or ECONOMY.station_queue_count(p) >= ECONOMY.STATION_QUEUE_LIMIT or not ECONOMY.construction_affordable(state, p, recipe)
@@ -6717,6 +6723,7 @@ func _focus_selection() -> void:
 	var state: Dictionary = _state()
 	if state.is_empty():
 		return
+	camera.follow_ship_id = -1
 	camera.following = true
 	_follow_selection(state, _ship_poses(state))
 	_position_territory()
@@ -6749,6 +6756,12 @@ func _follow_selection(state: Dictionary, poses: Dictionary, center_only: bool =
 	if (not camera.following and not center_only) or selecting_units or drag_button != 0 or str(session.get("phase")) != "match":
 		return
 	var ids: Array = selected_units if not selected_units.is_empty() else [selected_ship_id]
+	if camera.follow_ship_id >= 0:
+		if ids.has(camera.follow_ship_id) and poses.has(camera.follow_ship_id):
+			_center_world(poses[camera.follow_ship_id]["world"])
+		else:
+			camera.following = false
+		return
 	var positions: Array[Vector2] = []
 	for id in ids:
 		if poses.has(id):
@@ -7018,6 +7031,8 @@ func _on_unit_camera_input(event: InputEvent) -> void:
 	var poses: Dictionary = _ship_poses(state)
 	var point: Vector2
 	if poses.has(id):
+		camera.following = true
+		camera.follow_ship_id = id
 		point = poses[id]["world"]
 	else:
 		var subject: Dictionary = _preview_world_subject(state)
@@ -7031,8 +7046,8 @@ func _on_unit_camera_input(event: InputEvent) -> void:
 		var ref := Vector2i(selected, selected_yard if kind == "shipyard" else selected_body if kind == "pds" else 0)
 		if kind not in ["station", "shipyard", "pds"] or not _building_valid(state, ref, kind, selected_yard_count if kind == "shipyard" else -1):
 			return
+		camera.following = false
 		point = _building_world(state, ref, kind)
-	camera.following = false
 	_center_world(point)
 	_position_territory()
 	map_canvas.queue_redraw()

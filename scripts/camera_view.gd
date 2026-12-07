@@ -10,7 +10,12 @@ const SHIP_WORLD_SCALE: float = 1.5
 
 var zoom: float = 1.0
 var world: Vector2 = Vector2.INF
-var following: bool = false
+var follow_ship_id: int = -1
+var following: bool = false:
+	set(value):
+		following = value
+		if not value:
+			follow_ship_id = -1
 
 func reset() -> void:
 	following = false
