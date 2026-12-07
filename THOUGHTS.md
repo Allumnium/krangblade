@@ -1055,13 +1055,13 @@ A running log of potential issues, UX improvements and gameplay ideas noticed du
 
 - REG-2 cutover follow-up: the Imperial capital now starts with one Large Shipyard, Agriculture and a Warehouse. Check crystal supply, market behavior and military reinforcement pacing across regional and nonregional maps before retiring remaining legacy resource paths.
 
-- REG-2 module presentation to verify graphically: confirm all three status markers can be read against the station flag and fog memory, the transition to individual picking is apparent at local zoom, and a recalled module centers without changing map zoom.
+- REG-2 module presentation to verify graphically: check status marker legibility against fog memory on dense maps and that a recalled module centers without changing map zoom.
 
 - ENet verification after the Imperial opening expectation was corrected: the threaded and host-disconnect scenarios reached their intended checks and passed locally. The legacy normal scenario advanced into gameplay and still has several older command expectations, including station plating. Preserve scenario coverage while migrating its fixtures onto current operations.
 
 - REG-2 station demographics: 750 base Pop leaves room to reach the 500-Pop Colony requirement. Test that 0.25 Food/s and +250 capacity per Habitation level make Agriculture and Habitation worthwhile on different station layouts. Watch whether established Imperial settlements remain above capacity too long while legacy production is still live.
 
-- REG-2 balance to playtest: a Fortification fires from its own orbit, and multiple modules can stack damage at the cost of industrial or research space. Verify coverage against mobile enemies and test whether stacked batteries dominate three-port station layouts.
+- REG-2 balance to playtest: compare spending 2,500 Galactic Credits on Station Expansion with fleet investment. Check whether five-port stations make stacked Fortifications or Laboratories too strong; verify Fortification coverage against mobile enemies.
 
 - v0.44.2 / T-014 follow-up: Repeated seeded planetary attributes now share an initial template, with per-snapshot full planet fallback on unexpected changes. Host AI wave scheduling and operation allocator counters are not consumed by guest UI; keep operations, AI roster, movement, and dynamic economy data. Half-float heading components reduce pose records from 24 to 20 bytes without reducing position or ID precision. Added exact planet reconstruction/fallback, compressed-size, heading error and live peer compact receipt checks. Godot runtime and bandwidth measurement pending.
 

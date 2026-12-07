@@ -1904,6 +1904,9 @@ func _build_station_command_card(parent: Container) -> void:
 	parent.add_child(station_commands)
 	station_primary_grid = command_card_ui.create_grid(station_commands)
 	for slot in range(10):
+		if slot == 7:
+			station_upgrade_buttons["station_expansion"] = _station_button(station_primary_grid, "Expand", "upgrade", _station_upgrade_pressed.bind("station_expansion"))
+			continue
 		if slot != 6:
 			command_card_ui.add_spacer(station_primary_grid)
 			continue
@@ -2143,9 +2146,9 @@ func _refresh_station_primary(primary: Dictionary, owned: bool) -> void:
 		var installed: bool = bool(p["station"].get(kind, false))
 		command_card_ui.set_level_badge(button, 1 if installed else 0)
 		var pending: bool = ECONOMY.has_queued_job(p, kind, "")
-		button.disabled = not owned or not _any_selected_station_buildable(kind, p)
+		button.disabled = not owned or not ECONOMY.campaign_allows(state, _me(), "construction") or not _any_selected_station_buildable(kind, p)
 		command_card_ui.set_build_available(button, not button.disabled)
-		var hint: String = "Dyson Sphere · %.0f s\nRequires Dyson Sphere technology\n−50%% local ship material and {credit} costs"
+		var hint: String = "Station Expansion · %.0f s\n+2 module ports" if kind == "station_expansion" else "Dyson Sphere · %.0f s\nRequires Dyson Sphere technology\n−50%% local ship material and {credit} costs"
 		if indices.size() > 1:
 			hint += "\nCost per eligible station"
 		_set_cost_tooltip(button, hint % ECONOMY.nominal_work(kind, 1), ECONOMY.construction_cost(p, kind, 1) if not installed and not pending else {}, 0.0, _available_cost_resources(p))
@@ -2404,7 +2407,7 @@ func _refresh_yard_overview(system: Dictionary, owned: bool) -> void:
 		if not ECONOMY.yard_fits(system, selected_yard, kind):
 			command_card_ui.add_build_blocker(button, "Requires %s shipyard (Lv %d)" % [ECONOMY.size_name(ECONOMY.ship_size(kind)), ECONOMY.ship_size(kind)])
 		if not operating:
-			command_card_ui.add_build_blocker(button, "Shipyard offline — requires %s residents" % UI_TEXT.compact_amount(ECONOMY.SHIPYARD_POPULATION[selected_yard]))
+			command_card_ui.add_build_blocker(button, "Shipyard offline — requires %s residents" % UI_TEXT.compact_amount(ECONOMY.yard_staff_required(system, selected_yard)))
 		if ECONOMY.shipyard_queue_count(system, selected_yard) >= ECONOMY.SHIPYARD_QUEUE_LIMIT:
 			command_card_ui.add_build_blocker(button, "Shipyard queue full (%d/%d)" % [ECONOMY.shipyard_queue_count(system, selected_yard), ECONOMY.SHIPYARD_QUEUE_LIMIT])
 		if not owned:
@@ -2447,7 +2450,7 @@ func _job_icon(job: Dictionary, owner: int) -> Texture2D:
 		return hull_art.production_icon(str(job["kind"]), _empire_color(owner), 44, owner)
 	if job["kind"] == "yard":
 		return hull_art.production_icon("shipyard", _empire_color(owner), 44)
-	if job["kind"] == "yard_upgrade":
+	if job["kind"] in ["yard_upgrade", "station_expansion"]:
 		return command_card_ui.icon("upgrade", 44)
 	if job["kind"] in ["attachment", "attachment_upgrade"] and job["target"] == ECONOMY.INCUBATOR:
 		return command_card_ui.icon("Crystals", 44)
@@ -4714,7 +4717,7 @@ func _yard_hit(point: Vector2, state: Dictionary) -> Vector2i:
 		for slot in range(state["planets"][index]["yards"].size()):
 			var scale: float = _ship_scale(true) * pow(1.2, int(state["planets"][index]["yards"][slot]["level"]) - 1)
 			var center: Vector2 = _screen_point(ECONOMY.shipyard_position(state, index, slot, elapsed))
-			var axis: Vector2 = Vector2.from_angle(float(ECONOMY.shipyard_port(state["planets"][index], slot) - 1) * TAU / 3.0 + elapsed * 0.008)
+			var axis: Vector2 = Vector2.from_angle(ECONOMY.station_port_angle(ECONOMY.shipyard_port(state["planets"][index], slot), elapsed))
 			var offset: Vector2 = point - center
 			if not _fog_visible(ECONOMY.shipyard_position(state, index, slot, elapsed)):
 				continue
@@ -5161,7 +5164,7 @@ func _empty_station_port_hit(point: Vector2, state: Dictionary) -> int:
 		return 0
 	var system: Dictionary = state["planets"][selected]
 	var elapsed: float = celestial_view.orbit_time(state)
-	for port in range(1, ECONOMY.MAX_SHIPYARDS + 1):
+	for port in range(1, ECONOMY.station_port_count(system) + 1):
 		if ECONOMY.attachment_port_available(system, port) and point.distance_to(structure_view.station_port_marker_center(state, selected, port, elapsed)) <= STRUCTURE_VIEW.EMPTY_PORT_RADIUS:
 			return port
 	return 0
@@ -5395,7 +5398,7 @@ func _entity_hit(state: Dictionary, point: Vector2, prefer_hostile_station: bool
 		return ECONOMY.attachment_target_id(ECONOMY.attachment_at_port(state["planets"][attachment.x], attachment.y))
 	var yard: Vector2i = _yard_hit(point, state)
 	if yard.x >= 0:
-		return -2 - yard.x * 3 - yard.y
+		return ECONOMY.shipyard_target_id(yard.x, yard.y)
 	if station >= 0:
 		return ECONOMY.station_target_id(state, station)
 	var body: Vector2i = _body_hit(point, state)
@@ -6267,6 +6270,7 @@ func _jump_notice_location(alert: Dictionary) -> void:
 				_refresh()
 			break
 	elif attack and target < -1:
+		var yard: Vector2i = ECONOMY.shipyard_target_location(state, target)
 		for index in range(state["planets"].size()):
 			var system: Dictionary = state["planets"][index]
 			if not ECONOMY.empires_allied(state, _me(), int(system["owner"])):
@@ -6276,10 +6280,9 @@ func _jump_notice_location(alert: Dictionary) -> void:
 				destination = ECONOMY.station_position(state, index, celestial_view.orbit_time(state))
 				camera.following = true
 				break
-			var slot: int = -2 - index * 3 - target
-			if slot >= 0 and slot < system["yards"].size():
-				_select_building_ref(Vector2i(index, slot), "shipyard")
-				destination = ECONOMY.shipyard_position(state, index, slot, celestial_view.orbit_time(state))
+			if yard.x == index:
+				_select_building_ref(yard, "shipyard")
+				destination = ECONOMY.shipyard_position(state, index, yard.y, celestial_view.orbit_time(state))
 				camera.following = true
 				break
 	_center_world(destination)
@@ -6302,9 +6305,9 @@ func _sync_tactical_alerts(state: Dictionary) -> void:
 			muted_ids.append(ECONOMY.station_target_id(state, selected))
 	elif building_selection_kind == "shipyard":
 		for ref in selected_buildings:
-			muted_ids.append(-2 - ref.x * 3 - ref.y)
+			muted_ids.append(ECONOMY.shipyard_target_id(ref.x, ref.y))
 		if selected >= 0 and selected_yard >= 0:
-			muted_ids.append(-2 - selected * 3 - selected_yard)
+			muted_ids.append(ECONOMY.shipyard_target_id(selected, selected_yard))
 	alert_tracker.sync(state, _me(), Time.get_ticks_msec(), _alert_off_camera, _ship_kind_name, Callable(sound_mixer, "play_cue"), muted_ids)
 
 var publication_profile: Dictionary = {}
@@ -7485,11 +7488,10 @@ func _draw_map_content() -> void:
 					if not module_target.is_empty():
 						var module_point: Vector2 = ECONOMY.shipyard_port_position(state, int(module_target["node"]), int(module_target["entity"]["station_slot"]), celestial_view.orbit_time(state))
 						pose_overrides[shooter] = _draw_ship_laser(ship, pose_overrides.get(shooter, poses[shooter]), _screen_point(module_point), 1.5)
-				elif encoded < count * 3:
-					var index: int = floori(float(encoded) / 3.0)
-					var slot: int = posmod(encoded, 3)
-					if slot < state["planets"][index]["yards"].size():
-						pose_overrides[shooter] = _draw_ship_laser(ship, pose_overrides.get(shooter, poses[shooter]), _screen_point(ECONOMY.shipyard_position(state, index, slot, float(state["elapsed"]))), 1.5)
+				elif encoded < count * 3 or yard_target <= ECONOMY.EXPANDED_YARD_TARGET_BASE:
+					var yard: Vector2i = ECONOMY.shipyard_target_location(state, yard_target)
+					if yard.x >= 0:
+						pose_overrides[shooter] = _draw_ship_laser(ship, pose_overrides.get(shooter, poses[shooter]), _screen_point(ECONOMY.shipyard_position(state, yard.x, yard.y, float(state["elapsed"]))), 1.5)
 				elif encoded >= count * 9:
 					var station_index: int = encoded - count * 9
 					if station_index < count and ECONOMY.has_station(state["planets"][station_index]):

@@ -32,6 +32,8 @@ const FLAG_LIGHT_STRENGTH: float = 0.70
 var mobile_hulls: Node2D
 var structure_hulls: Node2D
 var shipyard_hulls: Node2D
+var station_connectors: Node2D
+var station_connector_segments: Array = []
 var station_hulls: Node2D
 var ship_flag_batch: MultiMeshInstance2D
 var ship_flag_entries: Array = []
@@ -257,6 +259,9 @@ func build(canvas: Control) -> void:
 	map_canvas.add_child(structure_hulls)
 	var background: Node = map_canvas.get_node_or_null("CelestialBackground")
 	map_canvas.move_child(structure_hulls, background.get_index() + 1 if background != null else 0)
+	station_connectors = Node2D.new()
+	structure_hulls.add_child(station_connectors)
+	station_connectors.draw.connect(_draw_station_connectors)
 	shipyard_hulls = Node2D.new()
 	structure_hulls.add_child(shipyard_hulls)
 	station_hulls = Node2D.new()
@@ -391,6 +396,7 @@ func _draw_station_names() -> void:
 		station_name_overlay.draw_string(font, point, name_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, tint)
 
 func begin_frame() -> void:
+	station_connector_segments.clear()
 	station_name_entries.clear()
 	station_name_overlay.queue_redraw()
 	ship_flag_entries.clear()
@@ -419,6 +425,7 @@ func begin_frame() -> void:
 		batch.hide()
 
 func flush_world(visual_clock: float, hull_art: HULL_ART) -> void:
+	station_connectors.queue_redraw()
 	_flush_effect_batch(lamp_glow_batch, lamp_glow_entries)
 	_flush_exhaust(visual_clock)
 	_flush_effect_batch(beam_batch, beam_instances)
@@ -426,6 +433,13 @@ func flush_world(visual_clock: float, hull_art: HULL_ART) -> void:
 	_flush_overview_hulls(hull_art)
 	_flush_effect_batch(ship_flag_batch, ship_flag_entries)
 	_flush_effect_batch(sensor_flag_batch, sensor_flag_entries)
+
+func queue_station_connector(from: Vector2, to: Vector2, tint: Color, width: float) -> void:
+	station_connector_segments.append([from, to, tint, width])
+
+func _draw_station_connectors() -> void:
+	for segment in station_connector_segments:
+		station_connectors.draw_line(segment[0], segment[1], segment[2], segment[3], true)
 
 func flush_indicators() -> void:
 	_flush_effect_batch(health_batch, health_entries)

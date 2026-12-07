@@ -21,6 +21,8 @@
 
 Crystal Incubation uses the shared station port queue. EconomyRules owns the optional `specialization: "incubator"` on an Industry attachment, so its existing module lifecycle and snapshots carry it without a separate production ledger. It produces Crystals, not Metals. Previously installed planetary production still uses the legacy building ledger.
 
+EconomyRules owns the optional `station.station_expansion` flag. The station queue sets it on completion; station destruction discards it with the station record. The normal station snapshot and fog observations carry it. `station_port_count` drives construction, markers, and picking; the extra ports leave the original orbital positions unchanged.
+
 ## Simulation phase order
 
 `EconomyRules.step(state, dt)` advances one authoritative simulation substep (currently `GameSession.SIM_STEP = 0.1`) in this order:

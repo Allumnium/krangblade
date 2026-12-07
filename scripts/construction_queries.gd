@@ -16,7 +16,7 @@ static func base_work(kind: String, level: int) -> float:
 		"destroyer": return 180.0
 		"railgun_ship": return 120.0
 		"construction_ship": return 48.0
-		"yard", "pds", "dyson_sphere", "reinforced_plating", "laser_matrix", "yard_upgrade", "production", "warehouse", "habitation", "orbital_housing", "economy_building":
+		"yard", "pds", "station_expansion", "dyson_sphere", "reinforced_plating", "laser_matrix", "yard_upgrade", "production", "warehouse", "habitation", "orbital_housing", "economy_building":
 			return STATION_WORK_PER_LEVEL * maxi(1, level)
 	return 1.0
 
@@ -37,7 +37,8 @@ static func base_cost(kind: String, level: int, _crystal_multiplier: float, upgr
 			match level:
 				1: return {"Metals": 50.0}
 				2: return {"Metals": 200.0, "Crystals": 100.0}
-				3: return {"Metals": 600.0, "Crystals": 400.0}
+				3, 4, 5: return {"Metals": 600.0, "Crystals": 400.0}
+		"station_expansion": return {"GC": 2500.0}
 		"pds": return {"Metals": 50.0, "Crystals": 250.0}
 		"dyson_sphere": return {"Metals": 2000.0, "Crystals": 10000.0}
 		"reinforced_plating": return {"Metals": 400.0}
