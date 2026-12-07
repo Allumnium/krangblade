@@ -4,7 +4,8 @@ Observations and proposals are not approved work; agreed tasks belong in [TODO.m
 
 - Constrained command card: At 1024x680 the last row can clip the bottom of the Disband caption. Check the deck's scroll affordance and reserved height before changing fixed command slots or icon meanings.
 - Chapter 1 opening: The scout, first objective and celestial labels compete at the initial zoom, and ready gate labels anticipate route discovery. Address these with the approved opening mission work, not with a global map-label change.
-- The [v0.230.4 core job](https://github.com/Allumnium/krangblade/actions/runs/47772120792/job/146470936899) failed before the guard and UI work, including the destroyer railgun and reusable laser fixtures. Use the current core log when prioritizing that separate validation work.
+- Core validation was already failing before the station card change: the [v0.230.6 core job](https://github.com/Allumnium/krangblade/actions/runs/47774858418/job/146479686608) logged a missing `guard_circle_contact` in the peaceful-combat fixture, then timed out. Network passed. The [v0.230.4 core job](https://github.com/Allumnium/krangblade/actions/runs/47772120792/job/146470936899) logged failures in the destroyer railgun and reusable laser fixtures.
+- Two legacy station fixtures fail the same assertions on v0.230.6 and v0.230.7: the supposedly unfunded repeat queue is not empty, and the Reinforced Plating order is rejected. Keep these separate from module-port validation.
 
 - Food-limited population: The header shows Food's effect on growth; exact reserve and capacity are in Trade. During long-match playtesting, watch crew supply and resident tax income at mature stations before changing any Food or Habitation values.
 
@@ -20,7 +21,7 @@ Observations and proposals are not approved work; agreed tasks belong in [TODO.m
 
 - Mining pacing (v0.229.5): Shallower deposits and barren rocks may increase how often Harvesters spend time traveling between deposits. Check time spent mining versus in transit and whether nearby belts still support the intended opening before adjusting logistics.
 
-- Crystal supply follow-up (v0.228.4): The Imperial capital starts with all three ports occupied, so it no longer adds planetary Incubators after research. It retains its opening stock and market behavior. Neither of the seed 827 Hub Crown or Ring Conquest AI samples reached Crystal Incubation in 360 simulated years on old or new code; late-game market supply and organic research pacing still need playtesting.
+- Crystal supply follow-up: The Imperial capital now has a free fourth port at the start. If it stays free, the capital can add an Incubator after the relevant research. Playtest whether expansion costs and competing modules delay first research or affect late-game Crystal supply.
 
 - Cleanup follow-up: Shield Contest is hidden from player setup but still has a real ENet fixture. Review standalone test coverage and the shelved RTS transition separately before considering any removal.
 

@@ -345,7 +345,7 @@ func _trade() -> void:
 	_related([1, 3, 6, 10, 11])
 
 func _expansion() -> void:
-	_body("Select a surveyed neutral system to compare its planets and production modifiers. Build a Colony Ship at a Medium or Large shipyard. Right-click a neutral system or use Colonize to found a station with three empty ports.")
+	_body("Select a surveyed neutral system to compare its planets and production. Build a Colony Ship at a Medium or Large shipyard, then right-click a neutral system to colonize it.")
 	_body("Build production and supply the new colony. Habitable systems support better population growth; orbital housing supports planetless systems.")
 	_note("Stations establish territory. Destroying one removes its claim. Pirates may claim systems or establish frontier outposts.")
 	_related([2, 6, 7, 8])
@@ -358,7 +358,7 @@ func _infrastructure() -> void:
 
 func _ships() -> void:
 	_body("Economy buildings have three levels. Miniaturization unlocks levels IV and V.")
-	_body("Stations start with three module ports. Expand adds two more. Select a station or one of its modules, then click + to build at that port. The Modules card can also use the first free port. Overview icons identify installed modules; outlined ports are reserved. Zoom in to select modules individually. Ctrl plus a number assigns a module to a control group. Select a completed module to inspect, upgrade or dismantle it. Dismantling returns half of what you paid for the finished structure and its upgrades. Enemy ships can destroy a module without destroying the station. Industry and Agriculture add Metals and Food production; Habitation speeds population growth; Warehouse adds Metals and Crystals capacity. Laboratories consume Crystals for research. Fortifications fire independently from their ports. More levels increase their damage. Select a shipyard to build ships. Upgrade it to unlock larger hulls; some also require research. Fleet upkeep uses Galactic Credits.")
+	_body("Stations have %d ports. Expand to %d and unlock Habitation and Laboratory. Build from the station card, or click + to choose a port. Select a completed module to inspect, upgrade, or dismantle it for half its cost. Select a shipyard to build ships; upgrade it for larger hulls." % [E.BASE_STATION_PORTS, E.EXPANDED_STATION_PORTS])
 	_table(["Role", "Purpose"], [["Harvester", "Mine and repair"], ["Freighter", "Trade and logistics"], ["Scout", "Explore"], ["Disruptor", "Hack hostile ships (5 s cast, 60 s cooldown; right-click for auto)"], ["Colony Ship", "Claim systems; no upkeep"], ["Warships", "Protect and attack"]])
 	_body("Issue Explore to survey fog. Another order ends exploration until you issue Explore again. Click a ship or structure portrait to follow it; pan to stop.")
 	_body("Use Rally to set a launch destination or follow an allied visible target. Construction commands queue one build per eligible structure. Build replacements manually; ship work can be automated, not construction.")
@@ -389,5 +389,5 @@ func _council() -> void:
 	_body("Trade with the Empire and destroy pirates to gain favor. Attacking rivals costs favor; attacking Imperial assets costs more. Favor gradually decays toward zero.")
 	_body("The HUD shows favor standings (leader remains visible when collapsed). Empire → Favor shows contributions. Reach %.0f favor to win." % E.IMPERIAL_FAVOR_MAX)
 	_section("Research")
-	_body("In Empire → Research, locate a free station port for a Laboratory. Laboratories use local Crystals. Technologies unlock only for your faction; some exclude alternatives. Switching projects saves progress.")
+	_body("Build a Laboratory at an expanded station and supply local Crystals. Technologies unlock only for your faction; some exclude alternatives. Switching projects saves progress.")
 	_related([0, 1, 4, 7, 10])

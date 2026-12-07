@@ -220,8 +220,9 @@ const SHIP_SIZE: int = 1 # Legacy small-class reference.
 const SHIP_SIZES = {"fighter": 1, "miner": 1, "ship": 2, "colony_ship": 2, "science_ship": 3, "scout": 1, "cruiser": 2, "destroyer": 3, "railgun_ship": 3, "construction_ship": 1}
 const TRANSFER_EVENT_LIMIT: int = 192
 const TRANSFER_EVENT_YEARS: float = 6.0
-const BASE_STATION_PORTS: int = 3
-const EXPANDED_STATION_PORTS: int = 5
+const BASE_STATION_PORTS: int = 4
+const EXPANDED_STATION_PORTS: int = 6
+const STATION_PORT_ANGLES: Array[float] = [0.0, TAU / 3.0, 2.0 * TAU / 3.0, TAU / 6.0, -TAU / 6.0, PI]
 const EPS: float = 0.00001
 const DEFAULT_FOG_OF_WAR: bool = false
 # Starting storage capacity per resource; warehouse upgrades increase it.
@@ -2956,8 +2957,14 @@ static func attachment_at_port(p: Dictionary, port: int) -> Dictionary:
 			return attachment
 	return {}
 
+static func station_expanded(p: Dictionary) -> bool:
+	return bool(p.get("station", {}).get("station_expansion", false))
+
 static func station_port_count(p: Dictionary) -> int:
-	return EXPANDED_STATION_PORTS if bool(p.get("station", {}).get("station_expansion", false)) else BASE_STATION_PORTS
+	return EXPANDED_STATION_PORTS if station_expanded(p) else BASE_STATION_PORTS
+
+static func attachment_needs_expansion(p: Dictionary, kind: String) -> bool:
+	return kind in ["habitation", "laboratory"] and not station_expanded(p)
 
 static func attachment_port_available(p: Dictionary, port: int) -> bool:
 	if port < 1 or port > station_port_count(p) or shipyard_at_port(p, port) >= 0 or not attachment_at_port(p, port).is_empty():
@@ -3304,6 +3311,8 @@ static func _resolve_enqueue(p: Dictionary, kind: String, target: String, planet
 		"attachment":
 			var parts: PackedStringArray = target.split(":")
 			if parts.size() > 2 or attachment_family(parts[0]) not in ATTACHMENT_KINDS or parts[0] == "shipyard" or planet_slot != -1:
+				return {}
+			if attachment_needs_expansion(p, parts[0]):
 				return {}
 			if parts[0] == INCUBATOR and not incubator_can_build(p, state):
 				return {}
@@ -3928,9 +3937,7 @@ static func shipyard_position(state: Dictionary, index: int, slot: int, elapsed:
 	return shipyard_port_position(state, index, shipyard_port(state["planets"][index], slot), elapsed)
 
 static func station_port_angle(port: int, elapsed: float) -> float:
-	# The new ports occupy gaps in the original ring without moving any existing hulls.
-	var offset: float = float(port - 1) * TAU / BASE_STATION_PORTS if port <= BASE_STATION_PORTS else (TAU / 6.0 if port == 4 else -TAU / 6.0)
-	return offset + elapsed * 0.008
+	return STATION_PORT_ANGLES[port - 1] + elapsed * 0.008
 
 static func shipyard_port_position(state: Dictionary, index: int, port: int, elapsed: float) -> Vector2:
 	return station_position(state, index, elapsed) + Vector2.from_angle(station_port_angle(port, elapsed)) * SHIPYARD_PORT_RADIUS
@@ -13200,21 +13207,31 @@ static func station_target_id(state: Dictionary, index: int) -> int:
 	return -2 - state["planets"].size() * 9 - index
 
 const EXPANDED_YARD_TARGET_BASE: int = -500000000
+const SIXTH_YARD_TARGET_BASE: int = -750000000
+const LEGACY_YARD_TARGET_STRIDE: int = 3
 
 static func shipyard_target_id(index: int, slot: int) -> int:
-	if slot < BASE_STATION_PORTS:
-		return -2 - index * BASE_STATION_PORTS - slot
-	# Separate range: existing IDs remain stable, including if the map grows.
-	return EXPANDED_YARD_TARGET_BASE - index * (EXPANDED_STATION_PORTS - BASE_STATION_PORTS) - (slot - BASE_STATION_PORTS)
+	if slot < LEGACY_YARD_TARGET_STRIDE:
+		return -2 - index * LEGACY_YARD_TARGET_STRIDE - slot
+	# Keep the original overflow IDs stable and outside the station/PDS ranges.
+	if slot == 5:
+		return SIXTH_YARD_TARGET_BASE - index
+	return EXPANDED_YARD_TARGET_BASE - index * 2 - (slot - LEGACY_YARD_TARGET_STRIDE)
 
 static func shipyard_target_location(state: Dictionary, id: int) -> Vector2i:
 	var encoded: int = -2 - id
-	var stride: int = BASE_STATION_PORTS
+	var stride: int = LEGACY_YARD_TARGET_STRIDE
 	var offset: int = 0
-	if id <= EXPANDED_YARD_TARGET_BASE:
+	if id <= ATTACHMENT_TARGET_BASE:
+		return Vector2i(-1, -1)
+	if id <= SIXTH_YARD_TARGET_BASE:
+		encoded = SIXTH_YARD_TARGET_BASE - id
+		stride = 1
+		offset = 5
+	elif id <= EXPANDED_YARD_TARGET_BASE:
 		encoded = EXPANDED_YARD_TARGET_BASE - id
-		stride = EXPANDED_STATION_PORTS - BASE_STATION_PORTS
-		offset = BASE_STATION_PORTS
+		stride = 2
+		offset = LEGACY_YARD_TARGET_STRIDE
 	var planets: Array = state["planets"]
 	if encoded >= 0 and encoded < planets.size() * stride:
 		var index: int = floori(float(encoded) / stride)
@@ -16567,6 +16584,8 @@ static func _ai_research_policy(state: Dictionary, player: int) -> void:
 		if not individual_research_enabled(state) and not shared_research_enabled(state):
 			return
 		var candidate: int = -1
+		var expansion_site: int = -1
+		var expansion_pending: bool = false
 		for index in range(state["planets"].size()):
 			var system: Dictionary = state["planets"][index]
 			if int(system["owner"]) != player or not has_station(system):
@@ -16574,10 +16593,19 @@ static func _ai_research_policy(state: Dictionary, player: int) -> void:
 			for job in system["queue"]:
 				if job["kind"] == "attachment" and job["target"] == "laboratory":
 					return
-			if candidate < 0 and free_attachment_port(system) > 0 and (is_imperial_owner(state, player) or not _ai_needs_agriculture(system)) and construction_affordable(state, system, attachment_recipe("laboratory")):
+				if job["kind"] == "station_expansion":
+					expansion_pending = true
+			if station_queue_count(system) >= STATION_QUEUE_LIMIT or (not is_imperial_owner(state, player) and _ai_needs_agriculture(system)):
+				continue
+			if attachment_needs_expansion(system, "laboratory"):
+				if expansion_site < 0 and station_upgrade_available(system, "station_expansion", state):
+					expansion_site = index
+			elif candidate < 0 and free_attachment_port(system) > 0 and construction_affordable(state, system, attachment_recipe("laboratory")):
 				candidate = index
 		if candidate >= 0:
 			enqueue(state, player, candidate, "attachment", "laboratory")
+		elif expansion_site >= 0 and not expansion_pending:
+			enqueue(state, player, expansion_site, "station_expansion", "")
 		return
 	if individual_research_enabled(state):
 		var own_research: Dictionary = research_state_for(state, player)
@@ -17118,7 +17146,7 @@ static func _ai_economy_port(system: Dictionary, kind: String, state: Dictionary
 			if kind == INCUBATOR and not _incubator_site_available(system, state):
 				return 0
 			return -int(module["station_slot"]) if int(module["level"]) < cap else 0
-	if kind == INCUBATOR and not incubator_can_build(system, state):
+	if attachment_needs_expansion(system, kind) or (kind == INCUBATOR and not incubator_can_build(system, state)):
 		return 0
 	return free_attachment_port(system)
 
@@ -19191,6 +19219,9 @@ static func tutorial_advance(state: Dictionary) -> bool:
 			_survey(state, player, 3)
 		_survey(state, imperial, 3)
 		set_thresholds(state, imperial, -1, "Metals", 100.0, 100.0, true, false)
+		# Fund the new research lesson once so it does not require waiting for taxes.
+		var lesson_cost: float = _cost("station_expansion", 1)["GC"] + attachment_recipe("laboratory")["GC"]
+		state["galactic_credits"][1] = maxf(credit_balance(state, 1), lesson_cost)
 		for system in state["planets"]:
 			if int(system["owner"]) == 1 and has_station(system):
 				system["stock"]["Crystals"] = maxf(float(system["stock"]["Crystals"]), minf(40.0, storage_capacity(system, "Crystals")))

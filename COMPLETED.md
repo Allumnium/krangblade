@@ -13,6 +13,7 @@
 
 ## Station economy
 
+- 2026-12-07 - v0.230.7: Moved station modules to the main card, kept exact-port selection, and expanded capacity from four ports to six. Habitation and Laboratories unlock after expansion completes. Updated AI, Research, tutorial, and Codex. Verified focused construction and research rules, native clicks at 1024x680 and 1280x720, solo, and both normal and Individual two-peer ENet.
 - 2026-12-07 - v0.230.6: Removed the standalone Food stock tile. The signed Food growth modifier and icon remain next to population; station production and Trade stock are unchanged. Verified native shortage and surplus at 1024x680 and 1280x720, solo, and two-peer ENet.
 - 2026-12-07 - v0.230.5: Setup shows generated counts without repeated settings. Station growth shows the sampled net rate with Food and crew details on hover; Research locates a free owned station port, and Trade copy describes only the requirements. Ship selection prioritizes current orders, shows a crew icon for crewed hulls, and moves exact weapon and lifetime statistics to hover without rearranging the command grid. Verified native layout and the Research port click at 1024x680 and 1280x720.
 - 2026-12-07 - v0.230.4: Removed the 750-resident station growth cap and the extra 250 capacity per Habitation level. Habitation still increases growth, and empire Food stocks still limit it. Focused demographics, native module text and solo smoke passed.

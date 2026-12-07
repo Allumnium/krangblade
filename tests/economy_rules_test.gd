@@ -56,6 +56,7 @@ func _test_station_laboratory_research() -> void:
 	var map_data: Dictionary = _planetary_fixture(719, 2)
 	var state: Dictionary = _funded_fixture(map_data, {1: {"team": 1}, 2: {"team": 2}}, [1, 2], false, true)
 	var home: Dictionary = state["planets"][0]
+	home["station"]["station_expansion"] = true
 	assert(ECON.enqueue(state, 1, 0, "attachment", "laboratory:2"))
 	assert(not ECON.authority_research_vote_for(state, 1, "fleet_standardization"))
 	ECON._finish(state, 0, home, home["queue"][0])
@@ -120,6 +121,7 @@ func _test_station_food_limited_growth() -> void:
 	var base_growth: float = ECON.station_population_growth(home, ECON.FOOD_GROWTH_BONUS)
 	ECON._work_planet(state, 0, 1.0)
 	assert(float(home["population"]) > 1100.0 and is_equal_approx(float(home["demographic_rate"]), base_growth))
+	home["station"]["station_expansion"] = true
 	assert(ECON.authority_operation_for(state, 1, 0, "attachment", "habitation:2"))
 	ECON._work_station_queue(state, 0, home, 100.0)
 	var before: float = float(home["population"])
@@ -145,6 +147,7 @@ func _test_station_food_limited_growth() -> void:
 func _test_attachment_lifecycle() -> void:
 	var state: Dictionary = _funded_fixture(_planetary_fixture(713, 2), {1: {"team": 1}, 2: {"team": 2}}, [1, 2], false)
 	var station: Dictionary = state["planets"][0]
+	station["station"]["station_expansion"] = true
 	var start_credits: float = ECON.credit_balance(state, 1)
 	assert(ECON.authority_operation_for(state, 1, 0, "attachment", "laboratory:2"))
 	ECON._work_station_queue(state, 0, station, 100.0)
@@ -178,7 +181,7 @@ func _test_attachment_lifecycle() -> void:
 	print("PASS: stable module targets, owner-only dismantling, refunds and independent combat loss")
 
 func _test_ai_economy_attachments() -> void:
-	var state: Dictionary = _funded_fixture(_planetary_fixture(755, 2), {1: {"team": 1, "ai": true}, 2: {"team": 2}}, [1, 2], false)
+	var state: Dictionary = _funded_fixture(_planetary_fixture(755, 2), {1: {"team": 1, "ai": true}, 2: {"team": 2}}, [1, 2], false, true)
 	var home: Dictionary = state["planets"][0]
 	assert(ECON._ai_needs_agriculture(home))
 	ECON._ai_research_policy(state, 1)
@@ -196,11 +199,20 @@ func _test_ai_economy_attachments() -> void:
 	ECON._ai_pursue_station_goal(state, 1, 0, "economy", "warehouse", {})
 	assert(home["queue"].size() == 1 and home["queue"][0]["kind"] == "attachment" and home["queue"][0]["target"] == "warehouse")
 	ECON._work_station_queue(state, 0, home, 100.0)
+	assert(ECON.enqueue(state, 1, 0, "attachment", "fortification:4"))
+	ECON._work_station_queue(state, 0, home, 100.0)
 	assert(ECON.free_attachment_port(home) == 0)
 	ECON._ai_pursue_station_goal(state, 1, 0, "economy", "Food", {})
 	assert(home["queue"].is_empty())
 	assert(not ECON.authority_operation_for(state, 1, 0, "economy", "Food"))
-	print("PASS: AI economy module build, upgrade, existing output and full-port limit")
+	home["stock"]["Food"] = ECON.storage_capacity(home, "Food")
+	ECON._ai_research_policy(state, 1)
+	ECON._ai_research_policy(state, 1)
+	assert(home["queue"].size() == 1 and home["queue"][0]["kind"] == "station_expansion")
+	ECON._work_station_queue(state, 0, home, 100.0)
+	ECON._ai_research_policy(state, 1)
+	assert(home["queue"].size() == 1 and home["queue"][0]["target"] == "laboratory")
+	print("PASS: AI economy modules, full-port limit, expansion and Laboratory progression")
 
 func _test_crystal_incubation_attachment() -> void:
 	var map_data: Dictionary = _planetary_fixture(719, 2)
@@ -251,8 +263,11 @@ func _test_crystal_incubation_attachment() -> void:
 	var empire: int = int(crown["imperial_owner"])
 	var capital: int = int(crown["map"]["imperial_system"])
 	ECON.research_state_for(crown, empire)["completed"].append("crystal_incubation")
-	assert(not ECON._ai_queue_economy_attachment(crown, empire, capital, "Crystals"))
-	assert(crown["planets"][capital]["queue"].is_empty() and is_zero_approx(ECON.rate(crown["planets"][capital], "Crystals")))
+	assert(ECON._ai_queue_economy_attachment(crown, empire, capital, "Crystals"))
+	var imperial_station: Dictionary = crown["planets"][capital]
+	assert(int(imperial_station["queue"][0]["station_slot"]) == 4)
+	ECON._work_station_queue(crown, capital, imperial_station, 100.0)
+	assert(ECON.rate(imperial_station, "Crystals") > 0.0)
 	print("PASS: researched Crystal Incubators reserve ports, preserve yield and prices, and use shared player/AI rules")
 
 func _test_shipyard_dismantle() -> void:
@@ -319,20 +334,20 @@ func _test_attachment_ports() -> void:
 	var state: Dictionary = _funded_fixture(_planetary_fixture(426), {1: {"team": 1}, 2: {"team": 2}}, [1, 2], false)
 	var station: Dictionary = state["planets"][0]
 	assert(ECON.free_attachment_port(station) == 2)
-	assert(not ECON.enqueue(state, 2, 0, "attachment", "laboratory:2"))
-	assert(not ECON.enqueue(state, 1, 0, "attachment", "laboratory:1"))
-	assert(ECON.enqueue(state, 1, 0, "attachment", "laboratory:2"))
-	assert(not ECON.has_research_facility(state, 1))
+	assert(not ECON.enqueue(state, 2, 0, "attachment", "agriculture:2"))
+	assert(not ECON.enqueue(state, 1, 0, "attachment", "agriculture:1"))
+	assert(ECON.enqueue(state, 1, 0, "attachment", "agriculture:2"))
 	assert(not ECON.enqueue(state, 1, 0, "yard", "port:2"))
 	assert(ECON.enqueue(state, 1, 0, "attachment", "industry:3"))
+	assert(ECON.enqueue(state, 1, 0, "attachment", "warehouse:4"))
 	assert(ECON.free_attachment_port(station) == 0)
 	assert(not ECON.enqueue(state, 1, 0, "yard"))
 	var job: Dictionary = station["queue"][0]
 	ECON._finish(state, 0, station, job)
-	assert(ECON.has_research_facility(state, 1))
-	assert(ECON.attachment_at_port(station, 2)["kind"] == "laboratory")
+	assert(ECON.attachment_at_port(station, 2)["kind"] == "agriculture")
 	assert(ECON.cancel(state, 1, 0, int(station["queue"][0]["id"])))
 	assert(ECON.free_attachment_port(station) == 3)
+	assert(ECON.cancel(state, 1, 0, int(station["queue"][0]["id"])))
 	assert(ECON.enqueue(state, 1, 0, "attachment_upgrade", "2"))
 	assert(not ECON.enqueue(state, 1, 0, "attachment_upgrade", "2"))
 	ECON._finish(state, 0, station, station["queue"][0])
@@ -348,7 +363,10 @@ func _test_station_expansion() -> void:
 	state["galactic_credits"][1] = 2500.0
 	assert(not ECON.authority_operation_for(state, 2, 0, "station_expansion", ""))
 	assert(not ECON.authority_operation_for(state, 1, 0, "station_expansion", "4"))
-	assert(not ECON.authority_operation_for(state, 1, 0, "yard", "port:4"))
+	assert(not ECON.authority_operation_for(state, 1, 0, "attachment", "laboratory"))
+	assert(not ECON.authority_operation_for(state, 1, 0, "attachment", "habitation:4"))
+	assert(not ECON.authority_operation_for(state, 1, 0, "attachment", "industry:5"))
+	assert(not ECON.authority_operation_for(state, 1, 0, "attachment", "industry:6"))
 	assert(ECON.authority_operation_for(state, 1, 0, "station_expansion", ""))
 	assert(ECON.credit_balance(state, 1) == 0.0)
 	assert(ECON.cancel(state, 1, 0, int(station["queue"][0]["id"])))
@@ -359,32 +377,44 @@ func _test_station_expansion() -> void:
 	var duration: float = station["queue"][0]["work"]
 	ECON._work_station_queue(state, 0, station, duration * 0.5)
 	assert(not ECON.authority_operation_for(state, 1, 0, "attachment", "industry:5"))
+	assert(not ECON.authority_operation_for(state, 1, 0, "attachment", "industry:6"))
+	assert(not ECON.authority_operation_for(state, 1, 0, "attachment", "laboratory"))
+	assert(not ECON.authority_operation_for(state, 1, 0, "attachment", "habitation:4"))
 	ECON._work_station_queue(state, 0, station, duration * 0.5)
 	assert(not ECON.authority_operation_for(state, 1, 0, "station_expansion", ""))
 	assert(ECON.shipyard_position(state, 0, 0, 0.0) == original)
-	assert(ECON.station_port_count(state["planets"][1]) == 3)
+	assert(ECON.station_port_count(state["planets"][1]) == 4)
+	assert(ECON.authority_operation_for(state, 1, 0, "attachment", "laboratory:2"))
+	assert(ECON.cancel(state, 1, 0, int(station["queue"][0]["id"])))
+	assert(ECON.authority_operation_for(state, 1, 0, "attachment", "habitation:6"))
+	assert(ECON.cancel(state, 1, 0, int(station["queue"][0]["id"])))
 	station["stock"]["Metals"] = 10000.0
 	station["stock"]["Crystals"] = 10000.0
-	for port in [2, 3, 5, 4]:
+	for port in [2, 3, 5, 4, 6]:
 		assert(ECON.authority_operation_for(state, 1, 0, "yard", "port:%d" % port))
 	assert(not ECON.authority_operation_for(state, 1, 0, "attachment", "industry:5"))
 	ECON._work_station_queue(state, 0, station, 1000.0)
-	assert(station["yards"].size() == 5 and ECON.free_attachment_port(station) == 0)
-	var fourth_id: int = ECON.shipyard_target_id(0, 3)
+	assert(station["yards"].size() == 6 and ECON.free_attachment_port(station) == 0)
 	var fifth_id: int = ECON.shipyard_target_id(0, 4)
+	var sixth_id: int = ECON.shipyard_target_id(0, 5)
 	var targets: Dictionary = ECON.service_targets(state)
-	assert(targets[fourth_id]["position"] != targets[fifth_id]["position"])
+	var positions: Dictionary = {}
+	for slot in range(6):
+		var id: int = ECON.shipyard_target_id(0, slot)
+		assert(ECON.shipyard_target_location(state, id) == Vector2i(0, slot))
+		assert(id != ECON.station_target_id(state, 0) and targets[id]["node"] == 0)
+		positions[targets[id]["position"]] = true
+	assert(positions.size() == 6)
 	assert(targets[ECON.shipyard_target_id(1, 0)]["node"] == 1)
-	assert(ECON.shipyard_target_location(state, fifth_id) == Vector2i(0, 4))
-	assert(ECON.enqueue(state, 1, 0, "miner", "", 4))
-	var fifth: Dictionary = station["yards"][4]
-	station["yards"][0]["rally"] = {"entity": fifth_id}
-	assert(ECON.dismantle_shipyard(state, 1, 0, 5, int(station["yards"][3]["construction_id"])))
-	assert(station["yards"][3] == fifth and station["yards"][0]["rally"]["entity"] == fourth_id)
-	assert(ECON.free_attachment_port(station) == 5)
+	assert(ECON.enqueue(state, 1, 0, "miner", "", 5))
+	var sixth: Dictionary = station["yards"][5]
+	station["yards"][0]["rally"] = {"entity": sixth_id}
+	assert(ECON.dismantle_shipyard(state, 1, 0, 4, int(station["yards"][4]["construction_id"])))
+	assert(station["yards"][4] == sixth and station["yards"][0]["rally"]["entity"] == fifth_id)
+	assert(ECON.free_attachment_port(station) == 4 and ECON.shipyard_at_port(station, 6) == 4)
 	ECON._destroy_station(state, state["map"], 0)
-	assert(ECON.station_port_count(station) == 3)
-	print("PASS: paid station expansion, queue lifecycle and five-port shipyards")
+	assert(ECON.station_port_count(station) == 4)
+	print("PASS: paid station expansion, module prerequisites and six distinct shipyards")
 
 func _test_hull_index() -> void:
 	var map: Dictionary = _planetary_fixture(426)
@@ -1139,7 +1169,10 @@ func _test_station_construction_queue() -> void:
 	for repeat_job in (repeat_station["queue"] as Array).duplicate():
 		ECON._finish(repeat_state, 0, repeat_station, repeat_job)
 	ECON._refill_continuous(repeat_state, 0, repeat_station)
-	assert(ECON.next_shipyard_slot(repeat_station) == 0 and not repeat_station["continuous"]["yard"])
+	assert(ECON._has_job(repeat_station, "yard", "") and ECON.next_shipyard_slot(repeat_station) == 0)
+	ECON._finish(repeat_state, 0, repeat_station, ECON.station_construction_job(repeat_station))
+	ECON._refill_continuous(repeat_state, 0, repeat_station)
+	assert(not repeat_station["continuous"]["yard"])
 	assert(not ECON.set_continuous(repeat_state, 1, 0, "yard", true))
 	assert(ECON.pds_job(repeat_station).size() > 0)
 	ECON._finish(repeat_state, 0, repeat_station, ECON.pds_job(repeat_station))
@@ -1262,7 +1295,7 @@ func _test_station_defense_and_ports() -> void:
 	var before: Dictionary = p["stock"].duplicate()
 	assert(not ECON.enqueue(state, 2, 0, "reinforced_plating"))
 	assert(not ECON.enqueue(state, 1, 0, "yard", "port:1"))
-	assert(not ECON.enqueue(state, 1, 0, "yard", "port:4"))
+	assert(not ECON.enqueue(state, 1, 0, "yard", "port:5"))
 	assert(ECON.enqueue(state, 1, 0, "yard", "port:3"))
 	assert(not ECON.enqueue(state, 1, 0, "yard", "port:3"))
 	assert(ECON.shipyard_port_job(p, 3)["level"] == 2)
@@ -5595,7 +5628,7 @@ func _initialize() -> void:
 		assert(is_zero_approx(dropped))
 		assert(is_equal_approx(float(refund_home["stock"]["Metals"]), 10000.0))
 		assert(int(refund_home["yards"][0]["job"]) == -1)
-	# Completed and pending shipyards share a hard three-slot limit.
+	# Completed and pending shipyards share the station's port limit.
 	var capped: Dictionary = _funded_fixture(graph, players, ids, false)
 	var cap_home: Dictionary = capped["planets"][0]
 	cap_home["warehouse_level"] = 3
@@ -5608,7 +5641,6 @@ func _initialize() -> void:
 	assert(ECON.shipyard_count(cap_home) == 3)
 	assert(cap_home["queue"][0]["cost"] == {"Metals": 200.0, "Crystals": 10.0})
 	assert(cap_home["queue"][1]["cost"] == {"Metals": 600.0, "Crystals": 40.0})
-	assert(not ECON.enqueue(capped, 1, 0, "yard"))
 	assert(ECON.cancel(capped, 1, 0, int(cap_home["queue"][-1]["id"])))
 	assert(ECON.shipyard_count(cap_home) == 2)
 	# Voluntary cancellation returns all prepaid materials, so the slot can be requeued immediately.
@@ -5619,6 +5651,7 @@ func _initialize() -> void:
 	ECON.step(capped, ECON._work("yard", 3))
 	assert(cap_home["yards"].size() == 3)
 	assert(ECON.shipyard_count(cap_home) == 3)
+	assert(ECON.enqueue(capped, 1, 0, "yard", "port:4"))
 	assert(not ECON.enqueue(capped, 1, 0, "yard"))
 	assert(ECON.enqueue(capped, 1, 0, "yard_upgrade", "0"))
 	var gap_state: Dictionary = _funded_fixture(graph, players, ids, false)
@@ -8067,6 +8100,7 @@ func _test_individual_research() -> void:
 	var rival: Dictionary = state["planets"][1]
 	for index in range(2):
 		var system: Dictionary = state["planets"][index]
+		system["station"]["station_expansion"] = true
 		assert(ECON.enqueue(state, index + 1, index, "attachment", "laboratory:2"))
 		ECON._finish(state, index, system, system["queue"][0])
 	assert(not ECON.authority_select_research_for(state, 1, "unknown"))

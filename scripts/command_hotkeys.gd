@@ -46,10 +46,10 @@ const DEFINITIONS = {
 	"yard_clear": ["Shipyard", KEY_X, "Clear Rally"],
 	"yard_rally": ["Shipyard", KEY_Y, "Rally"],
 	"build_Metals": ["Station", KEY_R, "Industry"],
-	"build_Food": ["Station", KEY_G, "Farm"],
+	"build_Food": ["Station", KEY_G, "Agriculture"],
 	"build_Crystals": ["Station", KEY_C, "Incubator"],
 	"build_warehouse": ["Station", KEY_W, "Warehouse"],
-	"build_housing": ["Station", KEY_H, "Housing"],
+	"build_housing": ["Station", KEY_H, "Habitation"],
 	"build_yard": ["Station", KEY_X, "Shipyard"],
 	"station_dyson": ["Station", KEY_D, "Dyson Sphere"],
 	"station_port_1": ["Station", KEY_Z, "Select Shipyards"],
@@ -184,7 +184,7 @@ static func preview_slots(category: String) -> Dictionary:
 	if kind == "Shipyard":
 		return {"yard_scout": 0, "yard_fighter": 1, "yard_miner": 2, "yard_ship": 4, "yard_colony_ship": 5, "yard_cruiser": 6, "yard_upgrade": 7, "yard_science_ship": 8, "yard_destroyer": 9, "yard_railgun_ship": 10, "yard_upgrade_large": 11, "yard_station": 12, "yard_clear": 14, "yard_rally": 15}
 	if kind == "Station":
-		return {"build_Metals": 0, "build_Food": 1, "build_housing": 2, "build_warehouse": 3, "build_yard": 6, "build_Crystals": 7, "station_dyson": 10, "station_port_1": 12, "station_trade": 14}
+		return {"build_Metals": 0, "build_Food": 1, "build_housing": 2, "build_warehouse": 3, "build_yard": 6, "build_Crystals": 10, "station_port_1": 12, "station_trade": 14}
 	if kind == "Planet":
 		return {"planet_build_Metals": 0, "planet_build_Food": 1, "planet_build_habitation": 2}
 	if kind == "Asteroid Field":

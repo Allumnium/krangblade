@@ -98,7 +98,9 @@ Procedural star surfaces remain opaque at every zoom. Their antialiased rim and 
 
 Industry and Agriculture use sprite-local lights: the furnace follows the station's observed Metals stock (`> 0`), and the dome stays lit. Use `--module-lighting-test` with the native `tests/solo_smoke.gd` runner to check emission and stellar direction.
 
-Port art is spaced outside the large station ring. Authored modules sit slightly farther out than shipyards and vector modules so their larger sprites clear the ring. Connectors and cargo endpoints attach to the solid rim, not the transparent center. Port numbering and authoritative docking geometry are unchanged. Newly founded colonies start with three empty ports; home stations retain their starting Small shipyard.
+Port art is spaced outside the large station ring. Authored modules sit slightly farther out than shipyards and vector modules so their larger sprites clear the ring. Connectors and cargo endpoints attach to the solid rim, not the transparent center. Existing port positions and docking geometry are unchanged.
+
+The station command card builds modules at the first free port, or at a specific port selected with `+`. Newly founded colonies have four empty ports; a home station's starting Small shipyard occupies one. Completed expansion raises the total to six and unlocks new Habitation and Laboratory construction.
 
 | Art | Source cell | World units / source texel |
 | --- | --- | --- |
