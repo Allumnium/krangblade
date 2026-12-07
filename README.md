@@ -39,7 +39,7 @@ Current layout (v0.94.0; update when responsibility moves). Use the named functi
 | `scripts/sector_geometry.gd` | Immutable bounded Voronoi cells, shared borders, conservative packed nearest-region candidate grid and exact segment permission tests. Economy owns cached geometry for hidden navigation and influence. |
 | `scripts/territory_view.gd` | Cached building-only radial ownership fields, GPU smooth territory contours, matching minimap and setup preview samples, last-observed infrastructure and separate legacy friendly warning destinations. Match supplies camera geometry, fog binding and player colors. |
 | `scripts/fog_of_war.gd` | Per-client exact live/explored vision row intervals and changed-span mask deltas, last-observed system/field snapshots and timestamps, revision checks, mask texture and map fog rendering. Match and minimap share the read-only observations; authoritative commands still use live rules. |
-| `scripts/hull_art.gd` | Authored hull geometry, cargo bay positions, hull/portrait SVG generation, cached sprite-alpha shield distance masks and per-match texture caches; map drawing and selection consume the same geometry. |
+| `scripts/hull_art.gd` | Authored hull geometry and client-only sprite extents (including `STATION_RADIUS`), cargo bay positions, hull/portrait SVG generation, cached sprite-alpha shield distance masks and per-match texture caches; map drawing and picking consume the same art geometry, separate from authority targeting. |
 | `scripts/command_hotkeys.gd` | Shared command metadata/defaults, optional live-button registration, key scope/conflicts, persisted override loading, hotkey badges and dispatch; match_settings owns editor dialog and settings save. |
 | `scripts/match_settings.gd` | Local config persistence, audio/camera preferences and hotkey editor shared by main menu and match; callers supply widget factories, viewport, music and registry, retain dialog lifecycle and input. |
 | `scripts/construction_queue_view.gd` | Construction queue flow layout, tile reconciliation, progress/blocker styling and job names; match supplies row caches, icons and cancellation callback. |
@@ -65,7 +65,7 @@ Current layout (v0.94.0; update when responsibility moves). Use the named functi
 | `scripts/match_empire_ui.gd` | Local Empire window with Favor, Research, Diplomacy and Trade tabs, and war confirmation. Match supplies player/color/portrait/label queries, routes input and determines attack intent; GameSession validates diplomacy and trade commands. |
 | `scripts/match_resource_hud.gd` | Resource/year/population/credit header, storage strips, resource delta formatting and local/global hover details. Match supplies selection widgets and snapshot/player/system-name queries; uses the same delta helpers for the inspector. No authority mutations. |
 | `scripts/ship_motion_view.gd` | Client interpolation samples, velocity-derived cruise exhaust, acceleration flares, heading smoothing and shared per-frame world pose cache. Match supplies session, visibility and projection, drives cache invalidation and draws hulls/minimap/effects. No authority or transport mutations. |
-| `scripts/world_render_batches.gd` | Per-match GPU MultiMesh nodes, instance queues, shaders, texture/extent caches, buffer packing and capacity growth for hulls, beams, projectiles, exhaust, cargo, health and selection rings. Match supplies projected geometry and preserves reset and flush order. |
+| `scripts/world_render_batches.gd` | Per-view GPU MultiMesh nodes, instance queues, shaders, texture/extent caches, buffer packing and capacity growth for hulls, beams, projectiles, exhaust, cargo, health and selection rings. The detail camera disables `selection_rings_enabled`; all entity kinds share that gate. Match supplies projected geometry and preserves reset and flush order. |
 | `scripts/celestial_view.gd` | Per-match system body and spacing cache, planet fades, predicted orbital clock, star/body textures, orbit/PDS art and asteroid mesh generation/lifetime. Match supplies projection and draw context; retains visibility, picking, system draw order and production delivery choreography. |
 | `scripts/world_effects.gd` | Per-match destruction event history, seeded hull fragments/sparks, laser and blaster drawing, cargo transfer animation history. Match supplies projection, public visual queries, target/bay resolution, timing and GPU submission context; authority state and draw order unchanged. |
 | `scripts/planet_traffic_view.gd` | Visual-only planetary production and upgrade-delivery cargo pods; shared read-only production source/rate queries. Match supplies projection, station radius, job icons and draw order. |
@@ -82,6 +82,22 @@ Current layout (v0.94.0; update when responsibility moves). Use the named functi
 | `tests/determinism_probe.gd` | Seeded state-hash checkpoints proving refactors preserve simulation behavior. |
 | `tools/check_gdscript.py` | Discover and parse every tracked `.gd` file; run locally after `godot --headless --path . --import` using `python3 tools/check_gdscript.py` (optional `--godot /path/to/godot`). |
 | `.github/workflows/godot-validation.yml` | Version/indentation, import/metadata, parse, core and peer checks; currently manual dispatch only. |
+
+### Authored sprite scale
+
+Source texel pitch is the rendered world span divided by source pixels, before camera projection. Scale lives in HullArt; do not alter authoritative combat radii or orbital port positions to resize artwork. Atlas variants retain identical pitch despite different silhouettes.
+
+| Art | Source cell | World units / source texel |
+| --- | --- | --- |
+| Scout | 64x64 (16 variants) | 0.586 |
+| Fighter | 64x64 (16 variants) | 0.703 |
+| Harvester | 64x64 (16 variants) | 0.469 |
+| Freighter | 64x64 (16 variants) | 0.750 |
+| Disruptor | 64x64 | 0.844 |
+| Station | 256x256 | 0.756 |
+| Shipyard I / II / III | 256x192, padded to 256x256 | 0.563 / 0.675 / 0.810 |
+
+Mobile spans use `2 * texture_half_size * visual_scale * CameraView.SHIP_WORLD_SCALE`; stations use `2 * STATION_RADIUS * StructureView.STATION_TEXTURE_EXTENT`. Shipyards retain 1.2x scale per class. Procedurally shaded stars/planets and vector hulls have no equivalent authored texel pitch; their sizes are unchanged. Detail framing remains independent of main-map zoom.
 
 ### Intended dependency direction
 

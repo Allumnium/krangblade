@@ -1187,6 +1187,7 @@ func _build_command_deck() -> void:
 	selection_inspector.preview_display.gui_input.connect(_on_unit_camera_input)
 	selection_inspector.preview_slot.item_rect_changed.connect(_layout_control_group_strip)
 	var preview_canvas: Control = selection_inspector.preview_canvas
+	preview_batches.selection_rings_enabled = false
 	preview_batches.build(preview_canvas)
 	preview_structures.configure(preview_canvas, preview_batches, hull_art, command_card_ui, _screen_point, _station_radius, _job_icon, _draw_damage_bar, _shield_fraction, _ship_scale)
 	preview_traffic.configure(preview_canvas, preview_celestial, hull_art, _screen_point, _station_radius, _job_icon)
@@ -4798,7 +4799,7 @@ func _yard_hit(point: Vector2, state: Dictionary) -> Vector2i:
 
 func _station_radius() -> float:
 	# Scale the projected art, not its orbital position or simulation radius.
-	return ECONOMY.STATION_VISUAL_RADIUS * _fit() * _render_zoom()
+	return HULL_ART.STATION_RADIUS * _fit() * _render_zoom()
 
 func _station_hit(point: Vector2, state: Dictionary) -> int:
 	var hit: int = -1
@@ -7039,7 +7040,7 @@ func _update_unit_camera(state: Dictionary, poses: Dictionary, delta: float) -> 
 	if not subject.is_empty() and not structure_valid:
 		preview_zoom = minf(panel.x, panel.y) * 0.27 / maxf(0.000001, float(subject["radius"]) * preview_fit)
 	elif structure_kind == "station" and structure_valid:
-		preview_zoom = minf(panel.x, panel.y) * 0.20 / maxf(0.000001, ECONOMY.STATION_VISUAL_RADIUS * preview_fit)
+		preview_zoom = minf(panel.x, panel.y) * 0.20 / maxf(0.000001, HULL_ART.STATION_RADIUS * preview_fit)
 	elif structure_valid:
 		preview_zoom = minf(panel.x, panel.y) * 0.27 / maxf(0.000001, HULL_ART.SHIPYARD_HALF_LENGTH * CAMERA_VIEW.ship_art_scale(preview_fit, 1.0))
 	preview_poses = {}
@@ -7436,7 +7437,7 @@ func _draw_map_content() -> void:
 				world_batches.queue_ship_flag(at, WORLD_RENDER_BATCHES.STATION_FLAG_RADIUS, Color(flag_tint, alpha), WORLD_RENDER_BATCHES.FLAG_STATION)
 				world_batches.queue_station_name(at, _system_name(i), Color(flag_tint, alpha))
 		structure_view.draw_shipyards(station_view, i, tint, structure_time, selected, selected_yard, building_selection_kind, selected_buildings)
-		structure_view.draw_attachments(station_view, i, tint, structure_time, selected_buildings if building_selection_kind == "attachment" and not preview_rendering else {})
+		structure_view.draw_attachments(station_view, i, tint, structure_time, selected_buildings if building_selection_kind == "attachment" else {})
 	var pose_overrides: Dictionary = {}
 	_draw_salvage(state, poses, viewport_bounds, font)
 	var service_refs: Dictionary = _frame_service_refs(state)
@@ -7634,8 +7635,8 @@ func _draw_map_content() -> void:
 					plume = world_batches.exhaust_center(kind, point, engine_axis, scale, thrust)
 				world_batches.queue_lamp_glow(plume, (9.0 + 8.0 * thrust) * scale, empire, 0.22 * thrust)
 
-		if not preview_rendering and (ship_id == selected_ship_id or selected_lookup.has(ship_id)):
-			if weapon_arc_lens and owner == _me() and selected_units.size() <= 32:
+		if ship_id == selected_ship_id or selected_lookup.has(ship_id):
+			if not preview_rendering and weapon_arc_lens and owner == _me() and selected_units.size() <= 32:
 				_draw_weapon_arcs(ship, poses[ship_id])
 			var radius: float = maxf(5.0, hull_art.ui_radius(kind) * scale)
 			world_batches.draw_selection_ring(point, radius)
