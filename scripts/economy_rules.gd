@@ -223,7 +223,8 @@ const SHIP_SIZE: int = 1 # Legacy small-class reference.
 const SHIP_SIZES = {"fighter": 1, "miner": 1, "ship": 2, "colony_ship": 2, "science_ship": 3, "scout": 1, "cruiser": 2, "destroyer": 3, "railgun_ship": 3, "construction_ship": 1}
 const TRANSFER_EVENT_LIMIT: int = 192
 const TRANSFER_EVENT_YEARS: float = 6.0
-const MAX_SHIPYARDS: int = 3
+const BASE_STATION_PORTS: int = 3
+const EXPANDED_STATION_PORTS: int = 5
 const EPS: float = 0.00001
 const DEFAULT_FOG_OF_WAR: bool = false
 # Starting storage capacity per resource; warehouse upgrades increase it.
@@ -289,7 +290,7 @@ const FRIENDLY_REGEN_DAMAGE_DELAY: float = 3.0
 const STATION_HP: float = 250.0
 const REINFORCED_STATION_HP: float = STATION_HP + 75.0
 const STATION_LASER_COUNT: int = 2
-const STATION_UPGRADES = ["dyson_sphere"]
+const STATION_UPGRADES = ["station_expansion", "dyson_sphere"]
 const STATION_SALVAGE_FRACTION: float = 0.20
 const LASER_DAMAGE: float = 2.0
 const PDS_DAMAGE: float = LASER_DAMAGE * 2.0
@@ -2964,8 +2965,11 @@ static func attachment_at_port(p: Dictionary, port: int) -> Dictionary:
 			return attachment
 	return {}
 
+static func station_port_count(p: Dictionary) -> int:
+	return EXPANDED_STATION_PORTS if bool(p.get("station", {}).get("station_expansion", false)) else BASE_STATION_PORTS
+
 static func attachment_port_available(p: Dictionary, port: int) -> bool:
-	if port < 1 or port > MAX_SHIPYARDS or shipyard_at_port(p, port) >= 0 or not attachment_at_port(p, port).is_empty():
+	if port < 1 or port > station_port_count(p) or shipyard_at_port(p, port) >= 0 or not attachment_at_port(p, port).is_empty():
 		return false
 	for item in p.get("queue", []):
 		if item["kind"] in ["yard", "attachment"] and int(item.get("station_slot", item["level"])) == port:
@@ -2973,7 +2977,7 @@ static func attachment_port_available(p: Dictionary, port: int) -> bool:
 	return true
 
 static func free_attachment_port(p: Dictionary) -> int:
-	for port in range(1, MAX_SHIPYARDS + 1):
+	for port in range(1, station_port_count(p) + 1):
 		if attachment_port_available(p, port):
 			return port
 	return 0
@@ -3326,8 +3330,8 @@ static func _resolve_enqueue(p: Dictionary, kind: String, target: String, planet
 			if level == 0:
 				return {}
 			target = attachment_variant(attachment_at_port(p, station_slot))
-		"dyson_sphere":
-			if not target.is_empty() or not station_upgrade_available(p, kind, state):
+		"station_expansion", "dyson_sphere":
+			if not target.is_empty() or planet_slot != -1 or not station_upgrade_available(p, kind, state):
 				return {}
 		"yard_upgrade":
 			if not target.is_valid_int():
@@ -3387,10 +3391,7 @@ static func _enqueue_yard_port(p: Dictionary, target: String, level: int) -> int
 		return port
 	if not target.is_empty() and target != str(level):
 		return 0
-	for port in range(1, MAX_SHIPYARDS + 1):
-		if attachment_port_available(p, port):
-			return port
-	return 0
+	return free_attachment_port(p)
 
 static func production_modifier(system: Dictionary, resource: String) -> float:
 	var modifier: float = float(system["bonuses"].get(resource, 1.0))
@@ -3935,9 +3936,13 @@ static func colony_approach_position(state: Dictionary, index: int, origin: Vect
 static func shipyard_position(state: Dictionary, index: int, slot: int, elapsed: float) -> Vector2:
 	return shipyard_port_position(state, index, shipyard_port(state["planets"][index], slot), elapsed)
 
+static func station_port_angle(port: int, elapsed: float) -> float:
+	# The new ports occupy gaps in the original ring without moving any existing hulls.
+	var offset: float = float(port - 1) * TAU / BASE_STATION_PORTS if port <= BASE_STATION_PORTS else (TAU / 6.0 if port == 4 else -TAU / 6.0)
+	return offset + elapsed * 0.008
+
 static func shipyard_port_position(state: Dictionary, index: int, port: int, elapsed: float) -> Vector2:
-	var angle: float = float(port - 1) * TAU / 3.0 + elapsed * 0.008
-	return station_position(state, index, elapsed) + Vector2.from_angle(angle) * SHIPYARD_PORT_RADIUS
+	return station_position(state, index, elapsed) + Vector2.from_angle(station_port_angle(port, elapsed)) * SHIPYARD_PORT_RADIUS
 
 static func _rally_path(state: Dictionary, index: int, target: int) -> Array[int]:
 	var route: Array[int] = []
@@ -4144,8 +4149,8 @@ static func _finish(state: Dictionary, index: int, p: Dictionary, item: Dictiona
 		"reinforced_plating":
 			p["station"]["reinforced_plating"] = true
 			p["station"]["hp"] = minf(REINFORCED_STATION_HP, float(p["station"]["hp"]) + REINFORCED_STATION_HP - STATION_HP)
-		"dyson_sphere":
-			p["station"]["dyson_sphere"] = true
+		"dyson_sphere", "station_expansion":
+			p["station"][item["kind"]] = true
 		"laser_matrix":
 			p["station"]["laser_matrix"] = true
 			p["station"]["weapons"] = p["station"].get("weapons", []) + [_new_pds(), _new_pds()]
@@ -8770,10 +8775,11 @@ static func service_targets(state: Dictionary, only_id: int = -1, requested: Var
 		if has_station(p) and (only_id == -1 or only_id == station_target_id(state, node)) and (requested == null or requested.has(station_target_id(state, node))):
 			targets[station_target_id(state, node)] = {"owner": p["owner"], "entity": p["station"], "position": station_position(state, node, float(state["elapsed"])), "max_hp": station_max_hp(p), "node": node, "kind": "station"}
 		for slot in range(p["yards"].size()):
-			if (only_id != -1 and only_id != -2 - node * 3 - slot) or (requested != null and not requested.has(-2 - node * 3 - slot)):
+			var yard_id: int = shipyard_target_id(node, slot)
+			if (only_id != -1 and only_id != yard_id) or (requested != null and not requested.has(yard_id)):
 				continue
 			var yard: Dictionary = p["yards"][slot]
-			targets[-2 - node * 3 - slot] = {"owner": p["owner"], "entity": yard, "position": shipyard_position(state, node, slot, float(state["elapsed"])), "max_hp": YARD_HP * int(yard["level"]), "node": node, "kind": "yard"}
+			targets[yard_id] = {"owner": p["owner"], "entity": yard, "position": shipyard_position(state, node, slot, float(state["elapsed"])), "max_hp": YARD_HP * int(yard["level"]), "node": node, "kind": "yard"}
 		for module in p.get("attachments", []):
 			var target_id: int = attachment_target_id(module)
 			if not attachment_live(module) or (only_id != -1 and only_id != target_id) or (requested != null and not requested.has(target_id)):
@@ -10033,23 +10039,25 @@ static func _finish_manual(ship: Dictionary) -> void:
 	if ship["kind"] in MILITARY_KINDS:
 		ship["operation_target"] = int(ship["at"])
 
-static func _shift_rally_yard_target(rally: Dictionary, removed: int, last: int) -> bool:
+static func _shift_rally_yard_target(rally: Dictionary, removed: int, shifted: Dictionary) -> bool:
 	var target: int = int(rally.get("entity", -1))
 	if target == removed:
 		return false
-	if target < removed and target >= last:
-		rally["entity"] = target + 1
+	if shifted.has(target):
+		rally["entity"] = shifted[target]
 	return true
 
 static func _shift_yard_targets(state: Dictionary, node: int, slot: int) -> void:
-	var removed: int = -2 - node * 3 - slot
-	var last: int = -2 - node * 3 - 2
+	var removed: int = shipyard_target_id(node, slot)
+	var shifted: Dictionary = {}
+	for current in range(slot, state["planets"][node]["yards"].size()):
+		shifted[shipyard_target_id(node, current + 1)] = shipyard_target_id(node, current)
 	for system in state["planets"]:
 		for yard in system["yards"]:
-			if not _shift_rally_yard_target(yard.get("rally", {}), removed, last):
+			if not _shift_rally_yard_target(yard.get("rally", {}), removed, shifted):
 				yard.erase("rally")
 	for ship in state["ships"]:
-		if not _shift_rally_yard_target(ship.get("launch_rally", {}), removed, last):
+		if not _shift_rally_yard_target(ship.get("launch_rally", {}), removed, shifted):
 			_cancel_launch_rally(ship)
 		for key in ["attack_order", "repair_order", "repair_target"]:
 			var target: int = int(ship.get(key, -1))
@@ -10057,16 +10065,16 @@ static func _shift_yard_targets(state: Dictionary, node: int, slot: int) -> void
 				ship.erase(key)
 				if key != "repair_target":
 					_finish_manual(ship)
-			elif target < removed and target >= last:
-				ship[key] = target + 1
+			elif shifted.has(target):
+				ship[key] = shifted[target]
 		for order in [ship.get("unit_order", {})] + ship.get("order_queue", []):
 			if order.get("kind", "") not in ["attack", "repair"]:
 				continue
 			var target: int = int(order.get("target", -1))
 			if target == removed:
 				order["target"] = -1
-			elif target < removed and target >= last:
-				order["target"] = target + 1
+			elif shifted.has(target):
+				order["target"] = shifted[target]
 
 static func command_attack(state: Dictionary, player: int, ids: Array, target_id: int) -> bool:
 	var target: Dictionary = service_targets(state, target_id).get(target_id, {})
@@ -13073,7 +13081,7 @@ static func _destroy_station(state: Dictionary, graph: Dictionary, index: int) -
 	p["owner"] = owner
 	_record_ship_destruction(state, graph, {"id": station_target_id(state, index), "kind": "station", "owner": owner, "position": point, "heading": Vector2.UP, "cargo": salvage})
 	for slot in range(p["yards"].size()):
-		_record_ship_destruction(state, graph, {"id": -2 - index * 3 - slot, "kind": "shipyard", "owner": owner, "position": shipyard_position(state, index, slot, float(state["elapsed"])), "heading": Vector2.UP})
+		_record_ship_destruction(state, graph, {"id": shipyard_target_id(index, slot), "kind": "shipyard", "owner": owner, "position": shipyard_position(state, index, slot, float(state["elapsed"])), "heading": Vector2.UP})
 	p["station"] = {}
 	p["owner"] = 0
 	if individual_research_enabled(state):
@@ -13111,6 +13119,30 @@ static func attachment_target_id(module: Dictionary) -> int:
 static func station_target_id(state: Dictionary, index: int) -> int:
 	# Three yard IDs plus six possible PDS IDs per system precede stations.
 	return -2 - state["planets"].size() * 9 - index
+
+const EXPANDED_YARD_TARGET_BASE: int = -500000000
+
+static func shipyard_target_id(index: int, slot: int) -> int:
+	if slot < BASE_STATION_PORTS:
+		return -2 - index * BASE_STATION_PORTS - slot
+	# Separate range: existing IDs remain stable, including if the map grows.
+	return EXPANDED_YARD_TARGET_BASE - index * (EXPANDED_STATION_PORTS - BASE_STATION_PORTS) - (slot - BASE_STATION_PORTS)
+
+static func shipyard_target_location(state: Dictionary, id: int) -> Vector2i:
+	var encoded: int = -2 - id
+	var stride: int = BASE_STATION_PORTS
+	var offset: int = 0
+	if id <= EXPANDED_YARD_TARGET_BASE:
+		encoded = EXPANDED_YARD_TARGET_BASE - id
+		stride = EXPANDED_STATION_PORTS - BASE_STATION_PORTS
+		offset = BASE_STATION_PORTS
+	var planets: Array = state["planets"]
+	if encoded >= 0 and encoded < planets.size() * stride:
+		var index: int = floori(float(encoded) / stride)
+		var slot: int = encoded % stride + offset
+		if slot < planets[index]["yards"].size():
+			return Vector2i(index, slot)
+	return Vector2i(-1, -1)
 
 static func _salvage_active(ship: Dictionary) -> bool:
 	return int(ship.get("salvage_target", -1)) >= 0 or bool(ship.get("salvage_delivery", false))
@@ -14222,7 +14254,7 @@ static func _index_combat_structures(state: Dictionary, frame: COMBAT_FRAME, per
 			_insert_combat_structure(cells, pos, {"id": target_id, "owner": system["owner"], "kind": "station"}, detached, persistent_buckets)
 			_include_combat_activity_cell(frame.activity_bounds, int(team_by_id[target_id]), Vector2i(floori(pos.x / LASER_RANGE), floori(pos.y / LASER_RANGE)))
 		for slot in range(system["yards"].size()):
-			var target_id: int = -2 - index * 3 - slot
+			var target_id: int = shipyard_target_id(index, slot)
 			var pos: Vector2 = shipyard_position(state, index, slot, float(state["elapsed"]))
 			yard_targets[target_id] = Vector2i(index, slot)
 			health[target_id] = float(system["yards"][slot].get("hp", YARD_HP * int(system["yards"][slot]["level"])))
@@ -15449,7 +15481,7 @@ static func _remove_shipyard(state: Dictionary, index: int, slot: int, voluntary
 	system["yards"].remove_at(slot)
 	_shift_yard_targets(state, index, slot)
 	_compact_shipyard_orders(state, system, slot + 1)
-	for current in range(MAX_SHIPYARDS):
+	for current in range(station_port_count(system)):
 		system["continuous"].erase("yard_upgrade:%d" % current)
 
 # Strategic diplomacy is deliberately slower than tactical fleet orders.
@@ -21319,7 +21351,7 @@ static func hull_upkeep(state: Dictionary, ship: Dictionary) -> float:
 	return ship_upkeep(str(ship.get("kind", ""))) / _player_factor(state, int(ship["owner"]), "rank_upkeep", 0.05 / 0.95) * _council_upkeep_multiplier(state, int(ship["owner"]), str(ship.get("kind", "")))
 
 static func yard_staff_required(p: Dictionary, slot: int) -> float:
-	return ceilf(float(SHIPYARD_POPULATION[slot]) / _rank_factor(p, "rank_robotics", 1.0 / 0.9 - 1.0))
+	return ceilf(float(SHIPYARD_POPULATION[mini(slot, SHIPYARD_POPULATION.size() - 1)]) / _rank_factor(p, "rank_robotics", 1.0 / 0.9 - 1.0))
 
 static func reward_repeatable(key: String) -> bool:
 	return key.begins_with("rank_") and CONQUEST_REWARDS.has(key)
