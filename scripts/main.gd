@@ -439,7 +439,7 @@ func _build_match_setup(solo: bool) -> void:
 	for mode in RULES.PLAYABLE_MODES:
 		mode_picker.add_item(mode)
 	settings.add_child(mode_picker)
-	var guide := _text("The Crown of the Solarchy is seeking an heir. Either take it by force or earn it through Favor. Grow your faction, then earn Favor through trade with the Empire, combating pirates, or contributing to galactic research projects.", 12, MUTED)
+	var guide := _text("Defeat the Empire or earn Imperial favor by trading with it and fighting pirates.", 12, MUTED)
 	guide.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	settings.add_child(guide)
 	guide.hide()
@@ -497,7 +497,6 @@ func _build_match_setup(solo: bool) -> void:
 		solo_mode_picker = mode_picker
 		mode_picker.item_selected.connect(func(index: int) -> void:
 			picker.select(MAP.LAYOUTS.find(MAP.default_layout_for_mode(RULES.PLAYABLE_MODES[index])))
-			solo_setting_pickers["research_mode"].select(0 if RULES.PLAYABLE_MODES[index] == RULES.MODE_CONQUEST else 1)
 			_refresh_solo_preview())
 		solo_layout_picker = picker
 		solo_pirate_picker = pirate_picker

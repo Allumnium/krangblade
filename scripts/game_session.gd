@@ -186,9 +186,6 @@ func start_solo(team: int = 1, opponent_teams: Array = [], colors: Array = [], m
 	game_mode = mode
 	map_layout = MAP.layout_for_mode(layout, mode, opponent_teams.size() + 1)
 	pirate_level = pirates
-	if mode == RULES.MODE_CONQUEST and not settings.has("research_mode"):
-		settings = settings.duplicate()
-		settings["research_mode"] = "Individual"
 	map_settings = MAP.normalize_settings(settings)
 	players = {1: {"name": "Marcus Vale" if preview_chapter == 1 else "Meridian" if preview_chapter > 0 else _sanitize_name(display_name), "team": team, "ready": true, "color": 1 if colors.is_empty() else int(colors[0])}}
 	for i in range(opponent_teams.size()):
@@ -429,7 +426,6 @@ func choose_game_mode(mode: String) -> void:
 		return
 	game_mode = mode
 	map_layout = MAP.default_layout_for_mode(mode)
-	map_settings["research_mode"] = "Individual" if mode == RULES.MODE_CONQUEST else "Shared"
 	RULES.reset_guest_ready(players)
 	_send_roster()
 	_status("Game mode changed; guests must ready up again.")
@@ -862,14 +858,14 @@ func _activate_match(snapshot: Dictionary, map_seed: int) -> void:
 		map_data = MAP.generate(map_seed, players.size(), map_layout, pirate_level, map_settings, game_mode)
 	if is_solo and campaign_preview_chapter > 0:
 		map_data["campaign_preview_chapter"] = campaign_preview_chapter
-	economy = ECONOMY.create(map_data, players, RULES.ordered_peers(players))
+	economy = ECONOMY.create_match(map_data, players, RULES.ordered_peers(players))
 	if map_data.has("regions"):
 		economy["fog_of_war"] = true
 	if not tutorial_active:
 		if game_mode == RULES.MODE_CONQUEST:
 			ECONOMY.initialize_conquest(economy)
 		else:
-			ECONOMY.initialize_imperial_core(economy, ECONOMY.RESEARCH_OPENING_DELAY)
+			ECONOMY.initialize_imperial_core(economy)
 			ECONOMY.initialize_frontier_pirates(economy)
 	ECONOMY.initialize_diplomacy(economy)
 	if tutorial_active:
@@ -1277,25 +1273,25 @@ func _diplomacy_for(id: int, action: String, other: int, enabled: bool) -> void:
 	elif ECONOMY.authority_diplomacy_for(economy, id, action, other, enabled):
 		_publish_economy()
 
-func request_research_vote(project_id: String) -> void:
+func request_research_project(project_id: String) -> void:
 	if phase != "match":
 		return
 	if is_solo or multiplayer.is_server():
-		_research_vote_for(1, project_id)
+		_research_project_for(1, project_id)
 	else:
-		_rpc_research_vote.rpc_id(1, round_id, project_id)
+		_rpc_research_project.rpc_id(1, round_id, project_id)
 
 @rpc("any_peer", "call_remote", "reliable")
-func _rpc_research_vote(request_round: int, project_id: String) -> void:
+func _rpc_research_project(request_round: int, project_id: String) -> void:
 	if multiplayer.is_server() and request_round == round_id:
-		_research_vote_for(multiplayer.get_remote_sender_id(), project_id)
+		_research_project_for(multiplayer.get_remote_sender_id(), project_id)
 
-func _research_vote_for(id: int, project_id: String) -> void:
+func _research_project_for(id: int, project_id: String) -> void:
 	if not _match_peer(id):
 		return
 	if threaded_authority_active:
-		_dispatch_authority_command("authority_research_vote_for", [id, project_id])
-	elif ECONOMY.authority_research_vote_for(economy, id, project_id):
+		_dispatch_authority_command("authority_select_research_for", [id, project_id])
+	elif ECONOMY.authority_select_research_for(economy, id, project_id):
 		_publish_economy()
 
 func request_confirmed_attack(other: int, ids: Array, target: int) -> void:

@@ -2,6 +2,8 @@
 
 Observations and proposals are not approved work; agreed tasks belong in [TODO.md](TODO.md). [THOUGHTS_ARCHIVE.md](THOUGHTS_ARCHIVE.md) preserves resolved observations, superseded designs and consolidated version history. Older notes below can still contain useful open questions; their historical version and validation status do not describe current main.
 
+- Crown pacing (v0.230.0): Research is now independent of favor. Compare favor victories and capital assaults across several Crown seeds before changing favor sources or thresholds.
+
 - Validation baseline: The [v0.229.21 core job](https://github.com/Allumnium/krangblade/actions/runs/47764109768/job/146445289819) passed mining, pirate and wage checks. The construction and Galactic Credits failures now pass focused local checks in v0.229.22; favor, trade and other core failures remain. The repair and civilian activity cases immediately after the last logged marker passed in isolation; the cause of the 90-second timeout remains unverified. The [two-peer Individual job](https://github.com/Allumnium/krangblade/actions/runs/47764109768/job/146445289267) timed out after the host passed its Laboratory checks; the cause is not yet verified. Some Godot processes still report ObjectDB warnings at exit.
 
 - Mining pacing (v0.229.5): Shallower deposits and barren rocks may increase how often Harvesters spend time traveling between deposits. Check time spent mining versus in transit and whether nearby belts still support the intended opening before adjusting logistics.

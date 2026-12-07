@@ -14,7 +14,7 @@ const TOPICS = [
 	["Fleet", "Combat", "laser pds armor plating matrix repair retreat"],
 	["Interface", "Controls", "keyboard hotkeys camera movement patrol rally attack shift ctrl"],
 	["Interface", "Diplomacy", "host guest authority lobby teams ai"],
-	["Empire", "Favor & research", "imperial council voting science technology victory rp"]
+	["Empire", "Favor & research", "imperial laboratory science technology victory rp"]
 ]
 var search_box: LineEdit
 var navigation: ItemList
@@ -309,7 +309,7 @@ func _follow_topic(index: int) -> void:
 func _overview() -> void:
 	_body("Solarchy is a real-time space strategy game. Build an economy, expand into new systems and lead fleets of autonomous ships.")
 	_section("Crown of the Sun")
-	_body("Rival factions compete for the favor of a powerful central Empire, initially friendly to everyone. Trade, research and fighting pirates earn favor; aggression can cost it.")
+	_body("The Empire is initially friendly to everyone. Trade with it and fight pirates to earn favor; aggression can cost it.")
 	_table(["Victory", "How to win"], [["Favor", "Reach %.0f Imperial favor." % E.IMPERIAL_FAVOR_MAX], ["Conquest", "Destroy the Imperial capital or become the last surviving side."]])
 	_section("Conquest")
 	_body("Control 60% of star systems for 60 consecutive seconds or be the last surviving faction. No Empire or pirates. Scramble and Individual research are the defaults; other layouts and Shared research are optional.")
@@ -386,10 +386,8 @@ func _multiplayer() -> void:
 
 func _council() -> void:
 	_section("Imperial favor")
-	_body("Trade with the Empire, contribute research and destroy pirates to gain favor. Attacking rivals costs favor; attacking Imperial assets costs more. Favor gradually decays toward zero.")
+	_body("Trade with the Empire and destroy pirates to gain favor. Attacking rivals costs favor; attacking Imperial assets costs more. Favor gradually decays toward zero.")
 	_body("The HUD shows favor standings (leader remains visible when collapsed). Empire → Favor shows contributions. Reach %.0f favor to win." % E.IMPERIAL_FAVOR_MAX)
 	_section("Research")
-	_body("Vote on one of two proposals in Empire → Research. A proposal needs at least half of surviving competing factions to support it. Favor weights competing qualifying votes.")
-	_body("Scouts cost 25 Metals; Fighters cost 50 Metals before modifiers. Build a Laboratory in a station module port to unlock research. Each laboratory level consumes local Crystals to produce research points. Shared research unlocks completed technologies for everyone; some exclude alternatives. In Individual research, each faction selects its own project, unlocks and exclusions, pays half the base RP, and retains progress when switching.")
-	_note("Shared research: first Council proposals appear after 60 seconds; later proposals wait 10 seconds after completion. The research tab remains locked without a facility; the top-bar indicator appears when one is owned.")
+	_body("Build a Laboratory, then choose a project in Empire → Research. Your Laboratories use local Crystals. Technologies unlock only for your faction; some exclude alternatives. Switching projects saves progress.")
 	_related([0, 1, 4, 7, 10])

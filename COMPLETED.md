@@ -2,6 +2,7 @@
 
 ## Station economy
 
+- 2026-12-07 - v0.230.0 (REG-3): Make station Laboratories the sole research source in live matches, with separate faction projects and no Council ballot or research favor. Updated the tutorial and Codex. Focused research rules, solo tutorial, campaign preview, and real two-peer Crown and Individual research checks passed.
 - 2026-12-07 - REG-2 Laboratory (implemented in v0.220.0): Verified the research gate, local Crystal consumption, faction-specific completion, and a real two-peer Individual ENet round trip for construction, research selection, dismantling and shipyard replacement.
 - 2026-12-06 - v0.229.6 (REG-2): Show free-port `+` buttons when selecting an owned station module, including a shipyard. Clicking `+` opens the Modules card for that port. Verified visible buttons and exact-port construction in native detail and overview views, focused attachment rules, and two-peer port-five replication.
 - 2026-12-06 - v0.229.5: Show one decimal on pickups, raise Harvester extraction from 0.5 to 0.625/s, and scale generated asteroid inventories to one tenth. About one in five ordinary rocks is barren; the atlas has separate 21/21/22 Metal/Crystal/barren variant pools. Verified focused extraction and depletion, seeded map geometry and stock, ore snapshot encoding, native rendering/solo lifecycle and two-peer threaded ENet.

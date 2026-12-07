@@ -1,5 +1,5 @@
 extends RefCounted
-## Objectives and Imperial Council standings; no client-side gameplay mutations.
+## Objectives, Imperial favor and research; no client-side gameplay mutations.
 const ECONOMY = preload("res://scripts/economy_rules.gd")
 const HUD = preload("res://scripts/ui_theme.gd")
 const OBJECTIVES_WIDTH: float = 370.0
@@ -73,7 +73,7 @@ func build(owner: Control, session_node: Node, canvas: Control, overlay: Control
 	objectives_toggle = _make_toggle("−", "Collapse objectives", _toggle_objectives)
 	favor_toggle = _make_toggle("−", "Collapse Empire favor standings", _toggle_favor)
 	research_icon = icon_query.call("auto_research")
-	favor_icons.assign([HUD.resource_icon("GC", 24), icon_query.call("attack"), research_icon, icon_query.call("hold")])
+	favor_icons.assign([HUD.resource_icon("GC", 24), icon_query.call("attack"), icon_query.call("hold")])
 	_build_event_window(owner)
 	choice_panel = PanelContainer.new()
 	choice_panel.z_index = 6
@@ -111,10 +111,6 @@ func pulse(_delta: float) -> void:
 		var pending: bool = ECONOMY.research_selection_pending(state, int(local_player.call()))
 		var pulse_amount: float = (0.5 + 0.5 * sin(float(Time.get_ticks_msec()) * TAU / 1100.0)) if pending else 0.0
 		research_button.modulate = Color.WHITE.lerp(Color(1.45, 1.26, 0.75), pulse_amount)
-
-func _local_ballot_pending(state: Dictionary) -> bool:
-	var player: int = int(local_player.call())
-	return not ECONOMY.individual_research_enabled(state) and ECONOMY.research_selection_pending(state, player)
 
 func dialog_visible() -> bool:
 	return is_instance_valid(event_window) and event_window.visible
@@ -181,7 +177,7 @@ func draw(state: Dictionary) -> void:
 		return
 	_draw_heading(font, COUNCIL_HEADING, y)
 	if bool(state.get("imperial_collapsed", false)):
-		objectives_overlay.draw_string(font, Vector2(x, y - 21.0), "Empire collapsed · Council dissolved", HORIZONTAL_ALIGNMENT_LEFT, edge - x, 12, HEADER_TINT)
+		objectives_overlay.draw_string(font, Vector2(x, y - 21.0), "Empire collapsed", HORIZONTAL_ALIGNMENT_LEFT, edge - x, 12, HEADER_TINT)
 		return
 	y = _favor_content_top(state)
 	var value: float = ECONOMY.imperial_favor(state, int(local_player.call()))
@@ -378,9 +374,9 @@ func _refresh_favor(state: Dictionary) -> void:
 		var av: float = ECONOMY.imperial_favor(state, int(a))
 		var bv: float = ECONOMY.imperial_favor(state, int(b))
 		return int(a) < int(b) if av == bv else av > bv)
-	favor_summary.text = "Defeat Empire -or- Earn 100 Favor\nTrade, pirate destruction and research earn favor. Aggression reduces it. Contributions decay toward zero." if not bool(state.get("imperial_collapsed", false)) else "Imperial capital destroyed — match ended."
+	favor_summary.text = "Defeat the Empire or earn 100 Favor.\nTrade and fighting pirates earn favor. Aggression reduces it." if not bool(state.get("imperial_collapsed", false)) else "Imperial capital destroyed — match ended."
 	if bool(session.get("tutorial_active")):
-		favor_summary.text = "Trade, pirate destruction and research earn Imperial favor."
+		favor_summary.text = "Trade and fighting pirates earn Imperial favor."
 	var rows: Array = []
 	var show_other: bool = false
 	for player in players:
@@ -388,10 +384,9 @@ func _refresh_favor(state: Dictionary) -> void:
 		var totals: Dictionary = ECONOMY.imperial_favor_breakdown(state, id)
 		var trade: float = float(totals.get("Imperial trade", 0.0))
 		var pirates: float = float(totals.get("Pirate destruction", 0.0))
-		var science: float = float(totals.get("Research", 0.0))
 		var aggression: float = float(totals.get("Imperial asset destruction", 0.0)) + float(totals.get("Defensive combat", 0.0)) + float(totals.get("Rival asset destruction", 0.0))
 		var score: float = ECONOMY.imperial_favor(state, id)
-		var other: float = score - trade - pirates - science - aggression
+		var other: float = score - trade - pirates - aggression
 		show_other = show_other or _favor_number(other) != "0"
 		var name_text: String = str(roster.get(id, {}).get("name", "Player %d" % id))
 		if state.get("eliminated", []).has(id):
@@ -399,7 +394,7 @@ func _refresh_favor(state: Dictionary) -> void:
 		elif ECONOMY.empires_hostile(state, int(local_player.call()), id):
 			name_text += " (hostile)"
 		var values: Array = []
-		for value in [trade, pirates, science, aggression, other, score]:
+		for value in [trade, pirates, aggression, other, score]:
 			values.append(_favor_number(float(value)))
 		rows.append({"id": id, "name": name_text, "values": values})
 	var signature: String = str([show_other, rows])
@@ -410,16 +405,16 @@ func _refresh_favor(state: Dictionary) -> void:
 		favor_grid.remove_child(child)
 		child.queue_free()
 	_favor_cell("Faction", HEADER_TINT, true)
-	for i in range(4):
-		_favor_cell(["Trade", "Pirates", "Research", "Aggression"][i], HEADER_TINT, true, favor_icons[i])
-	favor_grid.columns = 7 if show_other else 6
+	for i in range(3):
+		_favor_cell(["Trade", "Pirates", "Aggression"][i], HEADER_TINT, true, favor_icons[i])
+	favor_grid.columns = 6 if show_other else 5
 	if show_other:
 		_favor_cell("Other", HEADER_TINT, true)
 	_favor_cell("Total", HEADER_TINT, true)
 	for entry in rows:
 		_favor_cell(entry["name"], empire_color.call(int(entry["id"])))
 		for i in range(entry["values"].size()):
-			if i == 4 and not show_other:
+			if i == 3 and not show_other:
 				continue
 			var value: String = entry["values"][i]
 			_favor_cell(value, _favor_color(float(value)))
@@ -523,16 +518,13 @@ func _refresh_choices(state: Dictionary) -> void:
 				var proposer: int = int(entry.get(action + "_offer", 0))
 				if proposer == other or proposer == me:
 					offers.append([other, action, proposer == other, str(roster.get(other, {}).get("name", "Empire" if ECONOMY.is_imperial_owner(state, other) else "Player %d" % other))])
-	var projects: Array = ECONOMY.research_state_for(state, int(local_player.call())).get("proposals", {}).keys() if _local_ballot_pending(state) else []
-	var cooldown: bool = not projects.is_empty() and ECONOMY.research_vote_remaining(state, me) > 0.0
-	var signature: String = str([offers, projects, cooldown])
+	var signature: String = str(offers)
 	if signature == choice_signature:
 		return
 	choice_signature = signature
 	for child in choice_rows.get_children():
 		choice_rows.remove_child(child)
 		child.queue_free()
-	# Incoming choices precede outgoing status and research; each remains until resolved.
 	for incoming in [true, false]:
 		for offer in offers:
 			if bool(offer[2]) != incoming:
@@ -547,11 +539,6 @@ func _refresh_choices(state: Dictionary) -> void:
 				if action == "peace":
 					_choice_button(row, "Always Decline", Callable(session, "request_diplomacy").bind("always_decline_peace", other, true))
 			_choice_details(row, open_empire_tab.bind(2))
-	if not projects.is_empty():
-		var row: HBoxContainer = _choice_row("Council research vote")
-		for project in projects:
-			_choice_button(row, _research_title(str(project)), _vote_research.bind(str(project)), cooldown)
-		_choice_details(row, _open_research)
 	choice_panel.visible = choice_rows.get_child_count() > 0
 	_layout_choice_panel()
 
@@ -574,7 +561,7 @@ const COUNCIL_DETAILS = {
 	"reinforced_hulls": ["Medium & Large Ship Armor +1","Medium and large ships gain one armor point."],
 	"shield": ["Unlock Energy Shields","Ships gain shields equal to 30% of maximum HP; stations gain 50%."],
 	"pirate_early_warning": ["Reveal Pirates Through Fog","Reveals pirate positions through fog of war."],
-	"autonomous_peacekeepers": ["Deploy Imperial Trade Escorts","Deploys autonomous Imperial trade escorts."]
+	"autonomous_peacekeepers": ["Deploy Trade Escorts","Deploys autonomous escorts for your freighters."]
 }
 
 
@@ -656,7 +643,7 @@ func build_event_header(row: Container, bell_icon: Texture2D) -> void:
 	event_button.add_theme_constant_override("icon_max_width", 24)
 	HUD.action(event_button)
 	row.add_child(event_button)
-	event_button.tooltip_text = "Research votes and Imperial events"
+	event_button.tooltip_text = "Imperial events"
 	event_button.pressed.connect(_open_events)
 	event_badge = _research_label("1", 11)
 	event_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -815,19 +802,16 @@ func activate_latest_notification() -> bool:
 		if entry.get("action", "") == "favor":
 			_activate_notification(_open_favor)
 			return true
-	if _local_ballot_pending(session.get("economy")):
-		_activate_notification(_open_research)
-		return true
 	return false
 
 func _activate_notification(action: Callable) -> void:
 	close_notifications()
 	action.call()
 
-func _refresh_notification_rows(ballot_pending: bool, invitation_pending: bool) -> void:
+func _refresh_notification_rows(invitation_pending: bool) -> void:
 	if not is_instance_valid(notification_panel) or not notification_panel.visible:
 		return
-	var signature: String = str([ballot_pending, invitation_pending, unread_research_start, notice_source.get("notification_revision")])
+	var signature: String = str([invitation_pending, unread_research_start, notice_source.get("notification_revision")])
 	if signature == notification_signature:
 		return
 	notification_signature = signature
@@ -836,8 +820,6 @@ func _refresh_notification_rows(ballot_pending: bool, invitation_pending: bool) 
 		child.queue_free()
 	if not unread_research_start.is_empty():
 		_notification_row(unread_research_start + "  ›", DONE_TINT, _open_research)
-	if ballot_pending:
-		_notification_row("Research vote available  ›", HEADER_TINT, _open_research)
 	if invitation_pending:
 		_notification_row("Imperial event awaiting response  ›", HEADER_TINT, _open_contest_event)
 	var entries: Array = notice_source.call("notification_entries")
@@ -869,9 +851,8 @@ func _refresh_events(state: Dictionary) -> void:
 	var votes: Dictionary = contest.get("votes", {})
 	var eligible: bool = voting and entrants.has(player) and not state.get("eliminated", []).has(player) and not ECONOMY.is_imperial_owner(state, player)
 	var research: Dictionary = ECONOMY.research_state_for(state, int(local_player.call()))
-	var ballot_pending: bool = _local_ballot_pending(state)
 	var active: String = str(research.get("active", ""))
-	var can_notify: bool = not state.is_empty() and not bool(state.get("imperial_collapsed", false)) and state.get("match_result", {}).is_empty() and not state.get("eliminated", []).has(player)
+	var can_notify: bool = not state.is_empty() and state.get("match_result", {}).is_empty() and not state.get("eliminated", []).has(player)
 	var now: int = Time.get_ticks_msec()
 	notice_source.call("expire_notifications", now)
 	if not can_notify:
@@ -883,11 +864,11 @@ func _refresh_events(state: Dictionary) -> void:
 		if not active.is_empty() and active != observed_research:
 			var title: String = _research_title(active)
 			if not previous_research.is_empty() and previous_research != active and not research.get("completed", []).has(previous_research):
-				unread_research_start = ("Research switching to %s" if ECONOMY.individual_research_enabled(state) else "Vote passed, research switching to %s") % title
+				unread_research_start = "Research switching to %s" % title
 			elif observed_research_projects.has(active):
-				unread_research_start = ("Research resuming on %s" if ECONOMY.individual_research_enabled(state) else "Vote passed, research resuming on %s") % title
+				unread_research_start = "Research resuming on %s" % title
 			else:
-				unread_research_start = ("Research starting on %s" if ECONOMY.individual_research_enabled(state) else "Vote passed, research starting on %s") % title
+				unread_research_start = "Research starting on %s" % title
 			observed_research_projects[active] = true
 			research_notice_born = now
 			notice_source.call("post_research_start", unread_research_start)
@@ -929,14 +910,13 @@ func _open_research() -> void:
 	_refresh_events(session.get("economy"))
 
 func _research_title(project: String) -> String:
-	if project == "autonomous_peacekeepers" and (ECONOMY.individual_research_enabled(session.get("economy")) or ECONOMY.conquest_enabled(session.get("economy"))):
-		return "Deploy Trade Escorts"
 	return str(COUNCIL_DETAILS.get(project, ["No active research"])[0])
 
 func _refresh_research(state: Dictionary) -> void:
 	if not is_instance_valid(research_button):
 		return
-	var unlocked: bool = ECONOMY.has_research_facility(state, int(local_player.call()))
+	var player: int = int(local_player.call())
+	var unlocked: bool = ECONOMY.has_research_facility(state, player) and ECONOMY.campaign_allows(state, player, "research")
 	research_button.visible = unlocked
 	if not unlocked:
 		if is_instance_valid(research_rows) and research_signature != "facility_locked":
@@ -945,7 +925,7 @@ func _refresh_research(state: Dictionary) -> void:
 			for child in research_rows.get_children():
 				research_rows.remove_child(child)
 				child.queue_free()
-			var message := _research_label("Build a research facility to unlock research", 16)
+			var message := _research_label("Build a Laboratory to unlock research", 16)
 			message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			message.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 			message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -953,200 +933,98 @@ func _refresh_research(state: Dictionary) -> void:
 			message.custom_minimum_size.y = 180.0
 			research_rows.add_child(message)
 		return
-	var research: Dictionary = ECONOMY.research_state_for(state, int(local_player.call()))
+	var research: Dictionary = ECONOMY.research_state_for(state, player)
 	var active: String = str(research.get("active", ""))
-	var individual: bool = ECONOMY.individual_research_enabled(state)
-	var collapsed: bool = bool(state.get("imperial_collapsed", false))
 	var cost: float = float(research.get("cost", 0.0))
 	var progress: float = float(research.get("progress", 0.0))
-	var proposal_wait: float = ECONOMY.research_proposal_remaining(state)
-	var active_title: String = "Council dissolved" if collapsed else (("Choose research" if individual else "Vote for research") if active.is_empty() and not research.get("proposals", {}).is_empty() else _research_title(active))
-	if proposal_wait > 0.0 and not collapsed:
-		active_title = "First proposals" if research.get("revealed", []).is_empty() else "Next proposals"
+	var pending: bool = ECONOMY.research_selection_pending(state, player)
+	var active_title: String = "Choose a project" if pending else _research_title(active)
 	research_name.text = active_title
 	research_progress.max_value = maxf(cost, 1.0)
 	research_progress.value = progress if not active.is_empty() else 0.0
-	research_numbers.text = ("Choose a project" if individual else "Vote needed · Click to vote") if ECONOMY.research_selection_pending(state, int(local_player.call())) else ("%d / %d RP" % [floori(progress), roundi(cost)] if not active.is_empty() else "—")
-	if proposal_wait > 0.0 and not collapsed:
-		research_numbers.text = "%ds" % ceili(proposal_wait)
+	research_numbers.text = "%d / %d RP" % [floori(progress), roundi(cost)] if not active.is_empty() else "—"
 	research_button.tooltip_text = active_title + "\n" + research_numbers.text + "\nOpen research"
 	if not is_instance_valid(research_rows) or not empire_tab_visible.is_valid() or not empire_tab_visible.call(1):
 		return
-	var player: int = int(local_player.call())
 	var proposals: Dictionary = research.get("proposals", {})
 	var completed: Array = research.get("completed", [])
-	var revealed: Array = research.get("revealed", proposals.keys())
-	var ballot: String = active if individual else str(research.get("ballots", {}).get(player, ""))
-	var contest: Dictionary = state.get("shield_contest", {})
-	var eligible: bool = ECONOMY.research_voter_eligible(state, player) and not collapsed and state.get("match_result", {}).is_empty()
-	var signature: String = str([individual, active, proposals, completed, revealed, ballot, eligible, collapsed, contest, ceili(proposal_wait)])
+	var eligible: bool = ECONOMY.can_select_research(state, player)
+	var signature: String = str([active, proposals, completed, eligible])
 	if signature != research_signature:
 		research_signature = signature
-		_build_research_rows(active, proposals, completed, revealed, ballot, eligible, collapsed, contest, proposal_wait, individual)
-	var cooldown: float = ECONOMY.research_vote_remaining(state, player)
-	var tally: Dictionary = ECONOMY.shared_research_tally(state).get("projects", {})
-	var required: int = ECONOMY.research_votes_required(state)
+		_build_research_rows(active, proposals, completed, eligible)
 	for project in research_live:
 		var item: Dictionary = research_live[project]
-		var vote: Button = item["vote"]
-		var vote_label: String = ("Active" if project == active else "Research") if individual else "Vote"
-		vote.text = "%s  %ds" % [vote_label, ceili(cooldown)] if cooldown > 0.0 else vote_label
-		vote.disabled = not eligible or ballot == project or cooldown > 0.0
-		var mask: Control = item["mask"]
-		mask.set_meta("fraction", clampf(cooldown / ECONOMY.RESEARCH_VOTE_COOLDOWN, 0.0, 1.0))
-		mask.queue_redraw()
 		var project_cost: float = float(proposals.get(project, 0.0))
 		var amount: float = progress if project == active else float(research.get("paused_progress", {}).get(project, 0.0))
 		var bar: ProgressBar = item["bar"]
 		bar.max_value = maxf(project_cost, 1.0)
 		bar.value = amount
-		var contributions: Dictionary = research.get("contributions", {}).get(project, {})
-		var votes: Dictionary = tally.get(project, {})
-		if not individual:
-			_refresh_voter_dots(item["voters"], project, state, research.get("ballots", {}))
 		var line: Label = item["line"]
-		line.text = "%d / %d RP" % [floori(amount), roundi(project_cost)] if individual else "%d/%d RP  ·  Votes %d/%d  ·  Weight %.0f" % [floori(amount), roundi(project_cost), int(votes.get("voters", 0)), required, float(votes.get("weight", 0.0))]
-		var best: float = 0.0
-		var leaders: Array[String] = []
-		var roster: Dictionary = session.get("players")
-		for id in contributions:
-			best = maxf(best, float(contributions[id]))
-		for id in contributions:
-			if best > 0.0 and is_equal_approx(float(contributions[id]), best):
-				leaders.append(str(roster.get(id, {}).get("name", "Empire" if ECONOMY.is_imperial_owner(state, int(id)) else "Player %d" % int(id))))
-		var lead: Label = item["lead"]
-		lead.text = "Lead: " + (", ".join(leaders) + " (%.1f RP)" % best if not leaders.is_empty() else "—")
-		line.tooltip_text = "Saved progress: %.1f RP" % amount if individual else "Your contribution: %.1f RP\n%s" % [float(contributions.get(player, 0.0)), lead.text]
+		line.text = "%d / %d RP" % [floori(amount), roundi(project_cost)]
 
-func _build_research_rows(active: String, proposals: Dictionary, completed: Array, revealed: Array, ballot: String, eligible: bool, collapsed: bool, contest: Dictionary, proposal_wait: float = 0.0, individual: bool = false) -> void:
+func _build_research_rows(active: String, proposals: Dictionary, completed: Array, eligible: bool) -> void:
 	research_live.clear()
 	for child in research_rows.get_children():
 		research_rows.remove_child(child)
 		child.queue_free()
-	if collapsed:
-		research_rows.add_child(_research_label("Council dissolved", 16))
-	else:
-		research_rows.add_child(_research_label("Individual research · Research facilities contribute to your selected project" if individual else "Council ballot · 50% support required", 13))
-		for project in proposals:
-			if not completed.has(project):
-				_research_card(str(project), "Researching" if project == active else ("Available" if individual else "Candidate"), true, eligible, ballot, individual)
-		if proposals.is_empty():
-			research_rows.add_child(_research_label("Next proposals in %ds" % ceili(proposal_wait) if proposal_wait > 0.0 else "No remaining proposals"))
-	if not collapsed and contest.get("phase", "") == "voting":
-		var invitation := Button.new()
-		invitation.text = "Shield Contest invitation"
-		HUD.action(invitation)
-		invitation.pressed.connect(_open_contest_event)
-		research_rows.add_child(invitation)
+	for project in proposals:
+		_research_card(str(project), project == active, eligible)
+	if proposals.is_empty():
+		research_rows.add_child(_research_label("No remaining projects"))
 	research_rows.add_child(HSeparator.new())
 	var history := GridContainer.new()
 	history.columns = 2
 	history.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	research_rows.add_child(_research_label("Completed / excluded" if individual else "Completed / undiscovered", 13))
+	research_rows.add_child(_research_label("Completed / excluded", 13))
 	research_rows.add_child(history)
 	for project in ECONOMY.research_catalog(session.get("economy")):
-		if proposals.has(project) and not collapsed and not completed.has(project):
+		if proposals.has(project):
 			continue
 		var locked: bool = completed.has(ECONOMY.COUNCIL_EXCLUSIONS.get(project, ""))
-		var known: bool = completed.has(project) or revealed.has(project) or locked
-		var status: String = "Complete" if completed.has(project) else ("Disabled" if locked else "Inactive")
-		var tile := _research_label(("%s · %s" % [_research_title(project), status]) if known else "?", 12)
+		var status: String = "Complete" if completed.has(project) else ("Excluded" if locked else "Unavailable")
+		var tile := _research_label("%s · %s" % [_research_title(project), status], 12)
 		tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tile.clip_text = true
 		tile.mouse_filter = Control.MOUSE_FILTER_STOP
-		var detail: String = "Deploys autonomous escorts for your own freighters." if (individual or ECONOMY.conquest_enabled(session.get("economy"))) and project == "autonomous_peacekeepers" else str(COUNCIL_DETAILS[project][1])
-		tile.tooltip_text = "%s · %s\n%s" % [_research_title(project), status, detail] if known else "Undiscovered technology"
+		tile.tooltip_text = "%s · %s\n%s" % [_research_title(project), status, COUNCIL_DETAILS[project][1]]
 		tile.modulate = DONE_TINT if completed.has(project) else HUD.MUTED
 		history.add_child(tile)
 
-func _research_card(project: String, status: String, candidate: bool, eligible: bool, ballot: String, individual: bool = false) -> void:
+func _research_card(project: String, active: bool, eligible: bool) -> void:
 	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", HUD.surface(Color("#122337"), DONE_TINT if status == "Researching" else Color("#284661"), 4, 4))
+	panel.add_theme_stylebox_override("panel", HUD.surface(Color("#122337"), DONE_TINT if active else Color("#284661"), 4, 4))
 	research_rows.add_child(panel)
 	var stack := VBoxContainer.new()
 	panel.add_child(stack)
 	stack.add_theme_constant_override("separation", 2)
 	var header := HBoxContainer.new()
 	stack.add_child(header)
-	var title: String = _research_title(project)
-	var heading := _research_label("%s · %s" % [title, status], 14)
+	var heading := _research_label(_research_title(project), 14)
 	heading.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(heading)
 	var detail: Array = COUNCIL_DETAILS.get(project, ["", ""])
 	heading.mouse_filter = Control.MOUSE_FILTER_STOP
-	heading.tooltip_text = "Deploys autonomous escorts for your own freighters." if (individual or ECONOMY.conquest_enabled(session.get("economy"))) and project == "autonomous_peacekeepers" else str(detail[1])
+	heading.tooltip_text = str(detail[1])
 	var excluded: String = str(ECONOMY.COUNCIL_EXCLUSIONS.get(project, ""))
 	if not excluded.is_empty():
 		var description := _research_label("Disables " + _research_title(excluded), 12)
 		description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		stack.add_child(description)
-	if not candidate:
-		return
 	var bar := _research_bar()
 	stack.add_child(bar)
 	var line := _research_label("", 12)
 	line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	stack.add_child(line)
-	var lead := _research_label("", 12)
-	lead.clip_text = true
-	lead.hide()
-	stack.add_child(lead)
-	research_live[project] = {"bar": bar, "line": line, "lead": lead}
-	var voters := HBoxContainer.new()
-	voters.alignment = BoxContainer.ALIGNMENT_END
-	voters.add_theme_constant_override("separation", 3)
-	header.add_child(voters)
-	research_live[project]["voters"] = voters
-	var vote := Button.new()
-	vote.text = "Research" if individual else "Vote"
-	vote.disabled = not eligible or ballot == project
-	vote.tooltip_text = ("Active project" if ballot == project else "Select project; previous progress is saved") if individual else ("Your current vote" if ballot == project else "Support this proposal")
-	HUD.action(vote)
-	header.add_child(vote)
-	vote.custom_minimum_size.x = 108
-	var mask := Control.new()
-	mask.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	vote.add_child(mask)
-	mask.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	mask.draw.connect(_draw_vote_cooldown.bind(mask))
-	research_live[project]["vote"] = vote
-	research_live[project]["mask"] = mask
-	vote.pressed.connect(_vote_research.bind(project))
-
-func _refresh_voter_dots(container: HBoxContainer, project: String, state: Dictionary, ballots: Dictionary) -> void:
-	var voters: Array = []
-	for id in ballots:
-		if str(ballots[id]) == project and ECONOMY.research_voter_eligible(state, int(id)):
-			voters.append(int(id))
-	voters.sort()
-	var signature: String = str(voters)
-	if str(container.get_meta("voter_signature", "")) == signature:
-		return
-	container.set_meta("voter_signature", signature)
-	for child in container.get_children():
-		container.remove_child(child)
-		child.queue_free()
-	var roster: Dictionary = session.get("players")
-	for id in voters:
-		var dot := Panel.new()
-		dot.custom_minimum_size = Vector2(12, 12)
-		dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		dot.mouse_filter = Control.MOUSE_FILTER_PASS
-		dot.tooltip_text = str(roster.get(id, {}).get("name", "Player %d" % id))
-		var style := StyleBoxFlat.new()
-		style.bg_color = empire_color.call(id)
-		style.set_corner_radius_all(6)
-		dot.add_theme_stylebox_override("panel", style)
-		container.add_child(dot)
-
-func _draw_vote_cooldown(mask: Control) -> void:
-	var fraction: float = float(mask.get_meta("fraction", 0.0))
-	if fraction > 0.0:
-		mask.draw_rect(Rect2(Vector2(0, mask.size.y - 3), Vector2(mask.size.x * fraction, 3)), HUD.ACCENT)
-
-func _vote_research(project: String) -> void:
-	session.call("request_research_vote", project)
+	research_live[project] = {"bar": bar, "line": line}
+	var select := Button.new()
+	select.text = "Active" if active else "Research"
+	select.disabled = not eligible or active
+	HUD.action(select)
+	header.add_child(select)
+	select.custom_minimum_size.x = 108
+	select.pressed.connect(Callable(session, "request_research_project").bind(project))
 
 func _refresh_favor_services(state: Dictionary) -> void:
 	if not is_instance_valid(favor_funding_button):

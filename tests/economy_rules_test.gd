@@ -17,8 +17,8 @@ func _disarm_structures(state: Dictionary) -> void:
 		if ECON.has_station(system):
 			system["station"]["weapons"] = []
 
-func _funded_fixture(map_data: Dictionary, players: Dictionary, ordered: Array[int], starting_fleet: bool = true) -> Dictionary:
-	var state: Dictionary = ECON.create(map_data, players, ordered, false)
+func _funded_fixture(map_data: Dictionary, players: Dictionary, ordered: Array[int], starting_fleet: bool = true, individual_projects: bool = false) -> Dictionary:
+	var state: Dictionary = ECON.create(map_data, players, ordered, false, individual_projects)
 	# Legacy isolated scenarios require military and science test hulls.
 	# Actual opening-fleet assertions use ECON.create directly below.
 	if starting_fleet:
@@ -54,8 +54,7 @@ func _test_pirate_alignment_thresholds() -> void:
 
 func _test_station_laboratory_research() -> void:
 	var map_data: Dictionary = _planetary_fixture(719, 2)
-	map_data["settings"]["research_mode"] = "Individual"
-	var state: Dictionary = _funded_fixture(map_data, {1: {"team": 1}, 2: {"team": 2}}, [1, 2], false)
+	var state: Dictionary = _funded_fixture(map_data, {1: {"team": 1}, 2: {"team": 2}}, [1, 2], false, true)
 	var home: Dictionary = state["planets"][0]
 	assert(ECON.enqueue(state, 1, 0, "attachment", "laboratory:2"))
 	assert(not ECON.authority_research_vote_for(state, 1, "fleet_standardization"))
@@ -198,8 +197,7 @@ func _test_ai_economy_attachments() -> void:
 
 func _test_crystal_incubation_attachment() -> void:
 	var map_data: Dictionary = _planetary_fixture(719, 2)
-	map_data["settings"]["research_mode"] = "Individual"
-	var state: Dictionary = _funded_fixture(map_data, {1: {"team": 1}, 2: {"team": 2, "ai": true}}, [1, 2], false)
+	var state: Dictionary = _funded_fixture(map_data, {1: {"team": 1}, 2: {"team": 2, "ai": true}}, [1, 2], false, true)
 	var home: Dictionary = state["planets"][0]
 	var rival: Dictionary = state["planets"][1]
 	var starting_credits: float = ECON.credit_balance(state, 1)
@@ -4696,6 +4694,13 @@ func _test_civilian_threat_navigation() -> void:
 	print("PASS: civilian threat segment detours, outward escape, explicit orders and retreat exclusion")
 
 func _initialize() -> void:
+	if "--research-only" in OS.get_cmdline_user_args():
+		_test_station_laboratory_research()
+		_test_individual_research()
+		_test_crystal_incubation_attachment()
+		_test_conquest_mode()
+		quit()
+		return
 	if OS.get_cmdline_user_args().has("--credits-only"):
 		_test_construction_credits()
 		_test_galactic_credits()
@@ -7905,45 +7910,37 @@ func _test_shared_research_completion_only() -> void:
 
 func _test_individual_research() -> void:
 	var map_data: Dictionary = _planetary_fixture(719, 2)
-	map_data["settings"]["research_mode"] = "Individual"
-	var state: Dictionary = _funded_fixture(map_data, {1: {"team": 1}, 2: {"team": 2}}, [1, 2])
+	var state: Dictionary = _funded_fixture(map_data, {1: {"team": 1}, 2: {"team": 2}}, [1, 2], false, true)
 	assert(ECON.individual_research_enabled(state))
 	var first: Dictionary = ECON.research_state_for(state, 1)
 	var second: Dictionary = ECON.research_state_for(state, 2)
 	assert(first["proposals"].size() == ECON.COUNCIL_TECHNOLOGIES.size())
 	assert(first["proposals"]["fleet_standardization"] == 50.0)
 	assert(not ECON.council_ship_available(state, 1, "destroyer"))
-	assert(not ECON.authority_research_vote_for(state, 99, "shield"))
-	assert(not ECON.authority_research_vote_for(state, 1, "unknown"))
-	assert(ECON.authority_research_vote_for(state, 1, "fleet_standardization"))
-	assert(ECON.authority_research_vote_for(state, 2, "harvester_standardization"))
-	var lab: Dictionary = {}
-	for craft in state["ships"]:
-		if craft["owner"] == 1 and craft["kind"] == "science_ship":
-			lab = craft
-			break
-	assert(not lab.is_empty())
-	ECON._finish_manual(lab)
-	lab.erase("unit_order")
-	lab.erase("launch_rally")
-	lab["motion_velocity"] = Vector2.ZERO
-	lab["cargo"]["Crystals"] = 50.0
-	assert(ECON._contribute_shared_research(state, lab, 5.0) == 5.0)
-	assert(first["progress"] == 5.0 and second["progress"] == 0.0)
-	assert(ECON.authority_research_vote_for(state, 1, "shield"))
-	assert(first["paused_progress"]["fleet_standardization"] == 5.0)
-	assert(ECON.authority_research_vote_for(state, 1, "fleet_standardization"))
-	assert(first["progress"] == 5.0)
-	lab["cargo"]["Crystals"] = 50.0
-	assert(ECON._contribute_shared_research(state, lab, 45.0) == 45.0)
-	assert(ECON.faction_has_shared_technology(state, 1, "fleet_standardization"))
-	assert(not ECON.faction_has_shared_technology(state, 2, "fleet_standardization"))
-	assert(not ECON.authority_research_vote_for(state, 1, "harvester_standardization"))
-	assert(second["proposals"].has("harvester_standardization"))
-	assert(second["active"] == "harvester_standardization")
-	assert(state["shared_research"]["completed"].is_empty())
+	assert(not ECON.authority_select_research_for(state, 99, "shield"))
 	var home: Dictionary = state["planets"][0]
 	var rival: Dictionary = state["planets"][1]
+	for index in range(2):
+		var system: Dictionary = state["planets"][index]
+		assert(ECON.enqueue(state, index + 1, index, "attachment", "laboratory:2"))
+		ECON._finish(state, index, system, system["queue"][0])
+	assert(not ECON.authority_select_research_for(state, 1, "unknown"))
+	assert(ECON.authority_select_research_for(state, 1, "fleet_standardization"))
+	assert(ECON.authority_select_research_for(state, 2, "harvester_standardization"))
+	home["stock"]["Crystals"] = 50.0
+	ECON._work_attachment_research(state, home, 5.0)
+	assert(first["progress"] == 5.0 and second["progress"] == 0.0)
+	assert(ECON.authority_select_research_for(state, 1, "shield"))
+	assert(first["paused_progress"]["fleet_standardization"] == 5.0)
+	assert(ECON.authority_select_research_for(state, 1, "fleet_standardization"))
+	assert(first["progress"] == 5.0)
+	ECON._work_attachment_research(state, home, 45.0)
+	assert(ECON.faction_has_shared_technology(state, 1, "fleet_standardization"))
+	assert(not ECON.faction_has_shared_technology(state, 2, "fleet_standardization"))
+	assert(not ECON.authority_select_research_for(state, 1, "harvester_standardization"))
+	assert(second["proposals"].has("harvester_standardization"))
+	assert(second["active"] == "harvester_standardization")
+	assert(not state.has("shared_research"))
 	assert(ECON.building_level_cap(home, state) == 3 and ECON.building_level_cap(rival, state) == 3)
 	home["buildings"]["Metals"] = 3
 	assert(not ECON.building_available(home, "Metals", state))
@@ -9791,7 +9788,7 @@ func _test_crystal_fallback() -> void:
 func _test_conquest_ai_policy() -> void:
 	var graph: Dictionary = MAP.generate(827, 2, "Scramble", MAP.DEFAULT_PIRATES, {"ai_difficulty": "Normal"}, MAP.MODE_CONQUEST)
 	var roster: Dictionary = {1: {"team": 1, "ai": true}, 2: {"team": 2}}
-	var state: Dictionary = _funded_fixture(graph, roster, [1, 2], false)
+	var state: Dictionary = _funded_fixture(graph, roster, [1, 2], false, true)
 	ECON.initialize_conquest(state)
 	ECON.initialize_diplomacy(state)
 	var estimates: Dictionary = {1: {"fleet": 8.0, "defense": 5.0, "stations": 1, "distance": 0.0}, 2: {"fleet": 5.0, "defense": 5.0, "stations": 1, "distance": 18000.0}}
@@ -9822,7 +9819,7 @@ func _test_conquest_mode() -> void:
 	for layout in MAP.LAYOUTS:
 		var graph: Dictionary = MAP.generate(827, 2, layout, MAP.DEFAULT_PIRATES, {}, MAP.MODE_CONQUEST)
 		assert(graph["layout"] == layout and graph["imperial_system"] == -1)
-		assert(graph["settings"]["research_mode"] == "Individual")
+		assert(not graph["settings"].has("research_mode"))
 		var crystals: float = 0.0
 		for field in graph["fields"]:
 			crystals += float(ECON.field_inventory(field)["Crystals"])
@@ -9832,7 +9829,7 @@ func _test_conquest_mode() -> void:
 		var repeated: Dictionary = MAP.generate(827, 2, layout, MAP.DEFAULT_PIRATES, {}, MAP.MODE_CONQUEST)
 		assert(graph["points"] == repeated["points"] and graph["edges"] == repeated["edges"])
 	var map_data: Dictionary = MAP.generate(827, 2, "Ribbon", MAP.DEFAULT_PIRATES, {}, MAP.MODE_CONQUEST)
-	var state: Dictionary = ECON.create(map_data, roster, [1, 2], false)
+	var state: Dictionary = ECON.create(map_data, roster, [1, 2], false, true)
 	ECON.initialize_conquest(state)
 	ECON.initialize_diplomacy(state)
 	assert(ECON.diplomatic_relation(state, 1, 2) == ECON.DIPLO_NEUTRAL)
@@ -9858,17 +9855,13 @@ func _test_conquest_mode() -> void:
 	state["elapsed"] = 119.0
 	assert(ECON.update_match_outcome(state))
 	assert(state["match_result"]["winner"] == 1 and state["match_result"]["reason"] == "territory")
-	var shared_map: Dictionary = MAP.generate(827, 2, "Grid", MAP.DEFAULT_PIRATES, {"research_mode": "Shared"}, MAP.MODE_CONQUEST)
-	var shared: Dictionary = ECON.create(shared_map, roster, [1, 2], false)
-	ECON.initialize_conquest(shared)
-	ECON.initialize_diplomacy(shared)
-	shared["elapsed"] = ECON.RESEARCH_OPENING_DELAY
-	ECON._select_council_research(shared)
-	var project: String = str(shared["shared_research"]["proposals"].keys()[0])
-	assert(ECON.authority_research_vote_for(shared, 1, project))
-	assert(ECON.authority_research_vote_for(shared, 2, project))
-	assert(shared["shared_research"]["active"] == project)
-	shared["planets"][1]["owner"] = 0
-	shared["planets"][1]["station"] = {}
-	assert(ECON.update_match_outcome(shared) and shared["match_result"]["winner"] == 1)
+	var elimination_map: Dictionary = MAP.generate(827, 2, "Grid", MAP.DEFAULT_PIRATES, {"research_mode": "Shared"}, MAP.MODE_CONQUEST)
+	var elimination: Dictionary = ECON.create_match(elimination_map, roster, [1, 2])
+	ECON.initialize_conquest(elimination)
+	ECON.initialize_diplomacy(elimination)
+	assert(not elimination_map["settings"].has("research_mode") and not elimination.has("shared_research"))
+	elimination["ships"].clear()
+	elimination["planets"][1]["owner"] = 0
+	elimination["planets"][1]["station"] = {}
+	assert(ECON.update_match_outcome(elimination) and elimination["match_result"]["winner"] == 1)
 	print("PASS: Conquest mode research, neutral diplomacy, hold reset and elimination")

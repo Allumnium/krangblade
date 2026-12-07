@@ -140,16 +140,18 @@ func _roster_changed() -> void:
 		if role == "host":
 			if not color_requested:
 				color_requested = true
-				session.call("choose_map_setting", "research_mode", "Individual")
+				session.call("choose_map_setting", "research_mode", "Shared")
+				if session.get("map_settings").has("research_mode"):
+					_fail("Host restored retired research setting.")
+					return
 			if roster.size() == expected_players and not started and bool(session.call("can_start")):
 				started = true
 				session.call_deferred("start_match")
 		else:
 			var peer_id: int = session.multiplayer.get_unique_id()
-			if roster.has(peer_id) and session.get("map_settings").get("research_mode") == "Individual" and not ready_sent:
-				session.call("choose_map_setting", "research_mode", "Shared")
-				if session.get("map_settings").get("research_mode") != "Individual":
-					_fail("Guest changed host-owned research mode.")
+			if roster.has(peer_id) and not ready_sent:
+				if session.get("map_settings").has("research_mode"):
+					_fail("Retired research setting replicated.")
 					return
 				ready_sent = true
 				session.call_deferred("toggle_ready")
@@ -245,14 +247,14 @@ func _phase_changed() -> void:
 		if imperial <= 0 or int(state["planets"][state["map"]["imperial_system"]]["owner"]) != imperial or session.get("players").has(imperial):
 			_fail("Imperial core identity or ownership did not initialize.")
 			return
-		var research: Dictionary = state.get("shared_research", {})
-		if not research.get("proposals", {}).is_empty() or not research.get("revealed", []).is_empty() or not research.get("active", "").is_empty() or not is_equal_approx(float(research.get("next_proposal_at", -1.0)), ECON.RESEARCH_OPENING_DELAY):
-			_fail("Council opening delay did not replicate.")
-			return
-		if research.get("ballots", {}).has(imperial) or ECON.research_voter_eligible(state, imperial) or ECON.research_votes_required(state) != ceili(float(expected_players) * 0.5):
-			_fail("Research quorum or Imperial eligibility did not replicate.")
+		if state.has("shared_research") or state["map"]["settings"].has("research_mode") or ECON.research_state_for(state, imperial).is_empty():
+			_fail("Crown did not initialize independent research for the Empire.")
 			return
 		for player in session.get("players"):
+			var research: Dictionary = ECON.research_state_for(state, int(player))
+			if research.get("proposals", {}).get("fleet_standardization") != 50.0 or research.get("active", "") != "":
+				_fail("Crown did not initialize an independent project catalog for each peer.")
+				return
 			if ECON.getting_started_status(state, int(player)).is_empty():
 				_fail("Initial Getting Started objectives did not replicate.")
 				return
@@ -680,8 +682,8 @@ func _individual_initial_project(peer: int, ordered: Array[int]) -> String:
 func _begin_individual_network_check() -> void:
 	var state: Dictionary = session.get("economy")
 	var ordered: Array[int] = RULES.ordered_peers(session.get("players"))
-	if ordered.size() != expected_players or not ECON.individual_research_enabled(state) or state["map"]["settings"].get("research_mode") != "Individual":
-		_fail("Individual research setting did not replicate into match.")
+	if ordered.size() != expected_players or not ECON.individual_research_enabled(state) or state.has("shared_research"):
+		_fail("Crown did not replicate exclusively individual research.")
 		return
 	if bool(session.get("threaded_authority_active")) != (role == "host"):
 		_fail("Individual research scenario did not activate host worker.")
@@ -693,7 +695,7 @@ func _begin_individual_network_check() -> void:
 			return
 	var self_id: int = session.multiplayer.get_unique_id()
 	var index: int = ECON.military_home(state, self_id)
-	session.call_deferred("request_research_vote", _individual_initial_project(self_id, ordered))
+	session.call_deferred("request_research_project", _individual_initial_project(self_id, ordered))
 	session.call_deferred("request_operation", index, "attachment", "laboratory:2")
 	create_timer(0.1).timeout.connect(_check_individual_network)
 
@@ -710,8 +712,8 @@ func _check_individual_network() -> void:
 			_fail("Research request was accepted before the Laboratory completed.")
 			return
 		individual_started_project = true
-		session.call("request_research_vote", _individual_initial_project(self_id, ordered))
-		session.call("request_research_vote", "invalid_project")
+		session.call("request_research_project", _individual_initial_project(self_id, ordered))
+		session.call("request_research_project", "invalid_project")
 	if individual_stage == 3 and lab.is_empty() and not individual_yard_requested:
 		individual_yard_requested = true
 		session.call("request_operation", index, "yard_dismantle", "1:-1")
@@ -728,10 +730,10 @@ func _check_individual_network() -> void:
 		guests.erase(1)
 		if individual_stage == 0 and host_project == "fleet_standardization" and guests.all(func(peer: int) -> bool: return ECON.research_state_for(state, peer).get("active") == _individual_initial_project(peer, ordered)):
 			individual_stage = 1
-			session.call("request_research_vote", "shield")
+			session.call("request_research_project", "shield")
 		elif individual_stage == 1 and host_project == "shield" and guests.all(func(peer: int) -> bool: return ECON.research_state_for(state, peer).get("active") == "crystal_incubation"):
 			individual_stage = 2
-			session.call("request_research_vote", "harvester_standardization")
+			session.call("request_research_project", "harvester_standardization")
 		elif individual_stage == 2 and host_project == "harvester_standardization" and guests.all(func(peer: int) -> bool: return ECON.research_state_for(state, peer).get("active") == "planetary_engineering"):
 			individual_stage = 3
 			session.call("request_operation", index, "attachment_dismantle", "2:%d" % int(lab["id"]))
@@ -748,10 +750,10 @@ func _check_individual_network() -> void:
 		var own_project: String = str(ECON.research_state_for(state, self_id).get("active", ""))
 		if individual_stage == 0 and host_project == "shield" and own_project == _individual_initial_project(self_id, ordered):
 			individual_stage = 1
-			session.call("request_research_vote", "crystal_incubation")
+			session.call("request_research_project", "crystal_incubation")
 		elif individual_stage == 1 and host_project == "harvester_standardization" and own_project == "crystal_incubation":
 			individual_stage = 2
-			session.call("request_research_vote", "planetary_engineering")
+			session.call("request_research_project", "planetary_engineering")
 		elif individual_stage == 2 and own_project == "planetary_engineering":
 			individual_stage = 3
 			session.call("request_operation", index, "attachment_dismantle", "2:%d" % int(lab["id"]))
@@ -1298,19 +1300,17 @@ func _check_economy_sync() -> void:
 	if economy_verified or str(session.get("phase")) != "match":
 		return
 	var state: Dictionary = session.get("economy")
-	var research: Dictionary = state.get("shared_research", {})
 	var self_id: int = session.multiplayer.get_unique_id()
-	if not has_meta("council_votes_requested") and ECON.has_research_facility(state, self_id) and float(state.get("elapsed", 0.0)) >= ECON.RESEARCH_OPENING_DELAY and research.get("proposals", {}).has("fleet_standardization"):
-		if research.get("proposals", {}).size() != 2 or research.get("revealed", []).size() != 2 or research.get("proposals", {}).has("railgun_technology"):
-			_fail("Initial two-project Council ballot did not replicate after the opening delay.")
-			return
-		set_meta("council_votes_requested", true)
-		# Reject an unoffered project without replacing the valid ballot.
-		session.call("request_research_vote", "fleet_standardization")
-		session.call("request_research_vote", "railgun_technology")
-	var council_ballots: Dictionary = research.get("ballots", {})
-	if session.get("players").keys().all(func(peer) -> bool: return council_ballots.get(peer, "") == "fleet_standardization"):
-		set_meta("council_votes_verified", true)
+	var peers: Array[int] = RULES.ordered_peers(session.get("players"))
+	if not has_meta("research_project_requested") and ECON.has_research_facility(state, self_id):
+		set_meta("research_project_requested", true)
+		session.call("request_research_project", _individual_initial_project(self_id, peers))
+		session.call("request_research_project", "invalid_project")
+	if peers.all(func(peer: int) -> bool:
+		var research: Dictionary = ECON.research_state_for(state, peer)
+		var project: String = _individual_initial_project(peer, peers)
+		return research.get("active", "") == project or research.get("completed", []).has(project)):
+		set_meta("research_projects_verified", true)
 	var test_miner: Dictionary = {}
 	var test_victim: Dictionary = {}
 	var handoff_collectors: Dictionary = {}
@@ -1702,7 +1702,7 @@ func _check_economy_sync() -> void:
 			if not rogue_verified or int(state.get("rogue_events", {}).get(1, {}).get("total", 0)) < 1:
 				_fail("Rogue ownership or defection notice did not replicate.")
 				return
-			if not bool(get_meta("council_votes_verified", false)):
+			if not bool(get_meta("research_projects_verified", false)):
 				create_timer(0.25).timeout.connect(_check_economy_sync)
 				return
 			if not _check_imperial_favor(state):
