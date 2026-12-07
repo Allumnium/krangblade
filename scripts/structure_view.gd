@@ -32,6 +32,7 @@ func configure(canvas: Control, batches: WORLD_RENDER_BATCHES, art: HULL_ART, ca
 
 const STATION_ROTATION_RATE: float = 0.008
 const MODULE_DETAIL_SCALE: float = 0.3
+const EMPTY_PORT_RADIUS: float = 11.0
 # Radial and tangential coordinates relative to each module's port.
 const MODULE_OUTLINES = {
 	"industry": [Vector2(1, 0.40), Vector2(0.55, 0.82), Vector2(-0.85, 0.82), Vector2(-1, 0), Vector2(-0.85, -0.82), Vector2(0.55, -0.82), Vector2(1, -0.40)],
@@ -239,13 +240,14 @@ func draw_shipyards(state: Dictionary, index: int, tint: Color, elapsed: float, 
 
 # Physical modules occupy the same orbital ports as shipyards.
 # At overview zoom, show the occupied ports under their parent station.
-func draw_attachments(state: Dictionary, index: int, tint: Color, elapsed: float, selected_buildings: Dictionary) -> void:
+func draw_attachments(state: Dictionary, index: int, tint: Color, elapsed: float, selected_buildings: Dictionary, show_port_markers: bool) -> void:
 	var system: Dictionary = state["planets"][index]
 	var center: Vector2 = screen_point.call(ECONOMY.station_position(state, index, elapsed))
 	var scale: float = ship_scale.call(true)
 	var pending: Dictionary = ECONOMY.station_construction_job(system)
 	if scale < MODULE_DETAIL_SCALE:
-		_draw_module_ports(system, center, tint)
+		if not show_port_markers:
+			_draw_module_ports(system, center, tint)
 		return
 	var entries: Array = system.get("attachments", []).duplicate()
 	if pending.get("kind", "") == "attachment":
@@ -276,6 +278,35 @@ func draw_attachments(state: Dictionary, index: int, tint: Color, elapsed: float
 			world_batches.draw_selection_ring(point, radius + 4.0)
 		var maximum: float = ECONOMY.YARD_HP * int(module.get("level", 1))
 		draw_damage_bar.call(point, radius, float(module.get("hp", maximum)) / maximum, -1.0)
+
+func station_port_marker_center(state: Dictionary, index: int, port: int, elapsed: float) -> Vector2:
+	if float(ship_scale.call(true)) >= MODULE_DETAIL_SCALE:
+		return screen_point.call(ECONOMY.shipyard_port_position(state, index, port, elapsed))
+	var station: Vector2 = screen_point.call(ECONOMY.station_position(state, index, elapsed))
+	var edge: float = maxf(WORLD_RENDER_BATCHES.STATION_FLAG_RADIUS, float(station_radius.call()))
+	return station + Vector2((float(port) - 2.0) * (2.0 * EMPTY_PORT_RADIUS + 5.0), edge + EMPTY_PORT_RADIUS + 7.0)
+
+func draw_station_port_markers(canvas: Control, state: Dictionary, index: int, elapsed: float, tint: Color, active_port: int) -> void:
+	var system: Dictionary = state["planets"][index]
+	var overview: bool = float(ship_scale.call(true)) < MODULE_DETAIL_SCALE
+	var bounds: Rect2 = Rect2(Vector2.ZERO, canvas.size).grow(EMPTY_PORT_RADIUS)
+	for port in range(1, ECONOMY.MAX_SHIPYARDS + 1):
+		var available: bool = ECONOMY.attachment_port_available(system, port)
+		if not available and not overview:
+			continue
+		var point: Vector2 = station_port_marker_center(state, index, port, elapsed)
+		if not bounds.has_point(point):
+			continue
+		if not available:
+			var occupied: bool = ECONOMY.shipyard_at_port(system, port) >= 0 or ECONOMY.attachment_live(ECONOMY.attachment_at_port(system, port))
+			canvas.draw_circle(point, 4.0, tint, occupied, -1.0 if occupied else 1.5, true)
+			continue
+		var active: bool = port == active_port
+		var edge: Color = HUD.ACCENT.lightened(0.35 if active else 0.0)
+		canvas.draw_circle(point, EMPTY_PORT_RADIUS, Color("#183649") if active else Color("#122131"), true, -1.0, true)
+		canvas.draw_circle(point, EMPTY_PORT_RADIUS, edge, false, 2.5 if active else 1.5, true)
+		canvas.draw_line(point - Vector2(4, 0), point + Vector2(4, 0), edge, 2.0, true)
+		canvas.draw_line(point - Vector2(0, 4), point + Vector2(0, 4), edge, 2.0, true)
 
 
 func _draw_module_ports(system: Dictionary, center: Vector2, tint: Color) -> void:

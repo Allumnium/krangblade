@@ -2,6 +2,7 @@
 
 ## Station economy
 
+- 2026-12-06 - v0.228.5 (REG-2): Show selectable `+` markers on free ports of the selected station and use the Modules card to build at the clicked port. Native overview and close views verified exact-port construction, reservation, and the existing first-free Modules path. Focused attachment rules and two-peer ENet smoke passed.
 - 2026-12-06 - v0.228.4 (REG-2): Move new Crystal Incubators to shared station ports as an Industry specialization. Keep research, deposit, tier price and yield; retire planetary orders and use the same port rules for AI. Verified focused economy/construction, native solo interaction and actual two-peer ENet admission and replication. Seeded Crown/Conquest opening metrics matched v0.228.3; organic late-game crystal supply remains open.
 
 ## Code maintenance
