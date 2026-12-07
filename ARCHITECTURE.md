@@ -23,6 +23,8 @@ Crystal Incubation uses the shared station port queue. EconomyRules owns the opt
 
 EconomyRules owns the optional `station.station_expansion` flag. The station queue sets it on completion; station destruction discards it with the station record. The normal station snapshot and fog observations carry it. `station_port_count` drives construction, markers, and picking; the extra ports leave the original orbital positions unchanged.
 
+For circle guards, EconomyRules assigns each hull a `unit_order.rally_point` when accepting the order. It persists through interception and travels with the existing order snapshot; replacing the order discards it. The shared `point` and `radius` still define the defended area.
+
 ## Simulation phase order
 
 `EconomyRules.step(state, dt)` advances one authoritative simulation substep (currently `GameSession.SIM_STEP = 0.1`) in this order:

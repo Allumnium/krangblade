@@ -25,7 +25,7 @@ const UI_COMMAND_DETAILS = {
 	"unload": "Deliver cargo or drop in space.",
 	"repair": "Repair a friendly ship or structure.",
 	"deliver_farm": "Unload carried cargo at a nearby station.",
-	"guard": "Click to defend a point or friendly ship; drag from the center to patrol a circle.",
+	"guard": "Click to defend a point or escort a ship. Drag to defend an area together.",
 	"transform": "Establish a station in an eligible neutral system.",
 	"auto_explore": "Surveys fog and avoids detected hostiles. Another order ends exploration.",
 	"stance": "Defensive: engage nearby enemies, briefly chase and protect visible allies when idle. Aggressive: seek sensed enemies when idle.",
@@ -2996,7 +2996,7 @@ func _build_command_card(parent: VBoxContainer) -> void:
 			continue
 		if id == "auto_explore":
 			command_card_ui.fill_grid(command_card)
-			_command_slot("guard", "Guard · defend a point, escort a ship or patrol a circle", _arm_command.bind("guard"))
+			_command_slot("guard", "Guard · defend a point or area, or escort a ship", _arm_command.bind("guard"))
 			_command_slot("transform", "Transform into Space Station", _transform_selected)
 			_command_slot(id, "Explore", _explore_selected).toggle_mode = false
 			continue
@@ -3674,7 +3674,7 @@ func _ship_task_text(state: Dictionary, ship: Dictionary) -> String:
 	match task:
 		"attack": return "Attacking %s" % _task_target(state, target)
 		"follow": return ("Escorting %s" if bool(order.get("guard", false)) else "Following %s") % _task_target(state, target)
-		"guard": return "Patrolling guard circle" if order.has("radius") else "Guarding position"
+		"guard": return "Guarding area" if order.has("radius") else "Guarding position"
 		"patrol": return "Patrolling"
 		"colonize": return "Colonizing %s" % _system_name(dest)
 		"collect": return "Collecting antimatter"

@@ -8172,7 +8172,6 @@ static func _clear_tactical_order(ship: Dictionary) -> void:
 	_clear_local_move(ship)
 	ship.erase("science_years")
 	ship.erase("guard_arrived")
-	ship.erase("guard_circle_angle")
 	ship.erase("guard_circle_contact")
 	ship.erase("launch_rally")
 	ship.erase("move_only")
@@ -8828,6 +8827,8 @@ static func _movement_service_targets(state: Dictionary) -> Dictionary:
 			requested[int(craft["stance_rescue"])] = true
 		if craft.has("attack_order"):
 			requested[int(craft["attack_order"])] = true
+		if int(craft.get("guard_circle_contact", -1)) != -1:
+			requested[int(craft["guard_circle_contact"])] = true
 		if craft.has("cargo_order"):
 			requested[int(craft["cargo_order"].get("target", -1))] = true
 		if craft.get("launch_rally", {}).has("entity"):
@@ -10836,20 +10837,7 @@ static func _execute_unit_order(state: Dictionary, player: int, ids: Array, orde
 		"attack":
 			return command_attack(state, player, ids, target)
 		"guard":
-			if not command_fighters(state, player, ids, target):
-				return false
-			var guards: Array = _owned_fighters(state, player, ids)
-			var center: Vector2 = order["point"]
-			guards.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a["id"]) < int(b["id"]))
-			for index in range(guards.size()):
-				var ship: Dictionary = guards[index]
-				var guard_order: Dictionary = {"kind": "guard", "target": target, "point": center}
-				if order.has("radius"):
-					guard_order["radius"] = float(order["radius"])
-					ship["guard_circle_angle"] = TAU * float(index) / float(guards.size())
-				_set_unit_order(state, ship, guard_order)
-				ship["guard_arrived"] = false
-			return true
+			return _order_guard(state, player, ids, order, target)
 		"patrol":
 			var accepted: bool = command_patrol(state, player, ids, target, order.get("point", Vector2.INF))
 			if accepted and order.has("heading"):
@@ -12211,6 +12199,35 @@ static func _order_follow(state: Dictionary, player: int, ids: Array, order: Dic
 		# Retain an in-flight lane until the follow worker replans it.
 		ship["dest"] = -1
 		ship["move_only"] = not bool(order.get("guard", false))
+	return true
+
+static func _order_guard(state: Dictionary, player: int, ids: Array, order: Dictionary, target: int) -> bool:
+	if not command_fighters(state, player, ids, target):
+		return false
+	var guards: Array = _owned_fighters(state, player, ids)
+	guards.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a["id"]) < int(b["id"]))
+	var center: Vector2 = order["point"]
+	var slots: Dictionary = {}
+	var scale: float = 1.0
+	if order.has("radius") and guards.size() > 1:
+		var axis: Vector2 = _armada_centroid(guards).direction_to(center)
+		var origins: Dictionary = {}
+		for ship in guards:
+			origins[ship["id"]] = ship["position"]
+		slots = armada_slots(guards, axis if not axis.is_zero_approx() else Vector2.RIGHT, origins)
+		var extent: float = 0.0
+		for slot: Vector2 in slots.values():
+			extent = maxf(extent, slot.length())
+		scale = minf(1.0, float(order["radius"]) / maxf(extent, EPS))
+	for ship in guards:
+		var guard_order: Dictionary = {"kind": "guard", "target": target, "point": center}
+		if order.has("radius"):
+			guard_order["radius"] = float(order["radius"])
+			# Retain a fixed rally point through interception and regrouping.
+			var offset: Vector2 = slots.get(ship["id"], Vector2.ZERO)
+			guard_order["rally_point"] = REGIONAL_TRANSIT.clip_motion(state["map"], center, center + offset * scale)
+		_set_unit_order(state, ship, guard_order)
+		ship["guard_arrived"] = false
 	return true
 
 static func _order_sector_entry(state: Dictionary, player: int, ids: Array, order: Dictionary, target: int) -> bool:
@@ -20846,13 +20863,8 @@ static func _work_guard_circle(state: Dictionary, frame: STEP_FRAME, ship: Dicti
 		goal = goal.clamp(Vector2.ZERO, (state["map"]["size"] as Vector2) - Vector2.ONE)
 		_navigate(ship, goal, _navigation_budget(ship, goal, dt))
 		return
-	var angle: float = float(ship.get("guard_circle_angle", 0.0))
-	var waypoint: Vector2 = center + Vector2.from_angle(angle) * radius
-	if (ship["position"] as Vector2).distance_to(waypoint) <= 12.0:
-		angle = fposmod(angle + minf(PI / 8.0, 90.0 / radius), TAU)
-		ship["guard_circle_angle"] = angle
-		waypoint = center + Vector2.from_angle(angle) * radius
-	_manual_travel(state, frame.graph, ship, int(order["target"]), waypoint, dt, 8.0)
+	var rally: Vector2 = order.get("rally_point", center)
+	_manual_travel(state, frame.graph, ship, int(order["target"]), rally, dt, 8.0)
 
 static func _step_hull_services(state: Dictionary, frame: STEP_FRAME, ship: Dictionary, dt: float) -> bool:
 	if _work_miner_pirate_escape(state, frame, ship, dt):

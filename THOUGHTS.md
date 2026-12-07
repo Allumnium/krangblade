@@ -2,6 +2,8 @@
 
 Observations and proposals are not approved work; agreed tasks belong in [TODO.md](TODO.md). [THOUGHTS_ARCHIVE.md](THOUGHTS_ARCHIVE.md) preserves resolved observations, superseded designs and consolidated version history. Older notes below can still contain useful open questions; their historical version and validation status do not describe current main.
 
+- Circle guards (v0.230.2): Small defended circles can compress large formations. Playtest mixed fleets guarding tight areas near regional edges before changing the circle size rules.
+
 - Fighter spacing (v0.230.1): Shared move destinations no longer collapse into one point. Playtest large groups through gateway approaches and under fire; the move slots do not constrain tactical pursuit or gateway assembly.
 
 - Crown pacing (v0.230.0): Research is now independent of favor. Compare favor victories and capital assaults across several Crown seeds before changing favor sources or thresholds.

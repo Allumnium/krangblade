@@ -2,6 +2,7 @@
 
 ## Fleet commands
 
+- 2026-12-07 - v0.230.2: Circle guards form up near the center and regroup there after interception. Restored interception when no Harvester is present to trigger the full movement target lookup. Verified formation spacing, interception range, regrouping, native guard drag and circle rendering, solo, and two-peer ENet smoke for point guards and escorts.
 - 2026-12-07 - v0.230.1: Spread fighters on shared move orders without colliders and draw active and queued attacks to sensor-only contacts. The focused flight held 68 units of separation from halfway to arrival (30-unit missile splash radius); queue, drag, single-hull and map-edge orders passed. Native Godot verified sensor-circle picking and rendered attack lines in sensor-only and full vision, with no line after contact was lost.
 
 ## Station economy
