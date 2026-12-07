@@ -2854,8 +2854,7 @@ func _draw_fog_content() -> void:
 				fog_overlay.draw_circle(point, 3.0, _overview_flag_color(owner), true, -1.0, true)
 
 func _draw_rock_selection(canvas: Control, rock: Dictionary, scale: float, position: Vector2) -> void:
-	var fraction: float = float(rock["remaining"]) / maxf(ECONOMY.EPS, float(rock["initial"]))
-	var radius: float = maxf(4.0, float(rock["radius"]) * scale * sqrt(clampf(fraction, 0.0, 1.0)) + 3.0)
+	var radius: float = maxf(4.0, float(rock["radius"]) * scale * sqrt(MAP.asteroid_size_fraction(rock)) + 3.0)
 	canvas.draw_arc(_screen_point(position), radius, 0.0, TAU, 24, Color(HUD.ACCENT, 0.70), 0.8, true)
 
 # Names are static generated map geography, not live tactical information.
@@ -3580,7 +3579,8 @@ func _refresh_field_panels(state: Dictionary) -> void:
 	if selected_rock >= 0:
 		var rock: Dictionary = fog_state.rock_at(selected_field, selected_rock)
 		ship_title.text = "Asteroid"
-		ship_detail.text = "Unsurveyed" if not bool(rock.get("surveyed", false)) else "%s · %s" % [str(rock["resource"]), UI_TEXT.resource_amount(float(rock["remaining"]))]
+		var resource: String = str(rock.get("resource", ""))
+		ship_detail.text = "Unsurveyed" if not bool(rock.get("surveyed", false)) else ("No ore" if resource.is_empty() else "%s · %s" % [resource, UI_TEXT.resource_amount(float(rock["remaining"]))])
 		ship_detail.tooltip_text = ""
 		fleet_title.hide()
 		fleet_detail.hide()
@@ -5444,9 +5444,9 @@ func _asteroid_hit(point: Vector2, state: Dictionary, mining: bool) -> Vector2i:
 			continue
 		var transforms: Array[Transform2D] = MAP.asteroid_orbit_transforms(field, celestial_view.orbit_time(state))
 		for rock in fog_state.rock_view(index).get("live", []):
-			if mining and not bool(rock.get("surveyed", false)):
+			if mining and (not bool(rock.get("surveyed", false)) or rock["resource"] == ""):
 				continue
-			var fraction: float = clampf(float(rock["remaining"]) / maxf(ECONOMY.EPS, float(rock["initial"])), 0.0, 1.0)
+			var fraction: float = MAP.asteroid_size_fraction(rock)
 			var hit_radius: float = maxf(2.5, float(rock["radius"]) * scale * sqrt(fraction))
 			var d: float = point.distance_to(_screen_point(MAP.asteroid_orbit_position(rock, transforms)))
 			if fraction > 0.0 and d < best and d <= hit_radius:

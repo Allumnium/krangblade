@@ -41,7 +41,7 @@ static func preset_factor(settings: Dictionary, key: String, low: float, high: f
 # the map's common travel-distance normalization.
 const ANTIMATTER_CLEARANCE: float = 700.0
 const ANTIMATTER_RADIUS: float = 96.0
-const ASTEROID_INVENTORY_MULTIPLIER: float = 1.0
+const ASTEROID_INVENTORY_MULTIPLIER: float = 0.1
 const ASTEROID_CLUSTER_SCALE: float = 0.55
 const RANDOM_FIELD_AREA_MULTIPLIER: float = 10.0
 const RANDOM_FIELD_OUTLINE_POINTS: int = 48
@@ -342,7 +342,7 @@ static func _ensure_crystal_deposits(fields: Array, points: Array[Vector2], play
 			_seed_crystal_deposit(fields[nearest])
 
 static func _seed_crystal_deposit(field: Dictionary) -> void:
-	var chunks: Array = field["chunks"]
+	var chunks: Array = (field["chunks"] as Array).filter(func(chunk: Dictionary) -> bool: return chunk["resource"] != "")
 	if chunks.size() < 2:
 		return
 	const FALLBACK_SHARE: float = 0.08
@@ -571,6 +571,12 @@ static func _scale_generated_field(field: Dictionary, factor: float) -> void:
 
 # Existing seeded spin is uniform and immutable: use it to assign each
 # rock to one of three mixed-speed cohorts without new RNG or wire state.
+static func asteroid_size_fraction(rock: Dictionary) -> float:
+	if rock["resource"] == "":
+		return 1.0
+	var initial: float = float(rock["initial"])
+	return clampf(float(rock["remaining"]) / initial, 0.0, 1.0) if initial > 0.0 else 0.0
+
 static func asteroid_orbit_group(rock: Dictionary) -> int:
 	return clampi(floori(float(rock.get("rotation", 0.0)) / TAU * 3.0), 0, 2)
 
@@ -807,9 +813,16 @@ static func _populate_field(field: Dictionary, rng: RandomNumberGenerator) -> vo
 					best_clearance = clearance
 					offset = trial
 		var size_factor: float = rng.randf_range(0.0225, 0.0425) if special else lerpf(0.012, 0.065, pow(rng.randf(), 1.7))
-		var resource: String = "Metals" if slots[i] < metal_count else "Crystals"
-		var amount: float = rng.randf_range(90.0, 260.0) * float(field[resource]) * (1.0 if special else ASTEROID_INVENTORY_MULTIPLIER)
-		totals[resource] += amount
+		var slot: int = slots[i]
+		var resource: String = "Metals" if slot < metal_count else "Crystals"
+		var amount: float = rng.randf_range(90.0, 260.0) * float(field[resource]) * ASTEROID_INVENTORY_MULTIPLIER
+		# Every fifth slot within each ore group is barren. Use the existing
+		# shuffle so geometry and later RNG draws stay the same.
+		if not special and (slot if slot < metal_count else slot - metal_count) % 5 == 4:
+			resource = ""
+			amount = 0.0
+		else:
+			totals[resource] += amount
 		var shape: Array[float] = []
 		for vertex in range(7 if special else rng.randi_range(5, 10)):
 			shape.append(rng.randf_range(0.62, 1.0))
@@ -833,6 +846,8 @@ static func _populate_field(field: Dictionary, rng: RandomNumberGenerator) -> vo
 		var total: float = float(totals["Metals"]) + float(totals["Crystals"])
 		for chunk in chunks:
 			var ore: String = chunk["resource"]
+			if ore.is_empty():
+				continue
 			var share: float = crystal_share if ore == "Crystals" else 1.0 - crystal_share
 			var amount: float = float(chunk["initial"]) * total * share / float(totals[ore])
 			chunk["initial"] = amount

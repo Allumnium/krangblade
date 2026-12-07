@@ -7,7 +7,8 @@ func _initialize() -> void:
 		"seed": 7,
 		"fields": [{"type": "ore", "chunks": [
 			{"id": 10, "remaining": 50.0, "kind": "Metals"},
-			{"id": 11, "remaining": 30.0, "kind": "Crystals"}
+			{"id": 11, "remaining": 30.0, "kind": "Crystals"},
+			{"id": 12, "initial": 0.0, "remaining": 0.0, "resource": ""}
 		]}]
 	}
 	var current: Dictionary = map_template.duplicate(true)

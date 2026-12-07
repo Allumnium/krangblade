@@ -4924,7 +4924,8 @@ func _initialize() -> void:
 			if not bool(field.get("antimatter", false)):
 				var total: float = float(ore["Metals"]) + float(ore["Crystals"])
 				var crystal_share: float = float(ore["Crystals"]) / total
-				assert(total >= field["chunks"].size() * 90.0 and total <= field["chunks"].size() * 520.0)
+				var ore_rocks: int = (field["chunks"] as Array).filter(func(chunk: Dictionary) -> bool: return chunk["resource"] != "").size()
+				assert(ore_rocks < field["chunks"].size() and total >= ore_rocks * 9.0 and total <= ore_rocks * 52.0)
 				assert(crystal_share <= MAP.MAX_CRYSTAL_SHARE + ECON.EPS and float(ore["Metals"]) > 0.0)
 				crystal_shares[roundi(crystal_share * 100.0)] = true
 			for resource in ECON.FIELD_RESOURCES:
@@ -4957,9 +4958,9 @@ func _initialize() -> void:
 			for chunk in field["chunks"]:
 				assert(not chunk_ids.has(chunk["id"]))
 				chunk_ids[chunk["id"]] = true
-				assert(ECON.FIELD_RESOURCES.has(chunk["resource"]))
+				assert(chunk["resource"] == "" or ECON.FIELD_RESOURCES.has(chunk["resource"]))
 				assert((chunk["resource"] == ECON.ANTIMATTER) == bool(field.get("antimatter", false)))
-				assert(float(chunk["remaining"]) > 0.0)
+				assert(float(chunk["remaining"]) == 0.0 if chunk["resource"] == "" else float(chunk["remaining"]) > 0.0)
 				assert((field["position"] as Vector2).distance_to(chunk["position"]) + float(chunk["radius"]) <= float(field.get("rock_extent", field["radius"])) + ECON.EPS)
 		assert(ring_count == cluster_points.size())
 		var seen: Dictionary = {0: true}

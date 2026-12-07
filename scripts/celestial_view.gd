@@ -19,6 +19,11 @@ const METAL_PLANET_VARIANTS: int = 9
 const METAL_PLANET_CELL: int = 64
 const METAL_PLANET_DIFFUSE = preload("res://assets/sprites/metal_planet/pixellab-top-down-lustrous-grey-rocky-p-1795763765639_d.png")
 const ROCK_GRID: int = 8
+const ROCK_TILES: Dictionary = {
+	"": [0, 3, 4, 9, 10, 11, 13, 14, 16, 18, 20, 21, 25, 30, 31, 32, 38, 39, 42, 45, 46, 50],
+	"Metals": [1, 2, 5, 6, 8, 12, 15, 17, 19, 22, 27, 29, 33, 37, 41, 44, 47, 53, 55, 57, 61],
+	"Crystals": [7, 23, 24, 26, 28, 34, 35, 36, 40, 43, 48, 49, 51, 52, 54, 56, 58, 59, 60, 62, 63],
+}
 var celestial_layer: Node2D
 var star_sprite_nodes: Dictionary = {}
 var asteroid_sprite_nodes: Dictionary = {}
@@ -28,8 +33,15 @@ var asteroid_material: ShaderMaterial
 var asteroid_shape_cache: Dictionary = {}
 
 # Stable atlas choice: never uses simulation RNG or mutable ore amount.
-static func asteroid_tile(id: int) -> int:
-	return posmod(id * 37 + 17, ROCK_GRID * ROCK_GRID)
+static func asteroid_tile(id: int, resource: String) -> int:
+	var tiles: Array = ROCK_TILES.get(resource, ROCK_TILES[""])
+	return tiles[posmod(id * 37 + 17, tiles.size())]
+
+static func _rock_marker_color(resource: String, neutral: Color) -> Color:
+	match resource:
+		"Metals": return Color("#a98659")
+		"Crystals": return Color("#b879a0")
+	return neutral
 
 func _rock_material() -> ShaderMaterial:
 	if asteroid_material == null:
@@ -174,12 +186,12 @@ static func terrain_footprint(chunks: Array, offset: Vector2, scale: float, tint
 	var colors := PackedColorArray()
 	for rock in chunks:
 		var point: Vector2 = offset + (rock["position"] as Vector2) * scale
-		var fraction: float = clampf(float(rock["remaining"]) / maxf(ECONOMY.EPS, float(rock["initial"])), 0.0, 1.0)
+		var fraction: float = ORBIT_MAP.asteroid_size_fraction(rock)
 		var radius: float = maxf(0.42, float(rock["radius"]) * scale * 0.65 * sqrt(fraction))
 		var axis: Vector2 = Vector2.from_angle(float(rock["rotation"])) * radius
 		segments.append(point - axis)
 		segments.append(point + axis)
-		colors.append(Color("#b879a0") if rock["resource"] == "Crystals" else tint)
+		colors.append(_rock_marker_color(rock["resource"], tint))
 	return {"segments": segments, "colors": colors}
 
 func draw_asteroid_chunks(field: Dictionary, viewport_bounds: Rect2, render_scale: float, map_canvas: Control, screen_center: Vector2, world_center: Vector2, projection_fit: float, projection_zoom: float, _shading: float = 1.0, rotation_time: float = 0.0, field_index: int = -1, orbit_transforms: Array[Transform2D] = []) -> void:
@@ -187,28 +199,25 @@ func draw_asteroid_chunks(field: Dictionary, viewport_bounds: Rect2, render_scal
 	var sprite_vertices := PackedVector3Array()
 	var sprite_colors := PackedColorArray()
 	var sprite_uvs := PackedVector2Array()
-	var distant_metals := PackedVector2Array()
-	var distant_crystals := PackedVector2Array()
+	var distant_segments := PackedVector2Array()
+	var distant_colors := PackedColorArray()
 	var pixel: Vector2 = Vector2(0.5, 0.5) / Vector2(ROCK_ATLAS.get_size())
 	for chunk in chunks:
 		var shape_key := Vector2i(field_index, int(chunk["id"]))
 		var rock_pos: Vector2 = screen_center + (ORBIT_MAP.asteroid_orbit_position(chunk, orbit_transforms) - world_center) * projection_fit * projection_zoom
 		if not viewport_bounds.grow(maxf(4.0, float(chunk["radius"]) * render_scale * 2.0)).has_point(rock_pos):
 			continue
-		var fraction: float = clampf(float(chunk["remaining"]) / maxf(ECONOMY.EPS, float(chunk["initial"])), 0.0, 1.0)
+		var fraction: float = ORBIT_MAP.asteroid_size_fraction(chunk)
 		var rock_radius: float = float(chunk["radius"]) * render_scale * sqrt(fraction)
 		if rock_radius <= 0.0:
 			continue
-		var crystal: bool = chunk["resource"] == "Crystals"
+		var resource: String = chunk["resource"]
 		# Map-scale markers prevent subpixel rocks from disappearing entirely.
 		# Physical sizes, mining targets and close-up sprite lighting are unchanged.
 		if rock_radius < 1.0:
-			if crystal:
-				distant_crystals.append(rock_pos - Vector2(0.65, 0.0))
-				distant_crystals.append(rock_pos + Vector2(0.65, 0.0))
-			else:
-				distant_metals.append(rock_pos - Vector2(0.65, 0.0))
-				distant_metals.append(rock_pos + Vector2(0.65, 0.0))
+			distant_segments.append(rock_pos - Vector2(0.65, 0.0))
+			distant_segments.append(rock_pos + Vector2(0.65, 0.0))
+			distant_colors.append(_rock_marker_color(resource, Color("#414449")))
 			continue
 		if not asteroid_shape_cache.has(shape_key):
 			var spin_signature: float = sin(float(chunk["rotation"]) * 5.0)
@@ -223,23 +232,22 @@ func draw_asteroid_chunks(field: Dictionary, viewport_bounds: Rect2, render_scal
 		var basis: Vector2 = axis * extent
 		var side: Vector2 = basis.orthogonal()
 		var corners: Array[Vector2] = [rock_pos - basis - side, rock_pos + basis - side, rock_pos + basis + side, rock_pos - basis + side]
-		var tile: int = asteroid_tile(int(chunk["id"]))
+		var tile: int = asteroid_tile(int(chunk["id"]), resource)
 		var cell := Vector2(tile % ROCK_GRID, floori(float(tile) / ROCK_GRID)) / float(ROCK_GRID)
 		var uv_min: Vector2 = cell + pixel
 		var uv_max: Vector2 = cell + Vector2.ONE / float(ROCK_GRID) - pixel
 		var uvs: Array[Vector2] = [uv_min, Vector2(uv_max.x, uv_min.y), uv_max, Vector2(uv_min.x, uv_max.y)]
 		# Store the rotation and resource flag as vertex data for the shader.
 		# Alpha is intentionally one; the shader uses atlas transparency.
-		var meta := Color(axis.x * 0.5 + 0.5, axis.y * 0.5 + 0.5, 1.0 if crystal else 0.0, 1.0)
+		var ore_tint: float = 1.0 if resource == "Crystals" else (0.5 if resource == "Metals" else 0.0)
+		var meta := Color(axis.x * 0.5 + 0.5, axis.y * 0.5 + 0.5, ore_tint, 1.0)
 		for vertex in [0, 1, 2, 0, 2, 3]:
 			var point: Vector2 = corners[vertex]
 			sprite_vertices.append(Vector3(point.x, point.y, 0.0))
 			sprite_colors.append(meta)
 			sprite_uvs.append(uvs[vertex])
-	if not distant_metals.is_empty():
-		map_canvas.draw_multiline(distant_metals, Color("#414449"), 1.25)
-	if not distant_crystals.is_empty():
-		map_canvas.draw_multiline(distant_crystals, Color("#644353"), 1.25)
+	if not distant_segments.is_empty():
+		map_canvas.draw_multiline_colors(distant_segments, distant_colors, 1.25)
 	_show_asteroid_mesh(map_canvas, field_index, sprite_vertices, sprite_colors, sprite_uvs)
 
 func system_visual(index: int, state: Dictionary) -> Dictionary:

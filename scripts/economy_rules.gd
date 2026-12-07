@@ -210,7 +210,7 @@ const HACK_DURATION: float = 5.0
 const PROBE_LIFETIME: float = 30.0
 const PROBE_HP: float = 5.0
 const MINER_REPAIR_SEARCH: float = REPAIR_BEAM_RANGE * 2.0
-const MINER_RATE: float = 0.5
+const MINER_RATE: float = 0.625
 const SHIP_SPEED: float = MAP.TRAVEL_SPEED # Map-scale reference speed.
 const MINER_SPEED: float = MAP.MINER_TRAVEL_SPEED
 const FREIGHTER_SPEED: float = SHIP_SPEED * 1.1
@@ -7081,7 +7081,8 @@ static func field_inventory(field: Dictionary) -> Dictionary:
 	var stock: Dictionary = {"Metals": 0.0, "Crystals": 0.0, ANTIMATTER: 0.0}
 	for chunk in field.get("chunks", []):
 		var resource: String = str(chunk["resource"])
-		stock[resource] = float(stock[resource]) + float(chunk["remaining"])
+		if not resource.is_empty():
+			stock[resource] = float(stock[resource]) + float(chunk["remaining"])
 	return stock
 
 static func _find_chunk(field: Dictionary, id: int) -> Dictionary:
@@ -10737,7 +10738,18 @@ static func _valid_targeted_unit_order(state: Dictionary, graph: Dictionary, shi
 		"collect":
 			return _science_target_valid(state, graph, ship, target)
 		"mine":
-			return ship["kind"] == "miner" and order.get("chunk", -1) is int and (target == -1 or (target >= 0 and target < state["map"].get("fields", []).size() and discovered(state, owner, "fields", target)))
+			var chunk_id: Variant = order.get("chunk", -1)
+			if ship["kind"] != "miner" or not chunk_id is int or chunk_id < -1:
+				return false
+			if target == -1:
+				return chunk_id == -1
+			var fields: Array = state["map"].get("fields", [])
+			if target < 0 or target >= fields.size() or not discovered(state, owner, "fields", target):
+				return false
+			if chunk_id == -1:
+				return true
+			var chunk: Dictionary = _find_chunk(fields[target], chunk_id)
+			return MINED_RESOURCES.has(chunk.get("resource", "")) and float(chunk.get("remaining", 0.0)) > EPS
 	return false
 
 static func _execute_unit_order(state: Dictionary, player: int, ids: Array, order: Dictionary) -> bool:

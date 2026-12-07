@@ -2,6 +2,7 @@ extends RefCounted
 ## Client command intent, target rings, destinations and formation preview art.
 ## Match owns selection, drag state, command generation and authority dispatch.
 const ECONOMY = preload("res://scripts/economy_rules.gd")
+const MAP = preload("res://scripts/planet_map.gd")
 const HUD = preload("res://scripts/ui_theme.gd")
 const HULL_ART = preload("res://scripts/hull_art.gd")
 const CELESTIAL_VIEW = preload("res://scripts/celestial_view.gd")
@@ -140,8 +141,8 @@ func _ship_target_ring(state: Dictionary, poses: Dictionary, refs: Dictionary, s
 		var field: int = int(ship.get("field", -1))
 		if field >= 0 and field < state["map"]["fields"].size():
 			var chunk: Dictionary = ECONOMY._find_chunk(state["map"]["fields"][field], int(ship.get("chunk", -1)))
-			if not chunk.is_empty() and target_visible.call(chunk["position"]):
-				var radius: float = float(chunk["radius"]) * fit_query.call() * camera.zoom * sqrt(float(chunk["remaining"]) / float(chunk["initial"]))
+			if not chunk.is_empty() and float(chunk["remaining"]) > ECONOMY.EPS and target_visible.call(chunk["position"]):
+				var radius: float = float(chunk["radius"]) * fit_query.call() * camera.zoom * sqrt(MAP.asteroid_size_fraction(chunk))
 				return {"point": screen_point.call(chunk["position"]), "radius": maxf(6.0, radius + 4.0), "owner": 0}
 	if bool(ship.get("salvage_delivery", false)):
 		destination = int(ship.get("salvage_depot", -1))
