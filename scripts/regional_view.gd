@@ -20,10 +20,29 @@ static func hit(map_data: Dictionary, point: Vector2, project: Callable, scale: 
 			best = int(gate["id"])
 	return best
 
+static func _draw_nebulae(canvas: Control, map_data: Dictionary, project: Callable, scale: float, bounds: Rect2, detailed: bool) -> void:
+	var tint := Color("#b48ae9")
+	for cloud in map_data.get("nebulae", []):
+		var center: Vector2 = project.call(cloud["center"])
+		var radius: float = float(cloud["radius"]) * scale
+		if not bounds.grow(radius).has_point(center):
+			continue
+		var ring := PackedVector2Array()
+		for vertex in cloud["outline"]:
+			ring.append(project.call(vertex))
+		canvas.draw_colored_polygon(ring, Color(tint, 0.19 if detailed else 0.38))
+		ring.append(ring[0])
+		canvas.draw_polyline(ring, Color(tint, 0.78), 1.5, true)
+		if detailed and radius > 24.0 and bounds.has_point(center):
+			var title: String = cloud["name"]
+			var width: float = ThemeDB.fallback_font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
+			_draw_label(canvas, center - Vector2(width * 0.5, -4.0), title, 12, tint)
+
 static func draw(canvas: Control, map_data: Dictionary, project: Callable, scale: float, known: Callable, deadlines: Dictionary, elapsed: float, detailed: bool, status_known: Callable = Callable()) -> void:
+	var bounds := Rect2(Vector2.ZERO, canvas.size)
+	_draw_nebulae(canvas, map_data, project, scale, bounds, detailed)
 	if not map_data.has("regions"):
 		return
-	var bounds := Rect2(Vector2.ZERO, canvas.size)
 	var gates: Array = map_data["gates"]
 	var label_obstacles: Array[Rect2] = []
 	for region in map_data["regions"]:

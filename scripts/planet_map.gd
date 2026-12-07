@@ -303,7 +303,59 @@ static func generate(seed_value: int, player_count: int = 3, _layout: String = "
 	var result: Dictionary = {"seed": seed_value, "layout": layout, "mode": mode, "settings": settings, "pirates": "Disabled" if mode == MODE_CONQUEST else (pirates if PIRATE_LEVELS.has(pirates) else DEFAULT_PIRATES), "planetless": empty, "neutral_habitable": neutral_habitability(seed_value, points.size(), edges, player_count, empty, habitable_chance), "antimatter_home_clearance": spacing * MAP_LINEAR_SCALE, "names": names, "points": points, "edges": edges, "clusters": clusters, "fields": fields, "field_edges": field_edges, "size": bounds * MAP_LINEAR_SCALE, "cluster_sizes": [], "player_count": player_count, "max_junctions": points.size(), "imperial_system": -1 if mode == MODE_CONQUEST else imperial_system}
 	if not regional.is_empty():
 		result.merge({"regional_preset": regional["preset"], "regions": regional["regions"], "system_regions": regional["system_regions"], "gates": regional["gates"]})
+	result["nebulae"] = _generated_nebulae(result, spacing * MAP_LINEAR_SCALE)
 	return result
+
+static func make_nebula(center: Vector2, axes: Vector2, angle: float, noise_seed: int, label: String = "Nebula") -> Dictionary:
+	var noise := FastNoiseLite.new()
+	noise.seed = noise_seed
+	noise.noise_type = FastNoiseLite.TYPE_PERLIN
+	noise.frequency = 0.85
+	noise.fractal_type = FastNoiseLite.FRACTAL_FBM
+	noise.fractal_octaves = 3
+	var outline := PackedVector2Array()
+	var bound: float = 0.0
+	for i in range(48):
+		var unit: Vector2 = Vector2.from_angle(TAU * float(i) / 48.0)
+		var sample: Vector2 = unit * 2.3 + Vector2(13.7, 9.1)
+		var length: float = 1.0 + noise.get_noise_2dv(sample) * 0.55
+		var offset: Vector2 = (unit * axes * length).rotated(angle)
+		outline.append(center + offset)
+		bound = maxf(bound, offset.length())
+	return {"center": center, "radius": bound + 0.1, "outline": outline, "name": label}
+
+static func in_nebula(map_data: Dictionary, point: Vector2) -> bool:
+	for nebula in map_data.get("nebulae", []):
+		var radius: float = nebula["radius"]
+		if point.distance_squared_to(nebula["center"]) <= radius * radius and Geometry2D.is_point_in_polygon(point, nebula["outline"]):
+			return true
+	return false
+
+static func _generated_nebulae(map_data: Dictionary, spacing: float) -> Array:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(map_data["seed"]) ^ 0x4e454255
+	var clouds: Array = []
+	if map_data.has("regions"):
+		for region in map_data["regions"]:
+			var center: Vector2 = region["center"]
+			center += Vector2.from_angle(rng.randf_range(0.0, TAU)) * rng.randf_range(0.0, spacing * 0.10)
+			clouds.append(make_nebula(center, Vector2(spacing * 0.42, spacing * 0.23), rng.randf_range(0.0, TAU), rng.randi()))
+		return clouds
+	var points: Array = map_data["points"]
+	var edges: Array = map_data["edges"].duplicate()
+	var count: int = clampi(int(map_data["player_count"]), 1, 5)
+	while not edges.is_empty() and clouds.size() < count:
+		var edge: Array = edges.pop_at(rng.randi_range(0, edges.size() - 1))
+		var from: Vector2 = points[edge[0]]
+		var to: Vector2 = points[edge[1]]
+		var center: Vector2 = from.lerp(to, rng.randf_range(0.42, 0.58))
+		var extent: float = minf(spacing, from.distance_to(to)) * 0.25
+		if points.any(func(star: Vector2) -> bool: return star.distance_to(center) < extent * 1.65):
+			continue
+		if clouds.any(func(cloud: Dictionary) -> bool: return center.distance_to(cloud["center"]) < extent * 2.7):
+			continue
+		clouds.append(make_nebula(center, Vector2(extent, extent * 0.58), (to - from).angle() + rng.randf_range(-0.4, 0.4), rng.randi()))
+	return clouds
 
 # Preserve the usual frontier-only crystal distribution whenever possible.
 # If placement produced no standalone ordinary fields, give each home a
@@ -462,19 +514,20 @@ static func campaign_expedition(seed_value: int, settings: Dictionary = {}) -> D
 		result["names"][int(home[i])] = local_names[i]
 	for i in range(frontier.size()):
 		result["names"][int(frontier[i])] = frontier_names[i]
-	# Authored bends in local flight legs; endpoints follow the fixed scenario map.
-	var trail: Array = []
-	for i in range(1, home.size()):
-		var a: Vector2 = result["points"][int(home[i - 1])]
-		var b: Vector2 = result["points"][int(home[i])]
-		var offset: Vector2 = (b - a).orthogonal() * (0.12 if i % 2 == 1 else -0.09)
-		trail.append([a, a.lerp(b, 0.35) + offset, a.lerp(b, 0.7) + offset * 0.6, b])
-	result["campaign_route"] = {"home_system": int(home[0]), "survey_systems": home.slice(1), "trail_legs": trail, "gate": 0, "destination_region": 1}
+	var meridian: Vector2 = result["points"][int(home[0])]
+	var axis: Vector2 = meridian.direction_to(result["regions"][0]["center"])
+	var side: Vector2 = axis.orthogonal()
+	var transport: Vector2 = meridian + axis * 5700.0
+	result["nebulae"] = [make_nebula(transport - axis * 2100.0, Vector2(1000, 720), axis.angle(), 8101, "Vesper Nebula")]
+	result["campaign_route"] = {"home_system": int(home[0]), "gate": 0, "destination_region": 1,
+		"beacon": meridian + axis * 2700.0 + side * 1500.0, "search_center": transport + side * 650.0,
+		"search_radius": 1350.0, "transport": transport, "transport_system": int(home[0])}
 	return result
 
 static func tutorial_opening(seed_value: int) -> Dictionary:
 	var generated: Dictionary = generate(seed_value, 1)
 	var map_data: Dictionary = generated.duplicate()
+	map_data.erase("nebulae")
 	# Reserve the four star indices before any structure or route gets an ID.
 	# Only the home belt exists in the live field roster until expansion.
 	var source_indices: Array[int] = [0, 4, 2, 1]

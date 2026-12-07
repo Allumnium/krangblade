@@ -2655,9 +2655,12 @@ func _draw_convoy_trail(state: Dictionary) -> void:
 		if row["id"] == "survey_systems":
 			visited = int(row["progress"])
 			break
+	var tint := Color("#e4c279")
+	if route.has("beacon"):
+		_draw_escort_search(state, route, mission, visited > 0, tint)
+		return
 	var points: Array = state["map"]["points"]
 	var sites: Array = route["survey_systems"]
-	var tint := Color("#e4c279")
 	var legs: Array = route.get("trail_legs", [])
 	if not legs.is_empty():
 		var trail: ImageTexture = logistics_view.historical_trail(legs, visited + 1, _map_size(), tint)
@@ -2683,13 +2686,41 @@ func _draw_convoy_trail(state: Dictionary) -> void:
 		queued_order_overlay.draw_string_outline(font, marker + Vector2(-100, 40), label, HORIZONTAL_ALIGNMENT_CENTER, 200, 12, 4, Color.BLACK)
 		queued_order_overlay.draw_string(font, marker + Vector2(-100, 40), label, HORIZONTAL_ALIGNMENT_CENTER, 200, 12, tint)
 
+func _draw_escort_search(state: Dictionary, route: Dictionary, mission: Dictionary, read_beacon: bool, tint: Color) -> void:
+	var flags: Dictionary = mission["flags"]
+	if bool(flags.get("rescue_finished", false)):
+		return
+	var target: Vector2 = route["beacon"]
+	var label: String = "Escort beacon"
+	var radius: float = 18.0
+	var font: Font = get_theme_default_font()
+	if bool(flags.get("rescue_contacted", false)):
+		target = ECONOMY.station_position(state, int(route["home_system"]), celestial_view.orbit_time(state))
+		label = "Meridian"
+		if bool(mission["radio_state"].get("boost_prompt", false)):
+			var prompt: String = "Paused · Plot a course, then use Marcus’s Engine Boost"
+			var top := Vector2(queued_order_overlay.size.x * 0.5 - 190.0, 76.0)
+			queued_order_overlay.draw_string_outline(font, top, prompt, HORIZONTAL_ALIGNMENT_CENTER, 380, 14, 5, Color.BLACK)
+			queued_order_overlay.draw_string(font, top, prompt, HORIZONTAL_ALIGNMENT_CENTER, 380, 14, tint)
+	elif read_beacon:
+		target = route["search_center"]
+		label = "Distress bearing"
+		radius = maxf(18.0, float(route["search_radius"]) * _fit() * camera.zoom)
+	var point: Vector2 = _screen_point(target)
+	if not Rect2(Vector2.ZERO, queued_order_overlay.size).grow(radius + 32.0).has_point(point):
+		return
+	queued_order_overlay.draw_arc(point, radius, 0.0, TAU, 48, tint, 1.5, true)
+	var baseline: Vector2 = point + Vector2(-150, -radius - 7.0)
+	queued_order_overlay.draw_string_outline(font, baseline, label, HORIZONTAL_ALIGNMENT_CENTER, 300, 12, 4, Color.BLACK)
+	queued_order_overlay.draw_string(font, baseline, label, HORIZONTAL_ALIGNMENT_CENTER, 300, 12, tint)
+
 # Command intent is UI, not world geometry. Keep it above all fog, including
 # unexplored space, while limiting live entity targets to observed information.
 func _draw_command_overlay_content(state: Dictionary) -> void:
-	_draw_convoy_trail(state)
 	var viewport_bounds := Rect2(Vector2.ZERO, map_canvas.size)
 	var gate_status: Dictionary = ECONOMY.regional_gate_status_ids(state, _me())
 	REGIONAL_VIEW.draw(queued_order_overlay, state["map"], _screen_point, _fit() * camera.zoom, func(id: int) -> bool: return fog_state.discovered(state, _me(), "gates", id), state.get("regional_gate_deadlines", {}), float(state["elapsed"]), true, func(id: int) -> bool: return gate_status.has(id) or _fog_visible(state["map"]["gates"][id]["position"]))
+	_draw_convoy_trail(state)
 	var poses: Dictionary = {}
 	var service_refs: Dictionary = {}
 	var sensed_points: Dictionary = {}
@@ -3088,6 +3119,10 @@ func _build_command_card(parent: VBoxContainer) -> void:
 	hack_border.draw.connect(_draw_autobuild_border.bind(hack_border))
 	hack.set_meta("auto_border", hack_border)
 	hack.hide()
+	var boost: Button = _command_slot("engine_boost", "Engine Boost · Speed up nearby allies for %.0f s and resume" % ECONOMY.CAMPAIGN_MISSION.BOOST_DURATION, _engine_boost_selected, command_card.get_child(5))
+	command_card_ui.set_face(boost, "Engine\nBoost", command_card_ui.icon("move"))
+	boost.toggle_mode = false
+	boost.hide()
 	var build: Button = _command_slot("build", "Build static structures", _constructor_card_to.bind(true), command_card.get_child(12))
 	command_card_ui.set_face(build, "Build", command_card_ui.icon("build"))
 	build.hide()
@@ -3237,18 +3272,31 @@ func _refresh_autocast_cards() -> void:
 # owned selection, independently of the active card.
 func _layout_fleet_card(state: Dictionary) -> void:
 	var slots: Dictionary = COMMAND_HOTKEYS.fleet_slots(command_kind, false, state.get("objectives", {}).get(_me(), {}).get("rewards", []).has("warp_gate"))
+	if command_kind == "scout" and not _engine_boost_scout(state).is_empty():
+		slots["engine_boost"] = 5
 	for index in range(command_card.get_child_count()):
 		command_card.get_child(index).visible = index < 16
 	for id in command_buttons:
 		var button: Button = command_buttons[id]
 		if button.get_parent().get_parent() != command_card:
 			continue # Constructor submenu has its own fixed layout.
-		button.visible = slots.has(id) and (ECONOMY.campaign_allows(state, _me(), "combat") or id in ["move", "stop", "hold", "auto_explore"])
+		button.visible = slots.has(id) and (ECONOMY.campaign_allows(state, _me(), "combat") or id in ["move", "stop", "hold", "auto_explore", "engine_boost"])
 		if button.visible:
 			var slot: Control = command_card.get_child(int(slots[id]))
 			if button.get_parent() != slot:
 				button.reparent(slot, false)
 				button.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+func _engine_boost_scout(state: Dictionary) -> Dictionary:
+	for ship in _selected_ship_entries(state):
+		if _command_entry(ship) and ECONOMY.engine_boost_available(state, ship):
+			return ship
+	return {}
+
+func _engine_boost_selected() -> void:
+	var scout: Dictionary = _engine_boost_scout(_state())
+	if not scout.is_empty():
+		session.request_unit_orders([{"ids": [scout["id"]], "order": {"kind": "engine_boost"}}])
 
 func _arm_command(mode: String) -> void:
 	if mode == "scan" and not _autocast_units(_state(), "scan").any(func(craft: Dictionary) -> bool: return ECONOMY.science_scan_ready(_state(), craft)):

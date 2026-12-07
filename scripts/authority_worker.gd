@@ -214,7 +214,7 @@ func _execute(state: Dictionary, job: Dictionary) -> Dictionary:
 			var urgent_copy_started: int = Time.get_ticks_usec()
 			urgent.append(_copy_snapshot(state))
 			snapshot_usec += Time.get_ticks_usec() - urgent_copy_started
-			if not state["match_result"].is_empty():
+			if int(state.get("time_speed", 1)) == 0:
 				break
 	result["sim_ms"] = float(Time.get_ticks_usec() - started - snapshot_usec) / 1000.0
 	profile.erase("enabled")

@@ -10,11 +10,16 @@ const RESCUE_SAFE_RADIUS: float = 650.0
 const SCAVENGER_START_DISTANCE: float = 1200.0
 const SCAVENGER_LEASH: float = 2400.0
 const SCAVENGER_PACE: float = 0.78
+const ESCAPE_PURSUIT_PACE: float = 1.18
+const ESCAPE_PURSUIT_LEASH: float = 3600.0
+const BOOST_DURATION: float = 10.0
+const BOOST_RANGE: float = RESCUE_CONTACT_RADIUS + 50.0
+const BOOST_SPEED_FACTOR: float = 1.65
 
 # Distinct campaign unit identities deliberately reuse proven hull behavior.
 # Never add these IDs to the standard shipyard recipe roster.
 const NAMED_UNITS = {
-	"scout_marcus": {"hull": "scout", "name": "Scout - Marcus", "voice": "marcus", "disbandable": false, "hp_multiplier": 1.0, "abilities": []},
+	"scout_marcus": {"hull": "scout", "name": "Scout - Marcus", "voice": "marcus", "disbandable": false, "hp_multiplier": 1.0, "abilities": ["engine_boost"]},
 	"rescue_transport": {"hull": "ship", "name": "Damaged Transport", "voice": "", "disbandable": false, "hp_multiplier": 1.0, "abilities": []},
 	"rescue_scavenger": {"hull": "fighter", "name": "Scavenger", "voice": "", "disbandable": false, "hp_multiplier": 1.0, "abilities": []}
 }
@@ -24,7 +29,10 @@ static func named_unit(id: String) -> Dictionary:
 
 # The distress beacon lies along the previous convoy leg, away from the star.
 static func rescue_point(map_data: Dictionary) -> Vector2:
-	var sites: Array = map_data["campaign_route"]["survey_systems"]
+	var route: Dictionary = map_data["campaign_route"]
+	if route.has("transport"):
+		return route["transport"]
+	var sites: Array = route["survey_systems"]
 	var end: Vector2 = map_data["points"][int(sites[-1])]
 	var previous: Vector2 = map_data["points"][int(sites[-2])]
 	return end + end.direction_to(previous) * 850.0
@@ -32,19 +40,19 @@ static func rescue_point(map_data: Dictionary) -> Vector2:
 static func _radio(key: String) -> Dictionary:
 	return DIALOGUE.live_action(1, key)
 
-static func definition(chapter: int) -> Dictionary:
+static func definition(chapter: int, beacon_search: bool = true) -> Dictionary:
 	if chapter < 1 or chapter > 8:
 		return {}
 	if chapter == 1:
 		return {"chapter": 1, "seed": 8101, "layout": "Hub", "opponents": [],
 			"settings": {"size": "Compact", "ai_difficulty": "Easy"},
 			"fail_on_no_base": true, "capabilities": {"economy": false, "construction": false, "combat": false, "diplomacy": false, "research": false, "groups": false, "logistics": false},
-			"start_actions": [_radio("arrival"), _radio("arrival_reply")],
+			"start_actions": [_radio("beacon_arrival" if beacon_search else "arrival"), _radio("arrival_reply")],
 			"failure_actions": [_radio("failure")], "success_actions": [_radio("success")],
 			"objectives": [
-				{"id": "survey_systems", "text": "Investigate convoy trail", "metric": "investigated_sites", "target": 3.0, "actions": [{ "kind": "flag", "id": "rescue_available" }, _radio("rescue_signal")]},
-				{"id": "rescue_contact", "text": "Approach the damaged transport", "metric": "rescue_contact", "target": 1.0, "requires": ["survey_systems"], "actions": [{"kind": "flag", "id": "rescue_contacted"}, _radio("rescue_contact"), _radio("scavenger_warning")]},
-				{"id": "rescue_escort", "text": "Evade the scavenger and escort the transport to Meridian", "metric": "rescue_safe", "target": 1.0, "requires": ["rescue_contact"], "actions": [{"kind": "flag", "id": "rescue_finished"}, _radio("rescue_safe"), _radio("gate")]},
+				{"id": "survey_systems", "text": "Inspect the escort beacon" if beacon_search else "Investigate convoy trail", "metric": "investigated_sites", "target": 1.0 if beacon_search else 3.0, "actions": [{"kind": "flag", "id": "rescue_available"}, _radio("beacon_record" if beacon_search else "rescue_signal")]},
+				{"id": "rescue_contact", "text": "Find the damaged transport", "metric": "rescue_contact", "target": 1.0, "requires": ["survey_systems"], "actions": [{"kind": "flag", "id": "rescue_contacted"}, _radio("rescue_contact"), _radio("boost_warning" if beacon_search else "scavenger_warning")]},
+				{"id": "rescue_escort", "text": "Escort the transport to Meridian", "metric": "rescue_safe", "target": 1.0, "requires": ["rescue_contact"], "actions": [{"kind": "flag", "id": "rescue_finished"}, _radio("captain_log" if beacon_search else "rescue_safe"), _radio("gate")]},
 				{"id": "survey_gate", "text": "Discover the alternate gateway", "metric": "alternate_gate", "target": 1.0, "requires": ["rescue_escort"]},
 				{"id": "confirm_route", "text": "Travel through the alternate gateway", "metric": "scout_arrived", "target": 1.0, "requires": ["survey_gate"], "actions": [{"kind": "flag", "id": "route_surveyed"}, _radio("route_confirm"), _radio("route_reply")]}
 			]}

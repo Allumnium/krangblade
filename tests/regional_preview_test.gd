@@ -15,8 +15,16 @@ func _run() -> void:
 			var map_data: Dictionary = M.generate(827, 2, preset, M.DEFAULT_PIRATES, {}, mode)
 			assert(map_data["layout"] == preset and map_data["regional_preset"] == preset)
 			assert(map_data == M.generate(827, 2, preset, M.DEFAULT_PIRATES, {}, mode))
+			assert(map_data["nebulae"].size() == map_data["regions"].size())
+			for cloud in map_data["nebulae"]:
+				assert(M.in_nebula(map_data, cloud["center"]))
+				for vertex in cloud["outline"]:
+					assert(T.region_at(map_data, vertex) == T.region_at(map_data, cloud["center"]))
 	assert(not M.generate(827, 2, M.DEFAULT_LAYOUT).has("regions"))
+	assert(not M.generate(827, 2, M.DEFAULT_LAYOUT)["nebulae"].is_empty())
+	assert(M.generate(827, 2, "Hub")["nebulae"] != M.generate(828, 2, "Hub")["nebulae"])
 	assert(not M.tutorial_opening(827).has("regions"))
+	_test_nebula_effects()
 	var session: Node = root.get_node("GameSession")
 	session.set("threaded_authority_requested", false)
 	assert(session.start_solo(1, [2], [], 827, "Hub", R.MODE_CONQUEST))
@@ -77,3 +85,45 @@ func _run() -> void:
 	await process_frame
 	await process_frame
 	quit()
+
+func _test_nebula_effects() -> void:
+	var center := Vector2(10000, 10000)
+	var map_data: Dictionary = {"size": Vector2(24000, 24000), "points": [], "nebulae": [M.make_nebula(center, Vector2(800, 600), 0.0, 827)]}
+	var scout: Dictionary = {"id": 1, "owner": 1, "kind": "scout", "position": center, "hp": 5.0}
+	var enemy: Dictionary = {"id": 2, "owner": 2, "kind": "fighter", "position": center + Vector2(4600, 0), "hp": 10.0}
+	var state: Dictionary = {"map": map_data, "teams": {1: 1, 2: 2}, "ships": [scout, enemy], "planets": [], "elapsed": 10.0}
+	var cache: Dictionary = {}
+	var rows: Dictionary = E.team_vision_rows(state, 1, cache)
+	assert(E.vision_rows_has(rows, E.vision_cell(center + Vector2(2700, 0))))
+	assert(not E.vision_rows_has(rows, E.vision_cell(center + Vector2(3300, 0))))
+	assert(not E.team_sensor_contacts(state, 1, rows, true).has(2))
+	var cloud: Array = map_data["nebulae"]
+	map_data["nebulae"] = []
+	rows = E.team_vision_rows(state, 1, cache)
+	assert(E.vision_rows_has(rows, E.vision_cell(enemy["position"])))
+	map_data["nebulae"] = cloud
+	scout["position"] = center - Vector2(7800, 0)
+	enemy["position"] = center
+	assert(not E.team_sensor_contacts(state, 1, {}).has(2))
+	enemy["position"] = center + Vector2(1200, 0)
+	assert(E.team_sensor_contacts(state, 1, {}).has(2))
+	var disruptor: Dictionary = {"kind": "science_ship", "position": center}
+	assert(not E.science_scan_ready(state, disruptor))
+	disruptor["position"] = scout["position"]
+	assert(E.science_scan_ready(state, disruptor))
+	var cruiser: Dictionary = {"kind": "cruiser", "owner": 1, "position": center}
+	state["ships"] = [cruiser]
+	state["objectives"] = {1: {"rewards": ["shield_1"]}}
+	E._refresh_reward_defenses(state, 0.0)
+	var maximum: float = cruiser["shield"]
+	assert(maximum > 5.0)
+	E._refresh_reward_defenses(state, 1.0)
+	assert(is_equal_approx(float(cruiser["shield"]), maximum - 5.0))
+	E._refresh_reward_defenses(state, maximum)
+	assert(is_zero_approx(float(cruiser["shield"])))
+	cruiser["position"] = scout["position"]
+	E._refresh_reward_defenses(state, 0.0)
+	assert(is_zero_approx(float(cruiser["shield"])))
+	E._refresh_reward_defenses(state, 1.0)
+	assert(is_equal_approx(float(cruiser["shield"]), maximum * 0.05))
+	print("PASS: Perlin boundaries, cached visual range, two-way sensor blocking, Hack admission and shield drain/recharge")

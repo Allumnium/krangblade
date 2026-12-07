@@ -2,11 +2,13 @@
 
 ## Campaign and saves
 
+- 2026-12-07 - v0.232.0: Replaced numbered convoy stops with an escort beacon and distress bearing. Chapter 1 pauses before combat to teach Engine Boost; both the clear lane and the Vesper Nebula shortcut are flyable. Verified both escorts and subsequent gateway escape with real orders, native Boost interaction at 1024x680 and 1280x720, and checkpoint/save compatibility.
 - 2026-12-07 - v0.231.1: Replaced the fixed manual slots with named local saves, preserving legacy saves and campaign checkpoints. Separated the game menu from Options, confirmed match departures, and grouped audio into Master, Music, Effects and Voices. Verified five saves and native menu navigation at 1024x680 and 1280x720, threaded save/restore and overwrite, legacy loading, campaign progression, solo and two-peer ENet.
 - 2026-12-07 - v0.231.0: Replaced free chapter selection with persistent, sequential campaign progress. Added automatic opening/objective checkpoints and three manual solo slots under `user://saves/`; unimplemented chapters are not selectable. Verified corruption rejection without replacing a live match, ordered worker capture, continued simulation after restore, native Save/Load and cold-start Continue at 1024x680 and 1280x720, plus solo and two-peer ENet.
 
 ## Regional maps
 
+- 2026-12-07 - v0.232.0: Seeded Perlin nebulae in generated RTS maps and an authored cloud in Chapter 1. Verified shared terrain boundaries over two-peer ENet, halved sight, blocked sensor contacts and Hack, and 5 shield points/s drain with recharge only outside.
 - 2026-12-07 - v0.230.4: Named star clusters and both endpoints of each jump gate link. Chapter 1 uses Meridian and Narrows. Verified 48 seeded topologies, native setup and map labels at 1024x680 and 1280x720, and real two-peer regional ENet transit.
 
 ## Fleet commands
