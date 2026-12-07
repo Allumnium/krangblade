@@ -10,7 +10,7 @@ uniform int light_count = 0;
 varying vec2 surface_position;
 varying vec2 surface_axis_x;
 varying vec2 surface_axis_y;
-varying float crystal;
+varying float ore_type;
 // Every point light contributes its own diffuse and specular terms, in
 // the same canvas space as the submitted light coordinates. A finite
 // height prevents singularities at the projected source center.
@@ -65,7 +65,7 @@ void vertex() {
 	vec2 side = vec2(-axis.y, axis.x);
 	surface_axis_x = normalize((transform * vec4(axis, 0.0, 0.0)).xy);
 	surface_axis_y = normalize((transform * vec4(side, 0.0, 0.0)).xy);
-	crystal = COLOR.b;
+	ore_type = COLOR.b;
 }
 void fragment() {
 	// Recover the signed UV axes from the actual rotated rock quad.
@@ -85,8 +85,12 @@ void fragment() {
 	if (base.a <= 0.001) { discard; }
 	vec3 diffuse = base.rgb;
 	// Resource coloration is a diffuse mineral tint, not preview emission.
-	float ore = smoothstep(0.16, 0.45, dot(diffuse, vec3(0.299, 0.587, 0.114))) * crystal;
-	diffuse = mix(diffuse, vec3(0.72, 0.26, 0.47) * max(0.3, length(diffuse)), ore * 0.8);
+	float ore = smoothstep(0.16, 0.45, dot(diffuse, vec3(0.299, 0.587, 0.114)));
+	if (ore_type > 0.75) {
+		diffuse = mix(diffuse, vec3(0.72, 0.26, 0.47) * max(0.3, length(diffuse)), ore * 0.8);
+	} else if (ore_type > 0.25) {
+		diffuse = mix(diffuse, vec3(0.78, 0.55, 0.28) * max(0.3, length(diffuse)), ore * 0.45);
+	}
 	vec2 pixel = TEXTURE_PIXEL_SIZE;
 	vec2 cell_min = floor(UV * 8.0) / 8.0 + pixel * 0.5;
 	vec2 cell_max = cell_min + vec2(0.125) - pixel;

@@ -43,7 +43,7 @@ The authoritative `state: Dictionary` is initialized by `EconomyRules.create`. K
 
 | Root keys | Meaning / lifetime |
 |---|---|
-| `map` | Seeded points/fields/topology; ore depletion updates field chunks, so don't assume all map data is immutable |
+| `map` | Seeded points/fields/topology. Barren chunks use an empty `resource` and zero stock in the map template; they persist. Mining removes depleted ore-bearing chunks without renumbering the survivors. |
 | `planets` | Indexed systems: ownership, production, stocks, shipyard/infrastructure queues, population, upgrades |
 | `ships` | Ordered live hull dictionaries with stable integer IDs, authoritative world positions/headings, cargo, orders, HP |
 | `teams`, diplomacy and `military` | Relationships, legacy team groups and strategy metadata; changes may invalidate navigation/safety caches |

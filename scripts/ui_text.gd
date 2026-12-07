@@ -72,7 +72,7 @@ static func ship_stats(kind: String) -> String:
 		"scout": details = "Reconnaissance and exploration"
 		"cruiser", "destroyer", "railgun_ship", "fighter": details = "Combat ship"
 		"construction_ship": details = "Builds static structures by physical delivery · Cargo %.0f" % ECONOMY.CONSTRUCTION_SHIP_CAPACITY
-		"miner": details = "Mining %.1f/s · Cargo %.0f" % [ECONOMY.MINER_RATE, ECONOMY.MINER_CAPACITY]
+		"miner": details = "Mining %s/s · Cargo %.0f" % [String.num(ECONOMY.MINER_RATE, 3), ECONOMY.MINER_CAPACITY]
 		"science_ship": details = "Electronic warfare\nPulsar collector · 1 antimatter · %.0f s collection\nRepair %.0f HP/s\nHack: %.0f s cast / %.0f s cooldown" % [ECONOMY.SCIENCE_COLLECTION_YEARS, ECONOMY.SCIENCE_REPAIR_RATE, ECONOMY.HACK_DURATION, ECONOMY.SCAN_COOLDOWN]
 	return "%s\nHP %.0f · %s\nUpkeep: {credit} %.1f/s" % [details, ECONOMY.ship_max_hp(kind), ECONOMY.size_name(ECONOMY.ship_size(kind)), ECONOMY.ship_upkeep(kind)]
 

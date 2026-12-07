@@ -1119,7 +1119,12 @@ func _send_commands() -> void:
 		_fail("No reachable regular mining field for command test.")
 		return
 	session.call("request_miner_assignment", [own_miners[0]], mining_field)
-	var ore: Dictionary = initial["map"]["fields"][mining_field]["chunks"][0]
+	var chunks: Array = initial["map"]["fields"][mining_field]["chunks"]
+	var ore_index: int = chunks.find_custom(func(chunk: Dictionary) -> bool: return chunk["resource"] == "Metals" and float(chunk["remaining"]) > ECON.EPS)
+	if ore_index < 0:
+		_fail("No ore-bearing asteroid for mining command test.")
+		return
+	var ore: Dictionary = chunks[ore_index]
 	session.call("request_unit_orders", [{"ids": [own_miners[0]], "order": {"kind": "mine", "target": mining_field, "chunk": int(ore["id"])}}], false)
 	session.call("request_miner_assignment", [own_miners[0], enemy_miner], -1)
 	session.call("request_miner_assignment", [own_miners[0]], 999999)
@@ -1952,10 +1957,12 @@ func _check_map_codec(state: Dictionary) -> bool:
 	var live: Dictionary = template.duplicate(true)
 	var altered: bool = false
 	for field in live["fields"]:
-		var chunks: Array = field["chunks"]
+		if bool(field.get("antimatter", false)):
+			continue
+		var chunks: Array = (field["chunks"] as Array).filter(func(rock: Dictionary) -> bool: return rock["resource"] != "")
 		if chunks.size() >= 2:
-			chunks.remove_at(0)
-			chunks[0]["remaining"] = float(chunks[0]["remaining"]) * 0.5
+			field["chunks"].erase(chunks[0])
+			chunks[1]["remaining"] = float(chunks[1]["remaining"]) * 0.5
 			altered = true
 			break
 	if not altered:

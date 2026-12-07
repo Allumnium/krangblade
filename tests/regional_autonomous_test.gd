@@ -8,6 +8,7 @@ const FRAME = preload("res://scripts/step_frame.gd")
 func _initialize() -> void:
 	if "--pickup-feedback-only" in OS.get_cmdline_user_args():
 		_test_pickup_feedback()
+		_test_asteroid_inventory()
 		quit()
 		return
 	var map_data: Dictionary = M.generate(827, 2, "", M.DEFAULT_PIRATES, {}, M.MODE_CONQUEST, "Hub")
@@ -104,5 +105,35 @@ func _test_extraction_feedback(station: Dictionary) -> void:
 	var miner: Dictionary = {"id": 101, "kind": "miner", "owner": 1, "at": 0, "origin": 0, "dest": -1, "route": [], "position": point + Vector2(10, 0), "heading": Vector2.LEFT, "cargo": E.empty_stock(), "mining_mode": "mining", "field": 0, "chunk": 7}
 	var state: Dictionary = {"elapsed": 0.0, "map": {"points": [Vector2.ZERO], "fields": [field]}, "players": {1: {}}, "planets": [station], "ships": [miner]}
 	E._miner_extract(state, miner, field, 0, [{"Metals": 24.0, "Crystals": 0.0}], 0.1)
-	assert(miner.get("mining_active", false) and miner["cargo"]["Metals"] > 0.0)
+	assert(miner.get("mining_active", false) and is_equal_approx(float(miner["cargo"]["Metals"]), 0.0625))
+	chunk["remaining"] = 0.025
+	E._miner_extract(state, miner, field, 0, [{"Metals": 24.0, "Crystals": 0.0}], 0.1)
+	assert(field["chunks"].is_empty() and is_equal_approx(float(miner["cargo"]["Metals"]), 0.0875))
 	assert(not miner.has("collection_text"))
+
+func _test_asteroid_inventory() -> void:
+	var map_data: Dictionary = M.generate(827, 2, "", M.DEFAULT_PIRATES, {}, M.MODE_CONQUEST, "Hub")
+	var state: Dictionary = E.create(map_data, {1: {"team": 1}, 2: {"team": 2}}, [1, 2])
+	var home: Dictionary = state["map"]["fields"][0]
+	var empty_count: int = 0
+	var emptied_id: int = -1
+	var ore_total: float = 0.0
+	for chunk in home["chunks"]:
+		if chunk["resource"] == "":
+			assert(chunk["initial"] == 0.0 and chunk["remaining"] == 0.0)
+			empty_count += 1
+			emptied_id = int(chunk["id"])
+		else:
+			assert(chunk["resource"] == "Metals")
+			var amount: float = float(chunk["remaining"]) / float(home["Metals"])
+			assert(amount >= 9.0 and amount <= 26.0)
+			ore_total += float(chunk["remaining"])
+	assert(empty_count == floori(float(home["chunks"].size()) * 0.2))
+	var stock: Dictionary = E.field_inventory(home)
+	assert(is_equal_approx(float(stock["Metals"]), ore_total) and stock["Crystals"] == 0.0)
+	var miner: Dictionary = state["ships"][0]
+	assert(miner["kind"] == "miner" and E.discovered(state, 1, "fields", 0))
+	assert(not E.command_miners(state, 1, [miner["id"]], 0, emptied_id))
+	assert(not E.issue_unit_order(state, 1, [miner["id"]], {"kind": "mine", "target": 0, "chunk": emptied_id}, true))
+	assert(E.command_miners(state, 1, [miner["id"]], 0))
+	print("PASS: empty asteroids persist without ore, targeted mining rejects them, and occupied home rocks use one-tenth inventory")

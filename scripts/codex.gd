@@ -335,7 +335,7 @@ func _population() -> void:
 	_related([1, 5, 6])
 
 func _mining() -> void:
-	_body("Harvesters automatically mine permitted ores when storage is available. They wait for useful storage space rather than making tiny repeated trips. Right-click an asteroid to choose a target. Freighters with Auto-Logistics support distant miners.")
+	_body("Harvesters automatically mine permitted ores when storage is available. Right-click an ore-bearing asteroid to target it. Barren rocks contain no ore, and mined-out rocks disappear. Freighters with Auto-Logistics support distant miners.")
 	_body("Fly any ship over dropped Metals, Food or Crystals to collect them directly into shared storage. Uncollected amounts remain if storage is full. Floating colored numbers show collected amounts.")
 	_related([1, 4, 7])
 

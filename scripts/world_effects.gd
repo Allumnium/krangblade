@@ -40,7 +40,7 @@ func draw_collection_text(state: Dictionary, poses: Dictionary, bounds: Rect2, c
 			var row_width: float = 0.0
 			var labels: Array[String] = []
 			for resource in resources:
-				var label: String = "+%s" % String.num(float(batch[resource]), 3)
+				var label: String = "+%.1f" % float(batch[resource])
 				labels.append(label)
 				row_width += font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x + 6.0
 			var text_at: Vector2 = point + Vector2(-maxf(0.0, row_width - 6.0) * 0.5, -16.0 - age * 22.0)
