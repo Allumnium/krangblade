@@ -210,7 +210,7 @@ func build_hover(owner: Control) -> void:
 
 func _local_breakdown(p: Dictionary, resource: String, selected: int) -> String:
 	if resource == "population":
-		return "%s · Population growth: +%.2f/s\nHabitable/Rich bonus: +%.0f%%\nFood bonus applies empire-wide." % [system_name.call(selected), ECONOMY.station_population_growth(p), (ECONOMY.system_population_modifier(p) - 1.0) * 100.0]
+		return "%s · Population growth: +%.2f/s\nHabitable/Rich bonus: +%.0f%%\nFood modifies growth empire-wide." % [system_name.call(selected), ECONOMY.station_population_growth(p), (ECONOMY.system_population_modifier(p) - 1.0) * 100.0]
 	return "%s · %.1f/s production\nWarehouse contribution: %.0f\nOutput: %.1f%%" % [HUD.resource_name(resource), ECONOMY.rate(p, resource), ECONOMY.storage_capacity(p, resource), 100.0 * ECONOMY.production_modifier(p, resource)]
 
 func update_hover(owner: Control, codex: Window, station_details: VBoxContainer, overview_panel: PanelContainer, population_label: Label, production_values: Dictionary, selected: int, planet_query: Callable) -> void:

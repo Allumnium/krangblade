@@ -11,10 +11,14 @@ func _initialize() -> void:
 				var regions: Array = topology["regions"]
 				var gates: Array = topology["gates"]
 				var points: Array = topology["points"]
+				var names: Dictionary = {}
 				for player in range(players):
 					assert(topology["system_regions"][player] == player)
 				assert(topology["system_regions"][players] == players)
 				for region in regions:
+					var cluster_name: String = region["name"]
+					assert(not cluster_name.is_empty() and not names.has(cluster_name))
+					names[cluster_name] = true
 					assert(region["systems"].size() == 4)
 					for other in regions:
 						if region["id"] != other["id"]:
@@ -32,6 +36,9 @@ func _initialize() -> void:
 				for gate in gates:
 					var partner: Dictionary = gates[gate["destination"]]
 					assert(partner["destination"] == gate["id"] and partner["region"] != gate["region"])
+					var gate_label: String = TOPOLOGY.gate_name(topology, gate)
+					assert(gate_label.contains(regions[gate["region"]]["name"]) and gate_label.contains(regions[partner["region"]]["name"]))
+					assert(gate_label == TOPOLOGY.gate_name(topology, partner))
 					assert(TOPOLOGY.region_at(topology, gate["position"]) == gate["region"])
 					assert(TOPOLOGY.region_at(topology, (gate["position"] as Vector2).lerp(partner["position"], 0.5)) == -1)
 				assert(TOPOLOGY.gate_route(topology, -1, 0).is_empty())
@@ -54,6 +61,8 @@ func _initialize() -> void:
 						has_crystals = has_crystals or rock["resource"] == "Crystals"
 				assert(has_crystals)
 	assert(not MAP.generate(827, 3).has("regions"))
+	var expedition: Dictionary = MAP.campaign_expedition(8101)
+	assert(TOPOLOGY.gate_name(expedition, expedition["gates"][0]) == "Meridian – Narrows Gate")
 	print("PASS: shared map pipeline, scaled geometry, local crystal supply and preserved legacy generation")
-	print("PASS: 48 seeded regional topologies, disconnected systems, stable reciprocal gates and all-pairs routing")
+	print("PASS: 48 seeded regional topologies, unique cluster names, reciprocal gate names and all-pairs routing")
 	quit()

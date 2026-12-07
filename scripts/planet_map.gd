@@ -452,6 +452,8 @@ static func _conquest_pattern(layout: String, players: int, spacing: float, rng:
 # named local systems and explicit route bindings. No rival home is generated.
 static func campaign_expedition(seed_value: int, settings: Dictionary = {}) -> Dictionary:
 	var result: Dictionary = generate(seed_value, 1, "Hub", DEFAULT_PIRATES, settings, MODE_CONQUEST)
+	result["regions"][0]["name"] = "Meridian"
+	result["regions"][1]["name"] = "Narrows"
 	var home: Array = result["regions"][0]["systems"]
 	var frontier: Array = result["regions"][1]["systems"]
 	var local_names: Array[String] = ["Meridian", "Vesper", "Hearth", "Far Lantern"]
