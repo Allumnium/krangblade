@@ -2,7 +2,7 @@
 
 Observations and proposals are not approved work; agreed tasks belong in [TODO.md](TODO.md). [THOUGHTS_ARCHIVE.md](THOUGHTS_ARCHIVE.md) preserves resolved observations, superseded designs and consolidated version history. Older notes below can still contain useful open questions; their historical version and validation status do not describe current main.
 
-- Validation baseline: The [v0.229.18 run](https://github.com/Allumnium/krangblade/actions/runs/47759963621) passed the network matrix but failed core. The economy step reached its 90-second limit after the span-vision output; check the v0.229.19 aggregate result before attributing the timeout. Some Godot processes still report ObjectDB warnings at exit.
+- Validation baseline: The [v0.229.19 core job](https://github.com/Allumnium/krangblade/actions/runs/47760589270/job/146433960866) passed formation and peaceful combat, then exposed later economy fixture failures and hit the 90-second limit. The network matrix passed. The repair and civilian activity cases immediately after the last logged marker passed in isolation; the cause of the timeout remains unverified. Some Godot processes still report ObjectDB warnings at exit.
 
 - Mining pacing (v0.229.5): Shallower deposits and barren rocks may increase how often Harvesters spend time traveling between deposits. Check time spent mining versus in transit and whether nearby belts still support the intended opening before adjusting logistics.
 
