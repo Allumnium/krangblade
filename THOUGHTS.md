@@ -2,7 +2,7 @@
 
 Observations and proposals are not approved work; agreed tasks belong in [TODO.md](TODO.md). [THOUGHTS_ARCHIVE.md](THOUGHTS_ARCHIVE.md) preserves resolved observations, superseded designs and consolidated version history. Older notes below can still contain useful open questions; their historical version and validation status do not describe current main.
 
-- Validation baseline: The [v0.229.5 main run](https://github.com/Allumnium/krangblade/actions/runs/47735683111) failed while parsing `tests/fog_coverage_cache_test.gd`. The [v0.229.9 main run](https://github.com/Allumnium/krangblade/actions/runs/47742217909) still failed parsing and normal two- and three-player ENet; threaded peers passed. On v0.229.10 the local headless solo suite stopped at its unchanged miner-autocast defaults assertion; focused native Warehouse construction and solo return passed.
+- Validation baseline: The [v0.229.14 main run](https://github.com/Allumnium/krangblade/actions/runs/47747269587) failed fog test parsing and normal two-/three-peer ENet. The fog regression passed locally after adapting to resource-specific tiles in v0.229.15. Normal two-peer ENet reproduces the pause at year zero; the fixture waits for a retired Orbital Housing command. Solo smoke still has a stale miner-autocast defaults assertion.
 
 - Mining pacing (v0.229.5): Shallower deposits and barren rocks may increase how often Harvesters spend time traveling between deposits. Check time spent mining versus in transit and whether nearby belts still support the intended opening before adjusting logistics.
 
