@@ -43,6 +43,7 @@ var health_batch: MultiMeshInstance2D
 var ring_batch: MultiMeshInstance2D
 var health_entries: Array = []
 var ring_entries: Array = []
+var selection_rings_enabled: bool = true
 var beam_batch: MultiMeshInstance2D
 var projectile_batch: MultiMeshInstance2D
 var beam_instances: Array = []
@@ -559,6 +560,8 @@ void fragment() {
 	return batch
 
 func draw_selection_ring(point: Vector2, radius: float, tint: Color = HUD.ACCENT) -> void:
+	if not selection_rings_enabled:
+		return
 	var extent: float = radius + 2.0
 	if not Rect2(Vector2.ZERO, map_canvas.size).grow(extent).has_point(point):
 		return

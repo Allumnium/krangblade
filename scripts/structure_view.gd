@@ -211,9 +211,9 @@ func draw_shipyards(state: Dictionary, index: int, tint: Color, elapsed: float, 
 		var half: float = HULL_ART.SHIPYARD_HALF_LENGTH * scale * lerpf(0.35, 1.0, smoothstep(0.0, 1.0, conversion))
 		world_batches.queue_overview_hull(hull_art.hull_texture("shipyard", tint, true), point, side.angle(), half)
 		if (selected == index and selected_yard == slot) or (building_selection_kind == "shipyard" and selected_buildings.has(Vector2i(index, slot))):
-			world_batches.draw_selection_ring(point, maxf(9.0, 42.0 * scale))
+			world_batches.draw_selection_ring(point, maxf(9.0, (HULL_ART.SHIPYARD_HALF_LENGTH + 8.0) * scale))
 		var health: float = float(yard.get("hp", ECONOMY.YARD_HP * int(yard["level"]))) / (ECONOMY.YARD_HP * int(yard["level"]))
-		draw_damage_bar.call(point, maxf(8.0, 40.0 * scale), health, -1.0)
+		draw_damage_bar.call(point, maxf(8.0, (HULL_ART.SHIPYARD_HALF_LENGTH + 6.0) * scale), health, -1.0)
 		for job in planet["queue"]:
 			if int(job["id"]) != int(yard["job"]):
 				continue

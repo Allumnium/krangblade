@@ -8,7 +8,9 @@ const FREIGHTER_SPRITE = preload("res://assets/sprites/freighters/pixellab-top-d
 const HARVESTER_SPRITE = preload("res://assets/sprites/harvester/pixellab-top-down-white-large-space-shi-1795933972030_d.png")
 const STATION_SPRITE = preload("res://assets/sprites/space-station/pixellab-top-down-circular-white-large--1795936943442_d.png")
 const SHIPYARD_SPRITE = preload("res://assets/sprites/shipyard/pixellab-top-down-rectangular-white-lar-1795940016505_d.png")
-const SHIPYARD_HALF_LENGTH: float = 34.0
+# Client art extent; authority targeting geometry remains separate.
+const STATION_RADIUS: float = 88.0
+const SHIPYARD_HALF_LENGTH: float = 48.0
 const SHIPYARD_HALF_WIDTH: float = SHIPYARD_HALF_LENGTH * 0.75
 const HARVESTER_GRID: int = 4
 const FREIGHTER_GRID: int = 4
@@ -78,8 +80,7 @@ static func has_authored_sprite(kind: String) -> bool:
 
 static func visual_scale(kind: String) -> float:
 	match kind:
-		"science_ship": return 2.0
-		"ship": return 1.5
+		"ship": return 0.5
 		"wall_node": return 0.50
 	return 1.0
 
