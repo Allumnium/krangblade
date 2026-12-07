@@ -76,7 +76,7 @@ Update this map when responsibility moves. Use the named functions as search anc
 | `scripts/celestial_view.gd` | Per-match system body and spacing cache, planet fades, predicted orbital clock, star/body textures, orbit/PDS art and asteroid mesh generation/lifetime. Match supplies projection and draw context; retains visibility, picking, system draw order and production delivery choreography. |
 | `scripts/world_effects.gd` | Per-match destruction event history, seeded hull fragments/sparks, laser and blaster drawing, cargo transfer animation history. Match supplies projection, public visual queries, target/bay resolution, timing and GPU submission context; authority state and draw order unchanged. |
 | `scripts/planet_traffic_view.gd` | Visual-only planetary production and upgrade-delivery cargo pods; shared read-only production source/rate queries. Match supplies projection, station radius, job icons and draw order. |
-| `scripts/structure_view.gd` | Station hub, storage bays, job icons/progress, drydock/shipyard art, construction and colony conversion animation; authored construction silhouettes use the queued owner's sprite variant from `hull_art.gd`. Match supplies selection, projection, scale, health drawing and visibility. |
+| `scripts/structure_view.gd` | Station hub, visual port positions (`port_visual_position`), rim connectors, job icons/progress, drydock/shipyard art, construction and colony conversion animation. Match shares the visual position for picking and camera framing; authoritative docking and targeting keep the original ports. |
 | `scripts/order_view.gd` | Client dashed order routes, shared group intent, target rings, numbered queued command chains above fog, hull ghosts and drag formation previews. Match supplies projection, geometry and selection queries, owns formation order generation and dispatch; simulation rules remain authoritative. |
 | `scripts/minimap_view.gd` | Minimap coordinate conversion, pointer drag tracking, entity/field/salvage hit hints and drawing of presence, fog, ships, camera bounds and scenario-supplied objective zones (`objective_zone_geometry`, `_draw_objective_zones`). Match owns widget layout, modal gates, command dispatch and camera updates; shares existing fog, territory and motion caches. |
 | `scripts/logistics_view.gd` | Bounded local Ship trails traffic history with territory masking. Match supplies widget factories and projection; existing simulation routing and visibility predicates unchanged. |
@@ -96,6 +96,8 @@ Source texel pitch is the rendered world span divided by source pixels, before c
 
 Industry and Agriculture use sprite-local lights: the furnace follows the station's observed Metals stock (`> 0`), and the dome stays lit. Use `--module-lighting-test` with the native `tests/solo_smoke.gd` runner to check emission and stellar direction.
 
+Port art is spaced outside the large station ring. Connectors and cargo endpoints attach to the solid rim, not the transparent center. Port numbering and authoritative docking geometry are unchanged.
+
 | Art | Source cell | World units / source texel |
 | --- | --- | --- |
 | Scout | 64x64 (16 variants) | 0.586 |
@@ -104,7 +106,7 @@ Industry and Agriculture use sprite-local lights: the furnace follows the statio
 | Freighter | 64x64 (16 variants) | 0.750 |
 | Disruptor | 64x64 | 0.844 |
 | Station | 512x512 | 0.756 |
-| Industry, Agriculture | 256x256 | 0.156 |
+| Industry, Agriculture | 256x256 | 0.422 |
 | Pirate Outpost | 256x256 (former station hull) | 0.469 |
 | Shipyard I / II / III | 256x192, padded to 256x256 | 0.563 / 0.675 / 0.810 |
 

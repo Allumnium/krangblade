@@ -267,7 +267,7 @@ func draw_ship_laser(ship: Dictionary, pose: Dictionary, endpoint: Vector2, widt
 		var origin: Vector2 = point + (direction * MINER_MUZZLE.x + direction.orthogonal() * sign * MINER_MUZZLE.y) * scale
 		draw_owned_laser(origin, endpoint, int(ship["owner"]), maxf(0.65, width * 0.65), empire_color, world_batches)
 
-func draw_cargo_transfers(state: Dictionary, poses: Dictionary, refs: Dictionary, bounds: Rect2, visual_clock: float, ship_scale: Callable, map_canvas: Control, transfer_anchor: Callable) -> void:
+func draw_cargo_transfers(state: Dictionary, poses: Dictionary, refs: Dictionary, bounds: Rect2, visual_clock: float, ship_scale: Callable, map_canvas: Control, transfer_anchor: Callable, station_radius: float) -> void:
 	var seed_value: int = int(state["map"]["seed"])
 	if transfer_visual_seed != seed_value:
 		transfer_visual_seed = seed_value
@@ -287,9 +287,15 @@ func draw_cargo_transfers(state: Dictionary, poses: Dictionary, refs: Dictionary
 		if age > 0.65:
 			continue
 		var resource: String = event["resource"]
-		var a: Vector2 = transfer_anchor.call(state, poses, refs, int(event["source"]), resource, int(event["from_bay"]))
-		var b: Vector2 = transfer_anchor.call(state, poses, refs, int(event["target"]), resource, int(event["to_bay"]))
-		if not a.is_finite() or not b.is_finite() or (not bounds.grow(30.0).has_point(a) and not bounds.grow(30.0).has_point(b)):
+		var source: int = int(event["source"])
+		var target: int = int(event["target"])
+		var from: Vector2 = transfer_anchor.call(state, poses, refs, source, resource, int(event["from_bay"]))
+		var to: Vector2 = transfer_anchor.call(state, poses, refs, target, resource, int(event["to_bay"]))
+		if not from.is_finite() or not to.is_finite():
+			continue
+		var a: Vector2 = HULL_ART.station_ring_point(from, to, station_radius) if refs.get(source, {}).get("kind", "") == "station" else from
+		var b: Vector2 = HULL_ART.station_ring_point(to, from, station_radius) if refs.get(target, {}).get("kind", "") == "station" else to
+		if not bounds.grow(30.0).has_point(a) and not bounds.grow(30.0).has_point(b):
 			continue
 		var color: Color = HUD.COLORS[resource]
 		var count: int = clampi(ceili(sqrt(float(event["amount"])) * 2.0), 2, 8)

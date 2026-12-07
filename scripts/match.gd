@@ -615,7 +615,7 @@ func _update_tutorial_highlight(state: Dictionary, poses: Dictionary) -> void:
 					tutorial_world_radius = maxf(14.0, _station_radius() + 4.0)
 			"shipyard":
 				if not home["yards"].is_empty():
-					tutorial_world_point = _screen_point(ECONOMY.shipyard_position(state, 0, 0, float(state["elapsed"])))
+					tutorial_world_point = _screen_point(_building_world(state, Vector2i(0, 0), "shipyard"))
 					tutorial_world_radius = maxf(14.0, HULL_ART.SHIPYARD_HALF_LENGTH * _ship_scale() + 4.0)
 			"ship":
 				if poses.has(tutorial_world_ship):
@@ -2676,7 +2676,7 @@ func _draw_command_overlay_content(state: Dictionary) -> void:
 	for ref in _selected_yards(state, true):
 		var rally: Dictionary = state["planets"][ref.x]["yards"][ref.y].get("rally", {})
 		if not rally.is_empty():
-			var start: Vector2 = _screen_point(ECONOMY.shipyard_position(state, ref.x, ref.y, float(state["elapsed"])))
+			var start: Vector2 = _screen_point(_building_world(state, ref, "shipyard"))
 			var target: Vector2 = _screen_point(ECONOMY.rally_position(state, _me(), rally, all_refs))
 			var rally_tint := Color("#ff605c")
 			order_view.draw_command_line(queued_order_overlay, start, target, Color(rally_tint, 0.65))
@@ -4723,8 +4723,9 @@ func _yard_hit(point: Vector2, state: Dictionary) -> Vector2i:
 			continue
 		for slot in range(state["planets"][index]["yards"].size()):
 			var scale: float = _ship_scale(true) * pow(1.2, int(state["planets"][index]["yards"][slot]["level"]) - 1)
-			var center: Vector2 = _screen_point(ECONOMY.shipyard_position(state, index, slot, elapsed))
-			var axis: Vector2 = Vector2.from_angle(ECONOMY.station_port_angle(ECONOMY.shipyard_port(state["planets"][index], slot), elapsed))
+			var port: int = ECONOMY.shipyard_port(state["planets"][index], slot)
+			var center: Vector2 = _screen_point(STRUCTURE_VIEW.port_visual_position(state, index, port, elapsed))
+			var axis: Vector2 = Vector2.from_angle(ECONOMY.station_port_angle(port, elapsed))
 			var offset: Vector2 = point - center
 			if not _fog_visible(ECONOMY.shipyard_position(state, index, slot, elapsed)):
 				continue
@@ -4894,7 +4895,7 @@ func _building_valid(state: Dictionary, ref: Vector2i, kind: String, expected_co
 	var system: Dictionary = planets[ref.x]
 	if kind == "attachment":
 		var module: Dictionary = ECONOMY.attachment_at_port(system, ref.y)
-		return not module.is_empty() and (expected_count < 0 or int(module.get("id", -1)) == expected_count) and fog_state.station_visible(state, ref.x, _map_size()) and _fog_visible(_building_world(state, ref, kind))
+		return not module.is_empty() and (expected_count < 0 or int(module.get("id", -1)) == expected_count) and fog_state.station_visible(state, ref.x, _map_size()) and _fog_visible(ECONOMY.shipyard_port_position(state, ref.x, ref.y, celestial_view.orbit_time(state)))
 	if kind == "station":
 		return ref.y == 0 and fog_state.station_visible(state, ref.x, _map_size())
 	if kind == "shipyard":
@@ -4902,10 +4903,9 @@ func _building_valid(state: Dictionary, ref: Vector2i, kind: String, expected_co
 	return kind == "pds" and fog_state.discovered(state, _me(), "planets", ref.x) and _fog_visible(state["map"]["points"][ref.x]) and system.get("pds", {}).has(ref.y)
 
 func _building_world(state: Dictionary, ref: Vector2i, kind: String) -> Vector2:
-	if kind == "attachment":
-		return ECONOMY.shipyard_port_position(state, ref.x, ref.y, celestial_view.orbit_time(state))
-	if kind == "shipyard":
-		return ECONOMY.shipyard_position(state, ref.x, ref.y, float(state["elapsed"]))
+	if kind == "attachment" or kind == "shipyard":
+		var port: int = ref.y if kind == "attachment" else ECONOMY.shipyard_port(state["planets"][ref.x], ref.y)
+		return STRUCTURE_VIEW.port_visual_position(state, ref.x, port, celestial_view.orbit_time(state))
 	if kind == "station":
 		return ECONOMY.station_position(state, ref.x, celestial_view.orbit_time(state))
 	var body: Dictionary = celestial_view.system_visual(ref.x, state)["bodies"][ref.y]
@@ -5157,8 +5157,8 @@ func _attachment_hit(point: Vector2, state: Dictionary) -> Vector2i:
 			if not _building_valid(state, ref, "attachment"):
 				continue
 			var distance: float = point.distance_to(_screen_point(_building_world(state, ref, "attachment")))
-			var radius: float = maxf(7.0, 20.0 * _ship_scale(true))
-			if distance <= radius and distance < closest:
+			var radius: float = HULL_ART.ATTACHMENT_HALF_SIZE * _ship_scale(true)
+			if distance <= radius * 1.42 + 3.0 and distance < closest:
 				result = ref
 				closest = distance
 	return result
@@ -5245,7 +5245,7 @@ func _select_at(point: Vector2, additive: bool = false, double_click: bool = fal
 	var body_hit: Vector2i = _body_hit(point, state) if not additive else Vector2i(-1, -1)
 	var yard_hit: Vector2i = _yard_hit(point, state) if not additive else Vector2i(-1, -1)
 	if yard_hit.x >= 0:
-		var yard_distance: float = point.distance_to(_screen_point(ECONOMY.shipyard_position(state, yard_hit.x, yard_hit.y, celestial_view.orbit_time(state))))
+		var yard_distance: float = point.distance_to(_screen_point(_building_world(state, yard_hit, "shipyard")))
 		if yard_distance <= ship_distance or next_ship < 0:
 			selected = yard_hit.x
 			selected_yard = yard_hit.y
@@ -6304,7 +6304,7 @@ func _jump_notice_location(alert: Dictionary) -> void:
 				break
 			if yard.x == index:
 				_select_building_ref(yard, "shipyard")
-				destination = ECONOMY.shipyard_position(state, index, yard.y, celestial_view.orbit_time(state))
+				destination = _building_world(state, yard, "shipyard")
 				camera.following = true
 				break
 	_center_world(destination)
@@ -6816,7 +6816,7 @@ func _follow_selection(state: Dictionary, poses: Dictionary, center_only: bool =
 		var system: Dictionary = state["planets"][selected]
 		var center: Vector2 = state["map"]["points"][selected]
 		if selected_yard >= 0 and selected_yard < system["yards"].size():
-			_center_world(ECONOMY.shipyard_position(state, selected, selected_yard, celestial_view.orbit_time(state)))
+			_center_world(_building_world(state, Vector2i(selected, selected_yard), "shipyard"))
 		elif selected_body >= 0 and selected_body < int(system.get("planet_count", 0)):
 			_center_world(_building_world(state, Vector2i(selected, selected_body), "pds"))
 		else:
@@ -6966,7 +6966,7 @@ func _preview_world_subject(state: Dictionary) -> Dictionary:
 	if building_selection_kind == "attachment":
 		var ref := Vector2i(selected, selected_attachment_port)
 		if _building_valid(state, ref, "attachment", int(selected_buildings.get(ref, -1))):
-			return {"point": _building_world(state, ref, "attachment"), "radius": 20.0 / maxf(0.000001, _fit() * _render_zoom() / _ship_scale(true))}
+			return {"point": _building_world(state, ref, "attachment"), "radius": HULL_ART.ATTACHMENT_HALF_SIZE * CAMERA_VIEW.SHIP_WORLD_SCALE}
 		return {}
 	if selected_field >= 0 and selected_field < state.get("map", {}).get("fields", []).size():
 		if selected_rock >= 0:
@@ -7439,7 +7439,7 @@ func _draw_map_content() -> void:
 				var target: int = int(module.get("target", -1))
 				if float(module.get("laser_until", -1.0)) < float(state["elapsed"]) or (not poses.has(target) and not module.has("wall_laser_endpoint")):
 					continue
-				var origin: Vector2 = _screen_point(ECONOMY.shipyard_port_position(state, index, int(module["station_slot"]), celestial_view.orbit_time(state)))
+				var origin: Vector2 = _screen_point(_building_world(state, Vector2i(index, int(module["station_slot"])), "attachment"))
 				var endpoint: Vector2 = _screen_point(module["wall_laser_endpoint"]) if module.has("wall_laser_endpoint") else poses[target]["point"]
 				_draw_owned_laser(origin, endpoint, int(system["owner"]), 2.0)
 		var defenses: Dictionary = state["planets"][index].get("pds", {}) if star_live else {}
@@ -7505,12 +7505,13 @@ func _draw_map_content() -> void:
 				if yard_target <= ECONOMY.ATTACHMENT_TARGET_BASE:
 					var module_target: Dictionary = service_refs.get(yard_target, {})
 					if not module_target.is_empty():
-						var module_point: Vector2 = ECONOMY.shipyard_port_position(state, int(module_target["node"]), int(module_target["entity"]["station_slot"]), celestial_view.orbit_time(state))
+						var module_ref := Vector2i(int(module_target["node"]), int(module_target["entity"]["station_slot"]))
+						var module_point: Vector2 = _building_world(state, module_ref, "attachment")
 						pose_overrides[shooter] = _draw_ship_laser(ship, pose_overrides.get(shooter, poses[shooter]), _screen_point(module_point), 1.5)
 				elif encoded < count * 3 or yard_target <= ECONOMY.EXPANDED_YARD_TARGET_BASE:
 					var yard: Vector2i = ECONOMY.shipyard_target_location(state, yard_target)
 					if yard.x >= 0:
-						pose_overrides[shooter] = _draw_ship_laser(ship, pose_overrides.get(shooter, poses[shooter]), _screen_point(ECONOMY.shipyard_position(state, yard.x, yard.y, float(state["elapsed"]))), 1.5)
+						pose_overrides[shooter] = _draw_ship_laser(ship, pose_overrides.get(shooter, poses[shooter]), _screen_point(_building_world(state, yard, "shipyard")), 1.5)
 				elif encoded >= count * 9:
 					var station_index: int = encoded - count * 9
 					if station_index < count and ECONOMY.has_station(state["planets"][station_index]):
@@ -7725,7 +7726,7 @@ func _draw_map_content() -> void:
 		transfer_poses = poses.duplicate()
 		for id in pose_overrides:
 			transfer_poses[id] = pose_overrides[id]
-	world_effects.draw_cargo_transfers(state, transfer_poses, service_refs, viewport_bounds, visual_clock, _ship_scale, map_canvas, _transfer_anchor)
+	world_effects.draw_cargo_transfers(state, transfer_poses, service_refs, viewport_bounds, visual_clock, _ship_scale, map_canvas, _transfer_anchor, _station_radius())
 	world_batches.flush_indicators()
 	if not preview_rendering:
 		world_effects.draw_collection_text(state, transfer_poses, viewport_bounds, map_canvas, font)
