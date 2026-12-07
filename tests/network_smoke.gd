@@ -567,6 +567,10 @@ func _begin_regional_network_check() -> void:
 	if home < 0 or ordered.size() != expected_players or map_data.get("regional_preset") != preset or int(map_data["seed"]) != 827 or not bool(state.get("fog_of_war", false)):
 		_fail("Regional preview topology or fog did not replicate.")
 		return
+	var expected: Dictionary = ECON.MAP.generate(827, expected_players, preset, map_data["pirates"], map_data["settings"], map_data["mode"])
+	if map_data.get("nebulae", []).is_empty() or map_data["nebulae"] != expected["nebulae"]:
+		_fail("Seeded nebula outlines did not survive the regional snapshot.")
+		return
 	if bool(session.get("threaded_authority_active")) != (role == "host"):
 		_fail("Regional scenario did not activate host worker.")
 		return

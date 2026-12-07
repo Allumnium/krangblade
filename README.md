@@ -8,7 +8,7 @@ Open `project.godot` in Godot 4.7.2 and run the project (Compatibility renderer)
 
 - **Crown of the Sun:** Compete for Imperial favor, destroy the Imperial capital, or outlast the other factions.
 - **Conquest:** Hold 60% of the star systems for 60 consecutive seconds or be the last surviving faction. No Empire or pirates.
-- **Campaign:** Chapter 1 follows a convoy trail and escorts a damaged transport. Chapters 2–8 are previews.
+- **Campaign:** Chapter 1 follows an escort beacon to a damaged transport. Escape a scavenger through the nebula or use Engine Boost in clear space. Chapters 2–8 are previews.
 
 Harvesters and Freighters handle mining and logistics. Build Industry, Agriculture, and other modules in shared station ports, and use shipyards to build ships. Open the searchable in-game **Codex** from the menu or the question-mark button in a match for current controls and rules.
 
@@ -53,10 +53,10 @@ Update this map when responsibility moves. Use the named functions as search anc
 | `scripts/trade_range.gd` | Two-handle trade threshold control, stock display, drag/commit signal; controller supplies policy and dispatches authority requests. |
 | `scripts/cost_button.gd` | CostButton widget: recipe/shortfall state and compact graphical information-panel content; no native custom tooltip. Match supplies costs, crew icon and hotkey hints. |
 | `scripts/tactical_alerts.gd` | Client-only alert detection, lifetime/cooldown, previous durability/positions and sequence tracking; `sync`/`reset`. Match controller owns visibility/projection callbacks, friendly sector inputs, drawing and click-to-camera behavior. |
-| `scripts/regional_view.gd` | Shared client-only regional boundary, gateway link, charge and hit-test presentation for setup, world and minimap. |
+| `scripts/regional_view.gd` | Shared client-only nebula outlines, regional boundaries, gateway links, charge and hit-test presentation for setup, world and minimap. |
 | `scripts/regional_transit.gd` | Stateless authority transit rules; per-match `regional_gate_deadlines` and per-hull `regional_jump_sequence`, temporary per-step intents erased after settlement. Shared manual travel integrates gate assembly, simultaneous jumps and source-disk clipping. Ship motion view snaps across regions; existing snapshots carry deadlines. |
 | `scripts/regional_topology.gd` | Pure seeded regional geography and star-cluster names, stable paired gate endpoints and link names, region containment and shortest-hop gate routing for opt-in Hub and Ring maps. Names travel with the generated map; campaign setup authors its own cluster names. |
-| `scripts/planet_map.gd` | Deterministic map generation (`generate`), staged tutorial topology (`tutorial_opening`, `tutorial_unlock_next`), layouts, graph edges, `path`, `route_length`. Simulation-specific route policy currently lives in economy_rules. |
+| `scripts/planet_map.gd` | Deterministic map generation, Perlin nebula outlines and membership, Chapter 1 geography, staged tutorial topology, layouts and graph paths. Simulation-specific route policy and nebula effects live in EconomyRules. |
 | `scripts/main.gd`, `scripts/lobby_rules.gd` | Menu/lobby/setup presentation; shared lobby mode, roster, ready, color and start rules respectively. |
 | `scripts/arena_facility.gd` | Fixed facility layout, shared wall and door segments, geometric movement/ray queries, spawn station positions and cached deterministic waypoint graph. Authority controls door state. |
 | `scripts/arena_rules.gd`, `scripts/arena.gd`, `scenes/arena.tscn` | Standalone Shield Contest rule state, combat/capture/AI/evacuation, shared octagonal arena geometry, staged destructible cover HP and authoritative moving positions, recharge pad rules, marine/cover collision and ray queries, round statistics, bounded impact history and client sprite rendering, observed-motion gait cycles, shield-hit effects, follow-camera projection, client-only movement smoothing, aim/reticle, spectator follow, objective markers, results and procedural stadium art, input and audio respectively. GameSession owns arena authority tick, round-scoped RPCs, lifecycle and snapshots; no RTS worker involvement. |

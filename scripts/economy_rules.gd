@@ -640,6 +640,8 @@ static func territory_kernel_reach(base_radius: float, _weight: int) -> float:
 const STATION_SIGHT: float = 3000.0
 const YARD_SIGHT: float = 1000.0
 const PDS_SIGHT: float = 1000.0
+const NEBULA_VISION_FACTOR: float = 0.5
+const NEBULA_SHIELD_DRAIN: float = 5.0
 
 static func sight_radius(kind: String) -> float:
 	match kind:
@@ -652,11 +654,25 @@ static func sensor_radius(kind: String) -> float:
 	return sight_radius(kind) * 2.0 if SHIP_KINDS.has(kind) else 0.0
 
 static func hull_sensor_radius(state: Dictionary, ship: Dictionary) -> float:
+	if hull_in_nebula(state, ship):
+		return 0.0
 	var kind: String = str(ship["kind"])
 	var radius: float = sensor_radius(kind)
 	if military_hull(kind):
 		radius *= _player_factor(state, int(ship["owner"]), "rank_sensor", 0.10)
 	return radius
+
+static func hull_in_nebula(state: Dictionary, ship: Dictionary) -> bool:
+	return MAP.in_nebula(state.get("map", {}), ship.get("position", Vector2.INF))
+
+static func _contact_in_range(map_data: Dictionary, from: Vector2, to: Vector2, sight: float, sensor: float) -> bool:
+	var distance: float = from.distance_squared_to(to)
+	return distance <= sight * sight or (distance <= sensor * sensor and not MAP.in_nebula(map_data, to))
+
+static func _nebula_blocks_contact(map_data: Dictionary, from: Vector2, to: Vector2, sight: float) -> bool:
+	if MAP.in_nebula(map_data, from):
+		return from.distance_squared_to(to) > pow(sight * NEBULA_VISION_FACTOR, 2.0)
+	return from.distance_squared_to(to) > sight * sight and MAP.in_nebula(map_data, to)
 
 # Separate presentation query: sensor contacts never stamp fog or admit orders.
 # Bucket sources by maximum reach; each target checks at most nine buckets.
@@ -677,7 +693,7 @@ static func team_sensor_contacts(state: Dictionary, team: int, live: Dictionary,
 		if radius <= 0.0 or not ship.has("position"):
 			continue
 		var position: Vector2 = ship["position"]
-		if not position.is_finite():
+		if not position.is_finite() or MAP.in_nebula(map_data, position):
 			continue
 		var owner: int = int(ship["owner"])
 		if not shares.has(owner):
@@ -685,7 +701,7 @@ static func team_sensor_contacts(state: Dictionary, team: int, live: Dictionary,
 		if bool(shares[owner]):
 			if military_hull(kind):
 				if not factors.has(owner):
-					factors[owner] = hull_sensor_radius(state, ship) / radius
+					factors[owner] = _player_factor(state, owner, "rank_sensor", 0.10)
 				radius *= float(factors[owner])
 			sources.append([position, radius * radius, REGIONAL_TOPOLOGY.region_at(map_data, position) if regional else -1])
 			bucket_size = maxf(bucket_size, radius)
@@ -1028,6 +1044,8 @@ static func _team_vision_sources(state: Dictionary, team: int, ship_cache: Varia
 			factor = float(owner_sensor[owner])
 		var cell: Vector2i = vision_cell(ship["position"])
 		var radius: float = sight_radius(kind) * factor
+		if hull_in_nebula(state, ship):
+			radius *= NEBULA_VISION_FACTOR
 		# Stationary walls/sites share the fixed coverage cache below.
 		# Rebuild source eligibility and cell/radius keys on every call.
 		if ship_cache != null and is_static_structure(ship):
@@ -1080,12 +1098,13 @@ static func _team_vision_sources(state: Dictionary, team: int, ship_cache: Varia
 					else:
 						cells[rock_cell] = true
 			var station: Vector2 = station_position(state, index, elapsed)
+			var station_sight: float = STATION_SIGHT * NEBULA_VISION_FACTOR if MAP.in_nebula(state["map"], station) else STATION_SIGHT
 			if ship_cache == null:
-				_stamp_vision(cells, station, STATION_SIGHT, row_mode)
-			elif station.distance_to(point) + STATION_SIGHT + VISION_CELL > float(fixed_sources.get(point, 0.0)):
+				_stamp_vision(cells, station, station_sight, row_mode)
+			elif station.distance_to(point) + station_sight + VISION_CELL > float(fixed_sources.get(point, 0.0)):
 				# A conservative margin makes this a strict contained-disk test.
 				moving_sources.append(station)
-				moving_radii.append(STATION_SIGHT)
+				moving_radii.append(station_sight)
 		for slot in range(system["yards"].size()):
 			var yard: Vector2 = shipyard_position(state, index, slot, elapsed)
 			if ship_cache == null:
@@ -1276,14 +1295,16 @@ static func update_exploration(state: Dictionary) -> void:
 		var owner: int = int(ship["owner"])
 		var kind: String = str(ship["kind"])
 		var factor: float = _player_factor(state, owner, "rank_sensor", 0.10) if military_hull(kind) else 1.0
-		_regional_observe(state, _combat_group(state, owner), ship["position"], sight_radius(kind) * factor)
+		var radius: float = sight_radius(kind) * factor
+		_regional_observe(state, _combat_group(state, owner), ship["position"], radius * NEBULA_VISION_FACTOR if hull_in_nebula(state, ship) else radius)
 	for index in range(state["planets"].size()):
 		var system: Dictionary = state["planets"][index]
 		var group: int = _combat_group(state, int(system["owner"]))
 		if group <= 0:
 			continue
 		if has_station(system):
-			_regional_observe(state, group, station_position(state, index, float(state["elapsed"])), STATION_SIGHT)
+			var station: Vector2 = station_position(state, index, float(state["elapsed"]))
+			_regional_observe(state, group, station, STATION_SIGHT * NEBULA_VISION_FACTOR if MAP.in_nebula(state["map"], station) else STATION_SIGHT)
 		for slot in range(system["yards"].size()):
 			_regional_observe(state, group, shipyard_position(state, index, slot, float(state["elapsed"])), YARD_SIGHT)
 	for player in state.get("pirate_alignment", {}):
@@ -1925,20 +1946,20 @@ static func _pirate_safe_victim(power: float, target: Dictionary, cells: Diction
 
 static func _pirate_pick_target(point: Vector2, power: float, targets: Array, cells: Dictionary, claims: Array, epoch: int, seed: int, committed: Dictionary = {}, defense_cache: Variant = null, map_data: Dictionary = {}) -> Dictionary:
 	# A safe hunt remains committed until the victim dies, defects or becomes protected.
-	if _pirate_safe_victim(power, committed, cells, claims, defense_cache):
+	var sight: float = sight_radius("fighter")
+	if not committed.is_empty() and not _nebula_blocks_contact(map_data, point, committed["position"], sight) and _pirate_safe_victim(power, committed, cells, claims, defense_cache):
 		return committed
 	if power <= EPS or targets.is_empty():
 		return {}
 	var best: Dictionary = {}
 	var best_score: float = -INF
-	# Rotate a bounded sample across the full map. No fog filter and no
-	# per-tick pirate × empire-fleet Cartesian search.
+	# Rotate a bounded sample, respecting nebula concealment without a fleet-wide fog query.
 	var samples: int = mini(64, targets.size())
 	var start: int = posmod(epoch * 61 + seed, targets.size())
 	for i in range(samples):
 		var target: Dictionary = targets[(start + i) % targets.size()]
 		var location: Vector2 = target["position"]
-		if float(target.get("hp", 1.0)) <= EPS:
+		if float(target.get("hp", 1.0)) <= EPS or _nebula_blocks_contact(map_data, point, location, sight):
 			continue
 		var defense: float = _pirate_cached_defense(location, cells, claims, defense_cache)
 		if defense * PIRATE_ADVANTAGE > power:
@@ -2243,7 +2264,7 @@ static func _work_pirate(state: Dictionary, ship: Dictionary, dt: float, frame: 
 	if ship.get("pirate_phase", "") == "hunt":
 		var target_id: int = int(ship.get("pirate_target", -1))
 		var target: Dictionary = _hulls_by_id.get(target_id, {})
-		if not target.is_empty() and int(target["owner"]) > 0 and not pirate_aligned(state, int(target["owner"])) and float(target.get("hp", 1.0)) > EPS:
+		if not target.is_empty() and int(target["owner"]) > 0 and not pirate_aligned(state, int(target["owner"])) and float(target.get("hp", 1.0)) > EPS and not _nebula_blocks_contact(state["map"], point, target["position"], sight_radius(str(ship["kind"]))):
 			var live: Vector2 = frame.combat_positions.get(target_id, target["position"]) if frame != null else target["position"]
 			var velocity: Vector2 = frame.motion_velocities.get(target_id, Vector2.ZERO) if frame != null else target.get("motion_velocity", Vector2.ZERO)
 			var motion: Dictionary = {"kind": target["kind"], "position": live, "motion_velocity": velocity}
@@ -5705,16 +5726,17 @@ static func _commit_motion_sample(ship: Dictionary, before: Vector2, after: Vect
 		ship["heading"] = face.normalized()
 		var angular: Vector2 = LOCOMOTION.angular_step(heading.angle(), float(ship.get("motion_angular_velocity", 0.0)), face.angle(), float(stats["turn_speed"]), float(stats["turn_acceleration"]), dt)
 		var axis: Vector2 = Vector2.from_angle(angular.x)
-		var forward: float = float(stats["forward"])
+		var boost: float = _engine_boost_factor(ship)
+		var forward: float = float(stats["forward"]) * boost
 		var cruise: bool = bool(ship.get("_cruise_requested", false))
 		var maximum: float = forward * CRUISE_SPEED_MULTIPLIER if cruise else forward
 		if not bool(ship.get("retreating", false)):
 			maximum = minf(maximum, float(_locomotion_speed_caps.get(id, INF)))
 		var approach: float = LOCOMOTION.moving_approach_speed(before.distance_to(goal), float(stats["braking"]), maximum, target_velocity.dot(before.direction_to(goal)))
 		requested = requested.limit_length(approach)
-		requested = requested.limit_length(LOCOMOTION.steering_speed_limit(requested, axis, maximum, float(stats["reverse"]), float(stats["strafe"])))
+		requested = requested.limit_length(LOCOMOTION.steering_speed_limit(requested, axis, maximum, float(stats["reverse"]) * boost, float(stats["strafe"]) * boost))
 		var previous_velocity: Vector2 = ship.get("motion_velocity", Vector2.ZERO)
-		var velocity: Vector2 = LOCOMOTION.linear_step(previous_velocity, requested, float(stats["acceleration"]), float(stats["braking"]), dt)
+		var velocity: Vector2 = LOCOMOTION.linear_step(previous_velocity, requested, float(stats["acceleration"]) * boost, float(stats["braking"]), dt)
 		ship["motion_thrust"] = ((velocity - previous_velocity) / maxf(EPS, float(stats["braking"]) * dt)).limit_length(1.0)
 		# Never exceed the original navigation budget or leave its legal
 		# swept corridor on a reverse/avoidance correction. Recheck walls
@@ -5792,7 +5814,7 @@ static func _reset_cruise(ship: Dictionary) -> void:
 
 static func _cruise_travel_speed(ship: Dictionary, remaining: float, dt: float, direction: Vector2 = Vector2.ZERO, target_velocity: Vector2 = Vector2.ZERO) -> float:
 	var kind: String = str(ship.get("kind", "ship"))
-	var nominal: float = base_ship_speed(kind)
+	var nominal: float = base_ship_speed(kind) * _engine_boost_factor(ship)
 	if not SHIP_KINDS.has(kind) or nominal <= EPS or _trajectory_tick < 0:
 		return nominal
 	if remaining <= EPS or dt <= EPS:
@@ -10874,10 +10896,10 @@ static func _reset_unit_for_order(ship: Dictionary) -> void:
 
 # Hack uses the existing targeted unit-order transport and hull snapshots.
 static func science_scan_ready(state: Dictionary, ship: Dictionary) -> bool:
-	return ship.get("kind", "") == "science_ship" and not ship.has("hack_target") and not bool(ship.get("rogue", false)) and not bool(ship.get("retreating", false)) and not direct_control_active(ship) and float(state.get("elapsed", 0.0)) + EPS >= float(ship.get("scan_ready_at", 0.0))
+	return ship.get("kind", "") == "science_ship" and not ship.has("hack_target") and not bool(ship.get("rogue", false)) and not bool(ship.get("retreating", false)) and not direct_control_active(ship) and not hull_in_nebula(state, ship) and float(state.get("elapsed", 0.0)) + EPS >= float(ship.get("scan_ready_at", 0.0))
 
 static func hack_target_valid(state: Dictionary, ship: Dictionary, target_id: int) -> bool:
-	if target_id <= 0:
+	if target_id <= 0 or hull_in_nebula(state, ship):
 		return false
 	var target: Dictionary = service_targets(state, target_id).get(target_id, {}).get("entity", {})
 	return not target.is_empty() and SHIP_KINDS.has(target.get("kind", "")) and not colony_morphing(target) and float(target.get("hp", 0.0)) > EPS and _hostile_hull(state, int(ship["owner"]), target) and (ship["position"] as Vector2).distance_squared_to(target["position"]) <= pow(sight_radius("science_ship"), 2.0)
@@ -12290,6 +12312,8 @@ static func _order_position(state: Dictionary, player: int, ids: Array, order: D
 static func issue_unit_order(state: Dictionary, player: int, ids: Array, order: Dictionary, append: bool) -> bool:
 	if order.has("automatic") or order.has("exploration"):
 		return false
+	if order.get("kind") == "engine_boost":
+		return not append and _activate_engine_boost(state, player, ids)
 	if not campaign_allows(state, player, "combat") and (str(order.get("kind", "")) not in ["position", "sector", "sector_entry", "regional_gate", "stop", "hold", "follow", "explore"] or bool(order.get("guard", false))):
 		return false
 	if order.get("kind") == "warp_link":
@@ -14469,7 +14493,7 @@ static func _stance_candidates(frame: COMBAT_FRAME, pos: Vector2, radius: float)
 		frame.stance_neighborhood_entries += result.size()
 	return result
 
-static func _stance_nearest(state: Dictionary, frame: COMBAT_FRAME, pos: Vector2, team: int, radius: float) -> int:
+static func _stance_nearest(state: Dictionary, frame: COMBAT_FRAME, pos: Vector2, team: int, radius: float, visual_range: float = INF) -> int:
 	var cell := Vector2i(floori(pos.x / LASER_RANGE), floori(pos.y / LASER_RANGE))
 	if not _combat_window_may_have_hostile(state, frame, team, cell, ceili(radius / LASER_RANGE)):
 		return -1
@@ -14478,7 +14502,7 @@ static func _stance_nearest(state: Dictionary, frame: COMBAT_FRAME, pos: Vector2
 	for candidate in _stance_candidates(frame, pos, radius):
 		var id: int = int(candidate)
 		var distance: float = pos.distance_squared_to(frame.positions[id])
-		if distance <= best and (distance < best or target == -1 or id < target) and _stance_valid(state, frame, team, id, pos):
+		if distance <= best and (distance < best or target == -1 or id < target) and _contact_in_range(state["map"], pos, frame.positions[id], visual_range, radius) and _stance_valid(state, frame, team, id, pos):
 			best = distance
 			target = id
 	return target
@@ -14507,7 +14531,7 @@ static func _stance_rescue_target(state: Dictionary, frame: COMBAT_FRAME, ship: 
 		if distance <= nearest and (distance < nearest or victim == -1 or id < victim):
 			nearest = distance
 			victim = id
-			attacker = source if _stance_valid(state, frame, team, source, pos) and pos.distance_squared_to(frame.positions[source]) <= sensor * sensor else -1
+			attacker = source if _stance_valid(state, frame, team, source, pos) and _contact_in_range(state["map"], pos, frame.positions[source], vision, sensor) else -1
 	if victim != -1:
 		ship["stance_rescue"] = victim
 	return attacker
@@ -14518,6 +14542,9 @@ static func _stance_select_target(state: Dictionary, frame: COMBAT_FRAME, ship: 
 	var factor: float = _player_factor(state, int(ship["owner"]), "rank_sensor", 0.10) if military_hull(str(ship["kind"])) else 1.0
 	var vision: float = sight_radius(str(ship["kind"])) * factor
 	var sensor: float = sensor_radius(str(ship["kind"])) * factor
+	if MAP.in_nebula(state["map"], pos):
+		vision *= NEBULA_VISION_FACTOR
+		sensor = 0.0
 	var target: int = int(ship.get("stance_target", -1))
 	if not chase or aggressive:
 		ship.erase("stance_anchor")
@@ -14530,7 +14557,7 @@ static func _stance_select_target(state: Dictionary, frame: COMBAT_FRAME, ship: 
 		return _stance_nearest(state, frame, pos, team, radius)
 	if chase and _stance_valid(state, frame, team, target, pos):
 		var point: Vector2 = frame.positions[target]
-		var within_sensor: bool = pos.distance_squared_to(point) <= sensor * sensor
+		var within_sensor: bool = _contact_in_range(state["map"], pos, point, vision, sensor)
 		if aggressive and within_sensor:
 			return target
 		if not aggressive and ship.has("stance_anchor"):
@@ -14547,7 +14574,7 @@ static func _stance_select_target(state: Dictionary, frame: COMBAT_FRAME, ship: 
 		var ally_owner: int = int(ally["owner"])
 		var source: int = int(ally.get("stance_hit_source", -1))
 		if (ally_owner == int(ship["owner"]) or empires_allied(state, int(ship["owner"]), ally_owner)) and float(state["elapsed"]) - float(ally.get("stance_hit_time", -INF)) <= STANCE_RESCUE_WINDOW and source != -1 and frame.positions.has(source) and _combat_groups_hostile(state, team, int(frame.team_by_id.get(source, 0))):
-			if _stance_valid(state, frame, team, source, pos) and pos.distance_squared_to(frame.positions[source]) <= sensor * sensor:
+			if _stance_valid(state, frame, team, source, pos) and _contact_in_range(state["map"], pos, frame.positions[source], vision, sensor):
 				var anchor: Vector2 = ship["stance_anchor"]
 				if anchor.distance_to(frame.positions[source]) <= float(ship["stance_leash"]) + radius:
 					ship["stance_target"] = source
@@ -14562,7 +14589,7 @@ static func _stance_select_target(state: Dictionary, frame: COMBAT_FRAME, ship: 
 		return target # fire without leaving the existing leash
 	if target == -1 and not returning and float(state["elapsed"]) + EPS >= float(ship.get("_next_stance_search", 0.0)):
 		ship["_next_stance_search"] = _next_search_slot(float(state["elapsed"]), int(ship["id"]), 0.5)
-		target = _stance_nearest(state, frame, pos, team, sensor) if aggressive else _stance_rescue_target(state, frame, ship, pos, team, vision, sensor)
+		target = _stance_nearest(state, frame, pos, team, maxf(sensor, vision), vision) if aggressive else _stance_rescue_target(state, frame, ship, pos, team, vision, sensor)
 	if target == -1 and not ship.has("stance_rescue"):
 		return -1
 	if not aggressive and not returning:
@@ -14907,6 +14934,8 @@ static func _combat_hull(state: Dictionary, frame: COMBAT_FRAME, ship: Dictionar
 		var contact: int = -1
 		if not peaceful:
 			var sight: float = sight_radius(str(ship["kind"]))
+			if MAP.in_nebula(state["map"], pos):
+				sight *= NEBULA_VISION_FACTOR
 			var nearest: float = sight * sight
 			var center: Vector2 = circle["point"]
 			var limit: float = float(circle["radius"])
@@ -18176,6 +18205,8 @@ static func _explore_update_coverage(state: Dictionary, force: bool = false) -> 
 			if not factors.has(owner):
 				factors[owner] = _player_factor(state, owner, "rank_sensor", 0.10)
 			radius *= float(factors[owner])
+		if hull_in_nebula(state, ship):
+			radius *= NEBULA_VISION_FACTOR
 		var key: Vector2i = vision_cell(ship["position"])
 		if not sensors.has(group):
 			sensors[group] = {}
@@ -18283,8 +18314,11 @@ static func _scout_sensor_threats(state: Dictionary, scout: Dictionary) -> Array
 	var result: Array[Vector2] = []
 	var owner: int = int(scout["owner"])
 	var team: int = _combat_group(state, owner)
-	var reach: float = sensor_radius("scout") * _player_factor(state, owner, "rank_sensor", 0.10)
 	var origin: Vector2 = scout["position"]
+	var sight: float = sight_radius("scout") * _player_factor(state, owner, "rank_sensor", 0.10)
+	var reach: float = hull_sensor_radius(state, scout)
+	if reach <= 0.0:
+		sight *= NEBULA_VISION_FACTOR
 	var regional: bool = state["map"].has("regions")
 	var region: int = REGIONAL_TOPOLOGY.region_at(state["map"], origin) if regional else -1
 	for other in state["ships"]:
@@ -18293,11 +18327,11 @@ static func _scout_sensor_threats(state: Dictionary, scout: Dictionary) -> Array
 		var point: Vector2 = other["position"]
 		if regional and REGIONAL_TOPOLOGY.region_at(state["map"], point) != region:
 			continue
-		if origin.distance_squared_to(point) <= reach * reach:
+		if _contact_in_range(state["map"], origin, point, sight, reach):
 			result.append(point)
 			var velocity: Vector2 = other.get("motion_velocity", Vector2.ZERO)
 			if not velocity.is_zero_approx():
-				result.append(point + (velocity * 3.0).limit_length(reach * 0.25))
+				result.append(point + (velocity * 3.0).limit_length(maxf(sight, reach) * 0.25))
 	for index in range(state["planets"].size()):
 		var system: Dictionary = state["planets"][index]
 		if not has_station(system) or not _combat_groups_hostile(state, team, _combat_group(state, int(system["owner"]))):
@@ -19019,6 +19053,8 @@ static func authority_time_speed_for(state: Dictionary, id: int, speed: int) -> 
 		return false
 	if not state.get("match_result", {}).is_empty() or not AUTHORITY_MATCH_SPEEDS.has(speed) or int(state.get("time_speed", 1)) == speed:
 		return false
+	if bool(state.get("campaign_mission", {}).get("radio_state", {}).get("boost_prompt", false)):
+		return false
 	state["time_speed"] = speed
 	return true
 
@@ -19370,15 +19406,41 @@ static func _campaign_civilian_opening(state: Dictionary) -> void:
 static func initialize_campaign_mission(state: Dictionary) -> void:
 	var chapter: int = int(state.get("map", {}).get("campaign_preview_chapter", 0))
 	if chapter > 0:
-		state["campaign_mission"] = CAMPAIGN_MISSION.begin(CAMPAIGN_MISSION.definition(chapter))
+		state["campaign_mission"] = CAMPAIGN_MISSION.begin(CAMPAIGN_MISSION.definition(chapter, state["map"].get("campaign_route", {}).has("beacon")))
 		if chapter == 1 and state.get("map", {}).has("campaign_route") and state.has("galactic_credits"):
 			state["galactic_credits"][1] = 1500.0
 			_campaign_civilian_opening(state)
 
-# Chapter 1 only: spawn once at the last investigation site. The transport
-# belongs to Meridian, not the player, and uses the normal hull and follow worker.
+static func engine_boost_available(state: Dictionary, ship: Dictionary) -> bool:
+	var mission: Dictionary = state.get("campaign_mission", {})
+	return ship.get("campaign_unit", "") == "scout_marcus" and int(ship.get("owner", 0)) == 1 and float(ship.get("hp", 0.0)) > 0.0 and mission.get("status", "") == "running" and bool(mission.get("radio_state", {}).get("boost_prompt", false)) and not hull_in_nebula(state, ship)
+
+static func _activate_engine_boost(state: Dictionary, player: int, ids: Array) -> bool:
+	if player != 1 or ids.size() != 1 or not ids[0] is int:
+		return false
+	var scout: Dictionary = service_targets(state, int(ids[0])).get(ids[0], {}).get("entity", {})
+	if not engine_boost_available(state, scout):
+		return false
+	var radio: Dictionary = state["campaign_mission"]["radio_state"]
+	var transport_id: int = int(radio["rescue_transport_id"])
+	var transport: Dictionary = service_targets(state, transport_id).get(transport_id, {}).get("entity", {})
+	var expiry: float = float(state["elapsed"]) + CAMPAIGN_MISSION.BOOST_DURATION
+	scout["engine_boost_until"] = expiry
+	if not transport.is_empty() and float(transport.get("hp", 0.0)) > 0.0 and (scout["position"] as Vector2).distance_to(transport["position"]) <= CAMPAIGN_MISSION.BOOST_RANGE and not hull_in_nebula(state, transport):
+		transport["engine_boost_until"] = expiry
+	radio.erase("boost_prompt")
+	state["time_speed"] = int(radio.get("boost_prior_speed", 1))
+	radio.erase("boost_prior_speed")
+	return true
+
+static func _engine_boost_factor(ship: Dictionary) -> float:
+	if ship.has("engine_boost_until") and not _movement_wall_state.is_empty() and float(ship["engine_boost_until"]) > float(_movement_wall_state["elapsed"]) - _locomotion_dt + EPS and not hull_in_nebula(_movement_wall_state, ship):
+		return CAMPAIGN_MISSION.BOOST_SPEED_FACTOR
+	return 1.0
+
+# The transport belongs to Meridian and uses the normal follow worker.
 static func _campaign_rescue_spawn(state: Dictionary, route: Dictionary, mission: Dictionary) -> void:
-	var site: int = int(route["survey_systems"][-1])
+	var site: int = int(route["transport_system"]) if route.has("transport_system") else int(route["survey_systems"][-1])
 	var home: int = int(route["home_system"])
 	var id: int = int(state["next_id"])
 	state["next_id"] = id + 1
@@ -19406,13 +19468,14 @@ static func _campaign_scavenger_spawn(state: Dictionary, mission: Dictionary, tr
 	var home: Vector2 = map_data["points"][int(map_data["campaign_route"]["home_system"])]
 	var axis: Vector2 = home.direction_to(anchor)
 	var point: Vector2 = anchor
+	var approach: float = 2550.0 if map_data["campaign_route"].has("beacon") else CAMPAIGN_MISSION.SCAVENGER_START_DISTANCE
 	for angle in [0.7, -0.7, PI * 0.5, -PI * 0.5, PI]:
-		var candidate: Vector2 = REGIONAL_TRANSIT.clip_motion(map_data, anchor, anchor + axis.rotated(angle) * CAMPAIGN_MISSION.SCAVENGER_START_DISTANCE)
-		if candidate.distance_to(anchor) >= CAMPAIGN_MISSION.SCAVENGER_START_DISTANCE - 1.0 and _point_clear_of_rocks(candidate, 80.0):
+		var candidate: Vector2 = REGIONAL_TRANSIT.clip_motion(map_data, anchor, anchor + axis.rotated(angle) * approach)
+		if candidate.distance_to(anchor) >= approach - 1.0 and _point_clear_of_rocks(candidate, 80.0):
 			point = candidate
 			break
 	if point.is_equal_approx(anchor):
-		point = REGIONAL_TRANSIT.clip_motion(map_data, anchor, anchor + axis.rotated(PI * 0.5) * CAMPAIGN_MISSION.SCAVENGER_START_DISTANCE)
+		point = REGIONAL_TRANSIT.clip_motion(map_data, anchor, anchor + axis.rotated(PI * 0.5) * approach)
 	var base: Dictionary = {"id": int(state["next_id"]), "origin": int(transport["at"]), "at": int(transport["at"]), "position": point - Vector2(120.0, 0.0)}
 	var raider: Dictionary = _spawn_pirate_hull(state, base, "fighter", 0)
 	raider["campaign_unit"] = "rescue_scavenger"
@@ -19436,7 +19499,15 @@ static func _campaign_scavenger_prey(state: Dictionary, raider: Dictionary) -> D
 	if prey.is_empty() or float(prey.get("hp", 0.0)) <= EPS:
 		return {}
 	var anchor: Vector2 = CAMPAIGN_MISSION.rescue_point(state["map"])
-	if (prey["position"] as Vector2).distance_to(anchor) > CAMPAIGN_MISSION.SCAVENGER_LEASH or not _same_playable_region(state, raider["position"], prey["position"]):
+	var modern: bool = state["map"]["campaign_route"].has("beacon")
+	var leash: float = CAMPAIGN_MISSION.ESCAPE_PURSUIT_LEASH if modern else CAMPAIGN_MISSION.SCAVENGER_LEASH
+	if (prey["position"] as Vector2).distance_to(anchor) > leash or not _same_playable_region(state, raider["position"], prey["position"]):
+		return {}
+	var sight: float = sight_radius(str(raider["kind"]))
+	var sensor: float = hull_sensor_radius(state, raider)
+	if sensor <= 0.0:
+		sight *= NEBULA_VISION_FACTOR
+	if modern and not _contact_in_range(state["map"], raider["position"], prey["position"], sight, sensor):
 		return {}
 	return prey
 
@@ -19453,7 +19524,8 @@ static func _campaign_scavenger_work(state: Dictionary, raider: Dictionary, dt: 
 		raider["pirate_phase"] = "retreat"
 		raider["pirate_target"] = -1
 	destination = REGIONAL_TRANSIT.clip_motion(state["map"], raider["position"], destination)
-	var budget: float = _navigation_budget(raider, destination, dt) * CAMPAIGN_MISSION.SCAVENGER_PACE
+	var pace: float = CAMPAIGN_MISSION.ESCAPE_PURSUIT_PACE if state["map"]["campaign_route"].has("beacon") else CAMPAIGN_MISSION.SCAVENGER_PACE
+	var budget: float = _navigation_budget(raider, destination, dt) * pace
 	_navigate(raider, destination, budget)
 
 static func _campaign_rescue_facts(state: Dictionary, mission: Dictionary, route: Dictionary, marcus: Dictionary) -> Dictionary:
@@ -19473,10 +19545,14 @@ static func _campaign_rescue_facts(state: Dictionary, mission: Dictionary, route
 		return facts
 	var distance: float = (marcus["position"] as Vector2).distance_to(transport["position"])
 	if not bool(flags.get("rescue_contacted", false)):
-		if distance <= CAMPAIGN_MISSION.RESCUE_CONTACT_RADIUS:
+		if distance <= CAMPAIGN_MISSION.RESCUE_CONTACT_RADIUS and (not route.has("beacon") or not hull_in_nebula(state, marcus)):
 			# Neutral Move-follow, no combat or ownership transfer.
 			if _order_follow(state, int(transport["owner"]), [id], {"kind": "follow", "target": int(marcus["id"]), "guard": false}, int(marcus["id"])):
 				_campaign_scavenger_spawn(state, mission, transport)
+				if route.has("beacon"):
+					radio["boost_prompt"] = true
+					radio["boost_prior_speed"] = maxi(1, int(state.get("time_speed", 1)))
+					state["time_speed"] = 0
 				facts["rescue_contact"] = 1
 		return facts
 	facts["rescue_contact"] = 1
@@ -19518,7 +19594,10 @@ static func _advance_campaign_mission(state: Dictionary) -> bool:
 				investigated = int(row["progress"])
 				break
 		var sites: Array = route.get("survey_systems", [])
-		if investigated < sites.size():
+		if route.has("beacon"):
+			if not marcus.is_empty() and (marcus["position"] as Vector2).distance_to(route["beacon"]) <= CAMPAIGN_MISSION.INVESTIGATION_RADIUS:
+				investigated = 1
+		elif investigated < sites.size():
 			var site: Vector2 = map_data["points"][int(sites[investigated])]
 			for ship in state.get("ships", []):
 				if int(ship.get("owner", 0)) == 1 and ship.get("campaign_unit", "") == "scout_marcus" and float(ship.get("hp", 0.0)) > 0.0 and (ship.get("position", Vector2.INF) as Vector2).distance_to(site) <= CAMPAIGN_MISSION.INVESTIGATION_RADIUS:
@@ -21725,7 +21804,7 @@ static func warp_gate_choices(state: Dictionary, owner: int, id: int) -> Array[i
 	return result
 
 static func can_build_warp_gate(state: Dictionary, graph: Dictionary, ship: Dictionary) -> bool:
-	if state["map"].has("regions"):
+	if state["map"].has("regions") or hull_in_nebula(state, ship):
 		return false
 	if ship.get("kind", "") != "science_ship" or float(ship.get("cargo", {}).get(ANTIMATTER, 0.0)) < 1.0 - EPS:
 		return false
@@ -21855,7 +21934,7 @@ static func _construction_cost_before_dyson(p: Dictionary, kind: String, level: 
 		cost["Metals"] = float(cost["Metals"]) / efficiency
 	return cost
 
-static func _update_shield(entity: Dictionary, maximum: float, now: float, dt: float) -> void:
+static func _update_shield(entity: Dictionary, maximum: float, now: float, dt: float, in_cloud: bool = false) -> void:
 	var previous: float = float(entity.get("shield_max", 0.0))
 	if maximum <= 0.0:
 		entity.erase("shield")
@@ -21864,7 +21943,9 @@ static func _update_shield(entity: Dictionary, maximum: float, now: float, dt: f
 		return
 	entity["shield_max"] = maximum
 	var current: float = minf(maximum, float(entity.get("shield", 0.0)) + maxf(0.0, maximum - previous))
-	if now - float(entity.get("shield_hit", -INF)) >= 5.0:
+	if in_cloud:
+		current = maxf(0.0, current - NEBULA_SHIELD_DRAIN * dt)
+	elif now - float(entity.get("shield_hit", -INF)) >= 5.0:
 		current = minf(maximum, current + maximum * 0.05 * dt)
 	entity["shield"] = current
 
@@ -21891,7 +21972,7 @@ static func _refresh_reward_defenses(state: Dictionary, dt: float) -> void:
 		var has_shared_shield: bool = ship_has_shared_technology(ship, SHIELD_PROJECT_ID) and SHIP_KINDS.has(kind) and kind != "probe" and not is_static_structure(ship)
 		if not military_hull(kind):
 			if has_shared_shield or ship.has("shield_max"):
-				_update_shield(ship, ship_max_hp(kind) * 0.3 if has_shared_shield else 0.0, now, dt)
+				_update_shield(ship, ship_max_hp(kind) * 0.3 if has_shared_shield else 0.0, now, dt, hull_in_nebula(state, ship))
 			continue
 		var owner: int = int(ship["owner"])
 		var damage_factor: float = float(damage_factors.get(owner, 1.0))
@@ -21908,16 +21989,17 @@ static func _refresh_reward_defenses(state: Dictionary, dt: float) -> void:
 			continue
 		var tier: int = maxi(int(levels.get(owner, 0)), 1 if has_shared_shield else 0)
 		if tier > 0 or ship.has("shield_max"):
-			_update_shield(ship, ship_max_hp(str(ship["kind"])) * 0.3 * tier, now, dt)
+			_update_shield(ship, ship_max_hp(str(ship["kind"])) * 0.3 * tier, now, dt, hull_in_nebula(state, ship))
 		if float(armors.get(owner, 0.0)) > 0.0:
 			ship["armor"] = float(armors[owner])
 		else:
 			ship.erase("armor")
-	for system in state["planets"]:
+	for index in range(state["planets"].size()):
+		var system: Dictionary = state["planets"][index]
 		if has_station(system):
 			var tier: int = maxi(int(levels.get(int(system["owner"]), 0)), 1 if station_has_shared_technology(state, system, SHIELD_PROJECT_ID) else 0)
 			if tier > 0 or system["station"].has("shield_max"):
-				_update_shield(system["station"], station_max_hp(system) * 0.5 * tier, now, dt)
+				_update_shield(system["station"], station_max_hp(system) * 0.5 * tier, now, dt, MAP.in_nebula(state["map"], station_position(state, index, now)))
 
 const CLOAK_DETECTION_RANGE: float = 250.0
 const CLOAK_REVEAL_TIME: float = 5.0
@@ -21944,6 +22026,9 @@ static func _detect_cloaked(state: Dictionary, ships: Array, cells: Dictionary, 
 		var team: int = int(team_by_id[id])
 		var cell := Vector2i(floori(pos.x / LASER_RANGE), floori(pos.y / LASER_RANGE))
 		var detected: Array[int] = []
+		if MAP.in_nebula(state["map"], pos):
+			ship["cloak_detected"] = detected
+			continue
 		for x in range(-reach, reach + 1):
 			for y in range(-reach, reach + 1):
 				for sensor in cells.get(cell + Vector2i(x, y), []):
@@ -21953,7 +22038,7 @@ static func _detect_cloaked(state: Dictionary, ships: Array, cells: Dictionary, 
 						continue
 					var sensor_kind: String = str(sensor.get("kind", ""))
 					var radius: float = STATION_SIGHT if sensor_kind == "station" else (sight_radius("science_ship") if sensor_kind == "science_ship" else CLOAK_DETECTION_RANGE)
-					if pos.distance_squared_to(positions[sensor_id]) <= radius * radius and _same_playable_region(state, pos, positions[sensor_id]):
+					if pos.distance_squared_to(positions[sensor_id]) <= radius * radius and not MAP.in_nebula(state["map"], positions[sensor_id]) and _same_playable_region(state, pos, positions[sensor_id]):
 						detected.append(sensor_team)
 		ship["cloak_detected"] = detected
 

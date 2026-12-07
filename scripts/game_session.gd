@@ -1914,7 +1914,7 @@ func _economy_tick() -> void:
 	for i in range(speed):
 		if ECONOMY.advance_authority_substep(economy, SIM_STEP, profile):
 			_publish_economy()
-			if not economy["match_result"].is_empty():
+			if int(economy.get("time_speed", 1)) == 0:
 				break
 	diagnostic_sim_ms = float(Time.get_ticks_usec() - started) / 1000.0
 	profile.erase("enabled")

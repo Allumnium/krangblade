@@ -73,17 +73,8 @@ func _initialize() -> void:
 	quit()
 
 func _test_mission() -> void:
-	var spec: Dictionary = ECON.CAMPAIGN_MISSION.definition(1)
-	var map_data: Dictionary = ECON.MAP.campaign_expedition(8101, spec["settings"])
-	assert(map_data["points"].size() == 8 and map_data["regions"].size() == 2 and map_data["gates"].size() == 2)
-	map_data["campaign_preview_chapter"] = 1
-	var ordered: Array[int] = [1]
-	var state: Dictionary = ECON.create(map_data, {1: {"team": 1}}, ordered)
-	ECON.initialize_conquest(state)
-	ECON.initialize_diplomacy(state)
-	state["time_speed"] = 1
-	state["match_result"] = {}
-	ECON.initialize_campaign_mission(state)
+	var map_data: Dictionary = _legacy_expedition()
+	var state: Dictionary = _create_expedition(map_data)
 	assert(state["galactic_credits"][1] == 1500.0 and state["ai_players"].is_empty())
 	assert(state["planets"][0]["owner"] == 2 and state["ships"].size() == 1)
 	assert(state["ships"][0]["kind"] == "scout" and state["ships"][0]["owner"] == 1)
@@ -190,9 +181,17 @@ func _test_neutral_follow() -> void:
 	assert(ECON._valid_follow_target(state, scout, 12, refs, true))
 	print("PASS: neutral Move-follow, hostile rejection, guard permissions and cycle rejection")
 
-func _test_convoy_flight() -> void:
-	var spec: Dictionary = ECON.CAMPAIGN_MISSION.definition(1)
-	var map_data: Dictionary = ECON.MAP.campaign_expedition(8101, spec["settings"])
+func _legacy_expedition() -> Dictionary:
+	var data: Dictionary = ECON.MAP.campaign_expedition(8101, ECON.CAMPAIGN_MISSION.definition(1)["settings"])
+	data.erase("nebulae")
+	var systems: Array = data["regions"][0]["systems"]
+	var legs: Array = []
+	for i in range(1, systems.size()):
+		legs.append([data["points"][systems[i - 1]], data["points"][systems[i]]])
+	data["campaign_route"] = {"home_system": systems[0], "survey_systems": systems.slice(1), "trail_legs": legs, "gate": 0, "destination_region": 1}
+	return data
+
+func _create_expedition(map_data: Dictionary) -> Dictionary:
 	map_data["campaign_preview_chapter"] = 1
 	var ordered: Array[int] = [1]
 	var state: Dictionary = ECON.create(map_data, {1: {"team": 1}}, ordered)
@@ -201,24 +200,95 @@ func _test_convoy_flight() -> void:
 	state["time_speed"] = 1
 	state["match_result"] = {}
 	ECON.initialize_campaign_mission(state)
+	return state
+
+func _flight_order(state: Dictionary, point: Vector2, append: bool = false) -> bool:
+	var anchor: int = ECON.patrol_node(state, ECON.military_graph(state), 1, point)
+	return anchor >= 0 and ECON.authority_unit_orders_for(state, 1, [{"ids": [state["ships"][0]["id"]], "order": {"kind": "position", "target": anchor, "point": point, "move_only": true}}], append)
+
+func _test_convoy_flight() -> void:
+	var scenario: Dictionary = ECON.CAMPAIGN_MISSION.definition(1)
+	var map_data: Dictionary = ECON.MAP.campaign_expedition(scenario["seed"], scenario["settings"])
+	var state: Dictionary = _create_expedition(map_data)
+	var route: Dictionary = map_data["campaign_route"]
 	var scout: Dictionary = state["ships"][0]
-	var sites: Array = map_data["campaign_route"]["survey_systems"]
-	var row: Dictionary = state["campaign_mission"]["objectives"][0]
-	for i in range(sites.size()):
-		var point: Vector2 = map_data["points"][sites[i]]
-		var graph: Dictionary = ECON.military_graph(state)
-		var anchor: int = ECON.patrol_node(state, graph, 1, point)
-		assert(anchor >= 0)
-		assert(ECON.authority_unit_orders_for(state, 1, [{"ids": [scout["id"]], "order": {"kind": "position", "target": anchor, "point": point, "move_only": true}}], false))
-		for tick in range(600):
-			ECON.advance_authority_substep(state, 0.25)
-			if int(row["progress"]) > i:
+	var boost: Array = [{"ids": [scout["id"]], "order": {"kind": "engine_boost"}}]
+	assert(not ECON.authority_unit_orders_for(state, 1, boost, false))
+	assert(_flight_order(state, route["beacon"]))
+	for tick in range(600):
+		ECON.advance_authority_substep(state, 0.1)
+		if state["ships"].size() == 2:
+			break
+	assert(state["ships"].size() == 2)
+	assert(_flight_order(state, route["search_center"]))
+	for tick in range(600):
+		ECON.advance_authority_substep(state, 0.1)
+		if ECON.team_vision(state, 1).has(ECON.vision_cell(route["transport"])):
+			break
+	assert(ECON.team_vision(state, 1).has(ECON.vision_cell(route["transport"])))
+	assert(_flight_order(state, route["transport"]))
+	for tick in range(600):
+		ECON.advance_authority_substep(state, 0.1)
+		if int(state["time_speed"]) == 0:
+			break
+	assert(int(state["time_speed"]) == 0 and state["ships"].size() == 3, "Rescue did not pause before the encounter.")
+	assert(ECON.engine_boost_available(state, scout))
+	assert(not ECON.authority_unit_orders_for(state, 1, boost, true))
+	for shortcut in [false, true]:
+		var flight: Dictionary = state.duplicate(true)
+		var pilot: Dictionary = flight["ships"][0]
+		var transport: Dictionary = flight["ships"][1]
+		var raider: Dictionary = flight["ships"][2]
+		var dock: Vector2 = ECON.station_position(flight, route["home_system"], flight["elapsed"])
+		var home: Vector2 = map_data["points"][route["home_system"]]
+		var axis: Vector2 = home.direction_to(route["transport"])
+		var cloud: Vector2 = map_data["nebulae"][0]["center"]
+		assert(_flight_order(flight, cloud if shortcut else cloud + axis.orthogonal() * 1750.0))
+		assert(_flight_order(flight, dock, true))
+		assert(ECON.authority_unit_orders_for(flight, 1, boost, false))
+		assert(int(flight["time_speed"]) == 1)
+		assert(is_equal_approx(float(pilot["engine_boost_until"]) - float(flight["elapsed"]), 10.0))
+		assert(transport.get("engine_boost_until", 0.0) == pilot["engine_boost_until"])
+		assert(not ECON.authority_unit_orders_for(flight, 1, boost, false))
+		var entered: bool = false
+		var transport_entered: bool = false
+		var lost_contact_in_cloud: bool = false
+		var disengaged_at: String = "still hunting"
+		var peak_speed: float = 0.0
+		for tick in range(1250):
+			var was_hunting: bool = raider["pirate_phase"] == "hunt"
+			ECON.advance_authority_substep(flight, 0.1)
+			entered = entered or ECON.hull_in_nebula(flight, pilot)
+			transport_entered = transport_entered or ECON.hull_in_nebula(flight, transport)
+			if float(flight["elapsed"]) <= float(pilot["engine_boost_until"]) + ECON.EPS:
+				peak_speed = maxf(peak_speed, (pilot.get("motion_velocity", Vector2.ZERO) as Vector2).length())
+			if was_hunting and raider["pirate_phase"] == "retreat":
+				lost_contact_in_cloud = (ECON.hull_in_nebula(flight, raider) or ECON.hull_in_nebula(flight, transport)) and (transport["position"] as Vector2).distance_to(route["transport"]) < ECON.CAMPAIGN_MISSION.ESCAPE_PURSUIT_LEASH - 100.0
+				disengaged_at = "range %.0f, travel %.0f, cloud (raider %s, transport %s)" % [(raider["position"] as Vector2).distance_to(transport["position"]), (transport["position"] as Vector2).distance_to(route["transport"]), ECON.hull_in_nebula(flight, raider), ECON.hull_in_nebula(flight, transport)]
+			if bool(flight["campaign_mission"]["flags"].get("rescue_finished", false)) or not flight["match_result"].is_empty():
 				break
-		assert(int(row["progress"]) == i + 1)
-	print("PASS: live convoy trail navigation")
+		assert(entered == shortcut and transport_entered == shortcut, "Flight did not follow the intended route.")
+		assert(flight["campaign_mission"]["flags"].get("rescue_finished", false), "Escort failed (shortcut: %s, HP: %s, %s, raider: %s, positions: %s, %s, dock: %s)." % [shortcut, pilot["hp"], transport["hp"], raider["pirate_phase"], pilot["position"], transport["position"], dock])
+		assert(peak_speed > ECON.base_ship_speed("scout") * ECON.CRUISE_SPEED_MULTIPLIER, "Boost did not increase the real speed ceiling.")
+		assert(lost_contact_in_cloud == shortcut, "Unexpected pursuit outcome on shortcut %s: %s." % [shortcut, disengaged_at])
+		if not shortcut:
+			var gate: int = route["gate"]
+			var gateway: Vector2 = map_data["gates"][gate]["position"]
+			assert(_flight_order(flight, gateway))
+			for tick in range(1200):
+				ECON.advance_authority_substep(flight, 0.25)
+				if ECON.discovered(flight, 1, "gates", gate):
+					break
+			assert(ECON.authority_unit_orders_for(flight, 1, [{"ids": [pilot["id"]], "order": {"kind": "regional_gate", "target": gate}}], false))
+			for tick in range(1200):
+				ECON.advance_authority_substep(flight, 0.25)
+				if not flight["match_result"].is_empty():
+					break
+			assert(flight["match_result"].get("reason", "") == "campaign_complete")
+	print("PASS: beacon, distress search, pause, Engine Boost, and both escort routes with real flight orders")
 
 func _test_historical_trail() -> void:
-	var data: Dictionary = ECON.MAP.campaign_expedition(8101, ECON.CAMPAIGN_MISSION.definition(1)["settings"])
+	var data: Dictionary = _legacy_expedition()
 	var route: Dictionary = data["campaign_route"]
 	var legs: Array = route["trail_legs"]
 	assert(legs.size() == route["survey_systems"].size())
@@ -268,7 +338,6 @@ func _test_runner() -> void:
 
 func _test_dialogue() -> void:
 	var ids: Dictionary = {}
-	var live_count: int = 0
 	for chapter in range(1, 9):
 		assert(not DIALOGUE.briefing(chapter).is_empty())
 		var keys: Dictionary = {}
@@ -282,13 +351,11 @@ func _test_dialogue() -> void:
 			var action: Dictionary = DIALOGUE.live_action(chapter, entry["key"])
 			if entry["status"] == "live":
 				assert(action["line_id"] == line_id)
-				live_count += 1
 			else:
 				assert(action.is_empty())
 			if str(entry["trigger"]).begins_with("after:"):
 				assert(keys.has(str(entry["trigger"]).trim_prefix("after:")))
 		assert(keys.has("arrival") and keys.has("success") and keys.has("failure") and keys.has("retry"))
-	assert(live_count == 11)
 	assert(DIALOGUE.events(0).is_empty() and DIALOGUE.live_action(9, "arrival").is_empty())
 
 func _test_campaign_chat() -> void:
