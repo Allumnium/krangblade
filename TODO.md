@@ -2,7 +2,7 @@
 
 Current work: [regional warfare and station economy](#strategic-identity-and-regional-warfare--approved-design-direction-v020118), [campaign](#cam-5d--progressive-campaign-ui-and-civilian-opening-approved-v02081), and [validation backlog](#existing-validation-backlog). See [COMPLETED.md](COMPLETED.md) for verified work and the [retired task archive](THOUGHTS_ARCHIVE.md#retired-todo-items) for superseded or rejected work. A historical implementation note is not evidence of current validation.
 
-- [ ] Reproduce and resolve the solo smoke and normal two-/three-peer ENet failures before expanding station research.
+- [ ] Restore normal two-/three-peer ENet smoke before expanding station research.
 
 - [ ] CAM-5b v0.206.0: Verify splash layout at 1024×680 and 1920×1080, final poem scrolling/credit, immediate keyboard navigation and page cleanup; author eight unique spoiler-safe splash PNGs with lower-right negative space, then layered motion and recorded dialogue. - v0.206.0: Campaign splash presentation: edge-to-edge chapter artwork with replaceable splash_01–08 PNG hooks, spoiler-safe existing vector fallbacks, lower-right serif verse and local gradient, exact final poem/credit, scrollable overflow, focused immediate Continue and page-owned fades. Existing story/voice and mission authority unchanged. Final art, layered motion, recorded voices and local graphical/ENet validation pending.
 

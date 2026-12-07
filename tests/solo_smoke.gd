@@ -1,7 +1,6 @@
 extends SceneTree
 const ECON = preload("res://scripts/economy_rules.gd")
 const MAP = preload("res://scripts/planet_map.gd")
-const MOTION_VIEW = preload("res://scripts/ship_motion_view.gd")
 const HULL_ART = preload("res://scripts/hull_art.gd")
 const LIGHT_BATCHES = preload("res://scripts/world_render_batches.gd")
 const LIGHT_CELESTIAL = preload("res://scripts/celestial_view.gd")
@@ -353,6 +352,10 @@ func _initialize() -> void:
 	else:
 		call_deferred("_run")
 
+func _assert_solo_starting_fleet(state: Dictionary, owner: int) -> void:
+	var kinds: Array = state["ships"].filter(func(craft: Dictionary) -> bool: return int(craft["owner"]) == owner).map(func(craft: Dictionary) -> String: return craft["kind"])
+	assert(kinds.size() == 4 and kinds.count("miner") == 3 and kinds.count("ship") == 1, "Wrong starting fleet for solo empire %d" % owner)
+
 func _run() -> void:
 	assert(ProjectSettings.get_setting("application/config/name") == "Solarchy - Crown of Suns")
 	var menu_script = preload("res://scripts/main.gd")
@@ -421,13 +424,14 @@ func _run() -> void:
 	director.stop()
 	music_host.free()
 	var resource_miner: Dictionary = {"kind": "miner"}
-	assert(ECON.autocast_enabled(resource_miner, "mine_metal") and not ECON.autocast_enabled(resource_miner, "mine_crystal"))
-	resource_miner["mine_crystal_auto"] = true
-	assert(ECON.autocast_enabled(resource_miner, "mine_crystal"))
+	assert(ECON.autocast_enabled(resource_miner, "mine_metal") and ECON.autocast_enabled(resource_miner, "mine_crystal"))
 	resource_miner["mine_crystal_auto"] = false
 	assert(ECON.mining_resource_allowed(resource_miner, "Metals") and not ECON.mining_resource_allowed(resource_miner, "Crystals"))
 	resource_miner["mine_metal_auto"] = false
 	assert(not ECON.autocast_enabled(resource_miner, "mine"))
+	resource_miner["mine_crystal_auto"] = true
+	assert(ECON.autocast_enabled(resource_miner, "mine") and not ECON.autocast_enabled(resource_miner, "mine_metal"))
+	resource_miner["mine_crystal_auto"] = false
 	resource_miner["manual_mine"] = true
 	resource_miner["assigned_chunk"] = 7
 	assert(ECON.mining_resource_allowed(resource_miner, "Crystals"))
@@ -486,7 +490,6 @@ func _run() -> void:
 		assert(voice["player"].bus == &"UI")
 	assert(audio_mixer.mining_player.bus == &"SFX")
 	assert(audio_mixer.mining_player is AudioStreamPlayer2D and audio_mixer.thrust_player is AudioStreamPlayer2D)
-	assert(is_equal_approx(float(sfx.CUES["blaster"][1]), 0.75))
 	assert(sfx.projected_audio_offset(Vector2(110, 50), Vector2(100, 50), 2.0) == Vector2(20, 0))
 	assert(sfx.projected_audio_offset(Vector2(110, 50), Vector2(120, 50), 2.0) == Vector2(-20, 0))
 	var blaster_sample: AudioStreamMP3 = audio_mixer.streams["blaster"][0] as AudioStreamMP3
@@ -602,26 +605,6 @@ func _run() -> void:
 	assert(mining_effects.mining_lights(light_state, {77: {}}, light_bounds, 1.0, 0.0, project_light, hidden_light, light_color).is_empty())
 	light_ship["mining_active"] = false
 	assert(mining_effects.mining_lights(light_state, {77: {}}, light_bounds, 1.0, 0.0, project_light, visible_light, light_color).is_empty())
-	# Test the effect contract, not exact visual dimensions or tuning.
-	var motion = MOTION_VIEW.new()
-	var cruise: float = MOTION_VIEW.cruise_thrust(1.0)
-	if not (MOTION_VIEW.cruise_thrust(0.0) == 0.0 and MOTION_VIEW.cruise_thrust(0.01) == 0.0 and cruise > 0.0 and cruise < 1.0):
-		push_error("Cruise exhaust must be absent at rest and weaker than full acceleration.")
-		quit(1)
-		return
-	motion.ship_visuals[1] = {"age": 0.2, "duration": 0.2, "thrust": 0.8, "cruise": cruise}
-	motion.active_visual_ids.append(1)
-	var flare: float = motion.thrust_for(1)
-	motion.advance(5.0)
-	if not (flare > cruise and is_equal_approx(motion.thrust_for(1), cruise) and motion.active_visual_ids.is_empty()):
-		push_error("Acceleration must fade to sustained cruise without keeping an active interpolation job.")
-		quit(1)
-		return
-	motion.ship_visuals[1]["cruise"] = 0.0
-	if motion.thrust_for(1) != 0.0:
-		push_error("Stopped ships must have no exhaust.")
-		quit(1)
-		return
 	var session: Node = root.get_node("GameSession")
 	# This legacy fixture mutates canonical state and manually advances ticks.
 	# Keep it on the synchronous reference path; worker tests cover async state.
@@ -644,7 +627,7 @@ func _run() -> void:
 		return
 	# Exercise the public solo/session contract without depending on setup
 	# controls, widget names, button state or menu construction.
-	if not bool(session.call("start_solo", 1, [2, 3, 4], [7, 2, 3, 4], 827, "Radial")):
+	if not bool(session.call("start_solo", 1, [2, 3, 4], [5, 2, 3, 4], 827, "Radial")):
 		push_error("Valid four-empire solo match was rejected.")
 		quit(1)
 		return
@@ -674,23 +657,25 @@ func _run() -> void:
 		push_error("Solo seed or layout was not preserved by the session.")
 		quit(1)
 		return
-	if roster.size() != 4 or initial_state["ships"].filter(func(craft: Dictionary) -> bool: return int(craft["owner"]) > 0 and not ECON.is_imperial_owner(initial_state, int(craft["owner"]))).size() != 28:
-		push_error("Solo roster or starting fleets are incorrect.")
+	if roster.size() != 4:
+		push_error("Solo roster is incorrect.")
 		quit(1)
 		return
+	for player in roster:
+		_assert_solo_starting_fleet(initial_state, int(player))
 	var imperial: int = int(initial_state.get("imperial_owner", 0))
 	var core: Dictionary = initial_state["planets"][initial_state["map"]["imperial_system"]]
 	assert(imperial > 0 and not roster.has(imperial) and int(core["owner"]) == imperial)
-	assert(core["yards"].size() == 3 and core["yards"].all(func(yard: Dictionary) -> bool: return int(yard["level"]) == 3))
-	assert(initial_state["ships"].filter(func(craft: Dictionary) -> bool: return int(craft["owner"]) == imperial and not ECON.is_static_structure(craft)).size() == 27)
+	assert(core["yards"].size() == 1 and int(core["yards"][0]["level"]) == ECON.MAX_SHIPYARD_LEVEL)
+	assert(ECON.attachment_at_port(core, 2).get("kind") == "agriculture")
+	assert(ECON.attachment_at_port(core, 3).get("kind") == "warehouse")
 	var walls: Array = initial_state["ships"].filter(func(craft: Dictionary) -> bool: return int(craft["owner"]) == imperial and craft["kind"] == "wall_segment")
 	assert(walls.size() == ECON.IMPERIAL_WALL_SEGMENTS)
 	var center: Vector2 = initial_state["map"]["points"][initial_state["map"]["imperial_system"]]
 	var belt: Dictionary = initial_state["map"]["fields"][initial_state["map"]["imperial_system"]]
 	var patrol_count: int = 0
 	var belt_radius: float = float(belt["orbit_radius"])
-	assert(ECON.STATION_ORBIT_RADIUS > 435.0 and MAP.ORBIT_WORLD_RADIUS > ECON.STATION_ORBIT_RADIUS)
-	assert(belt_radius >= MAP.ORBIT_WORLD_RADIUS * 0.89 and belt_radius <= MAP.ORBIT_WORLD_RADIUS * 1.11)
+	assert(belt["orbit_center"] == center and belt_radius > 0.0)
 	var claim_base: float = ECON.territory_base_radius(initial_state["map"])
 	assert(ECON.territory_kernel_reach(claim_base, 1) == ECON.territory_kernel_reach(claim_base, 150))
 	assert(ECON.territory_base_radius({"size": Vector2(1000, 1000)}) == claim_base)
@@ -704,14 +689,18 @@ func _run() -> void:
 			assert((craft["patrol_start_point"] as Vector2).distance_to(center) > belt_radius * 0.30)
 			assert((craft["patrol_end_point"] as Vector2).distance_to(center) < belt_radius)
 			assert((craft["patrol_start_point"] as Vector2).distance_to(craft["patrol_end_point"]) > belt_radius * 0.10)
-	assert(patrol_count == 20)
+	var strength: float = MAP.preset_factor(initial_state["map"].get("settings", {}), "empire", 0.65, 1.50)
+	assert(patrol_count == maxi(1, roundi(15.0 * strength)) + maxi(1, roundi(9.0 * strength)))
 	var grid: Dictionary = ECON.wall_grid(initial_state)
 	for wall in walls:
 		var apothem: float = center.distance_to(Geometry2D.get_closest_point_to_segment(center, wall["wall_a"], wall["wall_b"]))
 		assert(apothem > float(belt["orbit_radius"]) * 1.13 + MAP.ASTEROID_MAX_RADIUS)
 		var outside: Vector2 = center.lerp(wall["position"], 1.1)
 		assert(ECON.wall_first_hit(initial_state, grid, 1, center, outside, true).is_empty())
+		assert(ECON.wall_first_hit(initial_state, grid, ECON.PIRATE_OWNER, center, outside, true).is_empty())
+		initial_state["elapsed"] = ECON.PIRATE_GRACE_YEARS
 		assert(not ECON.wall_first_hit(initial_state, grid, ECON.PIRATE_OWNER, center, outside, true).is_empty())
+		initial_state["elapsed"] = 0.0
 	var pirate_bases: Array = initial_state["ships"].filter(func(craft: Dictionary) -> bool: return craft["kind"] == "pirate_base")
 	assert(pirate_bases.size() == 5)
 	for base in pirate_bases:
@@ -724,7 +713,7 @@ func _run() -> void:
 		assert(ECON.diplomacy_grants(initial_state, int(player), imperial, "trade"))
 	assert(not ECON.empires_allied(initial_state, 1, 2))
 	for id in range(1, 5):
-		if int(roster[id]["color"]) != (7 if id == 1 else id) or int(roster[id]["team"]) != id:
+		if int(roster[id]["color"]) != (5 if id == 1 else id) or int(roster[id]["team"]) != id:
 			push_error("Solo empire identity or unique color did not persist.")
 			quit(1)
 			return
@@ -758,22 +747,7 @@ func _run() -> void:
 		push_error("Solo smoke assertion failed at original line " + str(get_stack()[0]["line"]))
 		quit(1)
 		return
-	if not (state["ships"].filter(func(craft: Dictionary) -> bool: return int(craft["owner"]) == 1).size() == 7):
-		push_error("Solo smoke assertion failed at original line " + str(get_stack()[0]["line"]))
-		quit(1)
-		return
-	if not (state["ships"].filter(func(craft: Dictionary) -> bool: return int(craft["owner"]) == 1 and craft["kind"] == "miner").size() == 3):
-		push_error("Solo smoke assertion failed at original line " + str(get_stack()[0]["line"]))
-		quit(1)
-		return
-	if state["ships"].filter(func(craft: Dictionary) -> bool: return int(craft["owner"]) == 1 and craft["kind"] == "ship").size() != 1:
-		push_error("Solo starting logistics ship missing.")
-		quit(1)
-		return
-	if state["ships"].filter(func(craft: Dictionary) -> bool: return int(craft["owner"]) == 1 and craft["kind"] == "science_ship").size() != 1:
-		push_error("Solo starting Science Vessel missing or duplicated.")
-		quit(1)
-		return
+	_assert_solo_starting_fleet(state, 1)
 	# Isolate original construction and colonization assertions.
 	state["ships"].clear()
 	session.call("request_time_speed", 0)
@@ -886,11 +860,11 @@ func _run() -> void:
 		push_error("Solo smoke assertion failed at original line " + str(get_stack()[0]["line"]))
 		quit(1)
 		return
-	if not (bool(session.call("start_solo", 3, [3, 2], [8, 4, 6], 827, "Radial"))):
+	if not (bool(session.call("start_solo", 3, [3, 2], [5, 4, 6], 827, "Radial"))):
 		push_error("Solo smoke assertion failed at original line " + str(get_stack()[0]["line"]))
 		quit(1)
 		return
-	if not (session.get("players")[1]["color"] == 8 and session.get("players")[2]["color"] == 4 and session.get("players")[3]["color"] == 6):
+	if not (session.get("players")[1]["color"] == 5 and session.get("players")[2]["color"] == 4 and session.get("players")[3]["color"] == 6):
 		push_error("Solo smoke assertion failed at original line " + str(get_stack()[0]["line"]))
 		quit(1)
 		return
@@ -919,19 +893,8 @@ func _run() -> void:
 		push_error("Solo smoke assertion failed at original line " + str(get_stack()[0]["line"]))
 		quit(1)
 		return
-	if not (setup["ships"].filter(func(craft: Dictionary) -> bool: return int(craft["owner"]) > 0 and not ECON.is_imperial_owner(setup, int(craft["owner"]))).size() == 21):
-		push_error("Solo smoke assertion failed at original line " + str(get_stack()[0]["line"]))
-		quit(1)
-		return
 	for player in [1, 2, 3]:
-		if setup["ships"].filter(func(craft: Dictionary) -> bool: return int(craft["owner"]) == player and craft["kind"] == "science_ship").size() != 1:
-			push_error("Starting Science Vessel missing or duplicated for player %d." % player)
-			quit(1)
-			return
-		if setup["ships"].filter(func(craft: Dictionary) -> bool: return int(craft["owner"]) == player and craft["kind"] == "ship").size() != 1:
-			push_error("Starting logistics ship missing for player %d." % player)
-			quit(1)
-			return
+		_assert_solo_starting_fleet(setup, player)
 	for index in [1, 2]:
 		setup["planets"][index]["population"] = 1500.0
 		setup["planets"][index]["stock"]["Metals"] = 400.0

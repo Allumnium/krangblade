@@ -2,7 +2,7 @@
 
 Observations and proposals are not approved work; agreed tasks belong in [TODO.md](TODO.md). [THOUGHTS_ARCHIVE.md](THOUGHTS_ARCHIVE.md) preserves resolved observations, superseded designs and consolidated version history. Older notes below can still contain useful open questions; their historical version and validation status do not describe current main.
 
-- Validation baseline: The [v0.229.15 main run](https://github.com/Allumnium/krangblade/actions/runs/47758464810) got past the parser and failed in the legacy lobby fixture and normal two-/three-peer ENet. The lobby fixture now passes locally against the six-player limit. Normal two-peer ENet reproduces the pause at year zero because the fixture waits for retired Orbital Housing; switching to Habitation reaches the later gameplay checks, which still need migration. The two-peer Individual Laboratory scenario passes.
+- Validation baseline: The [v0.229.15 main run](https://github.com/Allumnium/krangblade/actions/runs/47758464810) got past the parser and failed in the legacy lobby fixture and normal two-/three-peer ENet. The six-player lobby fixture and current solo lifecycle now pass locally. Normal two-peer ENet reproduces the pause at year zero because the fixture waits for retired Orbital Housing; switching to Habitation reaches the later gameplay checks, which still need migration. The two-peer Individual Laboratory scenario passes.
 
 - Mining pacing (v0.229.5): Shallower deposits and barren rocks may increase how often Harvesters spend time traveling between deposits. Check time spent mining versus in transit and whether nearby belts still support the intended opening before adjusting logistics.
 
