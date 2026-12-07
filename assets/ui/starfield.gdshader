@@ -3,9 +3,6 @@ render_mode unshaded;
 
 uniform vec2 camera_shift = vec2(0.0);
 uniform float camera_zoom_log = 0.0;
-// Optional normalized rectangle in the main backdrop, for auxiliary cameras.
-uniform vec4 camera_reference_rect = vec4(0.0);
-uniform float camera_reference_aspect = 0.0;
 
 // Stable grid-hashed star layers. No external textures or gameplay state.
 float hash(vec2 p) {
@@ -31,10 +28,6 @@ vec2 parallax_uv(vec2 p, vec2 center, float depth) {
 void fragment() {
 	vec2 uv = UV;
 	float aspect = SCREEN_PIXEL_SIZE.y / SCREEN_PIXEL_SIZE.x;
-	if (camera_reference_aspect > 0.0) {
-		uv = camera_reference_rect.xy + uv * camera_reference_rect.zw;
-		aspect = camera_reference_aspect;
-	}
 	vec2 p = uv * vec2(aspect, 1.0);
 	float haze = exp(-length((uv - vec2(0.31, 0.42)) * vec2(1.2, 2.5)) * 3.0);
 	float rim = exp(-length((uv - vec2(0.83, 0.17)) * vec2(2.0, 1.7)) * 4.0);

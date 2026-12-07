@@ -7001,18 +7001,6 @@ func _update_unit_camera(state: Dictionary, poses: Dictionary, delta: float) -> 
 	preview_celestial.orbit_seed = celestial_view.orbit_seed
 	preview_celestial.orbit_visual_time = celestial_view.orbit_visual_time
 	preview_celestial.update_planet_detail(state, frame_dt, preview_fit, preview_zoom)
-	# Sample the same procedural starfield at the corresponding main-camera
-	# coordinates. The finished image rotates along with the rest of the scene.
-	var material: ShaderMaterial = selection_inspector.preview_backdrop.material as ShaderMaterial
-	var main_material: ShaderMaterial = space_backdrop.material as ShaderMaterial
-	if material != null and main_material != null:
-		var reference_size: Vector2 = space_backdrop.size.max(Vector2.ONE)
-		var extent: Vector2 = square * (_fit() * camera.zoom / maxf(0.000001, preview_fit * preview_zoom))
-		var origin: Vector2 = _screen_point(preview_center) - extent * 0.5
-		material.set_shader_parameter("camera_reference_rect", Vector4(origin.x / reference_size.x, origin.y / reference_size.y, extent.x / reference_size.x, extent.y / reference_size.y))
-		material.set_shader_parameter("camera_reference_aspect", reference_size.x / reference_size.y)
-		material.set_shader_parameter("camera_shift", main_material.get_shader_parameter("camera_shift"))
-		material.set_shader_parameter("camera_zoom_log", main_material.get_shader_parameter("camera_zoom_log"))
 	preview_camera_ready = true
 	selection_inspector.show_camera(Vector2.UP if structure_valid or not subject.is_empty() else pose["direction"])
 	selection_inspector.preview_canvas.queue_redraw()

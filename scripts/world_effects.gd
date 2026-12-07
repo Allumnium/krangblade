@@ -18,7 +18,7 @@ var blaster_visuals: Dictionary = {} # local shot playback, fixed world origin a
 var blaster_visual_seed: int = -1
 var blaster_prune_frame: int = -1
 
-# Use the same small, resource-colored outlined text as planetary output.
+# Show pickups, not ongoing extraction. Planetary output has its own overlay.
 # Poses already enforce live hull visibility; never draw sensor-only contacts.
 func draw_collection_text(state: Dictionary, poses: Dictionary, bounds: Rect2, canvas: Control, font: Font) -> void:
 	var elapsed: float = float(state.get("elapsed", 0.0))

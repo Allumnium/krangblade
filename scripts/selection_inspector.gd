@@ -25,7 +25,6 @@ var preview_ship: Dictionary = {}
 var preview_display: Control
 var preview_image: TextureRect
 var preview_empty: Label
-var preview_backdrop: ColorRect
 var preview_fog: Control
 const PORTRAIT_GREEN = Color("#55c88b")
 const PORTRAIT_ORANGE = Color("#eaa04c")
@@ -118,7 +117,7 @@ func build_preview(parent: Container) -> void:
 	preview_viewport.gui_disable_input = true
 	preview_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	preview_display.add_child(preview_viewport)
-	preview_backdrop = ColorRect.new()
+	var preview_backdrop := ColorRect.new()
 	preview_backdrop.set_script(preload("res://scripts/space_background.gd"))
 	preview_viewport.add_child(preview_backdrop)
 	preview_backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)

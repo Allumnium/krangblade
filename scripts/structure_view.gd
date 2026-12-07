@@ -192,6 +192,19 @@ func _draw_shipyard_construction(state: Dictionary, index: int, job: Dictionary,
 	if u > 0.0:
 		world_batches.queue_overview_hull(hull_art.hull_texture("shipyard", tint, true), point, axis.orthogonal().angle(), half * smoothstep(0.0, 1.0, u))
 
+func _draw_ship_under_construction(kind: String, owner: int, point: Vector2, axis: Vector2, scale: float, progress: float, tint: Color) -> void:
+	if HULL_ART.has_authored_sprite(kind):
+		var half: float = hull_art.texture_half_size(kind) * HULL_ART.visual_scale(kind) * scale
+		var rect := Rect2(-Vector2.ONE * half, Vector2.ONE * half * 2.0)
+		map_canvas.draw_set_transform(point, axis.angle() + HULL_ART.canvas_sprite_heading_offset(kind))
+		map_canvas.draw_texture_rect(hull_art.hull_texture(kind, tint, true, owner), rect, false, Color(1.0, 1.0, 1.0, 0.70 * progress))
+		map_canvas.draw_texture_rect(hull_art.construction_outline(kind, owner), rect, false, Color(tint.lightened(0.45), lerpf(0.55, 1.0, progress)))
+		map_canvas.draw_set_transform(Vector2.ZERO)
+		return
+	var shape: Array = HULL_ART.HULL_OUTLINES.get(kind, HULL_ART.FREIGHTER_OUTLINE)
+	var hull: PackedVector2Array = hull_art.polygon(point, axis * scale * 0.5, -axis.orthogonal() * scale * 0.5, shape)
+	draw_construction_shape(map_canvas, hull, progress, tint, 0.75 * scale)
+
 func draw_shipyards(state: Dictionary, index: int, tint: Color, elapsed: float, selected: int, selected_yard: int, building_selection_kind: String, selected_buildings: Dictionary) -> void:
 	if float(ship_scale.call(true)) < MODULE_DETAIL_SCALE:
 		return
@@ -230,11 +243,7 @@ func draw_shipyards(state: Dictionary, index: int, tint: Color, elapsed: float, 
 			if not ECONOMY.SHIP_KINDS.has(job["kind"]):
 				continue
 			var u: float = clampf(float(job["progress"]) / float(job["work"]), 0.0, 1.0)
-			var shape: Array = HULL_ART.HULL_OUTLINES.get(str(job["kind"]), HULL_ART.FREIGHTER_OUTLINE)
-			var hull := PackedVector2Array()
-			for vertex in shape:
-				hull.append(point + side * vertex.x * scale * 0.5 + axis * vertex.y * scale * 0.5)
-			draw_construction_shape(map_canvas, hull, u, tint, 0.75 * scale)
+			_draw_ship_under_construction(str(job["kind"]), int(planet["owner"]), point, side, scale, u, tint)
 			break
 
 
