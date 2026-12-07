@@ -14,6 +14,8 @@ Observations and proposals are not approved work; agreed tasks belong in [TODO.m
 
 - Ring geometry (v0.229.9): Port art, detail picking and camera framing share a client position outside the ring. The radius used by connectors and cargo samples an opaque annulus across 720 bearings of the diffuse map; recheck that annulus if the station art changes.
 
+- Overview ports (v0.229.11): The station row uses observed attachments and command glyphs, distinguishing Crystal Incubation from Metals production. Keep remembered rows read-only, and keep build button centers shared with exact-port picking.
+
 - Module lighting (v0.229.8–v0.229.10): Keep furnace and dome pools in sprite UV space. They stay aligned at all port rotations and do not compete with nearby stars for world-light slots. The furnace follows the same fog-observed station stock as its hull; it does not read live stock through fog. Warehouse has an authored normal map and stellar lighting, but no local emitter.
 
 - Rendered lighting validation: On Windows/NVIDIA, the small Probe has too few sampled pixels in some directions on both v0.229.6 and v0.229.7. Station and Outpost passed all 64 cases each. Diagnose Probe coverage separately without weakening the directional criterion.

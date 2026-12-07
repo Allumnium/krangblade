@@ -18,6 +18,7 @@
 
 ## Art and selection
 
+- 2026-12-06 - v0.229.11: Show installed module roles in station overview rows, with reserved-port rings and exact-port build buttons. Checked all eight glyphs, overview and detail port selection, and solo return at 1280x720 and 1024x680; import and two-peer threaded ENet passed.
 - 2026-12-06 - v0.229.10: Integrate the Warehouse sprite and normal map at the shared station module scale. Verified construction, rendering, selection and solo return at 1280x720 and 1024x680, 64 stellar direction cases per module, import, and two-peer ENet. Storage rules are unchanged.
 - 2026-12-06 - v0.229.9: Space port art outside the ring, enlarge station modules, and anchor connectors and cargo effects on the solid rim. Verified inbound/outbound cargo pixels, module and shipyard picking, exact free-port selection in two window sizes, module lighting, and two-peer ENet. Authority geometry is unchanged.
 - 2026-12-06 - v0.229.8: Integrate Industry and Agriculture module art. The orange furnace lights only with positive station Metals stock; the Agriculture dome is always lit. Verified rendered stock transitions, 64 stellar lighting cases per hull, native solo picking at 1280x720 and 1024x680, and threaded two-peer ENet.
