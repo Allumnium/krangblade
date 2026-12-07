@@ -28,14 +28,12 @@ static func _draw_nebulae(canvas: Control, map_data: Dictionary, project: Callab
 		var radius: float = float(cloud["radius"]) * scale
 		if not bounds.grow(radius).has_point(center):
 			continue
-		var ring := PackedVector2Array()
-		for vertex in cloud["outline"]:
-			ring.append(project.call(vertex))
 		var gas_detail: float = NEBULA_VIEW.detail(radius) if detailed else 0.0
 		if gas_detail < 1.0:
-			canvas.draw_colored_polygon(ring, Color(tint, (0.21 if detailed else 0.38) * (1.0 - gas_detail)))
-		ring.append(ring[0])
-		canvas.draw_polyline(ring, Color(tint, lerpf(0.78, 0.55, gas_detail)), 1.25 if detailed else 1.5, true)
+			var footprint := PackedVector2Array()
+			for vertex in cloud["outline"]:
+				footprint.append(project.call(vertex))
+			canvas.draw_colored_polygon(footprint, Color(tint, (0.32 if detailed else 0.48) * (1.0 - gas_detail)))
 		if detailed and radius > 24.0 and bounds.has_point(center):
 			var title: String = cloud["name"]
 			var width: float = ThemeDB.fallback_font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x

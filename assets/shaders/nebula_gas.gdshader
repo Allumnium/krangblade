@@ -27,19 +27,26 @@ float noise_field(vec2 p) {
 		mix(hash_cell(cell + vec2(0.0, 1.0)), hash_cell(cell + vec2(1.0)), f.x), f.y);
 }
 
+float puff(vec2 point, vec2 center, float radius) {
+	return 1.0 - smoothstep(0.10, 1.0, length(point - center) / radius);
+}
+
 void fragment() {
-	vec2 drift = vec2(TIME * 0.006, -TIME * 0.004);
-	vec2 p = cloud_position * 3.2 + noise_origin;
-	float broad = noise_field(p + drift);
-	float eddies = noise_field(mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8)) * p * 1.9 - drift);
-	float gas = smoothstep(0.24, 0.72, broad * 0.69 + eddies * 0.31);
-	vec2 flow = vec2(p.x * 1.7 + p.y * 0.8, p.y * 3.7 - p.x * 1.4);
-	float filaments = noise_field(flow + vec2(broad * 2.7, eddies * 2.5) + drift);
-	float filigree = noise_field(flow * 2.1 - drift);
-	float dust = noise_field(flow * 5.3 + drift);
-	float strands = smoothstep(0.43, 0.85, filaments * 0.62 + filigree * 0.27 + dust * 0.11);
-	vec3 violet = mix(vec3(0.23, 0.10, 0.39), vec3(0.56, 0.24, 0.74), gas);
-	vec3 color = mix(violet, vec3(0.27, 0.61, 0.88), strands * 0.83);
-	float feather = smoothstep(0.0, 0.20, interior);
-	COLOR = vec4(color, feather * (0.06 + gas * (0.37 + dust * 0.13) + strands * 0.20) * opacity);
+	vec2 drift = vec2(TIME * 0.005, -TIME * 0.003);
+	vec2 p = cloud_position * 2.8 + noise_origin;
+	float cushion = noise_field(p * 0.64 + drift);
+	float grain = noise_field(p * 2.3 - drift);
+	vec2 body = cloud_position + vec2(cushion - 0.5, grain - 0.5) * 0.12;
+	vec2 shift = (fract(noise_origin * 0.37) - 0.5) * 0.19;
+	float clear = 1.0 - 0.79 * puff(body, vec2(-0.17, -0.29) + shift, 0.47);
+	clear *= 1.0 - 0.71 * puff(body, vec2(0.30, -0.17) - shift, 0.42);
+	clear *= 1.0 - 0.66 * puff(body, vec2(-0.34, 0.13) - shift, 0.38);
+	clear *= 1.0 - 0.77 * puff(body, vec2(0.10, 0.17), 0.51);
+	clear *= 1.0 - 0.60 * puff(body, vec2(0.01, 0.47) + shift, 0.34);
+	float density = (1.0 - clear) * 0.84 + cushion * 0.11 + grain * 0.05;
+	float light = smoothstep(0.13, 0.77, density);
+	vec3 shadow = vec3(0.26, 0.19, 0.47);
+	vec3 lit = mix(vec3(0.69, 0.47, 0.82), vec3(0.41, 0.58, 0.83), cushion);
+	float feather = smoothstep(0.0, 0.34, interior);
+	COLOR = vec4(mix(shadow, lit, light), feather * (0.15 + density * 0.61) * opacity);
 }
