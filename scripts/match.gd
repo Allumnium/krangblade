@@ -2640,6 +2640,7 @@ func _draw_command_overlay_content(state: Dictionary) -> void:
 	REGIONAL_VIEW.draw(queued_order_overlay, state["map"], _screen_point, _fit() * camera.zoom, func(id: int) -> bool: return fog_state.discovered(state, _me(), "gates", id), state.get("regional_gate_deadlines", {}), float(state["elapsed"]), true, func(id: int) -> bool: return gate_status.has(id) or _fog_visible(state["map"]["gates"][id]["position"]))
 	var poses: Dictionary = {}
 	var service_refs: Dictionary = {}
+	var sensed_points: Dictionary = {}
 	var all_refs: Dictionary = _frame_service_refs(state)
 	if not selected_units.is_empty():
 		poses = _ship_poses(state)
@@ -2649,6 +2650,8 @@ func _draw_command_overlay_content(state: Dictionary) -> void:
 			var visible: bool = poses.has(id) if ref.get("kind", "") == "ship" else _fog_visible(ref.get("position", Vector2.INF))
 			if own or visible:
 				service_refs[id] = ref
+			elif ref.get("kind", "") == "ship" and not fog_state.observing and fog_state.is_sensor_contact(id):
+				sensed_points[id] = _sensor_marker_point(state, ref["entity"])
 	_draw_construction_preview(state)
 	var hack_poses: Dictionary = _ship_poses(state)
 	for lab in state["ships"]:
@@ -2703,7 +2706,7 @@ func _draw_command_overlay_content(state: Dictionary) -> void:
 			if not selected_units.has(id) or not poses.has(id) or int(craft["owner"]) != _me():
 				continue
 			var start: Vector2 = poses[id]["point"]
-			order_view.draw_single_command_line(state, order_graph, craft, start, poses, service_refs)
+			order_view.draw_single_command_line(state, order_graph, craft, start, poses, service_refs, sensed_points)
 			var active_order: Dictionary = craft.get("unit_order", {})
 			var order_tint: Color = order_view.order_color(craft, active_order)
 			if craft.has("patrol_from"):
@@ -2737,7 +2740,7 @@ func _draw_command_overlay_content(state: Dictionary) -> void:
 				order_view.draw_destination_ghost(craft["kind"], destination, active_order.get("heading", destination - start), order_tint)
 	if not selected_units.is_empty():
 		# The queue renderer cheaply skips ships without queued/patrol legs.
-		order_view.draw_queued_chains(queued_order_overlay, state, poses, service_refs, selected_units, viewport_bounds, _fog_visible)
+		order_view.draw_queued_chains(queued_order_overlay, state, poses, service_refs, sensed_points, selected_units, viewport_bounds, _fog_visible)
 	if formation_mode != "guard":
 		order_view.draw_formation_preview(state, formation_button, formation_length, formation_mode, formation_path, _formation_orders, _selected_owned_units)
 	_draw_guard_circle_overlay(state)
@@ -2847,9 +2850,12 @@ func _draw_fog_content() -> void:
 					if bounds.grow(2.0).has_point(dot):
 						fog_overlay.draw_circle(dot, 1.25, Color(0.30, 0.85, 0.90, 0.82), true, -1.0, true)
 		if not fog_state.observing and not poses.has(id) and fog_state.is_sensor_contact(id):
-			var point: Vector2 = _screen_point(ship_motion.world_position(ship, state["map"]["points"], session))
+			var point: Vector2 = _sensor_marker_point(state, ship)
 			if bounds.has_point(point):
 				fog_overlay.draw_circle(point, 3.0, _overview_flag_color(owner), true, -1.0, true)
+
+func _sensor_marker_point(state: Dictionary, ship: Dictionary) -> Vector2:
+	return _screen_point(ship_motion.world_position(ship, state["map"]["points"], session))
 
 func _draw_rock_selection(canvas: Control, rock: Dictionary, scale: float, position: Vector2) -> void:
 	var radius: float = maxf(4.0, float(rock["radius"]) * scale * sqrt(MAP.asteroid_size_fraction(rock)) + 3.0)
@@ -5442,7 +5448,7 @@ func _entity_hit(state: Dictionary, point: Vector2, prefer_hostile_station: bool
 		var id: int = int(ship["id"])
 		if not fog_state.is_sensor_contact(id):
 			continue
-		var center: Vector2 = _screen_point(ship_motion.world_position(ship, state["map"]["points"], session))
+		var center: Vector2 = _sensor_marker_point(state, ship)
 		var distance: float = point.distance_to(center)
 		if distance < nearest:
 			nearest = distance

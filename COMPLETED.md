@@ -1,5 +1,9 @@
 # Solarchy — completed work
 
+## Fleet commands
+
+- 2026-12-07 - v0.230.1: Spread fighters on shared move orders without colliders and draw active and queued attacks to sensor-only contacts. The focused flight held 68 units of separation from halfway to arrival (30-unit missile splash radius); queue, drag, single-hull and map-edge orders passed. Native Godot verified sensor-circle picking and rendered attack lines in sensor-only and full vision, with no line after contact was lost.
+
 ## Station economy
 
 - 2026-12-07 - v0.230.0 (REG-3): Make station Laboratories the sole research source in live matches, with separate faction projects and no Council ballot or research favor. Updated the tutorial and Codex. Focused research rules, solo tutorial, campaign preview, and real two-peer Crown and Individual research checks passed.

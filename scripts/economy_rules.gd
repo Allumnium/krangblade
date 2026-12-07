@@ -15845,17 +15845,23 @@ static func armada_hull_radius(kind: String) -> float:
 		"destroyer": return 65.0
 	return 55.0
 
-static func armada_slots(units: Array, axis: Vector2) -> Dictionary:
+static func armada_slots(units: Array, axis: Vector2, origins: Dictionary = {}) -> Dictionary:
 	var roles: Array = [[], [], [], []]
 	for craft in units:
 		roles[_armada_role(str(craft["kind"]))].append(craft)
 	var rows: Array = []
 	var total_depth: float = 0.0
 	const GAP: float = 24.0
+	var lateral: Vector2 = axis.orthogonal()
 	for members in roles:
-		members.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a["id"]) < int(b["id"]))
+		if origins.is_empty():
+			members.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a["id"]) < int(b["id"]))
+		elif members.size() > 6:
+			members.sort_custom(_formation_origin_before.bind(origins, axis, true))
 		for first in range(0, members.size(), 6):
 			var row: Array = members.slice(first, mini(first + 6, members.size()))
+			if not origins.is_empty():
+				row.sort_custom(_formation_origin_before.bind(origins, lateral, false))
 			var width: float = GAP * float(row.size() - 1)
 			var radius: float = 0.0
 			for craft in row:
@@ -15872,10 +15878,17 @@ static func armada_slots(units: Array, axis: Vector2) -> Dictionary:
 		var left: float = -float(row["width"]) * 0.5
 		for craft in row["members"]:
 			var hull: float = armada_hull_radius(str(craft["kind"]))
-			result[int(craft["id"])] = axis * forward + axis.orthogonal() * (left + hull)
+			result[int(craft["id"])] = axis * forward + lateral * (left + hull)
 			left += hull * 2.0 + GAP
 		front -= radius * 2.0 + GAP
 	return result
+
+static func _formation_origin_before(a: Dictionary, b: Dictionary, origins: Dictionary, axis: Vector2, descending: bool) -> bool:
+	var first: float = (origins[a["id"]] as Vector2).dot(axis)
+	var second: float = (origins[b["id"]] as Vector2).dot(axis)
+	if first == second:
+		return int(a["id"]) < int(b["id"])
+	return first > second if descending else first < second
 
 # Use the existing per-hull movement integrator and command admission;
 # role slots define actual world-space destinations rather than teleports.
@@ -18656,61 +18669,120 @@ static func authority_unit_hold_for(state: Dictionary, id: int, ids: Array, rele
 		return true
 	return false
 
-# Expand each shared Armada center into authoritative role slots.
-# Explicit facing from a drag takes precedence over direction of travel.
-static func _armada_position_orders(state: Dictionary, owner: int, orders: Array) -> Array:
+static func _position_order_group(craft: Dictionary, order: Dictionary) -> Array:
+	var armada: int = armada_id(craft)
+	if armada > 0:
+		return [armada, order["point"]]
+	if craft["kind"] == "fighter" and not order.has("heading"):
+		return [0, order["point"], order.get("target"), bool(order.get("move_only", false))]
+	return []
+
+# Fit the formation as a whole before clipping individual slots, so a
+# click on the edge doesn't stack every outlying fighter at the same point.
+static func _fighter_formation_center(map_data: Dictionary, point: Vector2, slots: Dictionary) -> Vector2:
+	var low: Vector2 = Vector2.ZERO
+	var high: Vector2 = Vector2.ZERO
+	var radius: float = 0.0
+	for offset: Vector2 in slots.values():
+		low = low.min(offset)
+		high = high.max(offset)
+		radius = maxf(radius, offset.length())
+	var bounds: Vector2 = map_data["size"]
+	if not map_data.has("regions"):
+		return point.clamp(-low, (bounds - Vector2.ONE - high).max(-low)).clamp(Vector2.ZERO, bounds - Vector2.ONE)
+	var region_id: int = REGIONAL_TOPOLOGY.region_at(map_data, point)
+	var region: Dictionary = map_data["regions"][region_id]
+	var center: Vector2 = region["center"]
+	var playable_radius: float = float(region["radius"])
+	for offset: Vector2 in slots.values():
+		if (point + offset).distance_squared_to(center) > playable_radius * playable_radius:
+			return center + (point - center).limit_length(maxf(0.0, playable_radius - radius - 1.0))
+	return point
+
+static func _formation_position_orders(state: Dictionary, owner: int, orders: Array, append: bool) -> Array:
 	var by_id: Dictionary = {}
 	for craft in state["ships"]:
-		if int(craft["owner"]) == owner and armada_id(craft) > 0:
+		if int(craft["owner"]) == owner and (armada_id(craft) > 0 or craft["kind"] == "fighter"):
 			by_id[int(craft["id"])] = craft
 	if by_id.is_empty():
 		return orders
 	var groups: Dictionary = {}
 	var headings: Dictionary = {}
-	for entry in orders:
+	var entry_groups: Dictionary = {}
+	var graph: Dictionary = military_graph(state)
+	for index in orders.size():
+		var entry: Variant = orders[index]
 		if not entry is Dictionary or not entry.get("ids") is Array or not entry.get("order") is Dictionary:
 			continue
 		var order: Dictionary = entry["order"]
 		if order.get("kind", "") != "position" or not order.get("point") is Vector2 or not (order["point"] as Vector2).is_finite():
 			continue
-		for member in entry["ids"]:
+		var ids: Array = entry["ids"]
+		# A multi-ID entry must still pass admission before splitting it into slots.
+		if ids.size() > 1:
+			var owned: Array = _owned_units(state, owner, ids)
+			if owned.is_empty() or not owned.all(func(craft: Dictionary) -> bool: return _valid_unit_order(state, graph, craft, order, append)):
+				continue
+		var members: Dictionary = {}
+		for member in ids:
 			if not member is int or not by_id.has(member):
 				continue
-			var key: Array = [armada_id(by_id[member]), order["point"]]
+			var craft: Dictionary = by_id[member]
+			var key: Array = _position_order_group(craft, order)
+			if key.is_empty() or (key[0] == 0 and (bool(craft.get("rogue", false)) or not _valid_unit_order(state, graph, craft, order, append))):
+				continue
 			if not groups.has(key):
-				groups[key] = []
+				groups[key] = {}
 			if _valid_order_heading(order.get("heading")):
 				headings[key] = (order["heading"] as Vector2).normalized()
-			if not groups[key].has(by_id[member]):
-				groups[key].append(by_id[member])
+			groups[key][member] = craft
+			members[member] = key
+		if not members.is_empty():
+			entry_groups[index] = members
 	var destinations: Dictionary = {}
-	var graph: Dictionary = military_graph(state)
 	for key in groups:
-		var units: Array = groups[key]
+		var units: Array = groups[key].values()
 		if units.size() < 2:
 			continue
 		var point: Vector2 = key[1]
+		var loose_fighters: bool = key[0] == 0
 		var axis: Vector2 = headings.get(key, _armada_centroid(units).direction_to(point))
+		var origins: Dictionary = {}
+		if loose_fighters:
+			var origin_sum: Vector2 = Vector2.ZERO
+			for craft in units:
+				var origin: Vector2 = unit_order_origin(state, graph, craft) if append else craft["position"]
+				origins[craft["id"]] = origin
+				origin_sum += origin
+			axis = (origin_sum / float(units.size())).direction_to(point)
 		if axis.is_zero_approx():
 			axis = Vector2.RIGHT
-		var slots: Dictionary = armada_slots(units, axis)
+		var slots: Dictionary = armada_slots(units, axis, origins)
+		var center: Vector2 = _fighter_formation_center(state["map"], point, slots) if loose_fighters else point
 		for craft in units:
 			var member: int = int(craft["id"])
-			var destination: Vector2 = (point + slots[member]).clamp(Vector2.ZERO, (state["map"]["size"] as Vector2) - Vector2.ONE)
+			var destination: Vector2 = (center + slots[member]).clamp(Vector2.ZERO, (state["map"]["size"] as Vector2) - Vector2.ONE)
+			if loose_fighters:
+				destination = REGIONAL_TRANSIT.clip_motion(state["map"], point, destination)
 			var node: int = patrol_node(state, graph, owner, destination)
 			if node >= 0:
-				destinations[[member, point]] = {"point": destination, "target": node, "heading": axis}
+				var adjusted: Dictionary = {"point": destination, "target": node}
+				if not loose_fighters:
+					adjusted["heading"] = axis
+				destinations[[member, key]] = adjusted
 	if destinations.is_empty():
 		return orders
 	var result: Array = []
-	for entry in orders:
-		if not entry is Dictionary or not entry.get("ids") is Array or not entry.get("order") is Dictionary or entry["order"].get("kind", "") != "position":
+	for index in orders.size():
+		var entry: Variant = orders[index]
+		var members: Dictionary = entry_groups.get(index, {})
+		if not members.keys().any(func(member: int) -> bool: return destinations.has([member, members[member]])):
 			result.append(entry)
 			continue
 		for member in entry["ids"]:
 			var order: Dictionary = entry["order"].duplicate()
-			var adjusted: Dictionary = destinations.get([member, order.get("point", Vector2.INF)], {})
-			if not adjusted.is_empty():
+			if members.has(member):
+				var adjusted: Dictionary = destinations.get([member, members[member]], {})
 				order.merge(adjusted, true)
 			result.append({"ids": [member], "order": order})
 	return result
@@ -18719,7 +18791,7 @@ static func authority_unit_orders_for(state: Dictionary, id: int, orders: Array,
 	if not _authority_active_player(state, id) or orders.size() > state["ships"].size():
 		return false
 	var changed: bool = false
-	for entry in _armada_position_orders(state, id, orders):
+	for entry in _formation_position_orders(state, id, orders, append):
 		if entry is Dictionary and entry.get("ids") is Array and entry.get("order") is Dictionary:
 			changed = issue_unit_order(state, id, entry["ids"], entry["order"], append) or changed
 	if changed:
