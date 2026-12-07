@@ -6,7 +6,7 @@ Observations and proposals are not approved work; agreed tasks belong in [TODO.m
 - Chapter 1 opening: The scout, first objective and celestial labels compete at the initial zoom, and ready gate labels anticipate route discovery. Address these with the approved opening mission work, not with a global map-label change.
 - The [v0.230.4 core job](https://github.com/Allumnium/krangblade/actions/runs/47772120792/job/146470936899) failed before the guard and UI work, including the destroyer railgun and reusable laser fixtures. Use the current core log when prioritizing that separate validation work.
 
-- Food-limited population: In long matches, abundant empire Food can sustain growth past the former housing cap. Watch crew supply and resident tax income at mature stations before changing any Food or Habitation values.
+- Food-limited population: The header shows Food's effect on growth; exact reserve and capacity are in Trade. During long-match playtesting, watch crew supply and resident tax income at mature stations before changing any Food or Habitation values.
 
 - Structure selection (v0.230.3): A direct request to select shipyard index zero can be rejected while that system's station is selected because both use the same selection key. Check whether the shipyard attack-notice shortcut exhibits this; normal map picking clears the previous selection first.
 

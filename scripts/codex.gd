@@ -326,7 +326,7 @@ func _resources() -> void:
 	_resource_card("Food", "Supports population growth and construction. Stations produce a little Food, and Agriculture adds more.")
 	_resource_card("Crystals", "Advanced construction and research. Mine frontier deposits or build researched Incubators at stations with crystal deposits.")
 	_resource_card("GC", "Galactic Credits pay for construction and fleet upkeep. Earn them through taxes and trade.", "Galactic Credits")
-	_note("The top bar shows shared spendable stock, not cargo aboard ships or depots. Unpaid ships may defect.")
+	_note("The top bar shows spendable Metals and Crystals, not cargo. Food stock is in Trade; its growth effect is next to population. Unpaid ships may defect.")
 	_related([2, 3, 4, 6])
 
 func _population() -> void:
