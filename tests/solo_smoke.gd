@@ -1195,7 +1195,7 @@ func _run_lighting_test(module_lighting_only: bool) -> void:
 		kinds.append(label)
 	art.faction_variants["ship"] = freighter_variants
 	if module_lighting_only:
-		kinds = ["industry", "agriculture"]
+		kinds = ["industry", "agriculture", "warehouse"]
 	var rock_reference_shader := Shader.new()
 	rock_reference_shader.code = "shader_type canvas_item; render_mode unshaded; void fragment() { COLOR = texture(TEXTURE, UV); }"
 	var rock_reference := ShaderMaterial.new()
@@ -1258,7 +1258,10 @@ func _run_lighting_test(module_lighting_only: bool) -> void:
 							push_error("Missing authored lighting material: " + art.sprite_kind(texture))
 							quit(1)
 							return
-						for parameter in ["normal_map", "height_map", "occlusion_map", "specular_map"]:
+						var required_maps := ["normal_map", "height_map", "occlusion_map", "specular_map"]
+						if art.sprite_kind(texture) == "warehouse":
+							required_maps = ["normal_map"]
+						for parameter in required_maps:
 							var image_map: Texture2D = material.get_shader_parameter(parameter) as Texture2D
 							if image_map == null or image_map.get_size() != texture.get_size():
 								push_error("Missing/mismatched map %s for %s" % [parameter, art.sprite_kind(texture)])

@@ -106,7 +106,7 @@ Port art is spaced outside the large station ring. Connectors and cargo endpoint
 | Freighter | 64x64 (16 variants) | 0.750 |
 | Disruptor | 64x64 | 0.844 |
 | Station | 512x512 | 0.756 |
-| Industry, Agriculture | 256x256 | 0.422 |
+| Industry, Agriculture, Warehouse | 256x256 | 0.422 |
 | Pirate Outpost | 256x256 (former station hull) | 0.469 |
 | Shipyard I / II / III | 256x192, padded to 256x256 | 0.563 / 0.675 / 0.810 |
 

@@ -2,7 +2,7 @@
 
 Observations and proposals are not approved work; agreed tasks belong in [TODO.md](TODO.md). [THOUGHTS_ARCHIVE.md](THOUGHTS_ARCHIVE.md) preserves resolved observations, superseded designs and consolidated version history. Older notes below can still contain useful open questions; their historical version and validation status do not describe current main.
 
-- Validation baseline: The [v0.229.5 main run](https://github.com/Allumnium/krangblade/actions/runs/47735683111) failed while parsing `tests/fog_coverage_cache_test.gd`; normal two- and three-player ENet also failed before the expected transition. The focused two-player station port replication check passed locally on v0.229.6.
+- Validation baseline: The [v0.229.5 main run](https://github.com/Allumnium/krangblade/actions/runs/47735683111) failed while parsing `tests/fog_coverage_cache_test.gd`. The [v0.229.9 main run](https://github.com/Allumnium/krangblade/actions/runs/47742217909) still failed parsing and normal two- and three-player ENet; threaded peers passed. On v0.229.10 the local headless solo suite stopped at its unchanged miner-autocast defaults assertion; focused native Warehouse construction and solo return passed.
 
 - Mining pacing (v0.229.5): Shallower deposits and barren rocks may increase how often Harvesters spend time traveling between deposits. Check time spent mining versus in transit and whether nearby belts still support the intended opening before adjusting logistics.
 
@@ -14,7 +14,7 @@ Observations and proposals are not approved work; agreed tasks belong in [TODO.m
 
 - Ring geometry (v0.229.9): Port art, detail picking and camera framing share a client position outside the ring. The radius used by connectors and cargo samples an opaque annulus across 720 bearings of the diffuse map; recheck that annulus if the station art changes.
 
-- Module lighting (v0.229.8): Keep furnace and dome pools in sprite UV space. They stay aligned at all port rotations and do not compete with nearby stars for world-light slots. The furnace follows the same fog-observed station stock as its hull; it does not read live stock through fog.
+- Module lighting (v0.229.8–v0.229.10): Keep furnace and dome pools in sprite UV space. They stay aligned at all port rotations and do not compete with nearby stars for world-light slots. The furnace follows the same fog-observed station stock as its hull; it does not read live stock through fog. Warehouse has an authored normal map and stellar lighting, but no local emitter.
 
 - Rendered lighting validation: On Windows/NVIDIA, the small Probe has too few sampled pixels in some directions on both v0.229.6 and v0.229.7. Station and Outpost passed all 64 cases each. Diagnose Probe coverage separately without weakening the directional criterion.
 

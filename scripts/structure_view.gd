@@ -287,7 +287,7 @@ func draw_attachments(state: Dictionary, index: int, tint: Color, elapsed: float
 		_queue_port_connector(center, point, station_radius.call(), scale, radius)
 		var variant: String = ECONOMY.attachment_variant(module)
 		if completed and HULL_ART.has_authored_sprite(variant):
-			var emit: bool = variant == "agriculture" or float(system["stock"]["Metals"]) > 0.0
+			var emit: bool = variant == "agriculture" or (variant == "industry" and float(system["stock"]["Metals"]) > 0.0)
 			world_batches.queue_overview_hull(hull_art.hull_texture(variant, tint, true), point, axis.angle() + HULL_ART.sprite_heading_offset(variant), radius, false, -1.0, 1.0, 0.0, emit)
 		else:
 			var shape := PackedVector2Array()
