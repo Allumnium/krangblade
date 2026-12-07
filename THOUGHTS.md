@@ -2,6 +2,8 @@
 
 Observations and proposals are not approved work; agreed tasks belong in [TODO.md](TODO.md). [THOUGHTS_ARCHIVE.md](THOUGHTS_ARCHIVE.md) preserves resolved observations, superseded designs and consolidated version history. Older notes below can still contain useful open questions; their historical version and validation status do not describe current main.
 
+- Cleanup follow-up: Shield Contest is hidden from player setup but still has a real ENet fixture. Review standalone test coverage and the shelved RTS transition separately before considering any removal.
+
 - Art reference (v0.228.1): Mobile atlas cells and the Disruptor source are 64x64; station art is 256x256 and shipyard art is 256x192, padded without stretching. Keep cosmetic station extent in HullArt.STATION_RADIUS separate from EconomyRules targeting geometry. See [authored sprite scale](README.md#authored-sprite-scale); continuous zoom and differing source detail remain intentional, not strict pixel-grid snapping.
 
 CAM-5b (superseded in v0.211.0; retained for future cinematic work): illustration-first was the production decision, not a fallback. Prior full-motion shot budgets and reunion-video vertical slice are optional exploratory ideas, not campaign prerequisites. First test the same emotional reunion using still artwork, written text and voiced dialogue; defer animation selection until later.

@@ -1,5 +1,9 @@
 # Solarchy — completed work
 
+## Code maintenance
+
+- 2026-12-06 - v0.228.3 (CLEAN-1): Remove four empty match trade hooks and the unused session snapshot wrapper. No change to live trade or replication. Import/metadata, changed script parsing, codec, focused solo start/return and two-peer threaded ENet passed. The broader solo smoke mining assertion at line 422 also fails on v0.228.2.
+
 ## Documentation
 
 - 2026-12-06 - v0.228.2 (DOCS-1): Refresh README and Chapter 1 production status, separate standing guidance and active notes from version history, and archive five superseded or rejected TODO entries. Verified local links, preservation of archived version notes, unresolved task dispositions and the version-only config diff. No gameplay or code changes.

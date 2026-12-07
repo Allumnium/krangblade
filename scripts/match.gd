@@ -2137,7 +2137,6 @@ func _station_select_yards() -> void:
 	_set_building_primary(state, refs.keys()[0], "shipyard")
 	camera.following = false
 	pending_command = ""
-	_load_thresholds()
 	_refresh()
 
 func _station_upgrade_pressed(kind: String) -> void:
@@ -4021,18 +4020,6 @@ func _planet() -> Dictionary:
 func _me() -> int:
 	return 1 if bool(session.get("is_solo")) else multiplayer.get_unique_id()
 
-func _load_thresholds() -> void:
-	pass
-
-func _update_trade_stock(_p: Dictionary) -> void:
-	pass
-
-func _apply_thresholds(_minimum: float, _maximum: float, _resource: String) -> void:
-	pass
-
-func _trade_toggle(_pressed: bool, _resource: String) -> void:
-	pass
-
 func _operation(kind: String, target: String = "") -> void:
 	if building_selection_kind == "station" and selected_buildings.size() > 1:
 		var state: Dictionary = _state()
@@ -4119,7 +4106,6 @@ func _refresh() -> void:
 				# The first snapshot can arrive before the HUD containers have
 				# settled; frame again using the final unobstructed viewport.
 				call_deferred("_frame_starting_station", i)
-				_load_thresholds()
 				break
 	var ship: Dictionary = _selected_ship(state)
 	var living: Array[int] = []
@@ -4300,7 +4286,6 @@ func _refresh() -> void:
 	if neutral_system_details.visible:
 		_refresh_neutral_system_details(p)
 	_refresh_local_resources(p)
-	_update_trade_stock(p)
 	if building_selection_kind == "station" and not grouped_buildings:
 		_refresh_station_queue(p, owned)
 	if owned_station:
@@ -4936,7 +4921,6 @@ func _recall_control_group(number: int, additive: bool = false) -> void:
 		elif kind in ["shipyard", "station", "pds", "attachment"]:
 			building_selection_kind = kind
 			selected_buildings = refs
-		_load_thresholds()
 	_refresh_command_mode()
 	_refresh()
 	if center_group:
@@ -5003,7 +4987,6 @@ func _select_building_ref(ref: Vector2i, kind: String) -> void:
 		selected_buildings[ref] = int(ECONOMY.attachment_at_port(state["planets"][ref.x], ref.y).get("id", -1)) if kind == "attachment" else 0
 	camera.following = false
 	pending_command = ""
-	_load_thresholds()
 	_refresh()
 
 func _select_visible_buildings(state: Dictionary, first: Vector2i, kind: String) -> void:
@@ -5246,7 +5229,6 @@ func _select_at(point: Vector2, additive: bool = false, double_click: bool = fal
 				selected_buildings[ref] = state["planets"][ref.x]["yards"].size()
 				_set_building_primary(state, ref, kind)
 				pending_command = ""
-				_load_thresholds()
 				_refresh()
 				return
 	_clear_building_selection()
@@ -5284,7 +5266,6 @@ func _select_at(point: Vector2, additive: bool = false, double_click: bool = fal
 			var focus: Control = get_viewport().gui_get_focus_owner()
 			if is_instance_valid(focus):
 				focus.release_focus()
-			_load_thresholds()
 			_refresh()
 			return
 	if not additive:
@@ -5297,7 +5278,6 @@ func _select_at(point: Vector2, additive: bool = false, double_click: bool = fal
 			camera.following = false
 			if double_click:
 				_select_visible_buildings(state, ref, "station")
-			_load_thresholds()
 			_refresh()
 			return
 	if body_hit.x >= 0 and not bool(picked.get("icon", false)):
@@ -5314,7 +5294,6 @@ func _select_at(point: Vector2, additive: bool = false, double_click: bool = fal
 		var focus: Control = get_viewport().gui_get_focus_owner()
 		if is_instance_valid(focus):
 			focus.release_focus()
-		_load_thresholds()
 		_refresh()
 		return
 	if additive and not selected_units.is_empty() and next_ship < 0:
@@ -5382,7 +5361,6 @@ func _select_at(point: Vector2, additive: bool = false, double_click: bool = fal
 	var focused: Control = get_viewport().gui_get_focus_owner()
 	if is_instance_valid(focused):
 		focused.release_focus()
-	_load_thresholds()
 	_refresh()
 
 func _select_box(rect: Rect2, additive: bool) -> void:
@@ -5663,7 +5641,6 @@ func _cycle_command_kind(reverse: bool) -> bool:
 		building_selection_kind = next
 		_set_building_primary(state, selected_buildings.keys()[0], next)
 		pending_command = ""
-		_load_thresholds()
 		_refresh()
 		return true
 	_sync_command_kind(state)
@@ -6586,7 +6563,6 @@ func _select_all_buildings(kind: String) -> void:
 	if not selected_buildings.is_empty():
 		building_selection_kind = kind
 		_set_building_primary(state, selected_buildings.keys()[0], kind)
-		_load_thresholds()
 	last_control_group_recall = -1
 	camera.following = false
 	pending_command = ""
