@@ -1,5 +1,9 @@
 # Solarchy — completed work
 
+## Documentation
+
+- 2026-12-06 - v0.228.2 (DOCS-1): Refresh README and Chapter 1 production status, separate standing guidance and active notes from version history, and archive five superseded or rejected TODO entries. Verified local links, preservation of archived version notes, unresolved task dispositions and the version-only config diff. No gameplay or code changes.
+
 ## Art and selection
 
 - 2026-12-06 - v0.228.1 (ART-SCALE): Measure all 67 authored designs; reduce Freighter and Disruptor scale, reduce client station radius and enlarge shipyards. Source texel pitch now spans 0.469-0.844 world units (1.8x variation, formerly 5.65x). Preserve simulation geometry, port positions, source textures and tier scaling. Native Godot 4.7.2 captures verified layout and picking at 1280x720 and 1024x680; changed-script parsing and focused two-peer threaded ENet passed, with existing ObjectDB shutdown warnings.
