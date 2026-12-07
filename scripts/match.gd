@@ -311,6 +311,7 @@ var circle_drag_center: Vector2 = Vector2.INF
 var circle_drag_edge: Vector2 = Vector2.INF
 var circle_drag_screen: Vector2 = Vector2.ZERO
 var formation_path := PackedVector2Array()
+var formation_pointer := Vector2.ZERO
 var formation_length: float = 0.0
 var formation_mode: String = ""
 var formation_append: bool = false
@@ -375,6 +376,8 @@ var neutral_system_details: VBoxContainer
 var neutral_system_values: Dictionary = {}
 var leave: Button
 var match_menu: AcceptDialog
+var match_options: AcceptDialog
+var leave_confirmation: ConfirmationDialog
 var codex: Window
 var match_result_dialog: AcceptDialog
 var match_result_shown: bool = false
@@ -383,6 +386,7 @@ var result_content: VBoxContainer
 var result_graph: PerformanceGraph
 var defeated_shown: bool = false
 var menu_exit: Button
+var match_result_available: Button
 var save_browser: AcceptDialog
 var menu_save: Button
 var menu_load: Button
@@ -633,7 +637,7 @@ func _update_tutorial_highlight(state: Dictionary, poses: Dictionary) -> void:
 	tutorial_highlight.queue_redraw()
 
 func _draw_tutorial_glows() -> void:
-	if empire_ui.dialog_visible() or (is_instance_valid(match_menu) and match_menu.visible) or (is_instance_valid(codex) and codex.visible):
+	if empire_ui.dialog_visible() or _match_menu_open() or (is_instance_valid(codex) and codex.visible):
 		return
 	var pulse: float = 0.55 + 0.45 * (0.5 + 0.5 * sin(visual_clock * TAU / 1.2))
 	var inverse: Transform2D = tutorial_highlight.get_global_transform().affine_inverse()
@@ -1059,32 +1063,40 @@ func _build_match_dialogs() -> void:
 	codex = CODEX.new()
 	codex.hide()
 	add_child(codex)
-	match_menu = AcceptDialog.new()
-	match_menu.visible = false
-	match_menu.title = "Menu"
-	match_menu.borderless = true
-	match_menu.theme = theme
-	match_menu.transient = true
-	match_menu.exclusive = false
-	match_menu.popup_window = true
-	match_menu.dialog_close_on_escape = true
-	match_menu.unresizable = true
+	match_menu = _setup_menu_dialog(AcceptDialog.new())
 	match_menu.ok_button_text = "Resume"
-	add_child(match_menu)
-	match_menu.close_requested.connect(match_menu.hide)
-	menu_exit = match_menu.add_button("Leave match", false, "leave")
 	HUD.action(match_menu.get_ok_button())
-	HUD.action(menu_exit, Color("#e9a276"))
+	var menu_actions := VBoxContainer.new()
+	menu_actions.custom_minimum_size.x = 260
+	menu_actions.add_theme_constant_override("separation", 8)
+	match_menu.add_child(menu_actions)
+	menu_actions.add_child(_label("Game menu", 20))
 	if bool(session.get("is_solo")):
-		menu_save = match_menu.add_button("Save game", true, "save")
-		menu_load = match_menu.add_button("Load game", true, "load")
-		HUD.action(menu_save)
-		HUD.action(menu_load)
+		menu_save = _menu_button(menu_actions, "Save game", &"save")
+		menu_load = _menu_button(menu_actions, "Load game", &"load")
 		save_browser = preload("res://scripts/save_browser.gd").new()
 		save_browser.theme = theme
 		add_child(save_browser)
-	match_menu.custom_action.connect(_menu_action)
-	match_settings.build_menu(match_menu)
+		save_browser.connect("back_requested", _return_to_game_menu)
+	_menu_button(menu_actions, "Options", &"options")
+	var results := _menu_button(menu_actions, "Match results", &"results")
+	results.hide()
+	match_result_available = results
+	menu_actions.add_child(HSeparator.new())
+	menu_exit = _menu_button(menu_actions, "Return to main menu", &"leave")
+	HUD.action(menu_exit, Color("#e9a276"))
+	match_options = _setup_menu_dialog(AcceptDialog.new())
+	match_options.ok_button_text = "Back"
+	match_options.confirmed.connect(_return_to_game_menu)
+	match_options.canceled.connect(_return_to_game_menu)
+	HUD.action(match_options.get_ok_button())
+	match_settings.build_menu(match_options)
+	leave_confirmation = _setup_menu_dialog(ConfirmationDialog.new()) as ConfirmationDialog
+	leave_confirmation.cancel_button_text = "Back"
+	HUD.action(leave_confirmation.get_ok_button(), Color("#e9a276"))
+	HUD.action(leave_confirmation.get_cancel_button())
+	leave_confirmation.canceled.connect(_return_to_game_menu)
+	leave_confirmation.confirmed.connect(_leave)
 	match_result_dialog = AcceptDialog.new()
 	match_result_dialog.borderless = true
 	match_result_dialog.theme = theme
@@ -1106,6 +1118,21 @@ func _build_match_dialogs() -> void:
 		if action == &"leave":
 			match_result_dialog.hide()
 			_leave())
+
+func _setup_menu_dialog(dialog: AcceptDialog) -> AcceptDialog:
+	dialog.hide()
+	dialog.borderless = true
+	dialog.theme = theme
+	dialog.transient = true
+	dialog.popup_window = true
+	dialog.unresizable = true
+	add_child(dialog)
+	return dialog
+
+func _menu_button(parent: Container, caption: String, action: StringName) -> Button:
+	var button: Button = _button(caption, _menu_action.bind(action), parent)
+	HUD.action(button)
+	return button
 
 
 func _build_command_deck() -> void:
@@ -1629,7 +1656,7 @@ func _minimap_input(event: InputEvent) -> void:
 	if direct_control_id >= 0:
 		minimap.accept_event()
 		return
-	if match_menu.visible or (is_instance_valid(codex) and codex.visible):
+	if _match_menu_open() or (is_instance_valid(codex) and codex.visible):
 		return
 	minimap_view.handle_input(event, pending_command, _minimap_order, _minimap_pan_to)
 
@@ -2766,8 +2793,8 @@ func _draw_command_overlay_content(state: Dictionary) -> void:
 	if not selected_units.is_empty():
 		# The queue renderer cheaply skips ships without queued/patrol legs.
 		order_view.draw_queued_chains(queued_order_overlay, state, poses, service_refs, sensed_points, selected_units, viewport_bounds, _fog_visible)
-	if formation_mode != "guard":
-		order_view.draw_formation_preview(state, formation_button, formation_length, formation_mode, formation_path, _formation_orders, _selected_owned_units)
+	if formation_button != 0 and formation_mode != "guard":
+		order_view.draw_formation_preview(state, formation_mode, formation_path, _formation_orders)
 	_draw_guard_circle_overlay(state)
 	if selecting_units and selection_start.distance_to(selection_end) > 5.0:
 		var rect: Rect2 = Rect2(selection_start, selection_end - selection_start).abs()
@@ -2819,7 +2846,7 @@ func _finish_guard_circle(point: Vector2, append: bool) -> void:
 		_refresh_command_mode()
 
 func _draw_construction_preview(state: Dictionary) -> void:
-	if pending_command not in ["build_depot", "build_cannon", "build_wall", "station_cannon", "station_depot", "station_perimeter"] or match_menu.visible or (is_instance_valid(codex) and codex.visible):
+	if pending_command not in ["build_depot", "build_cannon", "build_wall", "station_cannon", "station_depot", "station_perimeter"] or _match_menu_open() or (is_instance_valid(codex) and codex.visible):
 		return
 	var mouse: Vector2 = map_canvas.get_local_mouse_position()
 	if not _in_visible_playfield(mouse) or (notice_ui.contains_point(map_canvas.get_global_mouse_position()) or conquest_ui.notifications_contain(map_canvas.get_global_mouse_position())):
@@ -4080,7 +4107,9 @@ func _refresh() -> void:
 	developer_tools.refresh_speed(state)
 	if _profiling_publication:
 		publication_profile["developer_speed"] = float(Time.get_ticks_usec() - speed_started) / 1000.0
-	menu_exit.text = "Main menu" if bool(session.get("is_solo")) else ("Return to lobby" if multiplayer.is_server() else "Leave match")
+	menu_exit.text = "Return to campaign" if int(session.get("campaign_preview_chapter")) > 0 else "Return to main menu"
+	if not bool(session.get("is_solo")) and multiplayer.is_server():
+		menu_exit.text = "Return to lobby"
 	if phase == "loading" and multiplayer.is_server():
 		menu_exit.text = "Cancel start"
 	var planets: Array = state.get("planets", [])
@@ -4345,8 +4374,9 @@ func _refresh_match_result(state: Dictionary) -> void:
 			reason = "No surviving victor"
 		match_result_dialog.ok_button_text = "Review map"
 		_build_result_statistics(state, outcome, reason)
-		match_menu.add_button("Match results", true, "results")
-		_open_match_results.call_deferred()
+		match_result_available.show()
+		if not _match_menu_open():
+			_open_match_results.call_deferred()
 	elif result.is_empty() and state.get("eliminated", []).has(_me()) and not defeated_shown:
 		defeated_shown = true
 		if is_instance_valid(codex):
@@ -4511,8 +4541,14 @@ class PerformanceGraph extends Control:
 			elif points.size() == 1:
 				draw_circle(points[0], 3.0, colors[id])
 
+func _match_menu_open() -> bool:
+	return ((is_instance_valid(match_menu) and match_menu.visible)
+		or (is_instance_valid(match_options) and match_options.visible)
+		or (is_instance_valid(leave_confirmation) and leave_confirmation.visible)
+		or (is_instance_valid(save_browser) and save_browser.visible))
+
 func _open_codex() -> void:
-	if match_menu.visible or codex.visible:
+	if _match_menu_open() or codex.visible:
 		return
 	drag_button = 0
 	formation_button = 0
@@ -4526,19 +4562,40 @@ func _open_codex() -> void:
 	codex.popup_centered(target)
 
 func _open_menu() -> void:
+	if _match_menu_open():
+		return
 	drag_button = 0
+	formation_button = 0
+	circle_drag_button = 0
+	selecting_units = false
+	_show_game_menu()
+
+func _show_game_menu() -> void:
 	if is_instance_valid(menu_save):
 		menu_save.disabled = not session.call("can_save_game")
 		menu_load.disabled = not session.call("can_load_game")
-	match_settings.open_menu_popup(match_menu)
+	match_menu.popup_centered()
+	match_menu.get_ok_button().grab_focus()
+
+func _return_to_game_menu() -> void:
+	_show_game_menu.call_deferred()
 
 func _menu_action(action: StringName) -> void:
 	if action == &"results":
 		match_menu.hide()
 		_open_match_results()
+	elif action == &"options":
+		match_menu.hide()
+		match_settings.open_menu_popup(match_options)
 	elif action == &"leave":
 		match_menu.hide()
-		_leave()
+		if str(session.get("phase")) != "match" or not _state().get("match_result", {}).is_empty():
+			_leave()
+			return
+		leave_confirmation.ok_button_text = menu_exit.text
+		leave_confirmation.dialog_text = "Unsaved progress will be lost." if bool(session.get("is_solo")) else "End the match for everyone?" if multiplayer.is_server() else "Disconnect from this match?"
+		leave_confirmation.popup_centered()
+		leave_confirmation.get_cancel_button().grab_focus()
 	elif action in [&"save", &"load"] and is_instance_valid(save_browser):
 		match_menu.hide()
 		save_browser.call("open", action == &"save")
@@ -5825,9 +5882,7 @@ func _formation_orders(state: Dictionary) -> Array:
 	if owned.is_empty() or formation_path.is_empty():
 		return entries
 	var graph: Dictionary = ECONOMY.military_graph(state)
-	var stroke := PackedVector2Array()
-	for point in formation_path:
-		stroke.append(_world_point(point))
+	var stroke: PackedVector2Array = formation_path
 	var groups: Dictionary = {}
 	for ship in state["ships"]:
 		if not owned.has(int(ship["id"])) or bool(ship.get("retreating", false)) or (formation_mode == "attack" and not ECONOMY.armed(ship)) or (formation_mode == "patrol" and not ship["kind"] in ECONOMY.MILITARY_KINDS):
@@ -5883,23 +5938,24 @@ func _formation_orders(state: Dictionary) -> Array:
 	return entries
 
 func _append_formation_point(point: Vector2, force: bool = false) -> void:
-	var distance: float = formation_path[-1].distance_to(point)
+	var distance: float = formation_pointer.distance_to(point)
 	if distance <= 0.0 or (distance < 2.0 and not force):
 		return
+	formation_pointer = point
 	formation_length += distance
 	if formation_path.size() >= 2048:
 		formation_path.remove_at(1)
-	formation_path.append(point)
+	formation_path.append(_world_point(point))
 
 func _begin_formation(mouse: InputEventMouseButton) -> void:
 	formation_button = mouse.button_index
-	formation_path = PackedVector2Array([mouse.position])
+	formation_path = PackedVector2Array([_world_point(mouse.position)])
+	formation_pointer = mouse.position
 	formation_length = 0.0
 	formation_mode = pending_command
 	formation_append = mouse.shift_pressed
 	formation_force_position = mouse.alt_pressed
 	selecting_units = false
-	camera.following = false
 
 func _finish_formation(point: Vector2) -> void:
 	_append_formation_point(point, true)
@@ -5921,7 +5977,7 @@ func _finish_formation(point: Vector2) -> void:
 		_refresh_command_mode()
 
 func _map_input(event: InputEvent) -> void:
-	if match_menu.visible or (is_instance_valid(codex) and codex.visible):
+	if _match_menu_open() or (is_instance_valid(codex) and codex.visible):
 		return
 	if (notice_ui.contains_point(map_canvas.get_global_mouse_position()) or conquest_ui.notifications_contain(map_canvas.get_global_mouse_position())):
 		return
@@ -5949,7 +6005,6 @@ func _map_input(event: InputEvent) -> void:
 				circle_drag_screen = mouse.position
 				circle_drag_center = _world_point(mouse.position)
 				circle_drag_edge = circle_drag_center
-				camera.following = false
 			elif not mouse.pressed and circle_drag_button == mouse.button_index:
 				_finish_guard_circle(mouse.position, mouse.shift_pressed)
 			map_canvas.queue_redraw()
@@ -6532,6 +6587,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		return
 	if is_instance_valid(match_settings.hotkey_dialog) and match_settings.hotkey_dialog.visible:
 		return
+	if _match_menu_open() and not match_menu.visible:
+		return
 	if key == KEY_ESCAPE:
 		if match_menu.visible:
 			match_menu.hide()
@@ -6698,7 +6755,7 @@ func _keyboard_pan(delta: float) -> void:
 		return
 	if (notice_ui.is_open()):
 		return
-	if str(session.get("phase")) != "match" or match_menu.visible or (is_instance_valid(codex) and codex.visible) or (is_instance_valid(match_result_dialog) and match_result_dialog.visible):
+	if str(session.get("phase")) != "match" or _match_menu_open() or (is_instance_valid(codex) and codex.visible) or (is_instance_valid(match_result_dialog) and match_result_dialog.visible):
 		return
 	if not get_window().has_focus():
 		return
@@ -6725,7 +6782,7 @@ func _keyboard_pan(delta: float) -> void:
 
 func _sync_match_mouse_mode() -> void:
 	var active: bool = str(session.get("phase")) == "match" and get_window().has_focus()
-	var modal: bool = notice_ui.is_open() or conquest_ui.dialog_visible() or empire_ui.dialog_visible() or empire_ui.war_confirmation_visible() or match_menu.visible or (is_instance_valid(codex) and codex.visible) or (is_instance_valid(match_result_dialog) and match_result_dialog.visible)
+	var modal: bool = notice_ui.is_open() or conquest_ui.dialog_visible() or empire_ui.dialog_visible() or empire_ui.war_confirmation_visible() or _match_menu_open() or (is_instance_valid(codex) and codex.visible) or (is_instance_valid(match_result_dialog) and match_result_dialog.visible)
 	var target: Input.MouseMode = Input.MOUSE_MODE_CONFINED if active and not modal else Input.MOUSE_MODE_VISIBLE
 	if Input.mouse_mode != target:
 		Input.mouse_mode = target
@@ -7778,7 +7835,7 @@ func _draw_map_content() -> void:
 		var art_point: Vector2 = point
 		if kind in ECONOMY.SHIP_KINDS and not ECONOMY.colony_morphing(ship) and scale >= 0.65:
 			# Cosmetic drift only: stable independent phases, fading under thrust.
-			var idle_weight: float = 1.0 - smoothstep(0.015, 0.12, ship_motion.thrust_for(ship_id))
+			var idle_weight: float = ship_motion.drift_weight_for(ship_id)
 			var phase: float = float(posmod(ship_id * 137, 997)) * TAU / 997.0
 			var drift_axis: Vector2 = Vector2.from_angle(phase)
 			var drift_time: float = game_visual_clock * (0.65 + float(posmod(ship_id * 53, 31)) * 0.012)

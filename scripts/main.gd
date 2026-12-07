@@ -273,7 +273,7 @@ func _show_menu() -> void:
 	actions.add_child(_button("SINGLE PLAYER", _show_solo_setup))
 	actions.add_child(_button("LOAD GAME", _open_saved_games))
 	actions.add_child(_button("MULTIPLAYER", _show_multiplayer))
-	actions.add_child(_button("SETTINGS", _open_settings))
+	actions.add_child(_button("OPTIONS", _open_settings))
 	actions.add_child(_button("CODEX", _open_codex))
 	actions.add_child(_button("QUIT", func() -> void: get_tree().quit()))
 	col.add_spacer(false)
@@ -335,7 +335,6 @@ func _open_settings() -> void:
 	if not is_instance_valid(settings_dialog):
 		settings_dialog = AcceptDialog.new()
 		settings_dialog.visible = false
-		settings_dialog.title = "Settings"
 		settings_dialog.borderless = true
 		settings_dialog.theme = theme
 		settings_dialog.transient = true
@@ -347,7 +346,7 @@ func _open_settings() -> void:
 		add_child(settings_dialog)
 		settings_dialog.close_requested.connect(settings_dialog.hide)
 		HUD.action(settings_dialog.get_ok_button())
-		menu_settings.build_menu(settings_dialog, "Settings")
+		menu_settings.build_menu(settings_dialog)
 	menu_settings.open_menu_popup(settings_dialog)
 
 func _open_codex() -> void:

@@ -2,6 +2,7 @@
 
 ## Campaign and saves
 
+- 2026-12-07 - v0.231.1: Replaced the fixed manual slots with named local saves, preserving legacy saves and campaign checkpoints. Separated the game menu from Options, confirmed match departures, and grouped audio into Master, Music, Effects and Voices. Verified five saves and native menu navigation at 1024x680 and 1280x720, threaded save/restore and overwrite, legacy loading, campaign progression, solo and two-peer ENet.
 - 2026-12-07 - v0.231.0: Replaced free chapter selection with persistent, sequential campaign progress. Added automatic opening/objective checkpoints and three manual solo slots under `user://saves/`; unimplemented chapters are not selectable. Verified corruption rejection without replacing a live match, ordered worker capture, continued simulation after restore, native Save/Load and cold-start Continue at 1024x680 and 1280x720, plus solo and two-peer ENet.
 
 ## Regional maps
@@ -10,6 +11,7 @@
 
 ## Fleet commands
 
+- 2026-12-07 - v0.231.1: Orders preserve camera follow; manual panning still ends it. Ship art blends into idle drift without changing authority positions. Verified the order, arrival and wander transition in both native window sizes.
 - 2026-12-07 - v0.230.5: Circle guards sweep together, pursue visible intruders inside the marking, and resume the sweep after combat. Verified squad spacing, rejection of sensor-only and out-of-circle contacts, interception and recovery, native Guard drag at 1024x680 and 1280x720, solo, and real two-peer ENet sweep progression and point guard.
 - 2026-12-07 - v0.230.3: Structure portrait clicks follow the selected structure through its orbit. Native clicks at 1024x680 and 1280x720 verified station, shipyard, module and unit follow, plus cancellation on pan and target removal. Solo and two-peer ENet smoke passed.
 - 2026-12-07 - v0.230.2: Circle guards form up near the center and regroup there after interception. Restored interception when no Harvester is present to trigger the full movement target lookup. Verified formation spacing, interception range, regrouping, native guard drag and circle rendering, solo, and two-peer ENet smoke for point guards and escorts.
