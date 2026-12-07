@@ -4147,7 +4147,8 @@ func _refresh() -> void:
 	var station_index: int = selected if owned_station else -1
 	if station_index != station_selected_index:
 		station_selected_index = station_index
-		station_card = "primary"
+		if selected_empty_port == 0:
+			station_card = "primary"
 	if selected_empty_port > 0 and (not owned_station or not ECONOMY.campaign_allows(state, _me(), "construction") or not ECONOMY.attachment_port_available(p, selected_empty_port)):
 		_clear_empty_station_port()
 	_sync_station_card()
@@ -5163,7 +5164,16 @@ func _attachment_hit(point: Vector2, state: Dictionary) -> Vector2i:
 	return result
 
 func _can_select_station_ports(state: Dictionary) -> bool:
-	return building_selection_kind == "station" and str(session.get("phase")) == "match" and _building_valid(state, Vector2i(selected, 0), "station") and int(state["planets"][selected]["owner"]) == _me() and ECONOMY.campaign_allows(state, _me(), "construction")
+	if building_selection_kind not in ["station", "attachment"] and selected_yard < 0:
+		return false
+	if str(session.get("phase")) != "match" or not _building_valid(state, Vector2i(selected, 0), "station") or int(state["planets"][selected]["owner"]) != _me() or not ECONOMY.campaign_allows(state, _me(), "construction"):
+		return false
+	if building_selection_kind == "attachment":
+		var ref := Vector2i(selected, selected_attachment_port)
+		return _building_valid(state, ref, "attachment", int(selected_buildings.get(ref, -1)))
+	if selected_yard >= 0:
+		return _building_valid(state, Vector2i(selected, selected_yard), "shipyard", selected_yard_count)
+	return building_selection_kind == "station"
 
 func _empty_station_port_hit(point: Vector2, state: Dictionary) -> int:
 	if not _can_select_station_ports(state):
@@ -5184,6 +5194,12 @@ func _select_at(point: Vector2, additive: bool = false, double_click: bool = fal
 	if not additive:
 		var port: int = _empty_station_port_hit(point, state)
 		if port > 0:
+			if building_selection_kind != "station":
+				var station_ref := Vector2i(selected, 0)
+				_clear_building_selection()
+				_set_building_primary(state, station_ref, "station")
+				building_selection_kind = "station"
+				selected_buildings[station_ref] = 0
 			selected_empty_port = port
 			station_card = "attachments"
 			camera.following = false

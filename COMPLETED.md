@@ -2,6 +2,7 @@
 
 ## Station economy
 
+- 2026-12-06 - v0.229.6 (REG-2): Show free-port `+` buttons when selecting an owned station module, including a shipyard. Clicking `+` opens the Modules card for that port. Verified visible buttons and exact-port construction in native detail and overview views, focused attachment rules, and two-peer port-five replication.
 - 2026-12-06 - v0.229.5: Show one decimal on pickups, raise Harvester extraction from 0.5 to 0.625/s, and scale generated asteroid inventories to one tenth. About one in five ordinary rocks is barren; the atlas has separate 21/21/22 Metal/Crystal/barren variant pools. Verified focused extraction and depletion, seeded map geometry and stock, ore snapshot encoding, native rendering/solo lifecycle and two-peer threaded ENet.
 - 2026-12-06 - v0.229.0 (REG-2): Station Expansion costs 2,500 Galactic Credits and unlocks ports four and five on completion without moving existing modules. Module connectors render behind the station hull. Verified charge/refund and five-shipyard targeting/lifecycle, native port picking and connector layering at 1024x680 and 1280x720, and actual two- and three-peer ENet replication of expansion and port-five construction.
 - 2026-12-06 - v0.228.5 (REG-2): Show selectable `+` markers on free ports of the selected station and use the Modules card to build at the clicked port. Native overview and close views verified exact-port construction, reservation, and the existing first-free Modules path. Focused attachment rules and two-peer ENet smoke passed.
