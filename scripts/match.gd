@@ -7649,12 +7649,11 @@ func _draw_map_content() -> void:
 		var draw_order: float = -1.0 if ECONOMY.is_static_structure(ship) else float(ECONOMY.ship_size(kind)) * 1000.0 + half_size * HULL_ART.visual_scale(kind)
 		var art_angle: float = direction.angle() + HULL_ART.sprite_heading_offset(kind)
 		if kind == "pirate_base":
-			draw_order = WORLD_RENDER_BATCHES.STATION_DRAW_ORDER
 			art_angle = celestial_view.orbit_time(state) * 0.12
 			world_batches.queue_lamp_glow(point, 25.0 * scale, Color("#ffb66a"), 0.48)
 			var yard_point: Vector2 = _screen_point(ECONOMY.pirate_yard_position(ship))
 			var yard_scale: float = ship_scale
-			map_canvas.draw_line(point, yard_point, Color("#536273"), maxf(1.0, yard_scale * 5.0), true)
+			world_batches.queue_station_connector(point, yard_point, Color("#536273"), maxf(1.0, yard_scale * 5.0))
 			var yard_rect := Rect2(yard_point - Vector2(18, 11) * yard_scale, Vector2(36, 22) * yard_scale)
 			var yard_axis: Vector2 = point.direction_to(yard_point)
 			world_batches.queue_overview_hull(hull_art.hull_texture("shipyard", empire, true), yard_point, yard_axis.orthogonal().angle(), HULL_ART.SHIPYARD_HALF_LENGTH * yard_scale)

@@ -1064,8 +1064,7 @@ func _run_lighting_test() -> void:
 	var celestial = LIGHT_CELESTIAL.new()
 	var star := Vector2(viewport.size) * 0.5 - Vector2(18.0, 12.0)
 	var tint := Color("#ffe6bb")
-	# Overlap the real station and star deliberately. At the opaque station
-	# center, the image must match a station-only capture, not the star.
+	# The station ring covers the star; its transparent center does not.
 	# Create the station batch first to cover late celestial node creation.
 	var station_texture: Texture2D = art.hull_texture("station", Color.WHITE, true)
 	batches.begin_frame()
@@ -1080,26 +1079,36 @@ func _run_lighting_test() -> void:
 	var overlap: Image = await _lighting_capture(viewport)
 	station_batch.hide()
 	var star_only: Image = await _lighting_capture(viewport)
-	var probe := Vector2i(star)
+	var probe := Vector2i(star + Vector2(0.0, -38.0))
+	var hole := Vector2i(star)
 	var expected: Color = station_only.get_pixelv(probe)
 	var actual: Color = overlap.get_pixelv(probe)
 	var obscuring: Color = star_only.get_pixelv(probe)
-	if expected.a < 0.99 or absf(_lighting_luma(expected) - _lighting_luma(obscuring)) < 0.10 or absf(_lighting_luma(expected) - _lighting_luma(actual)) > 0.03:
-		push_error("Station must render in front of the overlapping star.")
+	if expected.a < 0.99 or absf(_lighting_luma(expected) - _lighting_luma(obscuring)) < 0.10 or absf(_lighting_luma(expected) - _lighting_luma(actual)) > 0.03 or not overlap.get_pixelv(hole).is_equal_approx(star_only.get_pixelv(hole)):
+		push_error("The station ring must cover the star without obscuring it through the center.")
 		quit(1)
 		return
-	# Both completed and construction yard batches must remain under the station.
+	# Completed and construction shipyards remain visible over a station port.
 	batches.begin_frame()
 	var yard_texture: Texture2D = art.hull_texture("shipyard", Color("#ff4848"), true)
-	batches.queue_overview_hull(yard_texture, star, 0.0, 56.0)
-	batches.queue_overview_hull(yard_texture, star, 0.0, 56.0, true)
+	var yard: Vector2 = star + Vector2(22.0, 0.0)
+	batches.queue_overview_hull(yard_texture, yard, 0.0, 56.0)
+	batches.queue_overview_hull(yard_texture, yard, 0.0, 56.0, true)
 	batches.queue_overview_hull(station_texture, star, 0.0, 56.0)
 	batches.flush_world(0.0, art)
-	assert(batches.overview_batches[yard_texture].get_parent() == batches.shipyard_hulls)
-	assert(batches.cloaked_overview_batches[yard_texture].get_parent() == batches.shipyard_hulls)
-	assert(station_batch.get_parent() == batches.station_hulls and batches.shipyard_hulls.get_index() < batches.station_hulls.get_index())
+	var yard_batch: MultiMeshInstance2D = batches.overview_batches[yard_texture]
+	var building_yard_batch: MultiMeshInstance2D = batches.cloaked_overview_batches[yard_texture]
+	assert(yard_batch.get_parent() == batches.shipyard_hulls and building_yard_batch.get_parent() == batches.shipyard_hulls)
+	yard_batch.material = null
+	building_yard_batch.hide()
 	var yard_overlap: Image = await _lighting_capture(viewport)
-	assert(absf(_lighting_luma(yard_overlap.get_pixelv(probe)) - _lighting_luma(expected)) <= 0.03)
+	station_batch.hide()
+	var yard_only: Image = await _lighting_capture(viewport)
+	assert(absf(_lighting_luma(yard_only.get_pixelv(probe)) - _lighting_luma(expected)) >= 0.10)
+	assert(yard_overlap.get_pixelv(probe).is_equal_approx(yard_only.get_pixelv(probe)))
+	station_batch.show()
+	yard_batch.hide()
+	yard_batch.material = batches.authored_lighting["shipyard"]
 	station_batch.material = station_material
 	batches.set_world_lights([[star, 1600.0, tint, 1.55, 0.0, true, 44.0]])
 	var ring_overlap: Image = await _lighting_capture(viewport)

@@ -8,7 +8,6 @@ const CELESTIAL_VIEW = preload("res://scripts/celestial_view.gd")
 const CLOAK_OPACITY: float = 0.30
 const EXHAUST_SIZE_MULTIPLIER: float = 2.0
 # Explicit structure layer for procedural outposts (not authored sprites).
-const STATION_DRAW_ORDER: float = -2.0
 
 var map_canvas: Control
 const SHIP_FLAG_RADIUS: float = 4.0
@@ -35,6 +34,7 @@ var shipyard_hulls: Node2D
 var station_connectors: Node2D
 var station_connector_segments: Array = []
 var station_hulls: Node2D
+var outpost_hulls: Node2D
 var ship_flag_batch: MultiMeshInstance2D
 var ship_flag_entries: Array = []
 var sensor_flag_batch: MultiMeshInstance2D
@@ -101,6 +101,11 @@ func _lighting_material(kind: String, variant: int = 0) -> ShaderMaterial:
 		material.set_shader_parameter("height_map", _harvester_map(preload("res://assets/sprites/harvester/pixellab-top-down-white-large-space-shi-1795933972030_p.png"), variant))
 		material.set_shader_parameter("specular_map", _harvester_map(preload("res://assets/sprites/harvester/pixellab-top-down-white-large-space-shi-1795933972030_s.png"), variant))
 	elif kind == "station":
+		material.set_shader_parameter("normal_map", preload("res://assets/sprites/space-station/pixellab-white-space-station-with-red-d-1796607597106_n.png"))
+		material.set_shader_parameter("occlusion_map", preload("res://assets/sprites/space-station/pixellab-white-space-station-with-red-d-1796607597106_o.png"))
+		material.set_shader_parameter("height_map", preload("res://assets/sprites/space-station/pixellab-white-space-station-with-red-d-1796607597106_p.png"))
+		material.set_shader_parameter("specular_map", preload("res://assets/sprites/space-station/pixellab-white-space-station-with-red-d-1796607597106_s.png"))
+	elif kind == "pirate_base":
 		material.set_shader_parameter("normal_map", preload("res://assets/sprites/space-station/pixellab-top-down-circular-white-large--1795936943442_n.png"))
 		material.set_shader_parameter("occlusion_map", preload("res://assets/sprites/space-station/pixellab-top-down-circular-white-large--1795936943442_o.png"))
 		material.set_shader_parameter("height_map", preload("res://assets/sprites/space-station/pixellab-top-down-circular-white-large--1795936943442_p.png"))
@@ -253,7 +258,7 @@ func build(canvas: Control) -> void:
 	health_batch = _build_effect_batch(false)
 	health_batch.z_index = 2
 	ring_batch = _build_ring_batch()
-	# Fixed layers: celestial background, shipyards, stations, mobile hulls.
+	# Keep shipyards above the larger station, but below the smaller Outpost.
 	structure_hulls = Node2D.new()
 	structure_hulls.show_behind_parent = true
 	map_canvas.add_child(structure_hulls)
@@ -262,10 +267,12 @@ func build(canvas: Control) -> void:
 	station_connectors = Node2D.new()
 	structure_hulls.add_child(station_connectors)
 	station_connectors.draw.connect(_draw_station_connectors)
-	shipyard_hulls = Node2D.new()
-	structure_hulls.add_child(shipyard_hulls)
 	station_hulls = Node2D.new()
 	structure_hulls.add_child(station_hulls)
+	shipyard_hulls = Node2D.new()
+	structure_hulls.add_child(shipyard_hulls)
+	outpost_hulls = Node2D.new()
+	structure_hulls.add_child(outpost_hulls)
 	mobile_hulls = Node2D.new()
 	map_canvas.add_child(mobile_hulls)
 	ship_flag_batch = _build_effect_batch(false, true)
@@ -791,12 +798,11 @@ func _flush_hull_batches(hull_art: HULL_ART, instances: Dictionary, batches: Dic
 					if sibling != instance and float(sibling.get_meta("draw_order")) < stream.draw_order:
 						mobile_hulls.move_child(instance, sibling.get_index())
 						break
-			elif stream.draw_order == STATION_DRAW_ORDER:
-				station_hulls.add_child(instance)
 			else:
 				match hull_art.sprite_kind(texture):
 					"shipyard": shipyard_hulls.add_child(instance)
 					"station": station_hulls.add_child(instance)
+					"pirate_base": outpost_hulls.add_child(instance)
 					_: map_canvas.add_child(instance)
 			batches[texture] = instance
 		var batch: MultiMeshInstance2D = batches[texture]
