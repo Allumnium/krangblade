@@ -4087,7 +4087,7 @@ func _test_fleet_upkeep() -> void:
 	assert(ECON.CANNON_EMITTERS == 2)
 	assert(ECON.HOME_POPULATION + ECON.ORBITAL_HOUSING_POPULATION == 450.0)
 	assert(ECON.BASE_GALACTIC_INCOME == 24.0)
-	assert(ECON.sight_radius("science_ship") == 6800.0 and ECON.sensor_radius("science_ship") == 13600.0)
+	assert(ECON.sight_radius("science_ship") == 3000.0 and ECON.sensor_radius("science_ship") == 6000.0)
 	var loyalty_probe: Dictionary = {"owner": 1}
 	var loyalty_credits: Dictionary = {1: 0.0}
 	for second in range(60):
@@ -4099,7 +4099,7 @@ func _test_fleet_upkeep() -> void:
 	assert(ECON.recent_unpaid_wage_years(loyalty_probe, 125.0) == 0.0)
 	var tier_prices: Array = [300.0, 450.0, 600.0, 900.0, 1200.0, 1500.0, 1800.0, 2100.0]
 	assert(ECON.PRODUCTION_PER_LEVEL == 5.0 and ECON.CRYSTALS_PER_LEVEL == 5.0 and ECON.FOOD_PER_LEVEL == 5.0)
-	assert(ECON.HABITATION_POPULATION_GROWTH == 5.0 and ECON.ECO_HOUSING_FOOD == 0.10)
+	assert(ECON.HABITATION_POPULATION_GROWTH == 1.0 and ECON.ECO_HOUSING_FOOD == 0.10)
 	assert(ECON.WAREHOUSE_CAPACITY_PER_LEVEL == 2500.0 and ECON.WAREHOUSE_COSTS.size() == 5)
 	assert(ECON.habitation_level_cap({}) == 3)
 	assert(ECON.station_population_capacity({"owner": 1, "station": {"hp": 1.0}, "orbital_housing": 1, "yards": [{}]}) == 1000.0)
@@ -4188,27 +4188,52 @@ func _test_pirate_reinforcements() -> void:
 	assert(not ECON.initialize_frontier_pirates(state))
 	var bases: Array = state["ships"].filter(func(craft: Dictionary) -> bool: return craft["kind"] == "pirate_base")
 	assert(bases.size() == 3)
+	var interval: float = ECON.pirate_reinforcement_interval(state)
+	var build_time: float = ECON.PIRATE_YARD_BUILD_TIME
+	var cap: int = ECON.pirate_reinforcement_cap(state)
 	var initial: int = state["ships"].size()
-	state["elapsed"] = ECON.PIRATE_REINFORCEMENT_YEARS - 0.1
+	state["elapsed"] = interval - 0.1
+	ECON._reinforce_pirate_factions(state)
+	for base in bases:
+		assert(not base.has("pirate_yard_kind"))
+	state["elapsed"] = interval
+	ECON._reinforce_pirate_factions(state)
+	for base in bases:
+		assert(base["pirate_yard_kind"] == "fighter" and base["pirate_yard_ready"] == interval + build_time)
+	state["elapsed"] = interval + build_time - 0.1
 	ECON._reinforce_pirate_factions(state)
 	assert(state["ships"].size() == initial)
-	state["elapsed"] = ECON.PIRATE_REINFORCEMENT_YEARS
+	state["elapsed"] = interval + build_time
 	ECON._reinforce_pirate_factions(state)
 	assert(state["ships"].size() == initial + bases.size())
+	for slot in range(bases.size()):
+		var base: Dictionary = bases[slot]
+		var launched: Dictionary = state["ships"][initial + slot]
+		assert(launched["owner"] == ECON.PIRATE_OWNER and launched["kind"] == "fighter")
+		assert(launched["pirate_faction"] == base["id"] and launched["position"] == ECON.pirate_yard_position(base))
 	ECON._reinforce_pirate_factions(state)
 	assert(state["ships"].size() == initial + bases.size())
+
 	var destroyed: Dictionary = bases[0]
 	var destroyed_id: int = int(destroyed["id"])
+	state["elapsed"] = 2.0 * interval
+	ECON._reinforce_pirate_factions(state)
+	assert(destroyed.has("pirate_yard_kind"))
 	ECON._remove_indexed_hull(state, destroyed)
-	for wave in range(20):
-		state["elapsed"] += ECON.PIRATE_REINFORCEMENT_YEARS
+	state["elapsed"] += build_time
+	ECON._reinforce_pirate_factions(state)
+	assert(state["ships"].size() == initial + 2 * bases.size() - 2)
+	for wave in range(3, cap + 1):
+		state["elapsed"] = float(wave) * interval
+		ECON._reinforce_pirate_factions(state)
+		state["elapsed"] += build_time
 		ECON._reinforce_pirate_factions(state)
 	for base in bases:
 		var faction: int = int(base["id"])
 		var count: int = state["ships"].filter(func(craft: Dictionary) -> bool: return bool(craft.get("rogue", false)) and int(craft.get("pirate_faction", -1)) == faction).size()
-		assert(count == (6 if faction == destroyed_id else ECON.PIRATE_REINFORCEMENT_CAP))
+		assert(count == (6 if faction == destroyed_id else cap))
 	assert(not state["ships"].has(destroyed))
-	print("PASS: pirate reinforcement cadence, faction cap and destroyed-base permanence")
+	print("PASS: pirate reinforcement cadence, yard launches, faction cap and destroyed-base permanence")
 
 func _test_pirate_base_recruitment() -> void:
 	var state: Dictionary = ECON.create(MAP.generate(827, 2), {1: {"team": 1}, 2: {"team": 2}}, [1, 2], false)
@@ -4269,12 +4294,7 @@ func _test_rogue_defection() -> void:
 	var state: Dictionary = ECON.create(_planetary_fixture(827, 2, "Grid"), {1: {"team": 1}, 2: {"team": 2}}, [1, 2])
 	ECON.initialize_diplomacy(state)
 	var hull: Dictionary = state["ships"][0]
-	var seed_value: int = int(state["map"]["seed"])
-	var candidate: int = 1000000
-	while candidate < 1100000 and not ECON._rogue_roll(seed_value, candidate, 6):
-		candidate += 1
-	assert(candidate < 1100000)
-	hull["id"] = candidate
+	var hull_id: int = int(hull["id"])
 	hull["unpaid_since"] = 0.0
 	hull["unit_order"] = {"kind": "stop"}
 	hull["order_queue"] = [{"kind": "stop"}]
@@ -4282,16 +4302,16 @@ func _test_rogue_defection() -> void:
 	var position: Vector2 = hull["position"]
 	var crew: float = float(hull["crew"])
 	var original_kind: String = str(hull["kind"])
-	state["elapsed"] = 59.9
+	state["elapsed"] = ECON.ROGUE_GRACE_YEARS - 0.1
 	ECON._check_unpaid_defections(state)
 	assert(int(hull["owner"]) == 1 and state.get("rogue_events", {}).is_empty())
-	state["elapsed"] = 60.0
+	state["elapsed"] = ECON.ROGUE_GRACE_YEARS
 	ECON._check_unpaid_defections(state)
 	assert(int(hull["owner"]) == 0 and bool(hull["rogue"]) and not hull.has("unpaid_since"))
-	assert(hull["id"] == candidate and hull["position"] == position and hull["crew"] == crew and hull["kind"] == original_kind)
+	assert(hull["id"] == hull_id and hull["position"] == position and hull["crew"] == crew and hull["kind"] == original_kind)
 	assert(float(hull["cargo"]["Metals"]) == 3.0 and not hull.has("unit_order") and not hull.has("order_queue"))
 	assert(not ECON.armed(hull) and not ECON.autocast_enabled(hull, "wander"))
-	assert(not ECON.issue_unit_order(state, 1, [candidate], {"kind": "stop"}, false))
+	assert(not ECON.issue_unit_order(state, 1, [hull_id], {"kind": "stop"}, false))
 	assert(ECON.diplomatic_relation(state, 1, 2) == ECON.DIPLO_NEUTRAL)
 	assert(int(state["rogue_events"][1]["total"]) == 1)
 	ECON._check_unpaid_defections(state)
@@ -4338,14 +4358,14 @@ func _test_rogue_defection() -> void:
 	ECON._sync_pirate_armada(armada_state, [pirate_b], {})
 	assert(ECON.armada_id(pirate_b) == 0)
 	# Force the escaped state without introducing a new empire or a spawn.
-	var escape: Vector2 = ECON._pirate_escape_point(position, ECON._pirate_claims(state), state["map"]["size"], candidate)
+	var escape: Vector2 = ECON._pirate_escape_point(position, ECON._pirate_claims(state), state["map"]["size"], hull_id)
 	assert(ECON._pirate_claim_depth(escape, ECON._pirate_claims(state), 100.0) <= ECON.EPS)
 	hull["position"] = escape
 	state.erase("_pirate_epoch")
 	ECON._pirate_decisions(state)
 	assert(int(hull["owner"]) == ECON.PIRATE_OWNER and hull["pirate_phase"] != "escape")
 	assert(not state["teams"].has(ECON.PIRATE_OWNER))
-	assert(not state["objectives"].has(ECON.PIRATE_OWNER))
+	assert(not state.has("objectives"))
 	print("PASS: deterministic defection, grace, neutral ownership, order cleanup, notice and simulation")
 
 func _test_optional_native_kernels() -> void:
@@ -4658,6 +4678,15 @@ func _test_civilian_threat_navigation() -> void:
 	print("PASS: civilian threat segment detours, outward escape, explicit orders and retreat exclusion")
 
 func _initialize() -> void:
+	if OS.get_cmdline_user_args().has("--pirate-wages-only"):
+		_test_pirate_reinforcements()
+		_test_pirate_aggression_ramp()
+		_test_pirate_base_recruitment()
+		_test_voluntary_disband()
+		_test_rogue_defection()
+		_test_fleet_upkeep()
+		quit()
+		return
 	if "--attachments" in OS.get_cmdline_user_args():
 		_test_station_laboratory_research()
 		_test_attachment_ports()
