@@ -247,7 +247,6 @@ Updated after review of all 35 design questions; all high-level defaults approve
   - [x] REG-1 defense and damage isolation (v0.203.4): station weapons, planetary batteries, cannons, splash, direct rays and final damage guards; close-gap and local-target regression passed.
   - [x] Legacy ENet lobby/opening fixture repair (v0.203.5): threaded 2/3-peer and both disconnect scenarios passed locally; normal now reaches gameplay.
   - [x] Legacy explicit production/numerical fixtures (v0.203.6): restore current balance, delivery, blockade, colony and pirate rules; both passed locally on attached v0.203.1 baseline; latest main CI pending.
-  - [ ] Restore the failing core economy checks for shared formation batches and peaceful combat parity; reproduce each failure before deciding whether the fix belongs in the fixture or simulation.
   - [ ] Review eight-peer stress against the current six-player cap without weakening supported multiplayer coverage.
   - [x] REG-1 strategic routing optimization (v0.203.7): permission-equivalent batched gate knowledge, local distance fast path and one transit search; optional six-player microbenchmark showed about 4.25× faster query throughput locally, not a whole-match speed claim.
   - [ ] REG-1 Crown ENet acceptance (v0.203.9): two-peer Hub and three-peer Ring passed locally on uploaded v0.203.1 with the extended fixture; verify current main CI, including Imperial capital/trade, transit and lobby return.
