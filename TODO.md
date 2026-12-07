@@ -2,8 +2,6 @@
 
 Current work: [regional warfare and station economy](#strategic-identity-and-regional-warfare--approved-design-direction-v020118), [campaign](#cam-5d--progressive-campaign-ui-and-civilian-opening-approved-v02081), and [validation backlog](#existing-validation-backlog). See [COMPLETED.md](COMPLETED.md) for verified work and the [retired task archive](THOUGHTS_ARCHIVE.md#retired-todo-items) for superseded or rejected work. A historical implementation note is not evidence of current validation.
 
-- [ ] Restore normal two-/three-peer ENet smoke before expanding station research.
-
 - [ ] CAM-5b v0.206.0: Verify splash layout at 1024×680 and 1920×1080, final poem scrolling/credit, immediate keyboard navigation and page cleanup; author eight unique spoiler-safe splash PNGs with lower-right negative space, then layered motion and recorded dialogue. - v0.206.0: Campaign splash presentation: edge-to-edge chapter artwork with replaceable splash_01–08 PNG hooks, spoiler-safe existing vector fallbacks, lower-right serif verse and local gradient, exact final poem/credit, scrollable overflow, focused immediate Continue and page-owned fades. Existing story/voice and mission authority unchanged. Final art, layered motion, recorded voices and local graphical/ENet validation pending.
 
 
@@ -249,7 +247,8 @@ Updated after review of all 35 design questions; all high-level defaults approve
   - [x] REG-1 defense and damage isolation (v0.203.4): station weapons, planetary batteries, cannons, splash, direct rays and final damage guards; close-gap and local-target regression passed.
   - [x] Legacy ENet lobby/opening fixture repair (v0.203.5): threaded 2/3-peer and both disconnect scenarios passed locally; normal now reaches gameplay.
   - [x] Legacy explicit production/numerical fixtures (v0.203.6): restore current balance, delivery, blockade, colony and pirate rules; both passed locally on attached v0.203.1 baseline; latest main CI pending.
-  - [ ] Restore remaining legacy normal ENet/core/solo regressions; review eight-peer stress against current six-player cap without weakening supported multiplayer coverage.
+  - [ ] Restore the failing core economy checks for shared formation batches and peaceful combat parity; reproduce each failure before deciding whether the fix belongs in the fixture or simulation.
+  - [ ] Review eight-peer stress against the current six-player cap without weakening supported multiplayer coverage.
   - [x] REG-1 strategic routing optimization (v0.203.7): permission-equivalent batched gate knowledge, local distance fast path and one transit search; optional six-player microbenchmark showed about 4.25× faster query throughput locally, not a whole-match speed claim.
   - [ ] REG-1 Crown ENet acceptance (v0.203.9): two-peer Hub and three-peer Ring passed locally on uploaded v0.203.1 with the extended fixture; verify current main CI, including Imperial capital/trade, transit and lobby return.
   - [ ] REG-1 regional Crown AI survey prerequisite (v0.203.10): Easy now builds and activates a Scout; regional Scouts stay out of AI combat groups. Focused Hub/Ring regression and four related local suites passed on uploaded baseline with the patch; current-main CI and long seeded AI acceptance pending.
@@ -725,7 +724,6 @@ Historical/current implementation and validation below remain applicable until R
 
 - [ ] v0.136.15: Give Colony Ships a distinct owner-tinted flag-on-pole overview glyph, including sensor-only contacts; retain existing role glyphs, zoom fade, selection and Armada aggregation. Re-encode six batch roles within the normalized custom-data range; Codex legend updated. Presentation only; shader/runtime, visual and ENet validation pending.
 
-- [ ] v0.136.14: Migrate confirmed obsolete normal ENet smoke fixtures: GC-only orbital housing reservation/refund with unchanged material stocks, legal Metals salvage and miner delivery rather than station-stored Antimatter, removed Colony farming rejection, absent generated Pulsars, and flat PDS recipe. Keep gameplay unchanged and retain existing normal/threaded scenarios. Latest available run 46237378402 was on an older commit; core parser and normal 2/3/8-peer jobs failed, threaded and disconnect jobs passed. Static review only; fresh Godot/ENet run and other fixture migrations remain pending.
 
 - [ ] v0.136.13: Reduce AI strategy work without changing selection policy: share exact defense evaluations by position only within each pirate decision epoch, avoid allocating a priority dictionary per sampled victim, and resolve only explicit task-force target service refs (none for sector-only forces). Maintain sample order, ties, defense math, mutation timing and fallback. Add cached/reference target parity assertions. Performance.md records proposed comparable measurement; no measured speedup or Godot/ENet acceptance.
 
