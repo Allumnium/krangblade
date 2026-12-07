@@ -77,7 +77,7 @@ func _initialize() -> void:
 	assert(not ECON.tutorial_advance(tutorial_state))
 	var scout: Dictionary = tutorial_state["ships"].filter(func(craft: Dictionary) -> bool: return craft["kind"] == "scout")[0]
 	assert(not ECON.autocast_enabled(scout, "explore"))
-	assert(ECON.authority_autocast_for(tutorial_state, 1, [scout["id"]], "explore", true))
+	assert(ECON.authority_unit_orders_for(tutorial_state, 1, [{"ids": [scout["id"]], "order": {"kind": "explore"}}], false))
 	assert(ECON.tutorial_advance(tutorial_state))
 	assert(not ECON.tutorial_advance(tutorial_state))
 	assert(tutorial_state["map"]["tutorial_active_systems"] == 2 and tutorial_state["map"]["fields"].size() == 2)
@@ -335,7 +335,7 @@ func _initialize() -> void:
 		assert(is_equal_approx(ECON.ship_speed(kind), ECON.base_ship_speed(kind) * 5.0))
 	assert(ECON.STATION_SIGHT == 3000.0 and ECON.STATION_HP == 250.0 and ECON.REINFORCED_STATION_HP == 325.0)
 	assert(ECON.YARD_HP == 75.0 and ECON.PDS_HP == 15.0 and ECON.WARP_GATE_HP == 500.0)
-	assert(ECON.ship_max_hp("fighter") == 10.0 and ECON.ship_max_hp("ship") == 20.0 and ECON.ship_max_hp("scout") == 5.0)
+	assert(ECON.ship_max_hp("fighter") == 10.0 and ECON.ship_max_hp("ship") == 40.0 and ECON.ship_max_hp("scout") == 5.0)
 	assert(ECON.ship_max_hp("cruiser") == 35.0 and ECON.ship_max_hp("destroyer") == 160.0 and ECON.ship_max_hp("railgun_ship") == 70.0)
 	assert(ECON.ship_max_hp("construction_ship") == 25.0 and ECON.ship_max_hp("probe") == 5.0)
 	assert(ECON.PIRATE_BASE_HP == 250.0 and ECON.DEPOT_HP == 62.5 and ECON.WALL_NODE_HP == 87.5 and ECON.WALL_SEGMENT_HP == 150.0)

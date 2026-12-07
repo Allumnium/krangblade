@@ -1050,8 +1050,6 @@ The Imperial capital, wall, fleet and pirate installations shipped; radial-only 
 
 ## Approved art and audio overhaul (2026-11-27)
 
-- [ ] Follow the unit when its portrait is clicked, make Explore an explicit order that ends on other orders, quantify module descriptions, and double Freighter hull health.
-
 - [ ] v0.118.5 corrects material suffix contract and team decals, reduces ambient, adds weapon-impact lights. Validate all sprite imports, palette masks, impact timing/visibility, actual shader compile and GPU cost; no runtime checks yet.
 
 - [ ] v0.118.4 corrects light coordinate space, per-source surface response and emissive masking, centers additive engine/plume glow, and draws group movement markers above fog. Validate with close-up rotation, multiple lights, pause, zoom, normal/height convention, GPU costs and actual multiplayer. Cast shadows not implemented.

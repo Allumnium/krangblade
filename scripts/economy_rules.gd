@@ -283,7 +283,7 @@ const MINING_RANGE: float = 36.0
 const MINING_APPROACH_RANGE: float = MINING_RANGE * 0.5
 const SHIP_HP: float = 10.0
 const YARD_HP: float = 75.0
-const FREIGHTER_HP: float = SHIP_HP * 2.0
+const FREIGHTER_HP: float = SHIP_HP * 4.0
 const PASSIVE_REGEN: float = 1.0 / 30.0
 const FRIENDLY_REGEN_FRACTION: float = 0.015
 const FRIENDLY_REGEN_DAMAGE_DELAY: float = 3.0
@@ -8958,6 +8958,8 @@ static func set_autocast(state: Dictionary, player: int, ids: Array, mode: Strin
 	if mode == "repair":
 		return set_repair_auto(state, player, ids, enabled)
 	for ship in units:
+		if mode == "explore" and enabled and autocast_enabled(ship, mode):
+			continue
 		if mode == "aggressive":
 			_clear_stance(ship)
 			ship["aggressive_auto"] = enabled
@@ -9776,6 +9778,9 @@ static func _record_shared_research_contribution(state: Dictionary, owner: int, 
 
 # Facility work is authoritative and consumes actual station stock. A
 # completed project uses the same adoption transaction as older research.
+static func research_points_per_second(state: Dictionary, owner: int) -> float:
+	return RESEARCH_POINTS_PER_SECOND * (0.5 if is_imperial_owner(state, owner) else 1.0)
+
 static func _work_attachment_research(state: Dictionary, p: Dictionary, dt: float) -> void:
 	if dt <= 0.0 or not has_station(p):
 		return
@@ -9788,7 +9793,7 @@ static func _work_attachment_research(state: Dictionary, p: Dictionary, dt: floa
 	var research: Dictionary = research_state_for(state, owner)
 	if str(research.get("active", "")).is_empty():
 		return
-	var point_rate: float = RESEARCH_POINTS_PER_SECOND * (0.5 if is_imperial_owner(state, owner) else 1.0)
+	var point_rate: float = research_points_per_second(state, owner)
 	var crystal_per_point: float = RESEARCH_CRYSTALS_PER_SECOND / point_rate
 	var remaining: float = maxf(0.0, float(research["cost"]) - float(research["progress"]))
 	var amount: float = minf(remaining, minf(float(p["stock"].get("Crystals", 0.0)) / crystal_per_point, dt * point_rate * levels))
@@ -9845,7 +9850,7 @@ static func _contribute_shared_research(state: Dictionary, ship: Dictionary, dt:
 	var cargo: Dictionary = ship["cargo"]
 	var remaining: float = maxf(0.0, float(research["cost"]) - float(research["progress"]))
 	# Work is measured in RP; only the operating supply is measured in Crystals.
-	var point_rate: float = RESEARCH_POINTS_PER_SECOND * (0.5 if is_imperial_owner(state, owner) else 1.0)
+	var point_rate: float = research_points_per_second(state, owner)
 	var crystal_per_point: float = RESEARCH_CRYSTALS_PER_SECOND / point_rate
 	var amount: float = minf(remaining, minf(float(cargo.get("Crystals", 0.0)) / crystal_per_point, dt * point_rate))
 	if amount <= 0.0:
@@ -10499,6 +10504,8 @@ static func _set_auto_cooldown(state: Dictionary, ship: Dictionary) -> void:
 static func _set_unit_order(state: Dictionary, ship: Dictionary, order: Dictionary) -> void:
 	if not bool(order.get("automatic", false)) and not bool(order.get("exploration", false)):
 		_manual_retreat_override(state, ship)
+		if bool(ship.get("explore_auto", false)):
+			ship["explore_auto"] = false
 	ship.erase("armada_reform_pending")
 	ship.erase("colony_transform_progress")
 	ship.erase("stop_until")
@@ -10632,6 +10639,8 @@ static func _valid_unit_order(state: Dictionary, graph: Dictionary, ship: Dictio
 		return false
 	var owner: int = int(ship["owner"])
 	var fighter: bool = ship["kind"] in MILITARY_KINDS
+	if kind == "explore":
+		return not append and supports_autocast(ship, "explore") and not bool(ship.get("rogue", false))
 	if kind == "direct_control":
 		return not append and ship["kind"] in SHIP_KINDS and not bool(ship.get("rogue", false))
 	if append and direct_control_active(ship):
@@ -10646,7 +10655,7 @@ static func _valid_unit_order(state: Dictionary, graph: Dictionary, ship: Dictio
 		if not order.get("target") is int or not SHIP_KINDS.has(ship["kind"]) or bool(ship.get("rogue", false)):
 			return false
 		var connection: Dictionary = regional_gate_connection(state, owner, int(order["target"]))
-		var origin: Vector2 = unit_order_origin(state, graph, ship) if append else ship["position"]
+		var origin: Vector2 = unit_order_origin(state, graph, ship) if append and not autocast_enabled(ship, "explore") else ship["position"]
 		return not connection.is_empty() and REGIONAL_TOPOLOGY.region_at(state["map"], origin) == int(connection["region"])
 	if kind == "build_wall":
 		return false
@@ -10780,7 +10789,10 @@ static func _execute_unit_order(state: Dictionary, player: int, ids: Array, orde
 			for ship in _owned_units(state, player, ids):
 				_reset_unit_for_order(ship)
 				_finish_manual(ship)
-				_set_unit_order(state, ship, {"kind": "regional_gate", "target": target})
+				var gate_order: Dictionary = {"kind": "regional_gate", "target": target}
+				if bool(order.get("exploration", false)):
+					gate_order["exploration"] = true
+				_set_unit_order(state, ship, gate_order)
 				ship["local_move_target"] = connection["destination_position"]
 				ship["local_move_sector"] = int(ship["at"])
 				ship["move_only"] = true
@@ -12215,7 +12227,9 @@ static func _order_position(state: Dictionary, player: int, ids: Array, order: D
 # All mutation takes place on the authority. A pending command never reserves
 # salvage or changes the current route until it actually starts.
 static func issue_unit_order(state: Dictionary, player: int, ids: Array, order: Dictionary, append: bool) -> bool:
-	if not campaign_allows(state, player, "combat") and (str(order.get("kind", "")) not in ["position", "sector", "sector_entry", "regional_gate", "stop", "hold", "follow"] or bool(order.get("guard", false))):
+	if order.has("automatic") or order.has("exploration"):
+		return false
+	if not campaign_allows(state, player, "combat") and (str(order.get("kind", "")) not in ["position", "sector", "sector_entry", "regional_gate", "stop", "hold", "follow", "explore"] or bool(order.get("guard", false))):
 		return false
 	if order.get("kind") == "warp_link":
 		return not append and ids.size() == 1 and ids[0] is int and order.get("target") is int and set_warp_destination(state, player, int(ids[0]), int(order["target"]))
@@ -12228,10 +12242,18 @@ static func issue_unit_order(state: Dictionary, player: int, ids: Array, order: 
 	for ship in units:
 		if not _valid_unit_order(state, graph, ship, order, append):
 			return false
+	if order.get("kind") == "explore":
+		if not set_autocast(state, player, ids, "explore", true):
+			return false
+		if player == 1 and state.has("tutorial_lesson"):
+			state["tutorial_lesson"]["explored"] = true
+		return true
 	if not append:
 		return _execute_unit_order(state, player, ids, order)
 	var all_idle: bool = true
 	for ship in units:
+		if autocast_enabled(ship, "explore"):
+			continue
 		if _unit_order_running(ship) or not (ship.get("order_queue", []) as Array).is_empty():
 			all_idle = false
 			break
@@ -12239,6 +12261,10 @@ static func issue_unit_order(state: Dictionary, player: int, ids: Array, order: 
 		return _execute_unit_order(state, player, ids, order)
 	var accepted: bool = false
 	for ship in units:
+		# Autonomous legs are not part of the player's queue.
+		if autocast_enabled(ship, "explore"):
+			accepted = _execute_unit_order(state, player, [ship["id"]], order) or accepted
+			continue
 		var queue: Array = ship.get("order_queue", [])
 		var active_count: int = maxi(int(_unit_order_running(ship)), (ship.get("patrol_waypoints", []) as Array).size())
 		if queue.size() + active_count >= MAX_UNIT_ORDERS:
@@ -18264,9 +18290,8 @@ static func _scout_frontier_gate(state: Dictionary, craft: Dictionary, threats: 
 
 static func _start_scout_gate(state: Dictionary, craft: Dictionary, id: int, reserved: Dictionary) -> bool:
 	var owner: int = int(craft["owner"])
-	if not _execute_unit_order(state, owner, [craft["id"]], {"kind": "regional_gate", "target": id}):
+	if not _execute_unit_order(state, owner, [craft["id"]], {"kind": "regional_gate", "target": id, "exploration": true}):
 		return false
-	craft["unit_order"]["exploration"] = true
 	craft["explore_progress"] = {"point": craft["position"], "time": state["elapsed"]}
 	craft["explore_sensor_check"] = float(state["elapsed"]) + 0.5
 	craft.erase("explore_retry_at")
@@ -18727,13 +18752,9 @@ static func authority_confirmed_attack_for(state: Dictionary, id: int, other: in
 	return false
 
 static func authority_autocast_for(state: Dictionary, id: int, ids: Array, mode: String, enabled: bool) -> bool:
-	if not campaign_allows(state, id, "combat") and mode != "explore":
+	if mode == "explore" or not campaign_allows(state, id, "combat"):
 		return false
-	if _authority_active_player(state, id) and set_autocast(state, id, ids, mode, enabled):
-		if id == 1 and mode == "explore" and enabled and state.has("tutorial_lesson"):
-			state["tutorial_lesson"]["explored"] = true
-		return true
-	return false
+	return _authority_active_player(state, id) and set_autocast(state, id, ids, mode, enabled)
 
 static func authority_repair_auto_for(state: Dictionary, id: int, ids: Array, enabled: bool) -> bool:
 	if _authority_active_player(state, id) and set_repair_auto(state, id, ids, enabled):

@@ -98,6 +98,25 @@ static func signed_yield(value: float) -> String:
 	var number: String = "%+.4f" % value if absf(value) < 0.001 else ("%+.3f" % value if absf(value) < 0.1 else "%+.2f" % value)
 	return number.rstrip("0").trim_suffix(".")
 
+static func attachment_effect(state: Dictionary, system: Dictionary, kind: String, level: int = 1) -> String:
+	match kind:
+		"industry", "agriculture", ECONOMY.INCUBATOR:
+			var resource: String = "Metals" if kind == "industry" else ("Food" if kind == "agriculture" else "Crystals")
+			if kind == ECONOMY.INCUBATOR and not ECONOMY.production_available(system, resource):
+				return "Produces Crystals; requires a Crystal deposit."
+			return "Produces %s %s/s." % [resource_amount(ECONOMY.attachment_production_per_level(system, resource) * level, 2), resource]
+		"habitation":
+			return "+%.0f population capacity\n+%s population/s base growth" % [ECONOMY.HABITATION_CAPACITY_PER_LEVEL * level, resource_amount(ECONOMY.habitation_growth_per_level(system) * level, 2)]
+		"warehouse":
+			return "+%.0f base storage each for Metals and Crystals." % (ECONOMY.WAREHOUSE_CAPACITY_PER_LEVEL * level)
+		"laboratory":
+			return "Advances active research: %s RP/s\nUses %s local Crystals/s." % [resource_amount(ECONOMY.research_points_per_second(state, int(system["owner"])) * level, 2), resource_amount(ECONOMY.RESEARCH_CRYSTALS_PER_SECOND * level, 2)]
+		"fortification":
+			return "Fires at hostiles: %.0f damage/shot · %.0f range." % [ECONOMY.PDS_DAMAGE * level, ECONOMY.PDS_RANGE]
+		"shipyard":
+			return "Builds ships up to %s size. Upgrade for larger hulls." % ECONOMY.size_name(ECONOMY.max_size(level))
+	return ""
+
 static func permanent_station_blocker(p: Dictionary, key: String) -> String:
 	if key in ECONOMY.RESOURCES or key == "pds":
 		if not ECONOMY.has_planets(p):
