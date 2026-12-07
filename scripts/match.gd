@@ -207,10 +207,8 @@ var star_station_button: Button
 var star_dyson_button: Button
 var foreign_trade_grid: GridContainer
 var station_primary_grid: GridContainer
-var station_attachment_grid: GridContainer
 var attachment_command_grid: GridContainer
 var attachment_build_buttons: Dictionary = {}
-var station_modules_button: Button
 var attachment_upgrade_button: Button
 var attachment_dismantle_button: Button
 var attachment_dismantle_dialog: ConfirmationDialog
@@ -590,7 +588,7 @@ func _tutorial_mark_station_module(kind: String, fallback: Control) -> void:
 	if is_instance_valid(module_button) and module_button.is_visible_in_tree():
 		_tutorial_mark_visible(module_button)
 	else:
-		_tutorial_mark_button(station_modules_button, fallback)
+		_tutorial_mark_button(module_button, fallback)
 
 func _update_tutorial_highlight(state: Dictionary, poses: Dictionary) -> void:
 	if not is_instance_valid(tutorial_highlight):
@@ -762,10 +760,10 @@ func _refresh_tutorial_opening_hint(state: Dictionary) -> void:
 		_tutorial_apply_actions(state)
 		return
 	elif not bool(buildings.get("Metals", false)):
-		hint = "Build Industry\nSelect your station, open Modules, and build an Industry module to produce Metals."
+		hint = "Build Industry\nSelect your station to build Industry."
 		_tutorial_mark_station_module("industry", stations)
 	elif not bool(buildings.get("Food", false)):
-		hint = "Build Agriculture\nSelect your station, open Modules, and build an Agriculture module to support population growth."
+		hint = "Build Agriculture\nSelect your station to build Agriculture."
 		_tutorial_mark_station_module("agriculture", stations)
 	elif not bool(progress.get("shipyard", false)):
 		hint = "Upgrade your shipyard\nSelect the shipyard beside your station. Choose Upgrade to Medium to unlock more ships."
@@ -930,8 +928,14 @@ func _refresh_tutorial_later_hint(state: Dictionary, yards: Control) -> void:
 			if selected_units.has(int(freighter["id"])):
 				_tutorial_mark_visible(command_buttons.get("auto_logistics"))
 	elif not ECONOMY.has_research_facility(state, _me()):
-		hint = "Build a Laboratory\nUse a free station module port."
-		_tutorial_mark_station_module("laboratory", global_selection_strip.get_child(0))
+		var lab_site := _find_laboratory_port()
+		var station_shortcut: Control = global_selection_strip.get_child(0)
+		if lab_site.x >= 0 and lab_site.y == 0:
+			hint = "Expand a station\nLaboratories require a completed expansion."
+			_tutorial_mark_button(station_upgrade_buttons["station_expansion"], station_shortcut)
+		else:
+			hint = "Build a Laboratory\nUse a free port at an expanded station."
+			_tutorial_mark_station_module("laboratory", station_shortcut)
 	elif ECONOMY.research_selection_pending(state, _me()):
 		hint = "Choose a project\nOpen Empire → Research."
 		_tutorial_mark_button(conquest_ui.research_button, empire_button)
@@ -1578,7 +1582,7 @@ func _layout_command_grids() -> void:
 	var slot_width: float = maxf(36.0, floorf((inspector_panel.custom_minimum_size.x - padding.x - 9.0) / 4.0))
 	var slot_height: float = floorf((inspector_slot.size.y - padding.y - 9.0) / 4.0) if inspector_slot.size.y > 0.0 else 52.0
 	var slot_size := Vector2(slot_width, maxf(32.0, slot_height))
-	for grid in [command_card, field_command_grid, yard_command_grid, station_primary_grid, constructor_build_grid, star_command_grid, station_attachment_grid, attachment_command_grid]:
+	for grid in [command_card, field_command_grid, yard_command_grid, station_primary_grid, constructor_build_grid, star_command_grid, attachment_command_grid]:
 		if not is_instance_valid(grid):
 			continue
 		for slot in grid.get_children():
@@ -1897,38 +1901,38 @@ func _build_station_command_card(parent: Container) -> void:
 	station_commands.alignment = BoxContainer.ALIGNMENT_BEGIN
 	parent.add_child(station_commands)
 	station_primary_grid = command_card_ui.create_grid(station_commands)
-	for slot in range(10):
-		if slot == 7:
+	var modules := {0: "industry", 1: "agriculture", 2: "habitation", 3: "warehouse", 8: "laboratory", 9: "fortification", 10: ECONOMY.INCUBATOR}
+	var module_hotkeys := {"industry": "build_Metals", "agriculture": "build_Food", "habitation": "build_housing", "warehouse": "build_warehouse"}
+	for slot in range(16):
+		if modules.has(slot):
+			var kind: String = modules[slot]
+			if kind == ECONOMY.INCUBATOR:
+				var button: Button = _station_button(station_primary_grid, "Incubator", "Crystals", _build_attachment.bind(kind))
+				var spacer: Control = command_card_ui.add_spacer(station_primary_grid)
+				spacer.custom_minimum_size = button.custom_minimum_size
+				button.reparent(spacer, false)
+				button.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+				button.hide()
+				attachment_build_buttons[kind] = button
+				hotkeys.register(button, "build_Crystals")
+			else:
+				var button: Button = _station_button(station_primary_grid, kind.capitalize(), COMMAND_CARD_UI.attachment_icon(kind), _build_attachment.bind(kind))
+				attachment_build_buttons[kind] = button
+				if module_hotkeys.has(kind):
+					hotkeys.register(button, module_hotkeys[kind])
+		elif slot == 7:
 			station_upgrade_buttons["station_expansion"] = _station_button(station_primary_grid, "Expand", "upgrade", _station_upgrade_pressed.bind("station_expansion"))
-			continue
-		if slot != 6:
+		elif slot == 6:
+			var button: Button = _station_button(station_primary_grid, "Shipyard", "yard", _station_build.bind("yard"))
+			station_build_buttons["yard"] = button
+			hotkeys.register(button, "build_yard")
+		elif slot == 12:
+			station_select_yards_button = _station_button(station_primary_grid, "Shipyards", "yard", _station_select_yards)
+			hotkeys.register(station_select_yards_button, "station_port_1")
+		elif slot == 14:
+			hotkeys.register(_station_button(station_primary_grid, "Trade", "trade", _open_trade), "station_trade")
+		else:
 			command_card_ui.add_spacer(station_primary_grid)
-			continue
-		var button: Button = _station_button(station_primary_grid, "Shipyard", "yard", _station_build.bind("yard"))
-		station_build_buttons["yard"] = button
-		hotkeys.register(button, "build_yard")
-	# Economic construction now uses the shared module ports.
-	station_modules_button = _station_button(station_primary_grid, "Modules", "build", _station_card_to.bind("attachments"))
-	command_card_ui.add_spacer(station_primary_grid)
-	# Bottom row: Shipyards, empty, Trade, empty.
-	station_select_yards_button = _station_button(station_primary_grid, "Shipyards", "yard", _station_select_yards)
-	hotkeys.register(station_select_yards_button, "station_port_1")
-	command_card_ui.add_spacer(station_primary_grid)
-	hotkeys.register(_station_button(station_primary_grid, "Trade", "trade", _open_trade), "station_trade")
-	command_card_ui.add_spacer(station_primary_grid)
-	station_attachment_grid = command_card_ui.create_grid(station_commands)
-	for kind in ECONOMY.ATTACHMENT_KINDS:
-		var icon_kind: String = COMMAND_CARD_UI.attachment_icon(kind)
-		attachment_build_buttons[kind] = _station_button(station_attachment_grid, kind.capitalize(), icon_kind, _build_attachment.bind(kind))
-	var incubator_button: Button = _station_button(station_attachment_grid, "Incubator", "Crystals", _build_attachment.bind(ECONOMY.INCUBATOR))
-	var incubator_slot: Control = command_card_ui.add_spacer(station_attachment_grid)
-	incubator_slot.custom_minimum_size = incubator_button.custom_minimum_size
-	incubator_button.reparent(incubator_slot, false)
-	incubator_button.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	incubator_button.hide()
-	attachment_build_buttons[ECONOMY.INCUBATOR] = incubator_button
-	hotkeys.register(incubator_button, "build_Crystals")
-	_station_button(station_attachment_grid, "Return", "return", _station_card_to.bind("primary"))
 	attachment_command_grid = command_card_ui.create_grid(parent)
 	_station_button(attachment_command_grid, "Select\nStation", "station", _select_yard_station)
 	attachment_upgrade_button = _station_button(attachment_command_grid, "Upgrade", "upgrade", _upgrade_attachment)
@@ -1946,15 +1950,13 @@ func _build_station_command_card(parent: Container) -> void:
 	station_commands.hide()
 
 func _station_card_to(card: String) -> void:
-	if card != "attachments":
-		selected_empty_port = 0
-		map_canvas.queue_redraw()
+	_clear_empty_station_port()
+	map_canvas.queue_redraw()
 	station_card = card
 	_sync_station_card()
 
 func _sync_station_card() -> void:
 	station_primary_grid.visible = station_card == "primary"
-	station_attachment_grid.visible = station_card == "attachments"
 	station_trade.visible = station_card == "trade"
 	_layout_right_panel()
 
@@ -1962,14 +1964,16 @@ func _build_attachment(kind: String) -> void:
 	var state: Dictionary = _state()
 	var operation: String = "yard" if kind == "shipyard" else "attachment"
 	if selected_empty_port > 0:
-		if _can_select_station_ports(state) and ECONOMY.attachment_port_available(state["planets"][selected], selected_empty_port):
+		if _can_select_station_ports(state) and (operation == "yard" or _module_build_available(state, state["planets"][selected], kind, selected_empty_port)):
 			var target: String = "port:%d" % selected_empty_port if operation == "yard" else "%s:%d" % [kind, selected_empty_port]
 			session.call("request_operation", selected, operation, target)
 		else:
 			_refresh()
 		return
 	for index in _owned_station_selection(state):
-		session.call("request_operation", index, operation, "" if operation == "yard" else kind)
+		var system: Dictionary = state["planets"][index]
+		if _module_build_available(state, system, kind, ECONOMY.free_attachment_port(system)):
+			session.call("request_operation", index, "attachment", kind)
 
 func _upgrade_attachment() -> void:
 	if building_selection_kind == "attachment" and selected_attachment_port > 0:
@@ -2007,6 +2011,12 @@ func _dismantle_attachment() -> void:
 	session.call("request_operation", int(attachment_dismantle_request[0]), str(attachment_dismantle_request[1]), str(attachment_dismantle_request[2]))
 	attachment_dismantle_request.clear()
 
+func _module_build_available(state: Dictionary, system: Dictionary, kind: String, port: int) -> bool:
+	return (ECONOMY.campaign_allows(state, _me(), "construction") and not ECONOMY.attachment_needs_expansion(system, kind)
+		and (kind != ECONOMY.INCUBATOR or ECONOMY.incubator_can_build(system, state))
+		and ECONOMY.attachment_port_available(system, port) and ECONOMY.station_queue_count(system) < ECONOMY.STATION_QUEUE_LIMIT
+		and ECONOMY.construction_affordable(state, system, ECONOMY.attachment_recipe(kind)))
+
 func _refresh_attachment_build(p: Dictionary) -> void:
 	var state: Dictionary = _state()
 	var indices: Array[int] = [selected]
@@ -2019,21 +2029,21 @@ func _refresh_attachment_build(p: Dictionary) -> void:
 		var available: bool = false
 		var recipe: Dictionary = ECONOMY.attachment_recipe(kind)
 		var preview_system: Dictionary = p
+		var needs_expansion: bool = not indices.is_empty()
 		for index in indices:
 			var system: Dictionary = state["planets"][index]
-			if incubator and not ECONOMY.incubator_can_build(system, state):
-				continue
-			var cost: Dictionary = ECONOMY.construction_cost(system, "yard", ECONOMY.next_shipyard_slot(system)) if kind == "shipyard" and ECONOMY.next_shipyard_slot(system) > 0 else recipe
+			needs_expansion = needs_expansion and ECONOMY.attachment_needs_expansion(system, kind)
 			var port: int = selected_empty_port if selected_empty_port > 0 else ECONOMY.free_attachment_port(system)
-			if port > 0 and ECONOMY.station_queue_count(system) < ECONOMY.STATION_QUEUE_LIMIT and ECONOMY.construction_affordable(state, system, cost):
+			if _module_build_available(state, system, kind, port):
 				available = true
-				recipe = cost
 				preview_system = system
 				break
 		button.disabled = not available
 		command_card_ui.set_build_available(button, available)
 		var hint: String = kind.capitalize() + "\n" + UI_TEXT.attachment_effect(state, preview_system, kind)
 		_set_cost_tooltip(button, hint, recipe, 0.0, _available_cost_resources(preview_system))
+		if needs_expansion:
+			command_card_ui.add_build_blocker(button, "Requires completed station expansion")
 
 func _station_build(key: String) -> void:
 	var p: Dictionary = _planet()
@@ -2044,6 +2054,9 @@ func _station_build(key: String) -> void:
 		_arm_command(mode)
 		return
 	if not _any_selected_station_buildable(key, p):
+		return
+	if key == "yard" and selected_empty_port > 0:
+		_build_attachment("shipyard")
 		return
 	if key == "housing" and building_selection_kind != "station":
 		key = "habitation" if ECONOMY.has_planets(p) else "orbital_housing"
@@ -2144,7 +2157,7 @@ func _refresh_station_primary(primary: Dictionary, owned: bool) -> void:
 		var pending: bool = ECONOMY.has_queued_job(p, kind, "")
 		button.disabled = not owned or not ECONOMY.campaign_allows(state, _me(), "construction") or not _any_selected_station_buildable(kind, p)
 		command_card_ui.set_build_available(button, not button.disabled)
-		var hint: String = "Station Expansion · %.0f s\n+2 module ports" if kind == "station_expansion" else "Dyson Sphere · %.0f s\nRequires Dyson Sphere technology\n−50%% local ship material and {credit} costs"
+		var hint: String = "Station Expansion · %.0f s\n+2 ports. Unlocks Habitation and Laboratory." if kind == "station_expansion" else "Dyson Sphere · %.0f s\nRequires Dyson Sphere technology\n−50%% local ship material and {credit} costs"
 		if indices.size() > 1:
 			hint += "\nCost per eligible station"
 		_set_cost_tooltip(button, hint % ECONOMY.nominal_work(kind, 1), ECONOMY.construction_cost(p, kind, 1) if not installed and not pending else {}, 0.0, _available_cost_resources(p))
@@ -5207,7 +5220,6 @@ func _select_empty_station_port(state: Dictionary, index: int, port: int) -> voi
 		building_selection_kind = "station"
 		selected_buildings[station_ref] = 0
 	selected_empty_port = port
-	station_card = "attachments"
 	camera.following = false
 	_refresh()
 
@@ -5218,9 +5230,14 @@ func _find_laboratory_port() -> Vector2i:
 	if str(session.get("phase")) != "match" or not ECONOMY.campaign_allows(state, owner, "construction"):
 		return Vector2i(-1, 0)
 	var fallback := Vector2i(-1, 0)
+	var expansion_site := Vector2i(-1, 0)
 	for index in planets.size():
 		var system: Dictionary = planets[index]
 		if int(system["owner"]) != owner or not _building_valid(state, Vector2i(index, 0), "station"):
+			continue
+		if ECONOMY.attachment_needs_expansion(system, "laboratory"):
+			if expansion_site.x < 0 or index == selected:
+				expansion_site = Vector2i(index, 0)
 			continue
 		var port: int = ECONOMY.free_attachment_port(system)
 		if port > 0:
@@ -5228,7 +5245,7 @@ func _find_laboratory_port() -> Vector2i:
 				return Vector2i(index, port)
 			if fallback.x < 0:
 				fallback = Vector2i(index, port)
-	return fallback
+	return fallback if fallback.x >= 0 else expansion_site
 
 func _locate_laboratory_port() -> void:
 	var ref := _find_laboratory_port()
@@ -5236,7 +5253,10 @@ func _locate_laboratory_port() -> void:
 		conquest_ui.refresh(_state())
 		return
 	empire_ui.close()
-	_select_empty_station_port(_state(), ref.x, ref.y)
+	if ref.y > 0:
+		_select_empty_station_port(_state(), ref.x, ref.y)
+	else:
+		_select_building_ref(ref, "station")
 	_frame_starting_station(ref.x)
 
 func _select_at(point: Vector2, additive: bool = false, double_click: bool = false) -> void:

@@ -696,6 +696,8 @@ func _begin_individual_network_check() -> void:
 			return
 	var self_id: int = session.multiplayer.get_unique_id()
 	var index: int = ECON.military_home(state, self_id)
+	if role == "host":
+		session.call_deferred("request_time_speed", 5)
 	session.call_deferred("request_research_project", _individual_initial_project(self_id, ordered))
 	session.call_deferred("request_operation", index, "attachment", "laboratory:2")
 	create_timer(0.1).timeout.connect(_check_individual_network)
@@ -707,7 +709,18 @@ func _check_individual_network() -> void:
 	var ordered: Array[int] = RULES.ordered_peers(session.get("players"))
 	var self_id: int = session.multiplayer.get_unique_id()
 	var index: int = ECON.military_home(state, self_id)
-	var lab: Dictionary = ECON.attachment_at_port(state["planets"][index], 2)
+	var system: Dictionary = state["planets"][index]
+	var lab: Dictionary = ECON.attachment_at_port(system, 2)
+	if individual_expansion_stage < 2:
+		if not lab.is_empty() or ECON.has_queued_job(system, "attachment", "laboratory"):
+			_fail("Laboratory construction was accepted before expansion completed.")
+			return
+		if individual_expansion_stage == 0 and ECON.station_upgrade_available(system, "station_expansion", state):
+			individual_expansion_stage = 1
+			session.call("request_operation", index, "station_expansion")
+		elif individual_expansion_stage == 1 and ECON.station_port_count(system) == 6 and ECON.construction_affordable(state, system, ECON.attachment_recipe("laboratory")):
+			individual_expansion_stage = 2
+			session.call("request_operation", index, "attachment", "laboratory:2")
 	if not individual_started_project and ECON.attachment_live(lab):
 		if not str(ECON.research_state_for(state, self_id).get("active", "")).is_empty():
 			_fail("Research request was accepted before the Laboratory completed.")
@@ -746,7 +759,6 @@ func _check_individual_network() -> void:
 			if ordered.all(func(peer: int) -> bool: return verified.has(peer) and _individual_yard_replaced(state, peer)):
 				individual_stage = 4
 				print("PASS: Laboratory construction, individual research, dismantling and shipyard replacement over ENet")
-				session.call("request_time_speed", 5)
 	else:
 		var own_project: String = str(ECON.research_state_for(state, self_id).get("active", ""))
 		if individual_stage == 0 and host_project == "shield" and own_project == _individual_initial_project(self_id, ordered):
@@ -758,22 +770,18 @@ func _check_individual_network() -> void:
 		elif individual_stage == 2 and own_project == "planetary_engineering":
 			individual_stage = 3
 			session.call("request_operation", index, "attachment_dismantle", "2:%d" % int(lab["id"]))
-	if individual_yard_observed and int(state.get("time_speed", 0)) == 5 and _check_expansion_network(state, ordered, index):
+	if individual_yard_observed and _check_expansion_network(state, ordered, index):
 		return
 	create_timer(0.1).timeout.connect(_check_individual_network)
 
 func _check_expansion_network(state: Dictionary, ordered: Array[int], index: int) -> bool:
 	var system: Dictionary = state["planets"][index]
-	if individual_expansion_stage == 0 and ECON.station_upgrade_available(system, "station_expansion", state):
-		individual_expansion_stage = 1
-		session.call("request_operation", index, "station_expansion")
-	elif individual_expansion_stage == 1 and ECON.attachment_port_available(system, 5) and ECON.construction_affordable(state, system, ECON.attachment_recipe("industry", 1)):
-		individual_expansion_stage = 2
-		session.call("request_operation", index, "attachment", "industry:5")
-	elif individual_expansion_stage == 2:
+	if individual_expansion_stage == 2:
+		if ECON.attachment_port_available(system, 6) and ECON.construction_affordable(state, system, ECON.attachment_recipe("industry")):
+			session.call("request_operation", index, "attachment", "industry:6")
 		for peer in ordered:
 			var other: Dictionary = state["planets"][ECON.military_home(state, peer)]
-			if ECON.station_port_count(other) != 5 or not ECON.attachment_live(ECON.attachment_at_port(other, 5)):
+			if ECON.station_port_count(other) != 6 or not ECON.attachment_live(ECON.attachment_at_port(other, 6)):
 				return false
 		individual_expansion_stage = 3
 		session.call("send_chat", "station expansion replicated")
@@ -783,7 +791,7 @@ func _check_expansion_network(state: Dictionary, ordered: Array[int], index: int
 			if item.get("message", "") == "station expansion replicated":
 				verified[int(item.get("sender", 0))] = true
 		if ordered.all(func(peer: int) -> bool: return verified.has(peer)):
-			print("PASS: Station Expansion and exact port-five construction replicated over ENet")
+			print("PASS: Station Expansion and exact port-six construction replicated over ENet")
 			session.call("return_to_lobby")
 			return true
 	return false
@@ -1655,8 +1663,8 @@ func _check_economy_sync() -> void:
 		var station_verified: bool = station_destroyed and int(target["owner"]) == 0 and not ECON.has_station(target)
 		if cancel_sent and yard_rebuilt and hold_release_verified and stop_verified and direct_verified and verified == expected_players and orbital_verified and station_verified and miner_weapon_verified:
 			var home: Dictionary = state["planets"][home_index]
-			if ECON.next_shipyard_slot(home) != 0:
-				_fail("A fourth shipyard slot must not be available.")
+			if ECON.next_shipyard_slot(home) != 4 or not ECON.attachment_port_available(home, 4) or ECON.attachment_port_available(home, 5):
+				_fail("An unexpanded home must have exactly one free port after building three shipyards.")
 				return
 			for index in range((home["yards"] as Array).size()):
 				if not ECON.shipyard_operational(home, index) and int(home["yards"][index]["job"]) >= 0:

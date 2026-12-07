@@ -37,7 +37,7 @@ static func base_cost(kind: String, level: int, _crystal_multiplier: float, upgr
 			match level:
 				1: return {"Metals": 50.0}
 				2: return {"Metals": 200.0, "Crystals": 100.0}
-				3, 4, 5: return {"Metals": 600.0, "Crystals": 400.0}
+				3, 4, 5, 6: return {"Metals": 600.0, "Crystals": 400.0}
 		"station_expansion": return {"GC": 2500.0}
 		"pds": return {"Metals": 50.0, "Crystals": 250.0}
 		"dyson_sphere": return {"Metals": 2000.0, "Crystals": 10000.0}

@@ -19,7 +19,7 @@ func _initialize() -> void:
 				assert(capital["yards"].size() == 1 and capital["yards"][0]["level"] == E.MAX_SHIPYARD_LEVEL)
 				assert(E.attachment_at_port(capital, 2)["kind"] == "agriculture")
 				assert(E.attachment_at_port(capital, 3)["kind"] == "warehouse")
-				assert(capital["buildings"].is_empty() and E.free_attachment_port(capital) == 0)
+				assert(capital["buildings"].is_empty() and E.free_attachment_port(capital) == 4)
 				assert(E.rate(capital, "Food") > E.food_demand(capital))
 				assert(float(capital["stock"]["Crystals"]) > 0.0)
 				assert(E.initialize_frontier_pirates(state))

@@ -924,8 +924,8 @@ func _refresh_research(state: Dictionary) -> void:
 	if not unlocked:
 		if not is_instance_valid(research_rows) or not empire_tab_visible.is_valid() or not empire_tab_visible.call(1):
 			return
-		var has_port: bool = allowed and find_laboratory_port.is_valid() and (find_laboratory_port.call() as Vector2i).x >= 0
-		var locked_signature: String = str(["facility_locked", allowed, has_port])
+		var site: Vector2i = find_laboratory_port.call() if allowed and find_laboratory_port.is_valid() else Vector2i(-1, 0)
+		var locked_signature: String = str(["facility_locked", allowed, site.x >= 0, site.y > 0])
 		if research_signature != locked_signature:
 			research_signature = locked_signature
 			research_live.clear()
@@ -941,9 +941,9 @@ func _refresh_research(state: Dictionary) -> void:
 			var message := _research_label("Build a Laboratory to unlock research" if allowed else "Research unavailable", 16)
 			message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			prompt.add_child(message)
-			if has_port:
+			if site.x >= 0:
 				var locate := Button.new()
-				locate.text = "Find a free port"
+				locate.text = "Find a free port" if site.y > 0 else "Find a station to expand"
 				locate.icon = research_icon
 				locate.expand_icon = true
 				locate.add_theme_constant_override("icon_max_width", 20)
@@ -952,7 +952,7 @@ func _refresh_research(state: Dictionary) -> void:
 				locate.pressed.connect(locate_laboratory_port)
 				prompt.add_child(locate)
 			elif allowed:
-				var blocker := _research_label("No free station port")
+				var blocker := _research_label("No free port at an expanded station")
 				blocker.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 				prompt.add_child(blocker)
 		return

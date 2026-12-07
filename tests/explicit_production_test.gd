@@ -45,8 +45,9 @@ func _initialize() -> void:
 		E.step(state, 1.0)
 	assert(E.rate(p, "Food") > E.STATION_BASE_FOOD and E.rate(p, "Metals") > 0.0)
 	assert(E.rate(p, "Crystals") == 0.0 and p["buildings"].is_empty())
-	assert(E.free_attachment_port(p) == 0)
+	assert(E.free_attachment_port(p) == 4)
 	assert(not E.authority_operation_for(state, 1, 0, "economy", "warehouse"))
+	assert(E.authority_operation_for(state, 1, 0, "attachment", "warehouse:4"))
 	assert(not E.authority_operation_for(state, 1, 0, "attachment", "warehouse"))
 	var rates: Dictionary = {}
 	for resource in E.RESOURCES:
