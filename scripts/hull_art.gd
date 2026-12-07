@@ -1,6 +1,7 @@
 extends RefCounted
 ## Client-only canonical hull silhouettes and texture caches for portraits, shields and world art.
 const ECONOMY = preload("res://scripts/economy_rules.gd")
+const CAMERA_VIEW = preload("res://scripts/camera_view.gd")
 const SCIENCE_SPRITE = preload("res://assets/sprites/science-vessel/pixellab-top-down-science-vessel-space--1795754091586_d.png")
 const SCOUT_SPRITE = preload("res://assets/sprites/scout/pixellab-top-down-white-slim-spaceship--1795945015633_d.png")
 const FIGHTER_SPRITE = preload("res://assets/sprites/fighters/pixellab-top-down-white-large-space-shi-1795757475423_d.png")
@@ -17,9 +18,13 @@ const INDUSTRY_EMITTER := Vector3(0.609, 0.582, 0.193)
 const AGRICULTURE_EMITTER := Vector3(0.307, 0.262, 0.234)
 # Client art extent; authority targeting geometry remains separate.
 const STATION_RADIUS: float = 176.0
+const STATION_TEXTURE_EXTENT: float = 1.10
 const STATION_PORT_RADIUS: float = 256.0
+# Leave room outside the ring even for replacement art that fills the module quad.
+const AUTHORED_ATTACHMENT_PORT_RADIUS: float = 310.0
 const STATION_RING_FRACTION: float = 0.83
 const ATTACHMENT_HALF_SIZE: float = 36.0
+const AUTHORED_ATTACHMENT_HALF_SIZE: float = STATION_RADIUS * STATION_TEXTURE_EXTENT * (256.0 / 512.0) / CAMERA_VIEW.SHIP_WORLD_SCALE
 const SHIPYARD_HALF_LENGTH: float = 48.0
 const SHIPYARD_HALF_WIDTH: float = SHIPYARD_HALF_LENGTH * 0.75
 const HARVESTER_GRID: int = 4
@@ -91,6 +96,9 @@ const AUTHORED_SPRITE_KINDS: Array[String] = ["science_ship", "fighter", "scout"
 
 static func has_authored_sprite(kind: String) -> bool:
 	return kind in AUTHORED_SPRITE_KINDS
+
+static func attachment_half_size(variant: String) -> float:
+	return AUTHORED_ATTACHMENT_HALF_SIZE if has_authored_sprite(variant) else ATTACHMENT_HALF_SIZE
 
 static func visual_scale(kind: String) -> float:
 	match kind:

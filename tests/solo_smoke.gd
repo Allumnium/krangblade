@@ -1041,7 +1041,7 @@ func _test_module_emitters(viewport: SubViewport, canvas: Control, batches: LIGH
 		{"kind": "agriculture", "station_slot": 2, "completed": true, "hp": ECON.YARD_HP},
 	]}
 	var state := {"planets": [system], "map": {"points": [origin], "fields": [{"anchor": 0, "orbit_center": origin, "orbit_radius": 150.0}]}}
-	view.configure(canvas, batches, art, null, func(point: Vector2) -> Vector2: return point, func() -> float: return HULL_ART.STATION_RADIUS, Callable(), func(_p, _r, _health, _shield): pass, Callable(), func(_detailed: bool) -> float: return 60.0 / HULL_ART.ATTACHMENT_HALF_SIZE)
+	view.configure(canvas, batches, art, null, func(point: Vector2) -> Vector2: return point, func() -> float: return HULL_ART.STATION_RADIUS, Callable(), func(_p, _r, _health, _shield): pass, Callable(), func(_detailed: bool) -> float: return 60.0 / HULL_ART.attachment_half_size("industry"))
 	var draw_modules := func() -> void:
 		batches.begin_frame()
 		view.draw_attachments(state, 0, Color("#3b9cfa"), 0.0, {}, false)
@@ -1061,7 +1061,8 @@ func _test_module_emitters(viewport: SubViewport, canvas: Control, batches: LIGH
 	agriculture_material.set_shader_parameter("module_emitter", HULL_ART.AGRICULTURE_EMITTER)
 	var valid: bool = true
 	for port in [1, 2]:
-		var center: Vector2 = STRUCTURE_VIEW.port_visual_position(state, 0, port, 0.0)
+		var variant: String = ECON.attachment_variant(system["attachments"][port - 1])
+		var center: Vector2 = STRUCTURE_VIEW.port_visual_position(state, 0, port, 0.0, variant)
 		var area := Rect2i(Vector2i(center) - Vector2i(85, 85), Vector2i(171, 171))
 		var before: Image = empty.get_region(area)
 		var after: Image = stocked.get_region(area)

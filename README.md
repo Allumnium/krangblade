@@ -96,7 +96,7 @@ Source texel pitch is the rendered world span divided by source pixels, before c
 
 Industry and Agriculture use sprite-local lights: the furnace follows the station's observed Metals stock (`> 0`), and the dome stays lit. Use `--module-lighting-test` with the native `tests/solo_smoke.gd` runner to check emission and stellar direction.
 
-Port art is spaced outside the large station ring. Connectors and cargo endpoints attach to the solid rim, not the transparent center. Port numbering and authoritative docking geometry are unchanged. Newly founded colonies start with three empty ports; home stations retain their starting Small shipyard.
+Port art is spaced outside the large station ring. Authored modules sit slightly farther out than shipyards and vector modules so their larger sprites clear the ring. Connectors and cargo endpoints attach to the solid rim, not the transparent center. Port numbering and authoritative docking geometry are unchanged. Newly founded colonies start with three empty ports; home stations retain their starting Small shipyard.
 
 | Art | Source cell | World units / source texel |
 | --- | --- | --- |
@@ -106,11 +106,11 @@ Port art is spaced outside the large station ring. Connectors and cargo endpoint
 | Freighter | 64x64 (16 variants) | 0.750 |
 | Disruptor | 64x64 | 0.844 |
 | Station | 512x512 | 0.756 |
-| Industry, Agriculture, Warehouse | 256x256 | 0.422 |
+| Industry, Agriculture, Warehouse | 256x256 | 0.756 |
 | Pirate Outpost | 256x256 (former station hull) | 0.469 |
 | Shipyard I / II / III | 256x192, padded to 256x256 | 0.563 / 0.675 / 0.810 |
 
-Mobile spans use `2 * texture_half_size * visual_scale * CameraView.SHIP_WORLD_SCALE`; stations use `2 * STATION_RADIUS * StructureView.STATION_TEXTURE_EXTENT`. Shipyards retain 1.2x scale per class. Procedurally shaded stars/planets and vector hulls have no equivalent authored texel pitch; their sizes are unchanged. Detail framing remains independent of main-map zoom.
+Mobile spans use `2 * texture_half_size * visual_scale * CameraView.SHIP_WORLD_SCALE`; stations use `2 * HullArt.STATION_RADIUS * HullArt.STATION_TEXTURE_EXTENT`. The 256x256 module sprites use half the station's world span. Shipyards retain 1.2x scale per class. Procedurally shaded stars/planets and vector hulls have no equivalent authored texel pitch; their sizes are unchanged. Detail framing remains independent of main-map zoom.
 
 ### Intended dependency direction
 

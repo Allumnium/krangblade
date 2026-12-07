@@ -44,14 +44,12 @@ const MODULE_OUTLINES = {
 	"laboratory": [Vector2(1.05, 0), Vector2(0.15, 0.80), Vector2(-0.85, 0.48), Vector2(-0.85, -0.48), Vector2(0.15, -0.80)],
 	"fortification": [Vector2(1, 0.62), Vector2(0.13, 0.91), Vector2(-0.77, 0.47), Vector2(-1, 0), Vector2(-0.77, -0.47), Vector2(0.13, -0.91), Vector2(1, -0.62), Vector2(0.64, 0)],
 }
-# The diffuse has a small transparent border around the station ring.
-const STATION_TEXTURE_EXTENT: float = 1.10
-
 static func station_angle(elapsed: float) -> float:
 	return fposmod(elapsed * STATION_ROTATION_RATE, TAU)
 
-static func port_visual_position(state: Dictionary, index: int, port: int, elapsed: float) -> Vector2:
-	return ECONOMY.station_position(state, index, elapsed) + Vector2.from_angle(ECONOMY.station_port_angle(port, elapsed)) * HULL_ART.STATION_PORT_RADIUS
+static func port_visual_position(state: Dictionary, index: int, port: int, elapsed: float, attachment_variant: String = "") -> Vector2:
+	var radius: float = HULL_ART.AUTHORED_ATTACHMENT_PORT_RADIUS if HULL_ART.has_authored_sprite(attachment_variant) else HULL_ART.STATION_PORT_RADIUS
+	return ECONOMY.station_position(state, index, elapsed) + Vector2.from_angle(ECONOMY.station_port_angle(port, elapsed)) * radius
 
 func _queue_port_connector(center: Vector2, port: Vector2, radius: float, scale: float, hull_extent: float) -> void:
 	var from: Vector2 = HULL_ART.station_ring_point(center, port, radius)
@@ -95,7 +93,7 @@ func draw_colony_transform(ship: Dictionary, point: Vector2, heading: Vector2, s
 	var u: float = smoothstep(0.0, 1.0, fraction)
 	var radius: float = station_radius.call() * u
 	if radius > 0.5:
-		world_batches.queue_overview_hull(hull_art.hull_texture("station", tint, true), point, station_angle(elapsed), radius * STATION_TEXTURE_EXTENT)
+		world_batches.queue_overview_hull(hull_art.hull_texture("station", tint, true), point, station_angle(elapsed), radius * HULL_ART.STATION_TEXTURE_EXTENT)
 	var texture: Texture2D = hull_art.hull_texture("colony_ship", tint, true)
 	var half: float = hull_art.texture_half_size("colony_ship")
 	map_canvas.draw_set_transform(point, heading.angle(), Vector2.ONE * scale * lerpf(1.0, 0.35, u))
@@ -108,19 +106,19 @@ func draw_station(state: Dictionary, index: int, tint: Color, elapsed: float, sp
 		return
 	var center: Vector2 = screen_point.call(ECONOMY.station_position(state, index, elapsed))
 	var radius: float = station_radius.call()
-	if not Rect2(Vector2.ZERO, map_canvas.size).grow(radius * STATION_TEXTURE_EXTENT + 8.0).has_point(center):
+	if not Rect2(Vector2.ZERO, map_canvas.size).grow(radius * HULL_ART.STATION_TEXTURE_EXTENT + 8.0).has_point(center):
 		return
 	var selected_station: bool = building_selection_kind == "station" and selected_buildings.has(Vector2i(index, 0))
-	world_batches.queue_overview_hull(hull_art.hull_texture("station", tint, true), center, station_angle(spin_elapsed), radius * STATION_TEXTURE_EXTENT)
+	world_batches.queue_overview_hull(hull_art.hull_texture("station", tint, true), center, station_angle(spin_elapsed), radius * HULL_ART.STATION_TEXTURE_EXTENT)
 	_draw_station_jobs(system, center, radius, tint)
 	if selected_station:
 		world_batches.draw_selection_ring(center, radius + 4.0)
 	var hp: float = float(system["station"]["hp"]) / ECONOMY.station_max_hp(system)
 	draw_damage_bar.call(center, radius, hp, shield_fraction.call(system["station"]))
 	var shield: float = shield_fraction.call(system["station"])
-	if shield > 0.0 and radius * STATION_TEXTURE_EXTENT >= 3.0:
+	if shield > 0.0 and radius * HULL_ART.STATION_TEXTURE_EXTENT >= 3.0:
 		var texture: Texture2D = hull_art.hull_texture("station", tint, true)
-		world_batches.queue_overview_hull(hull_art.shield_texture("station", texture), center, station_angle(spin_elapsed), radius * STATION_TEXTURE_EXTENT * HULL_ART.shield_extent_multiplier(), false, -1.0, shield, world_batches.shield_impact(system["station"], float(state["elapsed"])))
+		world_batches.queue_overview_hull(hull_art.shield_texture("station", texture), center, station_angle(spin_elapsed), radius * HULL_ART.STATION_TEXTURE_EXTENT * HULL_ART.shield_extent_multiplier(), false, -1.0, shield, world_batches.shield_impact(system["station"], float(state["elapsed"])))
 
 # Shared ship/site construction animation: a persistent blueprint, followed by
 # the perimeter being traced and a progressively opaque hull fill.
@@ -268,19 +266,22 @@ func draw_attachments(state: Dictionary, index: int, tint: Color, elapsed: float
 	var pending: Dictionary = ECONOMY.station_construction_job(system)
 	var entries: Array = system.get("attachments", []).duplicate()
 	if pending.get("kind", "") == "attachment":
-		entries.append({"kind": ECONOMY.attachment_family(str(pending["target"])), "station_slot": pending["station_slot"], "level": 1, "completed": false, "progress": float(pending["progress"]) / maxf(ECONOMY.EPS, float(pending["work"]))})
+		var target: String = str(pending["target"])
+		entries.append({"kind": ECONOMY.attachment_family(target), "specialization": target, "station_slot": pending["station_slot"], "level": 1, "completed": false, "progress": float(pending["progress"]) / maxf(ECONOMY.EPS, float(pending["work"]))})
 	for module in entries:
 		var port: int = int(module["station_slot"])
-		var point: Vector2 = screen_point.call(port_visual_position(state, index, port, elapsed))
-		var radius: float = HULL_ART.ATTACHMENT_HALF_SIZE * scale
-		if not Rect2(Vector2.ZERO, map_canvas.size).grow(radius + 4.0).has_point(point):
+		var variant: String = ECONOMY.attachment_variant(module)
+		var authored: bool = HULL_ART.has_authored_sprite(variant)
+		var point: Vector2 = screen_point.call(port_visual_position(state, index, port, elapsed, variant))
+		var radius: float = HULL_ART.attachment_half_size(variant) * scale
+		var cull_radius: float = radius * sqrt(2.0) if authored else radius
+		if not Rect2(Vector2.ZERO, map_canvas.size).grow(cull_radius + 4.0).has_point(point):
 			continue
 		var axis: Vector2 = center.direction_to(point)
 		var side: Vector2 = axis.orthogonal()
 		var completed: bool = bool(module.get("completed", false))
 		_queue_port_connector(center, point, station_radius.call(), scale, radius)
-		var variant: String = ECONOMY.attachment_variant(module)
-		if completed and HULL_ART.has_authored_sprite(variant):
+		if completed and authored:
 			var emit: bool = variant == "agriculture" or (variant == "industry" and float(system["stock"]["Metals"]) > 0.0)
 			world_batches.queue_overview_hull(hull_art.hull_texture(variant, tint, true), point, axis.angle() + HULL_ART.sprite_heading_offset(variant), radius, false, -1.0, 1.0, 0.0, emit)
 		else:
