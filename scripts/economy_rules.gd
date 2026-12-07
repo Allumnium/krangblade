@@ -583,7 +583,7 @@ static func _generate_system(rng: RandomNumberGenerator, i: int, ordered: Array[
 			abundance[resource] = 1.0
 		for resource in RESOURCES:
 			bonuses[resource] = 0.5 if resource == "Crystals" else 1.0
-		# Each new station includes one Small shipyard; production is explicit.
+		# Home stations start with one Small shipyard.
 		stock = STARTING_STOCK.duplicate()
 		yards.append(_starting_shipyard())
 	var richness: float = 0.0
@@ -2608,7 +2608,6 @@ static func _convert_colony(state: Dictionary, ship: Dictionary, at: int) -> boo
 	if ship["unit_order"].has("orbit_phase"):
 		colony["station"]["orbit_phase"] = ship["unit_order"]["orbit_phase"]
 	# Settlement transfers crew exactly once into the new station.
-	colony["yards"] = [_starting_shipyard()]
 	colony["population"] = maxf(0.0, float(ship.get("crew", 0.0)))
 	colony["population_velocity"] = 0.0
 	for resource in RESOURCES:

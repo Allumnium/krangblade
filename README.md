@@ -96,7 +96,7 @@ Source texel pitch is the rendered world span divided by source pixels, before c
 
 Industry and Agriculture use sprite-local lights: the furnace follows the station's observed Metals stock (`> 0`), and the dome stays lit. Use `--module-lighting-test` with the native `tests/solo_smoke.gd` runner to check emission and stellar direction.
 
-Port art is spaced outside the large station ring. Connectors and cargo endpoints attach to the solid rim, not the transparent center. Port numbering and authoritative docking geometry are unchanged.
+Port art is spaced outside the large station ring. Connectors and cargo endpoints attach to the solid rim, not the transparent center. Port numbering and authoritative docking geometry are unchanged. Newly founded colonies start with three empty ports; home stations retain their starting Small shipyard.
 
 | Art | Source cell | World units / source texel |
 | --- | --- | --- |

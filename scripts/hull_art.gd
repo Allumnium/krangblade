@@ -17,7 +17,7 @@ const INDUSTRY_EMITTER := Vector3(0.609, 0.582, 0.193)
 const AGRICULTURE_EMITTER := Vector3(0.307, 0.262, 0.234)
 # Client art extent; authority targeting geometry remains separate.
 const STATION_RADIUS: float = 176.0
-const STATION_PORT_RADIUS: float = 268.0
+const STATION_PORT_RADIUS: float = 256.0
 const STATION_RING_FRACTION: float = 0.83
 const ATTACHMENT_HALF_SIZE: float = 36.0
 const SHIPYARD_HALF_LENGTH: float = 48.0

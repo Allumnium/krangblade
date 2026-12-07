@@ -60,9 +60,16 @@ func _initialize() -> void:
 	var colony: Dictionary = {"id": 999, "owner": 1, "crew": 250.0, "unit_order": {}, "position": E.station_position(state, target, float(state["elapsed"])), "cargo": {"Food": 20.0}}
 	assert(E._convert_colony(state, colony, target))
 	var founded: Dictionary = state["planets"][target]
-	assert(founded["population"] == 250.0 and founded["yards"].size() == 1 and founded["yards"][0]["level"] == 1 and founded["stock"]["Food"] == 20.0)
+	assert(founded["population"] == 250.0 and founded["stock"]["Food"] == 20.0)
+	assert(founded["yards"].is_empty() and founded["queue"].is_empty())
+	for port in range(1, E.station_port_count(founded) + 1):
+		assert(E.attachment_port_available(founded, port))
+	assert(not E.authority_operation_for(state, 1, target, "fighter", ""))
 	for resource in E.RESOURCES:
 		assert(E.rate(founded, resource) == (E.STATION_BASE_FOOD if resource == "Food" else 0.0))
+	assert(E.authority_operation_for(state, 1, target, "yard", "port:1"))
+	E._work_station_queue(state, target, founded, 60.0)
+	assert(E.shipyard_at_port(founded, 1) == 0 and founded["yards"][0]["level"] == 1)
 	# A roaming/retreating pirate must shoot nearby players without a hunt
 	# assignment, while ignoring closer pirates and neutral escapees.
 	state["elapsed"] = E.PIRATE_GRACE_YEARS - 1.0
@@ -85,5 +92,5 @@ func _initialize() -> void:
 		E._pirate_fire(state, pirate, positions, roster, cells, {}, damage, {}, {}, {}, PackedFloat64Array(), 0.1)
 		assert(float(damage.get(9002, 0.0)) > 0.0 and damage.size() == 1)
 		assert(int(pirate["combat_target"]) == 9002 and pirate["pirate_phase"] == phase)
-	print("PASS: free Small shipyards, base income, stock-fed population, explicit production, colony conservation and pirate defensive fire")
+	print("PASS: home shipyards, base income, explicit production, colony conservation, colony shipyard construction and pirate defensive fire")
 	quit(0)

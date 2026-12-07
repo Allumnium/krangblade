@@ -12,7 +12,9 @@ Observations and proposals are not approved work; agreed tasks belong in [TODO.m
 
 - Art reference (v0.229.7): The 512x512 station draws at double its former extent with unchanged ports; the former 256x256 station hull is the pirate Outpost. Keep cosmetic station scale separate from targeting geometry. See [authored sprite scale](README.md#authored-sprite-scale).
 
-- Ring geometry (v0.229.9): Port art, detail picking and camera framing share a client position outside the ring. The radius used by connectors and cargo samples an opaque annulus across 720 bearings of the diffuse map; recheck that annulus if the station art changes.
+- Ring geometry (v0.229.9-v0.229.12): Port art, detail picking and camera framing share a client position outside the ring, now at 256 world units. The rim anchor for connectors and cargo samples an opaque annulus across 720 bearings of the diffuse map; recheck that annulus if the station art changes.
+
+- Colony pacing (v0.229.12): Newly founded stations now need paid local shipyards. AI already has a no-shipyard build path; check how the extra build affects expansion tempo before changing prices or priorities.
 
 - Overview ports (v0.229.11): The station row uses observed attachments and command glyphs, distinguishing Crystal Incubation from Metals production. Keep remembered rows read-only, and keep build button centers shared with exact-port picking.
 

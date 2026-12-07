@@ -96,13 +96,6 @@ func draw_colony_transform(ship: Dictionary, point: Vector2, heading: Vector2, s
 	var radius: float = station_radius.call() * u
 	if radius > 0.5:
 		world_batches.queue_overview_hull(hull_art.hull_texture("station", tint, true), point, station_angle(elapsed), radius * STATION_TEXTURE_EXTENT)
-		var axis: Vector2 = Vector2.from_angle(elapsed * 0.008)
-		var dock: Vector2 = point + (screen_point.call((ship["position"] as Vector2) + axis * HULL_ART.STATION_PORT_RADIUS) - screen_point.call(ship["position"])) * u
-		var yard_scale: float = ship_scale.call(true) * u
-		if yard_scale > 0.05:
-			var half: float = HULL_ART.SHIPYARD_HALF_LENGTH * yard_scale
-			_queue_port_connector(point, dock, radius, yard_scale, half)
-			world_batches.queue_overview_hull(hull_art.hull_texture("shipyard", tint, true), dock, axis.orthogonal().angle(), half)
 	var texture: Texture2D = hull_art.hull_texture("colony_ship", tint, true)
 	var half: float = hull_art.texture_half_size("colony_ship")
 	map_canvas.draw_set_transform(point, heading.angle(), Vector2.ONE * scale * lerpf(1.0, 0.35, u))
@@ -236,8 +229,7 @@ func draw_shipyards(state: Dictionary, index: int, tint: Color, elapsed: float, 
 		var point: Vector2 = screen_point.call(port_visual_position(state, index, port, elapsed))
 		if not Rect2(Vector2.ZERO, map_canvas.size).grow(maxf(16.0, (HULL_ART.SHIPYARD_HALF_LENGTH + 12.0) * scale)).has_point(point):
 			continue
-		var conversion: float = clampf((elapsed - float(yard.get("converted_at", -100.0))) / 3.0, 0.0, 1.0)
-		var half: float = HULL_ART.SHIPYARD_HALF_LENGTH * scale * lerpf(0.35, 1.0, smoothstep(0.0, 1.0, conversion))
+		var half: float = HULL_ART.SHIPYARD_HALF_LENGTH * scale
 		_queue_port_connector(center, point, station_radius.call(), scale, half)
 		world_batches.queue_overview_hull(hull_art.hull_texture("shipyard", tint, true), point, side.angle(), half)
 		if (selected == index and selected_yard == slot) or (building_selection_kind == "shipyard" and selected_buildings.has(Vector2i(index, slot))):
