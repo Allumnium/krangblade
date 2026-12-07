@@ -18,6 +18,7 @@
 
 ## Art and selection
 
+- 2026-12-06 - v0.229.13: Match the 256x256 Industry, Agriculture and Warehouse sprites to the station's 0.75625 world units per source pixel without changing textures. Only the enlarged modules move outward to clear the ring. Native checks at 1280x720 and 1024x680 verified close-zoom pitch, adjacent clearance, picking, detail framing, exact-port construction and solo return. Import, targeted parsing, 192 module lighting cases and real two-peer threaded ENet passed.
 - 2026-12-06 - v0.229.12: Move rendered station ports 12 world units inward. Newly founded colonies and their assembly animations no longer include a shipyard; home stations retain theirs. Verified three empty ports and closer module selection at 1280x720 and 1024x680, normal shipyard construction, module lighting, and two-peer threaded ENet.
 - 2026-12-06 - v0.229.11: Show installed module roles in station overview rows, with reserved-port rings and exact-port build buttons. Checked all eight glyphs, overview and detail port selection, and solo return at 1280x720 and 1024x680; import and two-peer threaded ENet passed.
 - 2026-12-06 - v0.229.10: Integrate the Warehouse sprite and normal map at the shared station module scale. Verified construction, rendering, selection and solo return at 1280x720 and 1024x680, 64 stellar direction cases per module, import, and two-peer ENet. Storage rules are unchanged.

@@ -4903,8 +4903,11 @@ func _building_valid(state: Dictionary, ref: Vector2i, kind: String, expected_co
 	return kind == "pds" and fog_state.discovered(state, _me(), "planets", ref.x) and _fog_visible(state["map"]["points"][ref.x]) and system.get("pds", {}).has(ref.y)
 
 func _building_world(state: Dictionary, ref: Vector2i, kind: String) -> Vector2:
-	if kind == "attachment" or kind == "shipyard":
-		var port: int = ref.y if kind == "attachment" else ECONOMY.shipyard_port(state["planets"][ref.x], ref.y)
+	if kind == "attachment":
+		var module: Dictionary = ECONOMY.attachment_at_port(state["planets"][ref.x], ref.y)
+		return STRUCTURE_VIEW.port_visual_position(state, ref.x, ref.y, celestial_view.orbit_time(state), ECONOMY.attachment_variant(module))
+	if kind == "shipyard":
+		var port: int = ECONOMY.shipyard_port(state["planets"][ref.x], ref.y)
 		return STRUCTURE_VIEW.port_visual_position(state, ref.x, port, celestial_view.orbit_time(state))
 	if kind == "station":
 		return ECONOMY.station_position(state, ref.x, celestial_view.orbit_time(state))
@@ -5145,10 +5148,12 @@ func _refresh_group_yard_commands(state: Dictionary) -> void:
 	yard_commands["dismantle"].disabled = refs.size() != 1
 
 func _attachment_hit(point: Vector2, state: Dictionary) -> Vector2i:
-	if _ship_scale(true) < STRUCTURE_VIEW.MODULE_DETAIL_SCALE:
+	var scale: float = _ship_scale(true)
+	if scale < STRUCTURE_VIEW.MODULE_DETAIL_SCALE:
 		return Vector2i(-1, -1)
 	var result := Vector2i(-1, -1)
 	var closest: float = INF
+	var elapsed: float = celestial_view.orbit_time(state)
 	for index in range(state["planets"].size()):
 		if not fog_state.station_visible(state, index, _map_size()):
 			continue
@@ -5156,9 +5161,15 @@ func _attachment_hit(point: Vector2, state: Dictionary) -> Vector2i:
 			var ref := Vector2i(index, int(module.get("station_slot", 0)))
 			if not _building_valid(state, ref, "attachment"):
 				continue
-			var distance: float = point.distance_to(_screen_point(_building_world(state, ref, "attachment")))
-			var radius: float = HULL_ART.ATTACHMENT_HALF_SIZE * _ship_scale(true)
-			if distance <= radius * 1.42 + 3.0 and distance < closest:
+			var variant: String = ECONOMY.attachment_variant(module)
+			var offset: Vector2 = point - _screen_point(STRUCTURE_VIEW.port_visual_position(state, index, ref.y, elapsed, variant))
+			var distance: float = offset.length()
+			var radius: float = HULL_ART.attachment_half_size(variant) * scale
+			var hit: bool = distance <= radius * 1.42 + 3.0
+			if HULL_ART.has_authored_sprite(variant):
+				var axis: Vector2 = Vector2.from_angle(ECONOMY.station_port_angle(ref.y, elapsed))
+				hit = maxf(absf(offset.dot(axis)), absf(offset.dot(axis.orthogonal()))) <= radius + 3.0
+			if hit and distance < closest:
 				result = ref
 				closest = distance
 	return result
@@ -6966,7 +6977,8 @@ func _preview_world_subject(state: Dictionary) -> Dictionary:
 	if building_selection_kind == "attachment":
 		var ref := Vector2i(selected, selected_attachment_port)
 		if _building_valid(state, ref, "attachment", int(selected_buildings.get(ref, -1))):
-			return {"point": _building_world(state, ref, "attachment"), "radius": HULL_ART.ATTACHMENT_HALF_SIZE * CAMERA_VIEW.SHIP_WORLD_SCALE}
+			var module: Dictionary = ECONOMY.attachment_at_port(state["planets"][ref.x], ref.y)
+			return {"point": _building_world(state, ref, "attachment"), "radius": HULL_ART.attachment_half_size(ECONOMY.attachment_variant(module)) * CAMERA_VIEW.SHIP_WORLD_SCALE}
 		return {}
 	if selected_field >= 0 and selected_field < state.get("map", {}).get("fields", []).size():
 		if selected_rock >= 0:
