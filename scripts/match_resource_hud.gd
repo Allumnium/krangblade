@@ -208,9 +208,21 @@ func build_hover(owner: Control) -> void:
 	scroll.add_child(resource_hover_label)
 	resource_hover_panel.hide()
 
+static func local_population_rate(p: Dictionary) -> float:
+	return float(p.get("demographic_rate", 0.0)) - float(p.get("crew_rate", 0.0))
+
+static func set_population_delta(label: Label, rate: float) -> void:
+	label.text = "%+.2f/s" % rate
+	label.add_theme_color_override("font_color", Color("#8ee2a9") if rate >= 0.0 else Color("#f49a9a"))
+
 func _local_breakdown(p: Dictionary, resource: String, selected: int) -> String:
 	if resource == "population":
-		return "%s · Population growth: +%.2f/s\nHabitable/Rich bonus: +%.0f%%\nFood modifies growth empire-wide." % [system_name.call(selected), ECONOMY.station_population_growth(p), (ECONOMY.system_population_modifier(p) - 1.0) * 100.0]
+		var parts: PackedStringArray = ["%s · Population %+.2f/s" % [system_name.call(selected), local_population_rate(p)],
+			"Growth: %+.2f/s before Food · %+.2f/s after Food" % [ECONOMY.station_population_growth(p), float(p.get("demographic_rate", 0.0))]]
+		var recruitment: float = float(p.get("crew_rate", 0.0))
+		if recruitment > 0.0:
+			parts.append("Crew recruitment: −%.2f/s" % recruitment)
+		return "\n".join(parts)
 	return "%s · %.1f/s production\nWarehouse contribution: %.0f\nOutput: %.1f%%" % [HUD.resource_name(resource), ECONOMY.rate(p, resource), ECONOMY.storage_capacity(p, resource), 100.0 * ECONOMY.production_modifier(p, resource)]
 
 func update_hover(owner: Control, codex: Window, station_details: VBoxContainer, overview_panel: PanelContainer, population_label: Label, production_values: Dictionary, selected: int, planet_query: Callable) -> void:
@@ -303,10 +315,9 @@ func refresh(state: Dictionary) -> void:
 	var population_net: float = 0.0
 	for p in state.get("planets", []):
 		if int(p["owner"]) == local_player.call():
-			population_net += float(p.get("demographic_rate", 0.0)) - float(p.get("crew_rate", 0.0))
+			population_net += local_population_rate(p)
 	global_population_label.text = UI_TEXT.compact_amount(population_total)
-	population_rate_label.text = "%+.2f/s" % population_net
-	population_rate_label.add_theme_color_override("font_color", Color("#8ee2a9") if population_net >= 0.0 else Color("#f49a9a"))
+	set_population_delta(population_rate_label, population_net)
 	var modifier: float = ECONOMY.food_growth_modifier(float(spendable["Food"]), float(totals["storage_reference"]["Food"]))
 	var percent: int = roundi(modifier * 100.0)
 	var tint: Color = Color("#8ee2a9") if percent > 0 else (Color("#f49a9a") if percent < 0 else HUD.MUTED)

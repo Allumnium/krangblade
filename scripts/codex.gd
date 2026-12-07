@@ -367,7 +367,7 @@ func _ships() -> void:
 	_related([3, 4, 5, 8, 9, 11])
 
 func _combat() -> void:
-	_table(["Order", "Purpose"], [["Attack Move", "Engage along the route"], ["Move", "Travel to a point or follow a non-hostile ship"], ["Guard", "Defend a point or escort a ship. Drag to defend an area together."], ["Hold", "Stay in position"]])
+	_table(["Order", "Purpose"], [["Attack Move", "Engage along the route"], ["Move", "Travel to a point or follow a non-hostile ship"], ["Guard", "Defend a point or escort a ship. Drag to sweep an area and attack visible intruders."], ["Hold", "Stay in position"]])
 	_body("Defensive ships protect nearby allies; aggressive ships actively seek enemies. Damaged ships automatically seek safe repairs unless overridden. Friendly territory repairs ships and structures after %.0f seconds without damage." % E.FRIENDLY_REGEN_DAMAGE_DELAY)
 	_body("Pirates are peaceful for two minutes, then become increasingly aggressive until minute four. Destroy outposts to stop their reinforcements.")
 	_related([6, 7, 9, 10, 11])
@@ -389,5 +389,5 @@ func _council() -> void:
 	_body("Trade with the Empire and destroy pirates to gain favor. Attacking rivals costs favor; attacking Imperial assets costs more. Favor gradually decays toward zero.")
 	_body("The HUD shows favor standings (leader remains visible when collapsed). Empire → Favor shows contributions. Reach %.0f favor to win." % E.IMPERIAL_FAVOR_MAX)
 	_section("Research")
-	_body("Build a Laboratory, then choose a project in Empire → Research. Your Laboratories use local Crystals. Technologies unlock only for your faction; some exclude alternatives. Switching projects saves progress.")
+	_body("In Empire → Research, locate a free station port for a Laboratory. Laboratories use local Crystals. Technologies unlock only for your faction; some exclude alternatives. Switching projects saves progress.")
 	_related([0, 1, 4, 7, 10])

@@ -23,6 +23,8 @@ var objectives_toggle: Button
 var favor_toggle: Button
 var open_empire_tab: Callable
 var empire_tab_visible: Callable
+var find_laboratory_port: Callable
+var locate_laboratory_port: Callable
 var favor_summary: Label
 var favor_grid: GridContainer
 var favor_signature: String = ""
@@ -916,22 +918,43 @@ func _refresh_research(state: Dictionary) -> void:
 	if not is_instance_valid(research_button):
 		return
 	var player: int = int(local_player.call())
-	var unlocked: bool = ECONOMY.has_research_facility(state, player) and ECONOMY.campaign_allows(state, player, "research")
+	var allowed: bool = ECONOMY.campaign_allows(state, player, "research")
+	var unlocked: bool = allowed and ECONOMY.has_research_facility(state, player)
 	research_button.visible = unlocked
 	if not unlocked:
-		if is_instance_valid(research_rows) and research_signature != "facility_locked":
-			research_signature = "facility_locked"
+		if not is_instance_valid(research_rows) or not empire_tab_visible.is_valid() or not empire_tab_visible.call(1):
+			return
+		var has_port: bool = allowed and find_laboratory_port.is_valid() and (find_laboratory_port.call() as Vector2i).x >= 0
+		var locked_signature: String = str(["facility_locked", allowed, has_port])
+		if research_signature != locked_signature:
+			research_signature = locked_signature
 			research_live.clear()
 			for child in research_rows.get_children():
 				research_rows.remove_child(child)
 				child.queue_free()
-			var message := _research_label("Build a Laboratory to unlock research", 16)
+			var center := CenterContainer.new()
+			center.size_flags_vertical = Control.SIZE_EXPAND_FILL
+			research_rows.add_child(center)
+			var prompt := VBoxContainer.new()
+			prompt.add_theme_constant_override("separation", 10)
+			center.add_child(prompt)
+			var message := _research_label("Build a Laboratory to unlock research" if allowed else "Research unavailable", 16)
 			message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			message.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-			message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			message.size_flags_vertical = Control.SIZE_EXPAND_FILL
-			message.custom_minimum_size.y = 180.0
-			research_rows.add_child(message)
+			prompt.add_child(message)
+			if has_port:
+				var locate := Button.new()
+				locate.text = "Find a free port"
+				locate.icon = research_icon
+				locate.expand_icon = true
+				locate.add_theme_constant_override("icon_max_width", 20)
+				locate.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+				HUD.action(locate)
+				locate.pressed.connect(locate_laboratory_port)
+				prompt.add_child(locate)
+			elif allowed:
+				var blocker := _research_label("No free station port")
+				blocker.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+				prompt.add_child(blocker)
 		return
 	var research: Dictionary = ECONOMY.research_state_for(state, player)
 	var active: String = str(research.get("active", ""))

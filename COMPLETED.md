@@ -6,12 +6,14 @@
 
 ## Fleet commands
 
+- 2026-12-07 - v0.230.5: Circle guards sweep together, pursue visible intruders inside the marking, and resume the sweep after combat. Verified squad spacing, rejection of sensor-only and out-of-circle contacts, interception and recovery, native Guard drag at 1024x680 and 1280x720, solo, and real two-peer ENet sweep progression and point guard.
 - 2026-12-07 - v0.230.3: Structure portrait clicks follow the selected structure through its orbit. Native clicks at 1024x680 and 1280x720 verified station, shipyard, module and unit follow, plus cancellation on pan and target removal. Solo and two-peer ENet smoke passed.
 - 2026-12-07 - v0.230.2: Circle guards form up near the center and regroup there after interception. Restored interception when no Harvester is present to trigger the full movement target lookup. Verified formation spacing, interception range, regrouping, native guard drag and circle rendering, solo, and two-peer ENet smoke for point guards and escorts.
 - 2026-12-07 - v0.230.1: Spread fighters on shared move orders without colliders and draw active and queued attacks to sensor-only contacts. The focused flight held 68 units of separation from halfway to arrival (30-unit missile splash radius); queue, drag, single-hull and map-edge orders passed. Native Godot verified sensor-circle picking and rendered attack lines in sensor-only and full vision, with no line after contact was lost.
 
 ## Station economy
 
+- 2026-12-07 - v0.230.5: Setup shows generated counts without repeated settings. Station growth shows the sampled net rate with Food and crew details on hover; Research locates a free owned station port, and Trade copy describes only the requirements. Ship selection prioritizes current orders, shows a crew icon for crewed hulls, and moves exact weapon and lifetime statistics to hover without rearranging the command grid. Verified native layout and the Research port click at 1024x680 and 1280x720.
 - 2026-12-07 - v0.230.4: Removed the 750-resident station growth cap and the extra 250 capacity per Habitation level. Habitation still increases growth, and empire Food stocks still limit it. Focused demographics, native module text and solo smoke passed.
 - 2026-12-07 - v0.230.0 (REG-3): Make station Laboratories the sole research source in live matches, with separate faction projects and no Council ballot or research favor. Updated the tutorial and Codex. Focused research rules, solo tutorial, campaign preview, and real two-peer Crown and Individual research checks passed.
 - 2026-12-07 - REG-2 Laboratory (implemented in v0.220.0): Verified the research gate, local Crystal consumption, faction-specific completion, and a real two-peer Individual ENet round trip for construction, research selection, dismantling and shipyard replacement.

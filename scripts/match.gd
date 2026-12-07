@@ -25,7 +25,7 @@ const UI_COMMAND_DETAILS = {
 	"unload": "Deliver cargo or drop in space.",
 	"repair": "Repair a friendly ship or structure.",
 	"deliver_farm": "Unload carried cargo at a nearby station.",
-	"guard": "Click to defend a point or escort a ship. Drag to defend an area together.",
+	"guard": "Click to guard a point or escort a ship. Drag to sweep an area for visible intruders.",
 	"transform": "Establish a station in an eligible neutral system.",
 	"auto_explore": "Surveys fog and avoids detected hostiles. Another order ends exploration.",
 	"stance": "Defensive: engage nearby enemies, briefly chase and protect visible allies when idle. Aggressive: seek sensed enemies when idle.",
@@ -33,7 +33,7 @@ const UI_COMMAND_DETAILS = {
 	"auto_mine_crystal": "Automatically mine Crystals and deliver cargo.",
 	"auto_repair": "Automatically repair nearby eligible damaged friendly units and structures.",
 	"auto_trade": "Buy and sell cargo across teams at discovered foreign stations.",
-	"auto_logistics": "Support team miners, supply construction and depots, and redistribute cargo within your team. Briefly pause autonomous travel when receiving cargo.",
+	"auto_logistics": "Support team miners, supply construction and depots, and redistribute cargo within your team.",
 	"collect": "Select a Pulsar to collect antimatter; right-click toggles automatic collection.",
 }
 const CODEX = preload("res://scripts/codex.gd")
@@ -333,7 +333,6 @@ var ship_owner_label: Label
 var preview_camera_ready: bool = false
 var ship_detail: RichTextLabel
 var ship_population: Label
-var ship_velocity: Label
 var ship_task: Label
 var colony_morph_progress: ProgressBar
 var fleet_scroll: ScrollContainer
@@ -1277,6 +1276,10 @@ func _build_selection_overview() -> VBoxContainer:
 	ship_owner_label.custom_minimum_size.x = 72
 	ship_header.add_child(ship_owner_label)
 	selection_inspector.build_tiles(ship_overview)
+	ship_task = _label("", 13)
+	ship_task.add_theme_color_override("font_color", HUD.ACCENT)
+	ship_overview.add_child(ship_task)
+	ship_task.hide()
 	ship_detail = HUD.currency_label(13)
 	ship_overview.add_child(ship_detail)
 	colony_morph_progress = ProgressBar.new()
@@ -1286,21 +1289,13 @@ func _build_selection_overview() -> VBoxContainer:
 	colony_morph_progress.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ship_overview.add_child(colony_morph_progress)
 	colony_morph_progress.hide()
-	var crew_row := HBoxContainer.new()
-	ship_overview.add_child(crew_row)
+	var crew_row := _population_row(ship_overview)
 	ship_population = _label("", 13)
+	ship_population.mouse_filter = Control.MOUSE_FILTER_PASS
+	ship_population.tooltip_text = "Crew"
 	ship_population.autowrap_mode = TextServer.AUTOWRAP_OFF
 	ship_population.add_theme_color_override("font_color", Color("#b9d9ed"))
 	crew_row.add_child(ship_population)
-	ship_velocity = _label("", 13)
-	ship_velocity.autowrap_mode = TextServer.AUTOWRAP_OFF
-	ship_velocity.add_theme_color_override("font_color", Color("#b9d9ed"))
-	crew_row.add_child(ship_velocity)
-	ship_velocity.hide()
-	ship_task = _label("", 12)
-	ship_task.add_theme_color_override("font_color", Color("#b9d9ed"))
-	ship_overview.add_child(ship_task)
-	ship_task.hide()
 	crew_row.hide()
 	selection_inspector.build_weapons(overview, _label)
 	return selection_content
@@ -3740,6 +3735,7 @@ func _refresh_ship_panels(state: Dictionary, ship: Dictionary) -> void:
 	ship_title.text = ("Pirate " if int(ship["owner"]) == ECONOMY.PIRATE_OWNER else ("Independent " if bool(ship.get("rogue", false)) else "")) + str(ECONOMY.campaign_unit_definition(ship).get("name", UI_TEXT.ship_kind_name(kind)))
 	# Hull statistics remain separate from the live task line.
 	var status: String = ""
+	var statistics: PackedStringArray = []
 	if kind == "colony_ship":
 		status = "Food %.1f / %.0f" % [float(ship["cargo"].get("Food", 0.0)), ECONOMY.COLONY_CAPACITY]
 	elif kind == "science_ship":
@@ -3756,19 +3752,22 @@ func _refresh_ship_panels(state: Dictionary, ship: Dictionary) -> void:
 			status = "Resource Depot"
 			for resource in ECONOMY.RESOURCES:
 				status += "\n%s: %.1f / %.1f" % [HUD.resource_name(resource), float(ship["cargo"].get(resource, 0.0)), ECONOMY.depot_capacity(resource)]
-	if ECONOMY.armed(ship):
-		status += "\nKills: %d" % int(ship.get("kills", 0))
-	if ECONOMY.cargo_capacity(kind) > ECONOMY.EPS:
-		var picked: float = float(ship.get("tons_picked", 0.0))
-		var dropped: float = float(ship.get("tons_dropped", 0.0))
-		status += "\nCargo handled: %.1f (↑ %.1f / ↓ %.1f)" % [picked + dropped, picked, dropped]
+	var kills: int = int(ship.get("kills", 0))
+	if kills > 0:
+		statistics.append("Kills: %d" % kills)
+	var picked: float = float(ship.get("tons_picked", 0.0))
+	var dropped: float = float(ship.get("tons_dropped", 0.0))
+	if picked + dropped > 0.0:
+		statistics.append("Cargo handled: %.1f (↑ %.1f / ↓ %.1f)" % [picked + dropped, picked, dropped])
 	if kind == "warp_gate":
 		var destination: Dictionary = ECONOMY.warp_gate(state, owner, int(ship.get("warp_destination", -1)))
 		status = "Linked to %s" % _system_name(int(destination["at"])) if not destination.is_empty() else "Unlinked · deploy another gate"
-	if owner == _me() and ECONOMY.hull_upkeep(state, ship) > 0.0:
-		status += "\nUpkeep: {credit} %.1f/s" % ECONOMY.hull_upkeep(state, ship)
-		if ship.has("unpaid_since"):
-			status += " · Unpaid %.1f s" % ECONOMY.unpaid_wage_years(state, ship)
+	if owner == _me():
+		var upkeep: float = ECONOMY.hull_upkeep(state, ship)
+		if upkeep > 0.0:
+			statistics.append("Upkeep: %.1f credits/s" % upkeep)
+			if ship.has("unpaid_since"):
+				status += "\nWages unpaid · %.1f s" % ECONOMY.unpaid_wage_years(state, ship)
 	var morphing: bool = ECONOMY.colony_morphing(ship)
 	if morphing:
 		ship_title.text = "Morphing · Space Station"
@@ -3794,16 +3793,20 @@ func _refresh_ship_panels(state: Dictionary, ship: Dictionary) -> void:
 		loaded_owned = loaded_owned or (int(craft["owner"]) == _me() and ECONOMY.cargo_total(craft) > ECONOMY.EPS)
 		for resource in ECONOMY.RESOURCES + [ECONOMY.ANTIMATTER]:
 			cargo[resource] = float(cargo.get(resource, 0.0)) + float(craft.get("cargo", {}).get(resource, 0.0))
-	ship_population.text = "Crew: " + UI_TEXT.crew_text(float(ship.get("crew", 0.0)))
-	ship_population.get_parent().visible = not multiple
+	var crew: float = float(ship.get("crew", 0.0))
+	ship_population.text = UI_TEXT.crew_text(crew)
+	ship_population.get_parent().visible = not multiple and crew > ECONOMY.EPS
 	ship_owner_label.text = _empire_name(owner)
 	ship_owner_label.tooltip_text = ship_owner_label.text
 	ship_owner_label.add_theme_color_override("font_color", _empire_color(owner).lerp(HUD.MUTED, 0.28))
-	ship_velocity.visible = not multiple and not morphing and not ECONOMY.is_static_structure(ship)
-	if ship_velocity.visible:
+	var mobile: bool = not multiple and not morphing and not ECONOMY.is_static_structure(ship)
+	if mobile:
 		var velocity: Vector2 = ship.get("motion_velocity", Vector2.ZERO)
-		ship_velocity.text = "Velocity: %.0f u/s" % (velocity.length() if int(state.get("time_speed", 1)) > 0 else 0.0)
-	ship_task.visible = ship_velocity.visible and owner == _me()
+		if velocity.length_squared() > ECONOMY.EPS and int(state.get("time_speed", 1)) > 0:
+			statistics.append("Speed: %.0f u/s" % velocity.length())
+	if not multiple:
+		selection_inspector.selection_portrait_art.tooltip_text = "\n".join(statistics)
+	ship_task.visible = mobile and owner == _me()
 	if ship_task.visible:
 		ship_task.text = _ship_task_text(state, ship)
 	_sync_command_kind(state)
@@ -4267,12 +4270,9 @@ func _refresh_local_resources(p: Dictionary) -> void:
 		var annual: float = ECONOMY.rate(p, resource)
 		var delta_label: Label = production_values[resource]["rate"]
 		MATCH_RESOURCE_HUD.set_resource_delta(delta_label, annual)
-	var growth: float = ECONOMY.station_population_growth(p)
 	raw_antimatter_label.hide()
 	population_label.text = UI_TEXT.compact_amount(float(p.get("population", 0.0)))
-	population_delta_label.text = "+%.2f/s" % growth
-	population_delta_label.add_theme_color_override("font_color", Color("#8ee2a9"))
-	population_label.tooltip_text = "Growth before the empire Food modifier"
+	MATCH_RESOURCE_HUD.set_population_delta(population_delta_label, MATCH_RESOURCE_HUD.local_population_rate(p))
 
 func _system_name(index: int) -> String:
 	var names: Array = _state().get("map", {}).get("names", [])
@@ -5199,6 +5199,46 @@ func _empty_station_port_hit(point: Vector2, state: Dictionary) -> int:
 			return port
 	return 0
 
+func _select_empty_station_port(state: Dictionary, index: int, port: int) -> void:
+	if building_selection_kind != "station" or selected != index or selected_buildings.size() != 1 or not parked_building_types.is_empty():
+		var station_ref := Vector2i(index, 0)
+		_clear_building_selection()
+		_set_building_primary(state, station_ref, "station")
+		building_selection_kind = "station"
+		selected_buildings[station_ref] = 0
+	selected_empty_port = port
+	station_card = "attachments"
+	camera.following = false
+	_refresh()
+
+func _find_laboratory_port() -> Vector2i:
+	var state: Dictionary = _state()
+	var planets: Array = state.get("planets", [])
+	var owner: int = _me()
+	if str(session.get("phase")) != "match" or not ECONOMY.campaign_allows(state, owner, "construction"):
+		return Vector2i(-1, 0)
+	var fallback := Vector2i(-1, 0)
+	for index in planets.size():
+		var system: Dictionary = planets[index]
+		if int(system["owner"]) != owner or not _building_valid(state, Vector2i(index, 0), "station"):
+			continue
+		var port: int = ECONOMY.free_attachment_port(system)
+		if port > 0:
+			if index == selected:
+				return Vector2i(index, port)
+			if fallback.x < 0:
+				fallback = Vector2i(index, port)
+	return fallback
+
+func _locate_laboratory_port() -> void:
+	var ref := _find_laboratory_port()
+	if ref.x < 0:
+		conquest_ui.refresh(_state())
+		return
+	empire_ui.close()
+	_select_empty_station_port(_state(), ref.x, ref.y)
+	_frame_starting_station(ref.x)
+
 func _select_at(point: Vector2, additive: bool = false, double_click: bool = false) -> void:
 	var state: Dictionary = _state()
 	if state.is_empty() or str(session.get("phase")) != "match":
@@ -5208,16 +5248,7 @@ func _select_at(point: Vector2, additive: bool = false, double_click: bool = fal
 	if not additive:
 		var port: int = _empty_station_port_hit(point, state)
 		if port > 0:
-			if building_selection_kind != "station":
-				var station_ref := Vector2i(selected, 0)
-				_clear_building_selection()
-				_set_building_primary(state, station_ref, "station")
-				building_selection_kind = "station"
-				selected_buildings[station_ref] = 0
-			selected_empty_port = port
-			station_card = "attachments"
-			camera.following = false
-			_refresh()
+			_select_empty_station_port(state, selected, port)
 			return
 	if building_selection_kind == "attachment" and additive:
 		_clear_building_selection()
@@ -6511,6 +6542,8 @@ func _build_global_selection_strip() -> void:
 	command_card_ui.set_face(empire_button, "Empire", _command_icon('<circle cx="16" cy="16" r="6"/><circle cx="5" cy="6" r="3"/><circle cx="27" cy="6" r="3"/><circle cx="16" cy="28" r="2"/><path d="M8 9L12 12M24 9L20 12M16 22V26"/>'))
 	command_card_ui.set_hint(empire_button, "Empire\nFavor, research, diplomacy & trade")
 	hotkeys.register(empire_button, "empire")
+	conquest_ui.find_laboratory_port = _find_laboratory_port
+	conquest_ui.locate_laboratory_port = _locate_laboratory_port
 	empire_ui.build(self, session, _me, _empire_color, hull_art.selection_portrait_icon, _label, conquest_ui, _empire_hotkey)
 	for button in global_selection_strip.get_children():
 		button.custom_minimum_size = Vector2(52, 40)
@@ -6691,10 +6724,6 @@ func _process(delta: float) -> void:
 		celestial_view.update_planet_detail(state, delta, _fit(), camera.zoom)
 		var poses: Dictionary = _ship_poses(state, delta)
 		_update_unit_camera(state, poses, delta)
-		if ship_velocity.is_visible_in_tree():
-			var pose: Dictionary = poses.get(selected_ship_id, {})
-			var velocity: Vector2 = pose.get("velocity", Vector2.ZERO)
-			ship_velocity.text = "Velocity: —" if pose.is_empty() else "Velocity: %.0f u/s" % (velocity.length() if int(state.get("time_speed", 1)) > 0 else 0.0)
 		if direct_control_id >= 0:
 			_update_direct_control(state, poses, delta)
 		else:
