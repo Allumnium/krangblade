@@ -4643,8 +4643,7 @@ func _draw_system(index: int, state: Dictionary, pos: Vector2, radius: float, ti
 					map_canvas.draw_string(get_theme_default_font(), point + Vector2(-90.0, -body_radius - 7.0), _body_name(index, slot) + " · " + str(body.get("type", "Desolate")), HORIZONTAL_ALIGNMENT_CENTER, 180, 12, Color(HUD.TEXT, detail))
 	if not remembered:
 		planet_traffic.draw_upgrade_deliveries(state, index, pos, radius, detail)
-	var opacity: float = 1.0 - 0.4 * smoothstep(0.0, 1.0, log(maxf(_render_zoom(), 1.0)) / log(maxf(_max_zoom(), 1.01)))
-	celestial_view.draw_star(index, pos, star_radius, star_color, not ECONOMY.has_planets(system), opacity, map_canvas, remembered_time if remembered else visual_clock)
+	celestial_view.draw_star(index, pos, star_radius, star_color, not ECONOMY.has_planets(system), map_canvas, remembered_time if remembered else visual_clock)
 	if bool(system.get("station", {}).get("dyson_sphere", false)):
 		celestial_view.draw_pds_frame(pos, star_radius * 1.18, 1.0, map_canvas)
 		map_canvas.draw_arc(pos, star_radius * 1.35, 0.0, TAU, 48, Color("#e5b66c"), 1.5, true)

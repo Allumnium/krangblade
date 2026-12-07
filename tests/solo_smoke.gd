@@ -1134,7 +1134,7 @@ func _run_lighting_test(module_lighting_only: bool) -> void:
 	var station_material: Material = station_batch.material
 	station_batch.material = null
 	var station_only: Image = await _lighting_capture(viewport)
-	celestial.draw_star(0, star, 44.0, tint, false, 1.0, canvas, 0.0)
+	celestial.draw_star(0, star, 44.0, tint, false, canvas, 0.0)
 	var overlap: Image = await _lighting_capture(viewport)
 	station_batch.hide()
 	var star_only: Image = await _lighting_capture(viewport)
@@ -1214,7 +1214,7 @@ func _run_lighting_test(module_lighting_only: bool) -> void:
 				var samples: Array[Dictionary] = []
 				batches.begin_frame()
 				celestial.begin_frame()
-				celestial.draw_star(0, star, 44.0, tint, false, 1.0, canvas, 0.0)
+				celestial.draw_star(0, star, 44.0, tint, false, canvas, 0.0)
 				var rocks: Array = []
 				for kind_index in range(page_start, mini(page_start + 3, kinds.size())):
 					var label: String = kinds[kind_index]

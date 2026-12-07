@@ -94,6 +94,8 @@ Update this map when responsibility moves. Use the named functions as search anc
 
 Source texel pitch is the rendered world span divided by source pixels, before camera projection. Scale lives in HullArt; do not alter authoritative combat radii or orbital port positions to resize artwork. Atlas variants retain identical pitch despite different silhouettes.
 
+Procedural star surfaces remain opaque at every zoom. Their antialiased rim and corona use the baked texture's alpha.
+
 Industry and Agriculture use sprite-local lights: the furnace follows the station's observed Metals stock (`> 0`), and the dome stays lit. Use `--module-lighting-test` with the native `tests/solo_smoke.gd` runner to check emission and stellar direction.
 
 Port art is spaced outside the large station ring. Authored modules sit slightly farther out than shipyards and vector modules so their larger sprites clear the ring. Connectors and cargo endpoints attach to the solid rim, not the transparent center. Port numbering and authoritative docking geometry are unchanged. Newly founded colonies start with three empty ports; home stations retain their starting Small shipyard.
