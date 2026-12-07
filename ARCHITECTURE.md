@@ -131,6 +131,7 @@ After `godot --headless --path . --import`:
 - `godot --headless --path . --script res://tests/economy_rules_test.gd` — economy, navigation, combat, construction and related invariants.
 - `godot --headless --path . --script res://tests/economy_rules_test.gd -- --peaceful-combat-only` — focused formation pace/projection and exact peaceful combat parity, including guard state and weapon timer cleanup.
 - `godot --headless --path . --script res://tests/economy_rules_test.gd -- --mining-selection-only` — ore selection, storage thresholds, mixed cargo, and manual mining retargets.
+- `godot --headless --path . --script res://tests/economy_rules_test.gd -- --pirate-wages-only` — pirate yard construction and launch, recruitment, disband, defection, and fleet wage priority.
 - `python3 tools/check_determinism.py` — independent-process seeded AI and battle state hash equality, **same version only**.
 - `godot --headless --path . --script res://tests/solo_smoke.gd` — scene/startup authority.
 - `.github/workflows/godot-validation.yml` — complete manual workflow: imports, parser, core and solo tests, 2/3-player ENet, disconnect scenarios, 8-player manual stress. The required aggregate `validate` job must pass before automatic triggers are restored.

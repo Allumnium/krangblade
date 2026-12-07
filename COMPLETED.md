@@ -11,6 +11,7 @@
 
 ## Code maintenance
 
+- 2026-12-07 - v0.229.21: Restore pirate yard construction and launch timing, faction caps and destroyed-source coverage, plus rogue defection and fleet wage priority. All six focused Godot 4.7.2 cases, clean import/metadata, startup, solo and normal two-peer ENet passed. No gameplay changes.
 - 2026-12-07 - v0.229.20: Restore the mixed-cargo mining fixture. A Harvester with Metals it cannot unload waits below the automatic trip threshold, collects Crystals when room reaches that threshold, and preserves its Metals. Focused Godot 4.7.2 mining checks passed; no gameplay change.
 - 2026-12-07 - v0.229.19: Correct the mixed-hull formation pace fixture and restore exact combat state parity when the authority skips hostile searches. Focused Godot 4.7.2 parity, import/metadata, parsing, startup, solo and normal two-peer ENet passed.
 - 2026-12-07 - v0.229.18: Restore normal ENet smoke for current station attachments, paused construction/refunds, movement, cargo delivery and pickup, Council research, and bilateral trade. Godot 4.7.2 host and all guests passed real two- and three-peer runs through capital victory and lobby return. No gameplay changes.
