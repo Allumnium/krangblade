@@ -48,6 +48,15 @@ const STATION_TEXTURE_EXTENT: float = 1.10
 static func station_angle(elapsed: float) -> float:
 	return fposmod(elapsed * STATION_ROTATION_RATE, TAU)
 
+static func port_visual_position(state: Dictionary, index: int, port: int, elapsed: float) -> Vector2:
+	return ECONOMY.station_position(state, index, elapsed) + Vector2.from_angle(ECONOMY.station_port_angle(port, elapsed)) * HULL_ART.STATION_PORT_RADIUS
+
+func _queue_port_connector(center: Vector2, port: Vector2, radius: float, scale: float, hull_extent: float) -> void:
+	var from: Vector2 = HULL_ART.station_ring_point(center, port, radius)
+	var to: Vector2 = port - center.direction_to(port) * hull_extent * 0.45
+	world_batches.queue_station_connector(from, to, Color("#27343f"), maxf(2.0, scale * 8.0))
+	world_batches.queue_station_connector(from, to, Color("#71838f"), maxf(1.0, scale * 3.0))
+
 # Show current production lanes, not queued future yard work.
 func _draw_station_jobs(system: Dictionary, center: Vector2, radius: float, tint: Color) -> void:
 	if radius < 22.0 or not Rect2(Vector2.ZERO, map_canvas.size).grow(radius).has_point(center):
@@ -86,11 +95,12 @@ func draw_colony_transform(ship: Dictionary, point: Vector2, heading: Vector2, s
 	if radius > 0.5:
 		world_batches.queue_overview_hull(hull_art.hull_texture("station", tint, true), point, station_angle(elapsed), radius * STATION_TEXTURE_EXTENT)
 		var axis: Vector2 = Vector2.from_angle(elapsed * 0.008)
-		var dock: Vector2 = point + (screen_point.call((ship["position"] as Vector2) + axis * ECONOMY.SHIPYARD_PORT_RADIUS) - screen_point.call(ship["position"])) * u
-		world_batches.queue_station_connector(point + axis * radius * 0.35, dock, Color("#71869b"), maxf(1.0, radius * 0.12))
+		var dock: Vector2 = point + (screen_point.call((ship["position"] as Vector2) + axis * HULL_ART.STATION_PORT_RADIUS) - screen_point.call(ship["position"])) * u
 		var yard_scale: float = ship_scale.call(true) * u
 		if yard_scale > 0.05:
-			world_batches.queue_overview_hull(hull_art.hull_texture("shipyard", tint, true), dock, axis.orthogonal().angle(), HULL_ART.SHIPYARD_HALF_LENGTH * yard_scale)
+			var half: float = HULL_ART.SHIPYARD_HALF_LENGTH * yard_scale
+			_queue_port_connector(point, dock, radius, yard_scale, half)
+			world_batches.queue_overview_hull(hull_art.hull_texture("shipyard", tint, true), dock, axis.orthogonal().angle(), half)
 	var texture: Texture2D = hull_art.hull_texture("colony_ship", tint, true)
 	var half: float = hull_art.texture_half_size("colony_ship")
 	map_canvas.draw_set_transform(point, heading.angle(), Vector2.ONE * scale * lerpf(1.0, 0.35, u))
@@ -178,7 +188,7 @@ func draw_static_construction(canvas: CanvasItem, site: Dictionary, point: Vecto
 
 func _draw_shipyard_construction(state: Dictionary, index: int, job: Dictionary, tint: Color, elapsed: float) -> void:
 	var port: int = int(job.get("station_slot", job["level"]))
-	var point: Vector2 = screen_point.call(ECONOMY.shipyard_port_position(state, index, port, elapsed))
+	var point: Vector2 = screen_point.call(port_visual_position(state, index, port, elapsed))
 	var scale: float = ship_scale.call(true)
 	if not Rect2(Vector2.ZERO, map_canvas.size).grow(maxf(16.0, (HULL_ART.SHIPYARD_HALF_LENGTH + 12.0) * scale)).has_point(point):
 		return
@@ -186,6 +196,7 @@ func _draw_shipyard_construction(state: Dictionary, index: int, job: Dictionary,
 	var angle: float = ECONOMY.station_port_angle(port, elapsed)
 	var axis: Vector2 = Vector2.from_angle(angle)
 	var half: float = HULL_ART.SHIPYARD_HALF_LENGTH * scale
+	_queue_port_connector(screen_point.call(ECONOMY.station_position(state, index, elapsed)), point, station_radius.call(), scale, half)
 	# A translucent full-size blueprint and growing authored hull retain
 	# the berth and indicate work without the old unrelated rail geometry.
 	world_batches.queue_overview_hull(hull_art.hull_texture("shipyard", tint, true), point, axis.orthogonal().angle(), half, true)
@@ -209,20 +220,23 @@ func draw_shipyards(state: Dictionary, index: int, tint: Color, elapsed: float, 
 	if float(ship_scale.call(true)) < MODULE_DETAIL_SCALE:
 		return
 	var planet: Dictionary = state["planets"][index]
+	var center: Vector2 = screen_point.call(ECONOMY.station_position(state, index, elapsed))
 	var pending: Dictionary = ECONOMY.station_construction_job(planet)
 	if pending.get("kind", "") == "yard":
 		_draw_shipyard_construction(state, index, pending, tint, elapsed)
 	for slot in range(planet["yards"].size()):
 		var yard: Dictionary = planet["yards"][slot]
 		var scale: float = ship_scale.call(true) * pow(1.2, int(yard["level"]) - 1)
-		var angle: float = ECONOMY.station_port_angle(ECONOMY.shipyard_port(planet, slot), elapsed)
+		var port: int = ECONOMY.shipyard_port(planet, slot)
+		var angle: float = ECONOMY.station_port_angle(port, elapsed)
 		var axis: Vector2 = Vector2.from_angle(angle)
 		var side: Vector2 = axis.orthogonal()
-		var point: Vector2 = screen_point.call(ECONOMY.shipyard_position(state, index, slot, elapsed))
+		var point: Vector2 = screen_point.call(port_visual_position(state, index, port, elapsed))
 		if not Rect2(Vector2.ZERO, map_canvas.size).grow(maxf(16.0, (HULL_ART.SHIPYARD_HALF_LENGTH + 12.0) * scale)).has_point(point):
 			continue
 		var conversion: float = clampf((elapsed - float(yard.get("converted_at", -100.0))) / 3.0, 0.0, 1.0)
 		var half: float = HULL_ART.SHIPYARD_HALF_LENGTH * scale * lerpf(0.35, 1.0, smoothstep(0.0, 1.0, conversion))
+		_queue_port_connector(center, point, station_radius.call(), scale, half)
 		world_batches.queue_overview_hull(hull_art.hull_texture("shipyard", tint, true), point, side.angle(), half)
 		if (selected == index and selected_yard == slot) or (building_selection_kind == "shipyard" and selected_buildings.has(Vector2i(index, slot))):
 			world_batches.draw_selection_ring(point, maxf(9.0, (HULL_ART.SHIPYARD_HALF_LENGTH + 8.0) * scale))
@@ -263,14 +277,14 @@ func draw_attachments(state: Dictionary, index: int, tint: Color, elapsed: float
 		entries.append({"kind": ECONOMY.attachment_family(str(pending["target"])), "station_slot": pending["station_slot"], "level": 1, "completed": false, "progress": float(pending["progress"]) / maxf(ECONOMY.EPS, float(pending["work"]))})
 	for module in entries:
 		var port: int = int(module["station_slot"])
-		var point: Vector2 = screen_point.call(ECONOMY.shipyard_port_position(state, index, port, elapsed))
-		var radius: float = maxf(4.0, 20.0 * scale)
+		var point: Vector2 = screen_point.call(port_visual_position(state, index, port, elapsed))
+		var radius: float = HULL_ART.ATTACHMENT_HALF_SIZE * scale
 		if not Rect2(Vector2.ZERO, map_canvas.size).grow(radius + 4.0).has_point(point):
 			continue
 		var axis: Vector2 = center.direction_to(point)
 		var side: Vector2 = axis.orthogonal()
 		var completed: bool = bool(module.get("completed", false))
-		world_batches.queue_station_connector(point - axis * radius, center, Color("#526775"), maxf(1.0, scale * 2.0))
+		_queue_port_connector(center, point, station_radius.call(), scale, radius)
 		var variant: String = ECONOMY.attachment_variant(module)
 		if completed and HULL_ART.has_authored_sprite(variant):
 			var emit: bool = variant == "agriculture" or float(system["stock"]["Metals"]) > 0.0
@@ -295,7 +309,7 @@ func draw_attachments(state: Dictionary, index: int, tint: Color, elapsed: float
 
 func station_port_marker_center(state: Dictionary, index: int, port: int, elapsed: float) -> Vector2:
 	if float(ship_scale.call(true)) >= MODULE_DETAIL_SCALE:
-		return screen_point.call(ECONOMY.shipyard_port_position(state, index, port, elapsed))
+		return screen_point.call(port_visual_position(state, index, port, elapsed))
 	var station: Vector2 = screen_point.call(ECONOMY.station_position(state, index, elapsed))
 	var edge: float = maxf(WORLD_RENDER_BATCHES.STATION_FLAG_RADIUS, float(station_radius.call()))
 	var middle: float = float(ECONOMY.station_port_count(state["planets"][index]) + 1) * 0.5

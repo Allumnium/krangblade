@@ -81,6 +81,7 @@ func draw_upgrade_deliveries(state: Dictionary, index: int, center: Vector2, rad
 		var destination: Vector2 = center + celestial_view.body_position(bodies[slot], radius, elapsed)
 		if item["kind"] in ["economy_building", "production"]:
 			destination += ECONOMY.planetary_building_offset(radius * float(bodies[slot]["size"]) * 0.55, str(item["target"]))
+		origin = HULL_ART.station_ring_point(origin, destination, station_radius.call())
 		var point: Vector2 = origin.lerp(destination, fraction)
 		var pod_size: float = clampf(radius * 0.025, 2.0, 8.0) * 0.75
 		var color: Color = HUD.COLORS.get(str(item["target"]), Color("#d7b774")) if item["kind"] in ["economy_building", "production"] else Color("#d7b774")
