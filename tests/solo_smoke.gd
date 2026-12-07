@@ -860,8 +860,8 @@ func _run() -> void:
 		push_error("Solo smoke assertion failed at original line " + str(get_stack()[0]["line"]))
 		quit(1)
 		return
-	if not (planets[neighbor]["yards"].size() == 1 and planets[neighbor]["yards"][0]["level"] == 1):
-		push_error("Solo smoke assertion failed at original line " + str(get_stack()[0]["line"]))
+	if not planets[neighbor]["yards"].is_empty() or ECON.free_attachment_port(planets[neighbor]) != 1:
+		push_error("A newly founded colony must have no shipyard and its first port must be free.")
 		quit(1)
 		return
 	for material in ECON._cost("ship", 1):
