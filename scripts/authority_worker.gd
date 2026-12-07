@@ -190,6 +190,10 @@ func _copy_snapshot(state: Dictionary) -> Dictionary:
 
 func _execute(state: Dictionary, job: Dictionary) -> Dictionary:
 	var result: Dictionary = {"kind": job["kind"], "thread_id": OS.get_thread_caller_id()}
+	if job["kind"] == "save":
+		result["slot"] = job["slot"]
+		result["snapshot"] = _copy_snapshot(state)
+		return result
 	if job["kind"] == "command":
 		# The method name is selected by a server handler, not an RPC argument.
 		var accepted: bool = bool(_rules.callv(str(job["method"]), [state] + job["args"]))

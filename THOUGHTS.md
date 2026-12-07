@@ -4,6 +4,7 @@ Observations and proposals are not approved work; agreed tasks belong in [TODO.m
 
 - Constrained command card: At 1024x680 the last row can clip the bottom of the Disband caption. Check the deck's scroll affordance and reserved height before changing fixed command slots or icon meanings.
 - Chapter 1 opening: The scout, first objective and celestial labels compete at the initial zoom, and ready gate labels anticipate route discovery. Address these with the approved opening mission work, not with a global map-label change.
+- Campaign checkpoint pacing: Required objectives write automatic checkpoints. During the first complete mission playthrough, check whether the rescue and gate segments need an additional retry point. Measure save size and write time on long skirmishes before setting Steam Cloud quotas.
 - Core validation was already failing before the station card change: the [v0.230.6 core job](https://github.com/Allumnium/krangblade/actions/runs/47774858418/job/146479686608) logged a missing `guard_circle_contact` in the peaceful-combat fixture, then timed out. Network passed. The [v0.230.4 core job](https://github.com/Allumnium/krangblade/actions/runs/47772120792/job/146470936899) logged failures in the destroyer railgun and reusable laser fixtures.
 - Two legacy station fixtures fail the same assertions on v0.230.6 and v0.230.7: the supposedly unfunded repeat queue is not empty, and the Reinforced Plating order is rejected. Keep these separate from module-port validation.
 

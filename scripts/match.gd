@@ -200,7 +200,6 @@ var command_grids: Dictionary = {}
 var hotkeys := COMMAND_HOTKEYS.new()
 var match_settings := MATCH_SETTINGS.new()
 var notice_ui := MATCH_NOTICE_UI.new()
-var campaign_leave_button: Button
 var station_commands: VBoxContainer
 var star_command_grid: GridContainer
 var star_station_button: Button
@@ -384,6 +383,9 @@ var result_content: VBoxContainer
 var result_graph: PerformanceGraph
 var defeated_shown: bool = false
 var menu_exit: Button
+var save_browser: AcceptDialog
+var menu_save: Button
+var menu_load: Button
 
 func _ready() -> void:
 	theme = HUD.create()
@@ -418,6 +420,13 @@ func _ready() -> void:
 	get_tree().node_added.connect(_sound_button_added)
 	session.connect("chat_changed", _sound_chat)
 	_build_ui()
+	if bool(session.get("restored_game")):
+		var mission: Dictionary = _state().get("campaign_mission", {})
+		for message in mission.get("messages", []):
+			campaign_radio_seen[str(message["id"])] = true
+			notice_ui.post_campaign_message(int(mission["chapter"]), message)
+	session.connect("save_finished", _on_save_finished)
+	session.connect("checkpoint_failed", notice_ui.post_save_error)
 	if OS.is_debug_build():
 		developer_tools.build_chat_controls(notice_ui.match_chat_content, _button, notice_ui.local_console_notice, notice_ui.clear_history)
 	hotkeys.load_overrides(match_settings.settings, command_card_ui)
@@ -1033,7 +1042,7 @@ func _build_match_header() -> void:
 	_layout_match_header()
 
 func _layout_match_header() -> void:
-	if not is_instance_valid(header_panel) or not is_instance_valid(map_canvas):
+	if not is_inside_tree() or not is_instance_valid(header_panel) or not is_instance_valid(map_canvas):
 		return
 	# Reserve the right column only when all header tiles fit at their minimum widths.
 	var reserved: float = 0.0 if _state().get("eliminated", []).has(_me()) else MATCH_CONQUEST_UI.OBJECTIVES_WIDTH + 4.0
@@ -1066,6 +1075,14 @@ func _build_match_dialogs() -> void:
 	menu_exit = match_menu.add_button("Leave match", false, "leave")
 	HUD.action(match_menu.get_ok_button())
 	HUD.action(menu_exit, Color("#e9a276"))
+	if bool(session.get("is_solo")):
+		menu_save = match_menu.add_button("Save game", true, "save")
+		menu_load = match_menu.add_button("Load game", true, "load")
+		HUD.action(menu_save)
+		HUD.action(menu_load)
+		save_browser = preload("res://scripts/save_browser.gd").new()
+		save_browser.theme = theme
+		add_child(save_browser)
 	match_menu.custom_action.connect(_menu_action)
 	match_settings.build_menu(match_menu)
 	match_result_dialog = AcceptDialog.new()
@@ -1078,7 +1095,7 @@ func _build_match_dialogs() -> void:
 	match_result_dialog.ok_button_text = "Review map"
 	add_child(match_result_dialog)
 	match_result_dialog.close_requested.connect(match_result_dialog.hide)
-	campaign_leave_button = match_result_dialog.add_button(("Next chapter" if int(session.get("campaign_preview_chapter")) < 8 else "Return to chapters") if int(session.get("campaign_preview_chapter")) > 0 else "Leave match", false, "leave")
+	match_result_dialog.add_button("Campaign" if int(session.get("campaign_preview_chapter")) > 0 else "Leave match", false, "leave")
 	result_statistics = ScrollContainer.new()
 	result_statistics.hide()
 	match_result_dialog.add_child(result_statistics)
@@ -4317,9 +4334,7 @@ func _refresh_match_result(state: Dictionary) -> void:
 			reason = "Campaign objectives completed"
 		elif result.get("reason", "") == "campaign_failed":
 			outcome = "Mission failed"
-			reason = "Expedition lost — return to chapter selection to retry"
-			if is_instance_valid(campaign_leave_button):
-				campaign_leave_button.text = "Return to chapters"
+			reason = "Expedition lost"
 		elif result.get("reason", "") == "favor":
 			reason = "%.0f Imperial favor" % ECONOMY.IMPERIAL_FAVOR_MAX
 		elif result.get("reason", "") == "territory":
@@ -4512,6 +4527,9 @@ func _open_codex() -> void:
 
 func _open_menu() -> void:
 	drag_button = 0
+	if is_instance_valid(menu_save):
+		menu_save.disabled = not session.call("can_save_game")
+		menu_load.disabled = not session.call("can_load_game")
 	match_settings.open_menu_popup(match_menu)
 
 func _menu_action(action: StringName) -> void:
@@ -4521,6 +4539,13 @@ func _menu_action(action: StringName) -> void:
 	elif action == &"leave":
 		match_menu.hide()
 		_leave()
+	elif action in [&"save", &"load"] and is_instance_valid(save_browser):
+		match_menu.hide()
+		save_browser.call("open", action == &"save")
+
+func _on_save_finished(message: String, success: bool) -> void:
+	if not success and not (is_instance_valid(save_browser) and save_browser.visible):
+		notice_ui.post_save_error(message)
 
 func _leave() -> void:
 	if bool(session.get("is_solo")):
@@ -4578,6 +4603,8 @@ func _projection_size() -> Vector2:
 	return Vector2(map_canvas.size.x, maxf(1.0, map_canvas.size.y - hud_height))
 
 func _map_resized() -> void:
+	if not is_inside_tree():
+		return
 	_layout_match_header()
 	notice_ui.layout()
 	# Resize changes the world-space extent, not the requested camera target.

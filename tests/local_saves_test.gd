@@ -1,0 +1,111 @@
+extends SceneTree
+
+const SAVES = preload("res://scripts/local_saves.gd")
+const ECON = preload("res://scripts/economy_rules.gd")
+var session: Node
+var save_result: Array = []
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+func _check(condition: bool, message: String) -> bool:
+	if not condition:
+		push_error(message)
+		quit(1)
+	return condition
+
+func _wait_for(predicate: Callable) -> bool:
+	var deadline: int = Time.get_ticks_msec() + 8000
+	while not predicate.call() and Time.get_ticks_msec() < deadline:
+		await process_frame
+	return bool(predicate.call())
+
+func _run() -> void:
+	SAVES.directory = "user://save-test-%d" % OS.get_process_id()
+	session = root.get_node("GameSession")
+	session.save_finished.connect(func(message: String, success: bool) -> void: save_result = [success, message])
+	if not await _threaded_solo():
+		return
+	if not await _campaign():
+		return
+	for slot in [SAVES.CHECKPOINT, "slot-1", "slot-2", "campaign"]:
+		DirAccess.remove_absolute(SAVES.directory.path_join(slot + ".solsave"))
+	DirAccess.remove_absolute(SAVES.directory)
+	print("PASS: local game saves, authority FIFO, restart, checkpoints, progression and corrupt-save rejection")
+	quit()
+
+func _threaded_solo() -> bool:
+	if not _check(session.start_solo(1, [], [], 827, "Grid") and session.threaded_authority_active, "Threaded solo did not start."):
+		return false
+	await scene_changed
+	session.request_time_speed(0)
+	if not _check(await _wait_for(func() -> bool: return session.economy.get("time_speed") == 0), "Authority did not pause."):
+		return false
+	session.request_operation(0, "attachment", "industry:4")
+	session.request_save_game("slot-1")
+	if not _check(await _wait_for(func() -> bool: return not save_result.is_empty()) and bool(save_result[0]), "Threaded save failed: %s" % [save_result]):
+		return false
+	var saved: Dictionary = SAVES.load_match("slot-1")
+	if not _check(ECON.has_queued_job(saved["state"]["planets"][0], "attachment", "industry"), "Save overtook an accepted order."):
+		return false
+	var elapsed: float = float(saved["state"]["elapsed"])
+	var job: Dictionary = saved["state"]["planets"][0]["queue"][0]
+	session.leave_solo()
+	await scene_changed
+	if not _check(session.load_game("slot-1").is_empty(), "Could not restore solo save from offline."):
+		return false
+	await scene_changed
+	var restored: Dictionary = session.economy
+	if not _check(is_equal_approx(restored["elapsed"], elapsed) and restored["planets"][0]["queue"][0] == job and restored["map"] == saved["state"]["map"], "Loaded solo state did not match the save."):
+		return false
+	session.request_time_speed(5)
+	if not _check(await _wait_for(func() -> bool: return ECON.attachment_at_port(session.economy["planets"][0], 4).get("kind") == "industry"), "Restored simulation did not finish the queued construction."):
+		return false
+	var path: String = SAVES.directory.path_join("slot-1.solsave")
+	var file := FileAccess.open(path, FileAccess.READ_WRITE)
+	file.seek_end(-1)
+	var last: int = file.get_8()
+	file.seek_end(-1)
+	file.store_8(last ^ 0xff)
+	file.close()
+	if not _check(session.load_game("slot-1") == "Save is damaged." and session.phase == "match" and ECON.attachment_at_port(session.economy["planets"][0], 4).get("kind") == "industry", "A corrupt load replaced a live match."):
+		return false
+	session.leave_solo()
+	await scene_changed
+	return true
+
+func _campaign() -> bool:
+	session.threaded_authority_requested = false
+	if not _check(not session.start_campaign(2) and session.start_campaign(1), "A fresh campaign did not restrict launch to Chapter 1."):
+		return false
+	await scene_changed
+	session.request_time_speed(0)
+	if not _check(await _wait_for(func() -> bool: return bool(SAVES.match_info(SAVES.CHECKPOINT).get("chapter", 0) == 1)), "Opening checkpoint not written."):
+		return false
+	var state: Dictionary = session.economy
+	var mission: Dictionary = state["campaign_mission"]
+	mission["objectives"][0]["status"] = "complete"
+	mission["flags"]["rescue_available"] = true
+	mission["objectives"][1]["status"] = "active"
+	session.request_save_game("slot-2")
+	if not _check(await _wait_for(func() -> bool: return SAVES.load_match(SAVES.CHECKPOINT).get("state", {}).get("campaign_mission", {}).get("flags", {}).get("rescue_available", false)), "Finishing an objective did not replace the checkpoint."):
+		return false
+	state["match_result"] = {"reason": "campaign_failed", "team": 0, "winner": 0}
+	if not _check(session.load_game(SAVES.CHECKPOINT).is_empty(), "Could not retry from the checkpoint."):
+		return false
+	await scene_changed
+	state = session.economy
+	mission = state["campaign_mission"]
+	if not _check(mission["flags"]["rescue_available"] and mission["objectives"][1]["status"] == "active" and state["match_result"].is_empty(), "Checkpoint lost mission progress or loaded the failure."):
+		return false
+	state["match_result"] = {"reason": "campaign_complete", "team": 1, "winner": 1}
+	if not _check(await _wait_for(func() -> bool: return session.campaign_progress().get("chapter") == 2), "Victory did not persist the next chapter."):
+		return false
+	session.leave_solo()
+	await scene_changed
+	if not _check(session.load_game("slot-2").is_empty() and session.campaign_progress()["chapter"] == 2, "An older manual save rewound the campaign frontier."):
+		return false
+	await scene_changed
+	session.leave_solo()
+	await scene_changed
+	return true
