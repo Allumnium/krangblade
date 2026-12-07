@@ -62,7 +62,10 @@ func _initialize() -> void:
 				assert(has_crystals)
 	assert(not MAP.generate(827, 3).has("regions"))
 	var expedition: Dictionary = MAP.campaign_expedition(8101)
-	assert(TOPOLOGY.gate_name(expedition, expedition["gates"][0]) == "Meridian – Narrows Gate")
+	var route: Dictionary = expedition["campaign_route"]
+	var primary: Dictionary = expedition["gates"][route["primary_gate"]]
+	assert(TOPOLOGY.region_at(expedition, primary["position"]) == 0)
+	assert(TOPOLOGY.gate_route(expedition, 0, 1, {primary["id"]: true}).is_empty())
 	print("PASS: shared map pipeline, scaled geometry, local crystal supply and preserved legacy generation")
 	print("PASS: 48 seeded regional topologies, unique cluster names, reciprocal gate names and all-pairs routing")
 	quit()

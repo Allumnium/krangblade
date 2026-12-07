@@ -2,11 +2,12 @@ extends RefCounted
 ## Authority-only regional travel. Map endpoints are immutable; directed charge
 ## deadlines live in match state, never in the shared map template.
 const TOPOLOGY = preload("res://scripts/regional_topology.gd")
+const CAMPAIGN = preload("res://scripts/campaign_mission.gd")
 
-static func next_gate(map_data: Dictionary, origin: Vector2, goal: Vector2) -> int:
+static func next_gate(map_data: Dictionary, origin: Vector2, goal: Vector2, allowed: Variant = null) -> int:
 	var from_region: int = TOPOLOGY.region_at(map_data, origin)
 	var to_region: int = TOPOLOGY.region_at(map_data, goal)
-	var route: Array[int] = TOPOLOGY.gate_route(map_data, from_region, to_region)
+	var route: Array[int] = TOPOLOGY.gate_route(map_data, from_region, to_region, allowed)
 	return -1 if route.is_empty() else route[0]
 
 ## Distance-equivalent strategic cost along the same deterministic gate route
@@ -75,6 +76,7 @@ static func begin_step(state: Dictionary) -> void:
 static func settle(state: Dictionary) -> Dictionary:
 	var map_data: Dictionary = state["map"]
 	var gates: Array = map_data.get("gates", [])
+	var blocked: Dictionary = CAMPAIGN.blocked_gates(state)
 	var deadlines: Dictionary = state.get("regional_gate_deadlines", {})
 	var now: float = float(state["elapsed"])
 	var waiting: Dictionary = {}
@@ -85,7 +87,7 @@ static func settle(state: Dictionary) -> Dictionary:
 		if gate_id < 0 or gate_id >= gates.size() or float(ship.get("hp", 0.0)) <= 0.0:
 			continue
 		var gate: Dictionary = gates[gate_id]
-		if TOPOLOGY.region_at(map_data, ship["position"]) != int(gate["region"]) or not in_assembly(gate, ship["position"]):
+		if bool(gate.get("offline", false)) or blocked.has(gate_id) or TOPOLOGY.region_at(map_data, ship["position"]) != int(gate["region"]) or not in_assembly(gate, ship["position"]):
 			continue
 		if not waiting.has(gate_id):
 			waiting[gate_id] = []

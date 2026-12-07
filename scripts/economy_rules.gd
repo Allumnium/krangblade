@@ -1251,6 +1251,8 @@ static func regional_gate_connection(state: Dictionary, player: int, gate_id: in
 	if gate_id < 0 or gate_id >= gates.size() or not discovered(state, player, "gates", gate_id):
 		return {}
 	var gate: Dictionary = gates[gate_id]
+	if bool(gate.get("offline", false)) or CAMPAIGN_MISSION.blocked_gates(state).has(gate_id):
+		return {}
 	var partner: Dictionary = gates[int(gate["destination"])]
 	return {"id": gate_id, "position": gate["position"], "region": gate["region"], "destination": partner["id"], "destination_region": partner["region"], "destination_position": partner["position"]}
 
@@ -2016,7 +2018,8 @@ static func pirate_aggression(state: Dictionary) -> float:
 static func _pirate_faction_aggressive(state: Dictionary, faction: int) -> bool:
 	# Scripted Chapter 1 raider is hostile independently of the skirmish clock.
 	var mission: Dictionary = state.get("campaign_mission", {})
-	if int(mission.get("chapter", 0)) == 1 and faction > 0 and faction == int(mission.get("radio_state", {}).get("scavenger_id", -1)):
+	var radio: Dictionary = mission.get("radio_state", {})
+	if int(mission.get("chapter", 0)) == 1 and faction > 0 and (faction == int(radio.get("scavenger_id", -1)) or faction == int(radio.get("gate_sentry_id", -1))):
 		return true
 	var aggression: float = pirate_aggression(state)
 	if aggression <= 0.0:
@@ -2036,7 +2039,7 @@ static func _pirate_decisions(state: Dictionary) -> void:
 	for craft in state["ships"]:
 		if craft.get("kind", "") == "pirate_base" and int(craft["owner"]) == PIRATE_OWNER and float(craft["hp"]) > EPS:
 			bases.append(craft)
-		elif bool(craft.get("rogue", false)) and not bool(craft.get("tutorial_target", false)) and craft.get("campaign_unit", "") != "rescue_scavenger":
+		elif bool(craft.get("rogue", false)) and not bool(craft.get("tutorial_target", false)) and craft.get("campaign_unit", "") not in ["rescue_scavenger", "gate_sentry"]:
 			pirates.append(craft)
 	bases.append_array(_pirate_station_sources(state))
 	if pirates.is_empty():
@@ -2248,6 +2251,8 @@ static func _pirate_pursuit_goal(ship: Dictionary, target: Dictionary, dt: float
 	return live.move_toward(point, REPAIR_BEAM_RANGE * 2.0)
 
 static func _work_pirate(state: Dictionary, ship: Dictionary, dt: float, frame: STEP_FRAME = null) -> void:
+	if ship.get("pirate_phase", "") == "blockade":
+		return
 	if ship.get("campaign_unit", "") == "rescue_scavenger":
 		_campaign_scavenger_work(state, ship, dt)
 		return
@@ -10023,7 +10028,14 @@ static func _regional_travel(map_data: Dictionary, ship: Dictionary, point: Vect
 				_navigate(ship, safe_point, _navigation_budget(ship, safe_point, dt))
 				return true
 	else:
-		var route: Array[int] = REGIONAL_TOPOLOGY.gate_route(map_data, source, target)
+		var allowed: Variant = null
+		var blocked: Dictionary = CAMPAIGN_MISSION.blocked_gates(_movement_wall_state)
+		if not blocked.is_empty():
+			allowed = {}
+			for gate in map_data["gates"]:
+				if not blocked.has(gate["id"]):
+					allowed[gate["id"]] = true
+		var route: Array[int] = REGIONAL_TOPOLOGY.gate_route(map_data, source, target, allowed)
 		gate_id = -1 if route.is_empty() else route[0]
 	if gate_id < 0 or dt <= 0.0:
 		ship["navigation_target"] = pos
@@ -12314,6 +12326,8 @@ static func issue_unit_order(state: Dictionary, player: int, ids: Array, order: 
 		return false
 	if order.get("kind") == "engine_boost":
 		return not append and _activate_engine_boost(state, player, ids)
+	if order.get("kind") == "relic_missile":
+		return not append and _arm_relic_missile(state, player, ids)
 	if not campaign_allows(state, player, "combat") and (str(order.get("kind", "")) not in ["position", "sector", "sector_entry", "regional_gate", "stop", "hold", "follow", "explore"] or bool(order.get("guard", false))):
 		return false
 	if order.get("kind") == "warp_link":
@@ -14889,6 +14903,9 @@ static func _combat_hull(state: Dictionary, frame: COMBAT_FRAME, ship: Dictionar
 	var miner: bool = ship.get("kind", "") == "miner"
 	if not fighter and not miner:
 		return
+	if ship.has("relic_missile_target"):
+		var slot: int = frame.hull_slots.get(ship["id"], -1)
+		_fire_relic_missile(state, frame, ship, frame.hull_positions[slot] if slot >= 0 else Vector2.ZERO, frame.hull_teams[slot] if slot >= 0 else 0)
 	if miner:
 		ship["mining_active"] = false
 	if direct_control_active(ship):
@@ -18377,9 +18394,10 @@ static func _scout_frontier_gate(state: Dictionary, craft: Dictionary, threats: 
 		return -1
 	var group: int = _combat_group(state, int(craft["owner"]))
 	var gates: Array = map_data["gates"]
+	var blocked: Dictionary = CAMPAIGN_MISSION.blocked_gates(state)
 	var known: Dictionary = {}
 	for gate in gates:
-		if _scout_gate_observed(state, group, int(gate["id"])):
+		if not bool(gate.get("offline", false)) and not blocked.has(gate["id"]) and _scout_gate_observed(state, group, int(gate["id"])):
 			known[gate["id"]] = true
 	var queue: Array[int] = [start]
 	var first: Dictionary = {start: -1}
@@ -19406,32 +19424,90 @@ static func _campaign_civilian_opening(state: Dictionary) -> void:
 static func initialize_campaign_mission(state: Dictionary) -> void:
 	var chapter: int = int(state.get("map", {}).get("campaign_preview_chapter", 0))
 	if chapter > 0:
-		state["campaign_mission"] = CAMPAIGN_MISSION.begin(CAMPAIGN_MISSION.definition(chapter, state["map"].get("campaign_route", {}).has("beacon")))
+		var route: Dictionary = state["map"].get("campaign_route", {})
+		state["campaign_mission"] = CAMPAIGN_MISSION.begin(CAMPAIGN_MISSION.definition(chapter, route.has("beacon"), route.has("primary_gate")))
 		if chapter == 1 and state.get("map", {}).has("campaign_route") and state.has("galactic_credits"):
 			state["galactic_credits"][1] = 1500.0
 			_campaign_civilian_opening(state)
 
+static func campaign_ability_remaining(state: Dictionary, ship: Dictionary, ability: String) -> float:
+	return maxf(0.0, float(ship.get(ability + "_ready_at", 0.0)) - float(state.get("elapsed", 0.0)))
+
+static func _marcus_ability_ready(state: Dictionary, ship: Dictionary, ability: String) -> bool:
+	return int(ship.get("owner", 0)) == 1 and float(ship.get("hp", 0.0)) > EPS and state.get("campaign_mission", {}).get("status", "") == "running" and not hull_in_nebula(state, ship) and not bool(ship.get("rogue", false)) and campaign_ability_remaining(state, ship, ability) <= EPS
+
 static func engine_boost_available(state: Dictionary, ship: Dictionary) -> bool:
-	var mission: Dictionary = state.get("campaign_mission", {})
-	return ship.get("campaign_unit", "") == "scout_marcus" and int(ship.get("owner", 0)) == 1 and float(ship.get("hp", 0.0)) > 0.0 and mission.get("status", "") == "running" and bool(mission.get("radio_state", {}).get("boost_prompt", false)) and not hull_in_nebula(state, ship)
+	var unit: String = ship.get("campaign_unit", "")
+	var prompt: bool = bool(state.get("campaign_mission", {}).get("radio_state", {}).get("boost_prompt", false))
+	return (unit == "fighter_marcus" or (unit == "scout_marcus" and prompt)) and _marcus_ability_ready(state, ship, "engine_boost")
 
 static func _activate_engine_boost(state: Dictionary, player: int, ids: Array) -> bool:
 	if player != 1 or ids.size() != 1 or not ids[0] is int:
 		return false
-	var scout: Dictionary = service_targets(state, int(ids[0])).get(ids[0], {}).get("entity", {})
-	if not engine_boost_available(state, scout):
+	var pilot: Dictionary = service_targets(state, int(ids[0])).get(ids[0], {}).get("entity", {})
+	if not engine_boost_available(state, pilot):
 		return false
 	var radio: Dictionary = state["campaign_mission"]["radio_state"]
-	var transport_id: int = int(radio["rescue_transport_id"])
-	var transport: Dictionary = service_targets(state, transport_id).get(transport_id, {}).get("entity", {})
 	var expiry: float = float(state["elapsed"]) + CAMPAIGN_MISSION.BOOST_DURATION
-	scout["engine_boost_until"] = expiry
-	if not transport.is_empty() and float(transport.get("hp", 0.0)) > 0.0 and (scout["position"] as Vector2).distance_to(transport["position"]) <= CAMPAIGN_MISSION.BOOST_RANGE and not hull_in_nebula(state, transport):
-		transport["engine_boost_until"] = expiry
-	radio.erase("boost_prompt")
-	state["time_speed"] = int(radio.get("boost_prior_speed", 1))
-	radio.erase("boost_prior_speed")
+	var rescue_boost: bool = pilot["campaign_unit"] == "scout_marcus"
+	for ally in state["ships"]:
+		var owner: int = int(ally["owner"])
+		var escort: bool = int(ally["id"]) == int(radio.get("rescue_transport_id", -1))
+		var eligible: bool = escort or owner == player or (not rescue_boost and empires_allied(state, player, owner))
+		if eligible and SHIP_KINDS.has(ally["kind"]) and float(ally["hp"]) > EPS and _same_playable_region(state, pilot["position"], ally["position"]) and (pilot["position"] as Vector2).distance_to(ally["position"]) <= CAMPAIGN_MISSION.BOOST_RANGE and not hull_in_nebula(state, ally):
+			ally["engine_boost_until"] = expiry
+	if rescue_boost:
+		radio.erase("boost_prompt")
+		state["time_speed"] = int(radio.get("boost_prior_speed", 1))
+		radio.erase("boost_prior_speed")
+	else:
+		pilot["engine_boost_ready_at"] = float(state["elapsed"]) + CAMPAIGN_MISSION.FIGHTER_BOOST_COOLDOWN
 	return true
+
+# The active missile uses the current attack target if eligible, otherwise
+# the nearest visible enemy ship. It never replaces movement orders.
+static func relic_missile_target(state: Dictionary, ship: Dictionary) -> int:
+	if ship.get("campaign_unit", "") != "fighter_marcus" or int(ship.get("relic_missiles", 0)) <= 0 or ship.has("relic_missile_target") or not _marcus_ability_ready(state, ship, "relic_missile"):
+		return -1
+	var best: float = INF
+	var target_id: int = -1
+	for target in state["ships"]:
+		if not _relic_missile_in_range(state, ship, target):
+			continue
+		var id: int = int(target["id"])
+		if id == int(ship.get("attack_order", -1)):
+			return id
+		var distance: float = (ship["position"] as Vector2).distance_squared_to(target["position"])
+		if distance < best:
+			best = distance
+			target_id = id
+	return target_id
+
+static func _relic_missile_in_range(state: Dictionary, ship: Dictionary, target: Dictionary) -> bool:
+	return SHIP_KINDS.has(target.get("kind", "")) and float(target["hp"]) > EPS and (ship["position"] as Vector2).distance_squared_to(target["position"]) <= MISSILE_RANGE * MISSILE_RANGE and _same_playable_region(state, ship["position"], target["position"]) and _hostile_hull(state, int(ship["owner"]), target)
+
+static func _arm_relic_missile(state: Dictionary, player: int, ids: Array) -> bool:
+	if player != 1 or ids.size() != 1 or not ids[0] is int:
+		return false
+	var ship: Dictionary = service_targets(state, int(ids[0])).get(ids[0], {}).get("entity", {})
+	var target: int = relic_missile_target(state, ship)
+	if target < 0:
+		return false
+	ship["relic_missile_target"] = target
+	return true
+
+static func _fire_relic_missile(state: Dictionary, frame: COMBAT_FRAME, ship: Dictionary, pos: Vector2, team: int) -> void:
+	var id: int = int(ship["relic_missile_target"])
+	ship.erase("relic_missile_target")
+	if not _marcus_ability_ready(state, ship, "relic_missile") or not _stance_valid(state, frame, team, id, pos) or not _relic_missile_in_range(state, ship, frame.by_id.get(id, {})):
+		return
+	var now: float = float(state["elapsed"])
+	var endpoint: Vector2 = _missile_splash(state, frame.cells, frame.positions, frame.team_by_id, team, id, ship, MISSILE_DAMAGE, frame.damage, frame.killed_by, frame.health, frame.hull_slots, frame.hull_health, frame.missile_splash_groups)
+	var shots: Array = ship.get("mounted_shots", [])
+	shots.append({"type": "missile", "origin": pos, "endpoint": endpoint, "until": now + 0.83, "started": now})
+	ship["mounted_shots"] = shots
+	ship["relic_missiles"] = int(ship["relic_missiles"]) - 1
+	ship["relic_missile_ready_at"] = now + CAMPAIGN_MISSION.MISSILE_COOLDOWN
 
 static func _engine_boost_factor(ship: Dictionary) -> float:
 	if ship.has("engine_boost_until") and not _movement_wall_state.is_empty() and float(ship["engine_boost_until"]) > float(_movement_wall_state["elapsed"]) - _locomotion_dt + EPS and not hull_in_nebula(_movement_wall_state, ship):
@@ -19512,6 +19588,12 @@ static func _campaign_scavenger_prey(state: Dictionary, raider: Dictionary) -> D
 	return prey
 
 static func _campaign_scavenger_work(state: Dictionary, raider: Dictionary, dt: float) -> void:
+	if raider.get("pirate_phase", "") == "regroup":
+		var post: Vector2 = raider["pirate_goal"]
+		_navigate(raider, post, _navigation_budget(raider, post, dt))
+		if (raider["position"] as Vector2).distance_to(post) <= 40.0:
+			raider["pirate_phase"] = "blockade"
+		return
 	var prey: Dictionary = _campaign_scavenger_prey(state, raider)
 	var destination: Vector2 = raider["pirate_goal"]
 	if not prey.is_empty():
@@ -19562,6 +19644,48 @@ static func _campaign_rescue_facts(state: Dictionary, mission: Dictionary, route
 		facts["rescue_safe"] = 1
 	return facts
 
+static func _campaign_blockade_facts(state: Dictionary, mission: Dictionary, route: Dictionary, marcus: Dictionary) -> Dictionary:
+	var facts: Dictionary = {"alternate_gate": 0, "fighter_ready": 0, "pirates_defeated": 0}
+	if marcus.is_empty() or not bool(mission["flags"].get("rescue_finished", false)):
+		return facts
+	var radio: Dictionary = mission["radio_state"]
+	var home: int = int(route["home_system"])
+	if not radio.has("gate_sentry_id"):
+		var posts: Array = route["blockade_posts"]
+		var scavenger_id: int = int(radio["scavenger_id"])
+		var scavenger: Dictionary = service_targets(state, scavenger_id).get(scavenger_id, {}).get("entity", {})
+		if not scavenger.is_empty():
+			scavenger["pirate_goal"] = posts[0]
+			scavenger["pirate_phase"] = "regroup"
+			scavenger["pirate_target"] = -1
+		var base: Dictionary = {"id": int(state["next_id"]), "origin": home, "at": home, "position": (posts[1] as Vector2) - Vector2(120.0, 0.0)}
+		var sentry: Dictionary = _spawn_pirate_hull(state, base, "fighter", 0)
+		sentry["campaign_unit"] = "gate_sentry"
+		sentry["pirate_phase"] = "blockade"
+		radio["gate_sentry_id"] = sentry["id"]
+	var gate: Vector2 = state["map"]["gates"][int(route["gate"])]["position"]
+	if (marcus["position"] as Vector2).distance_to(gate) <= CAMPAIGN_MISSION.GATE_SURVEY_RADIUS:
+		facts["alternate_gate"] = 1
+	var station: Vector2 = station_position(state, home, float(state["elapsed"]))
+	var docked: bool = has_station(state["planets"][home]) and (marcus["position"] as Vector2).distance_to(station) <= STATION_DOCK_RANGE
+	if docked and bool(mission["flags"].get("blockade_surveyed", false)):
+		if marcus["campaign_unit"] == "scout_marcus":
+			# Keep the pilot's ID so selection and camera follow survive the swap.
+			command_stop_units(state, 1, [marcus["id"]])
+			marcus["kind"] = "fighter"
+			marcus["campaign_unit"] = "fighter_marcus"
+			marcus["hp"] = hull_max_hp(marcus)
+			marcus.erase("engine_boost_until")
+		marcus["relic_missiles"] = CAMPAIGN_MISSION.MISSILE_CAPACITY
+	if marcus["campaign_unit"] == "fighter_marcus":
+		facts["fighter_ready"] = 1
+		for key in ["scavenger_id", "gate_sentry_id"]:
+			var pirate_id: int = int(radio[key])
+			var pirate: Dictionary = service_targets(state, pirate_id).get(pirate_id, {}).get("entity", {})
+			if pirate.is_empty() or float(pirate["hp"]) <= EPS:
+				facts["pirates_defeated"] += 1
+	return facts
+
 static func _advance_campaign_mission(state: Dictionary) -> bool:
 	if not state.has("campaign_mission"):
 		initialize_campaign_mission(state)
@@ -19580,9 +19704,9 @@ static func _advance_campaign_mission(state: Dictionary) -> bool:
 		for ship in state.get("ships", []):
 			if int(ship.get("owner", 0)) != 1 or float(ship.get("hp", 0.0)) <= 0.0:
 				continue
-			if ship.get("campaign_unit", "") == "scout_marcus":
+			if ship.get("campaign_unit", "") in ["scout_marcus", "fighter_marcus"]:
 				marcus = ship
-				scouts += 1
+				scouts += int(ship["campaign_unit"] == "scout_marcus")
 				viable = true
 				if not route.is_empty() and int(ship.get("regional_jump_sequence", 0)) > 0 and REGIONAL_TOPOLOGY.region_at(map_data, ship.get("position", Vector2.ZERO)) == int(route["destination_region"]):
 					arrived = true
@@ -19608,6 +19732,8 @@ static func _advance_campaign_mission(state: Dictionary) -> bool:
 			"investigated_sites": investigated, "alternate_gate": 1 if gate_known else 0,
 			"scout_arrived": 1 if arrived else 0, "viable": viable})
 		facts.merge(_campaign_rescue_facts(state, mission, route, marcus), true)
+		if route.has("primary_gate"):
+			facts.merge(_campaign_blockade_facts(state, mission, route, marcus), true)
 	var changed: bool = CAMPAIGN_MISSION.advance(mission, facts)
 	if mission["status"] == "complete" or mission["status"] == "failed":
 		var success: bool = mission["status"] == "complete"

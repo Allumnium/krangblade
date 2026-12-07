@@ -66,6 +66,8 @@ static func _add_pair(gates: Array, regions: Array, a: int, b: int, spacing: flo
 	gates.append({"id": id + 1, "region": b, "destination": id, "position": center_b - direction * spacing * 1.55})
 
 static func gate_name(topology: Dictionary, gate: Dictionary) -> String:
+	if gate.has("name"):
+		return str(gate["name"])
 	var regions: Array = topology["regions"]
 	var source: int = int(gate["region"])
 	var destination: int = int(topology["gates"][gate["destination"]]["region"])
@@ -91,7 +93,7 @@ static func gate_route(topology: Dictionary, start: int, goal: int, allowed: Var
 		var current: int = queue[cursor]
 		cursor += 1
 		for gate in gates:
-			if int(gate["region"]) != current or (allowed != null and not allowed.has(gate["id"])):
+			if int(gate["region"]) != current or bool(gate.get("offline", false)) or (allowed != null and not allowed.has(gate["id"])):
 				continue
 			var next: int = int(gates[int(gate["destination"])]["region"])
 			if previous.has(next):

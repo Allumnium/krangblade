@@ -198,20 +198,20 @@ Meridian is a young, poor frontier society whose scarcity encouraged autonomous 
 
 ## CAM-5d — Progressive campaign UI and civilian opening (approved v0.208.1)
 
-Next: build out Chapter 2's first fighter encounter, cargo recovery and merchant interaction. Do not make either opening mission depend on playable faction selection.
+Next: build out Chapter 2's fighter escort, cargo recovery and merchant interaction. Do not make either opening mission depend on playable faction selection.
 
 - [ ] Remaining Chapter 1 expansion: maintenance facility and Imperial patrol beats, civilian docking, repairs and personal GC engine/shield/sensor upgrades, gateway pursuit and Nadi contact. Preserve later convoy wreckage/yellow bag and Rook revelations. Scout - Marcus is a named campaign-exclusive unit, not a buildable Scout variant. No disband; loss fails mission. Independent stats, Callum command responses, Silent Running and Emergency Repairs; balance/cooldowns and recording pending. Avoid forced delays; measure first-play duration rather than assuming it.
 
 This supersedes the station-owning Chapter 1 construction opening from v0.208.0, not its implemented status or the canonical Act I story. Campaign gameplay itself teaches the RTS; no skirmish rules or multiplayer UI changes.
 
 - [ ] Centralized campaign capability profile, authored initial features and objective-triggered unlocks. Use the same authoritative profile for command admission, keyboard shortcuts, autocast and UI visibility; ordinary matches retain current behavior. Keep unlocked features where applicable in later missions. Reuse the existing HUD and fixed command deck; no alternate simulation or camera jumps when features appear. Hide unavailable controls instead of presenting disabled placeholders.
-- [ ] Chapter 1: independently controlled friendly Meridian Station, one personally owned civilian Scout/shuttle, personal GC balance only (no GC/s, global industrial resources, population, research or construction for the player). No forced industrial objectives or base-ownership failure. Stationless viability and replacement/failure policy must be explicit; station services and purchases must be authority validated. Retain minimap, objective HUD, communications/chat, Codex, selection details, navigation/Explore/Stop/Hold and gateway travel. Hide Empire, global army/station/yard selection, logistics/territory/weapon lenses and irrelevant command/inspector/result sections. Show Meridian as read-only with relevant civilian services. Survey nearby systems, discover alternate gateway and confirm transit; minimal/no combat. Revise Sable's production cues and premature Commander address, including corresponding audio and menu copy. Preserve canonical story, poem, approved cast and non-spoiler presentation.
+- [ ] Chapter 1: independently controlled friendly Meridian Station, one personally owned ship (civilian Scout until the relic fighter pickup), personal GC balance only (no GC/s, global industrial resources, population, research or construction for the player). No forced industrial objectives or base-ownership failure. Stationless viability and replacement/failure policy must be explicit; station services and purchases must be authority validated. Retain minimap, objective HUD, communications/chat, Codex, selection details, navigation/Explore/Stop/Hold and gateway travel. Hide Empire, global army/station/yard selection, logistics/territory/weapon lenses and irrelevant command/inspector/result sections. Show Meridian as read-only with relevant civilian services. Keep combat limited to the alternate-gate blockade after the escort. Revise Sable's production cues and premature Commander address, including corresponding audio and menu copy. Preserve canonical story, poem, approved cast and non-spoiler presentation.
 - [ ] Chapter progression (first introduction; availability still depends on actual assets and requirements):
 
 | Chapter | Concepts |
 | --- | --- |
-| 1 — Don't Wait Up | Camera, selection, movement, fog, survey, gateways, GC, docking |
-| 2 — The Dead Don't Pay | Fighter combat, attack/guard, shields/health, fleet selection, cargo and pickups, merchant services |
+| 1 — Don't Wait Up | Camera, selection, movement, fog, survey, docking, fighter combat, active abilities, gateways |
+| 2 — The Dead Don't Pay | Fighter escort, guard, shields, fleet selection, cargo and pickups, merchant services |
 | 3 — Among Strangers | Control groups, queued orders, patrol, allied vision/diplomacy, repair and civilian escort |
 | 4 — The Man Who Closed the Gate | Independent station, Metals/Food counters, harvesting/storage/production, trade policies, construction and shipyards |
 | 5 — A Thousand Voices | Population and Crystals, laboratories/research (requires actual facility), upgrades, defenses, advanced ships |

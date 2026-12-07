@@ -22,6 +22,8 @@
 
 Crystal Incubation uses the shared station port queue. EconomyRules owns the optional `specialization: "incubator"` on an Industry attachment, so its existing module lifecycle and snapshots carry it without a separate production ledger. It produces Crystals, not Metals. Previously installed planetary production still uses the legacy building ledger.
 
+Chapter 1 maps with `campaign_route.primary_gate` enable the blockade finale. `map.gates[].offline` is immutable; `campaign_mission.flags.blockade_cleared` releases the alternate pair only after both authored pirates are gone. EconomyRules converts Marcus's existing hull record at Meridian and owns its `relic_missiles`, pending `relic_missile_target`, and per-ability `*_ready_at` deadlines. They stay with the hull through save/load and disappear with it on loss or restart. Earlier campaign saves without the route marker keep their original finale.
+
 EconomyRules owns the optional `station.station_expansion` flag. The station queue sets it on completion; station destruction discards it with the station record. The normal station snapshot and fog observations carry it. `station_port_count` drives construction, markers, and picking; the extra ports leave the original orbital positions unchanged.
 
 For circle guards, EconomyRules assigns each hull a `unit_order.rally_point` when accepting the order. It persists through interception and travels with the existing order snapshot; replacing the order discards it. The shared `point` and `radius` still define the defended area.

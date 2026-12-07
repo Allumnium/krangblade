@@ -519,7 +519,23 @@ static func campaign_expedition(seed_value: int, settings: Dictionary = {}) -> D
 	var side: Vector2 = axis.orthogonal()
 	var transport: Vector2 = meridian + axis * 5700.0
 	result["nebulae"] = [make_nebula(transport - axis * 2100.0, Vector2(1000, 720), axis.angle(), 8101, "Vesper Nebula")]
-	result["campaign_route"] = {"home_system": int(home[0]), "gate": 0, "destination_region": 1,
+	var gates: Array = result["gates"]
+	var near: Vector2 = result["regions"][0]["center"]
+	var far: Vector2 = result["regions"][1]["center"]
+	var forward: Vector2 = near.direction_to(far)
+	var north: Vector2 = forward.orthogonal()
+	if north.y > 0.0:
+		north = -north
+	var offset: Vector2 = (forward * 0.42 + north).normalized() * float(result["regions"][0]["radius"]) * 0.72
+	gates[0]["name"] = "Alternate Gate"
+	gates[1]["name"] = "Alternate Gate"
+	gates[0]["uncharted"] = true
+	gates[1]["uncharted"] = true
+	gates.append({"id": 2, "region": 0, "destination": 3, "position": near + offset, "name": "Northern Gate", "offline": true})
+	gates.append({"id": 3, "region": 1, "destination": 2, "position": far + offset, "name": "Northern Gate", "offline": true})
+	var blockade: Vector2 = gates[0]["position"]
+	result["campaign_route"] = {"home_system": int(home[0]), "gate": 0, "primary_gate": 2, "destination_region": 1,
+		"blockade_posts": [blockade - forward * 300.0 - north * 950.0, blockade + north * 1100.0],
 		"beacon": meridian + axis * 2700.0 + side * 1500.0, "search_center": transport + side * 650.0,
 		"search_radius": 1350.0, "transport": transport, "transport_system": int(home[0])}
 	return result
