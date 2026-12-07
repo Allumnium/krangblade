@@ -11,6 +11,7 @@
 
 ## Code maintenance
 
+- 2026-12-07 - v0.229.18: Restore normal ENet smoke for current station attachments, paused construction/refunds, movement, cargo delivery and pickup, Council research, and bilateral trade. Godot 4.7.2 host and all guests passed real two- and three-peer runs through capital victory and lobby return. No gameplay changes.
 - 2026-12-07 - v0.229.17: Update the solo smoke fixture for current mining defaults, starting fleets, Imperial modules and pirate grace. Godot 4.7.2 passed solo setup, colonization, ship construction, AI restart and return.
 - 2026-12-07 - v0.229.16: Align lobby validation with the six-player limit. Godot 4.7.2 passed the lobby fixture, including admission, loaded-peer and mixed-AI readiness checks.
 - 2026-12-07 - v0.229.15: Restore the fog regression for resource-specific asteroid art. Godot 4.7.2 verified all three disjoint atlas pools, observed asteroid memory and exact fog coverage.

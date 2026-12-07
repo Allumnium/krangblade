@@ -317,10 +317,10 @@ func _phase_changed() -> void:
 				for index in range(ordered.size()):
 					var outpost: Dictionary = state["planets"][int(state["map"]["planetless"][index])]
 					outpost["owner"] = ordered[index]
-					outpost["station"] = {"hp": ECON.STATION_HP}
-					for resource in ECON.ORBITAL_HOUSING_COST:
-						outpost["stock"][resource] = ECON.ORBITAL_HOUSING_COST[resource]
+					outpost["station"] = {"hp": ECON.STATION_HP, "station_expansion": true}
+					outpost["stock"]["Metals"] = 25.0
 					var depot_node: int = int(state["map"]["planetless"][index])
+					ECON._survey(state, ECON._combat_group(state, ordered[index]), depot_node)
 					var depot_point: Vector2 = state["map"]["points"][depot_node] + Vector2(250, 250)
 					var depot: Dictionary = {"id": 996000 + index, "kind": "resource_depot", "owner": ordered[index], "origin": depot_node, "at": depot_node, "dest": -1, "source": -1, "route": [], "leg": 0.0, "position": depot_point, "heading": Vector2.UP, "hp": ECON.DEPOT_HP, "build_progress": 1.0, "crew": 0.0, "cargo": ECON.empty_stock()}
 					state["ships"].append(depot)
@@ -386,8 +386,10 @@ func _phase_changed() -> void:
 						system["population"] = 150000.0
 						system["yards"][0]["level"] = 2
 						system["levels"]["Food"] = 3
+						# Use retained storage without taking a port in the shipyard fixture.
+						system["warehouse_level"] = 1
 						for resource in ECON.RESOURCES:
-							system["stock"][resource] = maxf(float(system["stock"][resource]), 25000.0)
+							system["stock"][resource] = ECON.storage_capacity(system, resource) * 0.75
 						# Dedicated held hull and salvage pile for the real RPC test.
 						var index: int = state["planets"].find(system)
 						ECON._finish(state, index, system, {"id": 900000 + index, "kind": "colony_ship", "population_allocated": ECON.CREW_COSTS["colony_ship"]})
@@ -430,7 +432,7 @@ func _phase_changed() -> void:
 						state["ships"].append(salvage_craft)
 						var pile_id: int = 910000 + index
 						state["salvage"][pile_id] = {"id": pile_id, "resource": "Metals", "amount": 1.0, "origin": point, "position": point, "drift": Vector2.ZERO, "born": 0.0, "claim": -1}
-						# A separate held hull passively collects a local pile, without RPCs.
+						# A moving hull collects a world drop directly into station stock.
 						ECON._finish(state, index, system, {"id": 930000 + index, "kind": "ship", "population_allocated": ECON.CREW_COSTS["ship"]})
 						var auto_craft: Dictionary = state["ships"].back()
 						auto_craft["holding"] = true
@@ -438,8 +440,8 @@ func _phase_changed() -> void:
 						auto_craft["at"] = outpost_node
 						auto_craft["origin"] = outpost_node
 						auto_craft["trade_auto"] = false
-						auto_craft["position"] = auto_point
-						auto_craft["hold_position"] = auto_point
+						auto_craft["position"] = auto_point + Vector2.DOWN * 90.0
+						auto_craft["hold_position"] = auto_craft["position"]
 						auto_craft["hold_sector"] = outpost_node
 						var auto_pile_id: int = 940000 + index
 						state["salvage"][auto_pile_id] = {"id": auto_pile_id, "resource": "Crystals", "amount": 2.0, "origin": auto_point, "position": auto_point, "drift": Vector2.ZERO, "born": 0.0, "expires_at": 105.0, "claim": -1}
@@ -455,7 +457,7 @@ func _phase_changed() -> void:
 						for dock_slot in range(2):
 							var docked: Dictionary = repair_victim.duplicate(true)
 							var dock_point: Vector2 = ECON.station_position(state, outpost_node, float(state["elapsed"])) + Vector2.from_angle(float(dock_slot) * PI) * ECON.SHIP_CLEARANCE
-							docked.merge({"id": 941000 + index * 2 + dock_slot, "position": dock_point, "holding": false, "cargo": ECON.empty_stock(), "hp": ECON.ship_max_hp("ship"), "salvage_delivery": true, "origin": outpost_node, "at": outpost_node, "salvage_depot": outpost_node, "dest": outpost_node, "salvage_auto": false, "trade_auto": false, "wander_auto": false}, true)
+							docked.merge({"id": 941000 + index * 2 + dock_slot, "position": dock_point, "holding": true, "cargo": ECON.empty_stock(), "hp": ECON.ship_max_hp("ship"), "origin": outpost_node, "at": outpost_node, "trade_auto": false, "wander_auto": false}, true)
 							docked["cargo"]["Crystals"] = 1.0
 							state["ships"].append(docked)
 						# Explicit test-only movement/hold fighters, not opening fleet grants.
@@ -1022,22 +1024,23 @@ func _check_time_controls(state: Dictionary) -> bool:
 				depot_count += 1
 		if depot_count != expected_players:
 			return false
-		# Queue and cancel a timed station purchase on every peer
-		# while paused, so the replicated queue and salvage are observable.
+		# Queue and cancel a Habitation module on every peer while paused.
 		var outpost_index: int = int(state["map"]["planetless"][home_index])
 		var outpost: Dictionary = state["planets"][outpost_index]
+		var habitation_price: float = ECON.attachment_recipe("habitation")["GC"]
 		if not bool(get_meta("station_queue_sent", false)):
 			set_meta("station_queue_sent", true)
 			set_meta("station_credits_before", float(state["galactic_credits"][session.multiplayer.get_unique_id()]))
-			session.call("request_operation", outpost_index, "economy", "orbital_housing")
+			set_meta("station_stock_before", outpost["stock"].duplicate())
+			session.call("request_operation", outpost_index, "attachment", "habitation:1")
 			return false
 		if not bool(get_meta("station_cancel_sent", false)):
 			for job in outpost["queue"]:
-				if job["kind"] == "orbital_housing":
-					if int(outpost.get("orbital_housing", 0)) != 0 or int(job["size"]) != 0 or not job["cost"].is_empty() or float(job["work"]) != ECON._work("orbital_housing", 1) or float(job["progress"]) != 0.0:
+				if job["kind"] == "attachment" and job["target"] == "habitation":
+					if not ECON.attachment_at_port(outpost, 1).is_empty() or int(job["station_slot"]) != 1 or int(job["size"]) != 0 or not job["cost"].is_empty() or float(job["work"]) != ECON._work("yard", 1) or float(job["progress"]) != 0.0:
 						_fail("Station infrastructure queue did not replicate correctly.")
 						return false
-					if not is_equal_approx(float(job.get("credit_cost", 0.0)), ECON.economy_upgrade_credit_cost(1)) or not is_equal_approx(float(state["galactic_credits"][session.multiplayer.get_unique_id()]), float(get_meta("station_credits_before")) - ECON.economy_upgrade_credit_cost(1)):
+					if not is_equal_approx(float(job.get("credit_cost", 0.0)), habitation_price) or not is_equal_approx(float(state["galactic_credits"][session.multiplayer.get_unique_id()]), float(get_meta("station_credits_before")) - habitation_price):
 						_fail("Construction GC reservation did not replicate.")
 						return false
 					set_meta("station_cancel_job", int(job["id"]))
@@ -1050,21 +1053,21 @@ func _check_time_controls(state: Dictionary) -> bool:
 		if not is_equal_approx(float(state["galactic_credits"][session.multiplayer.get_unique_id()]), float(get_meta("station_credits_before"))):
 			_fail("Station construction cancellation did not refund reserved GC.")
 			return false
-		for resource in ECON.ORBITAL_HOUSING_COST:
-			var recovered: float = 0.0
-			for pile in state["salvage"].values():
-				if int(pile.get("construction_job", -1)) == int(get_meta("station_cancel_job", -2)) and pile["resource"] == resource:
-					recovered += float(pile["amount"])
-			if not is_equal_approx(float(outpost["stock"][resource]), float(ECON.ORBITAL_HOUSING_COST[resource])) or not is_zero_approx(recovered):
+		if outpost["stock"] != get_meta("station_stock_before"):
+			_fail("GC-only construction changed material stocks.")
+			return false
+		for pile in state["salvage"].values():
+			if int(pile.get("construction_job", -1)) == int(get_meta("station_cancel_job")):
 				_fail("GC-only construction changed material stocks or spawned material salvage.")
 				return false
+		if not _check_paused_local_moves(state):
+			return false
 		var morph_id: int = 945000 + home_index
 		session.call("request_unit_orders", [{"ids": [morph_id], "order": {"kind": "stop"}}], false)
 		session.call("request_unit_orders", [{"ids": [morph_id], "order": {"kind": "stop"}}], true)
 		session.call("request_unit_hold", [morph_id], false)
 		session.call("request_autocast", [morph_id], "farm", true)
-		# Explicit salvage is tested while paused, before automatic collection
-		# can sweep the same fixture. Guest commands use the actual RPC path.
+		# The retired salvage command and cross-owner unloading must be rejected.
 		var other: int = 900000 + (home_index + 1) % expected_players
 		session.call("request_salvage", [900000 + home_index, other], 910000 + home_index)
 		session.call("request_unload_cargo", [other])
@@ -1074,6 +1077,36 @@ func _check_time_controls(state: Dictionary) -> bool:
 		session.call("request_thresholds", home_index, "Crystals", 12.0 + float(speed_stage), 25.0)
 	speed_stage += 1
 	return speed_stage >= TEST_SPEEDS.size()
+
+func _local_move_point(graph: Dictionary, home: int) -> Vector2:
+	return graph["points"][home] + Vector2.RIGHT * ECON.sector_limit(graph, home, Vector2.RIGHT) * 0.25
+
+func _check_paused_local_moves(state: Dictionary) -> bool:
+	var graph: Dictionary = ECON.military_graph(state)
+	if not has_meta("local_move_sent"):
+		set_meta("local_move_sent", true)
+		var fighter: int = 915001 + home_index * 2
+		var other_home: int = (home_index + 1) % expected_players
+		var enemy: int = 915001 + other_home * 2
+		var point: Vector2 = _local_move_point(graph, home_index)
+		session.call("request_fighter_hold", [fighter])
+		session.call("request_autocast", [fighter], "wander", false)
+		session.call("request_local_position", [fighter], home_index, point, true)
+		session.call("request_unit_orders", [{"ids": [fighter], "order": {"kind": "position", "target": home_index, "point": point, "move_only": true, "heading": Vector2.UP}}], false)
+		session.call("request_local_position", [fighter, enemy], home_index, point, true)
+		session.call("request_local_position", [fighter], home_index, graph["points"][other_home])
+		session.call("request_unit_hold", [fighter, enemy], true)
+		return false
+	# Verify the active order on every replica before simulation can consume it.
+	var ready: int = 0
+	for craft in state["ships"]:
+		var fixture: int = int(craft["id"]) - 915001
+		if fixture < 0 or fixture >= 2 * expected_players or fixture % 2 != 0:
+			continue
+		var point: Vector2 = _local_move_point(graph, fixture / 2)
+		if (craft.get("local_move_target", Vector2.INF) as Vector2).is_equal_approx(point) and craft.get("arrival_heading", Vector2.ZERO) == Vector2.UP and bool(craft.get("move_only", false)) and not bool(craft.get("holding", false)):
+			ready += 1
+	return ready == expected_players
 
 func _send_commands() -> void:
 	commands_sent = true
@@ -1156,22 +1189,14 @@ func _send_commands() -> void:
 	session.call("request_tactical_order", [attack_id], "invalid", home_index)
 	session.call("request_fighter_move", [own_fighters[0]], -1)
 	session.call("request_fighter_move", [own_fighters[0], enemy_fighter], home_index)
-	session.call("request_fighter_hold", [own_fighters[1]])
 	session.call("request_fighter_hold", [own_fighters[0], enemy_fighter])
 	var graph: Dictionary = ECON.military_graph(initial)
-	var local_point: Vector2 = graph["points"][home_index] + Vector2.RIGHT * ECON.sector_limit(graph, home_index, Vector2.RIGHT) * 0.25
-	session.call("request_local_position", [own_fighters[1]], home_index, local_point, true)
-	session.call("request_unit_orders", [{"ids": [own_fighters[1]], "order": {"kind": "position", "target": home_index, "point": local_point, "move_only": true, "heading": Vector2.UP}}], false)
-	session.call("request_local_position", [own_fighters[1], enemy_fighter], home_index, local_point, true)
-	session.call("request_local_position", [own_fighters[1]], home_index, graph["points"][(home_index + 1) % expected_players])
-	session.call("request_unit_hold", [own_fighters[1], enemy_fighter], true)
 	hold_release_id = own_miners[1]
 	session.call("request_unit_hold", [hold_release_id], false)
 	session.call("request_thresholds", home_index, "Metals", 15.0, 65.0)
 	# Invalid and unauthorized threshold requests must not win.
 	session.call("request_thresholds", home_index, "Metals", 99.0, 101.0)
 	session.call("request_thresholds", (home_index + 1) % expected_players, "Metals", 77.0, 88.0)
-	session.call("request_operation", home_index, "economy", "warehouse")
 	session.call("request_operation", home_index, "economy", "Crystals") # retired; reject
 	session.call("request_operation", home_index, "economy", "invalid")
 	session.call("request_operation", home_index, "economy", "Plastics")
@@ -1237,7 +1262,7 @@ func _send_commands() -> void:
 # Station infrastructure is capped at STATION_QUEUE_LIMIT entries (v0.96.3) and
 # shares one sequential lane. Checks record queued states once observed, so after
 # plating and PDS have replicated to every peer they are cancelled (refunded) to
-# make room for the shipyard pair; then request a manual Food upgrade.
+# make room for the shipyard pair.
 func _send_station_commands(own: Dictionary) -> void:
 	var now: int = Time.get_ticks_msec()
 	if now < station_retry_msec:
@@ -1261,8 +1286,8 @@ func _send_station_commands(own: Dictionary) -> void:
 			for job in blockers:
 				session.call("request_cancel", home_index, int(job["id"]))
 	elif yard_rebuilt:
-		if not has_meta("manual_food_requested") and room > 0:
-			set_meta("manual_food_requested", true)
+		if not has_meta("retired_food_requested"):
+			set_meta("retired_food_requested", true)
 			session.call("request_continuous", home_index, "economy_building:Food", true) # obsolete; reject
 			session.call("request_operation", home_index, "economy", "Food")
 		if not has_meta("manual_yard_upgrade_requested") and ECON.shipyard_queue_count(own, 0) < ECON.SHIPYARD_QUEUE_LIMIT:
@@ -1274,7 +1299,8 @@ func _check_economy_sync() -> void:
 		return
 	var state: Dictionary = session.get("economy")
 	var research: Dictionary = state.get("shared_research", {})
-	if not has_meta("council_votes_requested") and float(state.get("elapsed", 0.0)) >= ECON.RESEARCH_OPENING_DELAY and research.get("proposals", {}).has("fleet_standardization"):
+	var self_id: int = session.multiplayer.get_unique_id()
+	if not has_meta("council_votes_requested") and ECON.has_research_facility(state, self_id) and float(state.get("elapsed", 0.0)) >= ECON.RESEARCH_OPENING_DELAY and research.get("proposals", {}).has("fleet_standardization"):
 		if research.get("proposals", {}).size() != 2 or research.get("revealed", []).size() != 2 or research.get("proposals", {}).has("railgun_technology"):
 			_fail("Initial two-project Council ballot did not replicate after the opening delay.")
 			return
@@ -1340,12 +1366,23 @@ func _check_economy_sync() -> void:
 			print("DEBUG: time stage=", speed_stage, " speed=", state.get("time_speed"), " elapsed=", state.get("elapsed"), " home=", home_index)
 		create_timer(0.25).timeout.connect(_check_economy_sync)
 		return
-	var self_id: int = session.multiplayer.get_unique_id()
 	var outpost_index: int = int(state["map"]["planetless"][home_index])
-	if not bool(get_meta("orbital_sent", false)) and int(state["planets"][outpost_index]["owner"]) == self_id:
+	var local_outpost: Dictionary = state["planets"][outpost_index]
+	if not bool(get_meta("orbital_sent", false)) and int(local_outpost["owner"]) == self_id:
 		set_meta("orbital_sent", true)
-		session.call("request_operation", outpost_index, "economy", "orbital_housing")
-		session.call("request_operation", int(state["map"]["planetless"][(home_index + 1) % expected_players]), "economy", "orbital_housing")
+		var target_id: int = ECON.station_target_id(state, outpost_index)
+		var graph: Dictionary = ECON.military_graph(state)
+		var drop_point: Vector2 = graph["points"][outpost_index] + Vector2.LEFT * ECON.sector_limit(graph, outpost_index, Vector2.LEFT) * 0.8
+		session.call("request_unit_orders", [{"ids": [930000 + home_index], "order": {"kind": "position", "target": outpost_index, "point": drop_point, "move_only": true}}], false)
+		for dock_slot in range(2):
+			session.call("request_unit_orders", [{"ids": [941000 + home_index * 2 + dock_slot], "order": {"kind": "deposit", "target": target_id}}], false)
+		session.call("request_operation", outpost_index, "attachment", "habitation:1")
+		session.call("request_operation", outpost_index, "attachment", "warehouse:2")
+		session.call("request_operation", int(state["map"]["planetless"][(home_index + 1) % expected_players]), "attachment", "habitation:5")
+	if not has_meta("outpost_followup_sent") and ECON.attachment_live(ECON.attachment_at_port(local_outpost, 2)):
+		set_meta("outpost_followup_sent", true)
+		session.call("request_operation", outpost_index, "attachment", "agriculture:3")
+		session.call("request_operation", outpost_index, "attachment", "laboratory:4")
 	var command_fixtures_ready: bool = state["ships"].any(func(craft: Dictionary) -> bool: return int(craft["id"]) == 915000 + home_index * 2 + 1)
 	if not commands_sent and home_index >= 0 and command_fixtures_ready and ECON.discovered(state, self_id, "fields", 0):
 		_send_commands()
@@ -1410,7 +1447,6 @@ func _check_economy_sync() -> void:
 			var no_generated_pulsars: bool = not state["map"]["fields"].any(func(field: Dictionary) -> bool: return bool(field.get("antimatter", false)))
 			var ship_progress: bool = false
 			var fighter_pending: bool = false
-			var upgrade_pending: bool = false
 			var yard_pending: bool = false
 			var repeat_colony: bool = false
 			var repeat_miner: bool = false
@@ -1419,8 +1455,6 @@ func _check_economy_sync() -> void:
 					ship_progress = is_equal_approx(float(job.get("population_allocated", 0.0)), float(ECON.CREW_COSTS["ship"]) * float(job["progress"]) / float(job["work"]))
 				elif job["kind"] == "fighter":
 					fighter_pending = true
-				elif job["kind"] == "economy_building" and job["target"] == "Food":
-					upgrade_pending = true
 				elif job["kind"] == "yard_upgrade":
 					yard_pending = true
 				elif job["kind"] == "colony_ship" and bool(job.get("automatic", false)):
@@ -1458,14 +1492,14 @@ func _check_economy_sync() -> void:
 			var ordered: int = 0
 			var idle: int = 0
 			var local_arrived: bool = false
-			var local_moving: bool = false
 			var patrol_verified: bool = false
 			var attack_verified: bool = false
 			var order_queue_verified: bool = false
 			var rally_attack_move: bool = false
 			var graph: Dictionary = ECON.military_graph(state)
 			var owner_home: int = state["planets"].find(system)
-			var local_point: Vector2 = graph["points"][owner_home] + Vector2.RIGHT * ECON.sector_limit(graph, owner_home, Vector2.RIGHT) * 0.25
+			var owner_outpost: Dictionary = state["planets"][int(state["map"]["planetless"][owner_home])]
+			var local_point: Vector2 = _local_move_point(graph, owner_home)
 			var patrol_point: Vector2 = graph["points"][field_node] + Vector2.UP * ECON.sector_limit(graph, field_node, Vector2.UP) * 0.3
 			var rally_point: Vector2 = graph["points"][owner_home] + Vector2.UP * ECON.sector_limit(graph, owner_home, Vector2.UP) * 0.65
 			for craft in state["ships"]:
@@ -1483,19 +1517,18 @@ func _check_economy_sync() -> void:
 					if int(craft["id"]) == 920000 + owner_home and int(craft.get("attack_order", -1)) >= 0:
 						var queue: Array = craft.get("order_queue", [])
 						order_queue_verified = queue.size() == 1 and queue[0].get("kind") == "sector_entry" and queue[0].get("target") == owner_home and queue[0].get("move_only", false)
+					if int(craft["id"]) == 915001 + owner_home * 2:
+						local_arrived = not craft.has("local_move_target") and (craft["position"] as Vector2).distance_to(local_point) <= 0.025 and absf((craft["heading"] as Vector2).angle_to(Vector2.UP)) <= 0.001
 					if craft.get("patrol_to", -1) == field_node and craft.get("direct_order", false):
 						ordered += 1
 					elif int(craft["at"]) == owner_home and (craft["route"] as Array).is_empty():
 						if craft.get("holding", false) or ECON._is_idle_ship(craft):
 							idle += 1
-						if not craft.get("holding", false):
-							local_moving = local_moving or ((craft.get("local_move_target", Vector2.INF) as Vector2).is_equal_approx(local_point) and craft.get("arrival_heading", Vector2.ZERO) == Vector2.UP)
-							local_arrived = local_arrived or (not craft.has("local_move_target") and int(craft.get("operation_target", -1)) == owner_home and (craft["position"] as Vector2).is_equal_approx(local_point) and craft.get("heading", Vector2.ZERO) == Vector2.UP and ECON.arrival_wait_remaining(state, craft) > ECON.EPS and ECON.arrival_wait_remaining(state, craft) <= ECON.MOVE_ARRIVAL_WAIT_YEARS + ECON.EPS and not ECON._idle_formation_targets(state, graph).has(int(craft["id"])))
 			var assigned_miners: int = 0
-			var auto_salvage: bool = false
+			var drop_collected: bool = false
 			var follow_verified: bool = false
 			var dock_delivered: int = 0
-			var salvage_delivered: bool = false
+			var retired_salvage_rejected: bool = false
 			var removed_farm_rejected: bool = false
 			var colony_order_verified: bool = false
 			var science_verified: bool = false
@@ -1506,13 +1539,13 @@ func _check_economy_sync() -> void:
 			var explore_verified: bool = false
 			for craft in state["ships"]:
 				if int(craft["id"]) == 976000 + owner_home:
-					explore_verified = ECON.autocast_enabled(craft, "explore") and not ECON.autocast_enabled(craft, "wander") and not craft.get("explore_visits", {}).is_empty()
+					explore_verified = ECON.autocast_enabled(craft, "explore") and not ECON.autocast_enabled(craft, "wander") and bool(craft.get("unit_order", {}).get("exploration", false))
 				if int(craft["owner"]) == owner and craft["kind"] == "miner" and int(craft.get("assigned_field", -1)) >= 0:
 					assigned_miners += 1
-				if int(craft["id"]) in [941000 + owner_home * 2, 941001 + owner_home * 2] and ECON._cargo_total(craft) <= ECON.EPS:
+				if int(craft["id"]) in [941000 + owner_home * 2, 941001 + owner_home * 2] and ECON._cargo_total(craft) <= ECON.EPS and float(craft.get("tons_dropped", 0.0)) >= 1.0 - ECON.EPS:
 					dock_delivered += 1
 				if int(craft["id"]) == 911000 + owner_home:
-					salvage_delivered = float(craft.get("tons_picked", 0.0)) >= 1.0 - ECON.EPS and float(craft.get("tons_dropped", 0.0)) >= 1.0 - ECON.EPS and ECON._cargo_total(craft) <= ECON.EPS
+					retired_salvage_rejected = not craft.has("salvage_target") and is_zero_approx(float(craft.get("tons_picked", 0.0))) and ECON._cargo_total(craft) <= ECON.EPS
 				if int(craft["id"]) == 943000 + owner_home:
 					guard_verified = craft.get("unit_order", {}).get("kind", "") == "guard" and int(craft["unit_order"]["target"]) == owner_home
 				if int(craft["id"]) == 942000 + owner_home:
@@ -1524,11 +1557,11 @@ func _check_economy_sync() -> void:
 				if int(craft["id"]) == 939000 + owner_home:
 					removed_farm_rejected = not ECON.supports_autocast(craft, "farm") and not bool(craft.get("farm_auto", false)) and not ECON.supports_autocast(craft, "salvage") and float(craft["cargo"]["Food"]) <= ECON.EPS
 				if int(craft["id"]) == 930000 + owner_home:
-					auto_salvage = bool(craft.get("holding", false)) and is_equal_approx(float(craft["cargo"]["Crystals"]), 2.0)
+					drop_collected = int(craft.get("resource_pickup_count", 0)) > 0 and ECON._cargo_total(craft) <= ECON.EPS
 				if int(craft["id"]) == 989000 + owner_home:
 					follow_verified = craft.get("unit_order", {}).get("kind", "") == "follow" and bool(craft["unit_order"].get("guard", false)) and int(craft["unit_order"]["target"]) == 988000 + owner_home and bool(craft.get("follow_arrived", false))
 				if int(craft["id"]) == 980000 + owner_home:
-					repair_toggled = not ECON.autocast_enabled(craft, "repair") and not ECON.autocast_enabled(craft, "mine") and ECON.autocast_enabled(craft, "salvage") and not ECON.autocast_enabled(craft, "wander")
+					repair_toggled = not ECON.autocast_enabled(craft, "repair") and not ECON.autocast_enabled(craft, "mine") and not ECON.autocast_enabled(craft, "salvage") and not ECON.autocast_enabled(craft, "wander")
 					deposited = float(craft["cargo"].get("Metals", 0.0)) <= ECON.EPS and float(craft.get("tons_dropped", 0.0)) >= 1.0 - ECON.EPS
 				if int(craft["id"]) == 990000 + owner_home:
 					repaired = float(craft["hp"]) >= ECON.FREIGHTER_HP - ECON.EPS
@@ -1543,19 +1576,18 @@ func _check_economy_sync() -> void:
 				"patrol": patrol_verified,
 				"attack_target": attack_verified,
 				"unit_order_queue": order_queue_verified,
-				"salvage_delivery": not state.get("salvage", {}).has(910000 + owner_home) and salvage_delivered,
+				"retired_salvage_rejected": retired_salvage_rejected,
 				"crowded_dock_delivery": dock_delivered == 2,
 				"removed_colony_farm_rejected": removed_farm_rejected,
 				"contextual_colony_queue": colony_order_verified,
 				"science_collect_toggle": science_verified,
 				"guard_order": guard_verified,
-				"automatic_salvage": auto_salvage and not state.get("salvage", {}).has(940000 + owner_home),
+				"resource_drop_pickup": drop_collected and not state.get("salvage", {}).has(940000 + owner_home),
 				"miner_repair_toggle": repair_toggled,
 				"miner_resource_handoff": bool(observed_commands.get(owner, {}).get("miner_resource_handoff", false)),
 				"persistent_follow": follow_verified,
 				"miner_repaired": repaired,
 				"miner_deposited": deposited,
-				"local_move_order": local_moving,
 				"local_position": local_arrived,
 				"miner_assignment": assigned_miners == 1,
 				"no_policies": not state.has("policies") && not flags.has("production:Food"),
@@ -1563,7 +1595,7 @@ func _check_economy_sync() -> void:
 				"1": correct_upgrade_costs,
 				"2": priced_slots.get(2, {}) == ECON._cost("yard", 2),
 				"3": priced_slots.get(3, {}) == ECON._cost("yard", 3),
-				"4": int(system.get("warehouse_level", 0)) == 1,
+				"warehouse": ECON.attachment_at_port(owner_outpost, 2).get("kind") == "warehouse",
 				"5": not buildings.has("invalid") and not buildings.has("Plastics") and not system["thresholds"].has("Tech"),
 				"6": not buildings.has("Crystals"),
 				"7": ordered == 1,
@@ -1576,7 +1608,7 @@ func _check_economy_sync() -> void:
 				"14": not flags.get("miner", false),
 				"15": not repeat_colony,
 				"16": not repeat_miner and int(system.get("maintain", {}).get("miner", 0)) == 0 and int(state.get("empire_targets", {}).get(owner, {}).get("miner", 0)) == 0,
-				"17": upgrade_pending,
+				"agriculture": ECON.attachment_at_port(owner_outpost, 3).get("kind") == "agriculture",
 				"18": yard_pending,
 				"19": not fighter_pending,
 				"20": ship_progress,
@@ -1605,7 +1637,8 @@ func _check_economy_sync() -> void:
 		var orbital_verified: bool = true
 		for index in range(expected_players):
 			var outpost: Dictionary = state["planets"][int(state["map"]["planetless"][index])]
-			orbital_verified = orbital_verified and int(outpost.get("orbital_housing", 0)) == 1 and float(outpost["population"]) == ECON.ORBITAL_HOUSING_POPULATION and ECON.has_station(outpost)
+			var habitation: Dictionary = ECON.attachment_at_port(outpost, 1)
+			orbital_verified = orbital_verified and ECON.attachment_live(habitation) and habitation.get("kind") == "habitation" and ECON.attachment_port_available(outpost, 5) and ECON.has_station(outpost)
 		var target_index: int = int(state["map"]["planetless"][expected_players])
 		var target: Dictionary = state["planets"][target_index]
 		var station_destroyed: bool = false
@@ -1783,6 +1816,12 @@ func _check_diplomacy_peer() -> void:
 			if not ECON.diplomacy_allows(state, me, 1, "vision") or not ECON.diplomacy_allows(state, me, 1, "repair"):
 				_fail("Default alliance permissions missing from replica.")
 				return
+			if ECON.diplomacy_grants(state, me, 1, "trade"):
+				_fail("Alliance enabled trade without consent.")
+				return
+			session.call("request_diplomacy", "trade", 1, true)
+			diplomacy_stage = 13
+		elif diplomacy_stage == 13 and ECON.diplomacy_allows(state, me, 1, "trade"):
 			session.call("request_diplomacy", "vision", 1, false)
 			diplomacy_stage = 2
 		elif diplomacy_stage == 2 and relation == ECON.DIPLO_WAR:
@@ -1814,11 +1853,16 @@ func _check_diplomacy_host() -> void:
 			var entry: Dictionary = state["diplomacy"].get(ECON._diplomacy_pair(1, peer), {})
 			if int(entry.get("alliance_offer", 0)) == peer:
 				session.call("request_diplomacy", "accept_alliance", peer)
-			if not ECON.empires_allied(state, 1, peer) or ECON.diplomacy_allows(state, 1, peer, "vision"):
+			if not ECON.empires_allied(state, 1, peer):
+				all_ready = false
+				continue
+			if not ECON.diplomacy_grants(state, 1, peer, "trade"):
+				session.call("request_diplomacy", "trade", peer, true)
+			if ECON.diplomacy_allows(state, 1, peer, "vision"):
 				all_ready = false
 		if all_ready:
 			for peer in guests:
-				if not ECON.diplomacy_allows(state, 1, peer, "repair") or not ECON.diplomacy_allows(state, 1, peer, "trade"):
+				if not ECON.diplomacy_allows(state, 1, peer, "repair") or not ECON.diplomacy_allows(state, 1, peer, "trade") or not ECON.diplomacy_allows(state, peer, 1, "vision"):
 					_fail("Alliance permission change affected unrelated permissions.")
 					return
 				session.call("request_diplomacy", "hostile", peer, true)

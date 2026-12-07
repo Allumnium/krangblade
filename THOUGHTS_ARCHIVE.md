@@ -1,5 +1,9 @@
 # Solarchy — thoughts archive
 
+## Resolved validation observations
+
+- 2026-12-07 - Through v0.229.17 the legacy normal ENet fixture could stall at year zero because it waited for retired Orbital Housing. v0.229.18 verifies Habitation reservation and cancellation, current attachment and logistics behavior, and removes the stall. The earlier fog parser, six-player lobby and solo lifecycle fixes shipped in v0.229.15–v0.229.17.
+
 ## Retired TODO items
 
 Archived in v0.228.2. These are superseded requirements or rejected proposals, not completed features. Current campaign and economy validation stays in [TODO.md](TODO.md).

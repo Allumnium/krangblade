@@ -2,7 +2,7 @@
 
 Observations and proposals are not approved work; agreed tasks belong in [TODO.md](TODO.md). [THOUGHTS_ARCHIVE.md](THOUGHTS_ARCHIVE.md) preserves resolved observations, superseded designs and consolidated version history. Older notes below can still contain useful open questions; their historical version and validation status do not describe current main.
 
-- Validation baseline: The [v0.229.15 main run](https://github.com/Allumnium/krangblade/actions/runs/47758464810) got past the parser and failed in the legacy lobby fixture and normal two-/three-peer ENet. The six-player lobby fixture and current solo lifecycle now pass locally. Normal two-peer ENet reproduces the pause at year zero because the fixture waits for retired Orbital Housing; switching to Habitation reaches the later gameplay checks, which still need migration. The two-peer Individual Laboratory scenario passes.
+- Validation baseline: The [v0.229.17 core job](https://github.com/Allumnium/krangblade/actions/runs/47759279452/job/146429790355) passed parsing and lobby checks, then failed the shared formation batch and peaceful combat parity assertions in `tests/economy_rules_test.gd`. Determine whether each failure is a stale fixture or a simulation regression. Normal ENet passed locally with two and three peers in v0.229.18; some processes still report ObjectDB warnings at exit.
 
 - Mining pacing (v0.229.5): Shallower deposits and barren rocks may increase how often Harvesters spend time traveling between deposits. Check time spent mining versus in transit and whether nearby belts still support the intended opening before adjusting logistics.
 
