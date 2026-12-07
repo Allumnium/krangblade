@@ -2,7 +2,7 @@
 
 Observations and proposals are not approved work; agreed tasks belong in [TODO.md](TODO.md). [THOUGHTS_ARCHIVE.md](THOUGHTS_ARCHIVE.md) preserves resolved observations, superseded designs and consolidated version history. Older notes below can still contain useful open questions; their historical version and validation status do not describe current main.
 
-- Validation baseline: The [v0.229.14 main run](https://github.com/Allumnium/krangblade/actions/runs/47747269587) failed fog test parsing and normal two-/three-peer ENet. The fog regression passed locally after adapting to resource-specific tiles in v0.229.15. Normal two-peer ENet reproduces the pause at year zero; the fixture waits for a retired Orbital Housing command. Solo smoke still has a stale miner-autocast defaults assertion.
+- Validation baseline: The [v0.229.15 main run](https://github.com/Allumnium/krangblade/actions/runs/47758464810) got past the parser and failed in the legacy lobby fixture and normal two-/three-peer ENet. The lobby fixture now passes locally against the six-player limit. Normal two-peer ENet reproduces the pause at year zero because the fixture waits for retired Orbital Housing; switching to Habitation reaches the later gameplay checks, which still need migration. The two-peer Individual Laboratory scenario passes.
 
 - Mining pacing (v0.229.5): Shallower deposits and barren rocks may increase how often Harvesters spend time traveling between deposits. Check time spent mining versus in transit and whether nearby belts still support the intended opening before adjusting logistics.
 
