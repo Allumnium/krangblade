@@ -4,6 +4,7 @@ extends RefCounted
 const ECONOMY = preload("res://scripts/economy_rules.gd")
 const HUD = preload("res://scripts/ui_theme.gd")
 const UI_TEXT = preload("res://scripts/ui_text.gd")
+const HEADER_STOCK_RESOURCES: Array[String] = ["Metals", "Crystals"]
 
 var make_label: Callable
 var make_population_row: Callable
@@ -68,7 +69,7 @@ func _draw_trend(strip: Control, resource: String) -> void:
 
 
 func _build_global_bar(stats: Container) -> void:
-	for resource in ECONOMY.RESOURCES:
+	for resource in HEADER_STOCK_RESOURCES:
 		var tile := PanelContainer.new()
 		tile.custom_minimum_size.x = 104.0
 		tile.add_theme_stylebox_override("panel", HUD.surface(Color("#12233780"), Color("#28466100"), 2, 3))
@@ -189,8 +190,6 @@ func _empire_resource_delta(state: Dictionary, resource: String) -> float:
 	for system in state.get("planets", []):
 		if int(system["owner"]) == player:
 			total += ECONOMY.rate(system, resource)
-	if resource == "Food":
-		total -= ECONOMY.empire_residents(state, player) / ECONOMY.POPULATION_PER_FOOD_RATE
 	return total
 
 
@@ -299,7 +298,7 @@ func refresh(state: Dictionary) -> void:
 	# the starting balance as a floor to avoid exaggerated near-zero trends.
 	global_resource_trends["credits"] = credit_income
 	global_resource_strips["credits"].queue_redraw()
-	for resource in ECONOMY.RESOURCES:
+	for resource in HEADER_STOCK_RESOURCES:
 		var value: float = float(spendable[resource])
 		var annual: float = _empire_resource_delta(state, resource)
 		global_resource_labels[resource].text = UI_TEXT.resource_amount(value, 0, true)
