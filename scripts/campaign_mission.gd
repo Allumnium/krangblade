@@ -35,7 +35,7 @@ static func definition(chapter: int) -> Dictionary:
 		return {}
 	if chapter == 1:
 		return {"chapter": 1, "seed": 8101, "layout": "Hub", "opponents": [],
-			"settings": {"size": "Compact", "ai_difficulty": "Easy", "research_mode": "Individual"},
+			"settings": {"size": "Compact", "ai_difficulty": "Easy"},
 			"fail_on_no_base": true, "capabilities": {"economy": false, "construction": false, "combat": false, "diplomacy": false, "research": false, "groups": false, "logistics": false},
 			"start_actions": [_radio("arrival"), _radio("arrival_reply")],
 			"failure_actions": [_radio("failure")], "success_actions": [_radio("success")],
@@ -47,7 +47,7 @@ static func definition(chapter: int) -> Dictionary:
 				{"id": "confirm_route", "text": "Travel through the alternate gateway", "metric": "scout_arrived", "target": 1.0, "requires": ["survey_gate"], "actions": [{"kind": "flag", "id": "route_surveyed"}, _radio("route_confirm"), _radio("route_reply")]}
 			]}
 	return {"chapter": chapter, "seed": 8100 + chapter, "layout": "Hub", "opponents": [2],
-		"settings": {"size": "Compact", "ai_difficulty": "Easy", "research_mode": "Individual"},
+		"settings": {"size": "Compact", "ai_difficulty": "Easy"},
 		"objectives": [{"id": "preview", "text": "Preview transition (temporary)", "metric": "elapsed", "target": 5.0}]}
 
 static func begin(spec: Dictionary) -> Dictionary:

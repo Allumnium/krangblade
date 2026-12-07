@@ -117,7 +117,6 @@ var eva_pending_tutorial: String = ""
 var eva_priority: int = 0
 var eva_research: String = ""
 var eva_completed: Array = []
-var eva_vote: bool = false
 var eva_income_red: bool = false
 var eva_initialized: bool = false
 const EVA_TUTORIAL = {
@@ -136,7 +135,6 @@ const EVA_TUTORIAL = {
 	"Upgrade your shipyard\nSelect the shipyard beside your station. Choose Upgrade to Medium to unlock more ships.": "tutorial_upgrade_shipyard_medium",
 	"Construct a Fighter\nFighters defend your territory and engage hostile ships. Select your shipyard and queue a Fighter. Ships cost credits to maintain. Disband releases a ship with its crew and cargo, without a refund; it will become a pirate.": "tutorial_build_fighter",
 	"Tutorial session ended. Return to the menu to replay.": "tutorial_session_ended",
-	"You have expanded, traded, defeated a pirate, voted and contributed research. In Crown of Suns, reach 100 Imperial favor or defeat the Empire to win. Continue practicing or return to the main menu.": "tutorial_training_complete",
 	"Open trade\nOpen Empire → Diplomacy. Enable Trade with Neighbor; both sides must permit it.": "tutorial_enable_neighbor_trade",
 	"Make a trade\nEnable Buy below for Crystals in Empire → Trade. Set the import limit above current stock. Select your Freighter and disable Logistics so it prioritizes Trade.": "tutorial_enable_crystal_imports",
 	"Make a trade\nFreighters transport resources and trade between empires. Build one at a shipyard, then allow it to trade.": "tutorial_build_freighter",
@@ -144,17 +142,13 @@ const EVA_TUTORIAL = {
 	"Combat\nSensors detect ships beyond vision without revealing the surrounding space. Select your Fighter to see its sensing radius. Attack the training pirate. If health runs low, move back into allied territory to repair.": "tutorial_attack_pirate",
 	"Combat\nBuild a replacement Fighter at your Shipyard.": "tutorial_replace_fighter",
 	"The Imperial Core is opening.": "tutorial_imperial_core_opening",
-	"Vote for research\nClick the research indicator in the resource bar. Vote for either Council proposal; your favor determines voting weight.": "tutorial_research_vote",
-	"Earn Imperial favor\nBuild a Lab. It researches automatically when supplied with Crystals; the Council project benefits everyone.": "tutorial_build_science_vessel",
 	"Export Metals\nOpen Empire → Trade. Enable Sell above for Metals and set the export limit below your stock. Disable Logistics on your Freighter. Sell Metals to the Empire to earn favor.": "tutorial_imperial_trade",
 	"Tutorial objectives complete.": "tutorial_objectives_complete",
 	"Repair your Fighter\nMove your damaged Fighter into allied territory. Wait for its health to recover before attacking again.": "tutorial_repair_fighter",
 	"Defend your territory\nBuild a replacement Fighter at your Shipyard.": "tutorial_replace_fighter",
-	"Earn Imperial favor\nConstruction underway. Wait for the queued job to complete.": "tutorial_construction_wait",
 	"Prepare a shipyard\nBuild a Shipyard at an owned station.": "tutorial_build_shipyard",
 	"Prepare a shipyard\nConstruction underway. Wait for the queued job to complete.": "tutorial_construction_wait",
 	"Prepare a shipyard\nSelect a Small shipyard and upgrade it to Medium.": "tutorial_upgrade_shipyard_medium",
-	"Prepare a shipyard\nSelect a Medium shipyard and upgrade it to Large to unlock Labs.": "tutorial_upgrade_shipyard_large",
 	"Imperial trade\nBuild a replacement Freighter at your Shipyard.": "tutorial_build_freighter",
 	"Export Metals\nEnable Sell above for Metals in Empire → Trade and set the limit below current stock.": "tutorial_enable_metal_exports",
 	"Build a Colony Ship\nConstruction underway. Wait for the queued job to complete.": "tutorial_construction_wait",
@@ -162,9 +156,7 @@ const EVA_TUTORIAL = {
 	"Build a Farm\nConstruction underway. Wait for the queued job to complete.": "tutorial_construction_wait",
 	"Build Housing\nConstruction underway. Wait for the queued job to complete.": "tutorial_construction_wait",
 	"Upgrade your shipyard\nConstruction underway. Wait for the queued job to complete.": "tutorial_construction_wait",
-	"Construct a Fighter\nConstruction underway. Wait for the queued job to complete.": "tutorial_construction_wait",
-	"Earn Imperial favor\nBuild a Lab. It researches automatically when supplied with Crystals; the Council project benefits everyone.\nConstruction underway.": "tutorial_construction_wait",
-	"Earn Imperial favor\nBuild a Lab. It researches automatically when supplied with Crystals; the Council project benefits everyone.\nAllow the vessel to obtain Crystals and contribute research.": "tutorial_science_research"
+	"Construct a Fighter\nConstruction underway. Wait for the queued job to complete.": "tutorial_construction_wait"
 }
 
 var campaign_radio: AudioStreamPlayer
@@ -836,13 +828,13 @@ func _refresh_tutorial_later_hint(state: Dictionary, yards: Control) -> void:
 	var modal_hint: String = ""
 	var modal_tab: int = -1
 	var modal_controls: Array = []
-	tutorial_heading.text = "TUTORIAL · NEIGHBOR" if active == 3 else "TUTORIAL · IMPERIAL COUNCIL"
+	tutorial_heading.text = "TUTORIAL · NEIGHBOR" if active == 3 else "TUTORIAL · EMPIRE"
 	if not state.get("match_result", {}).is_empty() or state.get("eliminated", []).has(_me()):
 		hint = "Tutorial session ended. Return to the menu to replay."
 		tutorial_exit_requested = true
 	elif bool(lesson.get("complete", false)):
 		tutorial_heading.text = "TUTORIAL COMPLETE"
-		hint = "You have expanded, traded, defeated a pirate, voted and contributed research. In Crown of Suns, reach 100 Imperial favor or defeat the Empire to win. Continue practicing or return to the main menu."
+		hint = "Win Crown of Suns by reaching 100 Imperial favor or defeating the Empire."
 		tutorial_exit_requested = true
 		_tutorial_mark_visible(tutorial_exit)
 	elif active == 3:
@@ -938,8 +930,14 @@ func _refresh_tutorial_later_hint(state: Dictionary, yards: Control) -> void:
 			_tutorial_ship_cue(freighter)
 			if selected_units.has(int(freighter["id"])):
 				_tutorial_mark_visible(command_buttons.get("auto_logistics"))
+	elif not ECONOMY.has_research_facility(state, _me()):
+		hint = "Build a Laboratory\nUse a free station module port."
+		_tutorial_mark_station_module("laboratory", global_selection_strip.get_child(0))
+	elif ECONOMY.research_selection_pending(state, _me()):
+		hint = "Choose a project\nOpen Empire → Research."
+		_tutorial_mark_button(conquest_ui.research_button, empire_button)
 	else:
-		hint = "Tutorial objectives complete."
+		hint = "Start research\nSupply your Laboratory's station with Crystals."
 	if _tutorial_present_hint(hint):
 		empire_ui.tutorial_guide(modal_hint, modal_tab, modal_controls, visual_clock)
 
@@ -6045,15 +6043,12 @@ func _eva_sync(state: Dictionary) -> void:
 	var research: Dictionary = ECONOMY.research_state_for(state, _me())
 	var active: String = str(research.get("active", ""))
 	var completed: Array = research.get("completed", [])
-	var vote: bool = not ECONOMY.individual_research_enabled(state) and ECONOMY.research_selection_pending(state, _me())
 	var red: bool = roundf(float(resource_hud.global_resource_trends.get("credits", 0.0)) * 10.0) < 0.0
 	if eva_initialized:
 		if completed.size() > eva_completed.size():
 			_eva_play("research_complete", 2)
-		elif active != eva_research and not active.is_empty() and not ECONOMY.individual_research_enabled(state):
+		elif active != eva_research and not active.is_empty():
 			_eva_play("research_start" if eva_research.is_empty() or completed.has(eva_research) else "research_change", 2)
-		elif vote and not eva_vote:
-			_eva_play("research_vote", 2)
 		if red != eva_income_red:
 			_eva_play("income_red" if red else "income_recovered", 2)
 	elif red:
@@ -6061,7 +6056,6 @@ func _eva_sync(state: Dictionary) -> void:
 	eva_initialized = true
 	eva_research = active
 	eva_completed = completed.duplicate()
-	eva_vote = vote
 	eva_income_red = red
 
 # Local playback only: authority owns message publication and objective facts.

@@ -21,8 +21,8 @@ const FRONTIER_RADIUS_FACTOR: float = 1.18
 const DEFAULT_LAYOUT: String = "Radial"
 const PIRATE_LEVELS: Array[String] = ["Mild", "Aggressive", "Hordes"]
 const DEFAULT_PIRATES: String = "Aggressive"
-const MAP_PRESETS = {"size": ["Compact", "Standard", "Vast"], "resources": ["Scarce", "Standard", "Abundant"], "habitability": ["Sparse", "Standard", "Rich"], "empire": ["Weak", "Standard", "Strong"], "economy": ["Modest", "Standard", "Advanced"], "ai_difficulty": ["Easy", "Normal", "Hard"], "research_mode": ["Individual", "Shared"]}
-const PRESET_LABELS = {"size": "Galaxy size", "resources": "Resources", "habitability": "Habitability", "empire": "Empire strength", "economy": "Starting economy", "ai_difficulty": "AI difficulty", "research_mode": "Research"}
+const MAP_PRESETS = {"size": ["Compact", "Standard", "Vast"], "resources": ["Scarce", "Standard", "Abundant"], "habitability": ["Sparse", "Standard", "Rich"], "empire": ["Weak", "Standard", "Strong"], "economy": ["Modest", "Standard", "Advanced"], "ai_difficulty": ["Easy", "Normal", "Hard"]}
+const PRESET_LABELS = {"size": "Galaxy size", "resources": "Resources", "habitability": "Habitability", "empire": "Empire strength", "economy": "Starting economy", "ai_difficulty": "AI difficulty"}
 
 static func normalize_settings(settings: Dictionary = {}) -> Dictionary:
 	var result: Dictionary = {}
@@ -119,9 +119,6 @@ static func neutral_habitability(seed_value: int, count: int, edges: Array, home
 	return habitable
 
 static func generate(seed_value: int, player_count: int = 3, _layout: String = "", pirates: String = DEFAULT_PIRATES, settings: Dictionary = {}, mode: String = "Crown of the Sun", regional_preset: String = "") -> Dictionary:
-	if mode == MODE_CONQUEST and not settings.has("research_mode"):
-		settings = settings.duplicate()
-		settings["research_mode"] = "Individual"
 	settings = normalize_settings(settings)
 	var spacing_factor: float = preset_factor(settings, "size", 0.85, 1.30)
 	var spacing: float = RADIAL_STAR_SPACING * spacing_factor

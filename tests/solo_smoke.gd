@@ -43,7 +43,7 @@ func _initialize() -> void:
 	assert(tutorial_map["edges"].is_empty() and tutorial_map["field_edges"].is_empty() and int(tutorial_map["imperial_system"]) == -1)
 	var tutorial_players: Dictionary = {1: {"team": 1, "name": "Tutorial", "color": 1}}
 	var tutorial_order: Array[int] = [1]
-	var tutorial_state: Dictionary = ECON.create(tutorial_map, tutorial_players, tutorial_order)
+	var tutorial_state: Dictionary = ECON.create_match(tutorial_map, tutorial_players, tutorial_order)
 	ECON.initialize_diplomacy(tutorial_state)
 	assert(tutorial_state["planets"].size() == 4 and int(tutorial_state["planets"][0]["owner"]) == 1)
 	assert(not ECON.discovered(tutorial_state, 1, "planets", 1))
@@ -131,11 +131,21 @@ func _initialize() -> void:
 	assert(ECON.empire_import_need(tutorial_state, tutorial_imperial, "Metals") > ECON.EPS)
 	assert(ECON.station_target_id(tutorial_state, 0) == old_station_id)
 	assert(not ECON.tutorial_advance(tutorial_state))
-	var proposal: String = str(tutorial_state["shared_research"]["proposals"].keys()[0])
+	assert(not tutorial_state.has("shared_research"))
+	const TUTORIAL_PROJECT: String = "fleet_standardization"
 	assert(not ECON.has_research_facility(tutorial_state, 1))
-	assert(not ECON.authority_research_vote_for(tutorial_state, 1, proposal))
+	assert(not ECON.authority_select_research_for(tutorial_state, 1, TUTORIAL_PROJECT))
 	assert(not ECON.tutorial_advance(tutorial_state))
 	ECON._award_imperial_trade_favor(tutorial_state, 1, int(tutorial_state["imperial_owner"]), 100.0, "Metals")
+	assert(not ECON.tutorial_advance(tutorial_state))
+	var research_station: Dictionary = tutorial_state["planets"][1]
+	assert(ECON.authority_operation_for(tutorial_state, 1, 1, "attachment", "laboratory:1"))
+	ECON._finish(tutorial_state, 1, research_station, research_station["queue"][0])
+	assert(ECON.authority_select_research_for(tutorial_state, 1, TUTORIAL_PROJECT))
+	var tutorial_favor: float = ECON.imperial_favor(tutorial_state, 1)
+	ECON._work_attachment_research(tutorial_state, research_station, 1.0)
+	assert(ECON.research_state_for(tutorial_state, 1)["progress"] > 0.0)
+	assert(ECON.imperial_favor(tutorial_state, 1) == tutorial_favor)
 	assert(ECON.tutorial_advance(tutorial_state))
 	assert(tutorial_state["tutorial_lesson"]["complete"] and not ECON.tutorial_advance(tutorial_state))
 	var camera_script = preload("res://scripts/camera_view.gd")
