@@ -2767,10 +2767,16 @@ static func attachment_production_per_level(planet: Dictionary, resource: String
 		return PRODUCTION_PER_LEVEL * modifier * _industrial_bonus(planet, resource)
 	if resource == "Food":
 		return FOOD_PER_LEVEL * modifier * _farm_bonus(planet)
+	if resource == "Crystals" and production_available(planet, resource):
+		return CRYSTALS_PER_LEVEL * modifier * _industrial_bonus(planet, resource)
 	return 0.0
 
 static func _production_attachment_kind(resource: String) -> String:
-	return "industry" if resource == "Metals" else "agriculture" if resource == "Food" else ""
+	match resource:
+		"Metals": return "industry"
+		"Food": return "agriculture"
+		"Crystals": return INCUBATOR
+	return ""
 
 static func station_production_level(planet: Dictionary, resource: String) -> int:
 	var kind: String = _production_attachment_kind(resource)
@@ -2930,6 +2936,13 @@ static func shipyard_at_port(p: Dictionary, port: int) -> int:
 	return -1
 
 const ATTACHMENT_KINDS: Array[String] = ["shipyard", "industry", "agriculture", "habitation", "warehouse", "laboratory", "fortification"]
+const INCUBATOR: String = "incubator"
+
+static func attachment_family(variant: String) -> String:
+	return "industry" if variant == INCUBATOR else variant
+
+static func attachment_variant(module: Dictionary) -> String:
+	return str(module.get("specialization", module.get("kind", "")))
 
 # Existing yards remain canonical production entities during migration.
 # Only completed, living modules contribute; queued or ruined ones do not.
@@ -2941,7 +2954,7 @@ static func attachment_levels(p: Dictionary, kind: String) -> int:
 		return 0
 	var levels: int = 0
 	for module in p.get("attachments", []):
-		if str(module.get("kind", "")) == kind and attachment_live(module):
+		if attachment_variant(module) == kind and attachment_live(module):
 			levels += int(module.get("level", 1))
 	return levels
 
@@ -2970,7 +2983,7 @@ const ATTACHMENT_REFUND_FRACTION: float = 0.5
 static func attachment_refund(module: Dictionary) -> float:
 	var total: float = 0.0
 	for level in range(1, int(module.get("level", 0)) + 1):
-		total += float(attachment_recipe(str(module["kind"]), level).get("GC", 0.0))
+		total += float(attachment_recipe(attachment_variant(module), level).get("GC", 0.0))
 	return total * ATTACHMENT_REFUND_FRACTION
 
 static func dismantle_attachment(state: Dictionary, player: int, index: int, port: int, module_id: int) -> bool:
@@ -3022,9 +3035,32 @@ static func dismantle_shipyard(state: Dictionary, player: int, index: int, port:
 	return true
 
 static func attachment_recipe(kind: String, level: int = 1) -> Dictionary:
-	if kind not in ATTACHMENT_KINDS or kind == "shipyard" or level < 1 or level > 5:
+	if attachment_family(kind) not in ATTACHMENT_KINDS or kind == "shipyard" or level < 1 or level > 5:
 		return {}
+	if kind == INCUBATOR:
+		return building_tier_cost("Crystals", level)
 	return {"GC": 500.0 * float(level)}
+
+static func incubator_researched(state: Dictionary, owner: int) -> bool:
+	return not state["map"].has("tutorial_active_systems") and council_building_available(state, owner, "Crystals")
+
+static func _incubator_site_available(p: Dictionary, state: Dictionary) -> bool:
+	return incubator_researched(state, int(p["owner"])) and production_available(p, "Crystals") and station_production_level(p, "Crystals") < building_level_cap(p, state)
+
+static func incubator_can_build(p: Dictionary, state: Dictionary) -> bool:
+	return _incubator_site_available(p, state) and attachment_levels(p, INCUBATOR) == 0 and not _has_job(p, "attachment", INCUBATOR)
+
+static func attachment_upgrade_level(p: Dictionary, port: int, state: Dictionary) -> int:
+	var module: Dictionary = attachment_at_port(p, port)
+	if not attachment_live(module):
+		return 0
+	var level: int = int(module.get("level", 1)) + 1
+	if level > building_level_cap(p, state) or (attachment_variant(module) == INCUBATOR and not _incubator_site_available(p, state)):
+		return 0
+	for job in p["queue"]:
+		if job["kind"] == "attachment_upgrade" and int(job.get("station_slot", 0)) == port:
+			return 0
+	return level
 
 static func shipyard_port_job(p: Dictionary, port: int) -> Dictionary:
 	for item in p["queue"]:
@@ -3222,8 +3258,11 @@ static func enqueue(state: Dictionary, player: int, index: int, kind: String, ta
 		_spend_empire_material(state, p, "Construction: " + kind, material, float(cost[material]))
 	var id: int = int(state["next_id"])
 	state["next_id"] = id + 1
+	var work_kind: String = kind
+	if kind in ["attachment", "attachment_upgrade"]:
+		work_kind = "economy_building" if target == INCUBATOR else "yard"
 	p["queue"].append({"id": id, "kind": kind, "target": target, "yard_slot": yard_slot, "level": level,
-		"cost": cost, "credit_cost": gc, "work": _work("yard", level) if kind in ["attachment", "attachment_upgrade"] else _work(kind, level),
+		"cost": cost, "credit_cost": gc, "work": _work(work_kind, level),
 		"progress": 0.0, "allocated": paid, "population_cost": float(CREW_COSTS.get(kind, 0.0)), "population_allocated": 0.0, "size": ship_size(kind) if SHIP_KINDS.has(kind) else 0})
 	if kind in ["yard", "attachment", "attachment_upgrade"]:
 		p["queue"][-1]["station_slot"] = resolved["station_slot"]
@@ -3269,7 +3308,9 @@ static func _resolve_enqueue(p: Dictionary, kind: String, target: String, planet
 			target = ""
 		"attachment":
 			var parts: PackedStringArray = target.split(":")
-			if parts.size() > 2 or parts[0] not in ATTACHMENT_KINDS or parts[0] == "shipyard" or planet_slot != -1:
+			if parts.size() > 2 or attachment_family(parts[0]) not in ATTACHMENT_KINDS or parts[0] == "shipyard" or planet_slot != -1:
+				return {}
+			if parts[0] == INCUBATOR and not incubator_can_build(p, state):
 				return {}
 			if parts.size() == 2 and not parts[1].is_valid_int():
 				return {}
@@ -3281,16 +3322,10 @@ static func _resolve_enqueue(p: Dictionary, kind: String, target: String, planet
 			if not target.is_valid_int() or planet_slot != -1:
 				return {}
 			station_slot = int(target)
-			var module: Dictionary = attachment_at_port(p, station_slot)
-			if not attachment_live(module):
+			level = attachment_upgrade_level(p, station_slot, state)
+			if level == 0:
 				return {}
-			level = int(module.get("level", 1)) + 1
-			if level > building_level_cap(p, state):
-				return {}
-			for job in p["queue"]:
-				if job["kind"] == "attachment_upgrade" and int(job.get("station_slot", 0)) == station_slot:
-					return {}
-			target = str(module["kind"])
+			target = attachment_variant(attachment_at_port(p, station_slot))
 		"dyson_sphere":
 			if not target.is_empty() or not station_upgrade_available(p, kind, state):
 				return {}
@@ -4061,7 +4096,10 @@ static func _free_launch_position(state: Dictionary, node: int, origin: Vector2,
 
 static func _add_station_attachment(system: Dictionary, id: int, kind: String, port: int, level: int) -> void:
 	var modules: Array = system.get("attachments", [])
-	modules.append({"id": id, "kind": kind, "station_slot": port, "level": level, "completed": true, "hp": YARD_HP * level})
+	var module: Dictionary = {"id": id, "kind": attachment_family(kind), "station_slot": port, "level": level, "completed": true, "hp": YARD_HP * level}
+	if kind == INCUBATOR:
+		module["specialization"] = kind
+	modules.append(module)
 	system["attachments"] = modules
 
 static func _seed_station_attachment(state: Dictionary, system: Dictionary, kind: String, port: int, level: int) -> void:
@@ -16495,7 +16533,7 @@ static func _ai_favor_goal(state: Dictionary, player: int, index: int, census: D
 		return ["fighter", ""]
 	var stock: Dictionary = empire_station_stock(state, player)
 	var crystal_supply: bool = float(stock.get("Crystals", 0.0)) >= 50.0
-	if building_available(p, "Crystals", state) and production_level(p, "Crystals") == 0 and has_planets(p):
+	if station_production_level(p, "Crystals") == 0 and _ai_economy_port(p, INCUBATOR, state) > 0:
 		return ["economy", "Crystals"]
 	# Spend actual supplies; reserve enough income for the fleet.
 	var wages: float = 0.0
@@ -16623,7 +16661,7 @@ static func _ai_conquest_station_goal(state: Dictionary, player: int, p: Diction
 		var stock: Dictionary = empire_station_stock(state, player)
 		var price: Dictionary = construction_cost(p, ordinary_goal[0], 1)
 		if float(stock.get("Crystals", 0.0)) + EPS < float(price.get("Crystals", 0.0)):
-			if building_available(p, "Crystals", state) and production_level(p, "Crystals") == 0:
+			if station_production_level(p, "Crystals") == 0 and _ai_economy_port(p, INCUBATOR, state) > 0:
 				return ["economy", "Crystals"]
 			if counts["miner"] < mini(6, maxi(1, int(census["useful_fields"]) * 2)):
 				return ["miner", ""]
@@ -16926,7 +16964,7 @@ static func _ai_late_station_goal(p: Dictionary, home: int, index: int, census: 
 		action = "destroyer"
 	elif index == home and has_yard and council_ship_available(state, int(p["owner"]), "railgun_ship") and counts["cruiser"] > 0 and counts["railgun_ship"] < maxi(1, mini(3, owned.size())) and population >= CREW_COSTS["railgun_ship"]:
 		action = "railgun_ship"
-	elif index != home and building_available(p, "Crystals", state) and production_level(p, "Crystals") == 0 and counts["fighter"] >= AI_WAVE_MIN:
+	elif index != home and counts["fighter"] >= AI_WAVE_MIN and station_production_level(p, "Crystals") == 0 and _ai_economy_port(p, INCUBATOR, state) > 0:
 		action = "economy"
 		target = "Crystals"
 	elif has_yard and counts["fighter"] < maxi(3, mini(24, owned.size() * 2)):
@@ -16943,12 +16981,9 @@ static func _ai_late_station_goal(p: Dictionary, home: int, index: int, census: 
 		action = "yard"
 	elif counts["fighter"] < 32:
 		action = "fighter"
-	else:
-		for resource in ["Crystals"]:
-			if building_available(p, resource, state) and production_level(p, resource) == 0:
-				action = "economy"
-				target = resource
-				break
+	elif station_production_level(p, "Crystals") == 0 and _ai_economy_port(p, INCUBATOR, state) > 0:
+		action = "economy"
+		target = "Crystals"
 	return [action, target]
 
 # A matching installed module is preferred to spending another port.
@@ -16958,12 +16993,16 @@ static func _ai_economy_port(system: Dictionary, kind: String, state: Dictionary
 		return 0
 	var cap: int = building_level_cap(system, state)
 	for module in system.get("attachments", []):
-		if module["kind"] == kind and attachment_live(module):
+		if attachment_variant(module) == kind and attachment_live(module):
+			if kind == INCUBATOR and not _incubator_site_available(system, state):
+				return 0
 			return -int(module["station_slot"]) if int(module["level"]) < cap else 0
+	if kind == INCUBATOR and not incubator_can_build(system, state):
+		return 0
 	return free_attachment_port(system)
 
 static func _ai_queue_economy_attachment(state: Dictionary, player: int, index: int, target: String) -> bool:
-	var kind: String = str({"Metals": "industry", "Food": "agriculture", "habitation": "habitation", "orbital_housing": "habitation", "warehouse": "warehouse"}.get(target, ""))
+	var kind: String = "habitation" if target in ["habitation", "orbital_housing"] else "warehouse" if target == "warehouse" else _production_attachment_kind(target)
 	if kind.is_empty():
 		return false
 	var system: Dictionary = state["planets"][index]
@@ -16995,20 +17034,12 @@ static func _ai_pursue_station_goal(state: Dictionary, player: int, index: int, 
 			action = "yard_upgrade"
 			target = str(best_yard)
 	var build_level: int = next_shipyard_slot(p) if action == "yard" else (int(p["yards"][int(target)]["level"]) + 1 if action == "yard_upgrade" else 1)
-	var recipe_kind: String = action
-	var price: Dictionary
 	if action == "economy":
-		if target != "Crystals":
-			_ai_queue_economy_attachment(state, player, index, target)
-			return
-		if not building_available(p, target, state):
-			return
-		recipe_kind = "economy_building"
-		price = building_cost(p, target)
-	else:
-		if build_level <= 0:
-			return
-		price = construction_cost(p, action, build_level)
+		_ai_queue_economy_attachment(state, player, index, target)
+		return
+	if build_level <= 0:
+		return
+	var price: Dictionary = construction_cost(p, action, build_level)
 	# Capital hulls (and enabling upgrades) cannot fit the initial
 	# warehouse. Reserve a normal warehouse upgrade before saving.
 	var capacity_blocked: bool = false
@@ -17036,13 +17067,10 @@ static func _ai_pursue_station_goal(state: Dictionary, player: int, index: int, 
 				continue
 			if int(p.get("buildings", {}).get(resource, 0)) >= 2:
 				continue
-			if resource == "Crystals":
-				if affordable(p, building_cost(p, resource), state) and enqueue(state, player, index, "economy", resource):
-					break
-			elif _ai_queue_economy_attachment(state, player, index, resource):
+			if _ai_queue_economy_attachment(state, player, index, resource):
 				break
 		return
-	if not can_pay_credits(state, player, construction_credit_cost(price, recipe_kind)):
+	if not can_pay_credits(state, player, construction_credit_cost(price, action)):
 		return
 	if not ship_crew_available(p, action, -1, state):
 		return
@@ -18729,16 +18757,8 @@ static func authority_operation_for(state: Dictionary, id: int, index: int, kind
 		return dismantle_attachment(state, id, index, port, construction_id)
 	if kind == "station_cancel":
 		return target.is_valid_int() and station_site_order(state, id, index, int(target), false)
-	if kind in ["production", "economy_building", "warehouse", "habitation", "orbital_housing"]:
-		return false
-	if kind == "economy" and (target != "Crystals" or state["map"].has("tutorial_active_systems")):
-		return false
-	if kind == "planet_build":
-		var parts: PackedStringArray = target.split(":")
-		if parts.size() != 2 or not parts[0].is_valid_int() or int(parts[0]) < 0:
-			return false
-		var slot: int = int(parts[0])
-		return parts[1] == "Crystals" and not state["map"].has("tutorial_active_systems") and enqueue(state, id, index, "economy", parts[1], -1, slot)
+	if kind in ["economy", "economy_building", "warehouse", "habitation", "orbital_housing", "planet_build"]:
+		return false # New economic production uses station ports.
 	if kind == "shipyard_build":
 		var parts: PackedStringArray = target.split(":")
 		if parts.size() == 2 and parts[0].is_valid_int() and int(parts[0]) >= 0 and parts[1] != "construction_ship" and SHIP_KINDS.has(parts[1]) and enqueue(state, id, index, parts[1], "", int(parts[0])):
@@ -20147,8 +20167,8 @@ static func _step_ai(state: Dictionary, frame: STEP_FRAME, dt: float) -> void:
 		var capital: int = int(state["map"].get("imperial_system", -1))
 		if capital >= 0 and capital < state["planets"].size():
 			var system: Dictionary = state["planets"][capital]
-			if int(system["owner"]) == empire and building_available(system, "Crystals", state) and production_level(system, "Crystals") < 2 and not _has_job(system, "economy_building", "Crystals"):
-				enqueue(state, empire, capital, "economy", "Crystals")
+			if int(system["owner"]) == empire and station_production_level(system, "Crystals") < 2:
+				_ai_queue_economy_attachment(state, empire, capital, "Crystals")
 		var imperial_fleet: Array = state["ships"].filter(func(craft: Dictionary) -> bool: return int(craft["owner"]) == empire and craft["kind"] in MILITARY_KINDS and not bool(craft.get("peacekeeper", false)) and int(craft.get("paid_escort_for", 0)) == 0)
 		var imperial_ready: Array = _ai_trade_escorts(state, empire, imperial_fleet)
 		if not _ai_hunt_pirates(state, empire, imperial_ready):

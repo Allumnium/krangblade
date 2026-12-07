@@ -1120,8 +1120,7 @@ func _send_commands() -> void:
 	session.call("request_thresholds", home_index, "Metals", 99.0, 101.0)
 	session.call("request_thresholds", (home_index + 1) % expected_players, "Metals", 77.0, 88.0)
 	session.call("request_operation", home_index, "economy", "warehouse")
-	session.call("request_operation", home_index, "economy", "Crystals")
-	session.call("request_operation", home_index, "economy", "Crystals")
+	session.call("request_operation", home_index, "economy", "Crystals") # retired; reject
 	session.call("request_operation", home_index, "economy", "invalid")
 	session.call("request_operation", home_index, "economy", "Plastics")
 	session.call("request_thresholds", home_index, "Tech", 15.0, 65.0)
@@ -1514,7 +1513,7 @@ func _check_economy_sync() -> void:
 				"3": priced_slots.get(3, {}) == ECON._cost("yard", 3),
 				"4": int(system.get("warehouse_level", 0)) == 1,
 				"5": not buildings.has("invalid") and not buildings.has("Plastics") and not system["thresholds"].has("Tech"),
-				"6": buildings.get("Crystals", false),
+				"6": not buildings.has("Crystals"),
 				"7": ordered == 1,
 				"8": idle >= 1,
 				"9": is_equal_approx(float(thresholds["min"]), 15.0),

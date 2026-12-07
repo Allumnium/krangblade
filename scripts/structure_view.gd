@@ -249,7 +249,7 @@ func draw_attachments(state: Dictionary, index: int, tint: Color, elapsed: float
 		return
 	var entries: Array = system.get("attachments", []).duplicate()
 	if pending.get("kind", "") == "attachment":
-		entries.append({"kind": pending["target"], "station_slot": pending["station_slot"], "level": 1, "completed": false, "progress": float(pending["progress"]) / maxf(ECONOMY.EPS, float(pending["work"]))})
+		entries.append({"kind": ECONOMY.attachment_family(str(pending["target"])), "station_slot": pending["station_slot"], "level": 1, "completed": false, "progress": float(pending["progress"]) / maxf(ECONOMY.EPS, float(pending["work"]))})
 	for module in entries:
 		var port: int = int(module["station_slot"])
 		var point: Vector2 = screen_point.call(ECONOMY.shipyard_port_position(state, index, port, elapsed))
@@ -270,7 +270,7 @@ func draw_attachments(state: Dictionary, index: int, tint: Color, elapsed: float
 		var outline: PackedVector2Array = shape.duplicate()
 		outline.append(shape[0])
 		map_canvas.draw_polyline(outline, tint, maxf(1.0, scale), true)
-		var icon: Texture2D = command_card_ui.icon(COMMAND_CARD_UI.attachment_icon(str(module["kind"])))
+		var icon: Texture2D = command_card_ui.icon(COMMAND_CARD_UI.attachment_icon(ECONOMY.attachment_variant(module)))
 		map_canvas.draw_texture_rect(icon, Rect2(point - Vector2.ONE * radius * 0.6, Vector2.ONE * radius * 1.2), false)
 		if selected_buildings.has(Vector2i(index, port)):
 			world_batches.draw_selection_ring(point, radius + 4.0)

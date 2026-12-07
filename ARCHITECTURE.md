@@ -19,6 +19,8 @@
 
 **Request flow:** Input in `match.gd` → `GameSession.request_*` → host validation/dispatch → `EconomyRules` authoritative mutation → reliable snapshots and unreliable movement updates → client presentation/interpolation. Solo uses the same authority simulation without ENet. New actions must reuse this path and must not add an independent client simulation.
 
+Crystal Incubation uses the shared station port queue. EconomyRules owns the optional `specialization: "incubator"` on an Industry attachment, so its existing module lifecycle and snapshots carry it without a separate production ledger. It produces Crystals, not Metals. Previously installed planetary production still uses the legacy building ledger.
+
 ## Simulation phase order
 
 `EconomyRules.step(state, dt)` advances one authoritative simulation substep (currently `GameSession.SIM_STEP = 0.1`) in this order:
