@@ -212,8 +212,9 @@ func build_portrait(parent: Container, label_factory: Callable, focus_selection:
 	selection_portrait_art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	selection_portrait_art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	selection_portrait_art.mouse_filter = Control.MOUSE_FILTER_STOP
+	selection_portrait_art.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	selection_portrait_art.gui_input.connect(func(event: InputEvent) -> void:
-		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed and event.double_click:
+		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
 			focus_selection.call()
 			selection_portrait_art.accept_event())
 	selection_portrait.add_child(selection_portrait_art)

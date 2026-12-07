@@ -6750,6 +6750,7 @@ func _focus_selection() -> void:
 	if state.is_empty():
 		return
 	camera.follow_ship_id = -1
+	camera.follow_structure = _selected_structure_target(state) if selected_buildings.size() <= 1 and parked_building_types.is_empty() else {}
 	camera.following = true
 	_follow_selection(state, _ship_poses(state))
 	_position_territory()
@@ -6780,6 +6781,13 @@ func _frame_starting_station(index: int) -> void:
 
 func _follow_selection(state: Dictionary, poses: Dictionary, center_only: bool = false) -> void:
 	if (not camera.following and not center_only) or selecting_units or drag_button != 0 or str(session.get("phase")) != "match":
+		return
+	if not camera.follow_structure.is_empty():
+		var target: Dictionary = camera.follow_structure
+		if target == _selected_structure_target(state):
+			_center_world(_building_world(state, target["ref"], target["kind"]))
+		else:
+			camera.following = false
 		return
 	var ids: Array = selected_units if not selected_units.is_empty() else [selected_ship_id]
 	if camera.follow_ship_id >= 0:
@@ -7060,24 +7068,43 @@ func _on_unit_camera_input(event: InputEvent) -> void:
 	if poses.has(id):
 		camera.following = true
 		camera.follow_ship_id = id
+		camera.follow_structure.clear()
 		point = poses[id]["world"]
 	else:
-		var subject: Dictionary = _preview_world_subject(state)
-		if not subject.is_empty():
+		var target: Dictionary = _selected_structure_target(state)
+		if not target.is_empty():
+			camera.following = true
+			camera.follow_ship_id = -1
+			camera.follow_structure = target
+			point = _building_world(state, target["ref"], target["kind"])
+		else:
+			var subject: Dictionary = _preview_world_subject(state)
+			if subject.is_empty():
+				return
 			camera.following = false
-			_center_world(subject["point"])
-			_position_territory()
-			map_canvas.queue_redraw()
-			return
-		var kind: String = "shipyard" if selected_yard >= 0 else building_selection_kind
-		var ref := Vector2i(selected, selected_yard if kind == "shipyard" else selected_body if kind == "pds" else 0)
-		if kind not in ["station", "shipyard", "pds"] or not _building_valid(state, ref, kind, selected_yard_count if kind == "shipyard" else -1):
-			return
-		camera.following = false
-		point = _building_world(state, ref, kind)
+			point = subject["point"]
 	_center_world(point)
 	_position_territory()
 	map_canvas.queue_redraw()
+
+func _selected_structure_target(state: Dictionary) -> Dictionary:
+	if selected_ship_id >= 0 or not selected_units.is_empty():
+		return {}
+	var kind: String = "shipyard" if selected_yard >= 0 else building_selection_kind
+	if kind.is_empty() and selected_body >= 0:
+		kind = "pds"
+	var slot: int
+	match kind:
+		"station": slot = 0
+		"shipyard": slot = selected_yard
+		"attachment": slot = selected_attachment_port
+		"pds": slot = selected_body
+		_: return {}
+	var ref := Vector2i(selected, slot)
+	var identity: int = selected_yard_count if kind == "shipyard" else int(selected_buildings.get(ref, -1)) if kind == "attachment" else -1
+	if not _building_valid(state, ref, kind, identity):
+		return {}
+	return {"kind": kind, "ref": ref, "identity": identity}
 
 func _draw_unit_camera_fog() -> void:
 	if not preview_camera_ready or fog_state.texture == null:
