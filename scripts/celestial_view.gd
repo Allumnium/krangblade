@@ -447,15 +447,13 @@ func _star_texture(cool: bool) -> Texture2D:
 	star_textures[cool] = texture
 	return texture
 
-func draw_star(index: int, pos: Vector2, radius: float, tint: Color, cool: bool, opacity: float, map_canvas: Control, visual_clock: float) -> void:
+func draw_star(index: int, pos: Vector2, radius: float, tint: Color, cool: bool, map_canvas: Control, visual_clock: float) -> void:
 	var viewport := Rect2(Vector2.ZERO, map_canvas.size)
 	var extent: float = radius * float(STAR_TEXTURE_SIZE) / (2.0 * STAR_TEXTURE_CORE)
 	if not viewport.grow(extent + 3.0).has_point(pos):
 		return
 	var texture: Texture2D = _star_texture(cool)
 	var rotation: float = float(index) * 2.399963 + visual_clock * (0.012 + 0.003 * float(index % 5))
-	var modulation: Color = Color.WHITE.lerp(tint.lightened(0.30), 0.20)
-	modulation.a = opacity
 	var sprite: Sprite2D = star_sprite_nodes.get(index)
 	if not is_instance_valid(sprite):
 		sprite = Sprite2D.new()
@@ -466,7 +464,7 @@ func draw_star(index: int, pos: Vector2, radius: float, tint: Color, cool: bool,
 	sprite.position = pos
 	sprite.rotation = rotation
 	sprite.scale = Vector2.ONE * (extent * 2.0 / float(texture.get_width()))
-	sprite.modulate = modulation
+	sprite.modulate = Color(Color.WHITE.lerp(tint.lightened(0.30), 0.20), 1.0)
 	sprite.show()
 
 # Thin metallic latitude/longitude ribs, clipped to the planet silhouette.
