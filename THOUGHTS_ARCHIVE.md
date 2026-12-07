@@ -2,6 +2,7 @@
 
 ## Resolved validation observations
 
+- 2026-12-07 - v0.229.19: The formation oracle used maximum cruise speed outside a trajectory tick, where the authority uses base speed. The peaceful combat shortcut also skipped stance search deadlines and explicit-order metadata. Corrected the oracle and shared the combat transitions with the full path while keeping the empty frame. Both failures from the [v0.229.18 core job](https://github.com/Allumnium/krangblade/actions/runs/47759963621/job/146431975722) passed the focused local regressions.
 - 2026-12-07 - Through v0.229.17 the legacy normal ENet fixture could stall at year zero because it waited for retired Orbital Housing. v0.229.18 verifies Habitation reservation and cancellation, current attachment and logistics behavior, and removes the stall. The earlier fog parser, six-player lobby and solo lifecycle fixes shipped in v0.229.15–v0.229.17.
 
 ## Retired TODO items

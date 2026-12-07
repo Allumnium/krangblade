@@ -14827,15 +14827,11 @@ static func _combat_hull(state: Dictionary, frame: COMBAT_FRAME, ship: Dictionar
 		ship.erase("railgun_target_point")
 		_fire_blaster(state, ship, -1, frame.positions, frame.damage, frame.killed_by, frame.health, dt, frame.hull_slots, frame.hull_health)
 		return
-	if peaceful:
-		ship.erase("stance_target")
-		if not _stance_can_chase(state, ship):
-			_clear_stance(ship)
-		_advance_peaceful_weapons(state, frame, ship, dt)
-		return
-	var hull_slot: int = int(frame.hull_slots[int(ship["id"])])
-	var pos: Vector2 = frame.hull_positions[hull_slot]
-	var team: int = frame.hull_teams[hull_slot]
+	# The peaceful frame has no target geometry, but still uses the same
+	# stance, guard and weapon state transitions as the full frame.
+	var hull_slot: int = -1 if peaceful else int(frame.hull_slots[int(ship["id"])])
+	var pos: Vector2 = Vector2.ZERO if peaceful else frame.hull_positions[hull_slot]
+	var team: int = 0 if peaceful else frame.hull_teams[hull_slot]
 	# An exploring scout never initiates combat, even in aggressive stance.
 	var exploring: bool = ship.get("kind", "") == "scout" and autocast_enabled(ship, "explore") and (bool(ship.get("unit_order", {}).get("exploration", false)) or not _unit_order_running(ship))
 	if exploring or not _explicit_combat_initiative(state, ship):
@@ -14847,16 +14843,17 @@ static func _combat_hull(state: Dictionary, frame: COMBAT_FRAME, ship: Dictionar
 	var circle: Dictionary = ship.get("unit_order", {})
 	if circle.get("kind", "") == "guard" and circle.has("radius"):
 		var contact: int = -1
-		var sight: float = sight_radius(str(ship["kind"]))
-		var nearest: float = sight * sight
-		var center: Vector2 = circle["point"]
-		var limit: float = float(circle["radius"]) + GUARD_CIRCLE_NEAR
-		for candidate in _stance_candidates(frame, pos, sight):
-			var id: int = int(candidate)
-			var distance: float = pos.distance_squared_to(frame.positions[id])
-			if distance <= nearest and (distance < nearest or contact == -1 or id < contact) and center.distance_squared_to(frame.positions[id]) <= limit * limit and _stance_valid(state, frame, team, id, pos):
-				nearest = distance
-				contact = id
+		if not peaceful:
+			var sight: float = sight_radius(str(ship["kind"]))
+			var nearest: float = sight * sight
+			var center: Vector2 = circle["point"]
+			var limit: float = float(circle["radius"]) + GUARD_CIRCLE_NEAR
+			for candidate in _stance_candidates(frame, pos, sight):
+				var id: int = int(candidate)
+				var distance: float = pos.distance_squared_to(frame.positions[id])
+				if distance <= nearest and (distance < nearest or contact == -1 or id < contact) and center.distance_squared_to(frame.positions[id]) <= limit * limit and _stance_valid(state, frame, team, id, pos):
+					nearest = distance
+					contact = id
 		ship["combat_target"] = contact if contact >= 0 else -1
 		ship["yard_target"] = contact if contact < -1 else -1
 		ship["pursuit_target"] = -1
@@ -14866,9 +14863,11 @@ static func _combat_hull(state: Dictionary, frame: COMBAT_FRAME, ship: Dictionar
 			ship["motion_facing_target"] = _best_weapon_heading(str(ship["kind"]), ship.get("heading", Vector2.UP), frame.positions[contact] - pos)
 		_fire_mounted_weapons(state, frame, ship, pos, team, dt, contact, false)
 		return
-	var focus: int = int(ship.get("attack_order", -1))
-	if not _stance_valid(state, frame, team, focus, pos):
-		focus = _stance_nearest(state, frame, pos, team, _stance_weapon_range(ship))
+	var focus: int = -1
+	if not peaceful:
+		focus = int(ship.get("attack_order", -1))
+		if not _stance_valid(state, frame, team, focus, pos):
+			focus = _stance_nearest(state, frame, pos, team, _stance_weapon_range(ship))
 	ship["combat_target"] = focus if focus >= 0 else -1
 	ship["yard_target"] = focus if focus < -1 else -1
 	ship["pursuit_target"] = -1
@@ -14878,7 +14877,7 @@ static func _combat_hull(state: Dictionary, frame: COMBAT_FRAME, ship: Dictionar
 		ship["combat_focus"] = focus
 		if not moving_only:
 			ship["motion_facing_target"] = _best_weapon_heading(str(ship["kind"]), ship.get("heading", Vector2.UP), frame.positions[focus] - pos)
-	_fire_mounted_weapons(state, frame, ship, pos, team, dt, focus, true)
+	_fire_mounted_weapons(state, frame, ship, pos, team, dt, focus, not peaceful)
 
 # Cannon fire is part of the same simultaneous damage frame as ship weapons.
 static func _fire_defense_cannon(state: Dictionary, frame: COMBAT_FRAME, cannon: Dictionary, dt: float, peaceful: bool) -> void:

@@ -2753,7 +2753,12 @@ func _test_peaceful_combat_phase() -> void:
 	scout["kind"] = "scout"
 	scout["retreating"] = true
 	scout["hp"] = ECON.ship_max_hp("scout")
-	state["ships"] = [craft, cruiser, scout]
+	var guard: Dictionary = craft.duplicate(true)
+	guard["id"] = 19104
+	guard["unit_order"] = {"kind": "guard", "target": 0, "point": Vector2.ZERO, "radius": 100.0}
+	guard["guard_circle_contact"] = 19102
+	guard["mounted_shots"] = [{"until": 0.05}]
+	state["ships"] = [craft, cruiser, scout, guard]
 	var reference: Dictionary = state.duplicate(true)
 	var graph: Dictionary = ECON.military_graph(state)
 	var reference_graph: Dictionary = ECON.military_graph(reference)
@@ -2789,6 +2794,8 @@ func _test_peaceful_combat_phase() -> void:
 		ECON._combat(reference, reference_graph, 0.1, reference_threats, false, false, false)
 		assert(state == reference and var_to_str(state) == var_to_str(reference), "peaceful combat changed state at %d" % tick)
 		assert(threats.is_empty() and reference_threats.is_empty())
+		if tick == 0:
+			assert(int(guard["guard_circle_contact"]) == -1 and not guard.has("mounted_shots"))
 	# Civilian safety receives the same ordered threat geometry, including
 	# negative cell coordinates, when no combat interaction is possible.
 	var peaceful_state: Dictionary = _funded_fixture(map_data, {1: {"team": 1}, 2: {"team": 1}}, [1, 2], false)
@@ -4589,34 +4596,35 @@ func _test_shared_formation_batches() -> void:
 	ECON._sync_operations(state)
 	assert(state["operations"]["1:allocation:1"]["slots"] == {9: 1, 11: 0})
 	assert(layout == {4: 0, 9: 1})
-	# Compare the packed projection path with the original arithmetic for
-	# a non-cardinal shared lane, including heading and progress updates.
+	# Compare the packed projection against scalar arithmetic on a non-cardinal
+	# lane. Without a trajectory tick, the slowest hull's base speed sets pace.
 	var points: Array = [Vector2(100, 200), Vector2(1300, 1700)]
 	var graph: Dictionary = {"points": points}
 	var axis: Vector2 = (points[1] - points[0]).normalized()
 	var length: float = points[0].distance_to(points[1])
 	var fleet: Array = []
 	for i in range(9):
-		var craft: Dictionary = {"id": 100 + i, "owner": 1, "kind": "fighter", "at": 0, "dest": 1, "route": [1], "leg": 0.0, "formation_size": 9, "formation_slot": i, "formation_extent": 8, "heading": Vector2.UP}
+		var craft: Dictionary = {"id": 100 + i, "owner": 1, "kind": "cruiser" if i == 8 else "fighter", "at": 0, "dest": 1, "route": [1], "leg": 0.0, "formation_size": 9, "formation_slot": i, "formation_extent": 8, "heading": Vector2.UP}
 		craft["position"] = points[0] + axis * float(i * 9) + ECON._formation_offset(craft, axis)
 		fleet.append(craft)
 	var reference: Array = fleet.duplicate(true)
 	ECON._refresh_movement_fields([])
 	ECON._begin_ship_avoidance({})
+	var group_speed: float = ECON.base_ship_speed("cruiser")
 	for tick in range(12):
 		var progress: float = length
 		for craft in reference:
 			var corrected: Vector2 = craft["position"] - ECON._formation_offset(craft, axis)
 			progress = minf(progress, clampf((corrected - points[0]).dot(axis), 0.0, length))
-		var next_progress: float = minf(length, progress + ECON.ship_speed("fighter") * ECON.FORMATION_TRAVEL_FRACTION * 0.1)
+		var next_progress: float = minf(length, progress + group_speed * ECON.FORMATION_TRAVEL_FRACTION * 0.1)
 		for craft in reference:
 			var offset: Vector2 = ECON._formation_offset(craft, axis)
 			var corrected: Vector2 = craft["position"] - offset
 			var own: float = clampf((corrected - points[0]).dot(axis), 0.0, length)
-			ECON._navigate(craft, points[0] + axis * maxf(own, next_progress) + offset, ECON.ship_speed("fighter") * 0.1)
+			ECON._navigate(craft, points[0] + axis * maxf(own, next_progress) + offset, group_speed * 0.1)
 			craft["leg"] = ECON._lane_progress(points, craft)
 		assert(ECON._coordinate_formations({"ships": fleet}, graph, 0.1).size() == fleet.size())
-		assert(fleet == reference and var_to_str(fleet) == var_to_str(reference))
+		assert(fleet == reference and var_to_str(fleet) == var_to_str(reference), "formation projection diverged at %d" % tick)
 	print("PASS: shared formation batches, ordered membership, slot reuse, casualty and non-cardinal projection parity")
 
 func _test_civilian_threat_navigation() -> void:
