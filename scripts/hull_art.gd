@@ -6,10 +6,11 @@ const SCOUT_SPRITE = preload("res://assets/sprites/scout/pixellab-top-down-white
 const FIGHTER_SPRITE = preload("res://assets/sprites/fighters/pixellab-top-down-white-large-space-shi-1795757475423_d.png")
 const FREIGHTER_SPRITE = preload("res://assets/sprites/freighters/pixellab-top-down-white-large-space-shi-1796170314333_d.png")
 const HARVESTER_SPRITE = preload("res://assets/sprites/harvester/pixellab-top-down-white-large-space-shi-1795933972030_d.png")
-const STATION_SPRITE = preload("res://assets/sprites/space-station/pixellab-top-down-circular-white-large--1795936943442_d.png")
+const STATION_SPRITE = preload("res://assets/sprites/space-station/pixellab-white-space-station-with-red-d-1796607597106_d.png")
+const OUTPOST_SPRITE = preload("res://assets/sprites/space-station/pixellab-top-down-circular-white-large--1795936943442_d.png")
 const SHIPYARD_SPRITE = preload("res://assets/sprites/shipyard/pixellab-top-down-rectangular-white-lar-1795940016505_d.png")
 # Client art extent; authority targeting geometry remains separate.
-const STATION_RADIUS: float = 88.0
+const STATION_RADIUS: float = 176.0
 const SHIPYARD_HALF_LENGTH: float = 48.0
 const SHIPYARD_HALF_WIDTH: float = SHIPYARD_HALF_LENGTH * 0.75
 const HARVESTER_GRID: int = 4
@@ -73,7 +74,7 @@ func variant_for(kind: String, owner: int = 0) -> int:
 func texture_variant(texture: Texture2D) -> int:
 	return int(sprite_variants.get(texture, DEFAULT_SPRITE_VARIANT))
 
-const AUTHORED_SPRITE_KINDS: Array[String] = ["science_ship", "fighter", "scout", "ship", "miner", "station", "shipyard"]
+const AUTHORED_SPRITE_KINDS: Array[String] = ["science_ship", "fighter", "scout", "ship", "miner", "station", "shipyard", "pirate_base"]
 
 static func has_authored_sprite(kind: String) -> bool:
 	return kind in AUTHORED_SPRITE_KINDS
@@ -134,6 +135,8 @@ static func sprite_image(kind: String, variant: int = DEFAULT_SPRITE_VARIANT) ->
 		return sprite_cell(HARVESTER_SPRITE, HARVESTER_GRID, HARVESTER_GRID, variant)
 	if kind == "station":
 		return STATION_SPRITE.get_image()
+	if kind == "pirate_base":
+		return OUTPOST_SPRITE.get_image()
 	if kind == "shipyard":
 		return shipyard_image(SHIPYARD_SPRITE)
 	return SCIENCE_SPRITE.get_image()
@@ -153,8 +156,8 @@ func sprite_texture(kind: String, empire: Color, owner: int = 0) -> Texture2D:
 					var value: float = maxf(c.r, maxf(c.g, c.b))
 					var accent := Color(empire.r * value, empire.g * value, empire.b * value, c.a)
 					# Recolor the authored decals, not neutral hull plating.
-					# Scout/Fighter/Freighter/Harvester/Station/Shipyard trim is red; Science Vessel trim is cyan.
-					var trim: bool = c.r > maxf(c.g, c.b) * 1.20 and c.r - minf(c.g, c.b) > 0.08 if kind in ["scout", "fighter", "ship", "miner", "station", "shipyard"] else minf(c.g, c.b) > c.r * 1.16 and maxf(c.g, c.b) - c.r > 0.07
+					# Authored trim is red except for the cyan Disruptor.
+					var trim: bool = c.r > maxf(c.g, c.b) * 1.20 and c.r - minf(c.g, c.b) > 0.08 if kind != "science_ship" else minf(c.g, c.b) > c.r * 1.16 and maxf(c.g, c.b) - c.r > 0.07
 					if trim:
 						image.set_pixel(x, y, c.lerp(accent, 0.94))
 		var texture: Texture2D = ImageTexture.create_from_image(image)
@@ -342,8 +345,6 @@ func texture_half_size(kind: String) -> float:
 	return 50.0 if kind == "destroyer" else 40.0
 
 func production_icon(kind: String, tint: Color, pixels: int = 64, owner: int = 0) -> Texture2D:
-	if kind == "pirate_base":
-		kind = "resource_depot"
 	if has_authored_sprite(kind):
 		return sprite_texture(kind, tint, owner)
 	var key: String = "%s:%s:%d" % [kind, tint.to_html(false), pixels]
@@ -365,8 +366,6 @@ func production_icon(kind: String, tint: Color, pixels: int = 64, owner: int = 0
 	return production_icons[key]
 
 func selection_portrait_icon(kind: String, owner: int = 0) -> Texture2D:
-	if kind == "pirate_base":
-		kind = "resource_depot"
 	var variant: int = variant_for(kind, owner)
 	var key: String = "%s:%d" % [kind, variant]
 	if has_authored_sprite(kind) and not selection_portrait_icons.has(key):
@@ -418,8 +417,6 @@ func selection_portrait_icon(kind: String, owner: int = 0) -> Texture2D:
 	return selection_portrait_icons[key]
 
 func hull_texture(kind: String, empire: Color, detailed: bool, owner: int = 0) -> Texture2D:
-	if kind == "pirate_base":
-		return _pirate_base_texture(empire)
 	if has_authored_sprite(kind):
 		return sprite_texture(kind, empire, owner)
 	var key: String = "%s:%s:%s" % [kind, empire.to_html(false), str(detailed)]
@@ -460,20 +457,6 @@ func construction_outline(kind: String, owner: int) -> Texture2D:
 					image.set_pixel(x, y, Color(1.0, 1.0, 1.0, alpha))
 		construction_outlines[key] = ImageTexture.create_from_image(image)
 	return construction_outlines[key]
-
-func _pirate_base_texture(tint: Color) -> Texture2D:
-	var key: String = "pirate_ring:" + tint.to_html(false)
-	if not hull_textures.has(key):
-		var art: String = '<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="-40 -40 80 80"><circle r="31" fill="#14202d" stroke="#8993a0" stroke-width="2"/><circle r="25" fill="#263645" stroke="#0b121d" stroke-width="3"/><circle r="17" fill="#131b24" stroke="#b5b9c2" stroke-width="1.5"/>'
-		for i in range(8):
-			art += '<g transform="rotate(%d)"><rect x="-6" y="-30" width="12" height="13" rx="2" fill="#495463" stroke="#18212a"/><rect x="-3" y="-27" width="6" height="2" fill="#f3a15e"/><rect x="-2" y="-20" width="4" height="7" fill="#%s"/></g>' % [i * 45, tint.to_html(false)]
-		for i in range(4):
-			art += '<g transform="rotate(%d)"><rect x="-4" y="-35" width="8" height="12" rx="2" fill="#717f8c" stroke="#17212c"/><rect x="-1.5" y="-37" width="3" height="8" fill="#cbd5df"/></g>' % [i * 90]
-		art += '<circle r="10" fill="#512c27" stroke="#ec9a59" stroke-width="2"/><circle r="4" fill="#ffe4b0"/></svg>'
-		var image := Image.new()
-		image.load_svg_from_string(art)
-		hull_textures[key] = ImageTexture.create_from_image(image)
-	return hull_textures[key]
 
 # Fixed 96px source grid plus 12px margin on every side. Cache once per
 # actual art variant; faction recolors preserve alpha. Red stores distance

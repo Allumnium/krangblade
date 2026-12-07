@@ -101,7 +101,8 @@ Source texel pitch is the rendered world span divided by source pixels, before c
 | Harvester | 64x64 (16 variants) | 0.469 |
 | Freighter | 64x64 (16 variants) | 0.750 |
 | Disruptor | 64x64 | 0.844 |
-| Station | 256x256 | 0.756 |
+| Station | 512x512 | 0.756 |
+| Pirate Outpost | 256x256 (former station hull) | 0.469 |
 | Shipyard I / II / III | 256x192, padded to 256x256 | 0.563 / 0.675 / 0.810 |
 
 Mobile spans use `2 * texture_half_size * visual_scale * CameraView.SHIP_WORLD_SCALE`; stations use `2 * STATION_RADIUS * StructureView.STATION_TEXTURE_EXTENT`. Shipyards retain 1.2x scale per class. Procedurally shaded stars/planets and vector hulls have no equivalent authored texel pitch; their sizes are unchanged. Detail framing remains independent of main-map zoom.

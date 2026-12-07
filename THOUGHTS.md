@@ -10,7 +10,9 @@ Observations and proposals are not approved work; agreed tasks belong in [TODO.m
 
 - Cleanup follow-up: Shield Contest is hidden from player setup but still has a real ENet fixture. Review standalone test coverage and the shelved RTS transition separately before considering any removal.
 
-- Art reference (v0.228.1): Mobile atlas cells and the Disruptor source are 64x64; station art is 256x256 and shipyard art is 256x192, padded without stretching. Keep cosmetic station extent in HullArt.STATION_RADIUS separate from EconomyRules targeting geometry. See [authored sprite scale](README.md#authored-sprite-scale); continuous zoom and differing source detail remain intentional, not strict pixel-grid snapping.
+- Art reference (v0.229.7): The 512x512 station draws at double its former extent with unchanged ports; the former 256x256 station hull is the pirate Outpost. Keep cosmetic station scale separate from targeting geometry. See [authored sprite scale](README.md#authored-sprite-scale).
+
+- Rendered lighting validation: On Windows/NVIDIA, the small Probe has too few sampled pixels in some directions on both v0.229.6 and v0.229.7. Station and Outpost passed all 64 cases each. Diagnose Probe coverage separately without weakening the directional criterion.
 
 CAM-5b (superseded in v0.211.0; retained for future cinematic work): illustration-first was the production decision, not a fallback. Prior full-motion shot budgets and reunion-video vertical slice are optional exploratory ideas, not campaign prerequisites. First test the same emotional reunion using still artwork, written text and voiced dialogue; defer animation selection until later.
 

@@ -14,6 +14,8 @@ static func ship_kind_name(kind: String) -> String:
 		return "Construction Ship"
 	if kind == "resource_depot":
 		return "Resource Depot"
+	if kind == "pirate_base":
+		return "Outpost"
 	if kind == "defense_cannon":
 		return "Defensive Laser"
 	if kind == "wall_node":
