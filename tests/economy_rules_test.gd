@@ -4493,17 +4493,27 @@ func _test_mining_storage_and_mixed_cargo() -> void:
 	assert(ECON._best_mining_chunk(state, miner, teams, {}, -1, -1)["chunk"]["id"] == 7)
 	assert(ECON._best_mining_chunk(state, miner, teams, {}, 0, 8)["chunk"]["id"] == 8)
 	home["stock"]["Metals"] = ECON.storage_capacity(home, "Metals")
-	home["stock"]["Crystals"] = ECON.storage_capacity(home, "Crystals") - 2.0
 	miner["cargo"]["Metals"] = 4.0
+	var crystal_capacity: float = ECON.storage_capacity(home, "Crystals")
+	var trip_room: float = ECON.MINER_AUTO_TRIP_ROOM
+	home["stock"]["Crystals"] = crystal_capacity - (trip_room - 1.0)
 	assert(ECON._mining_storage_room(state, miner, "Metals") == 0.0)
-	assert(is_equal_approx(ECON._mining_storage_room(state, miner, "Crystals"), 2.0))
+	ECON._miner_delivery(state, miner, teams, {}, 0.1)
+	assert(miner["mining_mode"] == "delivery" and int(miner["dest"]) == -1)
+	assert(miner["cargo"]["Metals"] == 4.0 and miner["cargo"]["Crystals"] == 0.0)
+	home["stock"]["Crystals"] = crystal_capacity - trip_room
+	state["elapsed"] = float(miner["next_unload_search"])
 	ECON._miner_delivery(state, miner, teams, {}, 0.1)
 	assert(miner["mining_mode"] == "outbound" and int(miner["chunk"]) == 8)
 	miner["position"] = rock + Vector2.RIGHT * ECON.MINING_APPROACH_RANGE
 	miner["heading"] = Vector2.LEFT
 	miner["mining_mode"] = "mining"
-	ECON._miner_extract(state, miner, state["map"]["fields"][0], 0, [{"Metals": 100.0, "Crystals": 100.0}], 10.0)
-	assert(is_equal_approx(float(miner["cargo"]["Crystals"]), 2.0))
+	var field: Dictionary = state["map"]["fields"][0]
+	var crystal: Dictionary = field["chunks"][1]
+	var crystal_before: float = crystal["remaining"]
+	ECON._miner_extract(state, miner, field, 0, [{"Metals": 100.0, "Crystals": 100.0}], 10.0)
+	assert(is_equal_approx(float(miner["cargo"]["Crystals"]), trip_room))
+	assert(is_equal_approx(float(crystal["remaining"]), crystal_before - trip_room))
 	assert(float(miner["cargo"]["Metals"]) == 4.0 and miner["mining_mode"] == "return")
 	home["stock"]["Crystals"] = ECON.storage_capacity(home, "Crystals")
 	assert(ECON._best_mining_chunk(state, miner, teams, {}, -1, -1).is_empty())
