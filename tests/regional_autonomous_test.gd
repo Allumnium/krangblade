@@ -6,6 +6,10 @@ const M = preload("res://scripts/planet_map.gd")
 const FRAME = preload("res://scripts/step_frame.gd")
 
 func _initialize() -> void:
+	if "--pickup-feedback-only" in OS.get_cmdline_user_args():
+		_test_pickup_feedback()
+		quit()
+		return
 	var map_data: Dictionary = M.generate(827, 2, "", M.DEFAULT_PIRATES, {}, M.MODE_CONQUEST, "Hub")
 	var state: Dictionary = E.create(map_data, {1: {"team": 1}, 2: {"team": 2}}, [1, 2])
 	state["fog_of_war"] = false
@@ -69,3 +73,36 @@ func _initialize() -> void:
 	print("PASS: two-hop cost, military graph metadata and no phantom pickup across a jump")
 	print("PASS: autonomous loaded freighter and harvester share a return jump, preserve cargo and resume delivery")
 	quit()
+
+func _test_pickup_feedback() -> void:
+	var point := Vector2(500, 0)
+	var map_data: Dictionary = M.generate(827, 2, "", M.DEFAULT_PIRATES)
+	var state: Dictionary = E.create(map_data, {1: {"team": 1}, 2: {"team": 2}}, [1, 2])
+	var station: Dictionary
+	for system in state["planets"]:
+		if system["owner"] == 1 and E.has_station(system):
+			station = system
+			break
+	assert(not station.is_empty())
+	station["stock"]["Metals"] = 0.0
+	var freighter: Dictionary = {"id": 100, "kind": "ship", "owner": 1, "position": point + Vector2(50, 0)}
+	state["ships"] = [freighter]
+	state["salvage"] = {101: {"resource": "Metals", "amount": 2.0, "position": point}}
+	var frame := FRAME.new()
+	frame.combat_positions[100] = point - Vector2(50, 0)
+	E._collect_resource_drops(state, frame, 1.0)
+	var bucket: int = floori(float(state["elapsed"]) / E.COLLECTION_TEXT_INTERVAL)
+	assert(state["salvage"].is_empty() and station["stock"]["Metals"] == 2.0)
+	assert(freighter.get("collection_text", {}).get(bucket, {}).get("Metals", 0.0) == 2.0)
+	_test_extraction_feedback(station)
+	print("PASS: dropped resources record pickup numbers; ore extraction does not")
+
+func _test_extraction_feedback(station: Dictionary) -> void:
+	var point := Vector2(500, 0)
+	var chunk: Dictionary = {"id": 7, "position": point, "resource": "Metals", "remaining": 24.0}
+	var field: Dictionary = {"anchor": 0, "position": point, "radius": 40.0, "Metals": 1.0, "Crystals": 0.0, "chunks": [chunk]}
+	var miner: Dictionary = {"id": 101, "kind": "miner", "owner": 1, "at": 0, "origin": 0, "dest": -1, "route": [], "position": point + Vector2(10, 0), "heading": Vector2.LEFT, "cargo": E.empty_stock(), "mining_mode": "mining", "field": 0, "chunk": 7}
+	var state: Dictionary = {"elapsed": 0.0, "map": {"points": [Vector2.ZERO], "fields": [field]}, "players": {1: {}}, "planets": [station], "ships": [miner]}
+	E._miner_extract(state, miner, field, 0, [{"Metals": 24.0, "Crystals": 0.0}], 0.1)
+	assert(miner.get("mining_active", false) and miner["cargo"]["Metals"] > 0.0)
+	assert(not miner.has("collection_text"))

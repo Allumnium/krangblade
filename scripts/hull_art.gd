@@ -288,6 +288,7 @@ var production_icons: Dictionary = {}
 var hull_textures: Dictionary = {}
 var shield_textures: Dictionary = {}
 var selection_portrait_icons: Dictionary = {}
+var construction_outlines: Dictionary = {}
 
 func ship_flag_offset(kind: String) -> float:
 	# Forward-axis coordinates; freighter cargo bays end at -17.
@@ -379,9 +380,7 @@ func selection_portrait_icon(kind: String, owner: int = 0) -> Texture2D:
 				var pixel: Color = source.get_pixel(x, y)
 				if pixel.a <= 0.0:
 					continue
-				var edge: bool = x == 0 or y == 0 or x == source.get_width() - 1 or y == source.get_height() - 1
-				if not edge:
-					edge = minf(minf(source.get_pixel(x - 1, y).a, source.get_pixel(x + 1, y).a), minf(source.get_pixel(x, y - 1).a, source.get_pixel(x, y + 1).a)) < 0.5
+				var edge: bool = _sprite_alpha_edge(source, x, y)
 				var alpha: float = pixel.a if edge else pixel.a * lerpf(0.18, 0.80, pixel.get_luminance())
 				image.set_pixel(x, y, Color(1.0, 1.0, 1.0, alpha))
 		selection_portrait_icons[key] = ImageTexture.create_from_image(image)
@@ -441,6 +440,26 @@ func hull_texture(kind: String, empire: Color, detailed: bool, owner: int = 0) -
 		image.load_svg_from_string(art)
 		hull_textures[key] = ImageTexture.create_from_image(image)
 	return hull_textures[key]
+
+static func _sprite_alpha_edge(source: Image, x: int, y: int) -> bool:
+	return x == 0 or y == 0 or x == source.get_width() - 1 or y == source.get_height() - 1 or \
+		minf(minf(source.get_pixel(x - 1, y).a, source.get_pixel(x + 1, y).a), minf(source.get_pixel(x, y - 1).a, source.get_pixel(x, y + 1).a)) < 0.5
+
+func construction_outline(kind: String, owner: int) -> Texture2D:
+	var variant: int = variant_for(kind, owner)
+	var key: String = "%s:%d" % [kind, variant]
+	if not construction_outlines.has(key):
+		var source: Image = sprite_image(kind, variant)
+		if source.is_compressed():
+			source.decompress()
+		var image := Image.create_empty(source.get_width(), source.get_height(), false, Image.FORMAT_RGBA8)
+		for y in range(source.get_height()):
+			for x in range(source.get_width()):
+				var alpha: float = source.get_pixel(x, y).a
+				if alpha >= 0.5 and _sprite_alpha_edge(source, x, y):
+					image.set_pixel(x, y, Color(1.0, 1.0, 1.0, alpha))
+		construction_outlines[key] = ImageTexture.create_from_image(image)
+	return construction_outlines[key]
 
 func _pirate_base_texture(tint: Color) -> Texture2D:
 	var key: String = "pirate_ring:" + tint.to_html(false)

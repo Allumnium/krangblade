@@ -7739,7 +7739,6 @@ static func _miner_extract(state: Dictionary, ship: Dictionary, field: Dictionar
 		var amount: float = minf(free, minf(float(chunk["remaining"]), minf(MINER_RATE * _player_factor(state, int(ship["owner"]), "rank_extraction", 0.10) * float(field[resource]) * dt, float(budgets[field_index][resource]))))
 		ship["mining_active"] = amount > EPS
 		_cargo_stat(ship, "tons_picked", resource, amount)
-		record_collection_text(ship, resource, amount, elapsed)
 		_stat_add(state, int(ship["owner"]), "mined", amount)
 		ship["cargo"][resource] = float(ship["cargo"].get(resource, 0.0)) + amount
 		chunk["remaining"] = maxf(0.0, float(chunk["remaining"]) - amount)
@@ -9949,7 +9948,6 @@ static func _work_science(state: Dictionary, graph: Dictionary, ship: Dictionary
 			_finish_manual(ship)
 			return true
 		ship["cargo"][ANTIMATTER] = 1.0
-		record_collection_text(ship, ANTIMATTER, 1.0, float(state["elapsed"]))
 		if state.get("objectives", {}).has(int(ship["owner"])):
 			var progress: Dictionary = state["objectives"][int(ship["owner"])]
 			progress["antimatter_processed"] = int(progress.get("antimatter_processed", 0)) + 1
