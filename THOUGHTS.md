@@ -2,6 +2,8 @@
 
 Observations and proposals are not approved work; agreed tasks belong in [TODO.md](TODO.md). [THOUGHTS_ARCHIVE.md](THOUGHTS_ARCHIVE.md) preserves resolved observations, superseded designs and consolidated version history. Older notes below can still contain useful open questions; their historical version and validation status do not describe current main.
 
+- Crystal supply follow-up (v0.228.4): The Imperial capital starts with all three ports occupied, so it no longer adds planetary Incubators after research. It retains its opening stock and market behavior. Neither of the seed 827 Hub Crown or Ring Conquest AI samples reached Crystal Incubation in 360 simulated years on old or new code; late-game market supply and organic research pacing still need playtesting.
+
 - Cleanup follow-up: Shield Contest is hidden from player setup but still has a real ENet fixture. Review standalone test coverage and the shelved RTS transition separately before considering any removal.
 
 - Art reference (v0.228.1): Mobile atlas cells and the Disruptor source are 64x64; station art is 256x256 and shipyard art is 256x192, padded without stretching. Keep cosmetic station extent in HullArt.STATION_RADIUS separate from EconomyRules targeting geometry. See [authored sprite scale](README.md#authored-sprite-scale); continuous zoom and differing source detail remain intentional, not strict pixel-grid snapping.

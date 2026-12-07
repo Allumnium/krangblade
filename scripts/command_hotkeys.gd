@@ -60,7 +60,6 @@ const DEFINITIONS = {
 	"field_Crystals": ["Asteroid Field", KEY_C, "Crystals"],
 	"planet_build_Metals": ["Planet", KEY_R, "Industry"],
 	"planet_build_Food": ["Planet", KEY_G, "Farm"],
-	"planet_build_Crystals": ["Planet", KEY_C, "Incubator"],
 	"planet_build_habitation": ["Planet", KEY_H, "Housing"],
 	"colonize": ["Neutral System", KEY_C, "Colonize"],
 }
@@ -187,7 +186,7 @@ static func preview_slots(category: String) -> Dictionary:
 	if kind == "Station":
 		return {"build_Metals": 0, "build_Food": 1, "build_housing": 2, "build_warehouse": 3, "build_yard": 6, "build_Crystals": 7, "station_dyson": 10, "station_port_1": 12, "station_trade": 14}
 	if kind == "Planet":
-		return {"planet_build_Metals": 0, "planet_build_Food": 1, "planet_build_habitation": 2, "planet_build_Crystals": 7}
+		return {"planet_build_Metals": 0, "planet_build_Food": 1, "planet_build_habitation": 2}
 	if kind == "Asteroid Field":
 		return {"field_enabled": 12, "field_Metals": 13, "field_Crystals": 14}
 	if kind == "Neutral System":

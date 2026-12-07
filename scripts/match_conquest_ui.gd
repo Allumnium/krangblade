@@ -564,7 +564,7 @@ func refresh(state: Dictionary) -> void:
 	_refresh_choices(state)
 
 const COUNCIL_DETAILS = {
-	"crystal_incubation": ["Unlock Crystal Incubators","Build planetary Crystal Incubators."],
+	"crystal_incubation": ["Unlock Incubators","Build Incubators at stations with crystal deposits."],
 	"fleet_standardization": ["Halve Fighter Upkeep","Fighter upkeep reduced by 50%."],
 	"harvester_standardization": ["Halve Harvester Upkeep","Harvester upkeep reduced by 50%."],
 	"railgun_technology": ["Unlock Railgun Ship","Build Railgun Ships."],
