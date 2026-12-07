@@ -213,7 +213,7 @@ func _test_moving_cover_and_recharge() -> void:
 func _initialize() -> void:
 	assert(RULES.EMPIRE_COLORS.size() == RULES.MAX_PLAYERS + 1)
 	assert(RULES.COLOR_NAMES.size() == RULES.EMPIRE_COLORS.size())
-	assert(RULES.COLOR_NAMES[2] == "Orange" and RULES.EMPIRE_COLORS[2] == Color("#e8944b"))
+	assert(not RULES.color_available({}, 1, 0) and not RULES.color_available({}, 1, RULES.MAX_PLAYERS + 1))
 	var palette: Dictionary = {}
 	var color_roster: Dictionary = {}
 	for choice in range(1, RULES.MAX_PLAYERS + 1):
@@ -244,13 +244,13 @@ func _initialize() -> void:
 	_test_arena_movement_and_fire()
 	_test_marine_resources()
 	assert(not RULES.can_start({1: {"ready": true, "team": 1}}))
-	assert(not RULES.valid_team(0) and not RULES.valid_team(9))
-	assert(RULES.valid_team(1) and RULES.valid_team(8))
+	assert(not RULES.valid_team(0) and not RULES.valid_team(RULES.MAX_PLAYERS + 1))
+	assert(RULES.valid_team(1) and RULES.valid_team(RULES.MAX_PLAYERS))
 	var cases: Array[Array] = [
-		[1, 1, 1, 1, 1, 1, 1, 1],
-		[1, 2, 3, 4, 5, 6, 7, 8],
-		[1, 2, 2, 2, 2, 2, 2, 2],
-		[1, 1, 2, 2, 3, 3, 3, 3]
+		[1, 1, 1, 1, 1, 1],
+		[1, 2, 3, 4, 5, 6],
+		[1, 2, 2, 2, 2, 2],
+		[1, 1, 2, 2, 3, 3]
 	]
 	for teams in cases:
 		var players: Dictionary = {}
@@ -262,6 +262,12 @@ func _initialize() -> void:
 		for id in players.keys():
 			loaded[id] = true
 		assert(RULES.all_loaded(players, loaded))
+		var extra_peer: int = players.size() + 1
+		players[extra_peer] = {"team": 1, "ready": true}
+		var overflow_loaded: Dictionary = loaded.duplicate()
+		overflow_loaded[extra_peer] = true
+		assert(not RULES.can_start(players) and not RULES.all_loaded(players, overflow_loaded))
+		players.erase(extra_peer)
 		RULES.reset_guest_ready(players)
 		assert(not RULES.can_start(players))
 		assert(bool(players[1]["ready"]))
@@ -280,7 +286,7 @@ func _initialize() -> void:
 	RULES.reset_guest_ready(mixed)
 	assert(mixed[bot_id]["ready"] and not mixed[5]["ready"])
 	assert(not RULES.can_start(mixed))
-	print("PASS: 2–8 teams, mixed AI readiness and load barrier")
+	print("PASS: six-player limit, mixed AI readiness and load barrier")
 	quit(0)
 
 func _test_ai_capture_priority() -> void:
