@@ -91,10 +91,10 @@ func _lighting_material(kind: String, variant: int = 0) -> ShaderMaterial:
 		material.set_shader_parameter("height_map", _fighter_map(preload("res://assets/sprites/fighters/pixellab-top-down-white-large-space-shi-1795757475423_p.png"), variant))
 		material.set_shader_parameter("specular_map", _fighter_map(preload("res://assets/sprites/fighters/pixellab-top-down-white-large-space-shi-1795757475423_s.png"), variant))
 	elif kind == "ship":
-		material.set_shader_parameter("normal_map", _freighter_map(preload("res://assets/sprites/freighters/pixellab-top-down-white-large-space-shi-1795760979407_n.png"), variant))
-		material.set_shader_parameter("occlusion_map", _freighter_map(preload("res://assets/sprites/freighters/pixellab-top-down-white-large-space-shi-1795760979407_o.png"), variant))
-		material.set_shader_parameter("height_map", _freighter_map(preload("res://assets/sprites/freighters/pixellab-top-down-white-large-space-shi-1795760979407_p.png"), variant))
-		material.set_shader_parameter("specular_map", _freighter_map(preload("res://assets/sprites/freighters/pixellab-top-down-white-large-space-shi-1795760979407_s.png"), variant))
+		material.set_shader_parameter("normal_map", _freighter_map(preload("res://assets/sprites/freighters/pixellab-top-down-white-large-space-shi-1796170314333_n.png"), variant))
+		material.set_shader_parameter("occlusion_map", _freighter_map(preload("res://assets/sprites/freighters/pixellab-top-down-white-large-space-shi-1796170314333_o.png"), variant))
+		material.set_shader_parameter("height_map", _freighter_map(preload("res://assets/sprites/freighters/pixellab-top-down-white-large-space-shi-1796170314333_p.png"), variant))
+		material.set_shader_parameter("specular_map", _freighter_map(preload("res://assets/sprites/freighters/pixellab-top-down-white-large-space-shi-1796170314333_s.png"), variant))
 	elif kind == "miner":
 		material.set_shader_parameter("normal_map", _harvester_map(preload("res://assets/sprites/harvester/pixellab-top-down-white-large-space-shi-1795933972030_n.png"), variant))
 		material.set_shader_parameter("occlusion_map", _harvester_map(preload("res://assets/sprites/harvester/pixellab-top-down-white-large-space-shi-1795933972030_o.png"), variant))

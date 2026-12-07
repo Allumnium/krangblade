@@ -1088,6 +1088,14 @@ func _run_lighting_test() -> void:
 		if not kinds.has(str(kind)):
 			kinds.append(str(kind))
 	kinds.append("asteroid")
+	var freighter_variants: Dictionary = {}
+	var freighter_cases: Dictionary = {}
+	for variant in range(1, HULL_ART.variant_count("ship")):
+		freighter_variants[variant] = variant
+		var label: String = "ship:variant%d" % variant
+		freighter_cases[label] = variant
+		kinds.append(label)
+	art.faction_variants["ship"] = freighter_variants
 	var rock_reference_shader := Shader.new()
 	rock_reference_shader.code = "shader_type canvas_item; render_mode unshaded; void fragment() { COLOR = texture(TEXTURE, UV); }"
 	var rock_reference := ShaderMaterial.new()
@@ -1108,10 +1116,12 @@ func _run_lighting_test() -> void:
 				celestial.draw_star(0, star, 44.0, tint, false, 1.0, canvas, 0.0)
 				var rocks: Array = []
 				for kind_index in range(page_start, mini(page_start + 3, kinds.size())):
-					var kind: String = kinds[kind_index]
+					var label: String = kinds[kind_index]
+					var owner: int = freighter_cases.get(label, 0)
+					var kind: String = "ship" if owner > 0 else label
 					var texture: Texture2D = null
 					if kind != "asteroid":
-						texture = art.hull_texture(kind, Color("#63a9df"), true)
+						texture = art.hull_texture(kind, Color("#63a9df"), true, owner)
 					var radius: float = 175.0 + 150.0 * float(kind_index - page_start)
 					for bearing_index in range(8):
 						var bearing: float = TAU * float(bearing_index) / 8.0
@@ -1121,7 +1131,7 @@ func _run_lighting_test() -> void:
 							rocks.append({"id": bearing_index, "position": center, "remaining": 1.0, "initial": 1.0, "radius": extent / 1.16, "resource": "Metals", "rotation": heading})
 						else:
 							batches.queue_overview_hull(texture, center, heading + HULL_ART.sprite_heading_offset(kind), extent)
-						samples.append({"kind": kind, "center": canvas.get_global_transform_with_canvas() * center, "extent": extent, "bearing_deg": bearing_index * 45, "heading_deg": rotation_index * 90})
+						samples.append({"kind": label, "center": canvas.get_global_transform_with_canvas() * center, "extent": extent, "bearing_deg": bearing_index * 45, "heading_deg": rotation_index * 90})
 				batches.set_world_lights([])
 				celestial.set_asteroid_lights(canvas, [])
 				if not rocks.is_empty():
