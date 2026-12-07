@@ -16,6 +16,7 @@
 
 ## Art and selection
 
+- 2026-12-06 - v0.229.1: Replace the Freighter atlas and material maps and remove the retired set. All 16 designs passed 1,024 native directional-lighting cases. Import, script parsing, native solo start/selection/return, and focused two-peer ENet passed. The eight Probe lighting failures also reproduce on v0.229.0.
 - 2026-12-06 - v0.228.1 (ART-SCALE): Measure all 67 authored designs; reduce Freighter and Disruptor scale, reduce client station radius and enlarge shipyards. Source texel pitch now spans 0.469-0.844 world units (1.8x variation, formerly 5.65x). Preserve simulation geometry, port positions, source textures and tier scaling. Native Godot 4.7.2 captures verified layout and picking at 1280x720 and 1024x680; changed-script parsing and focused two-peer threaded ENet passed, with existing ObjectDB shutdown warnings.
 - 2026-12-06 - v0.228.1 (ART-DETAIL): Gate selection rings in the shared render batches, disabled only for the read-only detail camera. Native checks verified ring-free details for all authored mobile kinds, stations, shipyard tiers I-III and Agriculture, while retaining main-map selection rings and detail click-to-center. Isolated user data; no permanent presentation-only tests.
 

@@ -1053,6 +1053,8 @@ A running log of potential issues, UX improvements and gameplay ideas noticed du
 
 ## Playtest and design observations
 
+- Rendered lighting fixture: the procedural probe falls below the usable-pixel threshold at some bearings. The same eight probe groups failed on v0.229.0 and the freighter art update; all other groups passed. Review probe sampling separately from hull material changes.
+
 - REG-2 cutover follow-up: the Imperial capital now starts with one Large Shipyard, Agriculture and a Warehouse. Check crystal supply, market behavior and military reinforcement pacing across regional and nonregional maps before retiring remaining legacy resource paths.
 
 - REG-2 module presentation to verify graphically: check status marker legibility against fog memory on dense maps and that a recalled module centers without changing map zoom.

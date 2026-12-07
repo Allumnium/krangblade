@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://c6n4wkm3q7fht"
-path="res://.godot/imported/pixellab-top-down-white-large-space-shi-1795760979407_s.png-4f40d5cce571de2369894dafc32e628e.ctex"
+uid="uid://bu3abq2tilsga"
+path="res://.godot/imported/pixellab-top-down-white-large-space-shi-1796170314333.png-7cfbde67c54553f43b1a1e9a00a0f8fd.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/sprites/freighters/pixellab-top-down-white-large-space-shi-1795760979407_s.png"
-dest_files=["res://.godot/imported/pixellab-top-down-white-large-space-shi-1795760979407_s.png-4f40d5cce571de2369894dafc32e628e.ctex"]
+source_file="res://assets/sprites/freighters/pixellab-top-down-white-large-space-shi-1796170314333.png"
+dest_files=["res://.godot/imported/pixellab-top-down-white-large-space-shi-1796170314333.png-7cfbde67c54553f43b1a1e9a00a0f8fd.ctex"]
 
 [params]
 
