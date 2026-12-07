@@ -2,6 +2,8 @@
 
 Observations and proposals are not approved work; agreed tasks belong in [TODO.md](TODO.md). [THOUGHTS_ARCHIVE.md](THOUGHTS_ARCHIVE.md) preserves resolved observations, superseded designs and consolidated version history. Older notes below can still contain useful open questions; their historical version and validation status do not describe current main.
 
+- Structure selection (v0.230.3): A direct request to select shipyard index zero can be rejected while that system's station is selected because both use the same selection key. Check whether the shipyard attack-notice shortcut exhibits this; normal map picking clears the previous selection first.
+
 - Circle guards (v0.230.2): Small defended circles can compress large formations. Playtest mixed fleets guarding tight areas near regional edges before changing the circle size rules.
 
 - Fighter spacing (v0.230.1): Shared move destinations no longer collapse into one point. Playtest large groups through gateway approaches and under fire; the move slots do not constrain tactical pursuit or gateway assembly.
