@@ -3882,44 +3882,53 @@ func _test_galactic_credits() -> void:
 	var state: Dictionary = ECON.create(_planetary_fixture(827, 2, "Grid"), {1: {"team": 1}, 2: {"team": 2, "ai": true}}, [1, 2])
 	assert(ECON.credit_balance(state, 1) == 500.0 and ECON.credit_balance(state, 2) == 500.0)
 	assert(state["galactic_credits"].size() == 2 and ECON.credit_balance(state, 0) == 0.0)
-	assert(ECON.resident_tax_income(state, 1) == 7.5)
-	assert(float(ECON.empire_totals(state, 1)["ship_population"]) > 0.0)
 	# Isolate income from AI spending.
 	state["ai_players"].clear()
-	ECON.step(state, 0.1)
-	assert(is_equal_approx(ECON.credit_balance(state, 1), 500.8))
-	assert(is_equal_approx(ECON.credit_balance(state, 2), 500.8))
+	var dt: float = 0.1
+	var opening_balances: Dictionary = {}
+	for owner in [1, 2]:
+		var residents: float = float(state["planets"][owner - 1]["population"])
+		var totals: Dictionary = ECON.empire_totals(state, owner)
+		var tax: float = residents * ECON.RESIDENT_TAX_RATE
+		assert(float(totals["ship_population"]) > 0.0)
+		assert(is_equal_approx(ECON.resident_tax_income(state, owner), tax))
+		opening_balances[owner] = 500.0 + (ECON.BASE_GALACTIC_INCOME + tax - float(totals["upkeep"])) * dt
+	ECON.step(state, dt)
+	for owner in [1, 2]:
+		assert(is_equal_approx(ECON.credit_balance(state, owner), opening_balances[owner]))
 	state["planets"][0]["population"] = 200.0
 	state["planets"][1]["population"] = 100.0
 	state["planets"][2]["population"] = 5000.0
 	assert(int(state["planets"][2]["owner"]) == 0)
 	ECON._accrue_resident_taxes(state, 0.0)
-	assert(is_equal_approx(ECON.credit_balance(state, 1), 500.8))
+	for owner in [1, 2]:
+		assert(is_equal_approx(ECON.credit_balance(state, owner), opening_balances[owner]))
 	ECON._accrue_resident_taxes(state, 2.5)
-	assert(is_equal_approx(ECON.credit_balance(state, 1), 525.8))
-	assert(is_equal_approx(ECON.credit_balance(state, 2), 513.3))
+	var first_treasury: float = float(opening_balances[1]) + 25.0
+	var second_treasury: float = float(opening_balances[2]) + 12.5
+	assert(is_equal_approx(ECON.credit_balance(state, 1), first_treasury))
+	assert(is_equal_approx(ECON.credit_balance(state, 2), second_treasury))
 	assert(not state["galactic_credits"].has(0))
 	state["planets"][0]["owner"] = 2
 	ECON._accrue_resident_taxes(state, 1.0)
 	assert(ECON.resident_tax_income(state, 1) == 0.0)
-	assert(is_equal_approx(ECON.credit_balance(state, 1), 525.8))
-	assert(is_equal_approx(ECON.credit_balance(state, 2), 528.3))
+	assert(is_equal_approx(ECON.credit_balance(state, 1), first_treasury))
+	assert(is_equal_approx(ECON.credit_balance(state, 2), second_treasury + 15.0))
 	var fresh: Dictionary = ECON.create(_planetary_fixture(827, 2, "Grid"), {1: {"team": 1}, 2: {"team": 2}}, [1, 2], false)
 	assert(ECON.credit_balance(fresh, 1) == 500.0 and ECON.credit_balance(fresh, 2) == 500.0)
 	print("PASS: independent Galactic Credits, resident taxes, ownership, pause and fresh matches")
 
 func _test_construction_credits() -> void:
-	var scout_state: Dictionary = _funded_fixture(_planetary_fixture(827, 1, "Grid"), {1: {"team": 1}}, [1], false)
+	var scout_state: Dictionary = ECON.create(_planetary_fixture(827, 1, "Grid"), {1: {"team": 1}}, [1], false)
 	var scout_home: Dictionary = scout_state["planets"][0]
 	var scout_cost: Dictionary = ECON.construction_cost(scout_home, "scout", 1)
-	assert(scout_cost == {"Metals": 10.0})
-	assert(ECON.construction_credit_cost(scout_cost, "scout") == 20.0)
-	scout_home["population"] = 1000.0
-	scout_home["stock"]["Metals"] = 10.0
+	assert(scout_cost == {"Metals": 25.0})
+	assert(ECON.construction_credit_cost(scout_cost, "scout") == 50.0)
+	scout_home["stock"]["Metals"] = 25.0
 	scout_home["stock"]["Food"] = 0.0
-	scout_state["galactic_credits"][1] = 19.0
+	scout_state["galactic_credits"][1] = 49.0
 	assert(not ECON.enqueue(scout_state, 1, 0, "scout"))
-	scout_state["galactic_credits"][1] = 20.0
+	scout_state["galactic_credits"][1] = 50.0
 	assert(ECON.enqueue(scout_state, 1, 0, "scout"))
 	assert(ECON.credit_balance(scout_state, 1) == 0.0)
 	assert(float(scout_home["stock"]["Metals"]) == 0.0 and float(scout_home["stock"]["Food"]) == 0.0)
@@ -3927,7 +3936,7 @@ func _test_construction_credits() -> void:
 	var state: Dictionary = ECON.create(_planetary_fixture(827, 2, "Grid"), {1: {"team": 1}, 2: {"team": 2}}, [1, 2])
 	var home: Dictionary = state["planets"][0]
 	var fee: float = ECON.construction_credit_cost(ECON.construction_cost(home, "fighter", 1), "fighter")
-	assert(fee == 50.0)
+	assert(fee == 100.0)
 	state["galactic_credits"][1] = fee - 1.0
 	var before: Dictionary = home["stock"].duplicate()
 	var next_id: int = int(state["next_id"])
@@ -3943,21 +3952,30 @@ func _test_construction_credits() -> void:
 	assert(not ECON.cancel(state, 2, 0, int(job["id"])))
 	assert(ECON.cancel(state, 1, 0, int(job["id"])))
 	assert(ECON.credit_balance(state, 1) == fee and ECON.credit_balance(state, 2) == 500.0)
+	assert(home["stock"] == before and ECON.reserved_construction_population(home) == 0.0)
 	assert(not ECON.cancel(state, 1, 0, int(job["id"])))
 	assert(ECON.credit_balance(state, 1) == fee)
 	state["galactic_credits"][1] = 3000.0
 	for resource in ECON.RESOURCES:
 		home["stock"][resource] = 1000.0
-	assert(ECON.enqueue(state, 1, 0, "yard"))
-	assert(ECON.enqueue(state, 1, 0, "yard"))
+	var yard_stock: Dictionary = home["stock"].duplicate()
+	assert(ECON.enqueue(state, 1, 0, "yard", "port:2"))
+	assert(ECON.enqueue(state, 1, 0, "yard", "port:3"))
 	var first: Dictionary = home["queue"][0]
 	var second: Dictionary = home["queue"][1]
 	var first_fee: float = float(first["credit_cost"])
 	var second_fee: float = float(second["credit_cost"])
-	var reserved: float = ECON.credit_balance(state, 1)
+	assert(second_fee > first_fee)
+	var paid_balance: float = ECON.credit_balance(state, 1)
+	second["progress"] = float(second["work"]) * 0.25
 	assert(ECON.cancel(state, 1, 0, int(first["id"])))
-	assert(float(second["credit_cost"]) == first_fee)
-	assert(is_equal_approx(ECON.credit_balance(state, 1), reserved + second_fee))
+	assert(home["queue"].size() == 1 and ECON.shipyard_port_job(home, 2).is_empty())
+	assert(ECON.shipyard_port_job(home, 3)["id"] == second["id"] and int(second["level"]) == 2)
+	assert(float(second["credit_cost"]) == first_fee and second["cost"] == first["cost"])
+	assert(is_equal_approx(float(second["progress"]), float(second["work"]) * 0.25))
+	assert(is_equal_approx(ECON.credit_balance(state, 1), paid_balance + second_fee))
+	for resource in ECON.RESOURCES:
+		assert(is_equal_approx(float(home["stock"][resource]), float(yard_stock[resource]) - float(first["allocated"][resource])))
 	var auto_state: Dictionary = ECON.create(_planetary_fixture(828, 1, "Grid"), {1: {"team": 1}}, [1])
 	var auto_home: Dictionary = auto_state["planets"][0]
 	auto_state["galactic_credits"][1] = fee - 1.0
@@ -4678,6 +4696,11 @@ func _test_civilian_threat_navigation() -> void:
 	print("PASS: civilian threat segment detours, outward escape, explicit orders and retreat exclusion")
 
 func _initialize() -> void:
+	if OS.get_cmdline_user_args().has("--credits-only"):
+		_test_construction_credits()
+		_test_galactic_credits()
+		quit()
+		return
 	if OS.get_cmdline_user_args().has("--pirate-wages-only"):
 		_test_pirate_reinforcements()
 		_test_pirate_aggression_ramp()
