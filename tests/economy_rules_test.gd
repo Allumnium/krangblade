@@ -4673,6 +4673,77 @@ func _test_shared_formation_batches() -> void:
 		assert(fleet == reference and var_to_str(fleet) == var_to_str(reference), "formation projection diverged at %d" % tick)
 	print("PASS: shared formation batches, ordered membership, slot reuse, casualty and non-cardinal projection parity")
 
+func _test_grouped_fighter_move() -> void:
+	var state: Dictionary = _funded_fixture(_planetary_fixture(426, 2), {1: {"team": 1}, 2: {"team": 2}}, [1, 2], false)
+	var graph: Dictionary = ECON.military_graph(state)
+	var home: Vector2 = graph["points"][0]
+	var goal: Vector2 = home + Vector2(900, 0)
+	var fighters: Array = []
+	for index in range(3):
+		var id: int = int(state["next_id"])
+		state["next_id"] = id + 1
+		ECON._finish(state, 0, state["planets"][0], {"id": id, "kind": "fighter", "population_allocated": ECON.CREW_COSTS["fighter"], "starting_fleet": true})
+		var craft: Dictionary = state["ships"].back()
+		craft["position"] = home + Vector2(0, (1 - index) * 68)
+		craft["heading"] = Vector2.RIGHT
+		fighters.append(craft)
+	ECON.update_exploration(state)
+	var node: int = ECON.patrol_node(state, graph, 1, goal)
+	var move: Dictionary = {"kind": "position", "target": node, "point": goal, "move_only": true}
+	var entries: Array = []
+	for craft in fighters:
+		entries.append({"ids": [craft["id"]], "order": move})
+	assert(ECON.authority_unit_orders_for(state, 1, entries, false))
+	var travelled: bool = false
+	var arrived: bool = false
+	var minimum_gap: float = INF
+	for tick in range(200):
+		ECON.step(state, 0.1)
+		if (fighters[1]["position"] as Vector2).x > home.x + 450.0:
+			travelled = true
+			for i in range(fighters.size()):
+				for j in range(i + 1, fighters.size()):
+					var gap: float = (fighters[i]["position"] as Vector2).distance_to(fighters[j]["position"])
+					assert(gap > ECON.MISSILE_SPLASH_RADIUS, "Grouped fighters converged at tick %d" % tick)
+					minimum_gap = minf(minimum_gap, gap)
+		if fighters.all(func(craft: Dictionary) -> bool: return not craft.has("local_move_target")):
+			arrived = true
+			break
+	assert(travelled and arrived)
+	assert((fighters[1]["position"] as Vector2).distance_to(goal) < 100.0)
+	var queued_goal: Vector2 = goal + Vector2(400, 0)
+	var queued_move: Dictionary = {"kind": "position", "target": ECON.patrol_node(state, graph, 1, queued_goal), "point": queued_goal, "move_only": true}
+	var ids: Array = fighters.map(func(craft: Dictionary) -> int: return craft["id"])
+	assert(ECON.authority_unit_orders_for(state, 1, entries, false))
+	assert(ECON.authority_unit_orders_for(state, 1, [{"ids": ids, "order": queued_move}], true))
+	for i in range(fighters.size() - 1):
+		var first: Vector2 = fighters[i]["order_queue"].back()["point"]
+		var second: Vector2 = fighters[i + 1]["order_queue"].back()["point"]
+		assert(first.distance_to(second) > ECON.MISSILE_SPLASH_RADIUS)
+	var drag_point: Vector2 = goal + Vector2(0, 80)
+	var drag_orders: Array = [
+		{"ids": [ids[0]], "order": move.merged({"heading": Vector2.UP})},
+		{"ids": [ids[1]], "order": move.merged({"heading": Vector2.UP, "point": drag_point}, true)},
+	]
+	assert(ECON.authority_unit_orders_for(state, 1, drag_orders, false))
+	assert(fighters[0]["local_move_target"] == goal and fighters[0]["arrival_heading"] == Vector2.UP)
+	assert(fighters[1]["local_move_target"] == drag_point and fighters[1]["arrival_heading"] == Vector2.UP)
+	assert(ECON.authority_unit_orders_for(state, 1, [{"ids": [ids[2]], "order": move}], false))
+	assert(fighters[2]["local_move_target"] == goal)
+	var edge := Vector2.ONE
+	var edge_move: Dictionary = {"kind": "position", "target": ECON.patrol_node(state, graph, 1, edge), "point": edge, "move_only": true}
+	assert(ECON.authority_unit_orders_for(state, 1, [{"ids": ids, "order": edge_move}], false))
+	var bounds := Rect2(Vector2.ZERO, state["map"]["size"])
+	for i in range(fighters.size()):
+		var endpoint: Vector2 = fighters[i]["local_move_target"]
+		assert(bounds.has_point(endpoint))
+		for j in range(i + 1, fighters.size()):
+			assert(endpoint.distance_to(fighters[j]["local_move_target"]) > ECON.MISSILE_SPLASH_RADIUS)
+	var mixed: Array = [{"ids": ids, "order": move}, {"ids": [ids[0], -999], "order": edge_move}]
+	assert(ECON.authority_unit_orders_for(state, 1, mixed, false))
+	assert((fighters[0]["local_move_target"] as Vector2).distance_to(goal) < 100.0)
+	print("PASS: grouped fighters stayed %.1f units apart in flight and on arrival; queue, drag, single and map-edge orders" % minimum_gap)
+
 func _test_civilian_threat_navigation() -> void:
 	var origin := Vector2(4000, 10000)
 	var target := Vector2(14000, 10000)
@@ -4736,6 +4807,7 @@ func _initialize() -> void:
 		quit()
 		return
 	_test_shared_formation_batches()
+	_test_grouped_fighter_move()
 	if OS.get_cmdline_user_args().has("--formation-batch-only"):
 		quit()
 		return

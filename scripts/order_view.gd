@@ -194,12 +194,13 @@ func draw_command_line(canvas: CanvasItem, start: Vector2, finish: Vector2, tint
 func draw_command_route(_graph: Dictionary, _ship: Dictionary, start: Vector2, finish: Vector2, tint: Color) -> void:
 	draw_command_line(map_canvas, start, finish, Color(tint, 0.8))
 
-func draw_single_command_line(state: Dictionary, graph: Dictionary, ship: Dictionary, start: Vector2, poses: Dictionary, refs: Dictionary) -> void:
+func draw_single_command_line(state: Dictionary, graph: Dictionary, ship: Dictionary, start: Vector2, poses: Dictionary, refs: Dictionary, sensed_points: Dictionary) -> void:
 	var order: Dictionary = ship.get("unit_order", {})
 	var endpoint: Vector2 = Vector2.INF
 	var tint: Color = order_color(ship, order)
 	var target: int = int(order.get("target", -1))
-	if order.get("kind", "") in ["attack", "follow", "repair", "deposit", "warp_travel"] and not refs.has(target) and not poses.has(target):
+	var sensed_attack: bool = order.get("kind", "") == "attack" and sensed_points.has(target)
+	if order.get("kind", "") in ["attack", "follow", "repair", "deposit", "warp_travel"] and not refs.has(target) and not poses.has(target) and not sensed_attack:
 		return
 	if bool(ship.get("retreating", false)):
 		var site: int = int(ship.get("repair_site", -1))
@@ -213,6 +214,9 @@ func draw_single_command_line(state: Dictionary, graph: Dictionary, ship: Dictio
 		return
 	elif ship.has("launch_rally"):
 		# The existing rally branch draws its own line.
+		return
+	elif sensed_attack and ECONOMY._unit_order_running(ship):
+		draw_command_route(graph, ship, start, sensed_points[target], tint)
 		return
 	elif order.get("kind", "") == "regional_gate":
 		var gate: Dictionary = ECONOMY.regional_gate_connection(state, int(ship["owner"]), target)
@@ -372,15 +376,16 @@ func draw_group_formation_ghosts(state: Dictionary, viewport_bounds: Rect2, sele
 		if (order.get("kind", "") == "position" and ship.has("local_move_target")) or (order.get("kind", "") == "patrol" and ship.has("patrol_from")):
 			draw_formation_order_ghost(ship, order, bounds)
 
-# Resolve entity targets using the frame's existing service references and
-# visible poses. A lost/hidden target or an order without a fixed location
-# stays in the numbered chain as a label, never a guessed destination.
-func _queue_endpoint(state: Dictionary, graph: Dictionary, ship: Dictionary, order: Dictionary, poses: Dictionary, refs: Dictionary, fog_visible: Callable, pending: bool) -> Vector2:
+# Use visible poses and service refs, or a current sensor point for attacks.
+# Orders without an observable endpoint stay in the chain as labels.
+func _queue_endpoint(state: Dictionary, graph: Dictionary, ship: Dictionary, order: Dictionary, poses: Dictionary, refs: Dictionary, sensed_points: Dictionary, fog_visible: Callable, pending: bool) -> Vector2:
 	var kind: String = str(order.get("kind", ""))
 	var target: int = int(order.get("target", -1))
 	if kind in ["attack", "follow", "repair", "deposit", "warp_travel"]:
 		var ref: Dictionary = refs.get(target, {})
 		if ref.is_empty():
+			if kind == "attack":
+				return sensed_points.get(target, Vector2.INF)
 			return Vector2.INF
 		if ref.get("kind", "") == "ship":
 			return poses[target]["point"] if poses.has(target) else Vector2.INF
@@ -407,7 +412,7 @@ func _add_queue_leg(legs: Dictionary, step: int, anchor: Vector2, start: Vector2
 	leg["sum"] += start
 	leg["count"] = int(leg["count"]) + 1
 
-func draw_queued_chains(canvas: CanvasItem, state: Dictionary, poses: Dictionary, refs: Dictionary, selected_units: Array[int], viewport_bounds: Rect2, fog_visible: Callable) -> void:
+func draw_queued_chains(canvas: CanvasItem, state: Dictionary, poses: Dictionary, refs: Dictionary, sensed_points: Dictionary, selected_units: Array[int], viewport_bounds: Rect2, fog_visible: Callable) -> void:
 	if selected_units.is_empty():
 		return
 	var selected: Dictionary = {}
@@ -442,7 +447,7 @@ func draw_queued_chains(canvas: CanvasItem, state: Dictionary, poses: Dictionary
 			endpoint = screen_point.call(ship["launch_rally"]["point"])
 			active_tint = Color("#ff605c")
 		elif ECONOMY._unit_order_running(ship):
-			endpoint = _queue_endpoint(state, graph, ship, active, poses, refs, fog_visible, false)
+			endpoint = _queue_endpoint(state, graph, ship, active, poses, refs, sensed_points, fog_visible, false)
 			if ship.has("patrol_from") and bool(ship.get("patrol_returning", false)):
 				endpoint = screen_point.call(ship["patrol_start_point"])
 		if endpoint.is_finite():
@@ -452,7 +457,7 @@ func draw_queued_chains(canvas: CanvasItem, state: Dictionary, poses: Dictionary
 		for index in range(queue.size()):
 			var pending: Dictionary = queue[index]
 			var kind: String = str(pending.get("kind", ""))
-			endpoint = _queue_endpoint(state, graph, ship, pending, poses, refs, fog_visible, true)
+			endpoint = _queue_endpoint(state, graph, ship, pending, poses, refs, sensed_points, fog_visible, true)
 			var tint: Color = order_color(ship, pending)
 			var ghost: bool = endpoint.is_finite() and (kind == "position" and selected_units.size() == 1 or kind in ["position", "patrol"] and pending.has("heading"))
 			var heading: Vector2 = pending.get("heading", endpoint - start if endpoint.is_finite() else Vector2.ZERO)
