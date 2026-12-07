@@ -1053,6 +1053,8 @@ A running log of potential issues, UX improvements and gameplay ideas noticed du
 
 ## Playtest and design observations
 
+- Laigter preview color is baked from its preview lamps, not an emissive mask. If a hull needs permanent colored lamps independent of star direction, author a separate emission map rather than reusing `_v`.
+
 - Rendered lighting fixture: the procedural probe falls below the usable-pixel threshold at some bearings. The same eight probe groups failed on v0.229.0 and the freighter art update; all other groups passed. Review probe sampling separately from hull material changes.
 
 - REG-2 cutover follow-up: the Imperial capital now starts with one Large Shipyard, Agriculture and a Warehouse. Check crystal supply, market behavior and military reinforcement pacing across regional and nonregional maps before retiring remaining legacy resource paths.

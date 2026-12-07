@@ -975,6 +975,32 @@ func _lighting_capture(viewport: SubViewport) -> Image:
 func _lighting_luma(c: Color) -> float:
 	return c.r * 0.2126 + c.g * 0.7152 + c.b * 0.0722
 
+func _lighting_normal_response(viewport: SubViewport, batches: LIGHT_BATCHES, art: HULL_ART) -> float:
+	var center := Vector2(384, 384)
+	var texture: Texture2D = art.hull_texture("ship", Color("#63a9df"), true)
+	batches.begin_frame()
+	batches.queue_overview_hull(texture, center, 0.0, 128.0)
+	batches.set_world_lights([[center + Vector2(-240, -150), 1400.0, Color("#ffe6bb"), 1.55, 0.0, true]])
+	batches.flush_world(0.0, art)
+	var material: ShaderMaterial = batches.overview_batches[texture].material
+	var normal: Texture2D = material.get_shader_parameter("normal_map")
+	var flat := Image.create_empty(normal.get_width(), normal.get_height(), false, Image.FORMAT_RGB8)
+	flat.fill(Color(0.5, 0.5, 1.0))
+	var authored: Image = await _lighting_capture(viewport)
+	material.set_shader_parameter("normal_map", ImageTexture.create_from_image(flat))
+	var flattened: Image = await _lighting_capture(viewport)
+	material.set_shader_parameter("normal_map", normal)
+	# Isolate the normal map's contribution without changing albedo, depth or light.
+	var total: float = 0.0
+	var count: int = 0
+	for y in range(256, 512):
+		for x in range(256, 512):
+			var pixel: Color = authored.get_pixel(x, y)
+			if pixel.a >= 0.95:
+				total += absf(_lighting_luma(pixel) - _lighting_luma(flattened.get_pixel(x, y)))
+				count += 1
+	return total / float(count) if count > 2000 else 0.0
+
 func _lighting_measure(reference: Image, dark: Image, lit: Image, sample: Dictionary, star: Vector2) -> Dictionary:
 	var center: Vector2 = sample["center"]
 	var extent: float = sample["extent"]
@@ -1030,6 +1056,11 @@ func _run_lighting_test() -> void:
 	var art = HULL_ART.new()
 	var batches = LIGHT_BATCHES.new()
 	batches.build(canvas)
+	var normal_response: float = await _lighting_normal_response(viewport, batches, art)
+	print("LIGHTING FREIGHTER NORMAL RESPONSE ", normal_response)
+	var relief_passed: bool = normal_response >= 0.03
+	if not relief_passed:
+		push_error("Freighter normal map did not contribute enough visible surface relief.")
 	var celestial = LIGHT_CELESTIAL.new()
 	var star := Vector2(viewport.size) * 0.5 - Vector2(18.0, 12.0)
 	var tint := Color("#ffe6bb")
@@ -1101,7 +1132,7 @@ func _run_lighting_test() -> void:
 	var rock_reference := ShaderMaterial.new()
 	rock_reference.shader = rock_reference_shader
 	var results: Array[Dictionary] = []
-	var all_valid: bool = true
+	var all_valid: bool = relief_passed
 	# All eight azimuths for each hull at four distinct absolute headings,
 	# at two rendered sizes. Keep ring populations independent of heading.
 	for size_index in range(2):
@@ -1218,7 +1249,7 @@ func _run_lighting_test() -> void:
 				all_valid = all_valid and passed
 				print("LIGHTING GROUP ", key, " ", JSON.stringify(groups[key]))
 	all_valid = all_valid and results.size() == kinds.size() * 64
-	var report := {"passed": all_valid, "kinds": kinds, "case_count": results.size(), "groups": groups, "cases": results, "criterion": "8 valid and 8 correct bearings per group; aggregate near response >1.15*far response"}
+	var report := {"passed": all_valid, "freighter_normal_response": normal_response, "kinds": kinds, "case_count": results.size(), "groups": groups, "cases": results, "criterion": "8 valid and 8 correct bearings per group; aggregate near response >1.15*far response"}
 	var file := FileAccess.open(output.path_join("report.json"), FileAccess.WRITE)
 	if file == null:
 		push_error("Could not write lighting report.")

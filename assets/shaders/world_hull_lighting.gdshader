@@ -3,7 +3,7 @@ render_mode unshaded;
 uniform bool authored_sprite = false;
 uniform sampler2D normal_map : filter_nearest;
 uniform sampler2D occlusion_map : filter_nearest;
-uniform sampler2D height_map : filter_nearest;
+uniform sampler2D height_map : filter_nearest, repeat_disable;
 uniform sampler2D specular_map : filter_nearest;
 uniform vec4 light_points[16];
 uniform vec4 light_colors[16];
@@ -49,6 +49,7 @@ vec3 compress_highlights(vec3 rgb) {
 	return rgb;
 }
 vec3 surface_lighting(vec2 pos, vec2 axis_x, vec2 axis_y, vec3 normal, vec3 geometric_normal, vec2 local_offset, vec3 albedo, float specular, vec3 ambient, float ao) {
+	bool authored_hull = authored_sprite && !spherical_surface;
 	vec3 diffuse_light = ambient;
 	vec3 shine = vec3(0.0);
 	for (int i = 0; i < 16; i++) {
@@ -81,19 +82,18 @@ vec3 surface_lighting(vec2 pos, vec2 axis_x, vec2 axis_y, vec3 normal, vec3 geom
 				visibility = mix(0.15, 1.0, smoothstep(-0.55, 0.55, dot(local_offset, direction.xy)));
 			}
 			float lambert = max(0.0, dot(normal, direction));
-			if (stellar && authored_sprite && !spherical_surface) {
-				// Broad illumination follows the actual star-facing half of the hull.
-				// Authored normals provide detail, not the direction of the terminator.
+			if (stellar && authored_hull) {
+				// Keep a broad star-facing contribution without drowning out the relief.
 				float facing = smoothstep(-0.55, 0.55, dot(local_offset, direction.xy));
-				lambert = mix(lambert, 0.08 + 0.82 * facing, 0.80);
+				lambert = mix(lambert, 0.08 + 0.82 * facing, 0.35);
 			}
 			vec3 energy = light_colors[i].rgb * strength * visibility;
 			diffuse_light += energy * lambert;
 			vec3 half_vector = normalize(direction + vec3(0.0, 0.0, 1.0));
-			shine += energy * pow(max(0.0, dot(normal, half_vector)), 24.0) * specular * 0.12;
+			shine += energy * pow(max(0.0, dot(normal, half_vector)), authored_hull ? 16.0 : 24.0) * specular * (authored_hull ? 0.25 : 0.12);
 		}
 	}
-	return albedo * diffuse_light * ao + shine;
+	return albedo * diffuse_light * (authored_hull ? 1.0 : ao) + shine;
 }
 
 void vertex() {
@@ -172,22 +172,17 @@ void fragment() {
 		lit = surface_lighting(surface_position, surface_axis_x, surface_axis_y, n, geometric, vec2(0.0), base.rgb, specular, vec3(0.20, 0.21, 0.23), ao);
 	} else if (authored_sprite) {
 		vec3 n = texture(normal_map, UV).rgb * 2.0 - 1.0;
-		// The three exported hull normal maps encode lateral slopes
-		// opposite to the outward height normal in our tangent space.
-		// Correct the normal, not the light or the geometric facing gate.
-		n.xy = -n.xy;
+		// The export stores depth, so increasing depth points away from a ridge.
 		vec2 pixel = TEXTURE_PIXEL_SIZE;
 		float dx = texture(height_map, UV + vec2(pixel.x, 0.0)).r - texture(height_map, UV - vec2(pixel.x, 0.0)).r;
 		float dy = texture(height_map, UV + vec2(0.0, pixel.y)).r - texture(height_map, UV - vec2(0.0, pixel.y)).r;
-		n = normalize(n + vec3(-dx * 0.05, dy * 0.05, 0.38));
-		float ao = mix(0.62, 1.0, texture(occlusion_map, UV).r);
+		n = normalize(n + vec3(dx, -dy, 0.0) * 0.18);
+		float ao = texture(occlusion_map, UV).r;
 		float specular = texture(specular_map, UV).r;
 		// _v is an offline preview, not a material input. TEXTURE is the
 		// empire-decaled diffuse map; only explicit world lights emit light.
-		lit = surface_lighting(ship_pos, ship_axis_x, ship_axis_y, n, n, (UV - vec2(0.5)) * vec2(2.0, -2.0), base.rgb, specular * 0.45, vec3(0.20, 0.21, 0.23), ao);
-		// Soft hull-local fill preserves silhouettes in deep space without
-		// illuminating nearby objects or consuming a world light slot.
-		lit += base.rgb * (0.0855 + 0.0531 * max(0.0, n.z));
+		vec3 ambient = vec3(0.20, 0.21, 0.23) * mix(0.45, 1.0, ao);
+		lit = surface_lighting(ship_pos, ship_axis_x, ship_axis_y, n, n, (UV - vec2(0.5)) * vec2(2.0, -2.0), base.rgb, specular, ambient, ao);
 	}
 	// Every visible hull and structure gets a centered local fill, even when
 	// its nearby-world-light slot is omitted by the bounded light budget.
