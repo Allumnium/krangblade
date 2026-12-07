@@ -77,19 +77,20 @@ func draw_sector_target(graph: Dictionary, node: int, tint: Color, drawn: Dictio
 	map_canvas.draw_arc(center, 4.5, 0.0, TAU, 20, Color(tint, 0.60), 0.9, true)
 	map_canvas.draw_circle(center, 1.0, Color(tint, 0.65))
 
-func draw_formation_preview(state: Dictionary, formation_button: int, formation_length: float, formation_mode: String, formation_path: PackedVector2Array, formation_orders: Callable, _selected_owned_units: Callable) -> void:
-	if formation_button == 0:
-		return
+func draw_formation_preview(state: Dictionary, formation_mode: String, formation_path: PackedVector2Array, formation_orders: Callable) -> void:
 	var entries: Array = formation_orders.call(state)
 	if entries.is_empty():
 		return
 	var color: Color = Color("#b880fa") if formation_mode == "patrol" else Color("#ff605c") if formation_mode == "attack" else HUD.ACCENT
 	if bool(entries[0].get("single_element", false)):
-		draw_command_line(map_canvas, formation_path[0], formation_path[-1], color)
+		draw_command_line(map_canvas, screen_point.call(formation_path[0]), screen_point.call(formation_path[-1]), color)
 	else:
 		# Preserve the drag shape, using the same command dash style.
+		var previous: Vector2 = screen_point.call(formation_path[0])
 		for i in range(1, formation_path.size()):
-			draw_command_line(map_canvas, formation_path[i - 1], formation_path[i], color)
+			var point: Vector2 = screen_point.call(formation_path[i])
+			draw_command_line(map_canvas, previous, point, color)
+			previous = point
 	for entry in entries:
 		var order: Dictionary = entry["order"]
 		var point: Vector2 = screen_point.call(order["point"])

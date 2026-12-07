@@ -7,6 +7,7 @@ const SNAPSHOT_SECONDS: float = 0.2
 const THRUST_FADE_RATE: float = 5.0
 const THRUST_DEAD_ZONE: float = 0.06
 const CRUISE_THRUST_MAX: float = 0.28
+const DRIFT_BLEND_SECONDS: float = 0.25
 
 var pose_frame: int = -1
 var pose_revision: Array = []
@@ -35,7 +36,10 @@ func advance(delta: float) -> void:
 		# remains until a new authoritative velocity sample changes it.
 		var thrust: float = float(visual.get("thrust", 0.0)) * exp(-delta * THRUST_FADE_RATE)
 		visual["thrust"] = thrust
-		if float(visual["age"]) < duration or thrust > 0.001:
+		var drift_goal: float = visual["drift_target"]
+		var drift: float = move_toward(float(visual["drift_weight"]), drift_goal, delta / DRIFT_BLEND_SECONDS)
+		visual["drift_weight"] = drift
+		if float(visual["age"]) < duration or thrust > 0.001 or drift != drift_goal:
 			remaining.append(id)
 		else:
 			visual["thrust"] = 0.0
@@ -57,6 +61,12 @@ func turn_thrust_for(id: int) -> float:
 
 func thrust_for(id: int) -> float:
 	return clampf(thrust_vector_for(id).length() + absf(turn_thrust_for(id)) * 0.35, 0.0, 1.0)
+
+static func _idle_drift_weight(thrust: Vector2, torque: float) -> float:
+	return 1.0 - smoothstep(0.015, 0.12, thrust.length() + absf(torque) * 0.35)
+
+func drift_weight_for(id: int) -> float:
+	return float(ship_visuals.get(id, {}).get("drift_weight", 1.0))
 
 func target_position(id: int) -> Vector2:
 	var visual: Dictionary = ship_visuals.get(id, {})
@@ -101,8 +111,9 @@ func sync(state: Dictionary, session: Node) -> void:
 			# acceleration estimate stable across rendering rates and peers.
 			var revision: int = int(sample.get("revision", session.get("motion_base_revision") if guest else session.get("motion_revision")))
 			var speed: int = int(state.get("time_speed", 1))
+			var drift_target: float = _idle_drift_weight(authority_thrust, authority_torque) if speed > 0 else 1.0
 			if previous.is_empty():
-				updated[id] = {"from": target, "to": target, "age": interval, "duration": interval, "heading": heading, "motion_revision": revision, "motion_point": target, "motion_speed": speed, "velocity": Vector2.ZERO, "authority_velocity": authority_velocity, "authority_omega": authority_omega, "authority_thrust": authority_thrust if speed > 0 else Vector2.ZERO, "authority_torque": authority_torque if speed > 0 else 0.0, "thrust": 0.0, "cruise": 0.0}
+				updated[id] = {"from": target, "to": target, "age": interval, "duration": interval, "heading": heading, "motion_revision": revision, "motion_point": target, "motion_speed": speed, "velocity": Vector2.ZERO, "authority_velocity": authority_velocity, "authority_omega": authority_omega, "authority_thrust": authority_thrust if speed > 0 else Vector2.ZERO, "authority_torque": authority_torque if speed > 0 else 0.0, "thrust": 0.0, "cruise": 0.0, "drift_weight": drift_target, "drift_target": drift_target}
 				continue
 			var prior_revision: int = int(previous.get("motion_revision", revision))
 			if speed <= 0 or int(previous.get("motion_speed", speed)) != speed or revision < prior_revision:
@@ -147,8 +158,9 @@ func sync(state: Dictionary, session: Node) -> void:
 			previous["heading"] = heading
 			previous["authority_thrust"] = authority_thrust if speed > 0 else Vector2.ZERO
 			previous["authority_torque"] = authority_torque if speed > 0 else 0.0
+			previous["drift_target"] = drift_target
 			updated[id] = previous
-			if float(previous["age"]) < float(previous["duration"]) or float(previous.get("thrust", 0.0)) > 0.001:
+			if float(previous["age"]) < float(previous["duration"]) or float(previous.get("thrust", 0.0)) > 0.001 or previous["drift_weight"] != drift_target:
 				next_active_ids.append(id)
 	ship_visuals = updated
 	active_visual_ids = next_active_ids

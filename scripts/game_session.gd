@@ -191,28 +191,31 @@ func can_save_game() -> bool:
 func can_load_game() -> bool:
 	return not _save_pending and (phase == "offline" or (is_solo and phase == "match" and game_mode != RULES.MODE_ARENA))
 
-func request_save_game(slot: String) -> void:
-	if not can_save_game() or slot not in SAVES.MANUAL_SLOTS or _save_pending:
+func request_save_game(slot: String, display_name: String) -> void:
+	if not can_save_game() or _save_pending:
 		save_finished.emit("Cannot save now.", false)
+		return
+	if not SAVES.valid_manual_slot(slot) or not SAVES.valid_display_name(display_name):
+		save_finished.emit("Invalid save name or ID.", false)
 		return
 	if threaded_authority_active:
 		_save_pending = true
-		_authority_jobs.append({"kind": "save", "slot": slot})
+		_authority_jobs.append({"kind": "save", "slot": slot, "display_name": display_name})
 		_pump_authority_jobs()
 	else:
-		_finish_save_game(slot, economy)
+		_finish_save_game(slot, display_name, economy)
 
 func _save_payload(state: Dictionary) -> Dictionary:
 	return {"state": state, "players": players, "mode": game_mode, "layout": map_layout,
 		"pirates": pirate_level, "settings": map_settings, "seed": lobby_map_seed,
 		"tutorial": tutorial_active, "chapter": campaign_preview_chapter}
 
-func _finish_save_game(slot: String, state: Dictionary) -> void:
+func _finish_save_game(slot: String, display_name: String, state: Dictionary) -> void:
 	_save_pending = false
 	if not state.get("match_result", {}).is_empty():
 		save_finished.emit("Cannot save a finished match.", false)
 		return
-	var success: bool = SAVES.save_match(slot, _save_payload(state))
+	var success: bool = SAVES.save_match(slot, _save_payload(state), display_name)
 	save_finished.emit("Game saved." if success else "Could not write save.", success)
 
 func load_game(slot: String) -> String:
@@ -1974,7 +1977,7 @@ func _process(_delta: float) -> void:
 			economy = result["snapshot"]
 			_publish_economy()
 	elif result["kind"] == "save":
-		_finish_save_game(result["slot"], result["snapshot"])
+		_finish_save_game(result["slot"], result["display_name"], result["snapshot"])
 	else:
 		motion_revision += 1
 		diagnostic_sim_ms = float(result["sim_ms"])

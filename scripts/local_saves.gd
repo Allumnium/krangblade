@@ -1,9 +1,11 @@
 extends RefCounted
-## Local persistence only. Save slots are fixed names under one future Cloud root.
+## Local persistence under one future Cloud root. Display names are never paths.
 
 const ROOT := "user://saves"
 const CHECKPOINT := "checkpoint"
-const MANUAL_SLOTS: Array[String] = ["slot-1", "slot-2", "slot-3"]
+const LEGACY_SLOTS: Array[String] = ["slot-1", "slot-2", "slot-3"]
+const MANUAL_PREFIX := "manual-"
+const MAX_NAME_LENGTH := 64
 const MAGIC := 0x534f4c53
 const FORMAT := 1
 const MAX_HEADER := 4096
@@ -15,7 +17,54 @@ static func _path(slot: String) -> String:
 	return directory.path_join(slot + ".solsave")
 
 static func valid_slot(slot: String) -> bool:
-	return slot == CHECKPOINT or slot in MANUAL_SLOTS
+	return slot == CHECKPOINT or valid_manual_slot(slot)
+
+static func valid_manual_slot(slot: String) -> bool:
+	if slot in LEGACY_SLOTS:
+		return true
+	if not slot.begins_with(MANUAL_PREFIX) or slot.length() != MANUAL_PREFIX.length() + 32:
+		return false
+	for i in range(MANUAL_PREFIX.length(), slot.length()):
+		if not slot[i] in "0123456789abcdef":
+			return false
+	return true
+
+static func new_manual_slot() -> String:
+	var bytes := Crypto.new().generate_random_bytes(16)
+	if bytes.size() != 16:
+		return ""
+	var slot: String = MANUAL_PREFIX + bytes.hex_encode()
+	return "" if FileAccess.file_exists(_path(slot)) else slot
+
+static func valid_display_name(display_name: String) -> bool:
+	return not display_name.strip_edges().is_empty() and display_name.length() <= MAX_NAME_LENGTH \
+		and not display_name.contains("\n") and not display_name.contains("\r") and not display_name.contains("\t")
+
+static func manual_matches() -> Array[Dictionary]:
+	var entries: Array[Dictionary] = []
+	if not DirAccess.dir_exists_absolute(directory):
+		return entries
+	for filename in DirAccess.get_files_at(directory):
+		if filename.get_extension() != "solsave":
+			continue
+		var slot: String = filename.get_basename()
+		if not valid_manual_slot(slot):
+			continue
+		var info: Dictionary = match_info(slot)
+		if not info.is_empty():
+			entries.append({"slot": slot, "info": info})
+	entries.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var a_time: int = int(a["info"].get("saved_at_ms", int(a["info"].get("saved_at", 0)) * 1000))
+		var b_time: int = int(b["info"].get("saved_at_ms", int(b["info"].get("saved_at", 0)) * 1000))
+		return a_time > b_time if a_time != b_time else a["slot"] < b["slot"])
+	return entries
+
+static func display_title(slot: String, info: Dictionary) -> String:
+	if slot == CHECKPOINT:
+		return "Campaign checkpoint"
+	if info.has("name"):
+		return info["name"]
+	return "Slot %s" % slot.get_slice("-", 1) if slot in LEGACY_SLOTS else "Unnamed save"
 
 static func _error(message: String) -> Dictionary:
 	return {"error": message}
@@ -76,12 +125,16 @@ static func _read(path: String, header_only: bool) -> Dictionary:
 	var data: Variant = bytes_to_var(bytes)
 	return data if data is Dictionary else _error("Save is damaged.")
 
-static func save_match(slot: String, data: Dictionary) -> bool:
-	if not valid_slot(slot):
+static func save_match(slot: String, data: Dictionary, display_name: String = "") -> bool:
+	if not valid_slot(slot) or (not display_name.is_empty() and not valid_display_name(display_name)):
 		return false
 	var state: Dictionary = data["state"]
-	return _write(_path(slot), {"chapter": data["chapter"], "tutorial": data["tutorial"], "elapsed": state["elapsed"],
-		"saved_at": int(Time.get_unix_time_from_system())}, data)
+	var now: float = Time.get_unix_time_from_system()
+	var header := {"chapter": data["chapter"], "tutorial": data["tutorial"], "elapsed": state["elapsed"],
+		"saved_at": int(now), "saved_at_ms": int(now * 1000.0)}
+	if not display_name.is_empty():
+		header["name"] = display_name.strip_edges()
+	return _write(_path(slot), header, data)
 
 static func match_info(slot: String) -> Dictionary:
 	if not valid_slot(slot):
@@ -89,6 +142,10 @@ static func match_info(slot: String) -> Dictionary:
 	var info := _read(_path(slot), true)
 	if not info.is_empty() and not info.has("error"):
 		if not info.get("chapter") is int or not info.get("tutorial") is bool or not info.get("elapsed") is float or not is_finite(info["elapsed"]) or not info.get("saved_at") is int:
+			return _error("Save is damaged.")
+		if info.has("name") and (not info["name"] is String or not valid_display_name(info["name"])):
+			return _error("Save is damaged.")
+		if info.has("saved_at_ms") and not info["saved_at_ms"] is int:
 			return _error("Save is damaged.")
 	return info
 

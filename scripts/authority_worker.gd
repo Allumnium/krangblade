@@ -192,6 +192,7 @@ func _execute(state: Dictionary, job: Dictionary) -> Dictionary:
 	var result: Dictionary = {"kind": job["kind"], "thread_id": OS.get_thread_caller_id()}
 	if job["kind"] == "save":
 		result["slot"] = job["slot"]
+		result["display_name"] = job["display_name"]
 		result["snapshot"] = _copy_snapshot(state)
 		return result
 	if job["kind"] == "command":

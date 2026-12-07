@@ -22,16 +22,20 @@ func _wait_for(predicate: Callable) -> bool:
 
 func _run() -> void:
 	SAVES.directory = "user://save-test-%d" % OS.get_process_id()
+	if not _check(SAVES.manual_matches().is_empty(), "A fresh profile already lists saves."):
+		return
 	session = root.get_node("GameSession")
 	session.save_finished.connect(func(message: String, success: bool) -> void: save_result = [success, message])
 	if not await _threaded_solo():
 		return
 	if not await _campaign():
 		return
-	for slot in [SAVES.CHECKPOINT, "slot-1", "slot-2", "campaign"]:
+	for entry in SAVES.manual_matches():
+		DirAccess.remove_absolute(SAVES.directory.path_join(str(entry["slot"]) + ".solsave"))
+	for slot in [SAVES.CHECKPOINT, "campaign"]:
 		DirAccess.remove_absolute(SAVES.directory.path_join(slot + ".solsave"))
 	DirAccess.remove_absolute(SAVES.directory)
-	print("PASS: local game saves, authority FIFO, restart, checkpoints, progression and corrupt-save rejection")
+	print("PASS: named and legacy saves, overwrite, authority FIFO, restart, checkpoints, progression and corrupt-save rejection")
 	quit()
 
 func _threaded_solo() -> bool:
@@ -42,17 +46,20 @@ func _threaded_solo() -> bool:
 	if not _check(await _wait_for(func() -> bool: return session.economy.get("time_speed") == 0), "Authority did not pause."):
 		return false
 	session.request_operation(0, "attachment", "industry:4")
-	session.request_save_game("slot-1")
+	var slot: String = SAVES.new_manual_slot()
+	session.request_save_game(slot, "Frontier / opening")
 	if not _check(await _wait_for(func() -> bool: return not save_result.is_empty()) and bool(save_result[0]), "Threaded save failed: %s" % [save_result]):
 		return false
-	var saved: Dictionary = SAVES.load_match("slot-1")
-	if not _check(ECON.has_queued_job(saved["state"]["planets"][0], "attachment", "industry"), "Save overtook an accepted order."):
+	var saved: Dictionary = SAVES.load_match(slot)
+	if not _check(SAVES.match_info(slot).get("name") == "Frontier / opening" and ECON.has_queued_job(saved["state"]["planets"][0], "attachment", "industry"), "Threaded save lost its name or overtook an accepted order."):
+		return false
+	if not await _named_saves(slot, saved):
 		return false
 	var elapsed: float = float(saved["state"]["elapsed"])
 	var job: Dictionary = saved["state"]["planets"][0]["queue"][0]
 	session.leave_solo()
 	await scene_changed
-	if not _check(session.load_game("slot-1").is_empty(), "Could not restore solo save from offline."):
+	if not _check(session.load_game("slot-1").is_empty(), "Could not restore a legacy save from offline."):
 		return false
 	await scene_changed
 	var restored: Dictionary = session.economy
@@ -61,18 +68,36 @@ func _threaded_solo() -> bool:
 	session.request_time_speed(5)
 	if not _check(await _wait_for(func() -> bool: return ECON.attachment_at_port(session.economy["planets"][0], 4).get("kind") == "industry"), "Restored simulation did not finish the queued construction."):
 		return false
-	var path: String = SAVES.directory.path_join("slot-1.solsave")
+	var path: String = SAVES.directory.path_join(slot + ".solsave")
 	var file := FileAccess.open(path, FileAccess.READ_WRITE)
 	file.seek_end(-1)
 	var last: int = file.get_8()
 	file.seek_end(-1)
 	file.store_8(last ^ 0xff)
 	file.close()
-	if not _check(session.load_game("slot-1") == "Save is damaged." and session.phase == "match" and ECON.attachment_at_port(session.economy["planets"][0], 4).get("kind") == "industry", "A corrupt load replaced a live match."):
+	if not _check(session.load_game(slot) == "Save is damaged." and session.phase == "match" and ECON.attachment_at_port(session.economy["planets"][0], 4).get("kind") == "industry", "A corrupt load replaced a live match."):
 		return false
 	session.leave_solo()
 	await scene_changed
 	return true
+
+func _named_saves(first_slot: String, saved: Dictionary) -> bool:
+	var legacy := {"chapter": 0, "tutorial": false, "elapsed": saved["state"]["elapsed"], "saved_at": 1}
+	if not _check(SAVES._write(SAVES.directory.path_join("slot-1.solsave"), legacy, saved), "Could not write a legacy fixture."):
+		return false
+	for i in range(4):
+		save_result.clear()
+		session.request_save_game(SAVES.new_manual_slot(), "Expedition %d" % (i + 1))
+		if not _check(await _wait_for(func() -> bool: return not save_result.is_empty()) and bool(save_result[0]), "A new named save failed."):
+			return false
+	save_result.clear()
+	session.request_save_game(first_slot, "Frontier return")
+	if not _check(await _wait_for(func() -> bool: return not save_result.is_empty()) and bool(save_result[0]), "Could not overwrite the original named save."):
+		return false
+	var entries := SAVES.manual_matches()
+	if not _check(entries.size() == 6 and entries[0]["slot"] == first_slot and entries[0]["info"]["name"] == "Frontier return" and SAVES.display_title(entries[-1]["slot"], entries[-1]["info"]) == "Slot 1", "Named saves were lost, misordered, duplicated or broke legacy discovery."):
+		return false
+	return _check(not SAVES.valid_manual_slot("../campaign") and not SAVES.valid_manual_slot(SAVES.CHECKPOINT), "Manual save IDs accepted a path or a reserved ID.")
 
 func _campaign() -> bool:
 	session.threaded_authority_requested = false
@@ -87,7 +112,8 @@ func _campaign() -> bool:
 	mission["objectives"][0]["status"] = "complete"
 	mission["flags"]["rescue_available"] = true
 	mission["objectives"][1]["status"] = "active"
-	session.request_save_game("slot-2")
+	var slot: String = SAVES.new_manual_slot()
+	session.request_save_game(slot, "Chapter 1")
 	if not _check(await _wait_for(func() -> bool: return SAVES.load_match(SAVES.CHECKPOINT).get("state", {}).get("campaign_mission", {}).get("flags", {}).get("rescue_available", false)), "Finishing an objective did not replace the checkpoint."):
 		return false
 	state["match_result"] = {"reason": "campaign_failed", "team": 0, "winner": 0}
@@ -103,7 +129,7 @@ func _campaign() -> bool:
 		return false
 	session.leave_solo()
 	await scene_changed
-	if not _check(session.load_game("slot-2").is_empty() and session.campaign_progress()["chapter"] == 2, "An older manual save rewound the campaign frontier."):
+	if not _check(session.load_game(slot).is_empty() and session.campaign_progress()["chapter"] == 2, "An older manual save rewound the campaign frontier."):
 		return false
 	await scene_changed
 	session.leave_solo()

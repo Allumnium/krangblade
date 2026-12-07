@@ -473,14 +473,14 @@ func _run() -> void:
 	var mining_loop := load(sfx.MINING_LOOP_PATH) as AudioStreamMP3
 	assert(mining_loop != null and mining_loop.get_length() > 0.0 and mining_loop.loop)
 	assert(not sfx.CUES.has("mining"))
-	# Verify independent audio preferences and routing without writing user files.
+	# Stale split preferences must not leave one bus hidden or muted.
 	var audio_settings = preload("res://scripts/match_settings.gd").new()
 	audio_settings.settings.set_value("audio", "sfx", 35.0)
 	audio_settings.settings.set_value("audio", "sfx_muted", true)
-	audio_settings._read_audio_settings()
-	assert(audio_settings.ui_volume == 35.0 and audio_settings.ui_muted)
 	audio_settings.settings.set_value("audio", "ui", 75.0)
 	audio_settings.settings.set_value("audio", "ui_muted", false)
+	audio_settings.settings.set_value("audio", "voices", 40.0)
+	audio_settings.settings.set_value("audio", "assistant_muted", true)
 	audio_settings._read_audio_settings()
 	var audio_music := AudioStreamPlayer.new()
 	root.add_child(audio_music)
@@ -489,9 +489,14 @@ func _run() -> void:
 	var world_bus: int = AudioServer.get_bus_index("SFX")
 	var ui_bus: int = AudioServer.get_bus_index("UI")
 	assert(world_bus >= 0 and ui_bus >= 0 and world_bus != ui_bus)
-	assert(AudioServer.is_bus_mute(world_bus) and not AudioServer.is_bus_mute(ui_bus))
+	assert(AudioServer.is_bus_mute(world_bus) and AudioServer.is_bus_mute(ui_bus))
 	assert(is_equal_approx(AudioServer.get_bus_volume_db(world_bus), linear_to_db(0.35)))
-	assert(is_equal_approx(AudioServer.get_bus_volume_db(ui_bus), linear_to_db(0.75)))
+	assert(is_equal_approx(AudioServer.get_bus_volume_db(ui_bus), linear_to_db(0.35)))
+	var voices_bus: int = AudioServer.get_bus_index("Voices")
+	var assistant_bus: int = AudioServer.get_bus_index("Assistant Voice")
+	assert(not AudioServer.is_bus_mute(voices_bus) and not AudioServer.is_bus_mute(assistant_bus))
+	assert(is_equal_approx(AudioServer.get_bus_volume_db(voices_bus), linear_to_db(0.40)))
+	assert(is_equal_approx(AudioServer.get_bus_volume_db(assistant_bus), linear_to_db(0.40)))
 	var audio_mixer = sfx.new()
 	root.add_child(audio_mixer)
 	for voice in audio_mixer.world_pool:
@@ -506,19 +511,18 @@ func _run() -> void:
 	assert(sfx.projected_audio_offset(Vector2(110, 50), Vector2(120, 50), 2.0) == Vector2(-20, 0))
 	var blaster_sample: AudioStreamMP3 = audio_mixer.streams["blaster"][0] as AudioStreamMP3
 	assert(blaster_sample != null and not blaster_sample.loop and blaster_sample.get_length() > 0.0)
-	# Muting the world must not suppress interface playback, and vice versa.
+	# Effects mute suppresses both pools, while preserving their routing.
 	audio_mixer.play_cue("laser", 1.0, true)
 	audio_mixer.play_cue("click")
-	assert(audio_mixer.world_pool[0]["kind"] == "" and audio_mixer.ui_pool[0]["kind"] == "click")
-	AudioServer.set_bus_mute(world_bus, false)
-	AudioServer.set_bus_mute(ui_bus, true)
+	assert(audio_mixer.world_pool[0]["kind"] == "" and audio_mixer.ui_pool[0]["kind"] == "")
+	audio_settings.sfx_muted = false
+	audio_settings.apply_settings()
 	audio_mixer.set_world_view(Vector2.ZERO, 1000.0, 8.0, 2.0)
 	audio_mixer.play_cue("laser", 1.0, true, Vector2(50, 0))
 	assert(audio_mixer.world_pool[0]["point"] == Vector2(50, 0))
-	audio_mixer.play_cue("notice")
-	assert(audio_mixer.world_pool[0]["kind"] == "laser" and not audio_mixer.last_played.has("notice"))
+	audio_mixer.play_cue("click")
+	assert(audio_mixer.world_pool[0]["kind"] == "laser" and audio_mixer.ui_pool[0]["kind"] == "click")
 	# Restore neutral mixer state before continuing gameplay fixtures.
-	AudioServer.set_bus_mute(ui_bus, false)
 	AudioServer.set_bus_volume_db(world_bus, 0.0)
 	AudioServer.set_bus_volume_db(ui_bus, 0.0)
 	audio_music.free()
