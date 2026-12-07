@@ -127,6 +127,8 @@ func _lighting_material(kind: String, variant: int = 0) -> ShaderMaterial:
 		material.set_shader_parameter("specular_map", preload("res://assets/sprites/ag-module/pixellab-TOP-DOWN-ORTHOGRAPHIC-white-sp-1796612243152_s.png"))
 		material.set_shader_parameter("module_emitter", HULL_ART.AGRICULTURE_EMITTER)
 		material.set_shader_parameter("module_emitter_color", Vector3(0.25, 0.68, 0.43))
+	elif kind == "warehouse":
+		material.set_shader_parameter("normal_map", preload("res://assets/sprites/warehouse-module/pixellab-white-space-warehouse-with-red-1796612027006 (1)_n.png"))
 	return material
 
 func _harvester_map(atlas: Texture2D, variant: int = 0) -> Texture2D:
@@ -813,7 +815,7 @@ func _flush_hull_batches(hull_art: HULL_ART, instances: Dictionary, batches: Dic
 						break
 			else:
 				match hull_art.sprite_kind(texture):
-					"shipyard", "industry", "agriculture": shipyard_hulls.add_child(instance)
+					"shipyard", "industry", "agriculture", "warehouse": shipyard_hulls.add_child(instance)
 					"station": station_hulls.add_child(instance)
 					"pirate_base": outpost_hulls.add_child(instance)
 					_: map_canvas.add_child(instance)

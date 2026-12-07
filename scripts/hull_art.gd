@@ -11,6 +11,7 @@ const OUTPOST_SPRITE = preload("res://assets/sprites/space-station/pixellab-top-
 const SHIPYARD_SPRITE = preload("res://assets/sprites/shipyard/pixellab-top-down-rectangular-white-lar-1795940016505_d.png")
 const INDUSTRY_SPRITE = preload("res://assets/sprites/ind-module/pixellab-TOP-DOWN-ORTHOGRAPHIC-white-sp-1796612256343_d.png")
 const AGRICULTURE_SPRITE = preload("res://assets/sprites/ag-module/pixellab-TOP-DOWN-ORTHOGRAPHIC-white-sp-1796612243152_d.png")
+const WAREHOUSE_SPRITE = preload("res://assets/sprites/warehouse-module/pixellab-white-space-warehouse-with-red-1796612027006 (1).png")
 # Emitter centers and falloff radii in diffuse-map UV space.
 const INDUSTRY_EMITTER := Vector3(0.609, 0.582, 0.193)
 const AGRICULTURE_EMITTER := Vector3(0.307, 0.262, 0.234)
@@ -86,7 +87,7 @@ func variant_for(kind: String, owner: int = 0) -> int:
 func texture_variant(texture: Texture2D) -> int:
 	return int(sprite_variants.get(texture, DEFAULT_SPRITE_VARIANT))
 
-const AUTHORED_SPRITE_KINDS: Array[String] = ["science_ship", "fighter", "scout", "ship", "miner", "station", "shipyard", "pirate_base", "industry", "agriculture"]
+const AUTHORED_SPRITE_KINDS: Array[String] = ["science_ship", "fighter", "scout", "ship", "miner", "station", "shipyard", "pirate_base", "industry", "agriculture", "warehouse"]
 
 static func has_authored_sprite(kind: String) -> bool:
 	return kind in AUTHORED_SPRITE_KINDS
@@ -155,6 +156,8 @@ static func sprite_image(kind: String, variant: int = DEFAULT_SPRITE_VARIANT) ->
 		return INDUSTRY_SPRITE.get_image()
 	if kind == "agriculture":
 		return AGRICULTURE_SPRITE.get_image()
+	if kind == "warehouse":
+		return WAREHOUSE_SPRITE.get_image()
 	return SCIENCE_SPRITE.get_image()
 
 func sprite_texture(kind: String, empire: Color, owner: int = 0) -> Texture2D:
