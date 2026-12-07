@@ -38,6 +38,7 @@ const UI_COMMAND_DETAILS = {
 }
 const CODEX = preload("res://scripts/codex.gd")
 const BACKDROP = preload("res://scripts/space_background.gd")
+const NEBULA_VIEW = preload("res://scripts/nebula_view.gd")
 const PLANET = preload("res://assets/ui/planet.svg")
 const SFX = preload("res://scripts/match_sfx.gd")
 const MATCH_AUDIO_TRACKER = preload("res://scripts/match_audio_tracker.gd")
@@ -179,6 +180,7 @@ var background_music: AudioStreamPlayer
 
 var map_canvas: Control
 var space_backdrop: ColorRect
+var nebula_view := NEBULA_VIEW.new()
 var header_panel: PanelContainer
 var inspector_panel: PanelContainer
 var inspector_slot: Control
@@ -963,6 +965,7 @@ func _build_map_layers() -> void:
 	space_backdrop.name = "SpaceBackdrop"
 	add_child(space_backdrop)
 	space_backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(nebula_view)
 	_build_territory_layer()
 	map_canvas = Control.new()
 	add_child(map_canvas)
@@ -6530,6 +6533,7 @@ func _on_economy_changed() -> void:
 	publication_profile.clear()
 	_profiling_publication = true
 	var state: Dictionary = _state()
+	nebula_view.set_clouds(state.get("map", {}).get("nebulae", []))
 	if bool(session.get("tutorial_active")) and not state.is_empty():
 		var next_extent: Vector2 = state["map"]["size"]
 		if tutorial_map_extent != Vector2.ZERO and next_extent != tutorial_map_extent:
@@ -7337,6 +7341,7 @@ func _render_zoom() -> float:
 
 func _draw_map() -> void:
 	_begin_draw_projection()
+	nebula_view.project(_screen_point(Vector2.ZERO), _draw_fit * _draw_zoom)
 	_draw_map_content()
 	_draw_projection_active = false
 
