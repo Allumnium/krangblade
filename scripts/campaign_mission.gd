@@ -15,13 +15,19 @@ const ESCAPE_PURSUIT_LEASH: float = 3600.0
 const BOOST_DURATION: float = 10.0
 const BOOST_RANGE: float = RESCUE_CONTACT_RADIUS + 50.0
 const BOOST_SPEED_FACTOR: float = 1.65
+const FIGHTER_BOOST_COOLDOWN: float = 20.0
+const MISSILE_CAPACITY: int = 3
+const MISSILE_COOLDOWN: float = 20.0
+const GATE_SURVEY_RADIUS: float = 2200.0
 
 # Distinct campaign unit identities deliberately reuse proven hull behavior.
 # Never add these IDs to the standard shipyard recipe roster.
 const NAMED_UNITS = {
 	"scout_marcus": {"hull": "scout", "name": "Scout - Marcus", "voice": "marcus", "disbandable": false, "hp_multiplier": 1.0, "abilities": ["engine_boost"]},
+	"fighter_marcus": {"hull": "fighter", "name": "Fighter - Marcus", "voice": "marcus", "disbandable": false, "hp_multiplier": 1.5, "abilities": ["engine_boost", "relic_missile"]},
 	"rescue_transport": {"hull": "ship", "name": "Damaged Transport", "voice": "", "disbandable": false, "hp_multiplier": 1.0, "abilities": []},
-	"rescue_scavenger": {"hull": "fighter", "name": "Scavenger", "voice": "", "disbandable": false, "hp_multiplier": 1.0, "abilities": []}
+	"rescue_scavenger": {"hull": "fighter", "name": "Scavenger", "voice": "", "disbandable": false, "hp_multiplier": 1.0, "abilities": []},
+	"gate_sentry": {"hull": "fighter", "name": "Sentry", "voice": "", "disbandable": false, "hp_multiplier": 1.0, "abilities": []}
 }
 
 static func named_unit(id: String) -> Dictionary:
@@ -40,11 +46,11 @@ static func rescue_point(map_data: Dictionary) -> Vector2:
 static func _radio(key: String) -> Dictionary:
 	return DIALOGUE.live_action(1, key)
 
-static func definition(chapter: int, beacon_search: bool = true) -> Dictionary:
+static func definition(chapter: int, beacon_search: bool = true, gate_blockade: bool = true) -> Dictionary:
 	if chapter < 1 or chapter > 8:
 		return {}
 	if chapter == 1:
-		return {"chapter": 1, "seed": 8101, "layout": "Hub", "opponents": [],
+		var spec: Dictionary = {"chapter": 1, "seed": 8101, "layout": "Hub", "opponents": [],
 			"settings": {"size": "Compact", "ai_difficulty": "Easy"},
 			"fail_on_no_base": true, "capabilities": {"economy": false, "construction": false, "combat": false, "diplomacy": false, "research": false, "groups": false, "logistics": false},
 			"start_actions": [_radio("beacon_arrival" if beacon_search else "arrival"), _radio("arrival_reply")],
@@ -56,9 +62,27 @@ static func definition(chapter: int, beacon_search: bool = true) -> Dictionary:
 				{"id": "survey_gate", "text": "Discover the alternate gateway", "metric": "alternate_gate", "target": 1.0, "requires": ["rescue_escort"]},
 				{"id": "confirm_route", "text": "Travel through the alternate gateway", "metric": "scout_arrived", "target": 1.0, "requires": ["survey_gate"], "actions": [{"kind": "flag", "id": "route_surveyed"}, _radio("route_confirm"), _radio("route_reply")]}
 			]}
+		if gate_blockade:
+			var objectives: Array = spec["objectives"]
+			objectives[2]["actions"].pop_back()
+			objectives[3]["actions"] = [{"kind": "flag", "id": "blockade_surveyed"}, _radio("blockade"), _radio("relic")]
+			objectives[4]["requires"] = ["clear_blockade"]
+			objectives.insert(4, {"id": "collect_relic", "text": "Return to Meridian for the relic fighter", "metric": "fighter_ready", "target": 1.0,
+				"requires": ["survey_gate"], "actions": [{"kind": "unlock", "id": "combat"}, _radio("fighter_ready")]})
+			objectives.insert(5, {"id": "clear_blockade", "text": "Defeat the two pirates", "metric": "pirates_defeated", "target": 2.0,
+				"requires": ["collect_relic"], "actions": [{"kind": "flag", "id": "blockade_cleared"}, _radio("blockade_cleared")]})
+		return spec
 	return {"chapter": chapter, "seed": 8100 + chapter, "layout": "Hub", "opponents": [2],
 		"settings": {"size": "Compact", "ai_difficulty": "Easy"},
 		"objectives": [{"id": "preview", "text": "Preview transition (temporary)", "metric": "elapsed", "target": 5.0}]}
+
+static func blocked_gates(state: Dictionary) -> Dictionary:
+	var map_data: Dictionary = state.get("map", {})
+	var route: Dictionary = map_data.get("campaign_route", {})
+	if not route.has("primary_gate") or bool(state.get("campaign_mission", {}).get("flags", {}).get("blockade_cleared", false)):
+		return {}
+	var id: int = int(route["gate"])
+	return {id: true, int(map_data["gates"][id]["destination"]): true}
 
 static func begin(spec: Dictionary) -> Dictionary:
 	if spec.is_empty():

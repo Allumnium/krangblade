@@ -2692,6 +2692,17 @@ func _draw_convoy_trail(state: Dictionary) -> void:
 func _draw_escort_search(state: Dictionary, route: Dictionary, mission: Dictionary, read_beacon: bool, tint: Color) -> void:
 	var flags: Dictionary = mission["flags"]
 	if bool(flags.get("rescue_finished", false)):
+		if not route.has("primary_gate") or bool(flags.get("blockade_cleared", false)):
+			return
+		var objective: Vector2 = state["map"]["gates"][int(route["gate"])]["position"]
+		for row in mission["objectives"]:
+			if row["id"] == "collect_relic" and row["status"] == "active":
+				objective = ECONOMY.station_position(state, int(route["home_system"]), celestial_view.orbit_time(state))
+				break
+			elif row["id"] == "collect_relic" and row["status"] == "complete":
+				return
+		var marker: Vector2 = _screen_point(objective)
+		queued_order_overlay.draw_arc(marker, 23.0, 0.0, TAU, 40, tint, 1.5, true)
 		return
 	var target: Vector2 = route["beacon"]
 	var label: String = "Escort beacon"
@@ -2722,7 +2733,7 @@ func _draw_escort_search(state: Dictionary, route: Dictionary, mission: Dictiona
 func _draw_command_overlay_content(state: Dictionary) -> void:
 	var viewport_bounds := Rect2(Vector2.ZERO, map_canvas.size)
 	var gate_status: Dictionary = ECONOMY.regional_gate_status_ids(state, _me())
-	REGIONAL_VIEW.draw(queued_order_overlay, state["map"], _screen_point, _fit() * camera.zoom, func(id: int) -> bool: return fog_state.discovered(state, _me(), "gates", id), state.get("regional_gate_deadlines", {}), float(state["elapsed"]), true, func(id: int) -> bool: return gate_status.has(id) or _fog_visible(state["map"]["gates"][id]["position"]))
+	REGIONAL_VIEW.draw(queued_order_overlay, state["map"], _screen_point, _fit() * camera.zoom, func(id: int) -> bool: return fog_state.discovered(state, _me(), "gates", id), state.get("regional_gate_deadlines", {}), float(state["elapsed"]), true, func(id: int) -> bool: return gate_status.has(id) or _fog_visible(state["map"]["gates"][id]["position"]), ECONOMY.CAMPAIGN_MISSION.blocked_gates(state))
 	_draw_convoy_trail(state)
 	var poses: Dictionary = {}
 	var service_refs: Dictionary = {}
@@ -3122,10 +3133,14 @@ func _build_command_card(parent: VBoxContainer) -> void:
 	hack_border.draw.connect(_draw_autobuild_border.bind(hack_border))
 	hack.set_meta("auto_border", hack_border)
 	hack.hide()
-	var boost: Button = _command_slot("engine_boost", "Engine Boost · Speed up nearby allies for %.0f s and resume" % ECONOMY.CAMPAIGN_MISSION.BOOST_DURATION, _engine_boost_selected, command_card.get_child(5))
+	var boost: Button = _command_slot("engine_boost", "Engine Boost · Speed up nearby allies", _campaign_ability_selected.bind("engine_boost"), command_card.get_child(5))
 	command_card_ui.set_face(boost, "Engine\nBoost", command_card_ui.icon("move"))
 	boost.toggle_mode = false
 	boost.hide()
+	var missile: Button = _command_slot("relic_missile", "Missile · Fires at a pirate in range", _campaign_ability_selected.bind("relic_missile"), command_card.get_child(6))
+	command_card_ui.set_face(missile, "Missile", command_card_ui.icon("relic_missile"))
+	missile.toggle_mode = false
+	missile.hide()
 	var build: Button = _command_slot("build", "Build static structures", _constructor_card_to.bind(true), command_card.get_child(12))
 	command_card_ui.set_face(build, "Build", command_card_ui.icon("build"))
 	build.hide()
@@ -3275,8 +3290,32 @@ func _refresh_autocast_cards() -> void:
 # owned selection, independently of the active card.
 func _layout_fleet_card(state: Dictionary) -> void:
 	var slots: Dictionary = COMMAND_HOTKEYS.fleet_slots(command_kind, false, state.get("objectives", {}).get(_me(), {}).get("rewards", []).has("warp_gate"))
-	if command_kind == "scout" and not _engine_boost_scout(state).is_empty():
+	var pilot: Dictionary = _selected_marcus(state)
+	if not pilot.is_empty():
+		slots.erase("disband")
+	if not pilot.is_empty() and command_kind == pilot["kind"] and (command_kind == "fighter" or ECONOMY.engine_boost_available(state, pilot)):
 		slots["engine_boost"] = 5
+		var boost: Button = command_buttons["engine_boost"]
+		boost.disabled = not ECONOMY.engine_boost_available(state, pilot)
+		var boost_hint: String = "Engine Boost · Speed up nearby allies for %.0f s" % ECONOMY.CAMPAIGN_MISSION.BOOST_DURATION
+		if command_kind == "scout":
+			boost_hint += " and resume"
+		else:
+			boost_hint += _campaign_cooldown_hint(state, pilot, "engine_boost")
+		command_card_ui.set_hint(boost, boost_hint)
+		if command_kind == "fighter":
+			slots["relic_missile"] = 6
+			var missile: Button = command_buttons["relic_missile"]
+			var ammo: int = int(pilot.get("relic_missiles", 0))
+			var caption: Label = missile.get_meta("caption")
+			caption.text = "Missile %d/%d" % [ammo, ECONOMY.CAMPAIGN_MISSION.MISSILE_CAPACITY]
+			missile.disabled = ECONOMY.relic_missile_target(state, pilot) < 0
+			var hint: String = "Missile · Fires at your target or nearest pirate in range"
+			if ammo == 0:
+				hint = "Return to Meridian to rearm"
+			else:
+				hint += _campaign_cooldown_hint(state, pilot, "relic_missile")
+			command_card_ui.set_hint(missile, hint)
 	for index in range(command_card.get_child_count()):
 		command_card.get_child(index).visible = index < 16
 	for id in command_buttons:
@@ -3290,16 +3329,22 @@ func _layout_fleet_card(state: Dictionary) -> void:
 				button.reparent(slot, false)
 				button.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
-func _engine_boost_scout(state: Dictionary) -> Dictionary:
+func _campaign_cooldown_hint(state: Dictionary, pilot: Dictionary, ability: String) -> String:
+	if ECONOMY.hull_in_nebula(state, pilot):
+		return " · Disabled in nebula"
+	var remaining: float = ECONOMY.campaign_ability_remaining(state, pilot, ability)
+	return " · %ds" % ceili(remaining) if remaining > ECONOMY.EPS else ""
+
+func _selected_marcus(state: Dictionary) -> Dictionary:
 	for ship in _selected_ship_entries(state):
-		if _command_entry(ship) and ECONOMY.engine_boost_available(state, ship):
+		if _command_entry(ship) and ship.get("campaign_unit", "") in ["scout_marcus", "fighter_marcus"]:
 			return ship
 	return {}
 
-func _engine_boost_selected() -> void:
-	var scout: Dictionary = _engine_boost_scout(_state())
-	if not scout.is_empty():
-		session.request_unit_orders([{"ids": [scout["id"]], "order": {"kind": "engine_boost"}}])
+func _campaign_ability_selected(ability: String) -> void:
+	var pilot: Dictionary = _selected_marcus(_state())
+	if not pilot.is_empty():
+		session.request_unit_orders([{"ids": [pilot["id"]], "order": {"kind": ability}}])
 
 func _arm_command(mode: String) -> void:
 	if mode == "scan" and not _autocast_units(_state(), "scan").any(func(craft: Dictionary) -> bool: return ECONOMY.science_scan_ready(_state(), craft)):

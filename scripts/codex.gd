@@ -315,6 +315,7 @@ func _overview() -> void:
 	_body("Control 60% of star systems for 60 consecutive seconds or be the last surviving faction. No Empire or pirates. Scramble and Individual research are the defaults; other layouts and Shared research are optional.")
 	_section("Campaign preview")
 	_body("Chapter 1: investigate the escort beacon, find the transport and escort it to Meridian. Engine Boost speeds up the Scout and nearby transport for %.0f seconds." % E.CAMPAIGN_MISSION.BOOST_DURATION)
+	_body("The Northern Gate is offline. Clear the alternate gate with the relic fighter; return to Meridian to rearm its missiles.")
 	_body("Nebulae block sensors, halve sight, suppress active abilities and drain %.0f shield points per second." % E.NEBULA_SHIELD_DRAIN)
 	_section("First steps")
 	_note("Choose Tutorial for guided exploration, construction, colonization, trade, fleet orders, research and Imperial favor. Follow glowing controls and objects.")

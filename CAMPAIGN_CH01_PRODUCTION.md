@@ -1,6 +1,6 @@
 # Chapter 1 — Don't Wait Up: audiobook production
 
-This is a production archive, not the playable mission spec. The audiobook pages and station-building expedition below are superseded for live play. Keep the authored material and approved casting as references. The [current Chapter 1 scenario](scripts/campaign_mission.gd) uses the convoy trail, damaged transport rescue and gateway escape.
+This is a production archive, not the playable mission spec. The audiobook pages and station-building expedition below are superseded for live play. The [current Chapter 1 scenario](scripts/campaign_mission.gd) uses the escort beacon, damaged transport rescue, offline Northern Gate, and relic fighter sortie to clear the alternate gate. Live radio is in [campaign_dialogue.gd](scripts/campaign_dialogue.gd).
 
 Approved third-person narration. Marcus (Marc) Vale replaces Elias. Silent splash, three opening pages, one closing page. All text inside left panel, full-scene art. Sequential playback, progressive reveal, pause/replay/read-all and manual navigation. Other chapters grouped into at most five pages, pending third-person adaptation and recordings.
 

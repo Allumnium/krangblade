@@ -39,7 +39,7 @@ static func _draw_nebulae(canvas: Control, map_data: Dictionary, project: Callab
 			var width: float = ThemeDB.fallback_font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
 			_draw_label(canvas, center - Vector2(width * 0.5, -4.0), title, 12, tint)
 
-static func draw(canvas: Control, map_data: Dictionary, project: Callable, scale: float, known: Callable, deadlines: Dictionary, elapsed: float, detailed: bool, status_known: Callable = Callable()) -> void:
+static func draw(canvas: Control, map_data: Dictionary, project: Callable, scale: float, known: Callable, deadlines: Dictionary, elapsed: float, detailed: bool, status_known: Callable = Callable(), blocked: Dictionary = {}) -> void:
 	var bounds := Rect2(Vector2.ZERO, canvas.size)
 	_draw_nebulae(canvas, map_data, project, scale, bounds, detailed)
 	if not map_data.has("regions"):
@@ -67,7 +67,7 @@ static func draw(canvas: Control, map_data: Dictionary, project: Callable, scale
 		var id: int = int(gate["id"])
 		var partner: Dictionary = gates[int(gate["destination"])]
 		var other: int = int(partner["id"])
-		if id < other and (known.call(id) or known.call(other)):
+		if id < other and not bool(gate.get("offline", false)) and not blocked.has(id) and (known.call(id) or known.call(other)):
 			var start: Vector2 = project.call(gate["position"])
 			var end: Vector2 = project.call(partner["position"])
 			# Avoid generating thousands of dashes at close-up zoom.
@@ -75,16 +75,28 @@ static func draw(canvas: Control, map_data: Dictionary, project: Callable, scale
 				canvas.draw_dashed_line(start, end, Color(TINT, 0.36), 1.0, 6.0 if detailed else 3.0, true, true)
 	for gate in gates:
 		var id: int = int(gate["id"])
+		var surveyed: bool = bool(known.call(id))
+		if bool(gate.get("uncharted", false)) and not surveyed:
+			continue
 		var point: Vector2 = project.call(gate["position"])
 		var radius: float = marker_radius(scale, not detailed)
 		if not bounds.grow(radius + 40.0).has_point(point):
 			continue
 		var live: bool = not status_known.is_valid() or bool(status_known.call(id))
-		var charging: bool = live and deadlines.has(id)
+		var offline: bool = bool(gate.get("offline", false))
+		var blockaded: bool = surveyed and blocked.has(id)
+		var charging: bool = live and not offline and not blockaded and deadlines.has(id)
 		var tint: Color = CHARGING if charging else (TINT if live else UNKNOWN)
+		if offline or blockaded:
+			tint = UNKNOWN if offline else CHARGING
 		canvas.draw_circle(point, radius + 2.0, Color("#08131e"))
 		canvas.draw_arc(point, radius, 0.0, TAU, 32, tint, 2.0 if detailed else 1.2, true)
-		canvas.draw_arc(point, radius * 0.55, 0.0, TAU, 24, Color(tint, 0.65), 1.0, true)
+		if offline:
+			var cross: Vector2 = Vector2.ONE * radius * 0.36
+			canvas.draw_line(point - cross, point + cross, tint, 1.3, true)
+			canvas.draw_line(point - cross.orthogonal(), point + cross.orthogonal(), tint, 1.3, true)
+		else:
+			canvas.draw_arc(point, radius * 0.55, 0.0, TAU, 24, Color(tint, 0.65), 1.0, true)
 		if detailed:
 			var assembly: float = TOPOLOGY.ASSEMBLY_RADIUS * scale
 			if assembly > radius + 4.0:
@@ -95,6 +107,8 @@ static func draw(canvas: Control, map_data: Dictionary, project: Callable, scale
 				var progress: float = clampf(1.0 - remaining / TOPOLOGY.CHARGE_SECONDS, 0.0, 1.0)
 				canvas.draw_arc(point, radius + 4.0, -PI * 0.5, -PI * 0.5 + TAU * progress, 32, tint, 3.0, true)
 				label += " · %ds" % ceili(remaining)
+			elif offline or blockaded:
+				label += " · Offline" if offline else " · Blockaded"
 			elif status_known.is_valid():
 				label += " · Ready" if live else " · Unknown"
 			var partner_point: Vector2 = project.call(gates[gate["destination"]]["position"])

@@ -184,6 +184,10 @@ func _test_neutral_follow() -> void:
 func _legacy_expedition() -> Dictionary:
 	var data: Dictionary = ECON.MAP.campaign_expedition(8101, ECON.CAMPAIGN_MISSION.definition(1)["settings"])
 	data.erase("nebulae")
+	data["gates"].resize(2)
+	for gate in data["gates"]:
+		gate.erase("name")
+		gate.erase("uncharted")
 	var systems: Array = data["regions"][0]["systems"]
 	var legs: Array = []
 	for i in range(1, systems.size()):
@@ -272,20 +276,92 @@ func _test_convoy_flight() -> void:
 		assert(peak_speed > ECON.base_ship_speed("scout") * ECON.CRUISE_SPEED_MULTIPLIER, "Boost did not increase the real speed ceiling.")
 		assert(lost_contact_in_cloud == shortcut, "Unexpected pursuit outcome on shortcut %s: %s." % [shortcut, disengaged_at])
 		if not shortcut:
-			var gate: int = route["gate"]
-			var gateway: Vector2 = map_data["gates"][gate]["position"]
-			assert(_flight_order(flight, gateway))
-			for tick in range(1200):
-				ECON.advance_authority_substep(flight, 0.25)
-				if ECON.discovered(flight, 1, "gates", gate):
-					break
-			assert(ECON.authority_unit_orders_for(flight, 1, [{"ids": [pilot["id"]], "order": {"kind": "regional_gate", "target": gate}}], false))
-			for tick in range(1200):
-				ECON.advance_authority_substep(flight, 0.25)
-				if not flight["match_result"].is_empty():
-					break
-			assert(flight["match_result"].get("reason", "") == "campaign_complete")
+			_test_gateway_blockade(flight, pilot, transport, raider)
 	print("PASS: beacon, distress search, pause, Engine Boost, and both escort routes with real flight orders")
+
+func _fly_until(state: Dictionary, point: Vector2, ready: Callable) -> bool:
+	if not _flight_order(state, point):
+		return false
+	for tick in range(1200):
+		ECON.advance_authority_substep(state, 0.25)
+		if ready.call():
+			return true
+		if not state["match_result"].is_empty():
+			return false
+	return false
+
+func _test_gateway_blockade(state: Dictionary, pilot: Dictionary, transport: Dictionary, raider: Dictionary) -> void:
+	var map_data: Dictionary = state["map"]
+	var route: Dictionary = map_data["campaign_route"]
+	var flags: Dictionary = state["campaign_mission"]["flags"]
+	var id: int = pilot["id"]
+	var gate: int = route["gate"]
+	var primary: int = route["primary_gate"]
+	var gateway: Vector2 = map_data["gates"][gate]["position"]
+	var primary_position: Vector2 = map_data["gates"][primary]["position"]
+	var remote: Vector2 = map_data["regions"][1]["center"]
+	var transit: Array = [{"ids": [id], "order": {"kind": "regional_gate", "target": gate}}]
+	var missiles: Array = [{"ids": [id], "order": {"kind": "relic_missile"}}]
+	var boost: Array = [{"ids": [id], "order": {"kind": "engine_boost"}}]
+	assert(_fly_until(state, primary_position, func() -> bool: return ECON.discovered(state, 1, "gates", primary)))
+	assert(not ECON.authority_unit_orders_for(state, 1, [{"ids": [id], "order": {"kind": "regional_gate", "target": primary}}], false))
+	assert(_fly_until(state, gateway, func() -> bool: return flags.get("blockade_surveyed", false)), "The Scout never surveyed the alternate.")
+	assert(not ECON.authority_unit_orders_for(state, 1, transit, false))
+	assert(not ECON.authority_unit_orders_for(state, 1, missiles, false))
+	assert(_flight_order(state, remote))
+	for tick in range(90):
+		ECON.advance_authority_substep(state, 0.25)
+	assert(not pilot.has("regional_jump_sequence"), "Cross-region Move bypassed the blockade.")
+	var dock: Vector2 = ECON.station_position(state, route["home_system"], state["elapsed"])
+	assert(_fly_until(state, dock, func() -> bool: return pilot["campaign_unit"] == "fighter_marcus"), "The station never delivered the relic fighter.")
+	assert(pilot["id"] == id and pilot["hp"] == 15.0 and pilot["relic_missiles"] == 3)
+	assert(not ECON.authority_disband_for(state, 1, [id]))
+	var lost: Dictionary = state.duplicate(true)
+	lost["ships"][0]["hp"] = 0.0
+	assert(ECON.update_match_outcome(lost) and lost["match_result"].get("reason", "") == "campaign_failed")
+	assert(ECON.authority_unit_orders_for(state, 1, boost, false))
+	assert(transport["engine_boost_until"] == pilot["engine_boost_until"])
+	assert(not ECON.authority_unit_orders_for(state, 1, boost, false))
+	var radio: Dictionary = state["campaign_mission"]["radio_state"]
+	var sentry_id: int = radio["gate_sentry_id"]
+	var sentry: Dictionary = ECON.service_targets(state, sentry_id)[sentry_id]["entity"]
+	var away: Vector2 = gateway.direction_to(map_data["regions"][0]["center"])
+	for pirate in [raider, sentry]:
+		var post: Vector2 = pirate["pirate_goal"]
+		var firing_point: Vector2 = post + away * 1500.0
+		assert(_fly_until(state, firing_point, func() -> bool: return (pilot["position"] as Vector2).distance_to(firing_point) < 10.0 and ECON.relic_missile_target(state, pilot) == pirate["id"]), "Couldn't reach missile range for %s (pilot: %s; pirate: %s)." % [pirate["campaign_unit"], pilot["position"], pirate["position"]])
+		assert(not ECON.authority_unit_orders_for(state, 2, missiles, false))
+		assert(not ECON.authority_unit_orders_for(state, 1, missiles, true))
+		for shot in range(2):
+			var before: int = pilot["relic_missiles"]
+			var hp: float = pirate["hp"]
+			assert(ECON.authority_unit_orders_for(state, 1, missiles, false))
+			assert(not ECON.authority_unit_orders_for(state, 1, missiles, false))
+			ECON.advance_authority_substep(state, 0.1)
+			assert(pilot["relic_missiles"] == before - 1 and pirate["hp"] < hp)
+			assert(is_equal_approx(ECON.campaign_ability_remaining(state, pilot, "relic_missile"), 20.0))
+			if shot == 0:
+				for tick in range(79):
+					ECON.advance_authority_substep(state, 0.25)
+				assert(not ECON.authority_unit_orders_for(state, 1, missiles, false))
+				ECON.advance_authority_substep(state, 0.25)
+			if before == 1:
+				assert(pilot["relic_missiles"] == 0 and pirate["hp"] > 0.0)
+				assert(not ECON.authority_unit_orders_for(state, 1, missiles, false))
+				dock = ECON.station_position(state, route["home_system"], state["elapsed"])
+				assert(_fly_until(state, dock, func() -> bool: return pilot["relic_missiles"] == 3), "The station never rearmed the fighter.")
+				assert(_fly_until(state, firing_point, func() -> bool: return (pilot["position"] as Vector2).distance_to(firing_point) < 10.0 and ECON.relic_missile_target(state, pilot) == pirate["id"]))
+		if pirate == raider:
+			assert(not ECON.authority_unit_orders_for(state, 1, transit, false), "One pirate shouldn't clear the gate.")
+			assert(pilot["relic_missiles"] == 1)
+	assert(flags.get("blockade_cleared", false))
+	assert(ECON.authority_unit_orders_for(state, 1, transit, false))
+	for tick in range(1200):
+		ECON.advance_authority_substep(state, 0.25)
+		if not state["match_result"].is_empty():
+			break
+	assert(state["match_result"].get("reason", "") == "campaign_complete")
+	print("PASS: offline primary, blocked transit, fighter pickup and boost, two missile kills, rearm and alternate transit")
 
 func _test_historical_trail() -> void:
 	var data: Dictionary = _legacy_expedition()
