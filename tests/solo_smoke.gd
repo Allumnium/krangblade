@@ -263,7 +263,7 @@ func _initialize() -> void:
 	assert(is_equal_approx(ECON.station_population_growth(demographic_site), 3.75))
 	assert(is_equal_approx(ECON.station_population_growth(demographic_site, 0.2), 4.5))
 	demographic_site["population"] = 5000.0
-	assert(is_zero_approx(ECON.station_population_growth(demographic_site)))
+	assert(is_equal_approx(ECON.station_population_growth(demographic_site), 3.75))
 	assert(is_equal_approx(ECON.food_demand(demographic_site), 2.0))
 	var food_hud = preload("res://scripts/ui_theme.gd")
 	assert(food_hud.resource_name("Food") == "Food")

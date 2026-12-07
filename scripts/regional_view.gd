@@ -25,12 +25,24 @@ static func draw(canvas: Control, map_data: Dictionary, project: Callable, scale
 		return
 	var bounds := Rect2(Vector2.ZERO, canvas.size)
 	var gates: Array = map_data["gates"]
+	var label_obstacles: Array[Rect2] = []
 	for region in map_data["regions"]:
 		var center: Vector2 = project.call(region["center"])
 		var radius: float = float(region["radius"]) * scale
 		if not bounds.grow(radius).has_point(center):
 			continue
 		canvas.draw_arc(center, radius, 0.0, TAU, clampi(ceili(radius * 0.4), 48, 256), Color(TINT, 0.42), 1.5 if detailed else 1.0, true)
+		if detailed or not status_known.is_valid():
+			var label_point: Vector2 = center - Vector2(0.0, radius + 5.0)
+			if bounds.has_point(label_point):
+				var font_size: int = 13 if detailed else 11
+				var label: String = region["name"]
+				var width: float = ThemeDB.fallback_font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+				var baseline: Vector2 = label_point - Vector2(width * 0.5, 0.0)
+				_draw_label(canvas, baseline, label, font_size, TINT)
+				if detailed:
+					label_obstacles.append(Rect2(baseline - Vector2(0.0, font_size), Vector2(width, font_size + 3)))
+	var gate_labels: Array = []
 	for gate in gates:
 		var id: int = int(gate["id"])
 		var partner: Dictionary = gates[int(gate["destination"])]
@@ -57,7 +69,7 @@ static func draw(canvas: Control, map_data: Dictionary, project: Callable, scale
 			var assembly: float = TOPOLOGY.ASSEMBLY_RADIUS * scale
 			if assembly > radius + 4.0:
 				canvas.draw_arc(point, assembly, 0.0, TAU, 48, Color(tint, 0.26), 1.0, true)
-			var label: String = "Jump Gate %d" % (id + 1)
+			var label: String = TOPOLOGY.gate_name(map_data, gate)
 			if charging:
 				var remaining: float = maxf(0.0, float(deadlines[id]) - elapsed)
 				var progress: float = clampf(1.0 - remaining / TOPOLOGY.CHARGE_SECONDS, 0.0, 1.0)
@@ -65,4 +77,34 @@ static func draw(canvas: Control, map_data: Dictionary, project: Callable, scale
 				label += " · %ds" % ceili(remaining)
 			elif status_known.is_valid():
 				label += " · Ready" if live else " · Unknown"
-			canvas.draw_string(ThemeDB.fallback_font, point + Vector2(-90, radius + 17.0), label, HORIZONTAL_ALIGNMENT_CENTER, 180, 12, tint)
+			var partner_point: Vector2 = project.call(gates[gate["destination"]]["position"])
+			gate_labels.append([point, radius, label, tint, partner_point.x >= point.x])
+			label_obstacles.append(Rect2(point - Vector2.ONE * radius, Vector2.ONE * radius * 2.0).grow(4.0))
+	for label in gate_labels:
+		_draw_gate_label(canvas, bounds, label[0], label[1], label[2], label[3], label[4], label_obstacles)
+
+static func _draw_gate_label(canvas: Control, bounds: Rect2, point: Vector2, radius: float, text: String, tint: Color, toward_right: bool, obstacles: Array[Rect2]) -> void:
+	var width: float = ThemeDB.fallback_font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
+	var size := Vector2(width, 15.0)
+	var gap: float = radius + 6.0
+	var right: Vector2 = point + Vector2(gap, -size.y * 0.5)
+	var left: Vector2 = point - Vector2(gap + width, size.y * 0.5)
+	var origins: Array[Vector2] = [
+		right if toward_right else left,
+		point - Vector2(width * 0.5, gap + size.y),
+		point + Vector2(-width * 0.5, gap),
+		left if toward_right else right,
+	]
+	for origin in origins:
+		var rect := Rect2(origin, size)
+		var padded: Rect2 = rect.grow(2.0)
+		if not bounds.encloses(rect) or obstacles.any(func(other: Rect2) -> bool: return padded.intersects(other)):
+			continue
+		_draw_label(canvas, origin + Vector2(0.0, 12.0), text, 12, tint)
+		obstacles.append(rect)
+		return
+
+static func _draw_label(canvas: Control, point: Vector2, text: String, font_size: int, tint: Color) -> void:
+	var font: Font = ThemeDB.fallback_font
+	canvas.draw_string_outline(font, point, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, 3, Color("#08131e"))
+	canvas.draw_string(font, point, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, tint)

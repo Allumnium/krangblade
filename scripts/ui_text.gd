@@ -108,7 +108,7 @@ static func attachment_effect(state: Dictionary, system: Dictionary, kind: Strin
 				return "Produces Crystals; requires a Crystal deposit."
 			return "Produces %s %s/s." % [resource_amount(ECONOMY.attachment_production_per_level(system, resource) * level, 2), resource]
 		"habitation":
-			return "+%.0f population capacity\n+%s population/s base growth" % [ECONOMY.HABITATION_CAPACITY_PER_LEVEL * level, resource_amount(ECONOMY.habitation_growth_per_level(system) * level, 2)]
+			return "+%s Pop/s base growth" % resource_amount(ECONOMY.habitation_growth_per_level(system) * level, 2)
 		"warehouse":
 			return "+%.0f base storage each for Metals and Crystals." % (ECONOMY.WAREHOUSE_CAPACITY_PER_LEVEL * level)
 		"laboratory":

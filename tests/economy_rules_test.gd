@@ -110,30 +110,37 @@ func _test_attachment_economic_effects() -> void:
 	assert(ECON.storage_capacity(home, "Food") == float(home["population"]))
 	print("PASS: attachment economic effects, upgrades, duplicates, planetless production and inactive modules")
 
-func _test_station_food_and_capacity() -> void:
+func _test_station_food_limited_growth() -> void:
 	var state: Dictionary = _funded_fixture(_planetary_fixture(839, 2), {1: {"team": 1}, 2: {"team": 2}}, [1, 2], false)
 	var home: Dictionary = state["planets"][0]
-	var base_capacity: float = ECON.station_population_capacity(home)
 	home["planetless"] = true
 	assert(is_equal_approx(ECON.rate(home, "Food"), ECON.STATION_BASE_FOOD))
-	home["population"] = base_capacity - 0.1
-	home["stock"]["Food"] = base_capacity
+	home["population"] = 1100.0
+	home["stock"]["Food"] = ECON.storage_capacity(home, "Food")
+	var base_growth: float = ECON.station_population_growth(home, ECON.FOOD_GROWTH_BONUS)
 	ECON._work_planet(state, 0, 1.0)
-	assert(is_equal_approx(float(home["population"]), base_capacity))
-	assert(is_equal_approx(float(home["demographic_rate"]), 0.1))
+	assert(float(home["population"]) > 1100.0 and is_equal_approx(float(home["demographic_rate"]), base_growth))
 	assert(ECON.authority_operation_for(state, 1, 0, "attachment", "habitation:2"))
-	assert(is_equal_approx(ECON.station_population_capacity(home), base_capacity))
 	ECON._work_station_queue(state, 0, home, 100.0)
-	assert(is_equal_approx(ECON.station_population_capacity(home), base_capacity + ECON.HABITATION_CAPACITY_PER_LEVEL))
-	ECON._work_planet(state, 0, 1.0)
-	var inhabited: float = float(home["population"])
-	assert(inhabited > base_capacity)
+	var before: float = float(home["population"])
+	var demand: float = ECON.food_demand(home)
+	var expected_growth: float = base_growth + ECON.habitation_growth_per_level(home) * (1.0 + ECON.FOOD_GROWTH_BONUS)
+	ECON._begin_empire_demographics(state, 1.0, {})
+	assert(is_equal_approx(float(home["population"]), before + expected_growth))
+	assert(ECON.food_demand(home) > demand)
 	var module: Dictionary = ECON.attachment_at_port(home, 2)
 	assert(ECON.authority_operation_for(state, 1, 0, "attachment_dismantle", "2:%d" % int(module["id"])))
+	before = float(home["population"])
+	home["stock"]["Food"] = 0.25 * ECON.storage_capacity(home, "Food")
 	ECON._begin_empire_demographics(state, 1.0, {})
-	assert(is_equal_approx(float(home["population"]), inhabited))
+	assert(float(home["population"]) > before and float(home["demographic_rate"]) < base_growth)
+	assert(is_equal_approx(ECON.station_population_growth(home, ECON.FOOD_GROWTH_BONUS), base_growth))
+	before = float(home["population"])
+	home["stock"]["Food"] = 0.0
+	ECON._begin_empire_demographics(state, 1.0, {})
+	assert(is_equal_approx(float(home["population"]), before))
 	assert(is_zero_approx(float(home["demographic_rate"])))
-	print("PASS: station base Food, Habitation capacity, capped growth and overcapacity conservation")
+	print("PASS: uncapped station growth, Habitation bonuses and growth limited by Food")
 
 func _test_attachment_lifecycle() -> void:
 	var state: Dictionary = _funded_fixture(_planetary_fixture(713, 2), {1: {"team": 1}, 2: {"team": 2}}, [1, 2], false)
@@ -4118,7 +4125,6 @@ func _test_fleet_upkeep() -> void:
 	assert(ECON.HABITATION_POPULATION_GROWTH == 1.0 and ECON.ECO_HOUSING_FOOD == 0.10)
 	assert(ECON.WAREHOUSE_CAPACITY_PER_LEVEL == 2500.0 and ECON.WAREHOUSE_COSTS.size() == 5)
 	assert(ECON.habitation_level_cap({}) == 3)
-	assert(ECON.station_population_capacity({"owner": 1, "station": {"hp": 1.0}, "orbital_housing": 1, "yards": [{}]}) == 1000.0)
 	for level in range(1, tier_prices.size() + 1):
 		var expected: Dictionary = {"GC": tier_prices[level - 1]}
 		for resource in ECON.ECONOMY_BUILDINGS:
@@ -4813,6 +4819,10 @@ func _test_civilian_threat_navigation() -> void:
 	print("PASS: civilian threat segment detours, outward escape, explicit orders and retreat exclusion")
 
 func _initialize() -> void:
+	if "--demographics-only" in OS.get_cmdline_user_args():
+		_test_station_food_limited_growth()
+		quit()
+		return
 	if "--research-only" in OS.get_cmdline_user_args():
 		_test_station_laboratory_research()
 		_test_individual_research()
@@ -4839,7 +4849,7 @@ func _initialize() -> void:
 		_test_attachment_ports()
 		_test_station_expansion()
 		_test_attachment_economic_effects()
-		_test_station_food_and_capacity()
+		_test_station_food_limited_growth()
 		_test_attachment_lifecycle()
 		_test_fortification_fire()
 		_test_shipyard_dismantle()
@@ -5010,7 +5020,7 @@ func _initialize() -> void:
 	_test_attachment_ports()
 	_test_station_expansion()
 	_test_attachment_economic_effects()
-	_test_station_food_and_capacity()
+	_test_station_food_limited_growth()
 	_test_attachment_lifecycle()
 	_test_fortification_fire()
 	_test_shipyard_dismantle()

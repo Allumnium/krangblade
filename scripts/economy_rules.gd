@@ -145,9 +145,6 @@ const COLONY_POPULATION: float = 250.0
 const COLONY_TRANSFORM_TIME: float = 30.0
 const COLONY_MIN_ORIGIN_POPULATION: float = 500.0
 const STATION_POPULATION_GROWTH: float = 1.0
-# Leave room for the 500-Pop colony threshold without requiring a Habitation.
-const STATION_POPULATION_CAPACITY: float = 750.0
-const HABITATION_CAPACITY_PER_LEVEL: float = 250.0
 # Supports the opening 450 Pop (0.18 Food/s) before an Agriculture module.
 const STATION_BASE_FOOD: float = 0.25
 const HABITATION_POPULATION_GROWTH: float = 1.0
@@ -2820,11 +2817,6 @@ static func system_population_modifier(planet: Dictionary) -> float:
 static func _station_habitation_levels(station: Dictionary) -> int:
 	return int(station.get("habitation_level", 0)) + int(station.get("orbital_housing", 0)) + attachment_levels(station, "habitation")
 
-static func station_population_capacity(station: Dictionary) -> float:
-	if int(station.get("owner", 0)) <= 0 or not has_station(station):
-		return 0.0
-	return STATION_POPULATION_CAPACITY + _station_habitation_levels(station) * HABITATION_CAPACITY_PER_LEVEL
-
 static func _station_growth_potential(station: Dictionary, levels: int, food_modifier: float) -> float:
 	var base: float = STATION_POPULATION_GROWTH + float(levels) * habitation_growth_per_level(station)
 	return base * system_population_modifier(station) * _growth_bonus(station) * (1.0 + clampf(food_modifier, -1.0, FOOD_GROWTH_BONUS))
@@ -2832,16 +2824,12 @@ static func _station_growth_potential(station: Dictionary, levels: int, food_mod
 static func station_population_growth(station: Dictionary, food_modifier: float = 0.0) -> float:
 	if int(station.get("owner", 0)) <= 0 or not has_station(station):
 		return 0.0
-	var levels: int = _station_habitation_levels(station)
-	if STATION_POPULATION_CAPACITY + levels * HABITATION_CAPACITY_PER_LEVEL <= float(station["population"]):
-		return 0.0
-	return _station_growth_potential(station, levels, food_modifier)
+	return _station_growth_potential(station, _station_habitation_levels(station), food_modifier)
 
 static func _update_station_population(station: Dictionary, dt: float, food_modifier: float) -> void:
 	var population: float = maxf(0.0, float(station["population"]))
 	var levels: int = _station_habitation_levels(station)
-	var capacity: float = STATION_POPULATION_CAPACITY + levels * HABITATION_CAPACITY_PER_LEVEL
-	var added: float = minf(maxf(0.0, capacity - population), _station_growth_potential(station, levels, food_modifier) * dt)
+	var added: float = _station_growth_potential(station, levels, food_modifier) * dt
 	station["population"] = population + added
 	var growth: float = added / maxf(EPS, dt)
 	station["population_velocity"] = growth

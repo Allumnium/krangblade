@@ -4272,7 +4272,7 @@ func _refresh_local_resources(p: Dictionary) -> void:
 	population_label.text = UI_TEXT.compact_amount(float(p.get("population", 0.0)))
 	population_delta_label.text = "+%.2f/s" % growth
 	population_delta_label.add_theme_color_override("font_color", Color("#8ee2a9"))
-	population_label.tooltip_text = "Station population · %s capacity\nGrowth before empire Food bonus" % UI_TEXT.compact_amount(ECONOMY.station_population_capacity(p))
+	population_label.tooltip_text = "Growth before the empire Food modifier"
 
 func _system_name(index: int) -> String:
 	var names: Array = _state().get("map", {}).get("names", [])

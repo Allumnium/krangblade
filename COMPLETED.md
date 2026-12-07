@@ -1,5 +1,9 @@
 # Solarchy — completed work
 
+## Regional maps
+
+- 2026-12-07 - v0.230.4: Named star clusters and both endpoints of each jump gate link. Chapter 1 uses Meridian and Narrows. Verified 48 seeded topologies, native setup and map labels at 1024x680 and 1280x720, and real two-peer regional ENet transit.
+
 ## Fleet commands
 
 - 2026-12-07 - v0.230.3: Structure portrait clicks follow the selected structure through its orbit. Native clicks at 1024x680 and 1280x720 verified station, shipyard, module and unit follow, plus cancellation on pan and target removal. Solo and two-peer ENet smoke passed.
@@ -8,6 +12,7 @@
 
 ## Station economy
 
+- 2026-12-07 - v0.230.4: Removed the 750-resident station growth cap and the extra 250 capacity per Habitation level. Habitation still increases growth, and empire Food stocks still limit it. Focused demographics, native module text and solo smoke passed.
 - 2026-12-07 - v0.230.0 (REG-3): Make station Laboratories the sole research source in live matches, with separate faction projects and no Council ballot or research favor. Updated the tutorial and Codex. Focused research rules, solo tutorial, campaign preview, and real two-peer Crown and Individual research checks passed.
 - 2026-12-07 - REG-2 Laboratory (implemented in v0.220.0): Verified the research gate, local Crystal consumption, faction-specific completion, and a real two-peer Individual ENet round trip for construction, research selection, dismantling and shipyard replacement.
 - 2026-12-06 - v0.229.6 (REG-2): Show free-port `+` buttons when selecting an owned station module, including a shipyard. Clicking `+` opens the Modules card for that port. Verified visible buttons and exact-port construction in native detail and overview views, focused attachment rules, and two-peer port-five replication.

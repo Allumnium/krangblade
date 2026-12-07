@@ -4,6 +4,10 @@ extends RefCounted
 const PRESETS: Array[String] = ["Hub", "Ring"]
 const CHARGE_SECONDS: float = 20.0
 const ASSEMBLY_RADIUS: float = 600.0
+const CLUSTER_NAMES: Array[String] = [
+	"Aster", "Aurora", "Borealis", "Corona", "Cygnus", "Draco", "Equinox", "Halcyon",
+	"Lacerta", "Lyra", "Nadir", "Orion", "Pavo", "Perseus", "Vela", "Zenith",
+]
 
 static func generate(seed_value: int, players: int, spacing: float, preset: String) -> Dictionary:
 	players = clampi(players, 1, 8)
@@ -17,6 +21,9 @@ static func generate(seed_value: int, players: int, spacing: float, preset: Stri
 	var ring_radius: float = maxf(spacing * 6.0, spacing * 3.0 / sin(PI / float(maxi(2, count))))
 	var extent: float = ring_radius + radius + spacing
 	var origin := Vector2.ONE * extent
+	var name_pool: Array[String] = CLUSTER_NAMES.duplicate()
+	var naming_rng := RandomNumberGenerator.new()
+	naming_rng.seed = seed_value ^ 349817
 	var regions: Array = []
 	for id in range(count):
 		var center: Vector2 = origin
@@ -25,7 +32,8 @@ static func generate(seed_value: int, players: int, spacing: float, preset: Stri
 			center += Vector2.from_angle(rotation + TAU * float(slot) / float(count)) * ring_radius
 		elif id < players:
 			center += Vector2.from_angle(rotation + TAU * float(id) / float(players)) * ring_radius
-		regions.append({"id": id, "center": center, "radius": radius, "home": id if id < players else -1, "systems": []})
+		var cluster_name: String = name_pool.pop_at(naming_rng.randi_range(0, name_pool.size() - 1))
+		regions.append({"id": id, "name": cluster_name, "center": center, "radius": radius, "home": id if id < players else -1, "systems": []})
 	var points: Array[Vector2] = []
 	var system_regions: Array[int] = []
 	var edges: Array = []
@@ -56,6 +64,12 @@ static func _add_pair(gates: Array, regions: Array, a: int, b: int, spacing: flo
 	var id: int = gates.size()
 	gates.append({"id": id, "region": a, "destination": id + 1, "position": center_a + direction * spacing * 1.55})
 	gates.append({"id": id + 1, "region": b, "destination": id, "position": center_b - direction * spacing * 1.55})
+
+static func gate_name(topology: Dictionary, gate: Dictionary) -> String:
+	var regions: Array = topology["regions"]
+	var source: int = int(gate["region"])
+	var destination: int = int(topology["gates"][gate["destination"]]["region"])
+	return "%s – %s Gate" % [regions[mini(source, destination)]["name"], regions[maxi(source, destination)]["name"]]
 
 static func region_at(topology: Dictionary, point: Vector2) -> int:
 	for region in topology.get("regions", []):
