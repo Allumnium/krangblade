@@ -5,6 +5,7 @@ const MOTION_VIEW = preload("res://scripts/ship_motion_view.gd")
 const HULL_ART = preload("res://scripts/hull_art.gd")
 const LIGHT_BATCHES = preload("res://scripts/world_render_batches.gd")
 const LIGHT_CELESTIAL = preload("res://scripts/celestial_view.gd")
+const STRUCTURE_VIEW = preload("res://scripts/structure_view.gd")
 const MINIMAP = preload("res://scripts/minimap_view.gd")
 
 func _initialize() -> void:
@@ -346,8 +347,9 @@ func _initialize() -> void:
 	assert(territory_lens_test.display_mode == 1)
 	territory_lens_test.set_display_mode(2)
 	assert(territory_lens_test.display_mode == 2)
-	if "--lighting-test" in OS.get_cmdline_user_args():
-		call_deferred("_run_lighting_test")
+	var module_lighting_only: bool = "--module-lighting-test" in OS.get_cmdline_user_args()
+	if module_lighting_only or "--lighting-test" in OS.get_cmdline_user_args():
+		call_deferred("_run_lighting_test", module_lighting_only)
 	else:
 		call_deferred("_run")
 
@@ -1031,7 +1033,60 @@ func _lighting_measure(reference: Image, dark: Image, lit: Image, sample: Dictio
 	var valid: bool = counts[0] >= 20 and counts[1] >= 20 and near + far >= 0.025
 	return {"kind": sample["kind"], "bearing_deg": sample["bearing_deg"], "heading_deg": sample["heading_deg"], "extent": extent, "near": near, "far": far, "near_pixels": counts[0], "far_pixels": counts[1], "valid": valid, "correct_side": valid and near > far}
 
-func _run_lighting_test() -> void:
+func _test_module_emitters(viewport: SubViewport, canvas: Control, batches: LIGHT_BATCHES, art: HULL_ART, output: String) -> bool:
+	var view := STRUCTURE_VIEW.new()
+	var origin := Vector2(430, 570)
+	var system := {"owner": 1, "station": {"hp": ECON.STATION_HP}, "queue": [], "stock": {"Metals": 0.0}, "attachments": [
+		{"kind": "industry", "station_slot": 1, "completed": true, "hp": ECON.YARD_HP},
+		{"kind": "agriculture", "station_slot": 2, "completed": true, "hp": ECON.YARD_HP},
+	]}
+	var state := {"planets": [system], "map": {"points": [origin], "fields": [{"anchor": 0, "orbit_center": origin, "orbit_radius": 150.0}]}}
+	view.configure(canvas, batches, art, null, func(point: Vector2) -> Vector2: return point, Callable(), Callable(), func(_p, _r, _health, _shield): pass, Callable(), func(_detailed: bool) -> float: return 3.0)
+	var draw_modules := func() -> void:
+		batches.begin_frame()
+		view.draw_attachments(state, 0, Color("#3b9cfa"), 0.0, {}, false)
+		batches.set_world_lights([])
+		batches.flush_world(0.0, art)
+	draw_modules.call()
+	var empty: Image = await _lighting_capture(viewport)
+	system["stock"]["Metals"] = 0.01
+	draw_modules.call()
+	var stocked: Image = await _lighting_capture(viewport)
+	system["stock"]["Metals"] = 0.0
+	draw_modules.call()
+	var drained: Image = await _lighting_capture(viewport)
+	var agriculture_material: ShaderMaterial = batches.authored_lighting["agriculture"]
+	agriculture_material.set_shader_parameter("module_emitter", Vector3.ZERO)
+	var unlit_dome: Image = await _lighting_capture(viewport)
+	agriculture_material.set_shader_parameter("module_emitter", HULL_ART.AGRICULTURE_EMITTER)
+	var valid: bool = true
+	for port in [1, 2]:
+		var center: Vector2 = ECON.shipyard_port_position(state, 0, port, 0.0)
+		var area := Rect2i(Vector2i(center) - Vector2i(85, 85), Vector2i(171, 171))
+		var before: Image = empty.get_region(area)
+		var after: Image = stocked.get_region(area)
+		var again: Image = drained.get_region(area)
+		var no_dome: Image = unlit_dome.get_region(area)
+		var is_industry: bool = port == 1
+		valid = before.get_data() == again.get_data() and valid
+		valid = (before.get_data() == no_dome.get_data() if is_industry else before.get_data() == after.get_data()) and valid
+		var dark: Image = before if is_industry else no_dome
+		var lit: Image = after if is_industry else before
+		var affected: int = 0
+		var peak: float = 0.0
+		for y in range(area.size.y):
+			for x in range(area.size.x):
+				var change: Color = lit.get_pixel(x, y) - dark.get_pixel(x, y)
+				if _lighting_luma(change) > 0.025:
+					affected += 1
+					peak = maxf(peak, change.r if is_industry else change.g)
+		print("MODULE LIGHTING ", "Industry" if is_industry else "Agriculture", " affected=", affected, " peak=", peak)
+		valid = valid and affected >= 100 and affected < 2000 and peak > 0.25
+		valid = lit.save_png(output.path_join("module-%d-lit.png" % port)) == OK and valid
+		valid = dark.save_png(output.path_join("module-%d-unlit.png" % port)) == OK and valid
+	return valid
+
+func _run_lighting_test(module_lighting_only: bool) -> void:
 	if DisplayServer.get_name() == "headless":
 		push_error("Lighting regression requires a rendering display; use xvfb-run on Linux, not --headless.")
 		quit(1)
@@ -1056,6 +1111,9 @@ func _run_lighting_test() -> void:
 	var art = HULL_ART.new()
 	var batches = LIGHT_BATCHES.new()
 	batches.build(canvas)
+	var module_emitters_passed: bool = await _test_module_emitters(viewport, canvas, batches, art, output)
+	if not module_emitters_passed:
+		push_error("Station module emitters did not remain localized or follow their stock rules.")
 	var normal_response: float = await _lighting_normal_response(viewport, batches, art)
 	print("LIGHTING FREIGHTER NORMAL RESPONSE ", normal_response)
 	var relief_passed: bool = normal_response >= 0.03
@@ -1136,12 +1194,14 @@ func _run_lighting_test() -> void:
 		freighter_cases[label] = variant
 		kinds.append(label)
 	art.faction_variants["ship"] = freighter_variants
+	if module_lighting_only:
+		kinds = ["industry", "agriculture"]
 	var rock_reference_shader := Shader.new()
 	rock_reference_shader.code = "shader_type canvas_item; render_mode unshaded; void fragment() { COLOR = texture(TEXTURE, UV); }"
 	var rock_reference := ShaderMaterial.new()
 	rock_reference.shader = rock_reference_shader
 	var results: Array[Dictionary] = []
-	var all_valid: bool = relief_passed
+	var all_valid: bool = relief_passed and module_emitters_passed
 	# All eight azimuths for each hull at four distinct absolute headings,
 	# at two rendered sizes. Keep ring populations independent of heading.
 	for size_index in range(2):

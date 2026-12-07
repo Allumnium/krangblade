@@ -5,6 +5,8 @@ uniform sampler2D normal_map : filter_nearest;
 uniform sampler2D occlusion_map : filter_nearest;
 uniform sampler2D height_map : filter_nearest, repeat_disable;
 uniform sampler2D specular_map : filter_nearest;
+uniform vec3 module_emitter;
+uniform vec3 module_emitter_color;
 uniform vec4 light_points[16];
 uniform vec4 light_colors[16];
 uniform int light_count = 0;
@@ -38,6 +40,7 @@ varying vec2 surface_axis_x;
 varying vec2 surface_axis_y;
 varying vec4 modulation;
 varying float local_flag_light;
+varying float module_light;
 // Every point light contributes its own diffuse and specular terms, in
 // the same canvas space as the submitted light coordinates. A finite
 // height prevents singularities at the projected source center.
@@ -105,6 +108,7 @@ void vertex() {
 	surface_axis_y = normalize(transform[1].xy);
 	modulation = COLOR;
 	local_flag_light = INSTANCE_CUSTOM.x;
+	module_light = INSTANCE_CUSTOM.z;
 	illumination = vec3(0.20, 0.21, 0.23);
 	// Cheap local fill for vector hulls; never emit a world light.
 	if (!authored_sprite && !spherical_surface) { illumination += vec3(0.0972); }
@@ -180,9 +184,13 @@ void fragment() {
 		float ao = texture(occlusion_map, UV).r;
 		float specular = texture(specular_map, UV).r;
 		// _v is an offline preview, not a material input. TEXTURE is the
-		// empire-decaled diffuse map; only explicit world lights emit light.
+		// empire-decaled diffuse map.
 		vec3 ambient = vec3(0.20, 0.21, 0.23) * mix(0.45, 1.0, ao);
 		lit = surface_lighting(ship_pos, ship_axis_x, ship_axis_y, n, n, (UV - vec2(0.5)) * vec2(2.0, -2.0), base.rgb, specular, ambient, ao);
+		if (module_light > 0.5 && module_emitter.z > 0.0) {
+			float pool = 1.0 - smoothstep(0.0, module_emitter.z, distance(UV, module_emitter.xy));
+			lit += pool * module_emitter_color * (vec3(0.35) + 0.65 * base.rgb);
+		}
 	}
 	// Every visible hull and structure gets a centered local fill, even when
 	// its nearby-world-light slot is omitted by the bounded light budget.

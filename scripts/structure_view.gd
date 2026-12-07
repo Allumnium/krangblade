@@ -270,19 +270,24 @@ func draw_attachments(state: Dictionary, index: int, tint: Color, elapsed: float
 		var axis: Vector2 = center.direction_to(point)
 		var side: Vector2 = axis.orthogonal()
 		var completed: bool = bool(module.get("completed", false))
-		var shape := PackedVector2Array()
-		for vertex: Vector2 in MODULE_OUTLINES[str(module["kind"])]:
-			shape.append(point + (axis * vertex.x + side * vertex.y) * radius)
 		world_batches.queue_station_connector(point - axis * radius, center, Color("#526775"), maxf(1.0, scale * 2.0))
-		if not completed:
-			draw_construction_shape(map_canvas, shape, float(module.get("progress", 0.0)), tint, scale)
-			continue
-		map_canvas.draw_colored_polygon(shape, Color("#293b4b"))
-		var outline: PackedVector2Array = shape.duplicate()
-		outline.append(shape[0])
-		map_canvas.draw_polyline(outline, tint, maxf(1.0, scale), true)
-		var icon: Texture2D = command_card_ui.icon(COMMAND_CARD_UI.attachment_icon(ECONOMY.attachment_variant(module)))
-		map_canvas.draw_texture_rect(icon, Rect2(point - Vector2.ONE * radius * 0.6, Vector2.ONE * radius * 1.2), false)
+		var variant: String = ECONOMY.attachment_variant(module)
+		if completed and HULL_ART.has_authored_sprite(variant):
+			var emit: bool = variant == "agriculture" or float(system["stock"]["Metals"]) > 0.0
+			world_batches.queue_overview_hull(hull_art.hull_texture(variant, tint, true), point, axis.angle() + HULL_ART.sprite_heading_offset(variant), radius, false, -1.0, 1.0, 0.0, emit)
+		else:
+			var shape := PackedVector2Array()
+			for vertex: Vector2 in MODULE_OUTLINES[str(module["kind"])]:
+				shape.append(point + (axis * vertex.x + side * vertex.y) * radius)
+			if not completed:
+				draw_construction_shape(map_canvas, shape, float(module.get("progress", 0.0)), tint, scale)
+				continue
+			map_canvas.draw_colored_polygon(shape, Color("#293b4b"))
+			var outline: PackedVector2Array = shape.duplicate()
+			outline.append(shape[0])
+			map_canvas.draw_polyline(outline, tint, maxf(1.0, scale), true)
+			var icon: Texture2D = command_card_ui.icon(COMMAND_CARD_UI.attachment_icon(variant))
+			map_canvas.draw_texture_rect(icon, Rect2(point - Vector2.ONE * radius * 0.6, Vector2.ONE * radius * 1.2), false)
 		if selected_buildings.has(Vector2i(index, port)):
 			world_batches.draw_selection_ring(point, radius + 4.0)
 		var maximum: float = ECONOMY.YARD_HP * int(module.get("level", 1))

@@ -12,6 +12,8 @@ Observations and proposals are not approved work; agreed tasks belong in [TODO.m
 
 - Art reference (v0.229.7): The 512x512 station draws at double its former extent with unchanged ports; the former 256x256 station hull is the pirate Outpost. Keep cosmetic station scale separate from targeting geometry. See [authored sprite scale](README.md#authored-sprite-scale).
 
+- Module lighting (v0.229.8): Keep furnace and dome pools in sprite UV space. They stay aligned at all port rotations and do not compete with nearby stars for world-light slots. The furnace follows the same fog-observed station stock as its hull; it does not read live stock through fog.
+
 - Rendered lighting validation: On Windows/NVIDIA, the small Probe has too few sampled pixels in some directions on both v0.229.6 and v0.229.7. Station and Outpost passed all 64 cases each. Diagnose Probe coverage separately without weakening the directional criterion.
 
 CAM-5b (superseded in v0.211.0; retained for future cinematic work): illustration-first was the production decision, not a fallback. Prior full-motion shot budgets and reunion-video vertical slice are optional exploratory ideas, not campaign prerequisites. First test the same emotional reunion using still artwork, written text and voiced dialogue; defer animation selection until later.
