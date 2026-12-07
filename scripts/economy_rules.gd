@@ -9277,7 +9277,7 @@ static func _valid_follow_target(state: Dictionary, ship: Dictionary, target: in
 # Ring slots use frozen target position and heading. Rebuild once per substep;
 # stable hull IDs provide deterministic slot assignment across peers.
 const GUARD_CIRCLE_MIN_RADIUS: float = 40.0
-const GUARD_CIRCLE_NEAR: float = 600.0
+const GUARD_SWEEP_REACH: float = 16.0
 
 static func guard_circle_valid(state: Dictionary, center: Vector2, radius: Variant) -> bool:
 	if not (radius is float or radius is int) or not center.is_finite():
@@ -12197,26 +12197,55 @@ static func _order_guard(state: Dictionary, player: int, ids: Array, order: Dict
 	var center: Vector2 = order["point"]
 	var slots: Dictionary = {}
 	var scale: float = 1.0
-	if order.has("radius") and guards.size() > 1:
-		var axis: Vector2 = _armada_centroid(guards).direction_to(center)
-		var origins: Dictionary = {}
-		for ship in guards:
-			origins[ship["id"]] = ship["position"]
-		slots = armada_slots(guards, axis if not axis.is_zero_approx() else Vector2.RIGHT, origins)
+	var sweep: PackedVector2Array
+	var sweep_id: int = 0
+	if order.has("radius"):
+		var radius: float = float(order["radius"])
+		var origin: Vector2 = _armada_centroid(guards)
+		var axis: Vector2 = origin.direction_to(center)
+		if axis.is_zero_approx():
+			axis = Vector2.RIGHT
+		if guards.size() > 1:
+			slots = armada_slots(guards, axis)
 		var extent: float = 0.0
+		var sight: float = INF
 		for slot: Vector2 in slots.values():
 			extent = maxf(extent, slot.length())
-		scale = minf(1.0, float(order["radius"]) / maxf(extent, EPS))
+		for ship in guards:
+			sight = minf(sight, sight_radius(str(ship["kind"])))
+		scale = minf(1.0, radius * 0.25 / maxf(extent, EPS))
+		sweep = _guard_sweep_route(center, radius - extent * scale, sight, axis)
+		sweep_id = int(state.get("guard_sweep_sequence", 0)) + 1
+		state["guard_sweep_sequence"] = sweep_id
 	for ship in guards:
 		var guard_order: Dictionary = {"kind": "guard", "target": target, "point": center}
 		if order.has("radius"):
 			guard_order["radius"] = float(order["radius"])
-			# Retain a fixed rally point through interception and regrouping.
-			var offset: Vector2 = slots.get(ship["id"], Vector2.ZERO)
-			guard_order["rally_point"] = REGIONAL_TRANSIT.clip_motion(state["map"], center, center + offset * scale)
+			guard_order["sweep_id"] = sweep_id
+			guard_order["sweep_route"] = sweep
+			guard_order["sweep_index"] = 0
+			guard_order["sweep_offset"] = (slots.get(ship["id"], Vector2.ZERO) as Vector2) * scale
 		_set_unit_order(state, ship, guard_order)
 		ship["guard_arrived"] = false
 	return true
+
+static func _guard_sweep_route(center: Vector2, radius: float, sight: float, axis: Vector2) -> PackedVector2Array:
+	var route := PackedVector2Array()
+	if radius <= sight:
+		for index in range(4):
+			route.append(center - axis.rotated(float(index) * PI * 0.5) * (radius * 0.65))
+		return route
+	# Traverse alternating chords spaced no farther apart than the squad's
+	# narrowest sight radius. The inner and outer parts get swept on each loop.
+	var rows: int = ceili(2.0 * radius / sight)
+	for row in range(rows):
+		var lateral: float = lerpf(-radius, radius, (float(row) + 0.5) / float(rows))
+		var half_width: float = sqrt(maxf(0.0, radius * radius - lateral * lateral))
+		var midpoint: Vector2 = center + axis.orthogonal() * lateral
+		var leg: Vector2 = axis * (half_width if row % 2 == 0 else -half_width)
+		route.append(midpoint - leg)
+		route.append(midpoint + leg)
+	return route
 
 static func _order_sector_entry(state: Dictionary, player: int, ids: Array, order: Dictionary, target: int) -> bool:
 	var graph: Dictionary = military_graph(state)
@@ -14782,6 +14811,7 @@ static func _pirate_retaliation_target(state: Dictionary, frame: COMBAT_FRAME, s
 	return -1
 
 static func _combat_hull(state: Dictionary, frame: COMBAT_FRAME, ship: Dictionary, dt: float, peaceful: bool = false) -> void:
+	ship.erase("guard_circle_contact")
 	if ship.has("hack_target"):
 		return
 	if ship.get("kind", "") == "pirate_base":
@@ -14862,7 +14892,7 @@ static func _combat_hull(state: Dictionary, frame: COMBAT_FRAME, ship: Dictionar
 			var sight: float = sight_radius(str(ship["kind"]))
 			var nearest: float = sight * sight
 			var center: Vector2 = circle["point"]
-			var limit: float = float(circle["radius"]) + GUARD_CIRCLE_NEAR
+			var limit: float = float(circle["radius"])
 			for candidate in _stance_candidates(frame, pos, sight):
 				var id: int = int(candidate)
 				var distance: float = pos.distance_squared_to(frame.positions[id])
@@ -14873,8 +14903,8 @@ static func _combat_hull(state: Dictionary, frame: COMBAT_FRAME, ship: Dictionar
 		ship["yard_target"] = contact if contact < -1 else -1
 		ship["pursuit_target"] = -1
 		ship["pursuit_left"] = 0.0
-		ship["guard_circle_contact"] = contact
 		if contact != -1:
+			ship["guard_circle_contact"] = contact
 			ship["motion_facing_target"] = _best_weapon_heading(str(ship["kind"]), ship.get("heading", Vector2.UP), frame.positions[contact] - pos)
 		_fire_mounted_weapons(state, frame, ship, pos, team, dt, contact, false)
 		return
@@ -16106,7 +16136,7 @@ const ARMADA_COHESION_LOOKAHEAD: float = 600.0
 const ARMADA_COHESION_SLACK: float = 120.0
 const ARMADA_COHESION_DESTINATION_SPAN: float = 1800.0
 
-static func _armada_transit_plan(units: Array, destinations: Dictionary, bounds: Vector2) -> Dictionary:
+static func _armada_transit_plan(units: Array, destinations: Dictionary, bounds: Vector2, lookahead: float = ARMADA_COHESION_LOOKAHEAD, slack: float = ARMADA_COHESION_SLACK) -> Dictionary:
 	var intents: Dictionary = {}
 	if units.size() < 2:
 		return intents
@@ -16117,14 +16147,14 @@ static func _armada_transit_plan(units: Array, destinations: Dictionary, bounds:
 		mean_remaining += (destinations[id] as Vector2) - (craft["position"] as Vector2)
 		pace = minf(pace, ship_speed(str(craft["kind"])))
 	mean_remaining /= float(units.size())
-	if mean_remaining.length() <= ARMADA_COHESION_LOOKAHEAD * 0.5:
+	if mean_remaining.length() <= lookahead * 0.5:
 		return intents # Final assembly uses the original individual endpoints.
 	var axis: Vector2 = mean_remaining.normalized()
 	var farthest: float = 0.0
 	for craft in units:
 		var remaining: Vector2 = (destinations[int(craft["id"])] as Vector2) - (craft["position"] as Vector2)
 		farthest = maxf(farthest, remaining.dot(axis))
-	var anchor_distance: float = maxf(0.0, farthest - ARMADA_COHESION_LOOKAHEAD)
+	var anchor_distance: float = maxf(0.0, farthest - lookahead)
 	for craft in units:
 		var id: int = int(craft["id"])
 		var position: Vector2 = craft["position"]
@@ -16136,12 +16166,12 @@ static func _armada_transit_plan(units: Array, destinations: Dictionary, bounds:
 		var waypoint: Vector2 = (destination - axis * anchor_distance).clamp(Vector2.ZERO, bounds - Vector2.ONE)
 		# Do not force a leading hull to reverse when a member detours.
 		# Its cap lets the rest catch up without a hard wait/deadlock.
-		if (waypoint - position).dot(axis) < ARMADA_COHESION_SLACK or remaining.length() <= ARMADA_COHESION_LOOKAHEAD:
+		if (waypoint - position).dot(axis) < slack or remaining.length() <= lookahead:
 			waypoint = destination
 		var cap: float = pace
-		if lag > ARMADA_COHESION_SLACK:
-			cap *= lerpf(1.0, 0.20, clampf((lag - ARMADA_COHESION_SLACK) / ARMADA_COHESION_LOOKAHEAD, 0.0, 1.0))
-		elif farthest > ARMADA_COHESION_LOOKAHEAD and (lag < ARMADA_COHESION_SLACK * 0.5 or lateral > ARMADA_COHESION_SLACK):
+		if lag > slack:
+			cap *= lerpf(1.0, 0.20, clampf((lag - slack) / lookahead, 0.0, 1.0))
+		elif farthest > lookahead and (lag < slack * 0.5 or lateral > slack):
 			# The rear and off-axis members may use their native catch-up speed.
 			cap = ship_speed(str(craft["kind"]))
 		intents[id] = {"point": waypoint, "cap": cap}
@@ -20525,12 +20555,19 @@ static func _step_formations(state: Dictionary, frame: STEP_FRAME, dt: float) ->
 	_sync_operations(state)
 	_dispatch_operations(state, combat_graph)
 	var combat_positions: Dictionary = frame.combat_positions
+	var guard_squads: Dictionary = {}
 	for craft in state["ships"]:
 		var id: int = int(craft["id"])
 		combat_positions[id] = craft["position"]
 		if not is_static_structure(craft):
 			frame.motion_headings[id] = craft.get("heading", Vector2.UP)
 			frame.motion_velocities[id] = craft.get("motion_velocity", Vector2.ZERO)
+		var order: Dictionary = craft.get("unit_order", {})
+		if order.get("kind", "") == "guard" and order.has("sweep_id") and not bool(craft.get("retreating", false)):
+			var sweep_id: int = int(order["sweep_id"])
+			if not guard_squads.has(sweep_id):
+				guard_squads[sweep_id] = []
+			guard_squads[sweep_id].append(craft)
 	if frame.persistent_avoidance_enabled:
 		_begin_persistent_ship_avoidance(state, combat_positions)
 	else:
@@ -20543,6 +20580,7 @@ static func _step_formations(state: Dictionary, frame: STEP_FRAME, dt: float) ->
 			if yard.get("rally", {}).has("entity") and not _refresh_rally_target(state, int(system["owner"]), yard["rally"], frame.service_refs):
 				yard.erase("rally")
 	frame.guard_slots = _guard_formation_slots(state, frame.service_refs, dt)
+	_prepare_guard_sweeps(state, frame, guard_squads)
 	_ai_convoy_prepare(state, dt)
 	_pace_armadas(state, frame)
 	frame.coordinated = _coordinate_formations(state, combat_graph, dt)
@@ -20839,20 +20877,62 @@ static func _work_miner_pirate_escape(state: Dictionary, frame: STEP_FRAME, ship
 		_unload_miner(state, ship, frame.teams, frame.cache, dt)
 	return true
 
+static func _guard_sweep_goal(map_data: Dictionary, order: Dictionary, waypoint: Vector2) -> Vector2:
+	return REGIONAL_TRANSIT.clip_motion(map_data, order["point"], waypoint + (order["sweep_offset"] as Vector2))
+
+static func _prepare_guard_sweeps(state: Dictionary, frame: STEP_FRAME, squads: Dictionary) -> void:
+	var map_data: Dictionary = state["map"]
+	for members: Array in squads.values():
+		var order: Dictionary = members[0]["unit_order"]
+		var route: PackedVector2Array = order["sweep_route"]
+		var index: int = int(order["sweep_index"])
+		var center: Vector2 = order["point"]
+		var arrived: bool = true
+		var contact: int = -1
+		var nearest: float = INF
+		for craft in members:
+			var candidate: int = int(craft.get("guard_circle_contact", -1))
+			var ref: Dictionary = frame.service_refs.get(candidate, {})
+			if not ref.is_empty() and _hostile_hull(state, int(craft["owner"]), ref):
+				var distance: float = center.distance_squared_to(ref["position"])
+				if distance < nearest or (distance == nearest and candidate < contact):
+					contact = candidate
+					nearest = distance
+			var goal: Vector2 = _guard_sweep_goal(map_data, craft["unit_order"], route[index])
+			arrived = arrived and goal.distance_to(craft["position"]) <= GUARD_SWEEP_REACH + 0.01
+		if contact != -1:
+			for craft in members:
+				frame.guard_sweep_contacts[int(craft["id"])] = contact
+			continue
+		if arrived:
+			index = (index + 1) % route.size()
+		var goals: Dictionary = {}
+		for craft in members:
+			var craft_order: Dictionary = craft["unit_order"]
+			craft_order["sweep_index"] = index
+			goals[int(craft["id"])] = _guard_sweep_goal(map_data, craft_order, route[index])
+		frame.guard_sweep_goals.merge(goals)
+		var intents: Dictionary = _armada_transit_plan(members, goals, map_data["size"], 90.0, 30.0)
+		for id in intents:
+			var point: Vector2 = intents[id]["point"]
+			if point.distance_squared_to(center) <= pow(float(order["radius"]), 2.0) and _same_playable_region(state, center, point):
+				frame.armada_transit[id] = point
+				_locomotion_speed_caps[id] = minf(float(intents[id]["cap"]), float(_locomotion_speed_caps.get(id, INF)))
+
 static func _work_guard_circle(state: Dictionary, frame: STEP_FRAME, ship: Dictionary, order: Dictionary, dt: float) -> void:
 	var center: Vector2 = order["point"]
 	var radius: float = float(order["radius"])
-	var contact: int = int(ship.get("guard_circle_contact", -1))
+	var id: int = int(ship["id"])
+	var contact: int = int(frame.guard_sweep_contacts.get(id, ship.get("guard_circle_contact", -1)))
 	var ref: Dictionary = frame.service_refs.get(contact, {})
-	if contact != -1 and not ref.is_empty() and _hostile_hull(state, int(ship["owner"]), ref) and center.distance_to(ref["position"]) <= radius + GUARD_CIRCLE_NEAR:
+	if contact != -1 and not ref.is_empty() and _hostile_hull(state, int(ship["owner"]), ref) and center.distance_to(ref["position"]) <= radius:
 		var enemy: Dictionary = _combat_motion_enemy(frame, contact, ref["entity"])
 		var goal: Vector2 = _tactical_goal(ship, ref["position"], enemy, dt)
-		goal = center + (goal - center).limit_length(radius + GUARD_CIRCLE_NEAR)
-		goal = goal.clamp(Vector2.ZERO, (state["map"]["size"] as Vector2) - Vector2.ONE)
-		_navigate(ship, goal, _navigation_budget(ship, goal, dt))
+		goal = REGIONAL_TRANSIT.clip_motion(state["map"], center, center + (goal - center).limit_length(radius))
+		_manual_travel(state, frame.graph, ship, int(order["target"]), goal, dt)
 		return
-	var rally: Vector2 = order.get("rally_point", center)
-	_manual_travel(state, frame.graph, ship, int(order["target"]), rally, dt, 8.0)
+	var sweep_goal: Vector2 = frame.guard_sweep_goals.get(id, center)
+	_manual_travel(state, frame.graph, ship, int(order["target"]), sweep_goal, dt, GUARD_SWEEP_REACH, frame.armada_transit.get(id, Vector2.INF))
 
 static func _step_hull_services(state: Dictionary, frame: STEP_FRAME, ship: Dictionary, dt: float) -> bool:
 	if _work_miner_pirate_escape(state, frame, ship, dt):

@@ -142,7 +142,7 @@ func _tab_page(tabs: TabContainer, title: String) -> VBoxContainer:
 	return rows
 
 func _build_trade_controls(parent: VBoxContainer) -> void:
-	var hint := _label("Imports start disabled. Enable Buy below and set stock limits for each resource. Freighters with Auto-Trade buy below the import limit and sell above the export limit. Trade needs a permitted non-hostile partner." if ECONOMY.conquest_enabled(_state()) else "Imports start disabled. Enable Buy below and set stock limits for each resource. Freighters with Auto-Trade buy below the import limit and sell above the export limit. Trade needs a permitted non-hostile partner; trading with the Empire earns favor.", 12)
+	var hint := _label("Trade needs an Auto-Trade Freighter and mutual permission with a non-hostile partner.", 12)
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hint.modulate = HUD.MUTED
 	parent.add_child(hint)
@@ -462,6 +462,9 @@ func open(index: int = 0) -> void:
 	if not empire_dialog.visible:
 		empire_dialog.popup_centered(target)
 	council_ui.call("refresh", _state())
+
+func close() -> void:
+	empire_dialog.hide()
 
 func tutorial_guide(message: String, tab: int, controls: Array, clock: float) -> void:
 	if not is_instance_valid(tutorial_overlay):

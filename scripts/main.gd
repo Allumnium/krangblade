@@ -51,9 +51,9 @@ class MapPreview:
 			return
 		var points: Array = graph["points"]
 		var bounds: Vector2 = graph["size"]
-		var available: Vector2 = (size - Vector2(24, 112)).max(Vector2.ONE)
+		var available: Vector2 = (size - Vector2(24, 60)).max(Vector2.ONE)
 		var scale_factor: float = minf(available.x / bounds.x, available.y / bounds.y)
-		var offset: Vector2 = (size - bounds * scale_factor) * 0.5 + Vector2(0, 24)
+		var offset: Vector2 = (size - bounds * scale_factor) * 0.5 + Vector2(0, 4)
 		territory.draw_claims(self, offset, bounds * scale_factor)
 		REGIONAL_VIEW.draw(self, graph, func(point: Vector2) -> Vector2: return offset + point * scale_factor, scale_factor, func(_id: int) -> bool: return true, {}, 0.0, false)
 		var colors: Array = get_meta("colors", [])
@@ -82,11 +82,7 @@ class MapPreview:
 			if home:
 				draw_arc(position, 6.0, 0.0, TAU, 20, colors[index], 1.0, true)
 		var font: Font = ThemeDB.fallback_font
-		draw_string(font, Vector2(10, 17), "%s  |  Pirates: %s  |  %d factions" % [graph["layout"], get_meta("pirates", MAP.DEFAULT_PIRATES), colors.size()], HORIZONTAL_ALIGNMENT_LEFT, size.x - 20, 12, Color("#d5e0eb"))
-		draw_string(font, Vector2(10, 33), "%d systems  |  %d planetless  |  %d habitable neutral" % [points.size(), graph.get("planetless", []).size(), graph.get("neutral_habitable", []).size()], HORIZONTAL_ALIGNMENT_LEFT, size.x - 20, 12, Color("#aebccd"))
-		var settings: Dictionary = MAP.normalize_settings(graph.get("settings", {}))
-		draw_string(font, Vector2(10, 49), "%s galaxy | %s resources | %s habitability" % [settings["size"], settings["resources"], settings["habitability"]], HORIZONTAL_ALIGNMENT_LEFT, size.x - 20, 12, Color("#aebccd"))
-		draw_string(font, Vector2(10, 65), ("%s starting economy" % settings["economy"] if graph.get("mode", "") == RULES.MODE_CONQUEST else "%s Empire | %s starting economy" % [settings["empire"], settings["economy"]]), HORIZONTAL_ALIGNMENT_LEFT, size.x - 20, 12, Color("#aebccd"))
+		draw_string(font, Vector2(10, 17), "%d systems · %d planetless · %d habitable neutrals" % [points.size(), graph.get("planetless", []).size(), graph.get("neutral_habitable", []).size()], HORIZONTAL_ALIGNMENT_LEFT, size.x - 20, 12, Color("#d5e0eb"))
 		draw_string(font, Vector2(10, size.y - 9), "Cyan: gateways  |  Rings: regions" if graph.has("regions") else "Gold: Empire  |  Green: habitable  |  Hollow: planetless", HORIZONTAL_ALIGNMENT_LEFT, size.x - 20, 11, Color("#aebccd"))
 
 const MENU_THEME = preload("res://assets/music/Orbital Cadence-menu.mp3")
@@ -1148,7 +1144,6 @@ func _update_map_preview(preview: Control, entries: Dictionary, seed_value: int,
 	if preview.get_meta("signature", []) != signature:
 		preview.set_meta("map", MAP.generate(seed_value, entries.size(), layout, pirates, settings, mode))
 		preview.set_meta("signature", signature)
-	preview.set_meta("pirates", "Disabled" if mode == RULES.MODE_CONQUEST else pirates)
 	var colors: Array[Color] = []
 	var ordered: Array[int] = []
 	ordered.assign(RULES.ordered_peers(entries))

@@ -189,6 +189,7 @@ func build_tiles(ship_overview: VBoxContainer) -> void:
 
 func build_weapons(overview: VBoxContainer, label_factory: Callable) -> void:
 	weapon_details = label_factory.call("", 12)
+	weapon_details.mouse_filter = Control.MOUSE_FILTER_PASS
 	overview.add_child(weapon_details)
 	weapon_details.hide()
 
@@ -260,6 +261,7 @@ func refresh_portrait(ship: Dictionary, system: Dictionary, body_selected: bool,
 			hp = float(system["station"].get("hp", maximum))
 			effect = float(system["station"].get("territory_regen", 0.0))
 	selection_portrait.visible = not kind.is_empty()
+	selection_portrait_art.tooltip_text = ""
 	if kind.is_empty():
 		return
 	var fraction: float = clampf(hp / maximum, 0.0, 1.0) if maximum > 0.0 else 1.0
@@ -304,7 +306,14 @@ func refresh_weapons(ship: Dictionary, system: Dictionary, body_selected: bool, 
 	if weapon_details.get_parent() != parent:
 		weapon_details.reparent(parent, false)
 		parent.move_child(weapon_details, at)
-	weapon_details.text = details
+	var mounts: PackedStringArray = []
+	for line in details.split("\n", false):
+		var name_and_count: String = line.get_slice(" | ", 0)
+		if line == name_and_count and not mounts.is_empty():
+			continue
+		mounts.append(name_and_count)
+	weapon_details.text = " · ".join(mounts)
+	weapon_details.tooltip_text = details
 	weapon_details.visible = not details.is_empty()
 
 # Cosmetic five-region wear approximation from canonical total HP, not part HP.

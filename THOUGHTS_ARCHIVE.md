@@ -1,5 +1,9 @@
 # Solarchy — thoughts archive
 
+## Resolved interface observations
+
+- 2026-12-07 - v0.230.5: Removed repeated setup and Trade copy, replaced the station's base growth headline with the sampled net rate, and made locked Research lead to a free port. Ship selection puts live orders before statistics; detailed formulas remain on hover and the command grid keeps its fixed slots. Verified in normal and constrained native windows.
+
 ## Resolved validation observations
 
 - 2026-12-07 - v0.229.22: Credit fixtures expected old Scout/Fighter prices and a tax-only opening balance. They now verify base income plus resident taxes minus fleet wages, and check that canceling a queued shipyard refunds credits and materials, preserves the remaining build's progress and keeps its physical port. No economy rule changes.
