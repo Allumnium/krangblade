@@ -8,6 +8,7 @@
 
 ## Regional maps
 
+- 2026-12-07 - v0.232.1: Rendered Vesper and generated nebulae as drifting world-space gas behind ships and fog. The tactical edge and minimap still use the unchanged simulation boundary. Verified both Chapter 1 routes at tactical zoom, close-up and overview at 1024x680 and 1280x720, regional solo, and two-peer ENet.
 - 2026-12-07 - v0.232.0: Seeded Perlin nebulae in generated RTS maps and an authored cloud in Chapter 1. Verified shared terrain boundaries over two-peer ENet, halved sight, blocked sensor contacts and Hack, and 5 shield points/s drain with recharge only outside.
 - 2026-12-07 - v0.230.4: Named star clusters and both endpoints of each jump gate link. Chapter 1 uses Meridian and Narrows. Verified 48 seeded topologies, native setup and map labels at 1024x680 and 1280x720, and real two-peer regional ENet transit.
 
