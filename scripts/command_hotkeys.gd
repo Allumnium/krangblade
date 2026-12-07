@@ -27,7 +27,7 @@ const DEFINITIONS = {
 	"fleet_auto_repair": ["Fleet", KEY_K, "Auto-Repair"],
 	"fleet_auto_mine": ["Fleet", KEY_G, "Auto-Mine Metal"],
 	"fleet_auto_mine_crystal": ["Fleet", KEY_I, "Auto-Mine Crystal"],
-	"fleet_guard": ["Fleet", KEY_U, "Guard · defend a point, escort a ship or patrol a circle"],
+	"fleet_guard": ["Fleet", KEY_U, "Guard · defend a point or area, or escort a ship"],
 	"fleet_transform": ["Fleet", KEY_J, "Transform into Space Station"],
 	"fleet_auto_explore": ["Fleet", KEY_X, "Explore"],
 	"fleet_scan": ["Fleet", KEY_Q, "Hack · take control of a hostile ship"],

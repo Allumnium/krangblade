@@ -4744,6 +4744,54 @@ func _test_grouped_fighter_move() -> void:
 	assert((fighters[0]["local_move_target"] as Vector2).distance_to(goal) < 100.0)
 	print("PASS: grouped fighters stayed %.1f units apart in flight and on arrival; queue, drag, single and map-edge orders" % minimum_gap)
 
+func _test_circle_guard_formation() -> void:
+	var state: Dictionary = _funded_fixture(_planetary_fixture(426, 2), {1: {"team": 1}, 2: {"team": 2}}, [1, 2])
+	_disarm_structures(state)
+	var graph: Dictionary = ECON.military_graph(state)
+	var center: Vector2 = graph["points"][0] + Vector2(900, 0)
+	var radius: float = 800.0
+	var guards: Array = state["ships"].filter(func(craft: Dictionary) -> bool: return craft["owner"] == 1 and craft["kind"] == "fighter")
+	var enemy: Dictionary = state["ships"].filter(func(craft: Dictionary) -> bool: return craft["owner"] == 2 and craft["kind"] == "fighter").front()
+	state["ships"] = guards.duplicate()
+	for index in guards.size():
+		guards[index]["position"] = center + Vector2(-380, (1 - 2 * index) * 40)
+		guards[index]["heading"] = Vector2.RIGHT
+	var target: int = ECON.patrol_node(state, graph, 1, center)
+	var ids: Array = guards.map(func(craft: Dictionary) -> int: return craft["id"])
+	var order: Dictionary = {"kind": "guard", "target": target, "point": center, "radius": radius}
+	assert(ECON.authority_unit_orders_for(state, 1, [{"ids": ids, "order": order}], false))
+	for tick in range(100):
+		ECON.step(state, 0.1)
+		if tick >= 60:
+			for craft in guards:
+				assert((craft["position"] as Vector2).distance_to(center) < 100.0, "Circle guard left the group to patrol the perimeter")
+			var gap: float = (guards[0]["position"] as Vector2).distance_to(guards[1]["position"])
+			assert(gap > ECON.MISSILE_SPLASH_RADIUS and gap < 100.0)
+	enemy["position"] = center + Vector2(radius + ECON.GUARD_CIRCLE_NEAR + 200.0, 0)
+	enemy["holding"] = true
+	enemy["hold_position"] = enemy["position"]
+	enemy["hold_heading"] = Vector2.RIGHT
+	state["ships"].append(enemy)
+	ECON.step(state, 0.1)
+	assert(guards.all(func(craft: Dictionary) -> bool: return int(craft.get("guard_circle_contact", -1)) == -1))
+	enemy["position"] = center + Vector2(radius + 200.0, 0)
+	enemy["hold_position"] = enemy["position"]
+	ECON.step(state, 0.1)
+	assert(guards.all(func(craft: Dictionary) -> bool: return int(craft.get("guard_circle_contact", -1)) == enemy["id"]))
+	var intercepted: bool = false
+	for tick in range(60):
+		ECON.step(state, 0.1)
+		if guards.all(func(craft: Dictionary) -> bool: return (craft["position"] as Vector2).x > center.x + 100.0):
+			intercepted = true
+			break
+	assert(intercepted, "Guards never moved toward the detected intruder")
+	state["ships"].erase(enemy)
+	for tick in range(60):
+		ECON.step(state, 0.1)
+	assert(guards.all(func(craft: Dictionary) -> bool: return (craft["position"] as Vector2).distance_to(center) < 100.0 and int(craft.get("guard_circle_contact", -1)) == -1))
+	assert((guards[0]["position"] as Vector2).distance_to(guards[1]["position"]) > ECON.MISSILE_SPLASH_RADIUS)
+	print("PASS: circle guards stay together, intercept only within the guard envelope, and regroup")
+
 func _test_civilian_threat_navigation() -> void:
 	var origin := Vector2(4000, 10000)
 	var target := Vector2(14000, 10000)
@@ -4808,6 +4856,7 @@ func _initialize() -> void:
 		return
 	_test_shared_formation_batches()
 	_test_grouped_fighter_move()
+	_test_circle_guard_formation()
 	if OS.get_cmdline_user_args().has("--formation-batch-only"):
 		quit()
 		return
