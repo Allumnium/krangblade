@@ -148,6 +148,8 @@ jobs:
         run: python3 tools/check_gdscript.py
       - name: Campaign preview content and authority outcome
         run: timeout 30s godot --headless --path . --script res://tests/campaign_preview_test.gd
+      - name: Local campaign checkpoints and solo saves
+        run: timeout 40s godot --headless --max-fps 120 --path . --script res://tests/local_saves_test.gd
       - name: Developer speed refresh idempotence
         run: timeout 30s godot --headless --path . --script res://tests/developer_speed_refresh_test.gd
       - name: Fog coverage cache and mask parity

@@ -1,7 +1,9 @@
 extends RefCounted
+
 ## Deterministic scenario rules. EconomyRules owns observations; GameSession
 ## owns solo launch; local UI consumes immutable ordered message snapshots.
 const DIALOGUE = preload("res://scripts/campaign_dialogue.gd")
+const PLAYABLE_CHAPTERS: int = 1
 const INVESTIGATION_RADIUS: float = 650.0
 const RESCUE_CONTACT_RADIUS: float = 500.0
 const RESCUE_SAFE_RADIUS: float = 650.0

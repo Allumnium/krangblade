@@ -198,6 +198,9 @@ func jump_notification(alert: Dictionary) -> void:
 func local_console_notice(message: String) -> void:
 	_append_notice({"text": message, "tint": HUD.MUTED, "born": Time.get_ticks_msec()})
 
+func post_save_error(message: String) -> void:
+	_append_notice({"text": message, "tint": Color("#e9a276"), "born": Time.get_ticks_msec(), "notification": true})
+
 func clear_history() -> void:
 	notice_history.clear()
 	notifications.clear()

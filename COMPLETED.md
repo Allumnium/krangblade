@@ -1,5 +1,9 @@
 # Solarchy — completed work
 
+## Campaign and saves
+
+- 2026-12-07 - v0.231.0: Replaced free chapter selection with persistent, sequential campaign progress. Added automatic opening/objective checkpoints and three manual solo slots under `user://saves/`; unimplemented chapters are not selectable. Verified corruption rejection without replacing a live match, ordered worker capture, continued simulation after restore, native Save/Load and cold-start Continue at 1024x680 and 1280x720, plus solo and two-peer ENet.
+
 ## Regional maps
 
 - 2026-12-07 - v0.230.4: Named star clusters and both endpoints of each jump gate link. Chapter 1 uses Meridian and Narrows. Verified 48 seeded topologies, native setup and map labels at 1024x680 and 1280x720, and real two-peer regional ENet transit.

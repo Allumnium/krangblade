@@ -15,6 +15,9 @@ const CARD_UI = preload("res://scripts/command_card_ui.gd")
 const CODEX = preload("res://scripts/codex.gd")
 const CAMPAIGN = preload("res://scripts/campaign_preview.gd")
 const CAMPAIGN_DIALOGUE = preload("res://scripts/campaign_dialogue.gd")
+const CAMPAIGN_MISSION = preload("res://scripts/campaign_mission.gd")
+const SAVE_BROWSER = preload("res://scripts/save_browser.gd")
+const SAVES = preload("res://scripts/local_saves.gd")
 const TEXT := HUD.TEXT
 const MUTED := HUD.MUTED
 const MENU_SPLASH: String = "Praise the Sun!"
@@ -97,6 +100,7 @@ var codex: CODEX
 var network: Node
 var screen: String = ""
 var campaign_speaking: bool = false
+var save_browser: AcceptDialog
 var saved_ip: String = "127.0.0.1"
 var name_edit: LineEdit
 var address_edit: LineEdit
@@ -140,11 +144,7 @@ func _ready() -> void:
 	_start_menu_music()
 	var campaign_return: Dictionary = network.call("take_campaign_preview_return")
 	if not campaign_return.is_empty():
-		var chapter: int = int(campaign_return["chapter"])
-		if bool(campaign_return.get("victory", false)) and chapter < CAMPAIGN.COUNT:
-			_show_campaign_poem(chapter + 1)
-		else:
-			_show_campaign_menu()
+		_show_campaign_menu()
 	else:
 		_on_phase_changed()
 
@@ -271,6 +271,7 @@ func _show_menu() -> void:
 	actions.add_child(_button("TUTORIAL", _start_tutorial))
 	actions.add_child(_button("CAMPAIGN", _show_campaign_menu))
 	actions.add_child(_button("SINGLE PLAYER", _show_solo_setup))
+	actions.add_child(_button("LOAD GAME", _open_saved_games))
 	actions.add_child(_button("MULTIPLAYER", _show_multiplayer))
 	actions.add_child(_button("SETTINGS", _open_settings))
 	actions.add_child(_button("CODEX", _open_codex))
@@ -647,7 +648,14 @@ func _solo_map_settings() -> Dictionary:
 		settings[key] = MAP.MAP_PRESETS[key][solo_setting_pickers[key].selected]
 	return MAP.normalize_settings(settings)
 
-func _show_campaign_menu() -> void:
+func _open_saved_games() -> void:
+	if not is_instance_valid(save_browser):
+		save_browser = SAVE_BROWSER.new()
+		save_browser.theme = theme
+		add_child(save_browser)
+	save_browser.call("open", false)
+
+func _show_campaign_menu(error: String = "") -> void:
 	screen = "campaign"
 	var col := _root()
 	var heading := HBoxContainer.new()
@@ -656,18 +664,46 @@ func _show_campaign_menu() -> void:
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	heading.add_child(title)
 	heading.add_child(_button("Back", _show_menu))
-	var note := _text("Chapter 1 playable • Chapters 2–8 mission previews", 14, MUTED)
-	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	col.add_child(note)
-	var scroll := ScrollContainer.new()
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	col.add_child(scroll)
-	var chapters := VBoxContainer.new()
-	chapters.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(chapters)
-	for chapter in range(1, CAMPAIGN.COUNT + 1):
-		chapters.add_child(_button("%02d  ·  %s" % [chapter, CAMPAIGN.TITLES[chapter - 1]], _show_campaign_poem.bind(chapter)))
+	var progress: Dictionary = network.call("campaign_progress")
+	if progress.has("error"):
+		col.add_child(_text(str(progress["error"]), 14, MUTED))
+		return
+	var chapter: int = int(progress["chapter"])
+	var last_playable: int = CAMPAIGN_MISSION.PLAYABLE_CHAPTERS
+	if chapter > last_playable:
+		col.add_child(_text("Next mission not available yet.", 14, MUTED))
+		col.add_child(_button("Replay " + CAMPAIGN.TITLES[last_playable - 1], _show_campaign_poem.bind(last_playable)))
+		return
+	col.add_child(_text(CAMPAIGN.TITLES[chapter - 1], 20))
+	if not error.is_empty():
+		col.add_child(_text(error, 14, MUTED))
+	var checkpoint: Dictionary = SAVES.match_info(SAVES.CHECKPOINT)
+	if checkpoint.get("chapter") == chapter:
+		col.add_child(_button("Continue", _continue_campaign))
+		col.add_child(_button("Restart mission", _confirm_campaign_restart.bind(chapter)))
+	else:
+		if checkpoint.has("error"):
+			col.add_child(_text(str(checkpoint["error"]), 14, MUTED))
+		col.add_child(_button("New campaign" if chapter == 1 else "Begin mission", _show_campaign_poem.bind(chapter)))
+
+func _continue_campaign() -> void:
+	var error: String = network.call("load_game", SAVES.CHECKPOINT)
+	if not error.is_empty():
+		_show_campaign_menu(error)
+
+func _confirm_campaign_restart(chapter: int) -> void:
+	var confirm := ConfirmationDialog.new()
+	confirm.borderless = true
+	confirm.transient = true
+	confirm.exclusive = true
+	confirm.dialog_text = "Replace the current checkpoint?"
+	confirm.ok_button_text = "Restart"
+	add_child(confirm)
+	confirm.confirmed.connect(func() -> void:
+		confirm.queue_free()
+		_show_campaign_poem(chapter))
+	confirm.canceled.connect(confirm.queue_free)
+	confirm.popup_centered()
 
 func _campaign_page() -> VBoxContainer:
 	var col := _root()
@@ -762,7 +798,7 @@ func _show_campaign_poem(chapter: int) -> void:
 	panel.add_child(actions)
 	actions.add_child(_button("Back", _show_campaign_menu))
 	actions.add_spacer(false)
-	var advance := _button("Begin mission" if chapter == 1 else "Begin preview", _start_campaign_match.bind(chapter))
+	var advance := _button("Begin mission", _start_campaign_match.bind(chapter))
 	actions.add_child(advance)
 	advance.grab_focus()
 	# Animations are owned by the page and stop automatically on navigation.
@@ -888,7 +924,7 @@ func _show_campaign_story(chapter: int, ending: bool, index: int = 0) -> void:
 			label.modulate = Color.WHITE))
 	var actions := HBoxContainer.new()
 	col.add_child(actions)
-	actions.add_child(_button("Chapters", _show_campaign_menu))
+	actions.add_child(_button("Campaign", _show_campaign_menu))
 	if index > 0:
 		actions.add_child(_button("Previous", _show_campaign_story.bind(chapter, ending, index - 1)))
 	actions.add_spacer(false)
@@ -899,10 +935,6 @@ func _show_campaign_story(chapter: int, ending: bool, index: int = 0) -> void:
 		objective.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		col.add_child(objective)
 		actions.add_child(_button("Begin mission", _start_campaign_match.bind(chapter)))
-	elif chapter < CAMPAIGN.COUNT:
-		actions.add_child(_button("Next chapter", _show_campaign_poem.bind(chapter + 1)))
-	else:
-		actions.add_child(_button("Finish Act I", _show_campaign_menu))
 	play_next.call()
 
 func _campaign_book_next(player: AudioStreamPlayer, lines: Array, labels: Array[Label], scroll: ScrollContainer, state: Dictionary) -> void:
@@ -936,8 +968,8 @@ func _campaign_book_next(player: AudioStreamPlayer, lines: Array, labels: Array[
 
 func _start_campaign_match(chapter: int) -> void:
 	_stop_campaign_voice()
-	if not bool(network.call("start_campaign_preview", chapter)):
-		_show_campaign_menu()
+	if not bool(network.call("start_campaign", chapter)):
+		_show_campaign_menu("Could not start mission.")
 
 func _stop_campaign_voice() -> void:
 	var recorded := get_node_or_null("CampaignVoice") as AudioStreamPlayer

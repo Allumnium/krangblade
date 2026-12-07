@@ -8,6 +8,8 @@ signal status_changed
 signal owners_changed
 signal economy_changed
 signal lobbies_changed
+signal save_finished(message: String, success: bool)
+signal checkpoint_failed(message: String)
 
 const RULES = preload("res://scripts/lobby_rules.gd")
 const ARENA = preload("res://scripts/arena_rules.gd")
@@ -16,6 +18,7 @@ signal arena_changed
 const ECONOMY = preload("res://scripts/economy_rules.gd")
 const AUTHORITY_WORKER = preload("res://scripts/authority_worker.gd")
 const SNAPSHOT_CODEC = preload("res://scripts/snapshot_codec.gd")
+const SAVES = preload("res://scripts/local_saves.gd")
 const MAP = preload("res://scripts/planet_map.gd")
 const SIM_STEP: float = 0.1
 const SNAPSHOT_INTERVAL: float = 0.2 # Local authority UI refresh.
@@ -60,6 +63,10 @@ var tutorial_active: bool = false
 # Solo-only preview lifecycle; not a lobby mode or network command.
 var campaign_preview_chapter: int = 0
 var campaign_preview_return: Dictionary = {}
+var restored_game: bool = false
+var _campaign_frontier: int = 0
+var _campaign_checkpoint_key: String = ""
+var _save_pending: bool = false
 var game_mode: String = RULES.MODE_RTS
 var council_tournament: bool = false
 var council_loading: bool = false
@@ -153,10 +160,136 @@ func start_campaign_preview(chapter: int) -> bool:
 	var spec: Dictionary = ECONOMY.CAMPAIGN_MISSION.definition(chapter)
 	return start_solo(1, spec["opponents"], [], spec["seed"], spec["layout"], RULES.MODE_CONQUEST, MAP.DEFAULT_PIRATES, spec["settings"], false, chapter)
 
+func campaign_progress() -> Dictionary:
+	var progress: Dictionary = SAVES.campaign_progress()
+	if progress.has("error"):
+		return progress
+	var chapter: Variant = progress.get("chapter")
+	if not chapter is int or chapter < 1 or chapter > ECONOMY.CAMPAIGN_MISSION.PLAYABLE_CHAPTERS + 1:
+		return {"error": "Campaign progress is not supported."}
+	return progress
+
+func start_campaign(chapter: int) -> bool:
+	var progress := campaign_progress()
+	if progress.has("error") or chapter != mini(int(progress["chapter"]), ECONOMY.CAMPAIGN_MISSION.PLAYABLE_CHAPTERS):
+		return false
+	if not start_campaign_preview(chapter):
+		return false
+	_campaign_frontier = int(progress["chapter"])
+	return true
+
 func take_campaign_preview_return() -> Dictionary:
 	var result: Dictionary = campaign_preview_return
 	campaign_preview_return = {}
 	return result
+
+func can_save_game() -> bool:
+	return (is_solo and phase == "match" and game_mode in [RULES.MODE_RTS, RULES.MODE_CONQUEST]
+		and campaign_preview_chapter <= ECONOMY.CAMPAIGN_MISSION.PLAYABLE_CHAPTERS
+		and not economy.is_empty() and economy.get("match_result", {}).is_empty())
+
+func can_load_game() -> bool:
+	return not _save_pending and (phase == "offline" or (is_solo and phase == "match" and game_mode != RULES.MODE_ARENA))
+
+func request_save_game(slot: String) -> void:
+	if not can_save_game() or slot not in SAVES.MANUAL_SLOTS or _save_pending:
+		save_finished.emit("Cannot save now.", false)
+		return
+	if threaded_authority_active:
+		_save_pending = true
+		_authority_jobs.append({"kind": "save", "slot": slot})
+		_pump_authority_jobs()
+	else:
+		_finish_save_game(slot, economy)
+
+func _save_payload(state: Dictionary) -> Dictionary:
+	return {"state": state, "players": players, "mode": game_mode, "layout": map_layout,
+		"pirates": pirate_level, "settings": map_settings, "seed": lobby_map_seed,
+		"tutorial": tutorial_active, "chapter": campaign_preview_chapter}
+
+func _finish_save_game(slot: String, state: Dictionary) -> void:
+	_save_pending = false
+	if not state.get("match_result", {}).is_empty():
+		save_finished.emit("Cannot save a finished match.", false)
+		return
+	var success: bool = SAVES.save_match(slot, _save_payload(state))
+	save_finished.emit("Game saved." if success else "Could not write save.", success)
+
+func load_game(slot: String) -> String:
+	if not can_load_game():
+		return "Cannot load now."
+	var saved: Dictionary = SAVES.load_match(slot)
+	if saved.is_empty():
+		return "Save not found."
+	if saved.has("error"):
+		return str(saved["error"])
+	if not _valid_saved_game(saved):
+		return "Save is damaged or incompatible."
+	var chapter: int = saved["chapter"]
+	var progress := campaign_progress() if chapter > 0 else {}
+	_reset_network()
+	is_solo = true
+	restored_game = true
+	campaign_preview_chapter = chapter
+	_campaign_frontier = int(progress.get("chapter", 0))
+	tutorial_active = saved["tutorial"]
+	game_mode = saved["mode"]
+	map_layout = saved["layout"]
+	pirate_level = saved["pirates"]
+	map_settings = saved["settings"]
+	round_id = 1
+	var state: Dictionary = saved["state"]
+	_campaign_checkpoint_key = _checkpoint_key(state)
+	_activate_match(saved["players"], saved["seed"], state)
+	get_tree().call_deferred("change_scene_to_file", _match_scene_path())
+	return ""
+
+func _valid_saved_game(saved: Dictionary) -> bool:
+	var state: Variant = saved.get("state")
+	var roster: Variant = saved.get("players")
+	var chapter: Variant = saved.get("chapter")
+	if not state is Dictionary or not roster is Dictionary or not roster.has(1) or not chapter is int or chapter < 0 or chapter > ECONOMY.CAMPAIGN_MISSION.PLAYABLE_CHAPTERS:
+		return false
+	if saved.get("mode") not in [RULES.MODE_RTS, RULES.MODE_CONQUEST] or not saved.get("layout") is String or not MAP.valid_layout(saved["layout"]) or saved.get("pirates") not in MAP.PIRATE_LEVELS:
+		return false
+	if not saved.get("seed") is int or not saved.get("settings") is Dictionary or not saved.get("tutorial") is bool:
+		return false
+	var map_data: Variant = state.get("map")
+	if not map_data is Dictionary or not state.get("planets") is Array or not state.get("ships") is Array or not state.get("teams") is Dictionary or not state["teams"].has(1):
+		return false
+	if not state.get("match_result") is Dictionary or not state["match_result"].is_empty() or not state.get("elapsed") is float or not is_finite(state["elapsed"]) or not state.get("time_speed") is int or state["time_speed"] not in ECONOMY.AUTHORITY_MATCH_SPEEDS:
+		return false
+	if chapter != map_data.get("campaign_preview_chapter", 0) or bool(saved["tutorial"]) != map_data.has("tutorial_active_systems"):
+		return false
+	return chapter == 0 or (state.get("campaign_mission") is Dictionary and state["campaign_mission"].get("chapter") == chapter and state["campaign_mission"].get("status") == "running")
+
+func _checkpoint_key(state: Dictionary) -> String:
+	var completed: PackedStringArray = []
+	for row in state.get("campaign_mission", {}).get("objectives", []):
+		if row["status"] == "complete" and not bool(row.get("optional", false)):
+			completed.append(row["id"])
+	return str(completed)
+
+func _update_campaign_save() -> void:
+	if not is_solo or _campaign_frontier != campaign_preview_chapter or campaign_preview_chapter <= 0:
+		return
+	var result: Dictionary = economy["match_result"]
+	if result.get("reason") == "campaign_complete":
+		# Do not advance a completed chapter twice or overwrite a newer profile.
+		var next: int = campaign_preview_chapter + 1
+		if _campaign_checkpoint_key != "victory":
+			_campaign_checkpoint_key = "victory"
+			var success: bool = SAVES.save_campaign_progress(next)
+			if success:
+				_campaign_frontier = next
+			else:
+				checkpoint_failed.emit("Could not save campaign progress.")
+	elif result.is_empty():
+		var key := _checkpoint_key(economy)
+		if key != _campaign_checkpoint_key:
+			_campaign_checkpoint_key = key
+			if not SAVES.save_match(SAVES.CHECKPOINT, _save_payload(economy)):
+				checkpoint_failed.emit("Could not write checkpoint.")
 
 ## Solo runs the same authoritative match simulation as a host, with no ENet peer.
 func start_solo(team: int = 1, opponent_teams: Array = [], colors: Array = [], map_seed: Variant = null, layout: String = "", mode: String = RULES.MODE_RTS, pirates: String = MAP.DEFAULT_PIRATES, settings: Dictionary = {}, tutorial: bool = false, preview_chapter: int = 0) -> bool:
@@ -200,8 +333,16 @@ func start_solo(team: int = 1, opponent_teams: Array = [], colors: Array = [], m
 func leave_solo() -> void:
 	if not is_solo or phase != "match":
 		return
+	if _save_pending:
+		push_warning("Wait for the save to finish before leaving.")
+		return
 	var chapter: int = campaign_preview_chapter
 	var completed: bool = chapter > 0 and economy.get("match_result", {}).get("reason", "") in ["campaign_preview", "campaign_complete"]
+	if _campaign_frontier == chapter and _campaign_checkpoint_key == "victory":
+		_campaign_checkpoint_key = ""
+		_update_campaign_save()
+		if _campaign_frontier == chapter:
+			return
 	_reset_network()
 	if chapter > 0:
 		campaign_preview_return = {"chapter": chapter, "victory": completed}
@@ -283,6 +424,10 @@ func _reset_network() -> void:
 	tutorial_active = false
 	campaign_preview_chapter = 0
 	campaign_preview_return = {}
+	restored_game = false
+	_campaign_frontier = 0
+	_campaign_checkpoint_key = ""
+	_save_pending = false
 	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
 	players.clear()
 	history.clear()
@@ -804,7 +949,7 @@ func _rpc_begin(begin_round: int, snapshot: Dictionary, map_seed: int, layout: S
 	map_settings = MAP.normalize_settings(settings)
 	_activate_match(snapshot, map_seed)
 
-func _activate_match(snapshot: Dictionary, map_seed: int) -> void:
+func _activate_match(snapshot: Dictionary, map_seed: int, saved_state: Dictionary = {}) -> void:
 	_stop_authority_worker()
 	match_chat.clear()
 	last_message.clear()
@@ -849,35 +994,7 @@ func _activate_match(snapshot: Dictionary, map_seed: int) -> void:
 	diagnostic_sent_bytes = 0
 	diagnostic_received_bytes = 0
 	diagnostic_snapshot_bytes = 0
-	var map_data: Dictionary
-	if tutorial_active:
-		map_data = MAP.tutorial_opening(map_seed)
-	elif is_solo and campaign_preview_chapter == 1:
-		map_data = MAP.campaign_expedition(map_seed, map_settings)
-	else:
-		map_data = MAP.generate(map_seed, players.size(), map_layout, pirate_level, map_settings, game_mode)
-	if is_solo and campaign_preview_chapter > 0:
-		map_data["campaign_preview_chapter"] = campaign_preview_chapter
-	economy = ECONOMY.create_match(map_data, players, RULES.ordered_peers(players))
-	if map_data.has("regions"):
-		economy["fog_of_war"] = true
-	if not tutorial_active:
-		if game_mode == RULES.MODE_CONQUEST:
-			ECONOMY.initialize_conquest(economy)
-		else:
-			ECONOMY.initialize_imperial_core(economy)
-			ECONOMY.initialize_frontier_pirates(economy)
-	ECONOMY.initialize_diplomacy(economy)
-	if tutorial_active:
-		economy["tutorial_lesson"] = {}
-	economy["time_speed"] = 1
-	economy["eliminated"] = []
-	economy["match_result"] = {}
-	if is_solo and campaign_preview_chapter > 0:
-		ECONOMY.initialize_campaign_mission(economy)
-		if campaign_preview_chapter == 1:
-			players[2] = {"name": "Meridian", "team": 2, "ready": true, "color": 2}
-	ECONOMY.initialize_match_statistics(economy)
+	economy = _create_match_economy(map_seed) if saved_state.is_empty() else saved_state
 	if not is_solo and multiplayer.is_server():
 		replication_map_template = (economy["map"] as Dictionary).duplicate(true)
 		replication_planet_template = _planet_template(economy["planets"])
@@ -894,6 +1011,38 @@ func _activate_match(snapshot: Dictionary, map_seed: int) -> void:
 	roster_changed.emit()
 	owners_changed.emit()
 	economy_changed.emit()
+
+func _create_match_economy(map_seed: int) -> Dictionary:
+	var map_data: Dictionary
+	if tutorial_active:
+		map_data = MAP.tutorial_opening(map_seed)
+	elif is_solo and campaign_preview_chapter == 1:
+		map_data = MAP.campaign_expedition(map_seed, map_settings)
+	else:
+		map_data = MAP.generate(map_seed, players.size(), map_layout, pirate_level, map_settings, game_mode)
+	if is_solo and campaign_preview_chapter > 0:
+		map_data["campaign_preview_chapter"] = campaign_preview_chapter
+	var state: Dictionary = ECONOMY.create_match(map_data, players, RULES.ordered_peers(players))
+	if map_data.has("regions"):
+		state["fog_of_war"] = true
+	if not tutorial_active:
+		if game_mode == RULES.MODE_CONQUEST:
+			ECONOMY.initialize_conquest(state)
+		else:
+			ECONOMY.initialize_imperial_core(state)
+			ECONOMY.initialize_frontier_pirates(state)
+	ECONOMY.initialize_diplomacy(state)
+	if tutorial_active:
+		state["tutorial_lesson"] = {}
+	state["time_speed"] = 1
+	state["eliminated"] = []
+	state["match_result"] = {}
+	if is_solo and campaign_preview_chapter > 0:
+		ECONOMY.initialize_campaign_mission(state)
+		if campaign_preview_chapter == 1:
+			players[2] = {"name": "Meridian", "team": 2, "ready": true, "color": 2}
+	ECONOMY.initialize_match_statistics(state)
+	return state
 
 func _load_timed_out() -> void:
 	if multiplayer.is_server() and phase == "loading":
@@ -1800,12 +1949,15 @@ func _pump_authority_jobs() -> void:
 		var job: Dictionary = _authority_jobs.pop_front()
 		if job["kind"] == "tick":
 			_authority_tick_queued = false
-		elif not _match_peer(int(job["args"][0])):
+		elif job["kind"] == "command" and not _match_peer(int(job["args"][0])):
 			continue
 		if _authority_worker.submit(job):
 			return
 		# Submit can fail only if lifecycle invariants were violated.
 		push_error("Authority worker rejected a queued job.")
+		if job["kind"] == "save":
+			_save_pending = false
+			save_finished.emit("Could not capture the game.", false)
 		return
 
 func _process(_delta: float) -> void:
@@ -1821,6 +1973,8 @@ func _process(_delta: float) -> void:
 		if bool(result["accepted"]) and result.has("snapshot"):
 			economy = result["snapshot"]
 			_publish_economy()
+	elif result["kind"] == "save":
+		_finish_save_game(result["slot"], result["snapshot"])
 	else:
 		motion_revision += 1
 		diagnostic_sim_ms = float(result["sim_ms"])
@@ -1915,6 +2069,7 @@ func _publish_economy(urgent: bool = true) -> void:
 		roster_changed.emit()
 	_publish_ai_policy_chat()
 	_publish_pirate_alignment_chat()
+	_update_campaign_save()
 	snapshot_revision += 1
 	if urgent:
 		urgent_snapshot_revision = snapshot_revision
