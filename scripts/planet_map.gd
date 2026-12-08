@@ -557,6 +557,7 @@ static func campaign_narrows(seed_value: int, settings: Dictionary = {}) -> Dict
 	var inward: Vector2 = star.direction_to(region["center"])
 	var wreck: Vector2 = star + inward * 5300.0 + inward.orthogonal() * 1800.0
 	var arrival: Vector2 = star - inward * 2150.0
+	var courier_start: Vector2 = wreck - inward.orthogonal() * 3300.0
 	result["gates"][0]["name"] = "Haven Gate"
 	result["gates"][1]["name"] = "Haven Gate"
 	# Passage is the outcome of the mission, not a way to leave the escort.
@@ -565,7 +566,8 @@ static func campaign_narrows(seed_value: int, settings: Dictionary = {}) -> Dict
 	result["nebulae"] = [make_nebula(wreck + inward.orthogonal() * 2050.0, Vector2(1200, 800), inward.angle(), seed_value, "Ash Veil")]
 	result["campaign_narrows"] = {"home_system": home, "arrival": arrival, "wreck": wreck,
 		"raider_post": wreck - inward * 900.0 - inward.orthogonal() * 900.0,
-		"patrol_post": star.lerp(wreck, 0.5), "flanker_post": wreck + inward * 1900.0}
+		"patrol_post": star.lerp(wreck, 0.5), "flanker_post": wreck + inward * 1900.0,
+		"courier_start": courier_start, "courier_ambush": courier_start + inward * 750.0}
 	return result
 
 static func tutorial_opening(seed_value: int) -> Dictionary:
