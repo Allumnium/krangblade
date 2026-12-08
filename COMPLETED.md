@@ -1,5 +1,7 @@
 # Solarchy — completed work
 
+- 2026-12-08 - v0.243.36: Verified the append-only deep-space station record, exact location, two/four ports, zero base growth and Agriculture growth. Compact snapshot round-trips preserve destroyed site IDs and the generated map template. Focused economy, codec, regional solo and two-peer regional ENet passed; routes and the player order are still pending.
+
 - 2026-12-08 - v0.243.35: Shared the radial claim rule between the territory overlay and authority as groundwork for Found Station. Verified claim edges and same-faction overlap, Godot import, regional solo and two-peer ENet. Founding itself remains pending.
 
 - 2026-12-08 - v0.243.32: Aligned wall-node artwork and ghosts to their segments and drew fleet counts over station markers, below the HUD. Native straight, bend, endpoint and overlap checks passed at 1280x720 and 1024x680; regional solo and two-peer ENet passed.

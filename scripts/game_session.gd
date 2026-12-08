@@ -2423,7 +2423,7 @@ func _rpc_economy(update_round: int, revision: int, pose_revision: int, compress
 		_request_snapshot_recovery(revision)
 		return
 	var snapshot: Dictionary = decoded
-	if (not economy.is_empty() and (snapshot.get("planets", []) as Array).size() != (economy.get("planets", []) as Array).size()) or not snapshot.get("planets") is Array:
+	if not snapshot.get("planets") is Array:
 		_request_snapshot_recovery(revision)
 		return
 	var compact: bool = snapshot.has("_wire_ore")
@@ -2436,17 +2436,21 @@ func _rpc_economy(update_round: int, revision: int, pose_revision: int, compress
 			return
 		MAP.update_asteroid_orbits(restored, float(snapshot.get("elapsed", 0.0)))
 		snapshot["map"] = restored
-	elif not snapshot.has("map"):
+	elif not snapshot.get("map") is Dictionary:
 		_request_snapshot_recovery(revision)
 		return
 	var planet_template: Array = snapshot.get("_wire_planet_template", replication_planet_template)
 	if snapshot.get("_wire_planets_compact", false):
 		var planets: Array = _restore_planets(snapshot["planets"], planet_template)
-		if planets.size() != planet_template.size() or planets.is_empty():
+		if planets.is_empty():
 			_request_snapshot_recovery(revision)
 			return
 		snapshot["planets"] = planets
 		diagnostic_planet_compact_received += 1
+	var points: Variant = snapshot["map"].get("points")
+	if not points is Array or not SNAPSHOT_CODEC.planet_roster_valid(snapshot["planets"], points.size(), economy.get("planets", [])):
+		_request_snapshot_recovery(revision)
+		return
 	replication_planet_template = planet_template
 	snapshot.erase("_wire_planet_template")
 	snapshot.erase("_wire_planets_compact")

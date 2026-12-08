@@ -182,7 +182,8 @@ func refresh(state: Dictionary, local_player: int, map_size: Vector2, empire_col
 	for index in range(state["planets"].size()):
 		var system: Dictionary = state["planets"][index]
 		var owner: int = int(system["owner"])
-		if owner != local_player and not fog_visible.call(points[index]):
+		var point: Vector2 = ECONOMY.station_position(state, index, 0.0)
+		if owner != local_player and not fog_visible.call(point):
 			if int(_observed.get(index, {}).get("owner", -1)) == local_player:
 				_observed.erase(index)
 			continue
@@ -190,7 +191,7 @@ func refresh(state: Dictionary, local_player: int, map_size: Vector2, empire_col
 		if (owner <= 0 and owner != ECONOMY.PIRATE_OWNER) or weight <= 0 or not ECONOMY.has_station(system):
 			_observed.erase(index)
 		else:
-			_observed[index] = {"point": points[index], "owner": owner, "weight": 1}
+			_observed[index] = {"point": point, "owner": owner, "weight": 1}
 	var next_signature: Array = []
 	var sites: Array = _observed.keys()
 	sites.sort()

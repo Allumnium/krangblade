@@ -114,6 +114,8 @@ static func encode_replica(state: Dictionary, template: Dictionary, needs_templa
 static func planet_template(planets: Array) -> Array:
 	var template: Array = []
 	for planet in planets:
+		if planet.has("deep_space_position"):
+			break
 		var entry: Dictionary = {}
 		for key in PLANET_STATIC_KEYS:
 			if planet.has(key):
@@ -121,32 +123,51 @@ static func planet_template(planets: Array) -> Array:
 		template.append(entry.duplicate(true))
 	return template
 
+static func _deep_space_record_valid(record: Dictionary) -> bool:
+	var point: Variant = record.get("deep_space_position")
+	return point is Vector2 and point.is_finite() and record.get("planetless") == true
+
+static func planet_roster_valid(planets: Array, generated_count: int, previous: Array) -> bool:
+	if planets.size() < maxi(generated_count, previous.size()):
+		return false
+	for i in range(planets.size()):
+		if not planets[i] is Dictionary:
+			return false
+		if i < generated_count:
+			if planets[i].has("deep_space_position"):
+				return false
+		elif not _deep_space_record_valid(planets[i]) or (i < previous.size() and planets[i]["deep_space_position"] != previous[i].get("deep_space_position")):
+			return false
+	return true
+
 static func compact_planets(planets: Array, template: Array) -> Array:
-	if template.is_empty() or planets.size() != template.size():
+	if template.is_empty() or not planet_roster_valid(planets, template.size(), []):
 		return []
 	var result: Array = []
 	for i in range(planets.size()):
 		var live: Dictionary = planets[i]
-		var base: Dictionary = template[i]
 		var current: Dictionary = live.duplicate()
-		for key in PLANET_STATIC_KEYS:
-			if live.has(key) != base.has(key) or live.get(key) != base.get(key):
-				return []
-			current.erase(key)
+		if i < template.size():
+			var base: Dictionary = template[i]
+			for key in PLANET_STATIC_KEYS:
+				if live.has(key) != base.has(key) or live.get(key) != base.get(key):
+					return []
+				current.erase(key)
 		result.append(current)
 	return result
 
 static func restore_planets(planets: Array, template: Array) -> Array:
-	if template.is_empty() or planets.size() != template.size():
+	if template.is_empty() or not planet_roster_valid(planets, template.size(), []):
 		return []
 	var result: Array = []
 	for i in range(planets.size()):
-		if not planets[i] is Dictionary or not template[i] is Dictionary:
-			return []
 		var full: Dictionary = (planets[i] as Dictionary).duplicate()
-		for key in template[i]:
-			if not PLANET_STATIC_KEYS.has(key) or full.has(key):
+		if i < template.size():
+			if not template[i] is Dictionary:
 				return []
-		full.merge((template[i] as Dictionary).duplicate(true))
+			for key in template[i]:
+				if not PLANET_STATIC_KEYS.has(key) or full.has(key):
+					return []
+			full.merge((template[i] as Dictionary).duplicate(true))
 		result.append(full)
 	return result

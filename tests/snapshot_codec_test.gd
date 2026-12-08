@@ -48,5 +48,22 @@ func _initialize() -> void:
 	assert(state.has("map") and state.has("next_ai"))
 	var full: Dictionary = CODEC.encode_replica(state, {}, false, [])
 	assert(full.has("map") and not full.has("_wire_ore"))
-	print("PASS: snapshot codec delta, fallback, planet round-trip and bad input")
+	var sites: Array = live_planets.duplicate(true)
+	sites.append({"planetless": true, "deep_space_position": Vector2(330.5, 416.25), "owner": 2, "station": {"hp": 100.0}})
+	state["planets"] = sites
+	var joined: Dictionary = CODEC.encode_replica(state, map_template, true, CODEC.planet_template(sites))
+	assert(joined["_wire_planet_template"] == template and not joined.has("map"))
+	assert(CODEC.restore_planets(joined["planets"], template) == sites)
+	assert(CODEC.planet_roster_valid(sites, 1, live_planets))
+	var destroyed: Array = sites.duplicate(true)
+	destroyed[1]["station"] = {}
+	destroyed[1]["owner"] = 0
+	assert(CODEC.planet_roster_valid(destroyed, 1, sites))
+	assert(CODEC.restore_planets(CODEC.compact_planets(destroyed, template), template) == destroyed)
+	assert(not CODEC.planet_roster_valid(live_planets, 1, sites))
+	destroyed[1]["deep_space_position"] = Vector2.ZERO
+	assert(not CODEC.planet_roster_valid(destroyed, 1, sites))
+	destroyed[1]["deep_space_position"] = Vector2.INF
+	assert(CODEC.compact_planets(destroyed, template).is_empty())
+	print("PASS: snapshot codec deltas, bad input and append-only deep-space station round-trip")
 	quit()
