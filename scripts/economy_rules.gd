@@ -14706,7 +14706,7 @@ static func _stance_valid(state: Dictionary, frame: COMBAT_FRAME, team: int, tar
 		return ship_visible_to_team(state, frame.by_id[target], team, point)
 	return _cloud_visible_to_team(state, point, team)
 
-static func _stance_candidates(frame: COMBAT_FRAME, pos: Vector2, radius: float) -> Array:
+static func _stance_candidates(frame: COMBAT_FRAME, pos: Vector2, radius: float, state: Dictionary = {}, hostile_to: int = 0) -> Array:
 	if not frame.stance_cells_ready:
 		frame.stance_cells_ready = true
 		for id in frame.positions:
@@ -14717,15 +14717,22 @@ static func _stance_candidates(frame: COMBAT_FRAME, pos: Vector2, radius: float)
 			frame.stance_cells[cell].append(id)
 	var center := Vector2i(floori(pos.x / STANCE_CELL), floori(pos.y / STANCE_CELL))
 	var reach: int = ceili(radius / STANCE_CELL)
-	# Same cell and reach imply identical ordered candidates. Exact range,
-	# arc and visibility checks still run per consumer against frozen poses.
-	var key := Vector3i(center.x, center.y, reach)
+	# Hostility is fixed during the combat pass; exact arc, region and
+	# visibility still run per consumer. Keep the original candidate order.
+	var key := Vector4i(center.x, center.y, reach, hostile_to)
 	if frame.stance_neighborhoods.has(key):
 		return frame.stance_neighborhoods[key]
 	var result: Array = []
 	for x in range(-reach, reach + 1):
 		for y in range(-reach, reach + 1):
-			result.append_array(frame.stance_cells.get(center + Vector2i(x, y), []))
+			var candidates: Array = frame.stance_cells.get(center + Vector2i(x, y), [])
+			if hostile_to <= 0:
+				result.append_array(candidates)
+			else:
+				for id in candidates:
+					var other_team: int = int(frame.team_by_id.get(id, 0))
+					if other_team > 0 and _combat_groups_hostile(state, hostile_to, other_team):
+						result.append(id)
 	if frame.stance_neighborhoods.size() < 256 and frame.stance_neighborhood_entries + result.size() <= 65536:
 		frame.stance_neighborhoods[key] = result
 		frame.stance_neighborhood_entries += result.size()
@@ -14873,10 +14880,12 @@ static func preferred_engagement_range(kind: String) -> float:
 static func mount_can_fire(mount: Dictionary, heading: Vector2, offset: Vector2) -> bool:
 	if offset.length_squared() > pow(float(mount["range"]), 2.0):
 		return false
-	if float(mount["arc"]) >= 360.0 or offset.is_zero_approx():
-		return true
 	var axis: Vector2 = heading.rotated(deg_to_rad(float(mount["offset"])))
-	return absf(axis.angle_to(offset)) <= deg_to_rad(float(mount["arc"]) * 0.5) + EPS
+	var half_arc: float = INF if float(mount["arc"]) >= 360.0 else deg_to_rad(float(mount["arc"]) * 0.5) + EPS
+	return _mount_arc_contains(axis, offset, half_arc)
+
+static func _mount_arc_contains(axis: Vector2, offset: Vector2, half_arc: float) -> bool:
+	return is_inf(half_arc) or offset.is_zero_approx() or absf(axis.angle_to(offset)) <= half_arc
 
 static func _mount_weight(mount: Dictionary) -> float:
 	match str(mount["type"]):
@@ -14908,15 +14917,17 @@ static func _best_weapon_heading(kind: String, heading: Vector2, delta: Vector2)
 	return direction if best_score <= 0.0 else best
 
 static func _mount_target(state: Dictionary, frame: COMBAT_FRAME, candidates: Array, mount: Dictionary, pos: Vector2, heading: Vector2, team: int, focus: int) -> int:
-	if _stance_valid(state, frame, team, focus, pos) and mount_can_fire(mount, heading, frame.positions[focus] - pos):
+	if focus != -1 and frame.positions.has(focus) and mount_can_fire(mount, heading, frame.positions[focus] - pos) and _stance_valid(state, frame, team, focus, pos):
 		return focus
 	var best: float = pow(float(mount["range"]), 2.0)
+	var axis: Vector2 = heading.rotated(deg_to_rad(float(mount["offset"])))
+	var half_arc: float = INF if float(mount["arc"]) >= 360.0 else deg_to_rad(float(mount["arc"]) * 0.5) + EPS
 	var result: int = -1
 	for candidate in candidates:
 		var id: int = int(candidate)
 		var delta: Vector2 = frame.positions[id] - pos
 		var distance: float = delta.length_squared()
-		if distance <= best and (distance < best or result == -1 or id < result) and _stance_valid(state, frame, team, id, pos) and mount_can_fire(mount, heading, delta):
+		if distance <= best and (distance < best or result == -1 or id < result) and _mount_arc_contains(axis, delta, half_arc) and _stance_valid(state, frame, team, id, pos):
 			best = distance
 			result = id
 	return result
@@ -15013,7 +15024,7 @@ static func _fire_mounted_weapons(state: Dictionary, frame: COMBAT_FRAME, ship: 
 			endpoint = ray["endpoint"]
 		else:
 			if not candidates_ready:
-				candidates = _stance_candidates(frame, pos, _stance_weapon_range(ship))
+				candidates = _stance_candidates(frame, pos, _stance_weapon_range(ship), state, team)
 				candidates_ready = true
 			target = _mount_target(state, frame, candidates, mount, pos, heading, team, focus)
 			if target == -1:

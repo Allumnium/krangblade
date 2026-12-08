@@ -193,3 +193,21 @@ func _test_weapon_ranges() -> void:
 		E._fire_mounted_weapons(state, frame, fighter, origin, 1, 0.1, target, true)
 		assert(frame.damage.has(8002) == (distance < 540.0))
 	print("PASS: exact weapon multipliers, mount range boundaries and blaster acquisition/fire")
+	var fallback_frame = preload("res://scripts/combat_frame.gd").new()
+	var shooter: Dictionary = {"id": 8100, "owner": 1, "kind": "fighter", "position": origin, "heading": Vector2.RIGHT}
+	_add_defense_contact(fallback_frame, shooter)
+	for contact in [
+		{"id": 8101, "owner": 1, "position": origin + Vector2.RIGHT * 20.0},
+		{"id": 8102, "owner": 2, "position": origin + Vector2.LEFT * 30.0},
+		{"id": 8105, "owner": 2, "position": origin + Vector2.RIGHT * 150.0},
+		{"id": 8104, "owner": 2, "position": origin + Vector2.RIGHT * 150.0},
+		{"id": 8106, "owner": 2, "position": origin + Vector2.RIGHT * 250.0},
+	]:
+		_add_defense_contact(fallback_frame, contact)
+	E._fire_mounted_weapons(state, fallback_frame, shooter, origin, 1, 0.1, 8102, true)
+	assert(fallback_frame.damage.has(8104) and fallback_frame.damage.size() == 1)
+	fallback_frame.damage.clear()
+	shooter["blaster_cooldown"] = 0.0
+	E._fire_mounted_weapons(state, fallback_frame, shooter, origin, 1, 0.1, 8106, true)
+	assert(fallback_frame.damage.has(8106) and fallback_frame.damage.size() == 1)
+	print("PASS: mount fallback skips friendly and off-arc hulls, keeps lower-ID ties and honors valid focus")

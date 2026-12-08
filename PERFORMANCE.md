@@ -1,5 +1,19 @@
 # Fleet performance baseline
 
+## v0.243.26 — dense battle mount targeting (2026-12-08)
+
+Reused ordered hostile fallback neighborhoods within each combat pass and rejected out-of-arc candidates before checking region and visibility. Mounts still use exact angles and ranges, prefer valid focus, and break distance ties by lower target ID. Manual aim is unchanged.
+
+Matched headless `--scenario=battle --ticks=40 --speed=1` captures against v0.243.25 on the Windows hardware below, with seed 827 and default GDScript authority. Cases ran sequentially with isolated saves.
+
+| Starting hulls | Batch p50 / p95 before (ms) | Batch p50 / p95 after (ms) | Combat p95 before → after (ms) | Batches >100 ms before → after | Final hulls (both) |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 200 | 81.12 / 176.78 | 77.93 / 112.06 | 158.45 → 88.34 | 9 → 8 | 72 |
+| 400 | 214.96 / 533.46 | 177.97 / 263.94 | 467.95 → 215.72 | 37 → 38 | 150 |
+| 800 | 470.32 / 1,527.72 | 386.44 / 636.84 | 1,455.70 → 554.82 | 40 → 40 | 288 |
+
+Six battle-replay records through tick 60 matched exactly, including per-key hashes. The worst combat batches are cheaper, but none of these stress cases sustains the 100 ms simulation budget. This benchmark does not measure rendering or multiplayer throughput.
+
 ## v0.243.25 — nebula sight edge culling (2026-12-08)
 
 Repeated the 400-hull native cloud-edge case below on the same Windows hardware, Godot, seed and 720-frame capture, with 162 ships initially inside the cloud. Both runs retained all 400 hulls and all moved over 80 world units. The only runtime change was rejecting polygon edges outside each sight stamp's padded bounds once, then reusing the retained edges for span cuts and exact intersection tests.

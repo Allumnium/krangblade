@@ -140,6 +140,8 @@
 
 ## Performance
 
+- 2026-12-08 — v0.243.26: Reuse ordered hostile mount neighborhoods and reject off-arc targets before visibility checks. [Dense battle batch p95](PERFORMANCE.md#v024326--dense-battle-mount-targeting-2026-12-08) fell from 533 to 264 ms at 400 starting hulls. Exact replay, focused combat, regional solo and both regional ENet peers verified; fleet-scale acceptance remains open.
+
 - 2026-12-08 — v0.243.25: Cull irrelevant polygon edges once per nebula sight stamp and retain exact line-of-sight coverage. In the 400-hull native edge capture, vision p95 fell from 131.21 to 52.02 ms and frame p95 from 143.42 to 78.88 ms. See [the matched comparison](PERFORMANCE.md#v024325--nebula-sight-edge-culling-2026-12-08).
 
 - 2026-12-08 — v0.243.23 baseline: [Profiled current-main fleet scaling](PERFORMANCE.md#current-main-fleet-scaling--v024323-2026-12-08) with clean isolated headless and native live captures. Measured 100–1,600 hulls, battle and logistics, publication versus ordinary frames, and repeated same-location cloud-edge controls. Identified mounted-weapon work, live fog vision, per-frame scene work and miner startup as separate scaling problems. This is a diagnosis, not a performance fix or scale acceptance.
