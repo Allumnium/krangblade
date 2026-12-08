@@ -51,7 +51,7 @@ void fragment() {
 	vec2 mask = texture(TEXTURE, UV).rg;
 	float feather = smoothstep(0.04, 0.85, mask.r);
 	vec2 drift = vec2(TIME * 0.003, -TIME * 0.002);
-	vec2 p = cloud_position * 6.2 + noise_origin;
+	vec2 p = cloud_position * 62.0 + noise_origin;
 	vec4 gas;
 	if (foreground) {
 		float wisps = 0.7 * noise_field(p * 1.65 + vec2(3.1, 8.7) + drift)
