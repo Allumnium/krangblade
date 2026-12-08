@@ -31,6 +31,7 @@ const ICONS = {
 # Rasterize fixed-size resource icons once at their actual HUD dimensions.
 # World overlays and scalable portraits still use their original textures.
 static var pixel_icons: Dictionary = {}
+static var button_focus_styles: Dictionary[Texture2D, StyleBoxTexture] = {}
 
 # Keep stable simulation, network, hotkey and art IDs separate from captions.
 static func resource_name(resource: String) -> String:
@@ -103,6 +104,32 @@ static func _button_box(texture: Texture2D, padding: int, warning: bool = false)
 	style.region_rect = Rect2(gutter, texture.get_size() - gutter * 2.0)
 	return style
 
+static func _button_focus(face: StyleBoxTexture) -> StyleBoxTexture:
+	if not button_focus_styles.has(face.texture):
+		var source := face.texture.get_image().get_region(Rect2i(face.region_rect))
+		var bounds := Rect2i(Vector2i.ZERO, source.get_size())
+		var outline := Image.create_empty(bounds.size.x, bounds.size.y, false, Image.FORMAT_RGBA8)
+		# Trace the opaque face, not the soft glow baked into the artwork.
+		var samples := [Vector2i(-4, 0), Vector2i(4, 0), Vector2i(0, -4), Vector2i(0, 4),
+			Vector2i(-3, -3), Vector2i(3, -3), Vector2i(-3, 3), Vector2i(3, 3)]
+		for y in range(bounds.size.y):
+			for x in range(bounds.size.x):
+				var point := Vector2i(x, y)
+				if source.get_pixelv(point).a < 0.5:
+					continue
+				for offset: Vector2i in samples:
+					var sample := point + offset
+					if not bounds.has_point(sample) or source.get_pixelv(sample).a < 0.5:
+						outline.set_pixelv(point, Color.WHITE)
+						break
+		var style: StyleBoxTexture = face.duplicate()
+		style.texture = ImageTexture.create_from_image(outline)
+		style.region_rect = Rect2(bounds)
+		style.modulate_color = Color("#a1edff")
+		style.set_content_margin_all(0)
+		button_focus_styles[face.texture] = style
+	return button_focus_styles[face.texture]
+
 static func warning_dialog(dialog: ConfirmationDialog) -> void:
 	dialog.transparent_bg = true
 	dialog.theme_type_variation = &"WarningDialog"
@@ -112,6 +139,8 @@ static func warning_dialog(dialog: ConfirmationDialog) -> void:
 	button.add_theme_stylebox_override("normal", normal)
 	button.add_theme_stylebox_override("hover", active)
 	button.add_theme_stylebox_override("pressed", active)
+	button.add_theme_stylebox_override("hover_pressed", active)
+	button.add_theme_stylebox_override("focus", _button_focus(normal))
 
 static func _bar(texture: Texture2D, tint: Color = Color.WHITE) -> StyleBoxTexture:
 	var style := _patch(texture, Vector2(5, 1), 0)
@@ -167,13 +196,14 @@ static func create(menu_buttons: bool = false) -> Theme:
 	var focus := surface(Color.TRANSPARENT, ACCENT, 0)
 	focus.draw_center = false
 	focus.set_border_width_all(2)
+	var button_focus := _button_focus(normal)
 	for type in ["Button", "OptionButton"]:
 		result.set_stylebox("normal", type, normal)
 		result.set_stylebox("hover", type, hover)
 		result.set_stylebox("pressed", type, pressed)
 		result.set_stylebox("hover_pressed", type, pressed)
 		result.set_stylebox("disabled", type, disabled)
-		result.set_stylebox("focus", type, focus)
+		result.set_stylebox("focus", type, button_focus)
 		result.set_color("font_color", type, TEXT)
 		result.set_color("font_hover_color", type, Color.WHITE)
 		result.set_color("font_pressed_color", type, Color.WHITE)
