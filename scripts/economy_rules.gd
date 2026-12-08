@@ -3069,7 +3069,7 @@ static func station_population_capacity(station: Dictionary) -> float:
 static func station_population_growth(station: Dictionary) -> float:
 	if int(station.get("owner", 0)) <= 0 or not has_station(station):
 		return 0.0
-	var base: float = STATION_POPULATION_GROWTH * system_population_modifier(station) * _growth_bonus(station)
+	var base: float = 0.0 if station.has("deep_space_position") else STATION_POPULATION_GROWTH * system_population_modifier(station) * _growth_bonus(station)
 	return base + AGRICULTURE_POPULATION_GROWTH * station_production_level(station, "Food")
 
 static func _update_population(station: Dictionary, dt: float) -> void:
@@ -3202,7 +3202,8 @@ static func station_expanded(p: Dictionary) -> bool:
 	return bool(p.get("station", {}).get("station_expansion", false))
 
 static func station_port_count(p: Dictionary) -> int:
-	return EXPANDED_STATION_PORTS if station_expanded(p) else BASE_STATION_PORTS
+	var count: int = EXPANDED_STATION_PORTS if station_expanded(p) else BASE_STATION_PORTS
+	return count - 2 if p.has("deep_space_position") else count
 
 static func attachment_needs_expansion(p: Dictionary, kind: String) -> bool:
 	return kind in ["habitation", "laboratory"] and not station_expanded(p)
@@ -4136,6 +4137,8 @@ static func _advance(p: Dictionary, item: Dictionary, work_budget: float, yard_s
 	return float(item["progress"]) >= float(item["work"]) - EPS
 
 static func station_position(state: Dictionary, index: int, elapsed: float) -> Vector2:
+	if index >= state["map"]["points"].size():
+		return state["planets"][index]["deep_space_position"]
 	return colony_station_position(state, index, elapsed)
 
 # Star-centered trial: approach, assembly, stations and docking use the same
@@ -8713,7 +8716,7 @@ static func _station_claim_sources(state: Dictionary) -> Array:
 	for index in range(state["planets"].size()):
 		var system: Dictionary = state["planets"][index]
 		if has_station(system) and int(system["owner"]) != 0:
-			claims.append([state["map"]["points"][index], int(system["owner"])])
+			claims.append([station_position(state, index, 0.0), int(system["owner"])])
 	return claims
 
 static func _station_claim_scores(state: Dictionary, claims: Array, point: Vector2) -> Dictionary:

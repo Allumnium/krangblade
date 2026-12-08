@@ -138,7 +138,31 @@ func _test_station_population_growth() -> void:
 	ECON._grow_station_populations(state, 37.5)
 	assert(is_equal_approx(float(home["population"]), 600.0))
 	assert(is_equal_approx(ECON.resident_tax_income(state, 1), 30.0))
-	print("PASS: flat agriculture growth, habitation headroom, over-cap residents and taxes")
+	var deep_space: Dictionary = state["planets"][1].duplicate(true)
+	var site_index: int = state["planets"].size()
+	var site: Vector2 = Vector2(12300.5, 2500.25)
+	deep_space["deep_space_position"] = site
+	deep_space["planetless"] = true
+	deep_space["home"] = false
+	deep_space["population"] = 30.0
+	deep_space["yards"].clear()
+	state["planets"].append(deep_space)
+	assert(ECON.station_position(state, site_index, 0.0) == site)
+	assert(ECON.territory_is_claimed(state, site))
+	assert(ECON.station_port_count(deep_space) == 2)
+	assert(ECON.free_attachment_port(deep_space) == 1)
+	var residents: float = float(deep_space["population"])
+	ECON._grow_station_populations(state, 2.0)
+	assert(float(deep_space["population"]) == residents)
+	assert(ECON.authority_operation_for(state, 2, site_index, "attachment", "agriculture:1"))
+	ECON._work_station_queue(state, site_index, deep_space, 1000.0)
+	assert(ECON.station_population_growth(deep_space) == 1.0)
+	residents = float(deep_space["population"])
+	ECON._grow_station_populations(state, 2.0)
+	assert(is_equal_approx(float(deep_space["population"]), residents + 2.0), "Deep-space residents grew from %s to %s" % [residents, deep_space["population"]])
+	deep_space["station"]["station_expansion"] = true
+	assert(ECON.station_port_count(deep_space) == 4)
+	print("PASS: flat agriculture, habitation, resident taxes and deep-space station growth and ports")
 
 func _test_attachment_lifecycle() -> void:
 	var state: Dictionary = _funded_fixture(_planetary_fixture(713, 2), {1: {"team": 1}, 2: {"team": 2}}, [1, 2], false)
