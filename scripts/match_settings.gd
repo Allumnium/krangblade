@@ -47,14 +47,16 @@ var match_menu: AcceptDialog
 var make_label: Callable
 var make_button: Callable
 var viewport_rect: Callable
+var play_confirmation: Callable
 
-func configure(music: AudioStreamPlayer, bindings: HOTKEYS, cards: CARD_UI, label_factory: Callable, button_factory: Callable, viewport_query: Callable) -> void:
+func configure(music: AudioStreamPlayer, bindings: HOTKEYS, cards: CARD_UI, label_factory: Callable, button_factory: Callable, viewport_query: Callable, confirmation: Callable) -> void:
 	background_music = music
 	hotkeys = bindings
 	command_card_ui = cards
 	make_label = label_factory
 	make_button = button_factory
 	viewport_rect = viewport_query
+	play_confirmation = confirmation
 
 func load_settings() -> void:
 	settings.load(SETTINGS_PATH)
@@ -104,7 +106,7 @@ func apply_settings() -> void:
 		AudioServer.set_bus_mute(index, _audio_muted(bus_name))
 	background_music.bus = "Music"
 
-func _save_settings() -> void:
+func _save_settings() -> bool:
 	settings.set_value("audio", "master", master_volume)
 	settings.set_value("audio", "master_muted", master_muted)
 	settings.set_value("audio", "music", music_volume)
@@ -130,6 +132,23 @@ func _save_settings() -> void:
 	if error != OK:
 		push_warning("Could not save preferences: %s" % error_string(error))
 	apply_settings()
+	return error == OK
+
+func _bind_setting_slider(slider: HSlider, update: Callable) -> void:
+	var drag := {"active": false, "saved": false}
+	slider.drag_started.connect(func() -> void:
+		drag.active = true
+		drag.saved = false)
+	slider.value_changed.connect(func(value: float) -> void:
+		update.call(value)
+		drag.saved = _save_settings()
+		if not drag.active and drag.saved:
+			play_confirmation.call())
+	slider.drag_ended.connect(func(changed: bool) -> void:
+		drag.active = false
+		if changed and drag.saved:
+			play_confirmation.call())
+	slider.visibility_changed.connect(func() -> void: drag.active = false)
 
 func open_menu_popup(menu: AcceptDialog) -> void:
 	if menu.visible:
@@ -181,7 +200,7 @@ func build_menu(menu: AcceptDialog) -> void:
 		mute.button_pressed = _audio_muted(channel)
 		_set_mute_icon(mute, mute.button_pressed)
 		row.add_child(mute)
-		volume.value_changed.connect(_audio_volume_changed.bind(channel))
+		_bind_setting_slider(volume, _set_audio_volume.bind(channel))
 		mute.toggled.connect(func(value: bool) -> void:
 			_set_mute_icon(mute, value)
 			_audio_mute_changed(value, channel))
@@ -213,13 +232,13 @@ func _add_camera_setting(parent: Container, title_text: String, kind: String, in
 	value_label.custom_minimum_size.x = 45
 	value_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 	row.add_child(value_label)
-	slider.value_changed.connect(func(value: float) -> void:
+	var update := func(value: float) -> void:
 		value_label.text = "%d%%" % roundi(value)
 		match kind:
 			"keyboard": keyboard_pan_percent = value
 			"edge": mouse_pan_percent = value
 			"wheel": wheel_zoom_percent = value
-		_save_settings())
+	_bind_setting_slider(slider, update)
 
 func _open_hotkey_editor() -> void:
 	if not is_instance_valid(hotkey_dialog):
@@ -604,10 +623,13 @@ func _save_hotkey_profile() -> void:
 		name = draft_base
 	elif name.to_lower() in ["default", "grid", "undefined"] or name.length() > 48 or name.contains("=") or name.contains("[") or name.contains("]") or name.contains(";"):
 		return
-	else:
+	var changed: bool = name != hotkeys.profile_name
+	if name not in ["Default", "Grid"]:
+		changed = changed or hotkeys.profiles.get(name) != {"base": draft_base, "keys": draft_keys}
 		hotkeys.profiles[name] = {"base": draft_base, "keys": draft_keys.duplicate()}
 	hotkeys.select_profile(name, command_card_ui)
-	_save_settings()
+	if _save_settings() and changed:
+		play_confirmation.call()
 	hotkey_dialog.hide()
 
 func _reset_hotkeys() -> void:
@@ -622,13 +644,12 @@ func _set_mute_icon(button: Button, muted: bool) -> void:
 	button.expand_icon = true
 	button.add_theme_constant_override("icon_max_width", 24)
 
-func _audio_volume_changed(value: float, channel: String) -> void:
+func _set_audio_volume(value: float, channel: String) -> void:
 	match channel:
 		"Master": master_volume = value
 		"Music": music_volume = value
 		"SFX": sfx_volume = value
 		"Voices": voices_volume = value
-	_save_settings()
 
 func _audio_mute_changed(value: bool, channel: String) -> void:
 	match channel:
@@ -636,5 +657,6 @@ func _audio_mute_changed(value: bool, channel: String) -> void:
 		"Music": music_muted = value
 		"SFX": sfx_muted = value
 		"Voices": voices_muted = value
-	_save_settings()
+	if _save_settings():
+		play_confirmation.call()
 

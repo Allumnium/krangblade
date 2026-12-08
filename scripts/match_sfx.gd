@@ -17,7 +17,6 @@ const RECORDED_CUES: Dictionary = {
 	"queueAdd": preload("res://assets/sfx/queueAdd.mp3"),
 	"menu_accept": preload("res://assets/sfx/accept.wav"),
 	"menu_panel_open": preload("res://assets/sfx/panel-open.mp3"),
-	"select": preload("res://assets/sfx/select_ui.wav"),
 	"notice": preload("res://assets/sfx/notification.mp3"),
 	"place": preload("res://assets/sfx/place.wav"),
 	"complete": preload("res://assets/sfx/upgrade.wav"),
@@ -78,8 +77,6 @@ const CUES: Dictionary = {
 	"repair": [0.25, 0.085, 2, 0],
 	"tractor": [0.22, 0.075, 2, 0],
 	"resource_pickup": [0.20, 0.30, 2, 2],
-	"select": [0.075, 0.16, 2, 1],
-	"menu_hover": [0.052, 0.092, 1, 0],
 	"menu_accept": [0.25, 0.18, 2, 3],
 	"menu_panel_open": [0.25, 0.50, 2, 1],
 	"order": [0.13, 0.23, 2, 2],
@@ -100,7 +97,7 @@ const REWARD_NOTES: Dictionary = {
 	"objective_first": [[0.0, 392.0, 0.32, 0.38], [0.085, 523.25, 0.37, 0.42], [0.17, 659.25, 0.40, 0.42], [0.255, 783.99, 0.43, 0.42], [0.36, 1046.50, 0.46, 0.70], [0.36, 523.25, 0.19, 0.70], [0.36, 659.25, 0.16, 0.70], [0.36, 261.63, 0.16, 0.68], [0.51, 1318.51, 0.19, 0.57]],
 }
 const REWARD_ORDER: Array[String] = ["", "notice", "objective_complete", "objective_first"]
-const MENU_CUES: Array[String] = ["menu_hover", "menu_accept", "menu_panel_open", "select"]
+const MENU_CUES: Array[String] = ["menu_accept", "menu_panel_open", "queueAdd"]
 const MENU_WORLD_CUES: Array[String] = ["blaster", "explosion_tiny"]
 var menu_only: bool = false
 var streams: Dictionary = {}
@@ -160,7 +157,7 @@ func _ready() -> void:
 				one_shot.loop_mode = AudioStreamWAV.LOOP_DISABLED
 			variants.append(one_shot)
 		else:
-			for variant in range(5 if kind in ["laser", "blaster", "missile"] else (3 if kind in ["repair", "tractor", "select"] else 1)):
+			for variant in range(5 if kind in ["laser", "blaster", "missile"] else (3 if kind in ["repair", "tractor"] else 1)):
 				variants.append(_synthesize(kind, variant))
 		streams[kind] = variants
 	for i in range(UI_VOICES):
@@ -480,7 +477,7 @@ func play_cue(kind: String, gain: float = 1.0, spatial: bool = false, point: Var
 		return
 	if not spatial:
 		var now: int = Time.get_ticks_msec()
-		if now - int(last_played.get(kind, -100000)) < (125 if kind == "menu_hover" else 65):
+		if now - int(last_played.get(kind, -100000)) < 65:
 			return
 		last_played[kind] = now
 	var spec: Array = CUES[kind]
@@ -617,12 +614,6 @@ func _synthesize(kind: String, variant: int) -> AudioStreamWAV:
 					sample = sin(phase + 0.7 * sin(phase * 2.0)) * 0.42 + sin(phase * 1.5) * 0.17 + grit * 0.12
 				else:
 					sample = (sin(phase) * 0.42 + sin(phase * 0.5) * 0.25 + low * 0.3) * (0.7 + 0.3 * sin(TAU * 11.0 * t))
-			"select":
-				frequency = 1200.0
-				sample = (sin(phase) * 0.47 + sin(phase * 1.92) * 0.16 + grit * 0.35 + noise * 0.13 * exp(-25.0 * u)) * exp(-6.0 * u)
-			"menu_hover":
-				frequency = lerpf(760.0, 580.0, u)
-				sample = (sin(phase) * 0.54 + sin(phase * 2.01) * 0.16 + grit * 0.12) * exp(-4.8 * u)
 			"resource_pickup":
 				# Short ascending two-note glass pluck, with a rounded attack.
 				var age: float = t if t < 0.065 else t - 0.065

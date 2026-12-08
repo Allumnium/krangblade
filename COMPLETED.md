@@ -6,6 +6,7 @@
 
 ## Menu and saved games
 
+- 2026-12-08 - v0.243.2: Removed generic click and menu-hover cues; kept panel and confirmation sounds. Verified `queueAdd` for actual Options changes in the title menu and paused match, once at the end of a slider drag, with Effects mute respected. Production queue cues are unchanged.
 - 2026-12-08 - v0.243.1: Made the shared red confirmation panel opaque while retaining its bevel and outer glow. Verified no bleed-through in native campaign deletion and solo exit dialogs, with Cancel, Back and Resume unchanged.
 - 2026-12-08 - v0.243.0: Varied title-screen flight paths and rosters and staged one skirmish per shuffled dozen events. Verified hulls clear the screen before the 4–20 second gap, native rendering and combat cue playback, and cleanup on navigation.
 - 2026-12-08 - v0.243.0: Doubled the title splash to 38 px and added 29 short blurbs alongside “Praise the Sun!” Verified 30 unique lines under 30 characters and native layout at 1024×680 and 1440×900.

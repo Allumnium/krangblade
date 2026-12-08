@@ -513,15 +513,15 @@ func _run() -> void:
 	assert(blaster_sample != null and not blaster_sample.loop and blaster_sample.get_length() > 0.0)
 	# Effects mute suppresses both pools, while preserving their routing.
 	audio_mixer.play_cue("laser", 1.0, true)
-	audio_mixer.play_cue("click")
+	audio_mixer.play_cue("queueAdd")
 	assert(audio_mixer.world_pool[0]["kind"] == "" and audio_mixer.ui_pool[0]["kind"] == "")
 	audio_settings.sfx_muted = false
 	audio_settings.apply_settings()
 	audio_mixer.set_world_view(Vector2.ZERO, 1000.0, 8.0, 2.0)
 	audio_mixer.play_cue("laser", 1.0, true, Vector2(50, 0))
 	assert(audio_mixer.world_pool[0]["point"] == Vector2(50, 0))
-	audio_mixer.play_cue("click")
-	assert(audio_mixer.world_pool[0]["kind"] == "laser" and audio_mixer.ui_pool[0]["kind"] == "click")
+	audio_mixer.play_cue("queueAdd")
+	assert(audio_mixer.world_pool[0]["kind"] == "laser" and audio_mixer.ui_pool[0]["kind"] == "queueAdd")
 	# Restore neutral mixer state before continuing gameplay fixtures.
 	AudioServer.set_bus_volume_db(world_bus, 0.0)
 	AudioServer.set_bus_volume_db(ui_bus, 0.0)
