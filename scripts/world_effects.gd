@@ -398,9 +398,10 @@ func impact_lights(state: Dictionary, poses: Dictionary, refs: Dictionary, bound
 			if float(ship.get("yard_laser_until", -1.0)) >= elapsed:
 				_impact_entry(lights, _impact_target(int(ship.get("yard_target", -1)), poses, refs), tint, 1.1, radius, bounds, project, visible)
 	for index in range(state["planets"].size()):
-		if not visible.call(state["map"]["points"][index]):
-			continue
 		var system: Dictionary = state["planets"][index]
+		var origin: Vector2 = system["deep_space_position"] if system.has("deep_space_position") else state["map"]["points"][index]
+		if not visible.call(origin):
+			continue
 		var tint: Color = empire_color.call(int(system["owner"]))
 		var station: Dictionary = system.get("station", {})
 		if station.has("missile_endpoint"):

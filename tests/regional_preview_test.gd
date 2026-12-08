@@ -8,6 +8,10 @@ func _initialize() -> void:
 	_run.call_deferred()
 
 func _run() -> void:
+	if "--runtime-station-startup" in OS.get_cmdline_user_args():
+		await _test_runtime_station_startup()
+		quit()
+		return
 	for mode in [R.MODE_RTS, R.MODE_CONQUEST]:
 		for preset in T.PRESETS:
 			assert(M.valid_layout(preset))
@@ -85,6 +89,44 @@ func _run() -> void:
 	await process_frame
 	await process_frame
 	quit()
+
+func _test_runtime_station_startup() -> void:
+	var session: Node = root.get_node("GameSession")
+	session.set("threaded_authority_requested", false)
+	assert(session.start_solo(1, [2], [], 827, "Hub", R.MODE_CONQUEST))
+	await process_frame
+	await process_frame
+	var state: Dictionary = session.economy
+	current_scene.match_settings.voices_muted = true
+	state["ai_players"].clear()
+	state["map"]["targeted_station_founding"] = true
+	var region: Dictionary = state["map"]["regions"][0]
+	var center: Vector2 = region["center"]
+	var home: Vector2 = state["map"]["points"][0]
+	var target: Vector2 = center + home.direction_to(center) * float(region["radius"]) * 0.85
+	var id: int = int(state["next_id"])
+	state["next_id"] = id + 1
+	E._finish(state, 0, state["planets"][0], {"id": id, "kind": "colony_ship", "population_allocated": 30.0})
+	state["ships"].back()["position"] = target.move_toward(center, 400.0)
+	current_scene._center_world(target)
+	current_scene.selected_units.assign([id])
+	current_scene.selected_ship_id = id
+	current_scene._refresh()
+	current_scene._transform_selected()
+	current_scene._execute_pending_command(current_scene._screen_point(target))
+	for tick in range(45):
+		E.step(state, 1.0)
+	var site: int = E.navigation_system_count(state["map"])
+	assert(state["planets"].size() == site + 1 and E.station_position(state, site, 0.0).is_equal_approx(target))
+	for dimensions in [Vector2i(1280, 800), Vector2i(1024, 680)]:
+		root.size = dimensions
+		for frame in range(5):
+			await process_frame
+		current_scene._select_building_ref(Vector2i(site, 0), "station")
+		await process_frame
+	session.leave_solo()
+	await process_frame
+	print("PASS: match lifecycle with an authority-founded deep-space station")
 
 func _test_nebula_speed_cap() -> void:
 	var players: Dictionary = {1: {"team": 1}, 2: {"team": 2}}

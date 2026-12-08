@@ -85,7 +85,12 @@ func _test_found_station_order() -> void:
 		E._finish(state, 0, home, {"id": id, "kind": "colony_ship", "population_allocated": 30.0})
 		state["ships"].back()["position"] = point.move_toward(center, 400.0 + offset * 40.0)
 		ids.append(id)
-	assert(not E.authority_unit_orders_for(state, 1, [{"ids": ids, "order": {"kind": "found_station", "target": -1, "point": home_point}}], false))
+	var blocked: Dictionary = {"kind": "found_station", "target": -1, "point": home_point}
+	var candidates: Array = state["ships"].filter(func(ship: Dictionary) -> bool: return ids.has(int(ship["id"])))
+	assert(not E.authority_unit_orders_for(state, 2, [{"ids": ids, "order": blocked}], false))
+	assert(candidates.all(func(ship: Dictionary) -> bool: return not ship.has("foundation_failed_at")))
+	assert(E.authority_unit_orders_for(state, 1, [{"ids": ids, "order": blocked}], false))
+	assert(candidates.all(func(ship: Dictionary) -> bool: return ship.has("foundation_failed_at") and not ship.has("unit_order")))
 	assert(E.authority_unit_orders_for(state, 1, [{"ids": ids, "order": {"kind": "found_station", "target": -1, "point": point}}], false))
 	var index: int = state["planets"].size()
 	for tick in range(45):
