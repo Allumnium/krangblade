@@ -540,6 +540,27 @@ static func campaign_expedition(seed_value: int, settings: Dictionary = {}) -> D
 		"search_radius": 1350.0, "transport": transport, "transport_system": int(home[0])}
 	return result
 
+static func campaign_narrows(seed_value: int, settings: Dictionary = {}) -> Dictionary:
+	var result: Dictionary = generate(seed_value, 1, "Hub", DEFAULT_PIRATES, settings, MODE_CONQUEST)
+	var region: Dictionary = result["regions"][0]
+	region["name"] = "Narrows"
+	result["regions"][1]["name"] = "Haven Approach"
+	var home: int = int(region["home"])
+	result["names"][home] = "Ash Reach"
+	var star: Vector2 = result["points"][home]
+	var inward: Vector2 = star.direction_to(region["center"])
+	var wreck: Vector2 = star + inward * 5300.0 + inward.orthogonal() * 1800.0
+	var arrival: Vector2 = star - inward * 2150.0
+	result["gates"][0]["name"] = "Haven Gate"
+	result["gates"][1]["name"] = "Haven Gate"
+	# Passage is the outcome of the mission, not a way to leave the escort.
+	result["gates"][0]["offline"] = true
+	result["gates"][1]["offline"] = true
+	result["nebulae"] = [make_nebula(wreck + inward.orthogonal() * 2050.0, Vector2(1200, 800), inward.angle(), seed_value, "Ash Veil")]
+	result["campaign_narrows"] = {"home_system": home, "arrival": arrival, "wreck": wreck,
+		"raider_post": wreck - inward * 900.0 - inward.orthogonal() * 900.0}
+	return result
+
 static func tutorial_opening(seed_value: int) -> Dictionary:
 	var generated: Dictionary = generate(seed_value, 1)
 	var map_data: Dictionary = generated.duplicate()

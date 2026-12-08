@@ -376,7 +376,7 @@ static func create(map_data: Dictionary, players: Dictionary, ordered: Array[int
 		state["individual_research"] = {}
 		for id in ordered:
 			state["individual_research"][id] = _new_individual_research(state)
-	if starting_fleet and int(map_data.get("campaign_preview_chapter", 0)) != 1:
+	if starting_fleet and int(map_data.get("campaign_preview_chapter", 0)) != 1 and not map_data.has("campaign_narrows"):
 		_spawn_starting_fleets(state, planets, ordered)
 	var credits: Dictionary = {}
 	var economy_factor: float = MAP.preset_factor(map_data.get("settings", {}), "economy", 0.75, 1.50)
@@ -2021,6 +2021,8 @@ static func _pirate_faction_aggressive(state: Dictionary, faction: int) -> bool:
 	var radio: Dictionary = mission.get("radio_state", {})
 	if int(mission.get("chapter", 0)) == 1 and faction > 0 and (faction == int(radio.get("scavenger_id", -1)) or faction == int(radio.get("gate_sentry_id", -1))):
 		return true
+	if faction > 0 and faction == int(radio.get("narrows_raider_id", -1)):
+		return true
 	var aggression: float = pirate_aggression(state)
 	if aggression <= 0.0:
 		return false
@@ -2039,7 +2041,7 @@ static func _pirate_decisions(state: Dictionary) -> void:
 	for craft in state["ships"]:
 		if craft.get("kind", "") == "pirate_base" and int(craft["owner"]) == PIRATE_OWNER and float(craft["hp"]) > EPS:
 			bases.append(craft)
-		elif bool(craft.get("rogue", false)) and not bool(craft.get("tutorial_target", false)) and craft.get("campaign_unit", "") not in ["rescue_scavenger", "gate_sentry"]:
+		elif bool(craft.get("rogue", false)) and not bool(craft.get("tutorial_target", false)) and craft.get("campaign_unit", "") not in ["rescue_scavenger", "gate_sentry", "narrows_raider"]:
 			pirates.append(craft)
 	bases.append_array(_pirate_station_sources(state))
 	if pirates.is_empty():
@@ -8930,7 +8932,7 @@ static func supports_autocast(ship: Dictionary, mode: String) -> bool:
 		"mine", "mine_metal", "mine_crystal": return ship.get("kind", "") == "miner"
 		"repair": return ship.get("kind", "") in ["miner", "science_ship"]
 		"salvage": return false
-		"trade", "logistics": return ship.get("kind", "") == "ship"
+		"trade", "logistics": return ship.get("kind", "") == "ship" and ship.get("campaign_unit", "") != "narrows_freighter"
 		"collect", "scan": return ship.get("kind", "") == "science_ship"
 		"retreat": return false
 	return false
@@ -10726,7 +10728,7 @@ static func _valid_unit_order(state: Dictionary, graph: Dictionary, ship: Dictio
 	if kind == "unload":
 		return cargo_capacity(str(ship["kind"])) > EPS
 	if kind == "drop":
-		return cargo_capacity(str(ship["kind"])) > EPS and order.get("point") is Vector2 and patrol_node(state, graph, owner, order["point"]) >= 0
+		return ship.get("campaign_unit", "") != "narrows_freighter" and cargo_capacity(str(ship["kind"])) > EPS and order.get("point") is Vector2 and patrol_node(state, graph, owner, order["point"]) >= 0
 	if not order.get("target", null) is int:
 		return false
 	return _valid_targeted_unit_order(state, graph, ship, order, append, fighter)
@@ -10770,7 +10772,7 @@ static func _valid_targeted_unit_order(state: Dictionary, graph: Dictionary, shi
 		"deposit":
 			return can_deposit(state, ship, target)
 		"salvage":
-			return false
+			return not append and can_recover_campaign_wreck(ship, state.get("salvage", {}).get(target, {}))
 		"colonize":
 			return not colony_path(state, owner, ship, target).is_empty()
 		"collect":
@@ -13314,7 +13316,7 @@ static func _update_salvage(state: Dictionary) -> void:
 	var elapsed: float = float(state["elapsed"])
 	for id in piles.keys():
 		var pile: Dictionary = piles[id]
-		if not pile.has("construction_job") and elapsed >= float(pile.get("expires_at", float(pile["born"]) + SALVAGE_MAX_LIFETIME)):
+		if not pile.has("recovery_ship") and not pile.has("construction_job") and elapsed >= float(pile.get("expires_at", float(pile["born"]) + SALVAGE_MAX_LIFETIME)):
 			piles.erase(id)
 			continue
 		if claims.get(int(pile["claim"]), -1) != int(id):
@@ -13713,8 +13715,14 @@ static func _finish_salvage_pickup(state: Dictionary, ship: Dictionary, piles: D
 			piles.erase(best)
 	return false
 
+static func can_recover_campaign_wreck(ship: Dictionary, pile: Dictionary) -> bool:
+	return ship.get("campaign_unit", "") == "narrows_freighter" and int(pile.get("recovery_ship", -1)) == int(ship["id"])
+
+static func _can_salvage_pile(ship: Dictionary, pile: Dictionary) -> bool:
+	return can_recover_campaign_wreck(ship, pile) if pile.has("recovery_ship") else supports_autocast(ship, "salvage")
+
 static func _collect_salvage(ship: Dictionary, pile: Dictionary, dt: float, state: Dictionary = {}) -> void:
-	if not supports_autocast(ship, "salvage"):
+	if not _can_salvage_pile(ship, pile):
 		return
 	if not state.is_empty() and not freighter_transfer_ready(state, ship, true):
 		return
@@ -13773,7 +13781,7 @@ static func command_salvage(state: Dictionary, player: int, ids: Array, target: 
 		var best: Dictionary = {}
 		var distance: float = INF
 		for ship in units:
-			if not supports_autocast(ship, "salvage") or _transfer_quantity(str(pile["resource"]), float(pile["amount"]), cargo_resource_free(ship, str(pile["resource"])), 1.0) <= EPS or bool(ship.get("retreating", false)) or patrol_node(state, graph, player, pile["position"]) < 0:
+			if not _can_salvage_pile(ship, pile) or _transfer_quantity(str(pile["resource"]), float(pile["amount"]), cargo_resource_free(ship, str(pile["resource"])), 1.0) <= EPS or bool(ship.get("retreating", false)) or patrol_node(state, graph, player, pile["position"]) < 0:
 				continue
 			var d: float = (ship["position"] as Vector2).distance_squared_to(pile["position"])
 			if d < distance:
@@ -13855,7 +13863,7 @@ static func _work_salvage(state: Dictionary, graph: Dictionary, ship: Dictionary
 		_cancel_salvage_order(ship)
 		return false
 	if int(ship.get("salvage_target", -1)) >= 0:
-		if not supports_autocast(ship, "salvage"):
+		if not supports_autocast(ship, "salvage") and ship.get("campaign_unit", "") != "narrows_freighter":
 			_cancel_salvage_order(ship)
 			return false
 		return _salvage_pickup(state, graph, ship, dt, busy)
@@ -13914,7 +13922,7 @@ static func _next_wreck_salvage(graph: Dictionary, ship: Dictionary, piles: Dict
 	for candidate in piles:
 		var other: Dictionary = piles[candidate]
 		var d: float = point.distance_to(other["position"])
-		if d <= 80.0 and d < distance and int(other["claim"]) < 0 and _transfer_quantity(str(other["resource"]), float(other["amount"]), cargo_resource_free(ship, str(other["resource"])), 1.0) > EPS and _salvage_reachable(graph, ship, other["position"]):
+		if d <= 80.0 and d < distance and int(other["claim"]) < 0 and _can_salvage_pile(ship, other) and _transfer_quantity(str(other["resource"]), float(other["amount"]), cargo_resource_free(ship, str(other["resource"])), 1.0) > EPS and _salvage_reachable(graph, ship, other["position"]):
 			next = int(candidate)
 			distance = d
 	return next
@@ -19429,6 +19437,77 @@ static func initialize_campaign_mission(state: Dictionary) -> void:
 		if chapter == 1 and state.get("map", {}).has("campaign_route") and state.has("galactic_credits"):
 			state["galactic_credits"][1] = 1500.0
 			_campaign_civilian_opening(state)
+		elif chapter == 2 and state["map"].has("campaign_narrows"):
+			var narrows: Dictionary = state["map"]["campaign_narrows"]
+			var fighter: Dictionary = _launch_narrows_unit(state, int(narrows["home_system"]), "fighter_marcus")
+			fighter["position"] = narrows["arrival"]
+			fighter["navigation_target"] = narrows["arrival"]
+			fighter["relic_missiles"] = CAMPAIGN_MISSION.MISSILE_CAPACITY
+			command_hold_units(state, 1, [fighter["id"]], false)
+
+static func _launch_narrows_unit(state: Dictionary, home: int, unit: String) -> Dictionary:
+	var id: int = int(state["next_id"])
+	state["next_id"] = id + 1
+	var spec: Dictionary = CAMPAIGN_MISSION.named_unit(unit)
+	_launch_finished_hull(state, home, state["planets"][home], {"id": id, "kind": spec["hull"], "population_allocated": 0.0, "spawn_offset": Vector2(220, 0)})
+	var craft: Dictionary = state["ships"].back()
+	craft["campaign_unit"] = unit
+	craft["hp"] = hull_max_hp(craft)
+	return craft
+
+static func _narrows_wreck_spawn(state: Dictionary, route: Dictionary, freighter: Dictionary) -> int:
+	var id: int = int(state["next_salvage_id"])
+	state["next_salvage_id"] = id + 1
+	state["salvage"][id] = {"id": id, "resource": "Metals", "amount": CAMPAIGN_MISSION.NARROWS_RECOVERY_TONS,
+		"origin": route["wreck"], "position": route["wreck"], "drift": Vector2.ZERO,
+		"born": state["elapsed"], "claim": -1, "recovery_ship": freighter["id"]}
+	return id
+
+static func _campaign_narrows_facts(state: Dictionary, mission: Dictionary, route: Dictionary) -> Dictionary:
+	var radio: Dictionary = mission["radio_state"]
+	var flags: Dictionary = mission["flags"]
+	var home: int = int(route["home_system"])
+	var dock: Vector2 = station_position(state, home, float(state["elapsed"]))
+	var fighter: Dictionary = {}
+	var freighter: Dictionary = {}
+	var raider: Dictionary = {}
+	for craft in state["ships"]:
+		if float(craft["hp"]) <= EPS:
+			continue
+		match str(craft.get("campaign_unit", "")):
+			"fighter_marcus": fighter = craft
+			"narrows_freighter": freighter = craft
+			"narrows_raider": raider = craft
+	if fighter.is_empty() or not has_station(state["planets"][home]) or (radio.has("narrows_raider_id") and freighter.is_empty()):
+		return {"viable": false}
+	var distance: float = (fighter["position"] as Vector2).distance_to(dock)
+	if distance <= STATION_DOCK_RANGE:
+		fighter["relic_missiles"] = CAMPAIGN_MISSION.MISSILE_CAPACITY
+	var facts: Dictionary = {"viable": true, "nadi_contact": int(distance <= CAMPAIGN_MISSION.NARROWS_HAIL_RADIUS)}
+	if not flags.get("passage_agreed", false) and facts["nadi_contact"] == 0:
+		return facts
+	if not radio.has("narrows_raider_id"):
+		freighter = _launch_narrows_unit(state, home, "narrows_freighter")
+		command_hold_units(state, 1, [freighter["id"]], false)
+		var post: Vector2 = route["raider_post"]
+		var base: Dictionary = {"id": state["next_id"], "origin": home, "at": home, "position": post - Vector2(120, 0)}
+		raider = _spawn_pirate_hull(state, base, "fighter", 0)
+		raider["campaign_unit"] = "narrows_raider"
+		raider["pirate_phase"] = "blockade"
+		radio["narrows_raider_id"] = raider["id"]
+		state["pirate_provocations"] = {1: true}
+	if not raider.is_empty():
+		if raider["pirate_phase"] == "blockade" and (raider["position"] as Vector2).distance_to(freighter["position"]) <= MISSILE_RANGE:
+			raider["pirate_phase"] = "hunt"
+			raider["pirate_target"] = freighter["id"]
+		return facts
+	facts["wreck_safe"] = 1
+	if not radio.has("wreck_id"):
+		radio["wreck_id"] = _narrows_wreck_spawn(state, route, freighter)
+	# Only this freighter can load the persistent pile; only the home berth can unload it.
+	facts["wreck_loaded"] = int(not state["salvage"].has(radio["wreck_id"]))
+	facts["records_delivered"] = int(facts["wreck_loaded"] == 1 and float(freighter.get("tons_dropped", 0.0)) >= CAMPAIGN_MISSION.NARROWS_RECOVERY_TONS - EPS and (freighter["position"] as Vector2).distance_to(dock) <= STATION_DOCK_RANGE + EPS)
+	return facts
 
 static func campaign_ability_remaining(state: Dictionary, ship: Dictionary, ability: String) -> float:
 	return maxf(0.0, float(ship.get(ability + "_ready_at", 0.0)) - float(state.get("elapsed", 0.0)))
@@ -19734,10 +19813,12 @@ static func _advance_campaign_mission(state: Dictionary) -> bool:
 		facts.merge(_campaign_rescue_facts(state, mission, route, marcus), true)
 		if route.has("primary_gate"):
 			facts.merge(_campaign_blockade_facts(state, mission, route, marcus), true)
+	elif int(mission["chapter"]) == 2 and state["map"].has("campaign_narrows"):
+		facts.merge(_campaign_narrows_facts(state, mission, state["map"]["campaign_narrows"]))
 	var changed: bool = CAMPAIGN_MISSION.advance(mission, facts)
 	if mission["status"] == "complete" or mission["status"] == "failed":
 		var success: bool = mission["status"] == "complete"
-		state["match_result"] = {"team": _combat_group(state, 1) if success else 0, "winner": 1 if success else 0, "reason": "campaign_complete" if success and int(mission["chapter"]) == 1 else ("campaign_preview" if success else "campaign_failed"), "elapsed": facts["elapsed"]}
+		state["match_result"] = {"team": _combat_group(state, 1) if success else 0, "winner": 1 if success else 0, "reason": "campaign_complete" if success and int(mission["chapter"]) <= CAMPAIGN_MISSION.PLAYABLE_CHAPTERS else ("campaign_preview" if success else "campaign_failed"), "elapsed": facts["elapsed"]}
 		state["time_speed"] = 0
 		return true
 	return changed

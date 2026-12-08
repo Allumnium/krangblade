@@ -1690,7 +1690,12 @@ func _minimap_order(mouse: InputEventMouseButton) -> void:
 			_refresh_command_mode()
 
 func _draw_minimap() -> void:
-	minimap_view.draw(selected, selected_units, selected_field, selected_rock, building_selection_kind == "station", tutorial_goal_zones, visual_clock, alert_tracker.alerts)
+	var zones: Array = tutorial_goal_zones
+	var state: Dictionary = _state()
+	var mission: Dictionary = state.get("campaign_mission", {})
+	if state.get("map", {}).has("campaign_narrows") and mission.get("status") == "running":
+		zones = [{"point": _narrows_objective_point(state, mission["flags"]), "radius": ECONOMY.CAMPAIGN_MISSION.NARROWS_HAIL_RADIUS}]
+	minimap_view.draw(selected, selected_units, selected_field, selected_rock, building_selection_kind == "station", zones, visual_clock, alert_tracker.alerts)
 
 func _population_texture(pixels: int = 24) -> Texture2D:
 	if not population_icons.has(pixels):
@@ -2648,7 +2653,12 @@ func _draw_queued_order_overlay() -> void:
 # Authored last-known convoy coordinates are public briefing information, not live fog data.
 func _draw_convoy_trail(state: Dictionary) -> void:
 	var mission: Dictionary = state.get("campaign_mission", {})
-	if int(mission.get("chapter", 0)) != 1 or mission.get("status", "") != "running":
+	if mission.get("status", "") != "running":
+		return
+	if int(mission["chapter"]) == 2 and state["map"].has("campaign_narrows"):
+		_draw_narrows_objective(state, mission["flags"])
+		return
+	if int(mission["chapter"]) != 1:
 		return
 	var route: Dictionary = state["map"].get("campaign_route", {})
 	if route.is_empty():
@@ -2688,6 +2698,25 @@ func _draw_convoy_trail(state: Dictionary) -> void:
 		queued_order_overlay.draw_arc(marker, 25.0, 0.0, TAU, 40, tint, 2.0, true)
 		queued_order_overlay.draw_string_outline(font, marker + Vector2(-100, 40), label, HORIZONTAL_ALIGNMENT_CENTER, 200, 12, 4, Color.BLACK)
 		queued_order_overlay.draw_string(font, marker + Vector2(-100, 40), label, HORIZONTAL_ALIGNMENT_CENTER, 200, 12, tint)
+
+func _narrows_objective_point(state: Dictionary, flags: Dictionary) -> Vector2:
+	var route: Dictionary = state["map"]["campaign_narrows"]
+	if flags.get("passage_agreed", false) and not flags.get("records_loaded", false):
+		return route["wreck"]
+	return ECONOMY.station_position(state, int(route["home_system"]), celestial_view.orbit_time(state))
+
+func _draw_narrows_objective(state: Dictionary, flags: Dictionary) -> void:
+	var world: Vector2 = _narrows_objective_point(state, flags)
+	var point: Vector2 = _screen_point(world)
+	if not Rect2(Vector2.ZERO, queued_order_overlay.size).grow(22.0).has_point(point):
+		return
+	var tint := Color("#e4c279")
+	queued_order_overlay.draw_arc(point, 19.0, 0.0, TAU, 40, tint, 1.5, true)
+	if flags.get("passage_agreed", false) and not flags.get("records_loaded", false):
+		var font: Font = get_theme_default_font()
+		var baseline: Vector2 = point + Vector2(-100, -26)
+		queued_order_overlay.draw_string_outline(font, baseline, "Convoy wreck", HORIZONTAL_ALIGNMENT_CENTER, 200, 12, 4, Color.BLACK)
+		queued_order_overlay.draw_string(font, baseline, "Convoy wreck", HORIZONTAL_ALIGNMENT_CENTER, 200, 12, tint)
 
 func _draw_escort_search(state: Dictionary, route: Dictionary, mission: Dictionary, read_beacon: bool, tint: Color) -> void:
 	var flags: Dictionary = mission["flags"]
@@ -3290,6 +3319,10 @@ func _refresh_autocast_cards() -> void:
 # owned selection, independently of the active card.
 func _layout_fleet_card(state: Dictionary) -> void:
 	var slots: Dictionary = COMMAND_HOTKEYS.fleet_slots(command_kind, false, state.get("objectives", {}).get(_me(), {}).get("rewards", []).has("warp_gate"))
+	if command_kind == "ship" and state.get("map", {}).has("campaign_narrows"):
+		for id in slots.keys():
+			if id not in ["move", "stop", "hold", "patrol"]:
+				slots.erase(id)
 	var pilot: Dictionary = _selected_marcus(state)
 	if not pilot.is_empty():
 		slots.erase("disband")
@@ -3312,7 +3345,7 @@ func _layout_fleet_card(state: Dictionary) -> void:
 			missile.disabled = ECONOMY.relic_missile_target(state, pilot) < 0
 			var hint: String = "Missile · Fires at your target or nearest pirate in range"
 			if ammo == 0:
-				hint = "Return to Meridian to rearm"
+				hint = "Return to Ash Reach to rearm" if state["map"].has("campaign_narrows") else "Return to Meridian to rearm"
 			else:
 				hint += _campaign_cooldown_hint(state, pilot, "relic_missile")
 			command_card_ui.set_hint(missile, hint)
@@ -4440,7 +4473,7 @@ func _refresh_match_result(state: Dictionary) -> void:
 	if not result.is_empty() and not match_result_shown:
 		# Let terminal communications finish before the result popup covers
 		# the playfield. The scene still processes while simulation speed is 0.
-		if int(session.get("campaign_preview_chapter")) == 1 and (campaign_radio.playing or Time.get_ticks_msec() < campaign_radio_read_until or not campaign_radio_queue.is_empty() or campaign_radio_seen.size() < state.get("campaign_mission", {}).get("messages", []).size()):
+		if result.get("reason") in ["campaign_complete", "campaign_failed"] and (campaign_radio.playing or Time.get_ticks_msec() < campaign_radio_read_until or not campaign_radio_queue.is_empty() or campaign_radio_seen.size() < state.get("campaign_mission", {}).get("messages", []).size()):
 			return
 		match_result_shown = true
 		if is_instance_valid(codex):
@@ -5760,6 +5793,7 @@ func _command_at(point: Vector2, force_position: bool = false, patrol: bool = fa
 	var wreck: int = -1
 	if contextual and not force_position:
 		wreck = _salvage_hit(state, point) if minimap_hint.is_empty() else int(minimap_hint["wreck"])
+	var pile: Dictionary = state.get("salvage", {}).get(wreck, {})
 	var field: int = -1
 	var rock_id: int = -1
 	if contextual and not force_position and not minimap_hint.is_empty():
@@ -5796,7 +5830,9 @@ func _command_at(point: Vector2, force_position: bool = false, patrol: bool = fa
 		var armed: bool = ECONOMY.armed(craft)
 		if explicit_attack and not armed:
 			continue
-		if (contextual or explicit_attack) and not ref.is_empty() and armed and (ECONOMY.hostile_hull(state, _me(), ref) or (explicit_attack and int(ref.get("owner", 0)) == ECONOMY.PIRATE_OWNER and ECONOMY.can_provoke_pirates(state, _me(), ref))):
+		if not append and ECONOMY.can_recover_campaign_wreck(craft, pile):
+			order = {"kind": "salvage", "target": wreck}
+		elif (contextual or explicit_attack) and not ref.is_empty() and armed and (ECONOMY.hostile_hull(state, _me(), ref) or (explicit_attack and int(ref.get("owner", 0)) == ECONOMY.PIRATE_OWNER and ECONOMY.can_provoke_pirates(state, _me(), ref))):
 			order = {"kind": "attack", "target": target}
 		elif contextual and ref.get("entity", {}).get("kind", "") == "warp_gate" and int(ref.get("owner", -1)) == _me() and ECONOMY.warp_order_valid(state, craft, target):
 			order = {"kind": "warp_travel", "target": target}
@@ -5811,7 +5847,7 @@ func _command_at(point: Vector2, force_position: bool = false, patrol: bool = fa
 		elif field >= 0 and bool(state["map"]["fields"][field].get("antimatter", false)) and craft["kind"] == "science_ship" and ECONOMY.cargo_total(craft) <= ECONOMY.EPS:
 			order = {"kind": "collect", "target": field}
 		elif wreck >= 0:
-			var drop_point: Vector2 = state["salvage"][wreck]["position"]
+			var drop_point: Vector2 = pile["position"]
 			var destination: int = ECONOMY.patrol_node(state, graph, _me(), drop_point)
 			if destination < 0:
 				continue
@@ -6892,7 +6928,7 @@ func _pan_camera(direction: Vector2, delta: float) -> void:
 func _process(delta: float) -> void:
 	conquest_ui.pulse(delta)
 	_pulse_campaign_radio()
-	if int(session.get("campaign_preview_chapter")) == 1 and not match_result_shown and not _state().get("match_result", {}).is_empty():
+	if int(session.get("campaign_preview_chapter")) > 0 and not match_result_shown and not _state().get("match_result", {}).is_empty():
 		_refresh_match_result(_state())
 	if circle_drag_button != 0 and (pending_command != "guard" or not Input.is_mouse_button_pressed(circle_drag_button)):
 		circle_drag_button = 0
@@ -7112,9 +7148,12 @@ func _salvage_hit(state: Dictionary, point: Vector2) -> int:
 	var nearest: float = INF
 	for pile in state.get("salvage", {}).values():
 		var distance: float = point.distance_to(_screen_point(pile["position"]))
-		if distance <= maxf(7.0, _salvage_radius(pile) + 3.0) and distance < nearest:
+		var reach: float = 19.0 if pile.has("recovery_ship") else maxf(7.0, _salvage_radius(pile) + 3.0)
+		if distance <= reach and (distance < nearest or pile.has("recovery_ship")):
 			nearest = distance
 			hit = int(pile["id"])
+			if pile.has("recovery_ship"):
+				break
 	return hit
 
 # A shared white alpha falloff supplies soft local halos without HDR/bloom
@@ -7155,7 +7194,7 @@ func _draw_salvage(state: Dictionary, poses: Dictionary, viewport_bounds: Rect2,
 				map_canvas.draw_circle(point.lerp(start, pulse), 2.0, tint.lightened(0.5))
 			elif selected_units.size() == 1 and selected_units.has(claimant):
 				map_canvas.draw_line(poses[claimant]["point"], point, Color(color, 0.45), 1.0, true)
-		if int(pile["id"]) == hovered:
+		if int(pile["id"]) == hovered and not pile.has("recovery_ship"):
 			var remaining: float = maxf(0.0, float(pile.get("expires_at", float(pile["born"]) + ECONOMY.SALVAGE_MAX_LIFETIME)) - float(state["elapsed"]))
 			map_canvas.draw_string(font, point + Vector2(9, -9), "%s · %.1f · %ds%s" % [HUD.resource_name(str(pile["resource"])), float(pile["amount"]), ceili(remaining), " · Claimed" if claimant >= 0 else ""], HORIZONTAL_ALIGNMENT_LEFT, -1, 12, tint.lightened(0.35))
 
