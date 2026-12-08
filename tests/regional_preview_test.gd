@@ -223,9 +223,23 @@ func _test_nebula_effects() -> void:
 	var enemy: Dictionary = {"id": 2, "owner": 2, "kind": "fighter", "position": center + Vector2(4600, 0), "hp": 10.0}
 	var state: Dictionary = {"map": map_data, "teams": {1: 1, 2: 2}, "ships": [scout, enemy], "planets": [], "elapsed": 10.0}
 	var cache: Dictionary = {}
-	var rows: Dictionary = E.team_vision_rows(state, 1, cache)
-	assert(E.vision_rows_has(rows, E.vision_cell(center + Vector2(2700, 0))))
-	assert(not E.vision_rows_has(rows, E.vision_cell(center + Vector2(3300, 0))))
+	var rows: Dictionary
+	for kind in ["scout", "fighter"]:
+		scout["kind"] = kind
+		rows = E.team_vision_rows(state, 1, cache)
+		assert(E.vision_rows_has(rows, E.vision_cell(center + Vector2(520, 0))))
+		assert(not E.vision_rows_has(rows, E.vision_cell(center + Vector2(640, 0))))
+		enemy["position"] = center + Vector2(600, 0)
+		assert(E.ship_visible_to_team(state, enemy, 1))
+		enemy["position"] = center + Vector2(601, 0)
+		assert(not E.ship_visible_to_team(state, enemy, 1))
+	scout["kind"] = "scout"
+	scout["position"] = center + Vector2(1, 1)
+	rows = E.team_vision_rows(state, 1, cache)
+	assert(not E.vision_rows_has(rows, E.vision_cell(center + Vector2(560, 80))), "Fog range must use the ship's position inside the cloud, not its cell center.")
+	scout["position"] = center
+	rows = E.team_vision_rows(state, 1, cache)
+	enemy["position"] = center + Vector2(4600, 0)
 	assert(not E.team_sensor_contacts(state, 1, rows, true).has(2))
 	var cloud: Array = map_data["nebulae"]
 	map_data["nebulae"] = []

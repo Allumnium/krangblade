@@ -655,7 +655,8 @@ static func territory_kernel_reach(base_radius: float, _weight: int) -> float:
 const STATION_SIGHT: float = 3000.0
 const YARD_SIGHT: float = 1000.0
 const PDS_SIGHT: float = 1000.0
-const NEBULA_VISION_FACTOR: float = 0.5
+const NEBULA_VISION_FACTOR: float = 0.75
+const NEBULA_SHIP_SIGHT_CAP: float = 600.0
 const NEBULA_SHIELD_DRAIN: float = 5.0
 const NEBULA_SPEED_FACTOR: float = 0.9
 
@@ -668,6 +669,9 @@ static func sight_radius(kind: String) -> float:
 
 static func sensor_radius(kind: String) -> float:
 	return sight_radius(kind) * 2.0 if SHIP_KINDS.has(kind) else 0.0
+
+static func _nebula_ship_sight(sight: float) -> float:
+	return minf(sight * NEBULA_VISION_FACTOR, NEBULA_SHIP_SIGHT_CAP)
 
 static func hull_sensor_radius(state: Dictionary, ship: Dictionary) -> float:
 	if hull_in_nebula(state, ship):
@@ -691,7 +695,7 @@ static func _contact_in_range(map_data: Dictionary, from: Vector2, to: Vector2, 
 static func _nebula_blocks_contact(map_data: Dictionary, from: Vector2, to: Vector2, sight: float) -> bool:
 	var clouds: Array = map_data.get("nebulae", [])
 	var source: Dictionary = MAP.nebula_source(map_data, from)
-	return (not source.is_empty() and from.distance_squared_to(to) > pow(sight * NEBULA_VISION_FACTOR, 2.0)) or not MAP.nebula_clear_line(clouds, from, to, source)
+	return (not source.is_empty() and from.distance_squared_to(to) > pow(_nebula_ship_sight(sight), 2.0)) or not MAP.nebula_clear_line(clouds, from, to, source)
 
 # Separate presentation query: sensor contacts never stamp fog or admit orders.
 # Bucket sources by maximum reach; each target checks at most nine buckets.
@@ -1207,9 +1211,9 @@ static func _team_vision_sources(state: Dictionary, team: int, ship_cache: Varia
 		if not source_cloud.is_empty():
 			if float(ship.get("hp", 1.0)) <= EPS:
 				continue
-			radius *= NEBULA_VISION_FACTOR
+			radius = _nebula_ship_sight(radius)
 		var cell_center: Vector2 = (Vector2(cell) + Vector2.ONE * 0.5) * VISION_CELL
-		var origin: Vector2 = cell_center if source_cloud == MAP.nebula_source(map_data, cell_center) else point
+		var origin: Vector2 = cell_center if source_cloud.is_empty() and MAP.nebula_source(map_data, cell_center).is_empty() else point
 		if _add_nebula_source(nebula_sources, map_data, origin, radius, source_cloud):
 			continue
 		# Stationary walls/sites share the fixed coverage cache below.
@@ -1478,7 +1482,7 @@ static func update_exploration(state: Dictionary) -> void:
 		var kind: String = str(ship["kind"])
 		var factor: float = _player_factor(state, owner, "rank_sensor", 0.10) if military_hull(kind) else 1.0
 		var radius: float = sight_radius(kind) * factor
-		_regional_observe(state, _combat_group(state, owner), ship["position"], radius * NEBULA_VISION_FACTOR if hull_in_nebula(state, ship) else radius)
+		_regional_observe(state, _combat_group(state, owner), ship["position"], _nebula_ship_sight(radius) if hull_in_nebula(state, ship) else radius)
 	for index in range(state["planets"].size()):
 		var system: Dictionary = state["planets"][index]
 		var group: int = _combat_group(state, int(system["owner"]))
@@ -14744,9 +14748,11 @@ static func _stance_select_target(state: Dictionary, frame: COMBAT_FRAME, ship: 
 	var factor: float = _player_factor(state, int(ship["owner"]), "rank_sensor", 0.10) if military_hull(str(ship["kind"])) else 1.0
 	var vision: float = sight_radius(str(ship["kind"])) * factor
 	var sensor: float = sensor_radius(str(ship["kind"])) * factor
-	if MAP.in_nebula(state["map"], pos):
-		vision *= NEBULA_VISION_FACTOR
+	var in_nebula: bool = MAP.in_nebula(state["map"], pos)
+	if in_nebula:
+		vision = _nebula_ship_sight(vision)
 		sensor = 0.0
+	var weapon_sight: float = vision if in_nebula else INF
 	var target: int = int(ship.get("stance_target", -1))
 	if not chase or aggressive:
 		ship.erase("stance_anchor")
@@ -14756,7 +14762,7 @@ static func _stance_select_target(state: Dictionary, frame: COMBAT_FRAME, ship: 
 		_clear_stance(ship)
 		if float(ship.get("defend_until", -1.0)) < float(state["elapsed"]):
 			return -1
-		return _stance_nearest(state, frame, pos, team, radius)
+		return _stance_nearest(state, frame, pos, team, radius, weapon_sight)
 	if chase and _stance_valid(state, frame, team, target, pos):
 		var point: Vector2 = frame.positions[target]
 		var within_sensor: bool = _contact_in_range(state["map"], pos, point, vision, sensor)
@@ -14781,9 +14787,9 @@ static func _stance_select_target(state: Dictionary, frame: COMBAT_FRAME, ship: 
 				if anchor.distance_to(frame.positions[source]) <= float(ship["stance_leash"]) + radius:
 					ship["stance_target"] = source
 					return source
-			return _stance_nearest(state, frame, pos, team, radius)
+			return _stance_nearest(state, frame, pos, team, radius, weapon_sight)
 	ship.erase("stance_rescue")
-	target = _stance_nearest(state, frame, pos, team, radius)
+	target = _stance_nearest(state, frame, pos, team, radius, weapon_sight)
 	if not chase:
 		return target
 	var returning: bool = ship.has("stance_anchor")
@@ -15141,7 +15147,7 @@ static func _combat_hull(state: Dictionary, frame: COMBAT_FRAME, ship: Dictionar
 			var sight: float = sight_radius(str(ship["kind"]))
 			var source_cloud := MAP.nebula_source(state["map"], pos)
 			if not source_cloud.is_empty():
-				sight *= NEBULA_VISION_FACTOR
+				sight = _nebula_ship_sight(sight)
 			var nearby := MAP.nebulae_near(state["map"], pos, sight)
 			var nearest: float = sight * sight
 			var center: Vector2 = circle["point"]
@@ -18417,11 +18423,12 @@ static func _explore_update_coverage(state: Dictionary, force: bool = false) -> 
 			if not factors.has(owner):
 				factors[owner] = _player_factor(state, owner, "rank_sensor", 0.10)
 			radius *= float(factors[owner])
-		if hull_in_nebula(state, ship):
-			radius *= NEBULA_VISION_FACTOR
+		var in_nebula: bool = hull_in_nebula(state, ship)
+		if in_nebula:
+			radius = _nebula_ship_sight(radius)
 		var point: Vector2 = ship["position"]
 		var cell_center: Vector2 = (Vector2(vision_cell(point)) + Vector2.ONE * 0.5) * VISION_CELL
-		var key: Vector2 = cell_center if MAP.nebula_source(map_data, point) == MAP.nebula_source(map_data, cell_center) else point
+		var key: Vector2 = cell_center if not in_nebula and not MAP.in_nebula(map_data, cell_center) else point
 		if not sensors.has(group):
 			sensors[group] = {}
 		var by_cell: Dictionary = sensors[group]
@@ -18534,7 +18541,7 @@ static func _scout_sensor_threats(state: Dictionary, scout: Dictionary) -> Array
 	var sight: float = sight_radius("scout") * _player_factor(state, owner, "rank_sensor", 0.10)
 	var reach: float = hull_sensor_radius(state, scout)
 	if reach <= 0.0:
-		sight *= NEBULA_VISION_FACTOR
+		sight = _nebula_ship_sight(sight)
 	var regional: bool = state["map"].has("regions")
 	var region: int = REGIONAL_TOPOLOGY.region_at(state["map"], origin) if regional else -1
 	for other in state["ships"]:
@@ -20064,7 +20071,7 @@ static func _campaign_scavenger_prey(state: Dictionary, raider: Dictionary) -> D
 	var sight: float = sight_radius(str(raider["kind"]))
 	var sensor: float = hull_sensor_radius(state, raider)
 	if sensor <= 0.0:
-		sight *= NEBULA_VISION_FACTOR
+		sight = _nebula_ship_sight(sight)
 	if modern and not _contact_in_range(state["map"], raider["position"], prey["position"], sight, sensor):
 		return {}
 	return prey
@@ -22629,7 +22636,7 @@ static func _cloud_visible_to_team(state: Dictionary, point: Vector2, team: int)
 			continue
 		var kind: String = str(source["kind"])
 		var factor: float = _player_factor(state, owner, "rank_sensor", 0.10) if military_hull(kind) else 1.0
-		var sight: float = sight_radius(kind) * factor * NEBULA_VISION_FACTOR
+		var sight: float = _nebula_ship_sight(sight_radius(kind) * factor)
 		var origin: Vector2 = source["position"]
 		if origin.distance_squared_to(point) <= sight * sight and MAP.nebula_at(map_data, origin) == cloud and MAP.nebula_clear_line(map_data["nebulae"], origin, point, map_data["nebulae"][cloud]):
 			return true
