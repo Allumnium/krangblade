@@ -79,23 +79,6 @@ func _update_lens() -> void:
 		territory_lens.icon = lens_icons[display_mode]
 		territory_lens.tooltip_text = "Territory lens · " + DISPLAY_MODES[display_mode] + " (click to cycle)"
 
-# Setup preview uses the actual starting infrastructure, without spawning fleets.
-func prepare_preview(map_data: Dictionary, _players: Dictionary, ordered: Array[int], colors: Array[Color]) -> void:
-	# Lobby preview still shows starting ownership, independent of the match lens.
-	set_display_mode(0)
-	_observed.clear()
-	_minimap_texture = null
-	if map_data.is_empty() or ordered.is_empty():
-		return
-	_extent = (map_data["size"] as Vector2).max(Vector2.ONE)
-	_base_radius = ECONOMY.territory_base_radius(map_data)
-	var palette_by_owner: Dictionary = {}
-	for index in range(ordered.size()):
-		var owner: int = ordered[index]
-		palette_by_owner[owner] = colors[index]
-		_observed[index] = {"point": map_data["points"][index], "owner": owner, "weight": 1}
-	_rebuild_field(func(owner: int) -> Color: return palette_by_owner[owner])
-
 func _territory_material() -> ShaderMaterial:
 	var shader := Shader.new()
 	shader.code = """
