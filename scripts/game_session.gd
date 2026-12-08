@@ -218,7 +218,22 @@ func _finish_save_game(slot: String, display_name: String, state: Dictionary) ->
 	var success: bool = SAVES.save_match(slot, _save_payload(state), display_name)
 	save_finished.emit("Game saved." if success else "Could not write save.", success)
 
-func load_game(slot: String) -> String:
+func _campaign_retry_chapter() -> int:
+	if is_solo and phase == "match" and economy.get("match_result", {}).get("reason") == "campaign_failed":
+		return campaign_preview_chapter
+	return 0
+
+func can_retry_campaign_checkpoint() -> bool:
+	var chapter: int = _campaign_retry_chapter()
+	return chapter > 0 and can_load_game() and SAVES.match_info(SAVES.CHECKPOINT).get("chapter") == chapter
+
+func retry_campaign_checkpoint() -> String:
+	var chapter: int = _campaign_retry_chapter()
+	if chapter <= 0:
+		return "Checkpoint retry is only available after mission failure."
+	return load_game(SAVES.CHECKPOINT, chapter)
+
+func load_game(slot: String, expected_chapter: int = -1) -> String:
 	if not can_load_game():
 		return "Cannot load now."
 	var saved: Dictionary = SAVES.load_match(slot)
@@ -229,6 +244,8 @@ func load_game(slot: String) -> String:
 	if not _valid_saved_game(saved):
 		return "Save is damaged or incompatible."
 	var chapter: int = saved["chapter"]
+	if expected_chapter >= 0 and chapter != expected_chapter:
+		return "Checkpoint belongs to another mission."
 	var progress := campaign_progress() if chapter > 0 else {}
 	_reset_network()
 	is_solo = true

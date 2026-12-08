@@ -116,8 +116,11 @@ func _campaign() -> bool:
 	session.request_save_game(slot, "Chapter 1")
 	if not _check(await _wait_for(func() -> bool: return SAVES.load_match(SAVES.CHECKPOINT).get("state", {}).get("campaign_mission", {}).get("flags", {}).get("rescue_available", false)), "Finishing an objective did not replace the checkpoint."):
 		return false
+	if not _check(not session.can_retry_campaign_checkpoint() and not session.retry_campaign_checkpoint().is_empty(), "A live mission allowed a result retry."):
+		return false
+	var chapter_one_checkpoint: Dictionary = SAVES.load_match(SAVES.CHECKPOINT)
 	state["match_result"] = {"reason": "campaign_failed", "team": 0, "winner": 0}
-	if not _check(session.load_game(SAVES.CHECKPOINT).is_empty(), "Could not retry from the checkpoint."):
+	if not _check(session.can_retry_campaign_checkpoint() and session.retry_campaign_checkpoint().is_empty(), "Could not retry from the checkpoint."):
 		return false
 	await scene_changed
 	state = session.economy
@@ -163,6 +166,30 @@ func _campaign() -> bool:
 	var radio: Dictionary = narrows["campaign_mission"]["radio_state"]
 	if not _check(narrows["ships"].size() == 3 and narrows["ships"][1]["campaign_unit"] == "narrows_freighter" and radio["narrows_raider_id"] == narrows["ships"][2]["id"], "The restored agreement did not preserve the loan and its raider."):
 		return false
+	session.request_time_speed(0)
+	if not _check(await _wait_for(func() -> bool: return session.economy["time_speed"] == 0), "Could not pause the restored mission."):
+		return false
+	session.set_process(false)
+	session.economy["match_result"] = {"reason": "campaign_failed", "team": 0, "winner": 0}
+	if not _check(SAVES.save_match(SAVES.CHECKPOINT, chapter_one_checkpoint) and not session.can_retry_campaign_checkpoint()
+			and session.retry_campaign_checkpoint() == "Checkpoint belongs to another mission." and session.campaign_preview_chapter == 2,
+			"Retry accepted a different chapter's checkpoint."):
+		return false
+	if not _check(SAVES.save_match(SAVES.CHECKPOINT, checkpoint), "Could not restore the test checkpoint."):
+		return false
+	var path: String = SAVES.directory.path_join(SAVES.CHECKPOINT + ".solsave")
+	var damaged := FileAccess.open(path, FileAccess.READ_WRITE)
+	if not _check(damaged != null, "Could not open the checkpoint to simulate damage."):
+		return false
+	damaged.seek_end(-1)
+	var last: int = damaged.get_8()
+	damaged.seek_end(-1)
+	damaged.store_8(last ^ 0xff)
+	damaged.close()
+	if not _check(session.can_retry_campaign_checkpoint() and session.retry_campaign_checkpoint() == "Save is damaged."
+			and session.economy["match_result"].get("reason") == "campaign_failed", "A corrupt retry replaced the failed match."):
+		return false
+	session.set_process(true)
 	session.leave_solo()
 	await scene_changed
 	return true
