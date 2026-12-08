@@ -6,6 +6,8 @@
 
 ## Menu and saved games
 
+- 2026-12-08 - v0.243.0: Varied title-screen flight paths and rosters and staged one skirmish per shuffled dozen events. Verified hulls clear the screen before the 4–20 second gap, native rendering and combat cue playback, and cleanup on navigation.
+- 2026-12-08 - v0.243.0: Doubled the title splash to 38 px and added 29 short blurbs alongside “Praise the Sun!” Verified 30 unique lines under 30 characters and native layout at 1024×680 and 1440×900.
 - 2026-12-08 - v0.242.3: Matched the shared button focus outline to the nine-sliced artwork, including warning actions. Verified title keyboard navigation and activation, dropdowns, compact controls, and pause and confirmation dialogs in native Godot.
 - 2026-12-08 - v0.242.2: Switched text and gameplay commands to Quantico and menu buttons to Jersey 20, including the HUD Menu button. Preserved the title lettering. Verified native menus, pause/resume, and station command readability at 1024×680 and 1440×900.
 - 2026-12-08 - v0.242.0: Replaced the generic click with a confirmed queue cue, matched station queue icons to commands, and added occasional two-line ship introductions from the existing recordings. Added title flybys with the match engine sound and 4–20-second gaps. Verified native playback, icon matching and menu interaction, focused audio, solo saves and two-peer restore.

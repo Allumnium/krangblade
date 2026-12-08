@@ -22,7 +22,18 @@ const SFX = preload("res://scripts/match_sfx.gd")
 const SAVES = preload("res://scripts/local_saves.gd")
 const TEXT := HUD.TEXT
 const MUTED := HUD.MUTED
-const MENU_SPLASH: String = "Praise the Sun!"
+const MENU_SPLASHES: Array[String] = [
+	"Praise the Sun!", "Boop the Blazar", "Stars Were a Mistake",
+	"Gravity Is Optional", "One More Orbit", "Have You Tried Warping?",
+	"The Moon Owes Us Rent", "No Thoughts, Just Suns", "Pew Pew and Prosper",
+	"Space Is a Feature", "Your Fleet Has Feelings", "Feed the Black Hole",
+	"I Brake for Asteroids", "Powered by Tiny Stars", "Caution: Hot Star",
+	"My Other Ship Is a Sun", "The Void Says Hi", "More Minerals, Less Broccoli",
+	"Our Pylons Have Pylons", "Still Rotating the Block", "The Cake Went to Orbit",
+	"Nice Planet. We Rolled a 1", "Save Before the Lava", "You Died of Space",
+	"I Brought a Space Ladder", "Boss Music at the Mall", "No Loot in This Sun",
+	"Final Boss: The Sun", "Prestige the Toaster", "Try a Barrel-ish Roll",
+]
 
 class MapPreview:
 	extends Control
@@ -351,11 +362,11 @@ func _build_menu_brand(parent: VBoxContainer) -> void:
 		subtitle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		brand.add_child(subtitle)
 	# Reserve fixed layout space; animate only the label's visual transform.
-	var splash := _text(MENU_SPLASH, 19, Color("#ffdc62"))
+	var splash := _text(MENU_SPLASHES.pick_random(), 38, Color("#ffdc62"))
 	splash.name = "MenuSplash"
 	splash.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	splash.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	splash.custom_minimum_size.y = 36.0
+	splash.custom_minimum_size.y = 116.0
 	splash.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	splash.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	splash.add_theme_color_override("font_outline_color", Color("#37250d"))
