@@ -6,6 +6,14 @@ const DETAIL_FULL: float = 45.0
 
 var outlines: Array = []
 var gas_material := ShaderMaterial.new()
+var foreground_material: ShaderMaterial
+var foreground_layer: int
+
+func enable_foreground(layer: int) -> void:
+	foreground_material = ShaderMaterial.new()
+	foreground_material.shader = GAS_SHADER
+	foreground_material.set_shader_parameter("foreground", true)
+	foreground_layer = layer
 
 static func detail(projected_radius: float) -> float:
 	return smoothstep(DETAIL_START, DETAIL_FULL, projected_radius)
@@ -70,6 +78,11 @@ func _add_cloud(cloud: Dictionary) -> void:
 	mesh.scale = Vector2.ONE * radius
 	mesh.material = gas_material
 	add_child(mesh)
+	if foreground_material != null:
+		var wisps: Polygon2D = mesh.duplicate()
+		wisps.material = foreground_material
+		wisps.z_index = foreground_layer
+		add_child(wisps)
 
 func _edge_mask(outline: PackedVector2Array, core: PackedVector2Array, origin: Vector2, pixel: Vector2, resolution: Vector2i, feather: float) -> ImageTexture:
 	var mask := Image.create_empty(resolution.x, resolution.y, false, Image.FORMAT_RG8)

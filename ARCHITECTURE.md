@@ -20,7 +20,7 @@
 
 **Request flow:** Input in `match.gd` → `GameSession.request_*` → host validation/dispatch → `EconomyRules` authoritative mutation → reliable snapshots and unreliable movement updates → client presentation/interpolation. Solo uses the same authority simulation without ENet. New actions must reuse this path and must not add an independent client simulation.
 
-EconomyRules subtracts cloud interiors from ordinary vision and adds back reduced local sight from live friendly hulls in each cloud. Target admission checks outline membership directly; client fog uses the same rule on its vision grid and retains explored memory after units leave. Tactical gas is always drawn as terrain. The minimap shows only cloud cells in live sight; observers and setup previews see full outlines.
+EconomyRules clips each sight source against nebula polygons before union. Fog rows are split where a ray passes a polygon vertex or its endpoint crosses an edge, and each resulting span uses the same line-of-sight predicate as contacts. Client fog retains explored memory after units leave. Sparse gas above the fog marks terrain without revealing contacts; dense gas sits behind hulls. The minimap shows only cloud cells in live sight; observers and setup previews see full outlines.
 
 Crystal Incubation uses the shared station port queue. EconomyRules owns the optional `specialization: "incubator"` on an Industry attachment, so its existing module lifecycle and snapshots carry it without a separate production ledger. It produces Crystals, not Metals. Previously installed planetary production still uses the legacy building ledger.
 
