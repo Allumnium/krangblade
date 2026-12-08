@@ -51,6 +51,7 @@ var individual_yard_requested: bool = false
 var individual_yard_observed: bool = false
 var individual_expansion_stage: int = 0
 const REGIONAL = preload("res://scripts/regional_topology.gd")
+const FOG = preload("res://scripts/fog_of_war.gd")
 var regional_stage: int = 0
 var regional_ship: int = -1
 var regional_gate: int = -1
@@ -58,6 +59,7 @@ var regional_arrival: Vector2 = Vector2.INF
 var regional_arrival_time: float = -1.0
 var regional_move_goal: Vector2 = Vector2.INF
 var regional_saw_charge: bool = false
+var founding_stage: int = 0
 const MAP = preload("res://scripts/planet_map.gd")
 const RULES = preload("res://scripts/lobby_rules.gd")
 
@@ -114,10 +116,10 @@ func _roster_changed() -> void:
 	if session == null or str(session.get("phase")) != "lobby" or saw_match:
 		return
 	var roster: Dictionary = session.get("players")
-	if mode in ["regional", "regional-crown"]:
+	if mode in ["regional", "regional-crown", "founding"]:
 		var preset: String = "Hub" if expected_players == 2 else "Ring"
 		var game_mode: String = RULES.MODE_RTS if mode == "regional-crown" else RULES.MODE_CONQUEST
-		var knowledge: String = MAP.MAP_UNEXPLORED if mode == "regional" else MAP.MAP_EXPLORED
+		var knowledge: String = MAP.MAP_EXPLORED if mode == "regional-crown" else MAP.MAP_UNEXPLORED
 		if role == "host":
 			if not color_requested:
 				color_requested = true
@@ -204,6 +206,9 @@ func _phase_changed() -> void:
 			session.call_deferred("leave_session")
 	elif phase == "match" and not saw_match:
 		saw_match = true
+		if mode == "founding":
+			call_deferred("_begin_founding_network_check")
+			return
 		if mode in ["regional", "regional-crown"]:
 			call_deferred("_begin_regional_network_check")
 			return
@@ -518,7 +523,10 @@ func _phase_changed() -> void:
 			elif mode == "normal":
 				create_timer(0.25).timeout.connect(_return_after_all_verified)
 	elif phase == "lobby" and saw_loading and not finishing:
-		if mode in ["threaded", "individual", "regional", "regional-crown"] and saw_match:
+		if mode in ["threaded", "individual", "regional", "regional-crown", "founding"] and saw_match:
+			if mode == "founding" and founding_stage != 5:
+				_fail("Returned before founding replication was verified.")
+				return
 			if mode in ["regional", "regional-crown"] and regional_stage != 4:
 				_fail("Returned before regional gate round trip was verified.")
 				return
@@ -558,6 +566,100 @@ func _phase_changed() -> void:
 		else:
 			_fail("Connection closed before expected transition.")
 
+func _founding_fixture(state: Dictionary) -> Dictionary:
+	var home: int = 1
+	var owner: int = RULES.ordered_peers(session.get("players"))[home]
+	var region: Dictionary = state["map"]["regions"][home]
+	var center: Vector2 = region["center"]
+	var star: Vector2 = state["map"]["points"][home]
+	return {"home": home, "owner": owner, "star": star, "neutral": expected_players, "point": center + star.direction_to(center) * float(region["radius"]) * 0.85}
+
+func _begin_founding_network_check() -> void:
+	if role == "host":
+		var state: Dictionary = session.get("economy")
+		var fixture: Dictionary = _founding_fixture(state)
+		if not ECON.station_founding_enabled(state):
+			_fail("New regional skirmish did not enable Found Station.")
+			return
+		var id: int = state["next_id"]
+		state["next_id"] = id + 1
+		var home: int = fixture["home"]
+		ECON._finish(state, home, state["planets"][home], {"id": id, "kind": "colony_ship", "population_allocated": 30.0})
+		state["ships"].back()["position"] = (fixture["point"] as Vector2).move_toward(fixture["star"], 400.0)
+		session.call("request_time_speed", 5)
+	_check_founding_network()
+
+func _check_founding_network() -> void:
+	if session.get("phase") != "match":
+		return
+	var state: Dictionary = session.get("economy")
+	var fixture: Dictionary = _founding_fixture(state)
+	var site: int = ECON.navigation_system_count(state["map"])
+	var self_id: int = session.call("local_faction_id")
+	var founder: bool = self_id == int(fixture["owner"])
+	if founder and founding_stage < 2:
+		for ship in state["ships"]:
+			if ship["kind"] != "colony_ship" or int(ship["owner"]) != fixture["owner"]:
+				continue
+			if founding_stage == 0:
+				founding_stage = 1
+				session.call("request_unit_orders", [{"ids": [ship["id"]], "order": {"kind": "found_station", "target": -1, "point": fixture["star"]}}])
+			elif ship.has("foundation_failed_at"):
+				if ship.has("unit_order") or state["planets"].size() != site:
+					_fail("Claimed placement changed the guest hull's order or station roster.")
+					return
+				founding_stage = 2
+				session.call("request_unit_orders", [{"ids": [ship["id"]], "order": {"kind": "found_station", "target": -1, "point": fixture["point"]}}])
+			break
+	if state["planets"].size() == site + 1 and founding_stage < 3:
+		var station: Dictionary = state["planets"][site]
+		if int(station["owner"]) != fixture["owner"] or ECON.station_position(state, site, 0.0) != fixture["point"] or ECON.station_port_count(station) != 2 or not is_equal_approx(float(station["population"]), 30.0):
+			_fail("Founded station did not retain exact placement, owner, ports and crew.")
+			return
+		if (founder and founding_stage != 2) or (role == "client" and int(session.get("diagnostic_planet_compact_received")) == 0):
+			_fail("Guest did not see authenticated founding and compact planet replication.")
+			return
+		var fog = FOG.new()
+		fog.update(state, self_id, ECON.combat_group(state, self_id), state["map"]["size"])
+		if fog.station_visible(state, site, state["map"]["size"]) != founder:
+			_fail("Founding revealed the station to a remote empire without sight.")
+			return
+		founding_stage = 3
+		if role == "host":
+			var neutral: int = fixture["neutral"]
+			var anchor: Vector2 = state["map"]["points"][neutral]
+			var id: int = state["next_id"]
+			state["next_id"] = id + 1
+			ECON._finish(state, site, station, {"id": id, "kind": "colony_ship", "population_allocated": 30.0})
+			state["ships"].back()["position"] = anchor + Vector2(250, 0)
+	if founding_stage == 3 and founder:
+		for ship in state["ships"]:
+			if ship["kind"] != "colony_ship" or int(ship["owner"]) != fixture["owner"] or int(ship["origin"]) != site:
+				continue
+			founding_stage = 4
+			var neutral: int = fixture["neutral"]
+			var offset: Vector2 = state["map"]["points"][neutral] + Vector2(250, 0)
+			session.call("request_unit_orders", [{"ids": [ship["id"]], "order": {"kind": "found_station", "target": neutral, "point": offset}}])
+			break
+	var star_site: Dictionary = state["planets"][fixture["neutral"]]
+	if founding_stage in [3, 4] and int(star_site["owner"]) == fixture["owner"]:
+		if state["planets"].size() != site + 1 or ECON.station_port_count(star_site) != 4 or ECON.station_population_growth(star_site) < 1.0:
+			_fail("Star founding did not use the existing anchor and star bonuses.")
+			return
+		founding_stage = 5
+		print("PASS: claimed rejection, exact deep-space and snapped star founding replicated over ENet (%s)" % role)
+		if role == "client":
+			session.call("send_chat", "founding verified")
+	if role == "host" and founding_stage == 5:
+		var acknowledgments: Dictionary = {}
+		for item in session.get("match_chat"):
+			if item.get("message", "") == "founding verified":
+				acknowledgments[int(item["sender"])] = true
+		if acknowledgments.size() == expected_players - 1 and acknowledgments.has(fixture["owner"]):
+			session.call("return_to_lobby")
+			return
+	create_timer(0.1).timeout.connect(_check_founding_network)
+
 # Real ENet regional preview: every peer operates its own starting Freighter
 # through public commands; only the host worker mutates authority state.
 func _begin_regional_network_check() -> void:
@@ -573,7 +675,7 @@ func _begin_regional_network_check() -> void:
 	if MAP.starts_explored(map_data) != (mode == "regional-crown"):
 		_fail("Starting map knowledge did not replicate.")
 		return
-	var expected: Dictionary = ECON.MAP.generate(827, expected_players, preset, map_data["pirates"], map_data["settings"], map_data["mode"])
+	var expected: Dictionary = MAP.generate_skirmish(827, expected_players, preset, map_data["pirates"], map_data["settings"], map_data["mode"])
 	if not map_data.has("nebulae") or map_data["nebulae"] != expected["nebulae"]:
 		_fail("Seeded nebula outlines did not survive the regional snapshot.")
 		return

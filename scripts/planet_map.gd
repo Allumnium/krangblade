@@ -128,6 +128,9 @@ static func neutral_habitability(seed_value: int, count: int, edges: Array, home
 			habitable.append(index)
 	return habitable
 
+static func generate_skirmish(seed_value: int, player_count: int, layout: String, pirates: String, settings: Dictionary, mode: String) -> Dictionary:
+	return generate(seed_value, player_count, layout, pirates, settings, mode, "", mode in [MODE_CONQUEST, "Crown of the Sun"])
+
 static func generate(seed_value: int, player_count: int = 3, _layout: String = "", pirates: String = DEFAULT_PIRATES, settings: Dictionary = {}, mode: String = "Crown of the Sun", regional_preset: String = "", sparse_skirmish: bool = false) -> Dictionary:
 	settings = normalize_settings(settings)
 	var spacing_factor: float = preset_factor(settings, "size", 0.85, 1.30)

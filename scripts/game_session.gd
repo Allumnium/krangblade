@@ -1292,6 +1292,8 @@ func _create_match_economy(map_seed: int, campaign_fleet: Array = []) -> Diction
 		map_data = MAP.campaign_expedition(map_seed, map_settings)
 	elif is_solo and campaign_preview_chapter == 2:
 		map_data = MAP.campaign_narrows(map_seed, map_settings)
+	elif campaign_preview_chapter == 0:
+		map_data = MAP.generate_skirmish(map_seed, players.size(), map_layout, pirate_level, map_settings, game_mode)
 	else:
 		map_data = MAP.generate(map_seed, players.size(), map_layout, pirate_level, map_settings, game_mode)
 	if is_solo and campaign_preview_chapter > 0:

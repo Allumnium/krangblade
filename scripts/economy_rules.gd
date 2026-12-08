@@ -4504,14 +4504,7 @@ static func _launch_finished_hull(state: Dictionary, index: int, p: Dictionary, 
 	launch = _free_launch_position(state, index, launch, launch + (item.get("spawn_offset", Vector2.ZERO) as Vector2), int(item["id"]))
 	var at: int = index
 	if p.has("deep_space_position") and item["kind"] in MILITARY_KINDS:
-		var region: int = _site_region(state, index)
-		var candidates: Array = state["map"]["regions"][region]["systems"] if region >= 0 else range(navigation_system_count(state["map"]))
-		var nearest: float = INF
-		for node in candidates:
-			var distance: float = launch.distance_squared_to(state["map"]["points"][node])
-			if distance < nearest:
-				nearest = distance
-				at = int(node)
+		at = _station_navigation_node(state, index)
 	state["ships"].append({"id": int(item["id"]), "kind": str(item["kind"]), "owner": int(p["owner"]), "origin": index, "at": at,
 		"position": launch, "heading": Vector2.UP, "navigation_target": launch,
 		"route": [], "leg": 0.0, "source": -1, "dest": -1, "hp": ship_max_hp(str(item["kind"])), "crew": float(item.get("population_allocated", 0.0)), "cargo": empty_stock(), "field": -1, "mining_mode": "idle", "field_leg": 0.0})
@@ -8169,6 +8162,22 @@ static func military_home(state: Dictionary, player: int) -> int:
 			fallback = i
 	return fallback
 
+static func _station_navigation_node(state: Dictionary, index: int) -> int:
+	var count: int = navigation_system_count(state["map"])
+	if index < count:
+		return index
+	var region: int = _site_region(state, index)
+	var candidates: Array = state["map"]["regions"][region]["systems"] if region >= 0 else range(count)
+	var center: Vector2 = station_position(state, index, 0.0)
+	var best: float = INF
+	var anchor: int = -1
+	for node in candidates:
+		var distance: float = center.distance_squared_to(state["map"]["points"][node])
+		if distance < best:
+			best = distance
+			anchor = int(node)
+	return anchor
+
 # Exact integer percentages / hull counts via largest remainder, stable tie order.
 static func _apportion(keys: Array, weights: Dictionary, total: int) -> Dictionary:
 	var result: Dictionary = {}
@@ -8395,7 +8404,7 @@ static func military_policy(state: Dictionary, player: int, kind: String) -> Dic
 	var keys: Array = military_pois(state, player)
 	var saved: Dictionary = state.get("military", {}).get(player, {}).get(kind, {})
 	var weights: Dictionary = {}
-	var home: int = military_home(state, player)
+	var home: int = _station_navigation_node(state, military_home(state, player))
 	for node in keys:
 		weights[node] = int(saved.get(node, 0 if not saved.is_empty() or node != home else 100))
 	if not keys.is_empty() and weights.values().max() == 0:
@@ -8429,7 +8438,7 @@ static func set_military(state: Dictionary, player: int, kind: String, node: int
 		return false
 	if not state["military"].has(player):
 		state["military"][player] = {}
-	state["military"][player][kind] = change_military_weights(weights, military_home(state, player), node, percent)
+	state["military"][player][kind] = change_military_weights(weights, _station_navigation_node(state, military_home(state, player)), node, percent)
 	return true
 
 # Dijkstra from the destination: all military ships may traverse star lanes,
@@ -16045,7 +16054,7 @@ static func _ai_diplomatic_estimates(state: Dictionary, player: int) -> Dictiona
 	var fog: bool = bool(state.get("fog_of_war", DEFAULT_FOG_OF_WAR))
 	var vision: Dictionary = team_vision(state, player) if fog else {}
 	var home: int = military_home(state, player)
-	var origin: Vector2 = state["map"]["points"][home] if home >= 0 else Vector2.INF
+	var origin: Vector2 = station_position(state, home, float(state["elapsed"])) if home >= 0 else Vector2.INF
 	var now: float = float(state["elapsed"])
 	for id in state["teams"]:
 		if not state.get("eliminated", []).has(id):
@@ -17463,7 +17472,8 @@ static func _ai_hunt_pirates(state: Dictionary, player: int, ready: Array) -> bo
 		return false
 	var home: int = military_home(state, player)
 	var reserve: float = 0.50 if tier == 0 else (0.15 if tier == 2 or (tier > 0 and _ai_favor_urgent(state, player)) else 0.25)
-	_ai_task_forces(state, military_graph(state), player, home, -1, victim, ready, home, ceili(float(ready.size()) * reserve))
+	var anchor: int = _station_navigation_node(state, home)
+	_ai_task_forces(state, military_graph(state), player, anchor, -1, victim, ready, anchor, ceili(float(ready.size()) * reserve))
 	return true
 
 
@@ -17759,6 +17769,7 @@ static func _ai_respond_to_local_raid(state: Dictionary, graph: Dictionary, play
 	return responded
 
 static func _ai_military_orders(state: Dictionary, graph: Dictionary, player: int, home: int, owned: Array[int], fighters: Array) -> void:
+	home = _station_navigation_node(state, home)
 	var pois: Array[int] = military_pois(state, player)
 	# Repairing hulls cannot defend or form an attack cohort yet. Count
 	# only combat-ready ships until they return to the normal order loop.
@@ -17772,7 +17783,7 @@ static func _ai_military_orders(state: Dictionary, graph: Dictionary, player: in
 	for node in owned:
 		var pressure: int = int(threats.get(node, 0))
 		if pressure > danger:
-			defense = node
+			defense = _station_navigation_node(state, node)
 			danger = pressure
 	var goal: int = _ai_attack_goal(state, graph, player, pois, opportunities, reference)
 	# Keep a three-fighter attack cohort affordable. Small empires attack
@@ -17813,23 +17824,23 @@ static func _ai_reference_hull(state: Dictionary, graph: Dictionary, home: int, 
 
 static func _ai_scan_hostiles(state: Dictionary, graph: Dictionary, player: int, owned: Array[int], pois: Array[int], threats: Dictionary, opportunities: Dictionary) -> void:
 	var planets: Array = state["planets"]
-	var points: Array = graph["points"]
+	var count: int = navigation_system_count(state["map"])
 	for ship in state["ships"]:
 		if not empires_hostile(state, player, int(ship["owner"])):
 			continue
 		var position: Vector2 = combat_position(state, graph, ship)
 		if ship.get("kind", "") in MILITARY_KINDS and not bool(ship.get("retreating", false)):
 			for node in owned:
-				if position.distance_squared_to(points[node]) <= REPAIR_SAFE_RADIUS * REPAIR_SAFE_RADIUS:
+				if position.distance_squared_to(station_position(state, node, float(state["elapsed"]))) <= REPAIR_SAFE_RADIUS * REPAIR_SAFE_RADIUS:
 					threats[node] = int(threats.get(node, 0)) + 1
 		var node: int = int(ship["at"])
 		if not (ship["route"] as Array).is_empty():
 			node = int(ship["route"][0])
 		if ship.get("kind", "") == "miner" and ship.get("mining_mode", "") in ["outbound", "mining", "return"]:
-			node = planets.size() + int(ship["field"])
+			node = count + int(ship["field"])
 		if not pois.has(node):
 			continue
-		if node < planets.size() and empires_allied(state, player, int(planets[node]["owner"])):
+		if node < count and empires_allied(state, player, int(planets[node]["owner"])):
 			continue
 		opportunities[node] = true
 
@@ -18467,9 +18478,9 @@ static func _dispatch_operations(state: Dictionary, graph: Dictionary) -> void:
 			continue
 		var owner: int = int(operation["owner"])
 		var target: int = int(operation["target"])
-		var home: int = military_home(state, owner)
+		var home: int = _station_navigation_node(state, military_home(state, owner))
 		var attack: bool = false
-		if target >= 0 and target < (state["planets"] as Array).size():
+		if target >= 0 and target < navigation_system_count(state["map"]):
 			var defender: int = int(state["planets"][target]["owner"])
 			attack = empires_hostile(state, owner, defender)
 		# Explicit RTS orders depart immediately, without requiring a cohort.

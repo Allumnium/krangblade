@@ -128,4 +128,9 @@ func _test_ai_foundation_fallback(state: Dictionary) -> void:
 			break
 	assert(state["planets"].size() == index + 1)
 	assert(state["planets"][index]["owner"] == 1 and ECON.station_position(state, index, 0.0) == point)
+	var graph: Dictionary = ECON.military_graph(state)
+	ECON._destroy_station(state, graph, 0)
+	assert(ECON.military_home(state, 1) == index)
+	ECON._ai_turn(state, graph, 1)
+	assert(ECON.military_policy(state, 1, "fighter").has(0))
 	print("PASS: AI finds an unclaimed deep-space site when no star is available")
