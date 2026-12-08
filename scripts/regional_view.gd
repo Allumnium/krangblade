@@ -6,6 +6,7 @@ const HUD = preload("res://scripts/ui_theme.gd")
 const TINT := Color("#77c9e6")
 const CHARGING := Color("#ffcf83")
 const UNKNOWN := Color("#8795a3")
+const NEBULA_TINT := Color("#b48ae9")
 
 static func marker_radius(scale: float, compact: bool) -> float:
 	return 4.5 if compact else clampf(TOPOLOGY.ASSEMBLY_RADIUS * scale * 0.30, 12.0, 44.0)
@@ -22,8 +23,8 @@ static func hit(map_data: Dictionary, point: Vector2, project: Callable, scale: 
 			best = int(gate["id"])
 	return best
 
-static func _draw_nebulae(canvas: Control, map_data: Dictionary, project: Callable, scale: float, bounds: Rect2, detailed: bool) -> void:
-	var tint := Color("#b48ae9")
+static func draw_nebulae(canvas: Control, map_data: Dictionary, project: Callable, scale: float, detailed: bool) -> void:
+	var bounds := Rect2(Vector2.ZERO, canvas.size)
 	for cloud in map_data.get("nebulae", []):
 		var center: Vector2 = project.call(cloud["center"])
 		var radius: float = float(cloud["radius"]) * scale
@@ -34,11 +35,12 @@ static func _draw_nebulae(canvas: Control, map_data: Dictionary, project: Callab
 			var footprint := PackedVector2Array()
 			for vertex in cloud["outline"]:
 				footprint.append(project.call(vertex))
-			canvas.draw_colored_polygon(footprint, Color(tint, (0.32 if detailed else 0.48) * (1.0 - gas_detail)))
+			canvas.draw_colored_polygon(footprint, Color(NEBULA_TINT, (0.32 if detailed else 0.48) * (1.0 - gas_detail)))
 
-static func draw(canvas: Control, map_data: Dictionary, project: Callable, scale: float, known: Callable, deadlines: Dictionary, elapsed: float, detailed: bool, status_known: Callable = Callable(), blocked: Dictionary = {}) -> void:
+static func draw(canvas: Control, map_data: Dictionary, project: Callable, scale: float, known: Callable, deadlines: Dictionary, elapsed: float, detailed: bool, status_known: Callable = Callable(), blocked: Dictionary = {}, show_nebulae: bool = true) -> void:
 	var bounds := Rect2(Vector2.ZERO, canvas.size)
-	_draw_nebulae(canvas, map_data, project, scale, bounds, detailed)
+	if show_nebulae:
+		draw_nebulae(canvas, map_data, project, scale, detailed)
 	if not map_data.has("regions"):
 		return
 	var gates: Array = map_data["gates"]

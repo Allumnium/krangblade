@@ -105,6 +105,56 @@ static func _button_box(texture: Texture2D, padding: int, warning: bool = false)
 	style.region_rect = Rect2(gutter, texture.get_size() - gutter * 2.0)
 	return style
 
+# Continuous inner bevel of the normal and pressed character-menu faces,
+# in source texture coordinates (excluding the decorative detached strokes).
+const BUTTON_BEVEL := [Vector2(50, 20), Vector2(367, 20), Vector2(367, 107),
+	Vector2(337, 137), Vector2(137, 137), Vector2(126, 147), Vector2(20, 147), Vector2(20, 50)]
+
+static func button_bevel(button: Button) -> PackedVector2Array:
+	var box_name := "disabled" if button.disabled else "normal"
+	var face := button.get_theme_stylebox(box_name) as StyleBoxTexture
+	var path := PackedVector2Array()
+	if face == null:
+		var flat := button.get_theme_stylebox(box_name) as StyleBoxFlat
+		if flat != null:
+			var corners := [Vector2.ZERO, Vector2(button.size.x, 0.0), button.size, Vector2(0.0, button.size.y)]
+			for corner in range(4):
+				var radius := minf(flat.get_corner_radius(corner), minf(button.size.x, button.size.y) * 0.5)
+				var toward_center: Vector2 = Vector2.ONE - (corners[corner] / button.size) * 2.0
+				var center: Vector2 = corners[corner] + toward_center * radius
+				for step in range(5):
+					var angle := PI + float(corner) * PI * 0.5 + float(step) * PI / 8.0
+					path.append(center + Vector2.from_angle(angle) * radius)
+		return path
+	var first := Vector2(face.texture_margin_left, face.texture_margin_top)
+	var last := Vector2(face.texture_margin_right, face.texture_margin_bottom)
+	var source := face.region_rect.size
+	var import_scale := face.texture.get_size() / Vector2(388.0, 168.0)
+	for index in range(BUTTON_BEVEL.size()):
+		var point: Vector2 = BUTTON_BEVEL[index] * import_scale - face.region_rect.position
+		var delta: Vector2 = (BUTTON_BEVEL[(index + 1) % BUTTON_BEVEL.size()] - BUTTON_BEVEL[index]) * import_scale
+		var stops: Array[float] = [0.0]
+		for axis in range(2):
+			if not is_zero_approx(delta[axis]):
+				for seam: float in [first[axis], source[axis] - last[axis]]:
+					var t: float = (seam - point[axis]) / delta[axis]
+					if t > 0.0 and t < 1.0:
+						stops.append(t)
+		stops.sort()
+		for t in stops:
+			var offset := point + delta * t
+			path.append(Vector2(
+				_nine_slice_coordinate(offset.x, source.x, button.size.x, first.x, last.x),
+				_nine_slice_coordinate(offset.y, source.y, button.size.y, first.y, last.y)))
+	return path
+
+static func _nine_slice_coordinate(value: float, source: float, target: float, first: float, last: float) -> float:
+	if value <= first:
+		return value
+	if value >= source - last:
+		return target - (source - value)
+	return first + (value - first) * maxf(0.0, target - first - last) / (source - first - last)
+
 static func _button_focus(face: StyleBoxTexture) -> StyleBoxTexture:
 	if not button_focus_styles.has(face.texture):
 		var source := face.texture.get_image().get_region(Rect2i(face.region_rect))

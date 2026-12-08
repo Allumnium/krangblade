@@ -44,6 +44,51 @@ func fill_grid(grid: GridContainer) -> void:
 	while grid.get_child_count() < 16:
 		add_spacer(grid)
 
+func add_outline(button: Button, tint: Color, clock: Callable = Callable()) -> Control:
+	var overlay := Control.new()
+	overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	button.add_child(overlay)
+	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	overlay.draw.connect(_draw_outline.bind(overlay, button, tint, clock))
+	overlay.hide()
+	return overlay
+
+func _draw_outline(overlay: Control, button: Button, tint: Color, clock: Callable) -> void:
+	if minf(button.size.x, button.size.y) <= 0.0:
+		return
+	var path := HUD.button_bevel(button)
+	if path.size() < 3:
+		return
+	path.append(path[0])
+	if not clock.is_valid():
+		overlay.draw_polyline(path, tint, 1.5, true)
+		return
+	var time: float = clock.call()
+	overlay.draw_polyline(path, Color(tint, 0.55 + 0.25 * sin(time * 4.0)), 1.5, true)
+	var length := 0.0
+	for index in range(1, path.size()):
+		length += path[index - 1].distance_to(path[index])
+	if length <= 0.0:
+		return
+	var start := fposmod(time * 100.0, length)
+	var end := start + length * 0.24
+	_draw_outline_sweep(overlay, path, tint.lightened(0.65), start, minf(end, length))
+	if end > length:
+		_draw_outline_sweep(overlay, path, tint.lightened(0.65), 0.0, end - length)
+
+static func _draw_outline_sweep(overlay: Control, path: PackedVector2Array, tint: Color, start: float, end: float) -> void:
+	var segment := PackedVector2Array()
+	var distance := 0.0
+	for index in range(1, path.size()):
+		var span := path[index - 1].distance_to(path[index])
+		if span > 0.0 and end > distance and start < distance + span:
+			if segment.is_empty():
+				segment.append(path[index - 1].lerp(path[index], maxf(0.0, (start - distance) / span)))
+			segment.append(path[index - 1].lerp(path[index], minf(1.0, (end - distance) / span)))
+		distance += span
+	if segment.size() >= 2:
+		overlay.draw_polyline(segment, Color(tint, 0.95), 2.5, true)
+
 func set_face(button: Button, caption: String, picture: Texture2D) -> TextureRect:
 	register_info(button, caption.replace("\n", " "))
 	button.custom_minimum_size = Vector2(60, 60)
