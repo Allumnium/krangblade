@@ -2,6 +2,7 @@
 
 ## Menu and saved games
 
+- 2026-12-08 - v0.241.1: Added soft menu cues through Effects volume/mute, a brief button glint on hover/focus, and subtle panel accents. Verified native menus at 1024×680 and 1440×900, UI bus output and mute, keyboard resume, solo saves, and two-peer restore.
 - 2026-12-08 - v0.241.0: Added player-hosted saves and a lobby that assigns returning or replacement players to saved factions. Missing or unready players block the start; saved AI factions remain unchanged. Verified two- and three-peer ENet restore with new connections, preserved diplomacy and elapsed time, and rejected commands against another player's units. Verified the save browser, faction picker, and resume at 1024×680 on private Xvfb.
 - 2026-12-08 - v0.240.0: Added independent named campaign runs, checkpoint loading/deletion and a shared save list. Existing runs keep their original files and appear as Original campaign. Verified legacy progress, run isolation, two-peer ENet and the 1024×680 campaign library on private Xvfb.
 - 2026-12-08 - v0.239.3: Grouped solo and network actions in right-hand submenus. Solo menus suspend simulation ticks across their dialogs without changing game speed. Clarified resume and exit; added save filters, local timestamps, and confirmed deletion of manual saves. Verified save compatibility and the 1024×680 menu flow on private Xvfb.

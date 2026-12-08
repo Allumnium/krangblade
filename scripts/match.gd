@@ -1078,6 +1078,7 @@ func _build_match_dialogs() -> void:
 	menu_actions.custom_minimum_size.x = 260
 	menu_actions.add_theme_constant_override("separation", 8)
 	match_menu.add_child(menu_actions)
+	HUD.menu_panel(menu_actions)
 	menu_actions.add_child(_label("Game menu", 20))
 	if bool(session.get("is_solo")) or multiplayer.is_server():
 		menu_save = _menu_button(menu_actions, "Save game", &"save")
@@ -1086,6 +1087,7 @@ func _build_match_dialogs() -> void:
 	if is_instance_valid(menu_save):
 		save_browser = preload("res://scripts/save_browser.gd").new()
 		save_browser.theme = theme
+		save_browser.add_to_group("menu_feedback")
 		add_child(save_browser)
 		save_browser.connect("back_requested", _return_to_game_menu)
 	_menu_button(menu_actions, "Options", &"options")
@@ -1155,6 +1157,7 @@ func _setup_menu_dialog(dialog: AcceptDialog) -> AcceptDialog:
 	dialog.transient = true
 	dialog.popup_window = true
 	dialog.unresizable = true
+	dialog.add_to_group("menu_feedback")
 	add_child(dialog)
 	return dialog
 
@@ -6320,10 +6323,16 @@ func _poi_name(node: int) -> String:
 # UI cues are local, while world cues use the same authority snapshots as
 # combat visuals. No audio events or additional network traffic are required.
 func _sound_button_added(node: Node) -> void:
-	if node is BaseButton and is_ancestor_of(node):
-		var button: BaseButton = node
-		if not button.pressed.is_connected(_sound_click):
-			button.pressed.connect(_sound_click)
+	if not (node is BaseButton or node is ItemList) or not is_ancestor_of(node):
+		return
+	var parent: Node = node.get_parent()
+	while parent != self:
+		if parent.is_in_group("menu_feedback"):
+			HUD.menu_feedback(node, sound_mixer.play_cue)
+			return
+		parent = parent.get_parent()
+	if node is BaseButton and not node.pressed.is_connected(_sound_click):
+		node.pressed.connect(_sound_click)
 
 func _eva_play(line: String, priority: int = 1, force: bool = false) -> bool:
 	# Do not reveal the familiar EVA voice before the Act I conclusion.

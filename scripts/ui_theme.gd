@@ -5,6 +5,7 @@ const MUTED := Color("#8ca5be")
 const ACCENT := Color("#62cbe8")
 const CREDIT_COLOR := Color("#e7c76b")
 const CONSOLE_BACKGROUND := Color("#080c12")
+const MENU_SURFACE = preload("res://assets/ui/menu_surface.gdshader")
 const COLORS = {
 	"Metals": Color("#c1cedc"), "Food": Color("#8ed779"),
 	"Crystals": Color("#c8a2ff"), "Raw antimatter": Color("#f279d7"),
@@ -157,6 +158,71 @@ static func action(button: Button, accent: Color = ACCENT, dense: bool = false) 
 	button.add_theme_stylebox_override("normal", surface(Color("#193448"), accent.darkened(0.35), margin, 3 if dense else 5))
 	button.add_theme_stylebox_override("hover", surface(Color("#285268"), accent, margin, 3 if dense else 5))
 	button.add_theme_color_override("font_color", accent.lightened(0.25))
+
+class MenuLight extends ColorRect:
+	var shader_material := ShaderMaterial.new()
+	var sweep: Tween
+	var active: bool = false
+	var reveal: float = 0.0
+
+	func _ready() -> void:
+		resized.connect(_sync_size)
+		_sync_size()
+
+	func _sync_size() -> void:
+		shader_material.set_shader_parameter("surface_size", size)
+
+	func _set_reveal(value: float) -> void:
+		reveal = value
+		shader_material.set_shader_parameter("reveal", value)
+
+	func sync_button(button: Button) -> void:
+		var highlighted: bool = not button.disabled and (button.is_hovered() or button.has_focus())
+		if highlighted == active:
+			return
+		active = highlighted
+		if sweep != null:
+			sweep.kill()
+		sweep = create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		sweep.tween_method(_set_reveal, reveal, 1.0 if active else 0.0, 0.30 if active else 0.15)
+
+static func _menu_light(control: Control, is_panel: bool) -> MenuLight:
+	var light := MenuLight.new()
+	light.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	light.shader_material.shader = MENU_SURFACE
+	light.shader_material.set_shader_parameter("panel", is_panel)
+	light.material = light.shader_material
+	control.add_child(light, false, Node.INTERNAL_MODE_FRONT)
+	light.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	return light
+
+static func menu_panel(control: Control) -> void:
+	_menu_light(control, true)
+
+static func menu_feedback(node: Node, play_cue: Callable) -> void:
+	if not (node is Button or node is ItemList) or node.has_meta("menu_feedback"):
+		return
+	node.set_meta("menu_feedback", true)
+	if node is Button:
+		var button: Button = node
+		_install_button_light.call_deferred(button)
+		button.mouse_entered.connect(func() -> void:
+			if not button.disabled:
+				play_cue.call("menu_hover"))
+		if button is OptionButton:
+			button.item_selected.connect(func(_index: int) -> void: play_cue.call("menu_press"))
+		else:
+			button.pressed.connect(play_cue.bind("menu_press"))
+	elif node is ItemList:
+		node.item_selected.connect(func(_index: int) -> void: play_cue.call("menu_hover"))
+		node.item_activated.connect(func(_index: int) -> void: play_cue.call("menu_press"))
+
+static func _install_button_light(button: Button) -> void:
+	if not is_instance_valid(button) or not button.is_inside_tree():
+		return
+	var light := _menu_light(button, false)
+	button.draw.connect(light.sync_button.bind(button))
+	button.queue_redraw()
 
 static func section(parent: Container, title_text: String, dense: bool = false) -> VBoxContainer:
 	var panel := PanelContainer.new()
