@@ -2,6 +2,8 @@
 
 Observations and proposals are not approved work; agreed tasks belong in [TODO.md](TODO.md). [THOUGHTS_ARCHIVE.md](THOUGHTS_ARCHIVE.md) preserves resolved observations, superseded designs and consolidated version history. Older notes below can still contain useful open questions; their historical version and validation status do not describe current main.
 
+- Market playtest: watch whether small empires regularly accumulate enough surplus and demand to use the new half-hold minimum, and whether full-load preference sends Freighters farther than expected.
+
 - Fog fixture diagnostics: unchanged v0.244.2 also fails the wall relocation assertion in `tests/fog_coverage_cache_test.gd`. The opening-terrain case passes; investigate the wall fixture separately from setup preview fog.
 
 - Found Station playtest: check whether the single home star and unchanged belts make deep-space Agriculture and logistics good opening tradeoffs. Watch AI site choices near gates and nebulae before adjusting placement heuristics. Terrain changes are deferred.

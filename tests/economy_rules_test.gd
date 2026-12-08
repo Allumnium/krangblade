@@ -129,6 +129,7 @@ func _test_station_population_growth() -> void:
 	ECON._work_station_queue(state, 0, home, 100.0)
 	ECON._grow_station_populations(state, 150.0)
 	assert(is_equal_approx(float(home["population"]), 850.0))
+	assert(is_equal_approx(ECON.empire_population_capacity(state, 1), 850.0))
 	var module: Dictionary = ECON.attachment_at_port(home, 3)
 	assert(ECON.authority_operation_for(state, 1, 0, "attachment_dismantle", "3:%d" % int(module["id"])))
 	ECON._grow_station_populations(state, 1.0)
@@ -162,6 +163,7 @@ func _test_station_population_growth() -> void:
 	deep_space["population"] = 30.0
 	deep_space["yards"].clear()
 	state["planets"].append(deep_space)
+	assert(is_equal_approx(ECON.empire_population_capacity(state, 2), ECON.station_population_capacity(state["planets"][1]) + 600.0))
 	graph = ECON.military_graph(state)
 	assert(fighter["unit_order"] == field_order)
 	assert(ECON.unit_order_valid(state, graph, fighter, field_order, false))
@@ -3384,15 +3386,31 @@ func _test_imperial_trade_favor() -> void:
 	var seller_gc: float = ECON.credit_balance(state, 2)
 	var quote: float = ECON.trade_price(state, 2, 1, "Metals")
 	state["fog_of_war"] = false # This fixture tests market settlement, not discovery.
+	assert(ECON.set_thresholds(state, 1, -1, "Metals", 100.0, 100.0))
+	assert(ECON.set_thresholds(state, 1, -1, "Crystals", 100.0, 100.0))
+	assert(ECON.set_thresholds(state, 2, -1, "Crystals", 0.0, 0.0, false, true))
+	assert(ECON.set_thresholds(state, 2, -1, "Metals", 100.0, 100.0))
+	var hold: float = ECON.cargo_capacity("ship")
+	var half: float = hold * 0.5
+	var market: Dictionary = state.duplicate(true)
+	var imperial_stock: Dictionary = market["planets"][1]["stock"]
+	imperial_stock["Metals"] = 3.0
+	imperial_stock["Crystals"] = half - 1.0
+	assert(ECON._load_international_trade(market, freighter, 1, 0) == 0.0)
+	assert(ECON.credit_balance(market, 1) == buyer_gc)
+	imperial_stock["Metals"] = half
+	imperial_stock["Crystals"] = hold
+	assert(is_equal_approx(ECON._load_international_trade(market, freighter, 1, 0), hold))
+	assert(is_equal_approx(float(freighter["cargo"]["Crystals"]), hold))
+	freighter["cargo"] = ECON.empty_stock()
 	var loaded: float = ECON._load_international_trade(state, freighter, 1, 0)
 	assert(loaded > ECON.EPS)
 	assert(is_equal_approx(ECON.credit_balance(state, 1), buyer_gc - loaded * quote))
 	assert(is_equal_approx(ECON.credit_balance(state, 2), seller_gc + loaded * quote))
-	assert(is_equal_approx(ECON.imperial_favor(state, 1), minf(100.0, 50.0 + loaded * quote / 100.0)))
+	assert(is_equal_approx(ECON.imperial_favor(state, 1), minf(100.0, 50.0 + loaded * quote / ECON.IMPERIAL_TRADE_GC_PER_FAVOR)))
 	assert(ECON.imperial_favor(state, 3) == 0.0)
 	# Export settlement awards once, on accepted delivery, not loading.
 	freighter["cargo"] = ECON.empty_stock()
-	freighter["cargo"]["Metals"] = 10.0
 	seller["stock"]["Metals"] = 0.0
 	freighter["trade_export_partner"] = 2
 	var before_favor: float = ECON.imperial_favor(state, 1)
@@ -3400,16 +3418,37 @@ func _test_imperial_trade_favor() -> void:
 	buyer_gc = ECON.credit_balance(state, 2)
 	seller_gc = ECON.credit_balance(state, 1)
 	state["elapsed"] += ECON.FREIGHTER_TRANSFER_REVERSE_COOLDOWN
+	freighter["cargo"]["Metals"] = 3.0
+	assert(ECON._sell_international_cargo(state, freighter, 1, 100.0) == 0.0)
+	freighter["cargo"]["Metals"] = half - 1.0
+	freighter["cargo"]["Crystals"] = half - 1.0
+	assert(ECON._sell_international_cargo(state, freighter, 1, 100.0) == 0.0)
+	assert(ECON.credit_balance(state, 2) == buyer_gc and ECON.credit_balance(state, 1) == seller_gc)
+	# Capture the continuation fixture before the one-tick accounting check.
+	freighter["cargo"]["Metals"] = half
+	var split: Dictionary = state.duplicate(true)
+	var split_freighter: Dictionary = freighter.duplicate(true)
+	seller["stock"]["Metals"] = ECON.storage_capacity(seller, "Metals") - 3.0
+	assert(ECON._sell_international_cargo(state, freighter, 1, 100.0) == 0.0)
+	seller["stock"]["Metals"] = 0.0
 	var sold: float = ECON._sell_international_cargo(state, freighter, 1, 100.0)
-	assert(is_equal_approx(sold, 10.0))
+	assert(is_equal_approx(sold, half))
 	assert(is_equal_approx(ECON.credit_balance(state, 2), buyer_gc - sold * quote))
 	assert(is_equal_approx(ECON.credit_balance(state, 1), seller_gc + sold * quote * (1.0 + ECON.TRADE_EXPORT_BONUS)))
-	assert(is_equal_approx(ECON.imperial_favor(state, 1), minf(100.0, before_favor + sold * quote / 100.0)))
+	assert(is_equal_approx(ECON.imperial_favor(state, 1), minf(100.0, before_favor + sold * quote / ECON.IMPERIAL_TRADE_GC_PER_FAVOR)))
 	before_favor = ECON.imperial_favor(state, 1)
 	assert(ECON._sell_international_cargo(state, freighter, 1, 100.0) == 0.0)
 	assert(ECON.imperial_favor(state, 1) == before_favor)
 	ECON._award_imperial_trade_favor(state, 1, 3, 1000.0)
 	assert(ECON.imperial_favor(state, 1) == before_favor and ECON.imperial_favor(state, 3) == 0.0)
+	var first_delivery: float = ECON._sell_international_cargo(split, split_freighter, 1, 1.0)
+	assert(first_delivery > 0.0 and first_delivery < half)
+	var interrupted: Dictionary = split_freighter.duplicate(true)
+	ECON._interrupt_work(interrupted)
+	interrupted["trade_export_partner"] = 2
+	assert(ECON._sell_international_cargo(split, interrupted, 1, 100.0) == 0.0)
+	assert(is_equal_approx(ECON._sell_international_cargo(split, split_freighter, 1, 100.0), half - first_delivery))
+	assert(is_equal_approx(float(split_freighter["cargo"]["Crystals"]), half - 1.0))
 	print("PASS: Imperial bilateral quotes, settled trade favor, ordinary trade and no double award")
 
 func _test_imperial_favor_decay() -> void:
@@ -4988,6 +5027,11 @@ func _initialize() -> void:
 		return
 	if "--demographics-only" in OS.get_cmdline_user_args():
 		_test_station_population_growth()
+		quit()
+		return
+	if "--market-loads-only" in OS.get_cmdline_user_args():
+		_test_imperial_trade_favor()
+		print("Market load checks complete.")
 		quit()
 		return
 	if "--research-only" in OS.get_cmdline_user_args():

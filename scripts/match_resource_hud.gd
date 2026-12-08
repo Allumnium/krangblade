@@ -295,11 +295,12 @@ func refresh(state: Dictionary) -> void:
 		global_resource_strips[resource].queue_redraw()
 		tile.tooltip_text = ""
 	var population_total: float = ECONOMY.empire_residents(state, int(local_player.call()), true)
+	var population_capacity: float = ECONOMY.empire_population_capacity(state, int(local_player.call()))
 	var population_net: float = 0.0
 	for p in state.get("planets", []):
 		if int(p["owner"]) == local_player.call():
 			population_net += local_population_rate(p)
-	global_population_label.text = UI_TEXT.compact_amount(population_total)
+	global_population_label.text = "%s / %s" % [UI_TEXT.compact_amount(population_total), UI_TEXT.compact_amount(population_capacity)]
 	set_population_delta(population_rate_label, population_net)
 	global_population_label.tooltip_text = ""
 
