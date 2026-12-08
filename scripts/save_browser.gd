@@ -37,6 +37,7 @@ func _ready() -> void:
 	var content := VBoxContainer.new()
 	content.custom_minimum_size = Vector2(380, 220)
 	add_child(content)
+	HUD.menu_panel(content)
 	_heading = Label.new()
 	_heading.add_theme_font_size_override("font_size", 20)
 	content.add_child(_heading)

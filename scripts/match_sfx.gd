@@ -72,6 +72,8 @@ const CUES: Dictionary = {
 	"resource_pickup": [0.20, 0.30, 2, 2],
 	"select": [0.075, 0.21, 2, 1],
 	"click": [0.07, 0.18, 2, 1],
+	"menu_hover": [0.052, 0.092, 1, 0],
+	"menu_press": [0.12, 0.25, 1, 2],
 	"order": [0.13, 0.23, 2, 2],
 	"queue": [0.19, 0.24, 2, 2],
 	"complete": [0.36, 0.28, 2, 3],
@@ -89,6 +91,8 @@ const REWARD_NOTES: Dictionary = {
 	"objective_first": [[0.0, 392.0, 0.32, 0.38], [0.085, 523.25, 0.37, 0.42], [0.17, 659.25, 0.40, 0.42], [0.255, 783.99, 0.43, 0.42], [0.36, 1046.50, 0.46, 0.70], [0.36, 523.25, 0.19, 0.70], [0.36, 659.25, 0.16, 0.70], [0.36, 261.63, 0.16, 0.68], [0.51, 1318.51, 0.19, 0.57]],
 }
 const REWARD_ORDER: Array[String] = ["", "notice", "objective_complete", "objective_first"]
+const MENU_CUES: Array[String] = ["menu_hover", "menu_press"]
+var menu_only: bool = false
 var streams: Dictionary = {}
 var world_pool: Array[Dictionary] = []
 var ui_pool: Array[Dictionary] = []
@@ -119,6 +123,8 @@ var arena_down_count: int = 0
 func _ready() -> void:
 	rng.randomize()
 	for kind in CUES:
+		if menu_only and not MENU_CUES.has(kind):
+			continue
 		var variants: Array[AudioStream] = []
 		for extension in ["wav", "mp3"]:
 			var path: String = "res://assets/sfx/%s.%s" % [kind, extension]
@@ -156,13 +162,16 @@ func _ready() -> void:
 			for variant in range(5 if kind in ["laser", "blaster", "missile"] else (3 if kind in ["repair", "tractor", "click", "select"] else 1)):
 				variants.append(_synthesize(kind, variant))
 		streams[kind] = variants
-	for i in range(WORLD_VOICES):
-		world_pool.append({"player": _new_spatial_player(), "kind": "", "gain": 0.0, "priority": 0, "point": null})
 	for i in range(UI_VOICES):
 		var player := AudioStreamPlayer.new()
 		player.bus = "UI"
 		add_child(player)
 		ui_pool.append({"player": player, "kind": "", "gain": 0.0, "priority": 0})
+	if menu_only:
+		set_process(false)
+		return
+	for i in range(WORLD_VOICES):
+		world_pool.append({"player": _new_spatial_player(), "kind": "", "gain": 0.0, "priority": 0, "point": null})
 	mining_player = _new_spatial_player()
 	mining_player.volume_db = -80.0
 	var loop: AudioStreamMP3 = MINING_LOOP.duplicate() as AudioStreamMP3
@@ -461,7 +470,7 @@ func play_cue(kind: String, gain: float = 1.0, spatial: bool = false, point: Var
 		return
 	if not spatial:
 		var now: int = Time.get_ticks_msec()
-		if now - int(last_played.get(kind, -100000)) < 65:
+		if now - int(last_played.get(kind, -100000)) < (125 if kind == "menu_hover" else 65):
 			return
 		last_played[kind] = now
 	var spec: Array = CUES[kind]
@@ -602,6 +611,12 @@ func _synthesize(kind: String, variant: int) -> AudioStreamWAV:
 			"click", "select":
 				frequency = 850.0 if kind == "click" else 1200.0
 				sample = (sin(phase) * 0.47 + sin(phase * 1.92) * 0.16 + grit * 0.35 + noise * 0.13 * exp(-25.0 * u)) * exp(-6.0 * u)
+			"menu_hover":
+				frequency = lerpf(760.0, 580.0, u)
+				sample = (sin(phase) * 0.54 + sin(phase * 2.01) * 0.16 + grit * 0.12) * exp(-4.8 * u)
+			"menu_press":
+				frequency = lerpf(490.0, 655.0, minf(u * 2.0, 1.0))
+				sample = sin(phase) * 0.51 * exp(-4.0 * u) + (sin(phase * 1.49) * 0.20 + grit * 0.33) * exp(-10.0 * u)
 			"resource_pickup":
 				# Short ascending two-note glass pluck, with a rounded attack.
 				var age: float = t if t < 0.065 else t - 0.065

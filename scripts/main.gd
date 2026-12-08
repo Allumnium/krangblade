@@ -17,6 +17,7 @@ const CAMPAIGN = preload("res://scripts/campaign_preview.gd")
 const CAMPAIGN_DIALOGUE = preload("res://scripts/campaign_dialogue.gd")
 const CAMPAIGN_MISSION = preload("res://scripts/campaign_mission.gd")
 const SAVE_BROWSER = preload("res://scripts/save_browser.gd")
+const SFX = preload("res://scripts/match_sfx.gd")
 const SAVES = preload("res://scripts/local_saves.gd")
 const TEXT := HUD.TEXT
 const MUTED := HUD.MUTED
@@ -102,6 +103,7 @@ var screen: String = ""
 var campaign_speaking: bool = false
 var selected_campaign_run: String = ""
 var save_browser: AcceptDialog
+var menu_sfx = SFX.new()
 var saved_lobby_hint: Label
 var showing_saved_lobby: bool = false
 var saved_ip: String = "127.0.0.1"
@@ -145,6 +147,9 @@ func _ready() -> void:
 	network.connect("status_changed", _refresh_status)
 	network.connect("lobbies_changed", _refresh_browser)
 	_start_menu_music()
+	menu_sfx.menu_only = true
+	add_child(menu_sfx)
+	get_tree().node_added.connect(_menu_node_added)
 	var campaign_return: Dictionary = network.call("take_campaign_preview_return")
 	selected_campaign_run = campaign_return.get("run_id", "")
 	var briefing_chapter: int = campaign_return.get("briefing_chapter", 0)
@@ -154,6 +159,10 @@ func _ready() -> void:
 		_show_campaign_menu()
 	else:
 		_on_phase_changed()
+
+func _menu_node_added(node: Node) -> void:
+	if is_ancestor_of(node):
+		HUD.menu_feedback(node, menu_sfx.play_cue)
 
 func _start_menu_music() -> void:
 	if not is_inside_tree() or is_instance_valid(menu_music):
@@ -211,7 +220,7 @@ func _root() -> VBoxContainer:
 	if screen != "multiplayer":
 		network.call("stop_lobby_browser")
 	for child in get_children():
-		if child == menu_music or child == settings_dialog or child == codex:
+		if child == menu_music or child == menu_sfx or child == settings_dialog or child == codex:
 			continue
 		remove_child(child)
 		child.queue_free()
@@ -249,6 +258,7 @@ func _button(title: String, handler: Callable) -> Button:
 func _panel() -> PanelContainer:
 	var panel := PanelContainer.new()
 	panel.add_theme_stylebox_override("panel", HUD.surface(Color("#0c1928ed"), Color("#34546e"), 14))
+	HUD.menu_panel(panel)
 	return panel
 
 func _on_phase_changed() -> void:
