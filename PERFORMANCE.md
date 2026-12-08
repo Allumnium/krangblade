@@ -1,5 +1,79 @@
 # Fleet performance baseline
 
+## Current-main fleet scaling — v0.243.23 (2026-12-08)
+
+Measured clean main `f3c028e` with Godot 4.7.2 official, Windows, Ryzen 5 7600X and the default GDScript authority. Cases ran sequentially with isolated saves, seed 827. This is a workload baseline, not a ship limit or a controlled comparison against an older release.
+
+### Headless authority
+
+Use `--headless --script res://tests/fleet_benchmark.gd -- --scenario=SCENARIO --ships=N --speed=1 --ticks=60`. This fixture uses eight synthetic non-AI empires, no authoritative exploration fog, and one 0.1-year step per sample. The battle puts eight hostile sides within 300 world units of the same star; casualties are not replaced. This is deliberately harsher than an ordinary 1v1 and p50 later in the fight can hide the cost while the fleets are intact. A healthy 1x batch takes less than 100 ms, with additional headroom needed for publication and variable load.
+
+| Workload | Starting hulls | Batch p50 / p95 (ms) | Batches >100 ms | Final hulls |
+| --- | ---: | ---: | ---: | ---: |
+| Peaceful mixed | 100 | 17.2 / 26.4 | 1/60 | 100 |
+| Peaceful mixed | 200 | 35.2 / 48.7 | 1/60 | 200 |
+| Peaceful mixed | 400 | 60.5 / 72.2 | 1/60 | 400 |
+| Peaceful mixed | 800 | 138.5 / 178.5 | 60/60 | 800 |
+| Peaceful mixed | 1,600 | 278.0 / 379.6 | 60/60 | 1,600 |
+| Dense battle | 100 | 33.6 / 74.8 | 0/60 | 18 |
+| Dense battle | 200 | 74.9 / 191.3 | 14/60 | 33 |
+| Dense battle | 400 | 183.0 / 542.9 | 37/60 | 68 |
+| Dense battle | 800 | 350.6 / 1,506.9 | 51/60 | 155 |
+| Logistics | 100 | 17.7 / 29.5 | 1/60 | 100 |
+| Logistics | 200 | 30.1 / 41.4 | 1/60 | 200 |
+| Logistics | 400 | 68.2 / 91.4 | 2/60 | 400 |
+| Logistics | 800 | 130.5 / 191.3 | 60/60 | 800 |
+
+- **Dense combat:** At 400 hulls the combat/repair phase alone was 141.7 ms p50 and 490.5 ms p95; other movement was 17.6/33.9 ms. At 800 hulls the worst batch was 1,945 ms. A separate 400-hull 5x run reached 1,491 ms p95 and 2,068 ms max. Do not compare its median against 1x: it advances five times as many substeps per batch and much of the opposition is gone earlier in the sample.
+- **Quiet simulation:** Movement was the largest steady phase at 800 mixed hulls (51.3 ms p50), followed by combat/repair (38.9 ms) and formations/orders (22.8 ms). A 400-hull run was usually within budget, but a one-off 775 ms first batch still missed.
+- **Civilian startup:** Logistics first batches took 0.62 / 0.95 / 2.26 / 4.74 seconds at 100 / 200 / 400 / 800 hulls. In a separate 800-hull three-batch `--profile-detail` run, initial civilian work took 4,246 ms, 4,009 ms of it in miner field selection (898 ms candidate-distance scoring, 264 ms depot search, 22 ms access path). These are nested timings; the remaining field-selection cost is not yet attributed. This is simultaneous cold dispatch, not the normal startup hitch of a small fresh skirmish.
+
+**Combat breakdown:** Separate 20-batch instrumented traces, not throughput baselines. The worst 400-hull batch at the home system took 631 ms. The combat hull loop took 553 ms, including 406 ms in mounted weapon work and 133 ms selecting stance targets; frame construction/detection took 2.5 ms and damage resolution plus structure fire 6.1 ms. At 200 hulls on a cloud edge the batch p95 was 264 ms versus 113 ms on the same starting geometry without clouds; both finished at 187 hulls, but their trajectories and target decisions may differ. The linear scan for a friendly source when a target is inside a cloud used 107 ms in the worst edge batch (nested in the combat work). This is a separate authority-side hotspot from the client fog-mask stamps.
+
+### Native match scene
+
+RTX 5060 Ti, hardware OpenGL Compatibility, 1280x720, the project's 120 FPS cap and VSync off. `tests/fleet_render_benchmark.gd -- --ships=N --frames=720 --zoom=5 --fog` with `--live` for the 1x threaded run. Same-owner Fighters around one home system, all hull centers initially on screen, default station selection and camera portrait active. These runs have neither AI nor an opposing fleet. The fixture was locally instrumented to split frame samples by publication; nonpublishing frames can still include fog updates from ordinary motion revisions.
+
+| Hulls | Stopped frame p50 / p95 (ms) | Live frame p50 / p95 (ms) | Live frames >16.67 ms | Live sim batch p95 (ms) | Live batches/s |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 100 | 8.7 / 14.7 | 8.8 / 34.5 | 79/720 | 15.5 | 10.03 |
+| 200 | 14.0 / 21.2 | 16.2 / 51.0 | 316/720 | 27.6 | 10.03 |
+| 400 | 23.4 / 34.8 | 28.7 / 83.1 | 717/720 | 56.0 | 9.50 |
+| 800 | 42.3 / 57.7 | 65.6 / 137.4 | 720/720 | 118.7 | 6.22 |
+| 1,600 | 79.0 / 110.0 | — | — | — | — |
+
+Stopped draw calls rose only from about 282 at 100 hulls to 303 at 1,600. Batching is already present; draw-call count alone does not explain the scaling. At 400 live hulls, publishing frames measured 138.2 ms p95 versus 52.0 ms on nonpublishing frames; the worker's snapshot copy was 6.6 ms p95. The worker can be comfortably below 100 ms while the host's display stalls.
+
+**Rendering breakdown:** In a separate 360-frame stopped A/B at 400 hulls, suppressing only the station portrait camera reduced frame p95 from 32.6 to 22.5 ms. With it enabled, main world draw preparation was 15.9 ms p95, including 6.4 ms for hull/indicator preparation and batch submission and 2.9 ms for lighting preparation. Portrait draw preparation was 10.1 ms p95 on frames that drew it. The measured main viewport GPU time was 0.6 ms p95; it does not include all subordinate viewport or driver work. The directly timed GDScript work and the portrait control support prioritizing CPU-side preparation and culling over a shader downgrade. The portrait should remain available; reduce the world work it repeats.
+
+**Nebula edge A/B/A**: Same 400 starting positions within 600 units of a generated cloud edge, with 162 ships initially inside the cloud and real live motion. The middle run removed the clouds from the isolated fixture, not just their shader. This changes sight, motion and rendering; frame-time differences cannot be assigned entirely to any one layer. Fog vision is timed directly inside the published client callback.
+
+| Edge variant | Frame p95 (ms) | Publishing frame p95 (ms) | Fog vision p50 / p95 (ms) | Sim batch p95 (ms) | Batches/s |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Cloud | 136.9 | 166.2 | 15.1 / 124.1 | 54.8 | 8.81 |
+| Cloud-free control | 47.2 | 56.9 | 2.9 / 4.3 | 64.3 | 10.02 |
+| Cloud repeat | 145.4 | 171.3 | 15.5 / 125.0 | 69.2 | 8.51 |
+
+The repeated client-side vision spike is a measured priority. Focus next on the exact line-of-sight stamp path, not on reducing gas opacity or removing fog. The moving in-cloud stamps are keyed by exact position; reuse across ticks cannot be assumed. The cloud-free control still misses 60 FPS, so eliminating that spike is not enough to make large fleets smooth.
+
+### Real ENet loopback
+
+Two separate headless Windows Godot processes with isolated saves, threaded authority, no AI and even fighter fleets around two home systems. After both received their expected fleet, observe 12 seconds per peer. These samples include the real snapshot and motion RPCs but not rendered windows, internet latency/loss or multi-guest fan-out.
+
+| Hulls | Host batches/s | Guest motion revisions/s | Host sim p95 | Snapshot encode / decode p95 | Snapshot p95 | Host payload |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 400 | 7.83 | 8.58 | 86.5 ms | 24.1 / 18.6 ms | 47.1 KiB | 169.4 KiB/s |
+| 800 | 4.16 | 4.24 | 154.4 ms | 33.2 / 25.4 ms | 85.3 KiB | 180.8 KiB/s |
+
+Host and guest windows were not locked in phase; their counters are not a packet-loss estimate. Payload is measured application data to one guest, not wire overhead. The similar byte rate at 800 is not evidence of bandwidth headroom: snapshots are larger but arrive less often (host sends 11 versus 19 in 12 seconds). Encoding and decoding are already material main-thread costs. Measure host and guest frame pacing and command/state age again at sustained tick rates before declaring multiplayer scale ready.
+
+### Optimization order
+
+1. **Client fog:** Pre-index immutable polygon geometry and measure exact cache misses at the edge before optimizing the stamp and line-of-sight paths. Preserve mask coverage, discovery and contacts; compare to the cloud-free frame floor, not to a fog-disabled gameplay setting.
+2. **Dense combat:** Reduce repeated target searches per mount and share exact, phase-scoped cloud visibility results. Preserve hostility, arcs, range, frozen positions and stable tie order. Verify with 200/400-hull combat traces and deterministic replay.
+3. **Scene preparation:** Cull before per-hull work, share pose data across the world and preview, and narrow the portrait's preparation to what its camera can see. Re-run the stopped control and live samples rather than relying on draw-call counts.
+4. **Logistics and networking:** Separate first-dispatch search cost from steady movement. Re-profile snapshot CPU and payload at the recovered tick rate, then verify rendered host/guest windows with real opponents, AI and logistics. Start at 200 hulls, then 400 and 800; use 1,600+ to learn where the next limit moves, not to set a gameplay cap.
+
 ## v0.136.13 — AI strategy query reuse (unmeasured)
 
 Pirate defense totals are memoized only during a single strategic decision, preserving frozen positions, sample order and defense arithmetic. AI task forces query only their explicit entity targets instead of building full hull/station service dictionaries for every strategic turn. These reduce repeated work in pirate-heavy and multi-fleet scenarios, not necessarily the synthetic non-AI fleet benchmark. Compare v0.136.12 and v0.136.13 using identical seeded live AI/pirate scenarios, 100/200/400/800 hulls where practical, 1× and 5× separately, record AI / routing setup and Combat / repair p50/p95 and overall batch deadline misses. Also verify deterministic replay and actual peers. Godot not available in the editing environment; no speedup measured.
