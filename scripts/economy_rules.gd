@@ -827,7 +827,7 @@ static func _stamp_cell_sources(cells: Dictionary, sources: Dictionary, row_mode
 				if shape_cache.size() >= 64:
 					shape_cache.clear()
 				shape_cache[radius] = shape
-		var reach: int = (shape.size() - 1) / 2
+		var reach: int = (shape.size() - 1) >> 1
 		for y in source_rows[radius]:
 			var xs: Array = source_rows[radius][y]
 			xs.sort()
@@ -1024,9 +1024,9 @@ static func _regional_team_vision(state: Dictionary, team: int, ship_cache: Vari
 		var cache: Dictionary = caches[region_id]
 		var rows: Dictionary = _team_vision_sources(state, team, cache, true, region_id)
 		if not cache.has("region_mask"):
-			var mask: Dictionary = {}
-			_stamp_vision(mask, region["center"], float(region["radius"]), true)
-			cache["region_mask"] = mask
+			var region_mask: Dictionary = {}
+			_stamp_vision(region_mask, region["center"], float(region["radius"]), true)
+			cache["region_mask"] = region_mask
 		var mask: Dictionary = cache["region_mask"]
 		for y in rows:
 			if not mask.has(y):
@@ -1129,7 +1129,7 @@ static func _stamp_nebula_vision(rows: Dictionary, point: Vector2, radius: float
 			for end: int in cuts:
 				if end <= start:
 					continue
-				var sample: int = start + (end - start - 1) / 2
+				var sample: int = start + ((end - start - 1) >> 1)
 				var target := Vector2((float(sample) + 0.5) * VISION_CELL, scan)
 				if MAP.nebula_clear_line(nearby, point, target, source_cloud):
 					_append_vision_span(rows, y, start, end - 1)
@@ -1765,8 +1765,8 @@ static func _pay_fleet_upkeep(state: Dictionary, dt: float, wage_tables: Diction
 	for ship in state.get("ships", []):
 		var owner: int = int(ship["owner"])
 		var kind: String = str(ship.get("kind", ""))
-		var rate: float = _scheduled_wage_rate(state, ship, wage_tables)
-		if owner <= 0 or not credits.has(owner) or rate <= 0.0:
+		var wage_rate: float = _scheduled_wage_rate(state, ship, wage_tables)
+		if owner <= 0 or not credits.has(owner) or wage_rate <= 0.0:
 			if ship.has("unpaid_since"):
 				ship.erase("unpaid_since")
 			ship.erase("wage_miss_history")
@@ -1774,7 +1774,7 @@ static func _pay_fleet_upkeep(state: Dictionary, dt: float, wage_tables: Diction
 		if military_hull(kind):
 			military.append(ship)
 		else:
-			_pay_hull_wages(credits, ship, rate * dt, now, dt)
+			_pay_hull_wages(credits, ship, wage_rate * dt, now, dt)
 	for ship in military:
 		_pay_hull_wages(credits, ship, _scheduled_wage_rate(state, ship, wage_tables) * dt, now, dt)
 
@@ -2095,13 +2095,13 @@ static func _pirate_claim_depth(point: Vector2, claims: Array, extra: float = 0.
 		depth += maxf(0.0, float(claim["radius"]) + extra - point.distance_to(claim["point"]))
 	return depth
 
-static func _pirate_escape_point(point: Vector2, claims: Array, bounds: Vector2, seed: int) -> Vector2:
+static func _pirate_escape_point(point: Vector2, claims: Array, bounds: Vector2, random_seed: int) -> Vector2:
 	var best: Vector2 = point
 	var score: float = INF
 	var margin := Vector2.ONE * 60.0
 	for ring in range(1, 13):
 		for i in range(16):
-			var angle: float = (float(i) + float(posmod(seed, 16)) / 16.0) * TAU / 16.0
+			var angle: float = (float(i) + float(posmod(random_seed, 16)) / 16.0) * TAU / 16.0
 			var candidate: Vector2 = (point + Vector2.from_angle(angle) * float(ring) * 450.0).clamp(margin, bounds.max(margin * 2.0) - margin)
 			if not _point_clear_of_rocks(candidate):
 				continue
@@ -2142,7 +2142,7 @@ const PIRATE_PREY_PRIORITY = {"ship": 4.0, "miner": 3.5, "colony_ship": 3.0, "sc
 static func _pirate_safe_victim(power: float, target: Dictionary, cells: Dictionary, claims: Array, defense_cache: Variant = null) -> bool:
 	return not target.is_empty() and int(target.get("owner", 0)) > 0 and float(target.get("hp", 1.0)) > EPS and _pirate_cached_defense(target["position"], cells, claims, defense_cache) * PIRATE_ADVANTAGE <= power
 
-static func _pirate_pick_target(point: Vector2, power: float, targets: Array, cells: Dictionary, claims: Array, epoch: int, seed: int, committed: Dictionary = {}, defense_cache: Variant = null, map_data: Dictionary = {}) -> Dictionary:
+static func _pirate_pick_target(point: Vector2, power: float, targets: Array, cells: Dictionary, claims: Array, epoch: int, random_seed: int, committed: Dictionary = {}, defense_cache: Variant = null, map_data: Dictionary = {}) -> Dictionary:
 	# A safe hunt remains committed until the victim dies, defects or becomes protected.
 	var sight: float = sight_radius("fighter")
 	if not committed.is_empty() and not _nebula_blocks_contact(map_data, point, committed["position"], sight) and _pirate_safe_victim(power, committed, cells, claims, defense_cache):
@@ -2153,7 +2153,7 @@ static func _pirate_pick_target(point: Vector2, power: float, targets: Array, ce
 	var best_score: float = -INF
 	# Rotate a bounded sample, respecting nebula concealment without a fleet-wide fog query.
 	var samples: int = mini(64, targets.size())
-	var start: int = posmod(epoch * 61 + seed, targets.size())
+	var start: int = posmod(epoch * 61 + random_seed, targets.size())
 	for i in range(samples):
 		var target: Dictionary = targets[(start + i) % targets.size()]
 		var location: Vector2 = target["position"]
@@ -7188,9 +7188,9 @@ static func _work_ship(state: Dictionary, ship: Dictionary, teams: Array[int], c
 	var logistics: bool = autocast_ready(state, ship, "logistics")
 	var mode: String = str(ship.get("freight_mode", ""))
 	if mode == "trade":
-		var source: int = int(ship.get("source", -1))
-		var dest: int = int(ship.get("dest", -1))
-		if (source >= 0 and not _trade_sector_known(state, int(ship["owner"]), source)) or (dest >= 0 and not _trade_sector_known(state, int(ship["owner"]), dest)):
+		var trade_source: int = int(ship.get("source", -1))
+		var trade_destination: int = int(ship.get("dest", -1))
+		if (trade_source >= 0 and not _trade_sector_known(state, int(ship["owner"]), trade_source)) or (trade_destination >= 0 and not _trade_sector_known(state, int(ship["owner"]), trade_destination)):
 			_interrupt_work(ship)
 			ship["route"] = []
 			ship["leg"] = 0.0
@@ -7641,7 +7641,7 @@ static func _work_miner_rendezvous(state: Dictionary, graph: Dictionary, miner: 
 		return false
 	var position: Vector2 = miner["position"]
 	var cell := Vector2i(floori(position.x / MINING_RENDEZVOUS_RANGE), floori(position.y / MINING_RENDEZVOUS_RANGE))
-	var load: float = _cargo_total(miner)
+	var cargo_amount: float = _cargo_total(miner)
 	var best: Dictionary = {}
 	var meeting: Vector2 = Vector2.INF
 	var eta: float = INF
@@ -7676,7 +7676,7 @@ static func _work_miner_rendezvous(state: Dictionary, graph: Dictionary, miner: 
 	if depot_eta <= scan / MINER_SPEED or eta + 0.5 >= depot_eta or not _salvage_safe(state, graph, owner, position, local_sector(graph, miner), threats) or not _salvage_safe(state, graph, owner, meeting, int(best["resource_stage"]["node"]), threats):
 		return false
 	var receiver_id: int = int(best["id"])
-	committed[receiver_id] = float(committed.get(receiver_id, 0.0)) + minf(load, cargo_free(best) - float(committed.get(receiver_id, 0.0)))
+	committed[receiver_id] = float(committed.get(receiver_id, 0.0)) + minf(cargo_amount, cargo_free(best) - float(committed.get(receiver_id, 0.0)))
 	if int(miner.get("field", -1)) >= 0:
 		miner["last_mining_field"] = int(miner["field"])
 	miner["mining_active"] = false
@@ -7834,9 +7834,9 @@ static func mining_rock_position(field: Dictionary, chunk: Dictionary, elapsed: 
 
 static func mining_intercept(position: Vector2, field: Dictionary, chunk: Dictionary, elapsed: float, spread: float = 0.0) -> Vector2:
 	var rock_radius: float = float(chunk.get("radius", 0.0))
-	var rate: float = mining_orbit_rate(field, chunk)
+	var orbit_rate: float = mining_orbit_rate(field, chunk)
 	var rock: Vector2 = mining_rock_position(field, chunk, elapsed)
-	if is_zero_approx(rate):
+	if is_zero_approx(orbit_rate):
 		var radial: Vector2 = rock.direction_to(position)
 		if radial.is_zero_approx():
 			radial = Vector2.RIGHT
@@ -7851,7 +7851,7 @@ static func mining_intercept(position: Vector2, field: Dictionary, chunk: Dictio
 	for iteration in range(4):
 		var future: Vector2 = mining_rock_position(field, chunk, elapsed + eta)
 		var radial: Vector2 = center.direction_to(future)
-		var offset: Vector2 = radial * outward + radial.rotated(PI * 0.5) * signf(rate) * forward
+		var offset: Vector2 = radial * outward + radial.rotated(PI * 0.5) * signf(orbit_rate) * forward
 		target = future + offset.rotated(spread) * (0.94 if not is_zero_approx(spread) else 1.0)
 		eta = position.distance_to(target) / MINER_SPEED
 	return target
@@ -7865,13 +7865,13 @@ static func _update_mining_rock(ship: Dictionary, field: Dictionary, chunk: Dict
 
 static func mining_visual_rock(state: Dictionary, ship: Dictionary, elapsed: float) -> Vector2:
 	var rock: Vector2 = ship["mining_rock"]
-	var rate: float = float(ship.get("mining_rock_rate", 0.0))
+	var orbit_rate: float = float(ship.get("mining_rock_rate", 0.0))
 	var fields: Array = state["map"]["fields"]
 	var index: int = int(ship.get("field", -1))
-	if is_zero_approx(rate) or index < 0 or index >= fields.size() or not fields[index].has("orbit_center"):
+	if is_zero_approx(orbit_rate) or index < 0 or index >= fields.size() or not fields[index].has("orbit_center"):
 		return rock
 	var center: Vector2 = fields[index]["orbit_center"]
-	return center + (rock - center).rotated(rate * (elapsed - float(ship.get("mining_rock_time", elapsed))))
+	return center + (rock - center).rotated(orbit_rate * (elapsed - float(ship.get("mining_rock_time", elapsed))))
 
 static func mining_in_range(position: Vector2, rock: Vector2, radius: float, approach: bool = false) -> bool:
 	var reach: float = radius + (MINING_APPROACH_RANGE if approach else MINING_RANGE)

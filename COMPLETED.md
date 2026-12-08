@@ -1,5 +1,7 @@
 # Solarchy — completed work
 
+- 2026-12-08 - v0.243.23: Removed the 13 GDScript load warnings shown in the skirmish screenshot without changing behavior. The isolated regional debugger run dropped from 110 warnings to 97; regional solo and two-peer ENet passed.
+
 - 2026-12-08 - v0.243.22: Fixed EVA using retired assistant settings instead of the shared Voices controls. Reproduced the skirmish error and verified playback, mute, zero volume and two-peer individual research.
 
 - 2026-12-08 - v0.243.15: Showed "(Paused)" in the Game menu heading only while the match is paused. Checked native solo and host headings and two-peer regional ENet without changing pause rules.

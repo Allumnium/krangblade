@@ -489,8 +489,8 @@ func play_cue(kind: String, gain: float = 1.0, spatial: bool = false, point: Var
 	var same: Dictionary = {}
 	var active: int = 0
 	for voice in pool:
-		var player: Variant = voice["player"]
-		if not player.playing:
+		var pooled_player: Variant = voice["player"]
+		if not pooled_player.playing:
 			if free.is_empty():
 				free = voice
 			continue
