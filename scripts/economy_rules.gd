@@ -19488,7 +19488,7 @@ static func initialize_campaign_mission(state: Dictionary, fleet: Array = []) ->
 		if chapter == 1 and route.has("evacuation_start"):
 			CAMPAIGN_MISSION.add_gate_evacuation(spec)
 		if chapter == 2 and narrows.has("courier_start"):
-			CAMPAIGN_MISSION.add_narrows_interception(spec)
+			CAMPAIGN_MISSION.add_narrows_interception(spec, bool(narrows.get("stage_courier", false)))
 		state["campaign_mission"] = CAMPAIGN_MISSION.begin(spec)
 		if chapter == 1 and state.get("map", {}).has("campaign_route") and state.has("galactic_credits"):
 			state["galactic_credits"][1] = 1500.0
@@ -19641,13 +19641,16 @@ static func _launch_narrows_courier(state: Dictionary, route: Dictionary, radio:
 	var owner: int = CAMPAIGN_MISSION.NARROWS_NADI
 	var courier: Dictionary = _launch_narrows_unit(state, home, "narrows_courier", Vector2.ZERO, owner)
 	_place_campaign_arrival(state, courier, route["courier_start"])
+	radio["narrows_courier_id"] = courier["id"]
+	return courier
+
+static func _launch_narrows_pursuer(state: Dictionary, route: Dictionary, radio: Dictionary, courier: Dictionary) -> void:
+	var home: int = int(route["home_system"])
 	var pursuer: Dictionary = _spawn_campaign_raider(state, home, route["courier_ambush"], "narrows_pursuer")
 	pursuer["pirate_phase"] = "hunt"
 	pursuer["pirate_target"] = courier["id"]
-	radio["narrows_courier_id"] = courier["id"]
 	radio["narrows_pursuer_id"] = pursuer["id"]
-	state["pirate_provocations"][owner] = true
-	return courier
+	state["pirate_provocations"][courier["owner"]] = true
 
 static func _advance_narrows_courier(state: Dictionary, courier: Dictionary, home: int, dock: Vector2, facts: Dictionary) -> void:
 	if (courier["position"] as Vector2).distance_to(dock) <= STATION_DOCK_RANGE:
@@ -19694,6 +19697,10 @@ static func _campaign_narrows_facts(state: Dictionary, mission: Dictionary, rout
 		raider["pirate_phase"] = "blockade"
 		radio["narrows_raider_id"] = raider["id"]
 		state["pirate_provocations"] = {1: true}
+		if route.get("stage_courier", false):
+			courier = _launch_narrows_courier(state, route, radio)
+	if radio.has("narrows_courier_id") and not flags.get("courier_safe", false) and courier.is_empty():
+		return {"viable": false}
 	if not raider.is_empty():
 		if raider["pirate_phase"] == "blockade" and (raider["position"] as Vector2).distance_to(freighter["position"]) <= MISSILE_RANGE:
 			raider["pirate_phase"] = "hunt"
@@ -19708,10 +19715,10 @@ static func _campaign_narrows_facts(state: Dictionary, mission: Dictionary, rout
 			flanker["pirate_target"] = freighter["id"]
 			radio["narrows_flanker_id"] = flanker["id"]
 		if route.has("courier_start"):
-			courier = _launch_narrows_courier(state, route, radio)
+			if not radio.has("narrows_courier_id"):
+				courier = _launch_narrows_courier(state, route, radio)
+			_launch_narrows_pursuer(state, route, radio, courier)
 	if radio.has("narrows_courier_id") and not flags.get("courier_safe", false):
-		if courier.is_empty():
-			return {"viable": false}
 		_advance_narrows_courier(state, courier, home, dock, facts)
 	# Only this freighter can load the persistent pile; only the home berth can unload it.
 	facts["wreck_loaded"] = int(not state["salvage"].has(radio["wreck_id"]))

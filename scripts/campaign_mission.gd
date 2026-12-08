@@ -122,10 +122,12 @@ static func add_gate_evacuation(spec: Dictionary) -> void:
 		"metric": "evacuation_safe", "target": 1.0,
 		"actions": [{"kind": "flag", "id": "evacuation_safe"}, _radio("evacuation_complete"), _radio("beacon_arrival")]})
 
-static func add_narrows_interception(spec: Dictionary) -> void:
+static func add_narrows_interception(spec: Dictionary, stage_courier: bool) -> void:
+	if stage_courier:
+		spec["objectives"][0]["actions"][2] = DIALOGUE.live_action(2, "loan_courier")
 	spec["objectives"][1]["actions"].append(DIALOGUE.live_action(2, "courier_attack"))
 	spec["objectives"].insert(2, {"id": "screen_courier", "text": "Protect Nadi's courier to Ash Reach",
-		"metric": "courier_safe", "target": 1.0, "requires": ["secure_wreck"],
+		"metric": "courier_safe", "target": 1.0, "requires": ["access_agreement" if stage_courier else "secure_wreck"],
 		"actions": [{"kind": "flag", "id": "courier_safe"}, DIALOGUE.live_action(2, "courier_safe")]})
 
 static func blocked_gates(state: Dictionary) -> Dictionary:
