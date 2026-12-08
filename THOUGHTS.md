@@ -2,6 +2,8 @@
 
 Observations and proposals are not approved work; agreed tasks belong in [TODO.md](TODO.md). [THOUGHTS_ARCHIVE.md](THOUGHTS_ARCHIVE.md) preserves resolved observations, superseded designs and consolidated version history. Older notes below can still contain useful open questions; their historical version and validation status do not describe current main.
 
+- Terrain proposals (not approved): Solar trade winds could create one-way shortcuts without blocking movement. Consider exposed stellar coronae (shield recovery), ionized shelves (shield cover), or gravity shallows (slower heavy hulls) as distinct alternatives to nebula concealment. Prototype only one rule at a time and compare large-fleet costs against clear space.
+
 - Agriculture balance: playtest how quickly shipyards replace lost crew at one and two Agriculture levels. Raising growth changes recovery without raising mature tax income; tune it separately from habitation capacity.
 
 - Skirmish diagnostics: Godot's local debugger reproduced 110 warnings in the regional fixture, dropping to 97 after the screenshot fixes. Remaining diagnostics include name shadowing and incompatible ternary branches; review those in focused batches rather than disabling warnings globally.
