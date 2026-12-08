@@ -9,6 +9,7 @@ const TERRITORY = preload("res://scripts/territory_view.gd")
 const CELESTIAL = preload("res://scripts/celestial_view.gd")
 const HUD = preload("res://scripts/ui_theme.gd")
 const BACKDROP = preload("res://scripts/space_background.gd")
+const NEBULA_VIEW = preload("res://scripts/nebula_view.gd")
 const MENU_FLYBYS = preload("res://scripts/menu_flybys.gd")
 const SETTINGS = preload("res://scripts/match_settings.gd")
 const HOTKEYS = preload("res://scripts/command_hotkeys.gd")
@@ -22,6 +23,9 @@ const SFX = preload("res://scripts/match_sfx.gd")
 const SAVES = preload("res://scripts/local_saves.gd")
 const TEXT := HUD.TEXT
 const MUTED := HUD.MUTED
+const TITLE_NEBULA_MAX_COVERAGE: float = 0.30
+var _title_nebula_seed: int = randi()
+
 const MENU_SPLASHES: Array[String] = [
 	"Praise the Sun!", "Boop the Blazar", "Stars Were a Mistake",
 	"Gravity Is Optional", "One More Orbit", "Have You Tried Warping?",
@@ -272,6 +276,7 @@ func _root() -> VBoxContainer:
 	background.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(background)
 	if screen == "menu":
+		_add_title_nebula(background)
 		var flybys := MENU_FLYBYS.new()
 		flybys.mixer = menu_sfx
 		background.add_child(flybys)
@@ -285,6 +290,29 @@ func _root() -> VBoxContainer:
 	column.add_theme_constant_override("separation", 10)
 	margins.add_child(column)
 	return column
+
+func _add_title_nebula(background: Control) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = _title_nebula_seed
+	if rng.randf() < 0.10:
+		return
+	var coverage: float = rng.randf_range(0.0, TITLE_NEBULA_MAX_COVERAGE)
+	var anchor := Vector2(rng.randf_range(0.25, 0.75), rng.randf_range(0.24, 0.70))
+	var center: Vector2 = anchor * 1000.0
+	var axes := Vector2(140.0, rng.randf_range(60.0, 100.0))
+	var gas := NEBULA_VIEW.new()
+	background.add_child(gas)
+	gas.set_clouds([MAP.make_nebula(center, axes, rng.randf_range(-PI, PI), rng.randi())])
+	var area: float = gas.gas_footprint()
+	if area <= 0.0:
+		return
+	# Scale the feathered mesh, not just its core, against the viewport area.
+	var fit_cloud := func() -> void:
+		var extent: Vector2 = background.size
+		var zoom: float = sqrt(extent.x * extent.y * coverage / area)
+		gas.project(extent * anchor - center * zoom, zoom)
+	background.resized.connect(fit_cloud)
+	fit_cloud.call()
 
 func _text(value: String, font_size: int = 18, color: Color = TEXT) -> Label:
 	var label := Label.new()

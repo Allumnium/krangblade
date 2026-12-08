@@ -4,6 +4,8 @@ Observations and proposals are not approved work; agreed tasks belong in [TODO.m
 
 - Found Station playtest: check whether the single home star and unchanged belts make deep-space Agriculture and logistics good opening tradeoffs. Watch AI site choices near gates and nebulae before adjusting placement heuristics. Terrain changes are deferred.
 
+- Smoke test diagnostics: unchanged v0.244.0 reproduces the stance fixture's missing `map` key and the Imperial patrol assertion in `tests/solo_smoke.gd`. The standard two-peer ENet case reaches the match but times out waiting for a cargo handoff on [v0.244.0 CI](https://github.com/Allumnium/krangblade/actions/runs/48139690518) and in the menu change's local run. Inspect the fixtures separately from the title backdrop.
+
 - Terrain proposals (not approved): Solar trade winds could create one-way shortcuts without blocking movement. Consider exposed stellar coronae (shield recovery), ionized shelves (shield cover), or gravity shallows (slower heavy hulls) as distinct alternatives to nebula concealment. Prototype only one rule at a time and compare large-fleet costs against clear space.
 
 - Agriculture balance: playtest how quickly shipyards replace lost crew at one and two Agriculture levels. Raising growth changes recovery without raising mature tax income; tune it separately from habitation capacity.
