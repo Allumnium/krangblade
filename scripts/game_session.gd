@@ -66,6 +66,7 @@ var campaign_preview_chapter: int = 0
 var campaign_preview_return: Dictionary = {}
 var restored_game: bool = false
 var _campaign_frontier: int = 0
+var campaign_run_id: String = SAVES.LEGACY_RUN
 var _campaign_checkpoint_key: String = ""
 var _save_pending: bool = false
 var game_mode: String = RULES.MODE_RTS
@@ -161,8 +162,8 @@ func start_campaign_preview(chapter: int, fleet: Array = []) -> bool:
 	var spec: Dictionary = ECONOMY.CAMPAIGN_MISSION.definition(chapter)
 	return start_solo(1, spec["opponents"], [], spec["seed"], spec["layout"], RULES.MODE_CONQUEST, MAP.DEFAULT_PIRATES, spec["settings"], false, chapter, fleet)
 
-func campaign_progress() -> Dictionary:
-	var progress: Dictionary = SAVES.campaign_progress()
+func campaign_progress(run_id: String = campaign_run_id) -> Dictionary:
+	var progress: Dictionary = SAVES.campaign_progress(run_id)
 	if progress.has("error"):
 		return progress
 	var chapter: Variant = progress.get("chapter")
@@ -177,14 +178,15 @@ func campaign_progress() -> Dictionary:
 		progress["ship_counts"] = counts
 	return progress
 
-func start_campaign(chapter: int) -> bool:
-	var progress := campaign_progress()
+func start_campaign(chapter: int, run_id: String = SAVES.LEGACY_RUN) -> bool:
+	var progress := campaign_progress(run_id)
 	if progress.has("error") or chapter != mini(int(progress["chapter"]), ECONOMY.CAMPAIGN_MISSION.PLAYABLE_CHAPTERS):
 		return false
 	# The final mission can be replayed, but its victory fleet starts the next chapter, not the replay.
 	var fleet: Array = progress.get("fleet", []) if chapter == progress["chapter"] else []
 	if not start_campaign_preview(chapter, fleet):
 		return false
+	campaign_run_id = run_id
 	_campaign_frontier = int(progress["chapter"])
 	return true
 
@@ -232,7 +234,7 @@ func request_save_game(slot: String, display_name: String) -> void:
 func _save_payload(state: Dictionary) -> Dictionary:
 	return {"state": state, "players": players, "mode": game_mode, "layout": map_layout,
 		"pirates": pirate_level, "settings": map_settings, "seed": lobby_map_seed,
-		"tutorial": tutorial_active, "chapter": campaign_preview_chapter}
+		"tutorial": tutorial_active, "chapter": campaign_preview_chapter, "run_id": campaign_run_id}
 
 func _finish_save_game(slot: String, display_name: String, state: Dictionary) -> void:
 	_save_pending = false
@@ -249,13 +251,13 @@ func _campaign_retry_chapter() -> int:
 
 func can_retry_campaign_checkpoint() -> bool:
 	var chapter: int = _campaign_retry_chapter()
-	return chapter > 0 and can_load_game() and SAVES.match_info(SAVES.CHECKPOINT).get("chapter") == chapter
+	return chapter > 0 and can_load_game() and SAVES.match_info(SAVES.checkpoint_slot(campaign_run_id)).get("chapter") == chapter
 
 func retry_campaign_checkpoint() -> String:
 	var chapter: int = _campaign_retry_chapter()
 	if chapter <= 0:
 		return "Checkpoint retry is only available after mission failure."
-	return load_game(SAVES.CHECKPOINT, chapter)
+	return load_game(SAVES.checkpoint_slot(campaign_run_id), chapter)
 
 func next_campaign_briefing_chapter() -> int:
 	var next: int = campaign_preview_chapter + 1
@@ -286,11 +288,17 @@ func load_game(slot: String, expected_chapter: int = -1) -> String:
 	var chapter: int = saved["chapter"]
 	if expected_chapter >= 0 and chapter != expected_chapter:
 		return "Checkpoint belongs to another mission."
-	var progress := campaign_progress() if chapter > 0 else {}
+	var run_id: String = saved.get("run_id", SAVES.LEGACY_RUN)
+	if not SAVES.valid_run_id(run_id) or (chapter > 0 and not SAVES.valid_manual_slot(slot) and slot != SAVES.checkpoint_slot(run_id)):
+		return "Save belongs to another campaign."
+	var progress := campaign_progress(run_id) if chapter > 0 else {}
+	if chapter > 0 and progress.has("error") and not SAVES.valid_manual_slot(slot):
+		return str(progress["error"])
 	_reset_network()
 	is_solo = true
 	restored_game = true
 	campaign_preview_chapter = chapter
+	campaign_run_id = run_id
 	_campaign_frontier = int(progress.get("chapter", 0))
 	tutorial_active = saved["tutorial"]
 	game_mode = saved["mode"]
@@ -313,6 +321,8 @@ func _valid_saved_game(saved: Dictionary) -> bool:
 	if saved.get("mode") not in [RULES.MODE_RTS, RULES.MODE_CONQUEST] or not saved.get("layout") is String or not MAP.valid_layout(saved["layout"]) or saved.get("pirates") not in MAP.PIRATE_LEVELS:
 		return false
 	if not saved.get("seed") is int or not saved.get("settings") is Dictionary or not saved.get("tutorial") is bool:
+		return false
+	if saved.has("run_id") and not saved["run_id"] is String:
 		return false
 	var map_data: Variant = state.get("map")
 	if not map_data is Dictionary or not state.get("planets") is Array or not state.get("ships") is Array or not state.get("teams") is Dictionary or not state["teams"].has(1):
@@ -340,7 +350,7 @@ func _update_campaign_save() -> void:
 		if _campaign_checkpoint_key != "victory":
 			_campaign_checkpoint_key = "victory"
 			var fleet: Array = ECONOMY.campaign_survivors(economy)
-			var success: bool = ECONOMY.valid_campaign_fleet(fleet) and SAVES.advance_campaign_progress(campaign_preview_chapter, fleet)
+			var success: bool = ECONOMY.valid_campaign_fleet(fleet) and SAVES.advance_campaign_progress(campaign_preview_chapter, fleet, campaign_run_id)
 			if success:
 				_campaign_frontier = next
 			else:
@@ -349,7 +359,7 @@ func _update_campaign_save() -> void:
 		var key := _checkpoint_key(economy)
 		if key != _campaign_checkpoint_key:
 			_campaign_checkpoint_key = key
-			if not SAVES.save_match(SAVES.CHECKPOINT, _save_payload(economy)):
+			if not SAVES.save_match(SAVES.checkpoint_slot(campaign_run_id), _save_payload(economy)):
 				checkpoint_failed.emit("Could not write checkpoint.")
 
 ## Solo runs the same authoritative match simulation as a host, with no ENet peer.
@@ -375,6 +385,7 @@ func start_solo(team: int = 1, opponent_teams: Array = [], colors: Array = [], m
 			used[choice] = true
 	is_solo = true
 	campaign_preview_chapter = preview_chapter
+	campaign_run_id = SAVES.LEGACY_RUN
 	campaign_preview_return = {}
 	tutorial_active = tutorial
 	game_mode = mode
@@ -407,10 +418,11 @@ func leave_solo() -> void:
 
 func _return_from_solo(briefing_chapter: int = 0) -> void:
 	var chapter: int = campaign_preview_chapter
+	var run_id: String = campaign_run_id
 	var completed: bool = chapter > 0 and economy.get("match_result", {}).get("reason", "") in ["campaign_preview", "campaign_complete"]
 	_reset_network()
 	if chapter > 0:
-		campaign_preview_return = {"chapter": chapter, "victory": completed, "briefing_chapter": briefing_chapter}
+		campaign_preview_return = {"chapter": chapter, "victory": completed, "briefing_chapter": briefing_chapter, "run_id": run_id}
 	_status("")
 	get_tree().call_deferred("change_scene_to_file", "res://scenes/main.tscn")
 
@@ -491,6 +503,7 @@ func _reset_network() -> void:
 	campaign_preview_return = {}
 	restored_game = false
 	_campaign_frontier = 0
+	campaign_run_id = SAVES.LEGACY_RUN
 	_campaign_checkpoint_key = ""
 	_save_pending = false
 	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()

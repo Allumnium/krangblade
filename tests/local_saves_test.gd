@@ -30,13 +30,49 @@ func _run() -> void:
 		return
 	if not await _campaign():
 		return
+	if not await _campaign_runs():
+		return
 	for entry in SAVES.manual_matches():
 		DirAccess.remove_absolute(SAVES.directory.path_join(str(entry["slot"]) + ".solsave"))
 	for slot in [SAVES.CHECKPOINT, "campaign"]:
 		DirAccess.remove_absolute(SAVES.directory.path_join(slot + ".solsave"))
 	DirAccess.remove_absolute(SAVES.directory)
-	print("PASS: named and legacy saves, authority FIFO, restart, checkpoints, next-mission handoff and corrupt-save rejection")
+	print("PASS: named and legacy saves, authority FIFO, independent campaign runs, checkpoint retry and next-mission handoff")
 	quit()
+
+func _campaign_runs() -> bool:
+	var first := SAVES.create_campaign_run("First expedition")
+	var second := SAVES.create_campaign_run("Second expedition")
+	if not _check(not first.is_empty() and first != second and SAVES.campaign_runs().size() == 3, "Named campaigns did not coexist with the legacy run."):
+		return false
+	if not _check(session.start_campaign(1, first), "Could not start an independent campaign."):
+		return false
+	await scene_changed
+	var first_checkpoint := SAVES.checkpoint_slot(first)
+	if not _check(await _wait_for(func() -> bool: return SAVES.match_info(first_checkpoint).get("chapter") == 1), "Run did not write its own checkpoint."):
+		return false
+	session.leave_solo()
+	await scene_changed
+	if not _check(session.start_campaign(1, second), "Could not start a second campaign."):
+		return false
+	await scene_changed
+	var second_checkpoint := SAVES.checkpoint_slot(second)
+	if not _check(await _wait_for(func() -> bool: return SAVES.match_info(second_checkpoint).get("chapter") == 1), "Second run did not write a separate checkpoint."):
+		return false
+	var checkpoint_rows := SAVES.saved_games().filter(func(entry: Dictionary) -> bool: return entry["slot"] in [first_checkpoint, second_checkpoint])
+	if not _check(checkpoint_rows.size() == 2 and checkpoint_rows[0]["slot"] == second_checkpoint, "Shared library did not list both run checkpoints in save order."):
+		return false
+	session.leave_solo()
+	await scene_changed
+	if not _check(SAVES.advance_campaign_progress(1, [], first) and SAVES.campaign_progress(second).get("chapter") == 1, "Advancement leaked across runs."):
+		return false
+	if not _check(session.load_game(second_checkpoint).is_empty() and session.campaign_run_id == second, "Loading a checkpoint did not select its own campaign."):
+		return false
+	await scene_changed
+	session.leave_solo()
+	await scene_changed
+	var legacy := SAVES.campaign_progress()
+	return _check(SAVES.delete_campaign_run(first) and SAVES.match_info(first_checkpoint).is_empty() and SAVES.match_info(second_checkpoint).get("chapter") == 1 and SAVES.campaign_progress() == legacy and SAVES.delete_campaign_run(second), "Deleting a run removed another run's progress or checkpoint.")
 
 func _threaded_solo() -> bool:
 	if not _check(session.start_solo(1, [], [], 827, "Grid") and session.threaded_authority_active, "Threaded solo did not start."):

@@ -96,12 +96,7 @@ func open(writing: bool) -> void:
 func _update_rows() -> void:
 	_rows.clear()
 	_save_name.clear()
-	var entries := SAVES.manual_matches()
-	if not _writing:
-		var checkpoint := SAVES.match_info(SAVES.CHECKPOINT)
-		if not checkpoint.is_empty():
-			entries.push_front({"slot": SAVES.CHECKPOINT, "info": checkpoint})
-	var local_offset: int = int(Time.get_time_zone_from_system()["bias"]) * 60
+	var entries := SAVES.manual_matches() if _writing else SAVES.saved_games()
 	for entry in entries:
 		var slot: String = entry["slot"]
 		var info: Dictionary = entry["info"]
@@ -110,7 +105,7 @@ func _update_rows() -> void:
 		var category: int = 1 if is_campaign else 3 if info.get("tutorial", false) else 2
 		if _filter.selected != 0 and (_filter.selected != category or info.has("error")):
 			continue
-		var title: String = SAVES.display_title(slot, info)
+		var title: String = entry.get("title", SAVES.display_title(slot, info))
 		var summary: String
 		if info.has("error"):
 			summary = str(info["error"])
@@ -120,8 +115,7 @@ func _update_rows() -> void:
 			if category == 2 and not layout.is_empty():
 				name_text += " · " + layout
 			var elapsed: int = maxi(0, int(info.get("elapsed", 0)))
-			var saved_at: String = Time.get_datetime_string_from_unix_time(int(info["saved_at"]) + local_offset, true)
-			summary = "%s  •  %02d:%02d  •  %s" % [name_text, elapsed / 60, elapsed % 60, saved_at.substr(0, 16)]
+			summary = "%s  •  %02d:%02d  •  %s" % [name_text, elapsed / 60, elapsed % 60, SAVES.local_saved_at(info)]
 		var caption: String = title + " — " + summary
 		var row: int = _rows.add_item(caption)
 		_rows.set_item_metadata(row, {"slot": slot, "title": title})

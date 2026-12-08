@@ -2,6 +2,7 @@
 
 ## Menu and saved games
 
+- 2026-12-08 - v0.240.0: Added independent named campaign runs, checkpoint loading/deletion and a shared save list. Existing runs keep their original files and appear as Original campaign. Verified legacy progress, run isolation, two-peer ENet and the 1024×680 campaign library on private Xvfb.
 - 2026-12-08 - v0.239.3: Grouped solo and network actions in right-hand submenus. Solo menus suspend simulation ticks across their dialogs without changing game speed. Clarified resume and exit; added save filters, local timestamps, and confirmed deletion of manual saves. Verified save compatibility and the 1024×680 menu flow on private Xvfb.
 
 ## Fortifications
