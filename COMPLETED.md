@@ -1,5 +1,9 @@
 # Solarchy — completed work
 
+## Stations
+
+- 2026-12-08 - v0.242.1: Trialed stations fixed over their stars while the hulls and ports still rotate. Verified colony deployment, mining and docking, native rendering and picking, and two-peer save restore. Kept the trial in its own change for easy reversion.
+
 ## Menu and saved games
 
 - 2026-12-08 - v0.242.0: Replaced the generic click with a confirmed queue cue, matched station queue icons to commands, and added occasional two-line ship introductions from the existing recordings. Added title flybys with the match engine sound and 4–20-second gaps. Verified native playback, icon matching and menu interaction, focused audio, solo saves and two-peer restore.

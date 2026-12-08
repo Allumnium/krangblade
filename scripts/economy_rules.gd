@@ -2664,14 +2664,14 @@ static func _convert_colony(state: Dictionary, ship: Dictionary, at: int) -> boo
 	return true # consumed to establish the colony
 
 # Colony remains a normal, vulnerable hull until the entire conversion is complete.
-# Once assembly starts only destruction can interrupt it. Follow the
-# normal station orbit without steering or consuming new movement orders.
+# Once assembly starts only destruction can interrupt it. Use the station
+# position without steering or consuming new movement orders.
 static func _work_colony(state: Dictionary, ship: Dictionary, dt: float) -> bool:
 	if colony_morphing(ship):
 		var site: int = int(ship["dest"])
-		var orbit: Vector2 = colony_station_position(state, site, float(state["elapsed"]), float(ship.get("unit_order", {}).get("orbit_phase", INF)))
-		ship["position"] = orbit
-		ship["navigation_target"] = orbit
+		var assembly_point: Vector2 = colony_station_position(state, site, float(state["elapsed"]), float(ship.get("unit_order", {}).get("orbit_phase", INF)))
+		ship["position"] = assembly_point
+		ship["navigation_target"] = assembly_point
 		ship["colony_transform_progress"] = minf(COLONY_TRANSFORM_TIME, float(ship["colony_transform_progress"]) + maxf(0.0, dt) * _player_factor(state, int(ship["owner"]), "rank_colony", 0.15))
 		return _convert_colony(state, ship, site) if float(ship["colony_transform_progress"]) + EPS >= COLONY_TRANSFORM_TIME else false
 	if ship.get("unit_order", {}).get("kind", "") != "colonize":
@@ -3937,44 +3937,15 @@ static func _advance(p: Dictionary, item: Dictionary, work_budget: float, yard_s
 	return float(item["progress"]) >= float(item["work"]) - EPS
 
 static func station_position(state: Dictionary, index: int, elapsed: float) -> Vector2:
-	if not has_station(state["planets"][index]):
-		return state["map"]["points"][index]
 	return colony_station_position(state, index, elapsed)
 
-# Same orbital geometry before and after settlement, with no launch slide.
-# Phase is simulation-owned and replicated in the active colonize order
-# during assembly, then in the station dictionary until its destruction.
-static func colony_station_position(state: Dictionary, index: int, elapsed: float, phase: float = INF) -> Vector2:
-	var center: Vector2 = state["map"]["points"][index]
-	if not is_finite(phase):
-		phase = float(state["planets"][index].get("station", {}).get("orbit_phase", float(index) * 2.399963))
-	var axis: Vector2 = Vector2.from_angle(phase + elapsed * 0.008)
-	return _colony_orbit_point(state, index, center, axis)
+# Star-centered trial: approach, assembly, stations and docking use the same
+# fixed point. Keep the time/phase contract for existing saves and callers.
+static func colony_station_position(state: Dictionary, index: int, _elapsed: float, _phase: float = INF) -> Vector2:
+	return state["map"]["points"][index]
 
-static func _colony_orbit_point(state: Dictionary, index: int, center: Vector2, axis: Vector2) -> Vector2:
-	# The orbital mining POI lies inside the belt, not on the system edge.
-	# Its navigation bisector must not shrink the physical station orbit.
-	# Generated systems have one canonical belt per star, even when depleted.
-	var fields: Array = state["map"].get("fields", [])
-	if index < fields.size():
-		var belt: Dictionary = fields[index]
-		var belt_radius: float = float(belt.get("orbit_radius", 0.0))
-		if int(belt.get("anchor", -1)) == index and belt.has("orbit_center") and belt_radius > EPS:
-			return center + axis * (belt_radius * 0.5)
-	# Legacy/synthetic maps without an orbital belt retain safe fallback geometry.
-	var graph: Dictionary = military_graph(state)
-	var safe: float = sqrt(float(graph["sector_inner_squared"][index]))
-	var radius: float = minf(STATION_ORBIT_RADIUS, maxf(safe * 0.5, safe - STATION_DOCK_RANGE - SHIPYARD_PORT_RADIUS))
-	return center + axis * radius
-
-# The nearest radial point on the normal orbit. Re-evaluate from the
-# actual hull position so detours never send it to the far side first.
-static func colony_approach_position(state: Dictionary, index: int, origin: Vector2) -> Vector2:
-	var center: Vector2 = state["map"]["points"][index]
-	var axis: Vector2 = center.direction_to(origin)
-	if axis.is_zero_approx():
-		return colony_station_position(state, index, float(state["elapsed"]))
-	return _colony_orbit_point(state, index, center, axis)
+static func colony_approach_position(state: Dictionary, index: int, _origin: Vector2) -> Vector2:
+	return colony_station_position(state, index, 0.0)
 
 static func shipyard_position(state: Dictionary, index: int, slot: int, elapsed: float) -> Vector2:
 	return shipyard_port_position(state, index, shipyard_port(state["planets"][index], slot), elapsed)

@@ -39,7 +39,9 @@ New maps with `stage_courier` place the courier at the escort agreement so allie
 
 Campaign victory writes the next chapter and `fleet` together. EconomyRules captures surviving player hulls and reassigns fresh simulation IDs on the next map, retaining `campaign_hull_id`, hull health and Marcus's missile inventory, level and upgrade IDs. Cargo, orders, temporary effects and non-player hulls stay behind. The level and upgrade fields are persisted but no XP or upgrade choices are awarded yet. Chapter 2 uses the authored arrival only for older chapter-only progress; older scripted endings where Marcus still flies a Scout swap it for the fighter at the handoff. Replays cannot edit the frontier, and checkpoint restores keep their in-match roster rather than rebuilding it.
 
-EconomyRules owns the optional `station.station_expansion` flag. The station queue sets it on completion; station destruction discards it with the station record. The normal station snapshot and fog observations carry it. `station_port_count` drives construction, markers, and picking; the extra ports leave the original orbital positions unchanged.
+EconomyRules owns the optional `station.station_expansion` flag. The station queue sets it on completion; station destruction discards it with the station record. The normal station snapshot and fog observations carry it. `station_port_count` drives construction, markers, and picking; the extra ports leave the original port slots unchanged.
+
+The star-centered station trial uses the system's star position for colony approach, assembly, stations and docking in both new and restored matches. Ports and the hull still rotate. Legacy orbital phase fields remain readable so removing the trial does not require a save migration.
 
 For circle guards, EconomyRules assigns each hull a `unit_order.rally_point` when accepting the order. It persists through interception and travels with the existing order snapshot; replacing the order discards it. The shared `point` and `radius` still define the defended area.
 

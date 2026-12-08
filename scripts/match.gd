@@ -7593,7 +7593,7 @@ func _prepare_world_lighting(state: Dictionary, points: Array, poses: Dictionary
 			var disc_radius: float = system_radius * float(body["size"]) * 0.55
 			if disc_radius > 0.0 and bounds.grow(disc_radius * 2.0).has_point(at):
 				_keep_near_light(blockers, [at, disc_radius, null, 0.0, center.distance_squared_to(at)])
-	# A station shadow follows its own observed orbital pose, not star sight.
+	# A station shadow follows its observed pose, not star sight.
 	for index in range(points.size()):
 		if not ECONOMY.has_station(station_view["planets"][index]):
 			continue
