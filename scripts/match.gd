@@ -3666,8 +3666,9 @@ func _execute_pending_command(point: Vector2, append: bool = false, minimap_hint
 		var field: int = int(minimap_hint.get("field", -1))
 		if minimap_hint.is_empty():
 			var node: int = ECONOMY.sector_at(graph, _world_point(point), ECONOMY.military_pois(state, _me()))
-			if node >= state["planets"].size():
-				field = node - state["planets"].size()
+			var generated_count: int = int(graph["system_count"])
+			if node >= generated_count:
+				field = node - generated_count
 		var eligible: Array[int] = []
 		for craft in _autocast_units(state, "collect"):
 			if ECONOMY.science_target_valid(state, graph, craft, field):
@@ -3843,7 +3844,7 @@ func _refresh_field_panels(state: Dictionary) -> void:
 		_refresh_command_mode()
 		return
 	var field: Dictionary = fog_state.field_view(state, selected_field, _map_size())
-	ship_title.text = _poi_name(state["planets"].size() + selected_field)
+	ship_title.text = _poi_name(ECONOMY.navigation_system_count(state["map"]) + selected_field)
 	if field.is_empty():
 		ship_detail.text = "Survey unavailable"
 		field_command_grid.hide()
@@ -3861,7 +3862,7 @@ func _refresh_field_panels(state: Dictionary) -> void:
 		ship_detail.text = "Metals ~%d%% · %s\nCrystals ~%d%% · %s" % [metals, UI_TEXT.resource_amount(float(stock["Metals"])), 100 - metals, UI_TEXT.resource_amount(float(stock["Crystals"]))]
 	var access_names: PackedStringArray = []
 	var graph: Dictionary = ECONOMY.military_graph(state)
-	for anchor in graph["adjacent"][state["planets"].size() + selected_field]:
+	for anchor in graph["adjacent"][int(graph["system_count"]) + selected_field]:
 		access_names.append(_poi_name(anchor))
 	ship_detail.tooltip_text = "%d chunks remaining · Access: %s" % [field["chunks"].size(), ", ".join(access_names)]
 	fleet_title.text = "Mining"
@@ -5697,12 +5698,12 @@ func _select_at(point: Vector2, additive: bool = false, double_click: bool = fal
 		if asteroid_hit.x >= 0:
 			selected_field = asteroid_hit.x
 			selected_rock = asteroid_hit.y
-		if hit >= state["planets"].size():
+		if hit >= int(graph["system_count"]):
 			hit = -1
 	# Direct star hits remain selectable independently of old sector geometry.
 	if selected_ship_id < 0 and selected_field < 0:
 		var closest: float = INF
-		for index in range(state["planets"].size()):
+		for index in range(int(graph["system_count"])):
 			if not fog_state.discovered(state, _me(), "planets", index):
 				continue
 			var distance: float = point.distance_to(_screen_point(state["map"]["points"][index]))
@@ -6319,11 +6320,12 @@ func _fighter_path(ship: Dictionary) -> Array[int]:
 	return path
 
 func _poi_name(node: int) -> String:
-	var count: int = (_state().get("planets", []) as Array).size()
+	var map_data: Dictionary = _state().get("map", {})
+	var count: int = ECONOMY.navigation_system_count(map_data)
 	if node < count:
 		return _system_name(node)
 	var index: int = node - count
-	var fields: Array = _state().get("map", {}).get("fields", [])
+	var fields: Array = map_data.get("fields", [])
 	return "Pulsar" if index < fields.size() and bool(fields[index].get("antimatter", false)) else "Asteroid Field"
 
 # UI cues are local, while world cues use the same authority snapshots as

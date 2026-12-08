@@ -2880,7 +2880,7 @@ static func can_transform_colony(state: Dictionary, graph: Dictionary, ship: Dic
 	if ship.get("kind", "") != "colony_ship" or not ship.get("route", []).is_empty() or ship.has("colony_transform_progress"):
 		return false
 	var node: int = local_sector(graph, ship)
-	return node >= 0 and node < state["planets"].size() and int(state["planets"][node]["owner"]) == 0 and not has_station(state["planets"][node]) and discovered(state, int(ship["owner"]), "planets", node)
+	return node >= 0 and node < navigation_system_count(state["map"]) and int(state["planets"][node]["owner"]) == 0 and not has_station(state["planets"][node]) and discovered(state, int(ship["owner"]), "planets", node)
 
 static func _convert_colony(state: Dictionary, ship: Dictionary, at: int) -> bool:
 	var colony: Dictionary = state["planets"][at]
@@ -5880,7 +5880,7 @@ static func _work_direct_control(state: Dictionary, graph: Dictionary, ship: Dic
 	# when there is one, otherwise retain the last valid navigation anchor.
 	var node: int = sector_at(graph, ship["position"], range(graph["points"].size()), int(ship["at"]))
 	if node >= 0:
-		ship["at"] = node if ship["kind"] in MILITARY_KINDS or node < state["planets"].size() else int(state["map"]["fields"][node - state["planets"].size()]["anchor"])
+		ship["at"] = node if ship["kind"] in MILITARY_KINDS else _civilian_navigation_anchor(state["map"], node)
 		if ship["kind"] in MILITARY_KINDS:
 			ship["dest"] = ship["at"]
 			ship["operation_target"] = ship["at"]
@@ -6427,7 +6427,7 @@ static func _stage_worker_field(state: Dictionary, miner: Dictionary, owner: int
 	return -1
 
 static func _stage_wait_point(state: Dictionary, graph: Dictionary, ship: Dictionary, miner: Dictionary, node: int, anchor: int, teams: Array[int], cache: Dictionary, threats: Dictionary) -> Vector2:
-	var field_index: int = node - state["planets"].size()
+	var field_index: int = node - navigation_system_count(state["map"])
 	var rock: Vector2 = miner.get("mining_target", miner["position"])
 	if miner.get("mining_mode", "") in ["return", "delivery"] and _cargo_total(miner) > EPS:
 		rock = miner["position"]
@@ -6583,7 +6583,7 @@ static func _best_mining_stage(state: Dictionary, graph: Dictionary, ship: Dicti
 		return [{}, INF]
 	var owner: int = int(ship["owner"])
 	var fields: Array = state["map"].get("fields", [])
-	var count: int = state["planets"].size()
+	var count: int = navigation_system_count(state["map"])
 	var best: Dictionary = {}
 	var best_score: float = INF
 	for i in range(fields.size()):
@@ -6638,8 +6638,6 @@ static func _best_mining_stage(state: Dictionary, graph: Dictionary, ship: Dicti
 # threshold is a full logistics hold, not an individual small fragment.
 static func _best_salvage_stage(state: Dictionary, graph: Dictionary, ship: Dictionary, teams: Array[int], cache: Dictionary, threats: Dictionary, cells: Dictionary, occupied: Dictionary, current: Array) -> Array:
 	var owner: int = int(ship["owner"])
-	var fields: Array = state["map"].get("fields", [])
-	var count: int = state["planets"].size()
 	var best: Dictionary = current[0]
 	var best_score: float = current[1]
 	var piles: Dictionary = state.get("salvage", {})
@@ -6662,7 +6660,7 @@ static func _best_salvage_stage(state: Dictionary, graph: Dictionary, ship: Dict
 		var node: int = patrol_node(state, graph, owner, point)
 		if node < 0:
 			continue
-		var anchor: int = node if node < count else int(fields[node - count]["anchor"])
+		var anchor: int = _civilian_navigation_anchor(state["map"], node)
 		if int(occupied.get(node, 0)) >= maxi(1, ceili(total / CARGO_CAPACITY)):
 			continue
 		var demand: float = 2.0 / (1.0 + float(occupied.get(node, 0)) * 4.0)
@@ -6702,7 +6700,7 @@ static func _work_resource_stage(state: Dictionary, graph: Dictionary, ship: Dic
 			return true
 		point = refreshed[1]
 	if not bool(stage.get("salvage_site", false)):
-		var field_index: int = node - state["planets"].size()
+		var field_index: int = node - navigation_system_count(state["map"])
 		if field_index >= 0 and field_index < _movement_fields.size():
 			var queue_point: Vector2 = _stage_queue_position(point, _movement_fields[field_index]["position"], int(stage.get("queue_rank", 0)))
 			if _point_clear_of_rocks(queue_point) and _salvage_safe(state, graph, owner, queue_point, node, threats):
@@ -6731,7 +6729,7 @@ static func _refresh_resource_stage(state: Dictionary, graph: Dictionary, ship: 
 	if bool(stage.get("salvage_site", false)):
 		available = _salvage_site_available(state, point)
 	else:
-		var field_index: int = node - state["planets"].size()
+		var field_index: int = node - navigation_system_count(state["map"])
 		var fields: Array = state["map"].get("fields", [])
 		if field_index >= 0 and field_index < fields.size():
 			var survey: Array = _survey_mining_stage(state, graph, ship, teams, cache, threats, stage, node, team, field_index, now)
@@ -8187,6 +8185,13 @@ static func sector_at(graph: Dictionary, position: Vector2, candidates: Array, p
 			best = distance
 	return hit
 
+static func navigation_system_count(map_data: Dictionary) -> int:
+	return (map_data.get("points", []) as Array).size()
+
+static func _civilian_navigation_anchor(map_data: Dictionary, node: int) -> int:
+	var count: int = navigation_system_count(map_data)
+	return node if node < count else int(map_data["fields"][node - count]["anchor"])
+
 static func military_graph(state: Dictionary) -> Dictionary:
 	var map_data: Dictionary = state["map"]
 	# Match topology is immutable; resource quantities can change in place.
@@ -8201,7 +8206,7 @@ static func military_graph(state: Dictionary) -> Dictionary:
 		for anchor in field_access_systems(state["map"], field):
 			edges.append([anchor, points.size()])
 		points.append(field["position"])
-	var count: int = map_data["points"].size()
+	var count: int = navigation_system_count(map_data)
 	for edge in map_data.get("field_edges", []):
 		edges.append([count + int(edge[0]), count + int(edge[1])])
 	var adjacent: Array = []
@@ -8215,7 +8220,7 @@ static func military_graph(state: Dictionary) -> Dictionary:
 	var sector_neighbors: Array = []
 	var sector_neighbor_squares: Array = []
 	for i in range(points.size()):
-		var radius: float = base_radius if i < (map_data["points"] as Array).size() else base_radius * 0.68
+		var radius: float = base_radius if i < count else base_radius * 0.68
 		sector_radii.append(radius)
 		var neighbors: Array[Vector2] = []
 		var squares: Array[float] = []
@@ -8229,7 +8234,7 @@ static func military_graph(state: Dictionary) -> Dictionary:
 		sector_neighbors.append(neighbors)
 		sector_neighbor_squares.append(squares)
 	cached_military_map = {"points": map_data["points"].duplicate(), "edges": map_data["edges"].duplicate(true), "field_positions": _field_positions(map_data), "field_edges": map_data.get("field_edges", []).duplicate(true), "size": map_data.get("size", MAP.SIZE)}
-	cached_military_graph = {"points": points, "edges": edges, "adjacent": adjacent, "paths": {}, "sector_radii": sector_radii, "sector_neighbors": sector_neighbors, "sector_neighbor_squares": sector_neighbor_squares, "system_count": map_data["points"].size(), "map_size": map_data.get("size", MAP.SIZE)}
+	cached_military_graph = {"points": points, "edges": edges, "adjacent": adjacent, "paths": {}, "sector_radii": sector_radii, "sector_neighbors": sector_neighbors, "sector_neighbor_squares": sector_neighbor_squares, "system_count": count, "map_size": map_data.get("size", MAP.SIZE)}
 	if map_data.has("regions"):
 		for key in ["regions", "gates"]:
 			cached_military_map[key] = map_data[key].duplicate(true)
@@ -8246,7 +8251,7 @@ static func _field_positions(map_data: Dictionary) -> Array:
 
 static func military_pois(state: Dictionary, player: int) -> Array[int]:
 	var result: Array[int] = []
-	var count: int = (state["planets"] as Array).size()
+	var count: int = navigation_system_count(state["map"])
 	for i in range(count):
 		if discovered(state, player, "planets", i):
 			result.append(i)
@@ -9459,9 +9464,8 @@ static func _manual_nav(state: Dictionary, graph: Dictionary, ship: Dictionary, 
 		return {"graph": graph, "node": node}
 	# Civilian work stores star indices; use star lanes for manual travel,
 	# then fly from the field's access star to the exact requested point.
-	var count: int = state["planets"].size()
-	if node >= count:
-		node = int(state["map"]["fields"][node - count]["anchor"])
+	var count: int = navigation_system_count(state["map"])
+	node = _civilian_navigation_anchor(state["map"], node)
 	if not graph.has("civilian_manual_nav"):
 		var adjacent: Array = []
 		for index in range(count):
@@ -9632,7 +9636,7 @@ static func _science_target_valid(state: Dictionary, graph: Dictionary, ship: Di
 	var field: Dictionary = fields[index]
 	if not bool(field.get("antimatter", false)) or float(field_inventory(field)[ANTIMATTER]) < 1.0 - EPS:
 		return false
-	var node: int = state["planets"].size() + index
+	var node: int = navigation_system_count(state["map"]) + index
 	var nav: Dictionary = _manual_nav(state, graph, ship, node)
 	return sector_contains(graph, node, ship["position"]) or _military_paths(nav["graph"], nav["node"])["distance"].has(int(ship["at"]))
 
@@ -10156,7 +10160,7 @@ static func _work_science(state: Dictionary, graph: Dictionary, ship: Dictionary
 		return true
 	var field: Dictionary = state["map"]["fields"][index]
 	var point: Vector2 = field["position"]
-	var node: int = state["planets"].size() + index
+	var node: int = navigation_system_count(state["map"]) + index
 	var reach: float = minf(100.0, float(field["radius"]) * 0.65)
 	if (ship["position"] as Vector2).distance_to(point) > reach + EPS:
 		_manual_travel(state, graph, ship, node, point, dt, reach * 0.65)
@@ -10917,7 +10921,7 @@ static func _valid_unit_order(state: Dictionary, graph: Dictionary, ship: Dictio
 		if ship["kind"] != "colony_ship":
 			return false
 		var node: int = sector_at(graph, unit_order_origin(state, graph, ship), military_pois(state, owner))
-		return node >= 0 and node < state["planets"].size() and int(state["planets"][node]["owner"]) == 0 and not has_station(state["planets"][node])
+		return node >= 0 and node < navigation_system_count(state["map"]) and int(state["planets"][node]["owner"]) == 0 and not has_station(state["planets"][node])
 	if kind == "unload":
 		return cargo_capacity(str(ship["kind"])) > EPS
 	if kind == "drop":
@@ -10947,7 +10951,7 @@ static func _valid_targeted_unit_order(state: Dictionary, graph: Dictionary, shi
 				return false
 			return fighter and military_pois(state, owner).has(target) and (not order.has("point") or (order["point"] is Vector2 and _position_target_valid(state, graph, owner, target, order["point"])))
 		"sector_entry":
-			if target < 0 or target >= state["planets"].size() or not military_pois(state, owner).has(target):
+			if target < 0 or target >= navigation_system_count(state["map"]) or not military_pois(state, owner).has(target):
 				return false
 			var nav: Dictionary = _manual_nav(state, graph, ship, target)
 			return sector_contains(graph, target, ship["position"]) or _military_paths(nav["graph"], nav["node"])["distance"].has(int(ship["at"]))
@@ -12734,7 +12738,7 @@ static func command_stop_units(state: Dictionary, player: int, ids: Array) -> bo
 		ship["laser_until"] = -1.0
 		ship["yard_target"] = -1
 		ship["yard_laser_until"] = -1.0
-		if sector >= 0 and (ship["kind"] in MILITARY_KINDS or sector < state["planets"].size()):
+		if sector >= 0 and (ship["kind"] in MILITARY_KINDS or sector < navigation_system_count(state["map"])):
 			ship["at"] = sector
 		_interrupt_work(ship)
 		_finish_manual(ship)
@@ -13014,6 +13018,7 @@ static func territory_influence(state: Dictionary, graph: Dictionary, known_pois
 	var result: Array[Dictionary] = []
 	for i in range(int(highway_regions(graph)["size"])):
 		result.append({})
+	var generated_count: int = navigation_system_count(state["map"])
 	for i in range(state["planets"].size()):
 		var system: Dictionary = state["planets"][i]
 		var owner: int = int(system["owner"])
@@ -13021,7 +13026,9 @@ static func territory_influence(state: Dictionary, graph: Dictionary, known_pois
 			continue
 		var points: int = system_presence_weight(system)
 		if points > 0:
-			result[i][owner] = points
+			var region: int = i if i < generated_count else influence_region(graph, station_position(state, i, 0.0))
+			if region >= 0:
+				result[region][owner] = int(result[region].get(owner, 0)) + points
 	var live_regions: Dictionary = {}
 	for ship in state["ships"]:
 		var owner: int = int(ship["owner"])
@@ -13710,7 +13717,7 @@ static func _auto_salvage_sectors(state: Dictionary, graph: Dictionary, owner: i
 		topology[origin] = candidates.keys()
 	var team: int = _combat_group(state, owner)
 	var known: Dictionary = {}
-	var planets: int = state["planets"].size()
+	var planets: int = navigation_system_count(state["map"])
 	for node in topology[origin]:
 		if node == origin:
 			continue
@@ -13868,7 +13875,7 @@ static func _approach_salvage(state: Dictionary, graph: Dictionary, ship: Dictio
 	# Keep civilian star anchors valid when crossing a field or sector.
 	var entered: int = sector_at(graph, ship["position"], reachable.keys(), sector)
 	if entered >= 0:
-		ship["at"] = entered if entered < state["planets"].size() else int(state["map"]["fields"][entered - state["planets"].size()]["anchor"])
+		ship["at"] = _civilian_navigation_anchor(state["map"], entered)
 		ship["auto_salvage_origin"] = entered
 
 # Tractor the claimed pile; idle civilians keep collecting or switch to delivery.
@@ -16292,7 +16299,7 @@ static func _ai_task_forces(state: Dictionary, graph: Dictionary, player: int, h
 			engaged = engaged or _engaged(craft)
 			spread = maxf(spread, center.distance_to(craft["position"]))
 		var phase: String = str(record.get("phase", "assemble"))
-		if phase == "withdraw" or not point.is_finite() or power < 1.5 or (target == -1 and node < state["planets"].size() and not _hostile_system(state, player, node) and not engaged):
+		if phase == "withdraw" or not point.is_finite() or power < 1.5 or (target == -1 and node < navigation_system_count(state["map"]) and not _hostile_system(state, player, node) and not engaged):
 			record["phase"] = "withdraw"
 			_ai_fleet_move(state, graph, player, ready, rally, "withdraw", false)
 			if not engaged and ready.all(func(craft: Dictionary) -> bool: return (craft["position"] as Vector2).distance_to(rally) <= AI_TASK_FORCE_RALLY * 1.8) and ready.size() == group.size():
@@ -17654,7 +17661,7 @@ static func _ai_assign_military(state: Dictionary, graph: Dictionary, player: in
 			command_fighters(state, player, [int(craft["id"])], target)
 
 static func _hostile_system(state: Dictionary, player: int, node: int) -> bool:
-	if node < 0 or node >= state["planets"].size():
+	if node < 0 or node >= navigation_system_count(state["map"]):
 		return false
 	var owner: int = int(state["planets"][node]["owner"])
 	return empires_hostile(state, player, owner)
@@ -20746,7 +20753,7 @@ static func _update_planet_blockades(state: Dictionary, graph: Dictionary) -> vo
 			continue
 		_ensure_position(graph["points"], craft)
 		var node: int = local_sector(graph, craft)
-		if node < 0 or node >= state["planets"].size():
+		if node < 0 or node >= navigation_system_count(state["map"]):
 			continue
 		var system: Dictionary = state["planets"][node]
 		var owner: int = int(system["owner"])
@@ -22427,7 +22434,7 @@ static func can_build_warp_gate(state: Dictionary, graph: Dictionary, ship: Dict
 	if not state.get("objectives", {}).get(owner, {}).get("rewards", []).has("warp_gate"):
 		return false
 	var node: int = sector_at(graph, ship["position"], military_pois(state, owner))
-	if node < 0 or node >= state["planets"].size() or int(state["planets"][node]["owner"]) != owner or not has_station(state["planets"][node]):
+	if node < 0 or node >= navigation_system_count(state["map"]) or int(state["planets"][node]["owner"]) != owner or not has_station(state["planets"][node]):
 		return false
 	for other in state["ships"]:
 		if other.get("kind", "") == "warp_gate" and int(other["owner"]) == owner and int(other["at"]) == node:

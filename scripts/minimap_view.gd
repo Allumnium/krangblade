@@ -89,7 +89,7 @@ func order_hint(mouse: InputEventMouseButton, state: Dictionary, pending_command
 	if not mouse.alt_pressed:
 		hint["regional_gate"] = REGIONAL_VIEW.hit(state["map"], mouse.position, func(p: Vector2) -> Vector2: return _minimap_point(p, area), area.size.x / map_size.call().x, func(id: int) -> bool: return not ECONOMY.regional_gate_connection(state, local_player.call(), id).is_empty(), true)
 	var graph: Dictionary = ECONOMY.military_graph(state)
-	var count: int = state["planets"].size()
+	var count: int = int(graph["system_count"])
 	var nearest: float = 5.0
 	var node_hit: int = -1
 	# Neutral star hits are contextual colony targets; other units retain
@@ -159,7 +159,7 @@ func draw(selected: int, selected_units: Array[int], selected_field: int, select
 	minimap.draw_rect(area, Color("#090f17"))
 	var graph: Dictionary = ECONOMY.military_graph(state)
 	var points: Array = graph["points"]
-	var count: int = state["planets"].size()
+	var count: int = int(graph["system_count"])
 	var viewer: int = local_player.call()
 	var locations: Array[Vector2] = []
 	var known: Array[bool] = []
@@ -190,7 +190,7 @@ func draw(selected: int, selected_units: Array[int], selected_field: int, select
 		if (i < count and i == selected and not station_selected and selected_units.is_empty() and selected_field < 0) or (i >= count and i - count == selected_field and selected_rock < 0 and bool(state["map"]["fields"][i - count].get("antimatter", false))):
 			minimap.draw_arc(locations[i], 4.5, 0.0, TAU, 12, HUD.ACCENT, 1.0, true)
 	var station_view: Dictionary = fog_state.station_observed_state(state, map_size.call())
-	for i in range(count):
+	for i in range(state["planets"].size()):
 		var system: Dictionary = station_view["planets"][i]
 		if not ECONOMY.has_station(system):
 			continue

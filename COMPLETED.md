@@ -1,5 +1,7 @@
 # Solarchy — completed work
 
+- 2026-12-08 - v0.243.37: Separated generated field navigation IDs from the mutable station roster. A focused scenario verified that adding a station leaves an existing field order valid at the same coordinates and preserves the civilian approach anchor. Regional solo and two-peer regional ENet passed.
+
 - 2026-12-08 - v0.243.36: Verified the append-only deep-space station record, exact location, two/four ports, zero base growth and Agriculture growth. Compact snapshot round-trips preserve destroyed site IDs and the generated map template. Focused economy, codec, regional solo and two-peer regional ENet passed; routes and the player order are still pending.
 
 - 2026-12-08 - v0.243.35: Shared the radial claim rule between the territory overlay and authority as groundwork for Found Station. Verified claim edges and same-faction overlap, Godot import, regional solo and two-peer ENet. Founding itself remains pending.

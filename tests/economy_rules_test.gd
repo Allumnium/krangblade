@@ -138,6 +138,16 @@ func _test_station_population_growth() -> void:
 	ECON._grow_station_populations(state, 37.5)
 	assert(is_equal_approx(float(home["population"]), 600.0))
 	assert(is_equal_approx(ECON.resident_tax_income(state, 1), 30.0))
+	state["fog_of_war"] = false
+	var graph: Dictionary = ECON.military_graph(state)
+	var field_node: int = int(graph["system_count"])
+	var field_point: Vector2 = state["map"]["fields"][0]["position"]
+	var fighter_id: int = int(state["next_id"])
+	state["next_id"] = fighter_id + 1
+	ECON._finish(state, 0, home, {"id": fighter_id, "kind": "fighter", "population_allocated": ECON.CREW_COSTS["fighter"]})
+	var fighter: Dictionary = state["ships"].back()
+	assert(ECON.command_fighters(state, 1, [fighter_id], field_node, true))
+	var field_order: Dictionary = fighter["unit_order"].duplicate()
 	var deep_space: Dictionary = state["planets"][1].duplicate(true)
 	var site_index: int = state["planets"].size()
 	var site: Vector2 = Vector2(12300.5, 2500.25)
@@ -147,6 +157,11 @@ func _test_station_population_growth() -> void:
 	deep_space["population"] = 30.0
 	deep_space["yards"].clear()
 	state["planets"].append(deep_space)
+	graph = ECON.military_graph(state)
+	assert(fighter["unit_order"] == field_order)
+	assert(ECON.unit_order_valid(state, graph, fighter, field_order, false))
+	assert(ECON.unit_order_point(state, graph, fighter, field_order) == field_point)
+	assert(ECON._manual_nav(state, graph, {"kind": "miner"}, field_node)["node"] == state["map"]["fields"][0]["anchor"])
 	assert(ECON.station_position(state, site_index, 0.0) == site)
 	assert(ECON.territory_is_claimed(state, site))
 	assert(ECON.station_port_count(deep_space) == 2)
@@ -162,7 +177,7 @@ func _test_station_population_growth() -> void:
 	assert(is_equal_approx(float(deep_space["population"]), residents + 2.0), "Deep-space residents grew from %s to %s" % [residents, deep_space["population"]])
 	deep_space["station"]["station_expansion"] = true
 	assert(ECON.station_port_count(deep_space) == 4)
-	print("PASS: flat agriculture, habitation, resident taxes and deep-space station growth and ports")
+	print("PASS: station demographics, ports and an existing field order after a station is added")
 
 func _test_attachment_lifecycle() -> void:
 	var state: Dictionary = _funded_fixture(_planetary_fixture(713, 2), {1: {"team": 1}, 2: {"team": 2}}, [1, 2], false)
