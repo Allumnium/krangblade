@@ -1,13 +1,16 @@
 extends Control
-## Title-screen-only presentation. No match state, input or simulation.
+## Title-screen-only flybys and lightweight combat. No live match state or input.
 const HULL_ART = preload("res://scripts/hull_art.gd")
 const ECONOMY = preload("res://scripts/economy_rules.gd")
 const BATCHES = preload("res://scripts/world_render_batches.gd")
 const SFX = preload("res://scripts/match_sfx.gd")
+const LOCOMOTION = preload("res://scripts/locomotion.gd")
 const MIN_GAP := 4.0
 const MAX_GAP := 20.0
 const STANDOFF := 76.0
-const SHOT_TIME := 0.23
+const COMBAT_SCALE := 0.29
+const MAX_FIGHT_TIME := 18.0
+const DEPART_SPEED := 225.0
 const BURST_TIME := 0.42
 
 enum Phase { GAP, PASS, APPROACH, SKIRMISH, DEPART }
@@ -24,29 +27,53 @@ class Fleet:
 		var offset := offsets[slot] * ship_scale
 		return lead + heading * offset.x + heading.orthogonal() * offset.y
 
+class Combatant:
+	var kind: String
+	var side: int
+	var tint: Color
+	var texture: Texture2D
+	var point: Vector2
+	var heading: Vector2
+	var velocity: Vector2
+	var turn_speed := 0.0
+	var hp: float
+	var mount: Dictionary
+	var blasters: int
+	var profile: Dictionary
+	var strafe: float
+	var target: Combatant
+	var target_point: Vector2
+	var target_velocity: Vector2
+	var cooldown: float
+	var volley := 0
+	var exit_heading: Vector2
+
+class Shot:
+	var kind: String
+	var heading: Vector2
+	var origin: Vector2
+	var endpoint: Vector2
+	var target: Combatant
+	var tint: Color
+	var damage: float
+	var time_left := ECONOMY.BLASTER_TRAVEL
+
 var mixer: SFX
 var art := HULL_ART.new()
 var batches := BATCHES.new()
 var rng := RandomNumberGenerator.new()
 var rotations: Array[String] = []
 var fleets: Array[Fleet] = []
+var combatants: Array[Combatant] = []
+var shots: Array[Shot] = []
+var bursts: Array[Vector3] = []
 var phase := Phase.GAP
 var gap_remaining: float
 var phase_time := 0.0
 var travel_time := 0.0
 var clock := 0.0
 var lane: Vector2
-var departure_offset: Vector2
 var ship_scale: float
-var winning_side: int
-var volley: int
-var shot_delay: float
-var shot_left := 0.0
-var shot_from: Vector2
-var shot_to: Vector2
-var shot_tint: Color
-var burst_left := 0.0
-var burst_point: Vector2
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -63,25 +90,33 @@ func _process(delta: float) -> void:
 			return
 		_start_event(_next_event())
 	phase_time += delta
-	burst_left = maxf(0.0, burst_left - delta)
 	var bounds := Rect2(Vector2.ZERO, size)
 	var audio_reach := maxf(1.0, size.length() * 0.57)
 	if mixer.world_center != bounds.get_center() or mixer.world_radius != audio_reach:
 		mixer.set_world_view(bounds.get_center(), audio_reach, 1.0, 1.0)
-	_place_fleets()
+	_advance_effects(delta)
 	match phase:
-		Phase.PASS, Phase.DEPART:
+		Phase.PASS:
+			_place_fleets()
 			if phase_time >= travel_time:
-				fleets.clear()
-				phase = Phase.GAP
-				gap_remaining = rng.randf_range(MIN_GAP, MAX_GAP)
+				_finish_event()
 		Phase.APPROACH:
+			_place_fleets()
 			if phase_time >= travel_time:
-				phase = Phase.SKIRMISH
-				phase_time = 0.0
+				_begin_skirmish()
 		Phase.SKIRMISH:
-			_advance_fire(delta)
+			_advance_skirmish(delta, bounds)
+		Phase.DEPART:
+			_advance_departure(delta, bounds)
 	_render(bounds, audio_reach)
+
+func _finish_event() -> void:
+	fleets.clear()
+	combatants.clear()
+	shots.clear()
+	bursts.clear()
+	phase = Phase.GAP
+	gap_remaining = rng.randf_range(MIN_GAP, MAX_GAP)
 
 func _next_event() -> String:
 	if rotations.is_empty():
@@ -99,22 +134,17 @@ func _start_event(event: String) -> void:
 	ship_scale = clampf(minf(size.x, size.y) / 650.0, 0.7, 1.2)
 	phase_time = 0.0
 	gap_remaining = 0.0
-	shot_left = 0.0
-	burst_left = 0.0
 	var anchor: Vector2
 	var speed := rng.randf_range(155.0, 225.0)
 	if event == "skirmish":
 		phase = Phase.APPROACH
-		lane = Vector2(rng.randf_range(0.74, 0.80), rng.randf_range(0.43, 0.62))
+		lane = Vector2(rng.randf_range(0.73, 0.77), rng.randf_range(0.40, 0.61))
 		anchor = size * lane
-		fleets = [_make_fleet(heading, 1, rng.randi_range(3, 5)),
+		fleets = [_make_fleet(heading, 1, rng.randi_range(3, 5), rng.randf() < 0.35),
 			_make_fleet(-heading, ECONOMY.PIRATE_OWNER, rng.randi_range(2, 4))]
 		var approach := maxf(anchor.distance_to(_offscreen(anchor, heading)),
 			anchor.distance_to(_offscreen(anchor, -heading))) - STANDOFF * ship_scale
 		travel_time = maxf(1.0, approach / speed)
-		winning_side = rng.randi_range(0, 1)
-		volley = 0
-		shot_delay = 0.30
 		return
 	phase = Phase.PASS
 	lane = Vector2(rng.randf_range(0.32, 0.68), rng.randf_range(0.24, 0.79))
@@ -158,59 +188,139 @@ func _place_fleets() -> void:
 	for fleet in fleets:
 		var heading := fleet.heading
 		var meeting := anchor - heading * STANDOFF * ship_scale
-		match phase:
-			Phase.PASS:
-				fleet.lead = _offscreen(anchor, -heading).lerp(_offscreen(anchor, heading), weight)
-			Phase.APPROACH:
-				fleet.lead = _offscreen(anchor, -heading).lerp(meeting, weight)
-			Phase.SKIRMISH:
-				var drift := sin(phase_time * 2.0) * 13.0 * ship_scale
-				fleet.lead = meeting + heading.orthogonal() * drift
-			Phase.DEPART:
-				var start := anchor + departure_offset
-				fleet.lead = start.lerp(_offscreen(start, heading), weight)
+		var destination := meeting if phase == Phase.APPROACH else _offscreen(anchor, heading)
+		var progress := weight * (1.0 + weight * (1.0 - weight)) if phase == Phase.APPROACH else weight
+		fleet.lead = _offscreen(anchor, -heading).lerp(destination, progress)
 
-func _advance_fire(delta: float) -> void:
-	if shot_left > 0.0:
-		shot_left -= delta
-		if shot_left <= 0.0:
-			_land_shot()
-		return
-	shot_delay -= delta
-	if shot_delay > 0.0:
-		return
-	var firing_side := volley % 2
-	var attacker := fleets[firing_side]
-	var defender := fleets[1 - firing_side]
-	var slot := rng.randi_range(0, attacker.kinds.size() - 1)
-	shot_from = attacker.point(slot, ship_scale) + attacker.heading * 10.0 * ship_scale
-	shot_to = defender.point(defender.kinds.size() - 1, ship_scale)
-	shot_tint = attacker.tint.lightened(0.55)
-	shot_left = SHOT_TIME
-	mixer.play_cue("blaster", 0.23, true, shot_from)
-
-func _land_shot() -> void:
-	var firing_side := volley % 2
-	var defender := fleets[1 - firing_side]
-	volley += 1
-	shot_delay = rng.randf_range(0.16, 0.32)
-	# Both sides trade opening shots; the picked winner always has an exit.
-	if volley <= 2 or (firing_side != winning_side and defender.kinds.size() <= 1):
-		return
-	defender.offsets.remove_at(defender.offsets.size() - 1)
-	defender.kinds.pop_back()
-	defender.textures.pop_back()
-	burst_left = BURST_TIME
-	burst_point = shot_to
-	mixer.play_cue("explosion_tiny", 0.17, true, burst_point)
-	if not defender.kinds.is_empty():
-		return
-	var survivor := fleets[winning_side]
-	fleets = [survivor]
-	departure_offset = survivor.lead - size * lane
-	travel_time = survivor.lead.distance_to(_offscreen(survivor.lead, survivor.heading)) / 225.0
+func _begin_skirmish() -> void:
+	for side in range(fleets.size()):
+		var fleet := fleets[side]
+		for slot in range(fleet.kinds.size()):
+			var ship := Combatant.new()
+			ship.kind = fleet.kinds[slot]
+			ship.side = side
+			ship.tint = fleet.tint
+			ship.texture = fleet.textures[slot]
+			ship.point = fleet.point(slot, ship_scale)
+			ship.heading = fleet.heading
+			ship.exit_heading = fleet.heading
+			ship.profile = ECONOMY.locomotion_profile(ship.kind)
+			ship.velocity = fleet.heading * float(ship.profile["forward"]) * COMBAT_SCALE * ship_scale
+			ship.hp = ECONOMY.ship_max_hp(ship.kind)
+			ship.mount = ECONOMY.weapon_mounts(ship.kind)[0]
+			ship.blasters = ECONOMY.blaster_count(ship.kind)
+			ship.strafe = 0.0 if slot == 0 else (0.34 if slot % 2 == 0 else -0.34)
+			ship.cooldown = rng.randf_range(0.05, 0.45)
+			combatants.append(ship)
+	fleets.clear()
+	phase = Phase.SKIRMISH
 	phase_time = 0.0
-	phase = Phase.DEPART
+
+func _advance_skirmish(delta: float, bounds: Rect2) -> void:
+	var sides := 0
+	for ship in combatants:
+		sides |= 1 << ship.side
+	if sides != 3 or phase_time >= MAX_FIGHT_TIME:
+		for ship in combatants:
+			ship.target = null
+		phase = Phase.DEPART
+		return
+	# Capture targeting and lead before updating any ship positions.
+	for ship in combatants:
+		var nearest: Combatant
+		var best := INF
+		for enemy in combatants:
+			if enemy.side == ship.side:
+				continue
+			var distance := ship.point.distance_squared_to(enemy.point)
+			if enemy == ship.target:
+				distance *= 0.65
+			if distance < best:
+				best = distance
+				nearest = enemy
+		ship.target = nearest
+		ship.target_point = nearest.point
+		ship.target_velocity = nearest.velocity
+	var arena := bounds.grow(-28.0 * ship_scale)
+	var zoom := COMBAT_SCALE * ship_scale
+	for ship in combatants:
+		var offset := ship.target_point - ship.point
+		var reach := float(ship.mount["range"]) * zoom
+		var forward := offset.normalized() if not offset.is_zero_approx() else ship.heading
+		var wanted := forward * (offset.length() - reach * ECONOMY.COMBAT_STANDOFF_RATIO) * 2.0
+		wanted += ship.target_velocity.limit_length(reach * 0.3)
+		wanted += forward.orthogonal() * ship.strafe * float(ship.profile["strafe"]) * zoom
+		for ally in combatants:
+			if ally == ship or ally.side != ship.side:
+				continue
+			var separation := ship.point - ally.point
+			var clearance := 27.0 * ship_scale
+			if separation.length_squared() < clearance * clearance:
+				wanted += separation.normalized() * (clearance - separation.length()) * 4.0
+		var goal := ship.point + wanted * 0.35
+		wanted = (goal.clamp(arena.position, arena.end) - ship.point) / 0.35
+		_steer(ship, forward, wanted, delta, zoom)
+	for ship in combatants:
+		_fire_blaster(ship, delta, zoom)
+
+func _steer(ship: Combatant, facing: Vector2, desired: Vector2, delta: float, zoom: float, speed_limit: float = 0.0) -> void:
+	var profile := ship.profile
+	var turn := LOCOMOTION.angular_step(ship.heading.angle(), ship.turn_speed, facing.angle(), profile["turn_speed"], profile["turn_acceleration"], delta)
+	ship.heading = Vector2.from_angle(turn.x)
+	ship.turn_speed = turn.y
+	var speed := maxf(speed_limit, float(profile["forward"]) * zoom)
+	var wanted := LOCOMOTION.directional_limit(desired, ship.heading, speed, float(profile["reverse"]) * zoom, float(profile["strafe"]) * zoom)
+	ship.velocity = LOCOMOTION.linear_step(ship.velocity, wanted, float(profile["acceleration"]) * zoom, float(profile["braking"]) * zoom, delta)
+	ship.point += ship.velocity * delta
+
+func _fire_blaster(ship: Combatant, delta: float, zoom: float) -> void:
+	ship.cooldown = maxf(0.0, ship.cooldown - delta)
+	var offset := ship.target.point - ship.point
+	if ship.cooldown > 0.0 or not ECONOMY.mount_can_fire(ship.mount, ship.heading, offset / zoom):
+		return
+	ship.volley = (ship.volley + 1) % ECONOMY.BLASTER_SHOTS
+	ship.cooldown = ECONOMY.BLASTER_SHOT_INTERVAL + (ECONOMY.BLASTER_PAUSE if ship.volley == 0 else 0.0)
+	var shot := Shot.new()
+	shot.target = ship.target
+	shot.kind = ship.kind
+	shot.heading = ship.heading
+	shot.origin = ship.point
+	shot.endpoint = shot.target.point
+	shot.damage = float(ship.mount["damage"]) * ship.blasters
+	shot.tint = ship.tint.lightened(0.45)
+	shots.append(shot)
+	mixer.play_cue("blaster", 0.19, true, shot.origin)
+
+func _advance_effects(delta: float) -> void:
+	for i in range(bursts.size() - 1, -1, -1):
+		bursts[i].z -= delta
+		if bursts[i].z <= 0.0:
+			bursts.remove_at(i)
+	for i in range(shots.size() - 1, -1, -1):
+		var shot := shots[i]
+		shot.time_left -= delta
+		if shot.target.hp > 0.0:
+			shot.endpoint = shot.target.point
+		if shot.time_left > 0.0:
+			continue
+		if shot.target.hp > 0.0:
+			shot.target.hp -= shot.damage
+			if shot.target.hp <= 0.0:
+				bursts.append(Vector3(shot.endpoint.x, shot.endpoint.y, BURST_TIME))
+				mixer.play_cue("explosion_tiny", 0.17, true, shot.endpoint)
+				shot.target.target = null
+				combatants.erase(shot.target)
+		shots.remove_at(i)
+
+func _advance_departure(delta: float, bounds: Rect2) -> void:
+	var exit_bounds := bounds.grow(90.0 * ship_scale)
+	for i in range(combatants.size() - 1, -1, -1):
+		var ship := combatants[i]
+		_steer(ship, ship.exit_heading, ship.exit_heading * DEPART_SPEED, delta, COMBAT_SCALE * ship_scale, DEPART_SPEED)
+		if not exit_bounds.has_point(ship.point) and ship.velocity.dot(ship.exit_heading) > 0.0:
+			combatants.remove_at(i)
+	if combatants.is_empty() and bursts.is_empty() and shots.is_empty():
+		_finish_event()
 
 func _render(bounds: Rect2, audio_reach: float) -> void:
 	batches.begin_frame()
@@ -231,22 +341,33 @@ func _render(bounds: Rect2, audio_reach: float) -> void:
 			batches.queue_exhaust(kind, point, fleet.heading, ship_scale, 0.54, side * 8 + slot, bounds, fleet.tint)
 			var angle := fleet.heading.angle() + HULL_ART.sprite_heading_offset(kind)
 			batches.queue_overview_hull(fleet.textures[slot], point, angle, art.ui_radius(kind) * ship_scale)
-	if shot_left > 0.0:
-		var tip := shot_from.lerp(shot_to, 1.0 - shot_left / SHOT_TIME)
-		var tail := tip - shot_from.direction_to(shot_to) * 14.0 * ship_scale
-		batches.queue_beam(tail, tip, shot_tint, 3.0 * ship_scale)
-		batches.queue_projectile(tip, 2.6 * ship_scale, Color("#fff1cc"))
-	if burst_left > 0.0:
-		var life := burst_left / BURST_TIME
+	for i in range(combatants.size()):
+		var ship := combatants[i]
+		if center.distance_squared_to(ship.point) < center.distance_squared_to(closest):
+			closest = ship.point
+		if not visible_bounds.has_point(ship.point):
+			continue
+		var thrust := clampf(ship.velocity.dot(ship.heading) / (COMBAT_SCALE * ship_scale * float(ship.profile["forward"])), 0.0, 1.0)
+		batches.queue_exhaust(ship.kind, ship.point, ship.heading, ship_scale, thrust * 0.60, i, bounds, ship.tint)
+		var angle := ship.heading.angle() + HULL_ART.sprite_heading_offset(ship.kind)
+		batches.queue_overview_hull(ship.texture, ship.point, angle, art.ui_radius(ship.kind) * ship_scale)
+	for shot in shots:
+		var travel := 1.0 - shot.time_left / ECONOMY.BLASTER_TRAVEL
+		batches.queue_blaster_volley(shot.kind, shot.origin, shot.endpoint, shot.heading, shot.tint, ship_scale, travel)
+	for burst in bursts:
+		var burst_point := Vector2(burst.x, burst.y)
+		var life := burst.z / BURST_TIME
 		batches.queue_lamp_glow(burst_point, (11.0 + 24.0 * (1.0 - life)) * ship_scale, Color("#ff9b45"), life)
 		batches.queue_projectile(burst_point, (4.0 + 10.0 * life) * ship_scale, Color(Color("#fff1cc"), life))
 	var gain := 0.0
-	if not fleets.is_empty():
+	if closest.is_finite():
 		gain = 0.45 * (1.0 - smoothstep(0.10, 1.0, closest.distance_to(center) / audio_reach))
 	mixer.set_thrust_gain(gain, closest if gain > 0.0 else null)
 	batches.flush_world(clock, art)
 
 func _exit_tree() -> void:
+	for ship in combatants:
+		ship.target = null
 	if is_instance_valid(mixer) and is_instance_valid(mixer.thrust_player):
 		mixer.stop_thrust()
 		mixer.stop_world_cues()

@@ -32,6 +32,7 @@ const ICONS = {
 # World overlays and scalable portraits still use their original textures.
 static var pixel_icons: Dictionary = {}
 static var button_focus_styles: Dictionary[Texture2D, StyleBoxTexture] = {}
+static var empty_button_focus := StyleBoxEmpty.new()
 
 # Keep stable simulation, network, hotkey and art IDs separate from captions.
 static func resource_name(resource: String) -> String:
@@ -110,8 +111,8 @@ static func _button_focus(face: StyleBoxTexture) -> StyleBoxTexture:
 		var bounds := Rect2i(Vector2i.ZERO, source.get_size())
 		var outline := Image.create_empty(bounds.size.x, bounds.size.y, false, Image.FORMAT_RGBA8)
 		# Trace the opaque face, not the soft glow baked into the artwork.
-		var samples := [Vector2i(-4, 0), Vector2i(4, 0), Vector2i(0, -4), Vector2i(0, 4),
-			Vector2i(-3, -3), Vector2i(3, -3), Vector2i(-3, 3), Vector2i(3, 3)]
+		var samples := [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN,
+			Vector2i(-1, -1), Vector2i(1, -1), Vector2i(-1, 1), Vector2i(1, 1)]
 		for y in range(bounds.size.y):
 			for x in range(bounds.size.x):
 				var point := Vector2i(x, y)
@@ -125,7 +126,7 @@ static func _button_focus(face: StyleBoxTexture) -> StyleBoxTexture:
 		var style: StyleBoxTexture = face.duplicate()
 		style.texture = ImageTexture.create_from_image(outline)
 		style.region_rect = Rect2(bounds)
-		style.modulate_color = Color("#a1edff")
+		style.modulate_color = Color("#a1edffd9")
 		style.set_content_margin_all(0)
 		button_focus_styles[face.texture] = style
 	return button_focus_styles[face.texture]
@@ -301,7 +302,7 @@ class MenuLight extends ColorRect:
 		shader_material.set_shader_parameter("reveal", value)
 
 	func sync_button(button: Button) -> void:
-		var highlighted: bool = not button.disabled and (button.is_hovered() or button.has_focus())
+		var highlighted: bool = not button.disabled and (button.is_hovered() or button.get_meta("menu_arrow_focus", false))
 		if highlighted == active:
 			return
 		active = highlighted
@@ -309,6 +310,59 @@ class MenuLight extends ColorRect:
 			sweep.kill()
 		sweep = create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 		sweep.tween_method(_set_reveal, reveal, 1.0 if active else 0.0, 0.48 if active else 0.15)
+
+class MenuFocus extends Node:
+	var arrow_event := 0
+	var focused: Button
+	var empty_focus: StyleBoxEmpty
+
+	func _ready() -> void:
+		process_mode = Node.PROCESS_MODE_ALWAYS
+		get_window().gui_focus_changed.connect(_focus_changed)
+
+	func _input(event: InputEvent) -> void:
+		if event is InputEventMouseButton and event.pressed:
+			arrow_event = 0
+			_set_focused(null)
+		elif event is InputEventKey and event.pressed:
+			if event.keycode not in [KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT]:
+				arrow_event = 0
+				return
+			var event_id := event.get_instance_id()
+			arrow_event = event_id
+			_set_focused(get_window().gui_get_focus_owner() as Button)
+			_clear_arrow_event.call_deferred(event_id)
+
+	func _clear_arrow_event(event_id: int) -> void:
+		if arrow_event == event_id:
+			arrow_event = 0
+
+	func _focus_changed(control: Control) -> void:
+		_set_focused(control as Button if arrow_event != 0 else null)
+
+	func _set_focused(button: Button) -> void:
+		if button == focused:
+			return
+		if is_instance_valid(focused):
+			focused.set_meta("menu_arrow_focus", false)
+			focused.add_theme_stylebox_override("focus", empty_focus)
+		focused = button if is_instance_valid(button) and button.has_meta("menu_focus_style") else null
+		if is_instance_valid(focused):
+			focused.set_meta("menu_arrow_focus", true)
+			focused.add_theme_stylebox_override("focus", focused.get_meta("menu_focus_style"))
+
+static func title_glint(label: Label) -> void:
+	var material := ShaderMaterial.new()
+	material.shader = MENU_SURFACE
+	material.set_shader_parameter("title_glyph", true)
+	material.set_shader_parameter("reveal", 0.0)
+	label.material = material
+	var sync_size := func() -> void: material.set_shader_parameter("surface_size", label.size)
+	label.resized.connect(sync_size)
+	sync_size.call()
+	var sweep := label.create_tween()
+	sweep.tween_interval(1.0)
+	sweep.tween_method(func(value: float) -> void: material.set_shader_parameter("reveal", value), 0.0, 1.0, 0.86)
 
 static func _menu_light(control: Control, is_panel: bool) -> MenuLight:
 	var light := MenuLight.new()
@@ -346,6 +400,14 @@ static func _install_button_light(button_id: int) -> void:
 	var button := instance_from_id(button_id) as Button
 	if not is_instance_valid(button) or not button.is_inside_tree():
 		return
+	var window := button.get_window()
+	if window.get_node_or_null("MenuFocusInput") == null:
+		var input := MenuFocus.new()
+		input.name = "MenuFocusInput"
+		input.empty_focus = empty_button_focus
+		window.add_child(input, false, Node.INTERNAL_MODE_FRONT)
+	button.set_meta("menu_focus_style", button.get_theme_stylebox("focus"))
+	button.add_theme_stylebox_override("focus", empty_button_focus)
 	var light := _menu_light(button, false)
 	button.draw.connect(light.sync_button.bind(button))
 	button.queue_redraw()

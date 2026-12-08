@@ -10,6 +10,7 @@
 
 ## Menu and saved games
 
+- 2026-12-08 - v0.243.5: Swept the title and subtitle glyph edges after one second, made menu focus outlines thinner and arrow-key-only, and replaced scripted flyby kills with hit-driven dogfights. Verified native title rendering at 1024×680 and 1440×900, menu input, combat and survivor departure, plus solo saves and two-peer restore.
 - 2026-12-08 - v0.243.4: Added all 30 supplied title splashes verbatim, keeping the original 30. Verified the widest of the 60 unique lines at peak pulse in native Godot at 1024×680 and 1440×900.
 - 2026-12-08 - v0.243.3: Enlarged title lettering by about 30% and title navigation by 50%; reduced the yellow splash by about 30%. Verified both expanded menus at 1024×680 and 1440×900 and fixed the deferred highlight callback for buttons freed during menu transitions.
 - 2026-12-08 - v0.243.2: Removed generic click and menu-hover cues; kept panel and confirmation sounds. Verified `queueAdd` for actual Options changes in the title menu and paused match, once at the end of a slider drag, with Effects mute respected. Production queue cues are unchanged.

@@ -5,6 +5,12 @@ const HUD = preload("res://scripts/ui_theme.gd")
 const HULL_ART = preload("res://scripts/hull_art.gd")
 const ECONOMY = preload("res://scripts/economy_rules.gd")
 const CELESTIAL_VIEW = preload("res://scripts/celestial_view.gd")
+const BLASTER_MUZZLES := {
+	"scout": [Vector2(11, 0)],
+	"fighter": [Vector2(1, -5), Vector2(1, 5)],
+	"cruiser": [Vector2(17, 0), Vector2(5, -10), Vector2(5, 10)],
+	"destroyer": [Vector2(34, -5), Vector2(34, 5), Vector2(14, -15), Vector2(14, 15)]
+}
 const CLOAK_OPACITY: float = 0.30
 const EXHAUST_SIZE_MULTIPLIER: float = 2.0
 var map_canvas: Control
@@ -534,6 +540,14 @@ func queue_beam(origin: Vector2, target: Vector2, tint: Color, width: float) -> 
 	if not bounds.intersects(Rect2(Vector2.ZERO, map_canvas.size), true):
 		return
 	beam_instances.append([Transform2D(axis.angle(), Vector2(length, width), 0.0, (origin + target) * 0.5), tint])
+
+func queue_blaster_volley(kind: String, start: Vector2, endpoint: Vector2, direction: Vector2, tint: Color, scale: float, travel: float) -> void:
+	var radius := clampf(scale * 0.9, 1.0, 3.5)
+	for mount: Vector2 in BLASTER_MUZZLES.get(kind, []):
+		var muzzle := start + (direction * mount.x + direction.orthogonal() * mount.y) * scale
+		var point := muzzle.lerp(endpoint, travel)
+		queue_projectile(point, radius * 1.8, Color(tint, 0.24))
+		queue_projectile(point, radius, tint)
 
 func queue_projectile(point: Vector2, radius: float, tint: Color) -> void:
 	if not Rect2(Vector2.ZERO, map_canvas.size).grow(radius).has_point(point):
