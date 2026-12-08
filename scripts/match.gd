@@ -7643,8 +7643,11 @@ func _cluster_flag_radius(count: int) -> float:
 func _overview_clusters(state: Dictionary, poses: Dictionary) -> Dictionary:
 	var markers: Dictionary = {}
 	var buckets: Dictionary = {}
+	var nearby_ships: Dictionary = {}
+	var eligible: Array[Dictionary] = []
 	var flag_radius: float = WORLD_RENDER_BATCHES.SHIP_FLAG_RADIUS
-	var merge_radius: float = flag_radius * lerpf(3.0, 8.0, WORLD_RENDER_BATCHES.ship_flag_opacity(_ship_scale()))
+	var base_radius: float = flag_radius * 3.0
+	var max_radius: float = lerpf(base_radius, flag_radius * 8.0, WORLD_RENDER_BATCHES.ship_flag_opacity(_ship_scale()))
 	for ship in state["ships"]:
 		var id: int = int(ship["id"])
 		if not poses.has(id) or not _ship_has_flag(ship) or ECONOMY.colony_morphing(ship):
@@ -7654,24 +7657,31 @@ func _overview_clusters(state: Dictionary, poses: Dictionary) -> Dictionary:
 			continue
 		var owner: int = int(ship["owner"])
 		var point: Vector2 = poses[id]["point"]
-		var cell := Vector2i(floori(point.x / merge_radius), floori(point.y / merge_radius))
+		var bucket := Vector3i(owner, floori(point.x / max_radius), floori(point.y / max_radius))
+		nearby_ships.get_or_add(bucket, []).append(point)
+		eligible.append(ship)
+	for ship in eligible:
+		var id: int = int(ship["id"])
+		var owner: int = int(ship["owner"])
+		var point: Vector2 = poses[id]["point"]
+		var bucket := Vector3i(owner, floori(point.x / max_radius), floori(point.y / max_radius))
 		var chosen: int = -1
-		var best: float = merge_radius * merge_radius
+		var best: float = INF
 		for x in range(-1, 2):
 			for y in range(-1, 2):
-				var lookup_bucket := Vector3i(owner, cell.x + x, cell.y + y)
+				var lookup_bucket := bucket + Vector3i(0, x, y)
 				for candidate in buckets.get(lookup_bucket, []):
-					var distance: float = point.distance_squared_to(markers[candidate]["anchor"])
-					if distance <= best and (chosen < 0 or distance < best or int(candidate) < chosen):
+					var anchor: Dictionary = markers[candidate]
+					var distance: float = point.distance_squared_to(anchor["anchor"])
+					if distance <= anchor["merge_radius_squared"] and (distance < best or (distance == best and int(candidate) < chosen)):
 						chosen = int(candidate)
 						best = distance
 		if chosen < 0:
 			chosen = id
-			var new_bucket := Vector3i(owner, cell.x, cell.y)
-			if not buckets.has(new_bucket):
-				buckets[new_bucket] = []
-			buckets[new_bucket].append(id)
-			markers[id] = {"anchor": point, "point": Vector2.ZERO, "count": 0, "id": id, "owner": owner, "priority": -1, "role": WORLD_RENDER_BATCHES.FLAG_COLONY, "members": []}
+			buckets.get_or_add(bucket, []).append(id)
+			var crowd: float = _overview_crowding(nearby_ships, bucket, point, max_radius)
+			var radius: float = lerpf(base_radius, max_radius, crowd)
+			markers[id] = {"anchor": point, "merge_radius_squared": radius * radius, "point": Vector2.ZERO, "count": 0, "id": id, "owner": owner, "priority": -1, "role": WORLD_RENDER_BATCHES.FLAG_COLONY, "members": []}
 		var marker: Dictionary = markers[chosen]
 		marker["point"] += point
 		marker["members"].append(id)
@@ -7684,6 +7694,20 @@ func _overview_clusters(state: Dictionary, poses: Dictionary) -> Dictionary:
 	for marker in markers.values():
 		marker["point"] /= float(marker["count"])
 	return markers
+
+# Count once per anchor, not per ship. Even in a dense blob, stop as soon
+# as the radius has reached its cap.
+func _overview_crowding(nearby_ships: Dictionary, bucket: Vector3i, point: Vector2, radius: float) -> float:
+	var count: int = 0
+	var radius_squared: float = radius * radius
+	for x in range(-1, 2):
+		for y in range(-1, 2):
+			for neighbor: Vector2 in nearby_ships.get(bucket + Vector3i(0, x, y), []):
+				if point.distance_squared_to(neighbor) <= radius_squared:
+					count += 1
+					if count >= 24:
+						return 1.0
+	return inverse_lerp(4.0, 24.0, maxf(4.0, float(count)))
 
 # The same marker layout serves rendering and picking. Commands that need
 # one physical entity use the stable representative; selection uses members.
