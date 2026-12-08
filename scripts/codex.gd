@@ -348,6 +348,7 @@ func _mining() -> void:
 func _trade() -> void:
 	_table(["Freighter mode", "Purpose"], [["Auto-Trade (T)", "Buy and sell with known non-hostile factions."], ["Auto-Logistics (G)", "Move resources within your team and support mining and construction."]])
 	_body("In Empire → Trade, enable imports and set import and export stock thresholds for each resource. Player imports are disabled by default. Trade permission starts enabled with the central Empire only; both sides must permit trade. Imperial administration consumes Metals and Crystals to keep its market supplied with buying opportunities. Warehouses increase storage. Trade with the central Empire earns favor.")
+	_note("Freighters prefer full loads and need at least half a hold of one resource to start a sale.")
 	_related([1, 3, 6, 10, 11])
 
 func _expansion() -> void:

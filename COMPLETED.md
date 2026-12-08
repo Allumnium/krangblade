@@ -1,5 +1,7 @@
 # Solarchy — completed work
 
+- v0.244.5: Show available residents / owned station capacity in the top bar. Freighters prefer full market loads and require half a hold of one resource to start a sale; qualified unloads can finish below half. Verified station demographics, market batch boundaries and settlement, rendered solo at 1024×680 and 1280×800, and two-peer ENet founding.
+
 - v0.244.4: Setup previews show neutral starting locations without faction assignments or territory colors. Unexplored shows only those locations; spawn assignment and Map Knowledge rerolls remain unchanged. Verified native setup, solo launch and two-peer ENet.
 
 - v0.244.3: Unexplored setup previews show opening fog for the local seat and hide full-map counts. Changing Map Knowledge rerolls the seed in either direction; the lobby host publishes seed and setting together. Verified rendered solo setup against opening match coverage and host/guest rules over two-peer ENet.
