@@ -429,17 +429,17 @@ func _test_station_expansion() -> void:
 	assert(not ECON.authority_operation_for(state, 1, 0, "attachment", "industry:5"))
 	ECON._work_station_queue(state, 0, station, 1000.0)
 	assert(station["yards"].size() == 6 and ECON.free_attachment_port(station) == 0)
-	var fifth_id: int = ECON.shipyard_target_id(0, 4)
-	var sixth_id: int = ECON.shipyard_target_id(0, 5)
+	var fifth_id: int = ECON.shipyard_target_id(state, 0, 4)
+	var sixth_id: int = ECON.shipyard_target_id(state, 0, 5)
 	var targets: Dictionary = ECON.service_targets(state)
 	var positions: Dictionary = {}
 	for slot in range(6):
-		var id: int = ECON.shipyard_target_id(0, slot)
+		var id: int = ECON.shipyard_target_id(state, 0, slot)
 		assert(ECON.shipyard_target_location(state, id) == Vector2i(0, slot))
 		assert(id != ECON.station_target_id(state, 0) and targets[id]["node"] == 0)
 		positions[targets[id]["position"]] = true
 	assert(positions.size() == 6)
-	assert(targets[ECON.shipyard_target_id(1, 0)]["node"] == 1)
+	assert(targets[ECON.shipyard_target_id(state, 1, 0)]["node"] == 1)
 	assert(ECON.enqueue(state, 1, 0, "miner", "", 5))
 	var sixth: Dictionary = station["yards"][5]
 	station["yards"][0]["rally"] = {"entity": sixth_id}
