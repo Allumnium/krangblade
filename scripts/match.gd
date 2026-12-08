@@ -1010,7 +1010,7 @@ func _build_map_layers() -> void:
 	logistics_view.configure(map_canvas)
 	objectives_overlay = Control.new()
 	map_canvas.add_child(objectives_overlay)
-	objectives_overlay.z_index = 3
+	objectives_overlay.z_index = 4
 	objectives_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	objectives_overlay.draw.connect(_draw_objectives_overlay)
 
@@ -2841,13 +2841,21 @@ func _draw_command_overlay_content(state: Dictionary) -> void:
 		var bar := Rect2(origin + Vector2(-18.0, -28.0), Vector2(36.0, 4.0))
 		queued_order_overlay.draw_rect(bar, Color("#18262c"))
 		queued_order_overlay.draw_rect(Rect2(bar.position, Vector2(bar.size.x * progress, bar.size.y)), Color("#65e6ff"))
+	var wall_axes: Dictionary
+	var wall_axes_ready: bool = false
 	for site in state["ships"]:
 		if int(site.get("owner", 0)) != _me() or not ECONOMY.is_static_structure(site) or ECONOMY.static_complete(site):
 			continue
 		var point: Vector2 = _screen_point(site["position"])
 		var scale: float = _ship_scale() * HULL_ART.visual_scale(str(site["kind"]))
 		if site["kind"] == "wall_segment" or viewport_bounds.grow(maxf(80.0, 80.0 * scale)).has_point(point):
-			structure_view.draw_static_construction(queued_order_overlay, site, point, scale, HUD.ACCENT)
+			var axis := Vector2.UP
+			if site["kind"] == "wall_node":
+				if not wall_axes_ready:
+					wall_axes = STRUCTURE_VIEW.wall_node_axes(state["ships"], hack_poses, _me())
+					wall_axes_ready = true
+				axis = STRUCTURE_VIEW.wall_node_direction(wall_axes, int(site["id"]))
+			structure_view.draw_static_construction(queued_order_overlay, site, point, scale, HUD.ACCENT, axis)
 	for ref in _selected_yards(state, true):
 		var rally: Dictionary = state["planets"][ref.x]["yards"][ref.y].get("rally", {})
 		if not rally.is_empty():
@@ -8033,6 +8041,8 @@ func _draw_map_content() -> void:
 	var hull_texture_cache: Dictionary = {}
 	var simulation_running: bool = int(state.get("time_speed", 1)) > 0
 	var preview_ship_id: int = selection_inspector.preview_id() if preview_rendering else -1
+	var wall_axes: Dictionary
+	var wall_axes_ready: bool = false
 	var selected_lookup: Dictionary = {}
 	for id in selected_units:
 		selected_lookup[id] = true
@@ -8055,6 +8065,11 @@ func _draw_map_content() -> void:
 			continue
 		var pose: Dictionary = pose_overrides.get(ship_id, base_pose)
 		var direction: Vector2 = pose["direction"]
+		if kind == "wall_node":
+			if not wall_axes_ready:
+				wall_axes = STRUCTURE_VIEW.wall_node_axes(state["ships"], poses)
+				wall_axes_ready = true
+			direction = STRUCTURE_VIEW.wall_node_direction(wall_axes, ship_id)
 		var owner: int = int(ship["owner"])
 		if ship_id == preview_ship_id:
 			selection_inspector.show_camera(direction)
@@ -8112,7 +8127,8 @@ func _draw_map_content() -> void:
 			continue
 		if ECONOMY.is_static_structure(ship) and not ECONOMY.static_complete(ship):
 			if owner != _me():
-				structure_view.draw_static_construction(map_canvas, ship, point, scale, empire)
+				var construction_axis: Vector2 = direction.normalized() if kind == "wall_node" else Vector2.UP
+				structure_view.draw_static_construction(map_canvas, ship, point, scale, empire, construction_axis)
 			continue
 		if kind == "warp_gate":
 			var gate_radius: float = 44.0 * scale
@@ -8188,9 +8204,7 @@ func _draw_map_content() -> void:
 		var tint: Color = _overview_flag_color(int(marker["owner"]))
 		var radius: float = _cluster_flag_radius(int(marker["count"]))
 		world_batches.queue_ship_flag(center, radius, Color(tint, flag_opacity), int(marker["role"]))
-		var count_text: String = str(marker["count"])
-		var text_width: float = font.get_string_size(count_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
-		map_canvas.draw_string(font, center + Vector2(-text_width * 0.5, -radius - 4.0), count_text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 13, Color(tint.lightened(0.3), flag_opacity))
+		world_batches.queue_fleet_count(center - Vector2(0.0, radius + 4.0), int(marker["count"]), Color(tint.lightened(0.3), flag_opacity))
 	# Council intelligence is an icon-only contact, never a fog reveal.
 	if not preview_rendering and not fog_state.observing and ECONOMY.faction_has_shared_technology(state, _me(), "pirate_early_warning"):
 		for ship in state["ships"]:

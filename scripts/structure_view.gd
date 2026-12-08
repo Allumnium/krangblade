@@ -141,6 +141,36 @@ static func draw_construction_shape(canvas: CanvasItem, hull: PackedVector2Array
 static func wall_field_width(scale: float) -> float:
 	return maxf(3.0, scale * 28.0)
 
+static func wall_node_axis(first: Vector2, second: Vector2 = Vector2.ZERO) -> Vector2:
+	if first.is_zero_approx():
+		return Vector2.RIGHT if second.is_zero_approx() else second
+	# The ports are symmetric. Average the segment axes, not two outward
+	# rays that cancel on a straight wall.
+	return (first - second if first.dot(second) < 0.0 else first + second).normalized()
+
+static func wall_node_axes(ships: Array, poses: Dictionary, local_owner: int = 0) -> Dictionary:
+	var axes: Dictionary = {}
+	for segment: Dictionary in ships:
+		if segment["kind"] != "wall_segment":
+			continue
+		var owned_ghost: bool = local_owner > 0 and int(segment["owner"]) == local_owner and not ECONOMY.static_complete(segment)
+		if not poses.has(int(segment["id"])) and not owned_ghost:
+			continue
+		var start: Vector2 = segment["wall_a"]
+		var end: Vector2 = segment["wall_b"]
+		var axis: Vector2 = start.direction_to(end)
+		if axis.is_zero_approx():
+			continue
+		axes.get_or_add(int(segment["wall_a_id"]), []).append(axis)
+		axes.get_or_add(int(segment["wall_b_id"]), []).append(-axis)
+	return axes
+
+static func wall_node_direction(axes: Dictionary, id: int) -> Vector2:
+	var connected: Array = axes.get(id, [])
+	if connected.is_empty():
+		return Vector2.RIGHT
+	return wall_node_axis(connected[0], connected[1] if connected.size() == 2 else Vector2.ZERO)
+
 func draw_wall_field(canvas: CanvasItem, a: Vector2, b: Vector2, scale: float, tint: Color, clock: float, progress: float, bounds: Rect2) -> void:
 	var width: float = wall_field_width(scale)
 	var length: float = a.distance_to(b)
@@ -165,7 +195,7 @@ func draw_wall_field(canvas: CanvasItem, a: Vector2, b: Vector2, scale: float, t
 	var pulse: float = 0.73 + 0.12 * sin(clock * 2.1)
 	canvas.draw_line(a, b, Color(blue.lerp(tint, 0.30), opacity * pulse), maxf(1.0, width * 0.12), true)
 
-func draw_static_construction(canvas: CanvasItem, site: Dictionary, point: Vector2, scale: float, tint: Color) -> void:
+func draw_static_construction(canvas: CanvasItem, site: Dictionary, point: Vector2, scale: float, tint: Color, axis: Vector2 = Vector2.UP) -> void:
 	var kind: String = str(site["kind"])
 	var hull: PackedVector2Array
 	if kind == "wall_segment":
@@ -175,7 +205,6 @@ func draw_static_construction(canvas: CanvasItem, site: Dictionary, point: Vecto
 		draw_wall_field(canvas, a, b, scale, tint, 0.0, progress * 0.45, canvas.get_viewport_rect())
 		return
 	else:
-		var axis: Vector2 = Vector2.UP
 		hull = hull_art.polygon(point, axis * scale, axis.orthogonal() * scale, HULL_ART.HULL_OUTLINES.get(kind, HULL_ART.FREIGHTER_OUTLINE))
 	draw_construction_shape(canvas, hull, float(site.get("build_progress", 0.0)), tint, 0.75 * scale)
 

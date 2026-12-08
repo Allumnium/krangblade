@@ -67,8 +67,13 @@ func draw_wall_preview(points: PackedVector2Array, canvas: CanvasItem) -> void:
 			continue
 		var side: Vector2 = a.direction_to(b).orthogonal() * width * 0.5
 		_draw_ghost_polygon(canvas, PackedVector2Array([a + side, b + side, b - side, a - side]), HUD.ACCENT)
-	for point in points:
-		draw_destination_ghost("wall_node", screen_point.call(point), Vector2.UP, HUD.ACCENT, canvas, true)
+	var closed: bool = points.size() > 2 and points[0] == points[-1]
+	var count: int = points.size() - int(closed)
+	for i in range(count):
+		var point: Vector2 = points[i]
+		var previous: Vector2 = point.direction_to(points[posmod(i - 1, count)]) if i > 0 or closed else Vector2.ZERO
+		var next: Vector2 = point.direction_to(points[(i + 1) % count]) if i + 1 < count or closed else Vector2.ZERO
+		draw_destination_ghost("wall_node", screen_point.call(point), STRUCTURE_VIEW.wall_node_axis(previous, next), HUD.ACCENT, canvas, true)
 
 func draw_sector_target(graph: Dictionary, node: int, tint: Color, drawn: Dictionary) -> void:
 	if node < 0 or node >= graph["points"].size() or drawn.has(node):
