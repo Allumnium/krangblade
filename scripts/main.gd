@@ -246,11 +246,13 @@ func _text(value: String, font_size: int = 18, color: Color = TEXT) -> Label:
 	label.add_theme_color_override("font_color", color)
 	return label
 
-func _button(title: String, handler: Callable) -> Button:
+func _button(title: String, handler: Callable, cue: String = "") -> Button:
 	var button := Button.new()
 	button.text = title
 	button.custom_minimum_size = Vector2(120, 40)
 	button.pressed.connect(handler)
+	if not cue.is_empty():
+		button.set_meta("menu_press_cue", cue)
 	if title in ["TUTORIAL", "CAMPAIGN", "SINGLE PLAYER", "MULTIPLAYER", "HOST GAME", "JOIN GAME", "START MATCH"]:
 		HUD.action(button)
 	return button
@@ -300,11 +302,11 @@ func _show_menu() -> void:
 	submenu.add_child(choices)
 	var single := _button("SINGLE PLAYER", func() -> void: _expand_menu(submenu, choices, [
 		["Campaign", _show_campaign_menu], ["Skirmish", _show_solo_setup],
-		["Tutorial", _start_tutorial], ["Load Game", _open_saved_games]]))
+		["Tutorial", _start_tutorial], ["Load Game", _open_saved_games]]), "menu_panel_open")
 	actions.add_child(single)
 	actions.add_child(_button("MULTIPLAYER", func() -> void: _expand_menu(submenu, choices, [
 		["Host Game", _show_multiplayer.bind(true)], ["Join Game", _show_multiplayer],
-		["Host Saved Game", _show_multiplayer.bind(true, true)]])))
+		["Host Saved Game", _show_multiplayer.bind(true, true)]]), "menu_panel_open"))
 	actions.add_child(_button("OPTIONS", _open_settings))
 	actions.add_child(_button("CODEX", _open_codex))
 	actions.add_child(_button("QUIT", func() -> void: get_tree().quit()))

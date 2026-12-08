@@ -6,13 +6,26 @@ const WORLD_VOICES: int = 20
 const UI_VOICES: int = 4
 const MINING_LOOP_PATH: String = "res://assets/sfx/ElevenLabs_audio_elevenlabs-sound-effects-v3_Continuous spac_2026-11-28T20_38_06.mp3"
 const MINING_LOOP = preload("res://assets/sfx/ElevenLabs_audio_elevenlabs-sound-effects-v3_Continuous spac_2026-11-28T20_38_06.mp3")
-const BLASTER_SOUND = preload("res://assets/sfx/blaster.mp3")
-const REPAIR_SOUND = preload("res://assets/sfx/healing-beam.mp3")
-const EXPLOSION_SOUNDS: Dictionary = {
+const CLICK_SOUND = preload("res://assets/sfx/click.mp3")
+const SHIELD_HIT_SOUND = preload("res://assets/sfx/shieldHit.wav")
+const RECORDED_CUES: Dictionary = {
+	"blaster": preload("res://assets/sfx/blaster.mp3"),
+	"repair": preload("res://assets/sfx/healing-beam.mp3"),
 	"explosion_tiny": preload("res://assets/sfx/explosion-tiny.mp3"),
 	"explosion_small": preload("res://assets/sfx/explosion-small.mp3"),
+	"explosion_ship": preload("res://assets/sfx/ship_explosion.mp3"),
 	"explosion_medium": preload("res://assets/sfx/explosion-medium.mp3"),
 	"explosion_large": preload("res://assets/sfx/explosion-large.mp3"),
+	"click": CLICK_SOUND,
+	"menu_press": CLICK_SOUND,
+	"menu_accept": preload("res://assets/sfx/accept.wav"),
+	"menu_panel_open": preload("res://assets/sfx/panel-open.mp3"),
+	"select": preload("res://assets/sfx/select_ui.wav"),
+	"notice": preload("res://assets/sfx/notification.mp3"),
+	"place": preload("res://assets/sfx/place.wav"),
+	"complete": preload("res://assets/sfx/upgrade.wav"),
+	"shield_impact": SHIELD_HIT_SOUND,
+	"arena_shield_hit": SHIELD_HIT_SOUND,
 }
 # Arena PA and crowd use independent non-spatial SFX voices. These assets
 # are only played in response to explicit arena events, never RTS damage.
@@ -65,21 +78,26 @@ const CUES: Dictionary = {
 	"missile": [0.62, 0.46, 3, 3],
 	"explosion_tiny": [0.20, 3.24, 2, 4],
 	"explosion_small": [0.55, 4.86, 4, 5],
+	"explosion_ship": [0.55, 0.55, 3, 5],
 	"explosion_medium": [0.75, 5.40, 3, 5],
 	"explosion_large": [1.0, 5.76, 2, 6],
 	"repair": [0.25, 0.085, 2, 0],
 	"tractor": [0.22, 0.075, 2, 0],
 	"resource_pickup": [0.20, 0.30, 2, 2],
-	"select": [0.075, 0.21, 2, 1],
+	"select": [0.075, 0.16, 2, 1],
 	"click": [0.07, 0.18, 2, 1],
 	"menu_hover": [0.052, 0.092, 1, 0],
 	"menu_press": [0.12, 0.25, 1, 2],
+	"menu_accept": [0.25, 0.18, 2, 3],
+	"menu_panel_open": [0.25, 0.50, 2, 1],
 	"order": [0.13, 0.23, 2, 2],
 	"queue": [0.19, 0.24, 2, 2],
+	"place": [0.08, 0.18, 1, 2],
 	"complete": [0.36, 0.28, 2, 3],
 	"ship_ready": [0.42, 0.25, 2, 3],
 	"warning": [0.36, 0.26, 1, 4],
 	"notice": [0.26, 0.22, 2, 3],
+	"shield_impact": [0.08, 0.32, 3, 2],
 	"objective_complete": [0.78, 0.33, 1, 6],
 	"objective_first": [1.10, 0.39, 1, 7],
 }
@@ -91,7 +109,7 @@ const REWARD_NOTES: Dictionary = {
 	"objective_first": [[0.0, 392.0, 0.32, 0.38], [0.085, 523.25, 0.37, 0.42], [0.17, 659.25, 0.40, 0.42], [0.255, 783.99, 0.43, 0.42], [0.36, 1046.50, 0.46, 0.70], [0.36, 523.25, 0.19, 0.70], [0.36, 659.25, 0.16, 0.70], [0.36, 261.63, 0.16, 0.68], [0.51, 1318.51, 0.19, 0.57]],
 }
 const REWARD_ORDER: Array[String] = ["", "notice", "objective_complete", "objective_first"]
-const MENU_CUES: Array[String] = ["menu_hover", "menu_press"]
+const MENU_CUES: Array[String] = ["menu_hover", "menu_press", "menu_accept", "menu_panel_open", "select"]
 var menu_only: bool = false
 var streams: Dictionary = {}
 var world_pool: Array[Dictionary] = []
@@ -125,40 +143,31 @@ func _ready() -> void:
 	for kind in CUES:
 		if menu_only and not MENU_CUES.has(kind):
 			continue
-		var variants: Array[AudioStream] = []
+		var replacement: AudioStream
 		for extension in ["wav", "mp3"]:
 			var path: String = "res://assets/sfx/%s.%s" % [kind, extension]
 			if not ResourceLoader.exists(path, "AudioStream"):
 				continue
-			var replacement := load(path) as AudioStream
+			replacement = load(path) as AudioStream
 			if replacement == null or replacement.get_length() <= 0.0:
+				push_warning("Invalid sound cue override: " + path)
+				replacement = null
 				continue
-			if replacement is AudioStreamMP3:
-				var mp3 := replacement.duplicate() as AudioStreamMP3
-				mp3.loop = false
-				replacement = mp3
-			elif replacement is AudioStreamWAV:
-				var wav := replacement.duplicate() as AudioStreamWAV
-				wav.loop_mode = AudioStreamWAV.LOOP_DISABLED
-				replacement = wav
-			variants.append(replacement)
 			break
-		if not variants.is_empty():
-			streams[kind] = variants
-			continue
-		if kind == "blaster":
-			var blaster: AudioStreamMP3 = BLASTER_SOUND.duplicate() as AudioStreamMP3
-			blaster.loop = false
-			variants.append(blaster)
-		elif kind == "repair":
-			var healing: AudioStreamMP3 = REPAIR_SOUND.duplicate() as AudioStreamMP3
-			healing.loop = false
-			variants.append(healing)
-		elif EXPLOSION_SOUNDS.has(kind):
-			var explosion: AudioStreamMP3 = EXPLOSION_SOUNDS[kind].duplicate() as AudioStreamMP3
-			explosion.loop = false
-			variants.append(explosion)
-		if variants.is_empty():
+		if replacement == null:
+			replacement = RECORDED_CUES.get(kind)
+		var variants: Array[AudioStream] = []
+		if replacement != null:
+			if replacement.get_length() <= 0.0:
+				push_error("Bundled sound cue has no playable duration: " + kind)
+				continue
+			var one_shot := replacement.duplicate() as AudioStream
+			if one_shot is AudioStreamMP3:
+				one_shot.loop = false
+			elif one_shot is AudioStreamWAV:
+				one_shot.loop_mode = AudioStreamWAV.LOOP_DISABLED
+			variants.append(one_shot)
+		else:
 			for variant in range(5 if kind in ["laser", "blaster", "missile"] else (3 if kind in ["repair", "tractor", "click", "select"] else 1)):
 				variants.append(_synthesize(kind, variant))
 		streams[kind] = variants
@@ -446,7 +455,7 @@ func offer(kind: String, gain: float, point: Variant = null) -> void:
 	candidates[kind] = values
 
 func flush() -> void:
-	for kind in ["explosion_large", "explosion_medium", "explosion_small", "explosion_tiny", "missile", "laser", "blaster", "repair", "tractor", "resource_pickup"]:
+	for kind in ["explosion_large", "explosion_medium", "explosion_ship", "explosion_small", "explosion_tiny", "missile", "laser", "blaster", "shield_impact", "repair", "tractor", "resource_pickup"]:
 		var values: Array = candidates.get(kind, [])
 		if values.is_empty():
 			continue

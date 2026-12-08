@@ -3791,7 +3791,58 @@ func _test_station_crystals() -> void:
 	assert(ECON.construction_cost({"conquest_rewards": ["cloak"]}, "scout", 1)["Crystals"] == 5.0)
 	print("PASS: no station baseline, planetary crystal rate, blockade and increased construction costs")
 
+class SnapshotSoundProbe extends Node:
+	var heard: Array[String] = []
+
+	func play_cue(cue: String) -> void:
+		heard.append(cue)
+
+	func offer(cue: String, _gain: float, _point: Vector2) -> void:
+		heard.append(cue)
+
+	func flush() -> void:
+		pass
+
+func _test_snapshot_sfx() -> void:
+	var tracker = preload("res://scripts/match_audio_tracker.gd").new()
+	var probe := SnapshotSoundProbe.new()
+	var ship := {"id": 10, "owner": 1, "kind": "fighter", "position": Vector2.ZERO, "shield_max": 100.0, "shield": 100.0}
+	var site := {"id": 11, "owner": 1, "kind": "defense_cannon", "position": Vector2.ZERO, "build_progress": 0.0}
+	var state := {"elapsed": 0.0, "ships": [ship], "planets": []}
+	var sample := func() -> void:
+		tracker.sync_upgrade_audio(state, 1, probe)
+		tracker.sync_world_audio(state, 1, Vector2.ZERO, 1000.0, 8.0, func(_state: Dictionary, craft: Dictionary) -> bool: return not craft.get("hidden", false), probe)
+	sample.call()
+	assert(probe.heard.is_empty())
+	state["elapsed"] = 0.1
+	state["ships"].append(site)
+	ship["shield"] = 0.0
+	ship["shield_hit"] = 0.0
+	sample.call()
+	assert(probe.heard == ["place", "shield_impact"])
+	probe.heard.clear()
+	state["elapsed"] = 0.2
+	ship["shield_hit"] = 0.1
+	sample.call()
+	sample.call()
+	assert(probe.heard.is_empty(), "Repeated site snapshots and hull-only hits must be silent.")
+	ship["shield"] = 50.0
+	state["elapsed"] = 0.3
+	sample.call()
+	ship["shield"] = 40.0
+	ship["shield_hit"] = 0.3
+	ship["hidden"] = true
+	state["elapsed"] = 0.4
+	sample.call()
+	ship.erase("hidden")
+	state["elapsed"] = 0.5
+	sample.call()
+	assert(probe.heard.is_empty(), "Hidden shield impacts must not play when revealed.")
+	probe.free()
+	print("PASS: construction placement and shield impact snapshot audio")
+
 func _test_sfx_rules() -> void:
+	_test_snapshot_sfx()
 	var mixer = preload("res://scripts/match_sfx.gd")
 	assert(mixer.spatial_gain(0.0, 1000.0, 8.0) > mixer.spatial_gain(800.0, 1000.0, 8.0))
 	assert(mixer.spatial_gain(0.0, 1000.0, 8.0) > mixer.spatial_gain(0.0, 1000.0, 1.0))
@@ -3808,14 +3859,16 @@ func _test_sfx_rules() -> void:
 	var tracker = preload("res://scripts/match_audio_tracker.gd")
 	assert(tracker.explosion_cue("probe") == "explosion_tiny")
 	for kind in ECON.SHIP_KINDS:
-		assert(tracker.explosion_cue(kind) == ["explosion_small", "explosion_medium", "explosion_large"][ECON.ship_size(kind) - 1])
+		assert(tracker.explosion_cue(kind) == ["explosion_ship", "explosion_medium", "explosion_large"][ECON.ship_size(kind) - 1])
 	for kind in ["station", "shipyard", "pirate_base", "warp_gate"]:
 		assert(tracker.explosion_cue(kind) == "explosion_large")
 	for kind in ["wall_segment", "resource_depot", "defense_cannon", "pds"]:
 		assert(tracker.explosion_cue(kind) == "explosion_medium")
 	assert(tracker.explosion_cue("wall_node") == "explosion_small")
-	for cue in mixer.EXPLOSION_SOUNDS:
-		assert(mixer.EXPLOSION_SOUNDS[cue].get_length() > 0.0)
+	for cue in mixer.CUES:
+		if not cue.begins_with("explosion_"):
+			continue
+		assert(mixer.RECORDED_CUES[cue].get_length() > 0.0)
 		for i in range(20):
 			instance.offer(cue, 1.0, Vector2.ZERO)
 		assert(instance.candidates[cue].size() == int(mixer.CUES[cue][2]))
@@ -4862,6 +4915,10 @@ func _test_civilian_threat_navigation() -> void:
 	print("PASS: civilian threat segment detours, outward escape, explicit orders and retreat exclusion")
 
 func _initialize() -> void:
+	if "--sfx-only" in OS.get_cmdline_user_args():
+		_test_sfx_rules()
+		quit()
+		return
 	if "--circle-guard-only" in OS.get_cmdline_user_args():
 		_test_circle_guard_formation()
 		quit()
