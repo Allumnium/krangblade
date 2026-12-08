@@ -8,6 +8,7 @@
 
 ## Map generation
 
+- 2026-12-08 - v0.243.16: Replaced nebula swirls with layered storm clouds and lowered ship top speed by 10% inside the gameplay outline. Verified native gas rendering at two scales, ordered and direct flight, and two-peer regional ENet.
 - 2026-12-08 - v0.243.14: Pruned narrow sections of procedural nebulae after carving star and gate clearances. Verified thin bridges and tails are removed, clouds still form between stars on 13 of 16 seeded maps, and regional solo and two-peer ENet pass.
 - 2026-12-08 - v0.243.12: Blended red, green and blue into slow nebula swirls without altering concealment. Verified native rendering at two zoom levels.
 - 2026-12-08 - v0.243.11: Blocked vision and sensors through nebulae, including far-side contacts, and feathered gas over the fog boundary. Verified solo sight/contact cases, two-peer regional ENet, and native fog-seam rendering at two zooms.

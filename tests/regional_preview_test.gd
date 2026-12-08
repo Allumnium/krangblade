@@ -78,11 +78,48 @@ func _run() -> void:
 	assert((craft["position"] as Vector2).distance_to(goal) < arrival.distance_to(goal))
 	assert(T.region_at(state["map"], craft["position"]) == destination)
 	print("PASS: terminal gate hold, no automatic return, unsurveyed local movement through actual match command dispatch")
+	_test_nebula_speed_cap()
 	print("PASS: regional selection in both modes, legacy/tutorial preservation, solo scene startup and session gateway transit")
 	session.leave_solo()
 	await process_frame
 	await process_frame
 	quit()
+
+func _test_nebula_speed_cap() -> void:
+	var players: Dictionary = {1: {"team": 1}, 2: {"team": 2}}
+	var data := M.generate(827, 2, "Hub", M.DEFAULT_PIRATES, {}, R.MODE_CONQUEST)
+	var state := E.create_match(data, players, [1, 2])
+	var craft: Dictionary = state["ships"][3]
+	var center: Vector2 = data["points"][0]
+	var region: Dictionary = data["regions"][T.region_at(data, center)]
+	var axis: Vector2 = center.direction_to(region["center"])
+	var target := center + axis * 4000.0
+	var cloud_center := center + axis * 1100.0
+	data["nebulae"] = [M.make_nebula(cloud_center, Vector2(360, 360), 0.0, 827)]
+	state["ships"] = [craft]
+	state["fog_of_war"] = false
+	for controlled in [false, true]:
+		craft["position"] = cloud_center
+		if controlled:
+			assert(E.authority_unit_orders_for(state, 1, [{"ids": [craft["id"]], "order": {"kind": "direct_control"}}], false))
+		else:
+			assert(E.authority_unit_orders_for(state, 1, [{"ids": [craft["id"]], "order": {"kind": "position", "target": 0, "point": target, "move_only": true}}], false))
+		var maximum := E.ship_speed(craft["kind"])
+		for inside in [true, false]:
+			var origin := cloud_center if inside else center + axis * 1800.0
+			craft["position"] = origin
+			craft["heading"] = axis
+			craft["motion_angular_velocity"] = 0.0
+			craft["cruise_time"] = 10.0
+			craft["cruise_heading"] = axis
+			craft["motion_velocity"] = axis * maximum
+			if controlled:
+				assert(E.authority_direct_input_for(state, 1, craft["id"], Vector3(0, 1, 0), target, false))
+			E.step(state, 0.1)
+			var speed: float = origin.distance_to(craft["position"]) / 0.1
+			var expected: float = maximum * (0.9 if inside else 1.0)
+			assert(absf(speed - expected) < 0.1, "Expected speed %.2f, got %.2f (direct=%s, nebula=%s)" % [expected, speed, controlled, inside])
+	print("PASS: nebulae cap ordered and directly controlled flight at 90%; clear space keeps full speed")
 
 func _test_combat_stance() -> void:
 	var miner := {"id": 1, "kind": "miner", "owner": 1, "aggressive_auto": true}

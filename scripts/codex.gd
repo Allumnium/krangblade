@@ -319,7 +319,7 @@ func _overview() -> void:
 	_body("The Northern Gate is offline. Survey the alternate route, then clear the gate with the relic fighter. Rearm at Meridian.")
 	_body("Chapter 2: screen Nadi's courier while her freighter salvages the wreck. Escort the freighter back or divert it around the patrol with Move waypoints.")
 	_body("Surviving ships carry into the next mission unless the story says they stay behind.")
-	_body("Nebulae block sight and sensors through them. Inside, sight is halved, sensors and active abilities are disabled, and shields drain.")
+	_body("Nebulae block sight and sensors through them. Inside, top speed drops %.0f%%, sight is halved, sensors and active abilities are disabled, and shields drain." % ((1.0 - E.NEBULA_SPEED_FACTOR) * 100.0))
 	_section("Multiplayer saves")
 	_body("The host saves while everyone is connected. In Host Saved Game, assign each guest a saved faction before resuming.")
 	_section("First steps")
