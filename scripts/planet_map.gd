@@ -339,6 +339,45 @@ static func nebula_at(map_data: Dictionary, point: Vector2) -> int:
 			return index
 	return -1
 
+static func nebulae_near(map_data: Dictionary, point: Vector2, reach: float) -> Array:
+	var nearby: Array = []
+	for cloud: Dictionary in map_data.get("nebulae", []):
+		var radius: float = float(cloud["radius"]) + reach
+		if point.distance_squared_to(cloud["center"]) <= radius * radius:
+			nearby.append(cloud)
+	return nearby
+
+static func nebula_clear_line(clouds: Array, origin: Vector2, target: Vector2, source_cloud: Dictionary) -> bool:
+	if origin == target:
+		return true
+	for cloud: Dictionary in clouds:
+		var center: Vector2 = cloud["center"]
+		var radius: float = cloud["radius"]
+		if Geometry2D.get_closest_point_to_segment(center, origin, target).distance_squared_to(center) > radius * radius:
+			continue
+		var outline: PackedVector2Array = cloud["outline"]
+		var starts_inside: bool = is_same(cloud, source_cloud)
+		var ends_inside: bool = target.distance_squared_to(center) <= radius * radius and Geometry2D.is_point_in_polygon(target, outline)
+		if ends_inside and not starts_inside:
+			return false
+		# An observer inside can look out through the near edge, but
+		# cannot see across another lobe of a concave cloud.
+		var allowed_crossings: int = 1 if starts_inside and not ends_inside else 0
+		var exit: Vector2 = Vector2.INF
+		for i in range(outline.size()):
+			var crossing: Variant = Geometry2D.segment_intersects_segment(origin, target, outline[i], outline[(i + 1) % outline.size()])
+			if crossing == null or (exit.is_finite() and exit.is_equal_approx(crossing)):
+				continue
+			if allowed_crossings == 0:
+				return false
+			exit = crossing
+			allowed_crossings -= 1
+	return true
+
+static func nebula_source(map_data: Dictionary, origin: Vector2) -> Dictionary:
+	var index: int = nebula_at(map_data, origin)
+	return map_data["nebulae"][index] if index >= 0 else {}
+
 static func _generated_nebulae(map_data: Dictionary, spacing: float) -> Array:
 	var noise := FastNoiseLite.new()
 	noise.seed = int(map_data["seed"]) ^ 0x4e454255

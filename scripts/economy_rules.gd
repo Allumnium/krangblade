@@ -684,17 +684,13 @@ static func _contact_in_range(map_data: Dictionary, from: Vector2, to: Vector2, 
 	var distance: float = from.distance_squared_to(to)
 	if distance > maxf(sight, sensor) * maxf(sight, sensor):
 		return false
-	var cloud: int = MAP.nebula_at(map_data, to)
-	if cloud >= 0:
-		return distance <= sight * sight and MAP.nebula_at(map_data, from) == cloud
-	return distance <= sight * sight or distance <= sensor * sensor
+	var source: Dictionary = MAP.nebula_source(map_data, from)
+	return (source.is_empty() or distance <= sight * sight) and MAP.nebula_clear_line(map_data.get("nebulae", []), from, to, source)
 
 static func _nebula_blocks_contact(map_data: Dictionary, from: Vector2, to: Vector2, sight: float) -> bool:
-	var source: int = MAP.nebula_at(map_data, from)
-	var target: int = MAP.nebula_at(map_data, to)
-	if target >= 0 and source != target:
-		return true
-	return source >= 0 and from.distance_squared_to(to) > pow(sight * NEBULA_VISION_FACTOR, 2.0)
+	var clouds: Array = map_data.get("nebulae", [])
+	var source: Dictionary = MAP.nebula_source(map_data, from)
+	return (not source.is_empty() and from.distance_squared_to(to) > pow(sight * NEBULA_VISION_FACTOR, 2.0)) or not MAP.nebula_clear_line(clouds, from, to, source)
 
 # Separate presentation query: sensor contacts never stamp fog or admit orders.
 # Bucket sources by maximum reach; each target checks at most nine buckets.
@@ -708,6 +704,7 @@ static func team_sensor_contacts(state: Dictionary, team: int, live: Dictionary,
 	var factors: Dictionary = {}
 	var bucket_size: float = 1.0
 	var map_data: Dictionary = state.get("map", {})
+	var clouds: Array = map_data.get("nebulae", [])
 	var regional: bool = map_data.has("regions")
 	for ship in state.get("ships", []):
 		var kind: String = str(ship["kind"])
@@ -748,7 +745,7 @@ static func team_sensor_contacts(state: Dictionary, team: int, live: Dictionary,
 		for y in range(-1, 2):
 			for x in range(-1, 2):
 				for source in buckets.get(center + Vector2i(x, y), []):
-					if (not regional or int(source[2]) == region_id) and position.distance_squared_to(source[0]) <= float(source[1]):
+					if (not regional or int(source[2]) == region_id) and position.distance_squared_to(source[0]) <= float(source[1]) and MAP.nebula_clear_line(clouds, source[0], position, {}):
 						detected = true
 						break
 				if detected:
@@ -1046,22 +1043,20 @@ static func _regional_team_vision(state: Dictionary, team: int, ship_cache: Vari
 # reference even if a query for another map replaces it.
 static var _nebula_mask_mutex := Mutex.new()
 static var _nebula_mask_outlines: Array = []
-static var _nebula_coverage: Array = []
+static var _nebula_coverage: Dictionary = {}
 
-static func _nebula_masks(clouds: Array) -> Array:
+static func _nebula_mask(clouds: Array) -> Dictionary:
 	_nebula_mask_mutex.lock()
 	if _nebula_mask_outlines == clouds:
 		var cached := _nebula_coverage
 		_nebula_mask_mutex.unlock()
 		return cached
 	_nebula_mask_mutex.unlock()
-	var masks: Array[Dictionary] = []
 	var union: Dictionary = {}
 	for cloud: Dictionary in clouds:
 		var outline: PackedVector2Array = cloud["outline"]
 		var center: Vector2 = cloud["center"]
 		var radius: float = cloud["radius"]
-		var rows: Dictionary = {}
 		for y in range(vision_cell(center - Vector2(0.0, radius)).y, vision_cell(center + Vector2(0.0, radius)).y + 1):
 			var scan: float = (float(y) + 0.5) * VISION_CELL
 			var intersections: Array[float] = []
@@ -1075,39 +1070,68 @@ static func _nebula_masks(clouds: Array) -> Array:
 				var first := ceili(intersections[i] / VISION_CELL - 0.5)
 				var last := floori(intersections[i + 1] / VISION_CELL - 0.5)
 				if first <= last:
-					_append_vision_span(rows, y, first, last)
 					_append_vision_span(union, y, first, last)
-		masks.append(_normalize_vision_rows(rows))
-	var coverage: Array = [_normalize_vision_rows(union), masks]
+	var coverage: Dictionary = _normalize_vision_rows(union)
 	_nebula_mask_mutex.lock()
 	_nebula_mask_outlines = clouds.duplicate(true)
 	_nebula_coverage = coverage
 	_nebula_mask_mutex.unlock()
 	return coverage
 
-static func _clip_nebula_vision(rows: Dictionary, clouds: Array, inside: Dictionary, shapes: Variant) -> Dictionary:
-	if clouds.is_empty():
-		return rows
-	var coverage := _nebula_masks(clouds)
-	var visible: Dictionary = vision_rows_difference(rows, coverage[0])
-	var masks: Array[Dictionary] = coverage[1]
-	for cloud in inside:
-		var stamps: Dictionary = {}
-		_stamp_cell_sources(stamps, inside[cloud], true, shapes)
-		for y in stamps:
-			for cover: Vector2i in masks[int(cloud)].get(y, []):
-				for span: Vector2i in stamps[y]:
-					var start := maxi(cover.x, span.x)
-					var end := mini(cover.y, span.y)
-					if start <= end:
-						_append_vision_span(visible, y, start, end)
-	return _normalize_vision_rows(visible) if not inside.is_empty() else visible
+static func _stamp_nebula_vision(rows: Dictionary, point: Vector2, radius: float, nearby: Array, source_cloud: Dictionary) -> void:
+	var disk: Dictionary = {}
+	_stamp_vision(disk, point, radius, true)
+	for y in disk:
+		for span: Vector2i in disk[y]:
+			var start: int = span.x
+			for x in range(span.x, span.y + 1):
+				var target := (Vector2(x, y) + Vector2.ONE * 0.5) * VISION_CELL
+				if not MAP.nebula_clear_line(nearby, point, target, source_cloud):
+					if start < x:
+						_append_vision_span(rows, y, start, x - 1)
+					start = x + 1
+			if start <= span.y:
+				_append_vision_span(rows, y, start, span.y)
+
+static func _append_nebula_sources(rows: Dictionary, sources: Dictionary, map_data: Dictionary, cache: Variant) -> void:
+	if sources.is_empty():
+		if cache != null:
+			cache.erase("nebula_stamps")
+		return
+	var previous: Dictionary = {}
+	var next: Dictionary = {}
+	var clouds: Array = map_data.get("nebulae", [])
+	if cache != null and cache.get("nebula_geometry") == clouds:
+		previous = cache.get("nebula_stamps", {})
+	for point: Vector2 in sources:
+		var source: Array = sources[point]
+		var key := Vector3(point.x, point.y, source[0])
+		var stamp: Dictionary = previous.get(key, {})
+		if stamp.is_empty():
+			_stamp_nebula_vision(stamp, point, source[0], source[1], source[2])
+		next[key] = stamp
+		for y in stamp:
+			if not rows.has(y):
+				rows[y] = []
+			rows[y].append_array(stamp[y])
+	if cache != null:
+		if cache.get("nebula_geometry") != clouds:
+			cache["nebula_geometry"] = clouds.duplicate(true)
+		cache["nebula_stamps"] = next
+
+static func _add_nebula_source(sources: Dictionary, map_data: Dictionary, point: Vector2, radius: float, source_cloud: Dictionary) -> bool:
+	var nearby := MAP.nebulae_near(map_data, point, radius)
+	if nearby.is_empty():
+		return false
+	if not sources.has(point) or float(sources[point][0]) < radius:
+		sources[point] = [radius, nearby, source_cloud]
+	return true
 
 static func visible_nebula_rows(map_data: Dictionary, live: Dictionary) -> Dictionary:
 	var clouds: Array = map_data.get("nebulae", [])
 	if clouds.is_empty() or live.is_empty():
 		return {}
-	var covered: Dictionary = _nebula_masks(clouds)[0]
+	var covered: Dictionary = _nebula_mask(clouds)
 	return vision_rows_difference(live, vision_rows_difference(live, covered))
 
 static func _team_vision_sources(state: Dictionary, team: int, ship_cache: Variant = null, row_mode: bool = false, region_id: int = -1) -> Dictionary:
@@ -1123,7 +1147,7 @@ static func _team_vision_sources(state: Dictionary, team: int, ship_cache: Varia
 			ship_cache["shapes"] = {}
 		shapes = ship_cache["shapes"]
 	var sources: Dictionary = {}
-	var inside: Dictionary = {}
+	var nebula_sources: Dictionary = {}
 	var map_data: Dictionary = state["map"]
 	var static_sources: Dictionary = {}
 	var owner_shares: Dictionary = {}
@@ -1144,15 +1168,16 @@ static func _team_vision_sources(state: Dictionary, team: int, ship_cache: Varia
 			factor = float(owner_sensor[owner])
 		var cell: Vector2i = vision_cell(ship["position"])
 		var radius: float = sight_radius(kind) * factor
-		var cloud: int = MAP.nebula_at(map_data, ship["position"])
-		if cloud >= 0:
+		var point: Vector2 = ship["position"]
+		var source_cloud := MAP.nebula_source(map_data, point)
+		if not source_cloud.is_empty():
 			if float(ship.get("hp", 1.0)) <= EPS:
 				continue
 			radius *= NEBULA_VISION_FACTOR
-			if not inside.has(cloud):
-				inside[cloud] = {}
-			var inner_sources: Dictionary = inside[cloud]
-			inner_sources[cell] = maxf(float(inner_sources.get(cell, 0.0)), radius)
+		var cell_center: Vector2 = (Vector2(cell) + Vector2.ONE * 0.5) * VISION_CELL
+		var origin: Vector2 = cell_center if source_cloud == MAP.nebula_source(map_data, cell_center) else point
+		if _add_nebula_source(nebula_sources, map_data, origin, radius, source_cloud):
+			continue
 		# Stationary walls/sites share the fixed coverage cache below.
 		# Rebuild source eligibility and cell/radius keys on every call.
 		if ship_cache != null and is_static_structure(ship):
@@ -1191,10 +1216,11 @@ static func _team_vision_sources(state: Dictionary, team: int, ship_cache: Varia
 		var weight: int = system_presence_weight(system)
 		if weight > 0:
 			var radius: float = territory_kernel_reach(base_radius, weight) + TERRITORY_VISION_MARGIN
-			if ship_cache == null:
-				_stamp_vision(cells, point, radius, row_mode)
-			else:
-				fixed_sources[point] = maxf(float(fixed_sources.get(point, 0.0)), radius)
+			if not _add_nebula_source(nebula_sources, map_data, point, radius, MAP.nebula_source(map_data, point)):
+				if ship_cache == null:
+					_stamp_vision(cells, point, radius, row_mode)
+				else:
+					fixed_sources[point] = maxf(float(fixed_sources.get(point, 0.0)), radius)
 		if has_station(system):
 			# Owned orbital resources remain visible without expanding territorial claims.
 			if index < belt_fields.size() and int(belt_fields[index].get("anchor", -1)) == index and belt_fields[index].has("orbit_center"):
@@ -1205,21 +1231,24 @@ static func _team_vision_sources(state: Dictionary, team: int, ship_cache: Varia
 					else:
 						cells[rock_cell] = true
 			var station: Vector2 = station_position(state, index, elapsed)
-			var station_sight: float = STATION_SIGHT * NEBULA_VISION_FACTOR if MAP.in_nebula(state["map"], station) else STATION_SIGHT
-			if ship_cache == null:
-				_stamp_vision(cells, station, station_sight, row_mode)
-			elif station.distance_to(point) + station_sight + VISION_CELL > float(fixed_sources.get(point, 0.0)):
-				# A conservative margin makes this a strict contained-disk test.
-				moving_sources.append(station)
-				moving_radii.append(station_sight)
+			var station_cloud := MAP.nebula_source(map_data, station)
+			var station_sight: float = STATION_SIGHT if station_cloud.is_empty() else STATION_SIGHT * NEBULA_VISION_FACTOR
+			if not _add_nebula_source(nebula_sources, map_data, station, station_sight, station_cloud):
+				if ship_cache == null:
+					_stamp_vision(cells, station, station_sight, row_mode)
+				elif station.distance_to(point) + station_sight + VISION_CELL > float(fixed_sources.get(point, 0.0)):
+					moving_sources.append(station)
+					moving_radii.append(station_sight)
 		for slot in range(system["yards"].size()):
 			var yard: Vector2 = shipyard_position(state, index, slot, elapsed)
+			if _add_nebula_source(nebula_sources, map_data, yard, YARD_SIGHT, MAP.nebula_source(map_data, yard)):
+				continue
 			if ship_cache == null:
 				_stamp_vision(cells, yard, YARD_SIGHT, row_mode)
 			elif yard.distance_to(point) + YARD_SIGHT + VISION_CELL > float(fixed_sources.get(point, 0.0)):
 				moving_sources.append(yard)
 				moving_radii.append(YARD_SIGHT)
-		if not system.get("pds", {}).is_empty():
+		if not system.get("pds", {}).is_empty() and not _add_nebula_source(nebula_sources, map_data, point, PDS_SIGHT, MAP.nebula_source(map_data, point)):
 			if ship_cache == null:
 				_stamp_vision(cells, point, PDS_SIGHT, row_mode)
 			else:
@@ -1248,7 +1277,8 @@ static func _team_vision_sources(state: Dictionary, team: int, ship_cache: Varia
 			_stamp_vision(cells, moving_sources[i], moving_radii[i], row_mode)
 	if not row_mode:
 		return cells
-	return _clip_nebula_vision(_normalize_vision_rows(cells), map_data.get("nebulae", []), inside, shapes)
+	_append_nebula_sources(cells, nebula_sources, map_data, ship_cache)
+	return _normalize_vision_rows(cells)
 
 static func team_vision_rows(state: Dictionary, team: int, ship_cache: Dictionary) -> Dictionary:
 	return team_vision(state, team, ship_cache, true)
@@ -1394,8 +1424,8 @@ static func _regional_observe(state: Dictionary, team: int, point: Vector2, radi
 static func _regional_contact(map_data: Dictionary, from: Vector2, to: Vector2, reach_squared: float, source_cloud: int) -> bool:
 	if from.distance_squared_to(to) > reach_squared:
 		return false
-	var cloud: int = MAP.nebula_at(map_data, to)
-	return cloud < 0 or cloud == source_cloud
+	var clouds: Array = map_data.get("nebulae", [])
+	return MAP.nebula_clear_line(clouds, from, to, clouds[source_cloud] if source_cloud >= 0 else {})
 
 static func update_exploration(state: Dictionary) -> void:
 	for i in range((state["planets"] as Array).size()):
@@ -10216,6 +10246,10 @@ static func command_attack(state: Dictionary, player: int, ids: Array, target_id
 	var units: Array = _owned_units(state, player, ids)
 	if units.is_empty() or units.any(func(craft: Dictionary) -> bool: return not armed(craft)):
 		return false
+	if bool(state.get("fog_of_war", DEFAULT_FOG_OF_WAR)) and not state.get("map", {}).get("nebulae", []).is_empty():
+		var team: int = _combat_group(state, player)
+		if not vision_rows_has(team_vision(state, team, null, true), vision_cell(target["position"])):
+			return false
 	if int(target.get("owner", 0)) == PIRATE_OWNER and not empires_hostile(state, player, PIRATE_OWNER):
 		if not state.has("pirate_provocations"):
 			state["pirate_provocations"] = {}
@@ -15062,15 +15096,17 @@ static func _combat_hull(state: Dictionary, frame: COMBAT_FRAME, ship: Dictionar
 		var contact: int = -1
 		if not peaceful:
 			var sight: float = sight_radius(str(ship["kind"]))
-			if MAP.in_nebula(state["map"], pos):
+			var source_cloud := MAP.nebula_source(state["map"], pos)
+			if not source_cloud.is_empty():
 				sight *= NEBULA_VISION_FACTOR
+			var nearby := MAP.nebulae_near(state["map"], pos, sight)
 			var nearest: float = sight * sight
 			var center: Vector2 = circle["point"]
 			var limit: float = float(circle["radius"])
 			for candidate in _stance_candidates(frame, pos, sight):
 				var id: int = int(candidate)
 				var distance: float = pos.distance_squared_to(frame.positions[id])
-				if distance <= nearest and (distance < nearest or contact == -1 or id < contact) and center.distance_squared_to(frame.positions[id]) <= limit * limit and _stance_valid(state, frame, team, id, pos):
+				if distance <= nearest and (distance < nearest or contact == -1 or id < contact) and center.distance_squared_to(frame.positions[id]) <= limit * limit and _stance_valid(state, frame, team, id, pos) and MAP.nebula_clear_line(nearby, pos, frame.positions[id], source_cloud):
 					nearest = distance
 					contact = id
 		ship["combat_target"] = contact if contact >= 0 else -1
@@ -18284,10 +18320,12 @@ static func _explore_mask(dim: Vector2i) -> PackedByteArray:
 	mask.resize(dim.x * dim.y)
 	return mask
 
-static func _explore_stamp(mask: PackedByteArray, dim: Vector2i, spacing: Vector2, point: Vector2, radius: float) -> PackedByteArray:
+static func _explore_stamp(mask: PackedByteArray, dim: Vector2i, spacing: Vector2, point: Vector2, radius: float, map_data: Dictionary = {}) -> PackedByteArray:
 	var low := Vector2i(maxi(0, floori((point.x - radius) / spacing.x)), maxi(0, floori((point.y - radius) / spacing.y)))
 	var high := Vector2i(mini(dim.x - 1, floori((point.x + radius) / spacing.x)), mini(dim.y - 1, floori((point.y + radius) / spacing.y)))
 	var squared: float = radius * radius
+	var nearby := MAP.nebulae_near(map_data, point, radius)
+	var cloud := MAP.nebula_source(map_data, point) if not nearby.is_empty() else {}
 	for y in range(low.y, high.y + 1):
 		var dy: float = (float(y) + 0.5) * spacing.y - point.y
 		var remaining: float = squared - dy * dy
@@ -18297,7 +18335,9 @@ static func _explore_stamp(mask: PackedByteArray, dim: Vector2i, spacing: Vector
 		var left: int = maxi(low.x, ceili((point.x - half) / spacing.x - 0.5))
 		var right: int = mini(high.x, floori((point.x + half) / spacing.x - 0.5))
 		for x in range(left, right + 1):
-			mask[y * dim.x + x] = 1
+			var index: int = y * dim.x + x
+			if mask[index] == 0 and (nearby.is_empty() or MAP.nebula_clear_line(nearby, point, (Vector2(x, y) + Vector2.ONE * 0.5) * spacing, cloud)):
+				mask[index] = 1
 	return mask
 
 static func _explore_union(first: PackedByteArray, second: PackedByteArray) -> PackedByteArray:
@@ -18321,6 +18361,7 @@ static func _explore_update_coverage(state: Dictionary, force: bool = false) -> 
 		var group: int = _combat_group(state, int(owner))
 		if group > 0 and not groups.has(group):
 			groups[group] = _explore_mask(dim)
+	var map_data: Dictionary = state["map"]
 	var sensors: Dictionary = {}
 	var factors: Dictionary = {}
 	for ship in state["ships"]:
@@ -18335,7 +18376,9 @@ static func _explore_update_coverage(state: Dictionary, force: bool = false) -> 
 			radius *= float(factors[owner])
 		if hull_in_nebula(state, ship):
 			radius *= NEBULA_VISION_FACTOR
-		var key: Vector2i = vision_cell(ship["position"])
+		var point: Vector2 = ship["position"]
+		var cell_center: Vector2 = (Vector2(vision_cell(point)) + Vector2.ONE * 0.5) * VISION_CELL
+		var key: Vector2 = cell_center if MAP.nebula_source(map_data, point) == MAP.nebula_source(map_data, cell_center) else point
 		if not sensors.has(group):
 			sensors[group] = {}
 		var by_cell: Dictionary = sensors[group]
@@ -18343,7 +18386,7 @@ static func _explore_update_coverage(state: Dictionary, force: bool = false) -> 
 	for group in sensors:
 		var mask: PackedByteArray = groups[group]
 		for cell in sensors[group]:
-			mask = _explore_stamp(mask, dim, spacing, (Vector2(cell) + Vector2.ONE * 0.5) * VISION_CELL, float(sensors[group][cell]))
+			mask = _explore_stamp(mask, dim, spacing, cell, float(sensors[group][cell]), map_data)
 		groups[group] = mask
 	var base_radius: float = territory_base_radius(state["map"])
 	for index in range(state["planets"].size()):
@@ -18355,13 +18398,15 @@ static func _explore_update_coverage(state: Dictionary, force: bool = false) -> 
 		var point: Vector2 = state["map"]["points"][index]
 		var weight: int = system_presence_weight(system)
 		if weight > 0:
-			mask = _explore_stamp(mask, dim, spacing, point, territory_kernel_reach(base_radius, weight) + TERRITORY_VISION_MARGIN)
+			mask = _explore_stamp(mask, dim, spacing, point, territory_kernel_reach(base_radius, weight) + TERRITORY_VISION_MARGIN, map_data)
 		if has_station(system):
-			mask = _explore_stamp(mask, dim, spacing, station_position(state, index, now), STATION_SIGHT)
+			var station: Vector2 = station_position(state, index, now)
+			var sight: float = STATION_SIGHT * NEBULA_VISION_FACTOR if MAP.in_nebula(map_data, station) else STATION_SIGHT
+			mask = _explore_stamp(mask, dim, spacing, station, sight, map_data)
 		for slot in range(system["yards"].size()):
-			mask = _explore_stamp(mask, dim, spacing, shipyard_position(state, index, slot, now), YARD_SIGHT)
+			mask = _explore_stamp(mask, dim, spacing, shipyard_position(state, index, slot, now), YARD_SIGHT, map_data)
 		if not system.get("pds", {}).is_empty():
-			mask = _explore_stamp(mask, dim, spacing, point, PDS_SIGHT)
+			mask = _explore_stamp(mask, dim, spacing, point, PDS_SIGHT, map_data)
 		groups[group] = mask
 	var live: Dictionary = {}
 	for group in groups:
@@ -22543,7 +22588,7 @@ static func _cloud_visible_to_team(state: Dictionary, point: Vector2, team: int)
 		var factor: float = _player_factor(state, owner, "rank_sensor", 0.10) if military_hull(kind) else 1.0
 		var sight: float = sight_radius(kind) * factor * NEBULA_VISION_FACTOR
 		var origin: Vector2 = source["position"]
-		if origin.distance_squared_to(point) <= sight * sight and MAP.nebula_at(map_data, origin) == cloud:
+		if origin.distance_squared_to(point) <= sight * sight and MAP.nebula_at(map_data, origin) == cloud and MAP.nebula_clear_line(map_data["nebulae"], origin, point, map_data["nebulae"][cloud]):
 			return true
 	return false
 
