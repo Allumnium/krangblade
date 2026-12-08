@@ -1,5 +1,21 @@
 # Fleet performance baseline
 
+## v0.243.30 — reuse nebula sight witnesses during combat (2026-12-08)
+
+Stance and mount checks reuse the same cloud-visibility result for a target and viewing team within one combat pass. Cloak visibility remains live; the cache is discarded before the next pass. Maps without clouds skip the cache.
+
+Matched Windows Godot 4.7.2 headless runs, seed 827, 400 starting Fighters across eight hostile sides, 40 batches at 1×. Spread fleets start on an 800-unit ring around the same cloud edge. The clear control uses the dense starting positions with the clouds removed.
+
+| Workload | Batch p95 before → after | Combat p95 before → after | Batches over 100 ms |
+| --- | ---: | ---: | ---: |
+| Dense cloud edge | 292.56 → 209.03 ms | 244.22 → 173.97 ms | 37 → 37 |
+| Spread cloud edge | 626.85 → 308.88 ms | 593.58 → 275.91 ms | 35 → 32 |
+| Clear-space control | 151.65 → 135.49 ms | 112.53 → 101.63 ms | 24 → 10 |
+
+Eight full-state replay checkpoints matched per workload. The clear control is a guard against a regression, not evidence of a general speedup: separate runs varied. Both cloud-edge workloads still miss the 100 ms budget.
+
+Not shipped: trying the previous blocking edge first for each exterior fog sample increased native vision p95 (41.68–41.98 to 44.35–45.49 ms). Whole-frame p95 varied across repeats, including a large baseline inspector spike; no reproducible client FPS improvement. Moving a range rejection earlier in the authority witness scan also worsened the dense case, despite reducing the spread case's p95.
+
 ## v0.243.28 — exact nebula disk reuse (2026-12-08)
 
 Reuse cached disk row widths at exact cell centers and skip exterior rays that stay on the same side of every retained cloud edge. Keep complete clipped stamps reusable across updates. A rejected experiment skipped already-covered rows but discarded partial stamps, worsening native cloud-edge vision p95 from 50.29 to 165.00 ms.

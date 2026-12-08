@@ -1,5 +1,7 @@
 # Solarchy — completed work
 
+- 2026-12-08 - v0.243.30: Reused same-cloud sight checks within each combat pass. Verified identical battle replays, regional solo and two-peer ENet; 400-hull cloud-edge batch p95 improved in dense and spread formations. See [fleet benchmarks](PERFORMANCE.md).
+
 - 2026-12-08 - v0.243.29: Widened overview ship-icon grouping as hulls fade out. A 36-scout cluster went from five icons to one; native checks at 1280x720 and 1024x680 preserved separate ships and grouped click/double-click selection. Import, regional solo and two-peer ENet passed.
 
 - 2026-12-08 - v0.243.23: Removed the 13 GDScript load warnings shown in the skirmish screenshot without changing behavior. The isolated regional debugger run dropped from 110 warnings to 97; regional solo and two-peer ENet passed.

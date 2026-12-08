@@ -14601,6 +14601,7 @@ static func _build_combat_frame(state: Dictionary, graph: Dictionary, ships: Arr
 		threat_index["snapshot"] = {"sectors": threat_sectors, "cells": threat_cells, "positions": threat_positions, "teams": threat_teams, "ids": threat_ids}
 		threat_index["count"] = threat_count
 	var frame := COMBAT_FRAME.new()
+	frame.has_nebulae = not state.get("map", {}).get("nebulae", []).is_empty()
 	if threat_only:
 		return frame
 	frame.positions = positions
@@ -14752,9 +14753,17 @@ static func _stance_valid(state: Dictionary, frame: COMBAT_FRAME, team: int, tar
 	var other_team: int = int(frame.team_by_id.get(target, 0))
 	if other_team <= 0 or not _same_playable_region(state, origin, point) or not _combat_groups_hostile(state, team, other_team):
 		return false
-	if frame.by_id.has(target):
+	if not frame.has_nebulae:
+		return not frame.by_id.has(target) or _ship_visible_with_cloud(state, frame.by_id[target], team, true)
+	if not point.is_finite() and frame.by_id.has(target):
 		return ship_visible_to_team(state, frame.by_id[target], team, point)
-	return _cloud_visible_to_team(state, point, team)
+	var witnesses: Dictionary = frame.cloud_witnesses.get_or_add(target, {})
+	if not witnesses.has(team):
+		witnesses[team] = _cloud_visible_to_team(state, point, team)
+	var cloud_visible: bool = witnesses[team]
+	if frame.by_id.has(target):
+		return _ship_visible_with_cloud(state, frame.by_id[target], team, cloud_visible)
+	return cloud_visible
 
 static func _stance_candidates(frame: COMBAT_FRAME, pos: Vector2, radius: float, state: Dictionary = {}, hostile_to: int = 0) -> Array:
 	if not frame.stance_cells_ready:
@@ -22736,10 +22745,12 @@ static func _cloud_visible_to_team(state: Dictionary, point: Vector2, team: int)
 	return false
 
 static func ship_visible_to_team(state: Dictionary, ship: Dictionary, team: int, point: Vector2 = Vector2.INF) -> bool:
-	var cloaked: bool = bool(ship.get("cloaked", false))
-	if not _cloud_visible_to_team(state, point if point.is_finite() else ship.get("position", Vector2.INF), team):
+	return _ship_visible_with_cloud(state, ship, team, _cloud_visible_to_team(state, point if point.is_finite() else ship.get("position", Vector2.INF), team))
+
+static func _ship_visible_with_cloud(state: Dictionary, ship: Dictionary, team: int, cloud_visible: bool) -> bool:
+	if not cloud_visible:
 		return _shares_group_vision(state, team, _combat_group(state, int(ship.get("owner", -1))))
-	if not cloaked or team == PIRATE_COMBAT_GROUP:
+	if not bool(ship.get("cloaked", false)) or team == PIRATE_COMBAT_GROUP:
 		return true
 	if _shares_group_vision(state, team, _combat_group(state, int(ship.get("owner", -1)))):
 		return true
