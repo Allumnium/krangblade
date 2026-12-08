@@ -194,13 +194,11 @@ static func terrain_footprint(chunks: Array, offset: Vector2, scale: float, tint
 		colors.append(_rock_marker_color(rock["resource"], tint))
 	return {"segments": segments, "colors": colors}
 
-func draw_asteroid_chunks(field: Dictionary, viewport_bounds: Rect2, render_scale: float, map_canvas: Control, screen_center: Vector2, world_center: Vector2, projection_fit: float, projection_zoom: float, _shading: float = 1.0, rotation_time: float = 0.0, field_index: int = -1, orbit_transforms: Array[Transform2D] = []) -> void:
+func draw_asteroid_chunks(field: Dictionary, viewport_bounds: Rect2, render_scale: float, map_canvas: Control, screen_center: Vector2, world_center: Vector2, projection_fit: float, projection_zoom: float, rotation_time: float = 0.0, field_index: int = -1, orbit_transforms: Array[Transform2D] = []) -> void:
 	var chunks: Array = field["chunks"]
 	var sprite_vertices := PackedVector3Array()
 	var sprite_colors := PackedColorArray()
 	var sprite_uvs := PackedVector2Array()
-	var distant_segments := PackedVector2Array()
-	var distant_colors := PackedColorArray()
 	var pixel: Vector2 = Vector2(0.5, 0.5) / Vector2(ROCK_ATLAS.get_size())
 	for chunk in chunks:
 		var shape_key := Vector2i(field_index, int(chunk["id"]))
@@ -212,13 +210,6 @@ func draw_asteroid_chunks(field: Dictionary, viewport_bounds: Rect2, render_scal
 		if rock_radius <= 0.0:
 			continue
 		var resource: String = chunk["resource"]
-		# Map-scale markers prevent subpixel rocks from disappearing entirely.
-		# Physical sizes, mining targets and close-up sprite lighting are unchanged.
-		if rock_radius < 1.0:
-			distant_segments.append(rock_pos - Vector2(0.65, 0.0))
-			distant_segments.append(rock_pos + Vector2(0.65, 0.0))
-			distant_colors.append(_rock_marker_color(resource, Color("#414449")))
-			continue
 		if not asteroid_shape_cache.has(shape_key):
 			var spin_signature: float = sin(float(chunk["rotation"]) * 5.0)
 			var variety: float = fposmod(sin(Vector2(shape_key).dot(Vector2(0.013, 0.021))) * 43758.5453, 1.0)
@@ -228,7 +219,8 @@ func draw_asteroid_chunks(field: Dictionary, viewport_bounds: Rect2, render_scal
 		var axis: Vector2 = Vector2.from_angle(spin)
 		# Atlas cells have transparent padding; preserve approximately the
 		# same physical-radius scale, without modifying collision geometry.
-		var extent: float = rock_radius * 1.16
+		# Hold subpixel rocks at a minimum sprite size instead of switching to unlit markers.
+		var extent: float = maxf(rock_radius, 1.0) * 1.16
 		var basis: Vector2 = axis * extent
 		var side: Vector2 = basis.orthogonal()
 		var corners: Array[Vector2] = [rock_pos - basis - side, rock_pos + basis - side, rock_pos + basis + side, rock_pos - basis + side]
@@ -246,8 +238,6 @@ func draw_asteroid_chunks(field: Dictionary, viewport_bounds: Rect2, render_scal
 			sprite_vertices.append(Vector3(point.x, point.y, 0.0))
 			sprite_colors.append(meta)
 			sprite_uvs.append(uvs[vertex])
-	if not distant_segments.is_empty():
-		map_canvas.draw_multiline_colors(distant_segments, distant_colors, 1.25)
 	_show_asteroid_mesh(map_canvas, field_index, sprite_vertices, sprite_colors, sprite_uvs)
 
 func system_visual(index: int, state: Dictionary) -> Dictionary:

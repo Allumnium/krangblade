@@ -1,5 +1,7 @@
 # Solarchy — completed work
 
+- 2026-12-08 - v0.243.10: Kept tactical asteroid lighting consistent across zoom and added faint surface emission. Verified native star response and shadow brightness at three scales, solo startup, and two-peer regional ENet.
+
 ## Map generation
 
 - 2026-12-08 - v0.243.7: Restricted minimap clouds to live sight without changing tactical gas or setup previews. Verified native entry/exit, explored fog, regional solo and two-peer ENet.
