@@ -158,7 +158,7 @@ func _draw_favor_bar(x: float, y: float, width: float, value: float) -> void:
 func draw(state: Dictionary) -> void:
 	if (bool(session.get("tutorial_active")) and not state.has("imperial_owner")) or state.is_empty() or state.get("eliminated", []).has(local_player.call()):
 		return
-	var font: Font = ThemeDB.fallback_font
+	var font: Font = HUD.BODY_FONT
 	var x: float = maxf(HUD_INSET + 8.0, map_canvas.size.x - HUD_INSET - OBJECTIVES_WIDTH)
 	var edge: float = map_canvas.size.x - CONTENT_RIGHT_MARGIN
 	var y: float = header_height + 24.0
@@ -431,7 +431,7 @@ func layout() -> void:
 	if not is_instance_valid(objectives_toggle):
 		return
 	var state: Dictionary = session.get("economy")
-	var font: Font = ThemeDB.fallback_font
+	var font: Font = HUD.BODY_FONT
 	var height: float = ceilf(font.get_height(13))
 	var active: bool = (not bool(session.get("tutorial_active")) or state.has("imperial_owner")) and not state.is_empty() and not state.get("eliminated", []).has(local_player.call())
 	objectives_toggle.visible = active and not bool(session.get("tutorial_active"))

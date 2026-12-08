@@ -65,7 +65,7 @@ func _draw_trend(strip: Control, resource: String) -> void:
 	var displayed: float = roundf(annual * 10.0) / 10.0
 	var caption: String = ("%+.1f" % displayed if displayed != 0.0 else "0") + "/s"
 	var tint: Color = Color("#8ee2a9") if displayed > 0.0 else (Color("#f49a9a") if displayed < 0.0 else Color.WHITE)
-	strip.draw_string(ThemeDB.fallback_font, Vector2(0.0, 11.0), caption, HORIZONTAL_ALIGNMENT_CENTER, strip.size.x, 11, tint)
+	strip.draw_string(HUD.BODY_FONT, Vector2(0.0, 11.0), caption, HORIZONTAL_ALIGNMENT_CENTER, strip.size.x, 11, tint)
 
 
 func _build_global_bar(stats: Container) -> void:

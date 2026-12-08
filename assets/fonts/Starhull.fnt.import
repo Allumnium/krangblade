@@ -1,0 +1,17 @@
+[remap]
+
+importer="font_data_bmfont"
+type="FontFile"
+uid="uid://47ql16yge0va"
+path="res://.godot/imported/Starhull.fnt-c480819c1aa04bc7c16b6386289e018c.fontdata"
+
+[deps]
+
+source_file="res://assets/fonts/Starhull.fnt"
+dest_files=["res://.godot/imported/Starhull.fnt-c480819c1aa04bc7c16b6386289e018c.fontdata"]
+
+[params]
+
+fallbacks=[]
+compress=true
+scaling_mode=1

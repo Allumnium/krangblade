@@ -2,6 +2,7 @@ extends RefCounted
 ## Shared presentation for the setup preview, world overlay and minimap.
 const TOPOLOGY = preload("res://scripts/regional_topology.gd")
 const NEBULA_VIEW = preload("res://scripts/nebula_view.gd")
+const HUD = preload("res://scripts/ui_theme.gd")
 const TINT := Color("#77c9e6")
 const CHARGING := Color("#ffcf83")
 const UNKNOWN := Color("#8795a3")
@@ -36,7 +37,7 @@ static func _draw_nebulae(canvas: Control, map_data: Dictionary, project: Callab
 			canvas.draw_colored_polygon(footprint, Color(tint, (0.32 if detailed else 0.48) * (1.0 - gas_detail)))
 		if detailed and radius > 24.0 and bounds.has_point(center):
 			var title: String = cloud["name"]
-			var width: float = ThemeDB.fallback_font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
+			var width: float = HUD.BODY_FONT.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
 			_draw_label(canvas, center - Vector2(width * 0.5, -4.0), title, 12, tint)
 
 static func draw(canvas: Control, map_data: Dictionary, project: Callable, scale: float, known: Callable, deadlines: Dictionary, elapsed: float, detailed: bool, status_known: Callable = Callable(), blocked: Dictionary = {}) -> void:
@@ -57,7 +58,7 @@ static func draw(canvas: Control, map_data: Dictionary, project: Callable, scale
 			if bounds.has_point(label_point):
 				var font_size: int = 13 if detailed else 11
 				var label: String = region["name"]
-				var width: float = ThemeDB.fallback_font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+				var width: float = HUD.BODY_FONT.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
 				var baseline: Vector2 = label_point - Vector2(width * 0.5, 0.0)
 				_draw_label(canvas, baseline, label, font_size, TINT)
 				if detailed:
@@ -123,7 +124,7 @@ static func _charted_link(gate: Dictionary, partner: Dictionary, known: Callable
 	return (source_known and partner_known) if gate.get("uncharted", false) or partner.get("uncharted", false) else (source_known or partner_known)
 
 static func _draw_gate_label(canvas: Control, bounds: Rect2, point: Vector2, radius: float, text: String, tint: Color, toward_right: bool, obstacles: Array[Rect2]) -> void:
-	var width: float = ThemeDB.fallback_font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
+	var width: float = HUD.BODY_FONT.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
 	var size := Vector2(width, 15.0)
 	var gap: float = radius + 6.0
 	var right: Vector2 = point + Vector2(gap, -size.y * 0.5)
@@ -144,6 +145,6 @@ static func _draw_gate_label(canvas: Control, bounds: Rect2, point: Vector2, rad
 		return
 
 static func _draw_label(canvas: Control, point: Vector2, text: String, font_size: int, tint: Color) -> void:
-	var font: Font = ThemeDB.fallback_font
+	var font: Font = HUD.BODY_FONT
 	canvas.draw_string_outline(font, point, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, 3, Color("#08131e"))
 	canvas.draw_string(font, point, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, tint)

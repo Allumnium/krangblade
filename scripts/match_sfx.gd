@@ -7,7 +7,6 @@ const UI_VOICES: int = 4
 const MINING_LOOP_PATH: String = "res://assets/sfx/ElevenLabs_audio_elevenlabs-sound-effects-v3_Continuous spac_2026-11-28T20_38_06.mp3"
 const MINING_LOOP = preload("res://assets/sfx/ElevenLabs_audio_elevenlabs-sound-effects-v3_Continuous spac_2026-11-28T20_38_06.mp3")
 const CLICK_SOUND = preload("res://assets/sfx/click.mp3")
-const SHIELD_HIT_SOUND = preload("res://assets/sfx/shieldHit.wav")
 const RECORDED_CUES: Dictionary = {
 	"blaster": preload("res://assets/sfx/blaster.mp3"),
 	"repair": preload("res://assets/sfx/healing-beam.mp3"),
@@ -24,8 +23,6 @@ const RECORDED_CUES: Dictionary = {
 	"notice": preload("res://assets/sfx/notification.mp3"),
 	"place": preload("res://assets/sfx/place.wav"),
 	"complete": preload("res://assets/sfx/upgrade.wav"),
-	"shield_impact": SHIELD_HIT_SOUND,
-	"arena_shield_hit": SHIELD_HIT_SOUND,
 }
 # Arena PA and crowd use independent non-spatial SFX voices. These assets
 # are only played in response to explicit arena events, never RTS damage.
@@ -65,7 +62,6 @@ const CUES: Dictionary = {
 	"blaster": [0.12, 1.50, 4, 1],
 	"arena_step": [0.13, 0.22, 4, 0],
 	"arena_metal_hit": [0.19, 0.48, 4, 2],
-	"arena_shield_hit": [0.22, 0.50, 4, 2],
 	"arena_shield_break": [0.40, 0.70, 3, 4],
 	"arena_recharge": [0.46, 0.30, 2, 1],
 	"arena_charge": [0.50, 0.25, 3, 1],
@@ -97,7 +93,6 @@ const CUES: Dictionary = {
 	"ship_ready": [0.42, 0.25, 2, 3],
 	"warning": [0.36, 0.26, 1, 4],
 	"notice": [0.26, 0.22, 2, 3],
-	"shield_impact": [0.08, 0.32, 3, 2],
 	"objective_complete": [0.78, 0.33, 1, 6],
 	"objective_first": [1.10, 0.39, 1, 7],
 }
@@ -455,7 +450,7 @@ func offer(kind: String, gain: float, point: Variant = null) -> void:
 	candidates[kind] = values
 
 func flush() -> void:
-	for kind in ["explosion_large", "explosion_medium", "explosion_ship", "explosion_small", "explosion_tiny", "missile", "laser", "blaster", "shield_impact", "repair", "tractor", "resource_pickup"]:
+	for kind in ["explosion_large", "explosion_medium", "explosion_ship", "explosion_small", "explosion_tiny", "missile", "laser", "blaster", "repair", "tractor", "resource_pickup"]:
 		var values: Array = candidates.get(kind, [])
 		if values.is_empty():
 			continue
@@ -572,11 +567,10 @@ func _synthesize(kind: String, variant: int) -> AudioStreamWAV:
 			"arena_metal_hit":
 				frequency = lerpf(1200.0, 580.0, u)
 				sample = (sin(phase) * 0.27 + sin(phase * 1.83) * 0.26 + grit * 1.2) * exp(-5.0 * u)
-			"arena_shield_hit", "arena_shield_break":
+			"arena_shield_break":
 				frequency = lerpf(1750.0, 240.0, u)
 				sample = (sin(phase + 1.6 * sin(phase * 1.4)) * 0.5 + grit * 0.9 + low * 0.35) * exp(-4.5 * u)
-				if kind == "arena_shield_break":
-					sample += noise * 0.3 * exp(-2.5 * u) + sin(phase * 0.5) * 0.25 * exp(-3.0 * u)
+				sample += noise * 0.3 * exp(-2.5 * u) + sin(phase * 0.5) * 0.25 * exp(-3.0 * u)
 			"arena_recharge":
 				frequency = lerpf(320.0, 920.0, u)
 				sample = (sin(phase) * 0.45 + sin(phase * 1.5) * 0.19) * sin(PI * u)

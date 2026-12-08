@@ -417,8 +417,7 @@ static func style_selection_tile(tile: Button) -> void:
 	shield.max_value = 1.0
 	shield.step = 0.0
 	shield.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	shield.add_theme_stylebox_override("background", HUD.surface(Color("#203f5c"), Color("#203f5c"), 0, 0))
-	shield.add_theme_stylebox_override("fill", HUD.surface(Color("#6fbaff"), Color("#6fbaff"), 0, 0))
+	HUD.shield_progress(shield)
 	tile.add_child(shield)
 	shield.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	shield.offset_top = -4.0

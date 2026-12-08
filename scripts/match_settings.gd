@@ -237,7 +237,7 @@ func _open_hotkey_editor() -> void:
 		hotkey_dialog.close_requested.connect(hotkey_dialog.hide)
 		hotkey_dialog.window_input.connect(_hotkey_window_input)
 		var panel := PanelContainer.new()
-		panel.add_theme_stylebox_override("panel", HUD.surface(Color("#0c1928"), Color("#284661"), 12))
+		panel.add_theme_stylebox_override("panel", HUD.panel_box(12, true))
 		hotkey_dialog.add_child(panel)
 		panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		var body := VBoxContainer.new()

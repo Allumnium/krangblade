@@ -61,6 +61,7 @@ func build(owner_node: Control, session_node: Node, player_query: Callable, colo
 	empire_dialog.title = "Empire"
 	empire_dialog.borderless = true
 	empire_dialog.theme = owner.theme
+	empire_dialog.transparent_bg = true
 	empire_dialog.transient = true
 	empire_dialog.exclusive = false
 	empire_dialog.popup_window = true
@@ -73,7 +74,7 @@ func build(owner_node: Control, session_node: Node, player_query: Callable, colo
 	empire_dialog.window_input.connect(_empire_window_input)
 	var background := PanelContainer.new()
 	background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	background.add_theme_stylebox_override("panel", HUD.surface(Color("#0c1928"), Color("#45617b"), 12, 4))
+	background.add_theme_stylebox_override("panel", HUD.panel_box(12, true))
 	empire_dialog.add_child(background)
 	var content := VBoxContainer.new()
 	content.add_theme_constant_override("separation", 8)
@@ -148,7 +149,7 @@ func _build_trade_controls(parent: VBoxContainer) -> void:
 	parent.add_child(hint)
 	for resource in ECONOMY.RESOURCES:
 		var panel := PanelContainer.new()
-		panel.add_theme_stylebox_override("panel", HUD.surface(Color("#0c1928"), Color("#284661"), 6, 8))
+		panel.add_theme_stylebox_override("panel", HUD.panel_box(6))
 		parent.add_child(panel)
 		var group := VBoxContainer.new()
 		group.add_theme_constant_override("separation", 4)
@@ -190,14 +191,14 @@ func _build_trade_controls(parent: VBoxContainer) -> void:
 		group.add_child(slider)
 		var switches := HBoxContainer.new()
 		group.add_child(switches)
-		var incoming := CheckBox.new()
+		var incoming := CheckButton.new()
 		incoming.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		incoming.custom_minimum_size.x = 150.0
 		incoming.add_theme_color_override("font_color", BUY_COLOR)
 		incoming.add_theme_color_override("font_pressed_color", BUY_COLOR)
 		incoming.add_theme_color_override("font_hover_color", BUY_COLOR)
 		switches.add_child(incoming)
-		var outgoing := CheckBox.new()
+		var outgoing := CheckButton.new()
 		outgoing.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		outgoing.custom_minimum_size.x = 150.0
 		outgoing.add_theme_color_override("font_color", SELL_COLOR)
@@ -283,6 +284,7 @@ func confirm_war(other: int, ids: Array = [], target: int = -1) -> void:
 	if not ids.is_empty():
 		dialog.dialog_text += "\nThe selected armed ships will attack."
 	dialog.ok_button_text = "Declare war"
+	HUD.warning_dialog(dialog)
 	dialog.theme = owner.theme
 	dialog.transient = true
 	dialog.exclusive = false

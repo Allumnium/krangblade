@@ -408,7 +408,7 @@ func queue_station_name(point: Vector2, name_text: String, tint: Color) -> void:
 	station_name_entries.append([point, name_text, tint])
 
 func _draw_station_names() -> void:
-	var font: Font = ThemeDB.fallback_font
+	var font: Font = HUD.BODY_FONT
 	for entry in station_name_entries:
 		var name_text: String = entry[1]
 		var tint: Color = entry[2]

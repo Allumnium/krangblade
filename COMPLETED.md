@@ -2,6 +2,8 @@
 
 ## Menu and saved games
 
+- 2026-12-08 - v0.241.4: Integrated the supplied UI art and fonts through the shared theme, with nine-slice panels and readable compact command labels. Verified native menus, dialogs, the HUD, the volume slider and trade switches at 1024×680 and 1440×900.
+- 2026-12-08 - v0.241.4: Removed ordinary shield-hit audio and its clip. Verified silent RTS shield damage and that Shield Contest keeps its impact flashes and distinct shield-break cue. Focused audio, solo save and two-peer restore checks passed.
 - 2026-12-08 - v0.241.3: Routed nine supplied sound effects to menu and selection feedback, notifications, construction placement, upgrade completion, shield impacts, and small-ship destruction. Verified native playback and mute, snapshot sound edges, solo saves, and two-peer restore.
 - 2026-12-08 - v0.241.2: Made the button glint brighter and easier to follow, with a single sweep and a resting edge highlight. Verified hover, focus, unchanged idle styling at 1024×680 and 1440×900, solo saves, and two-peer restore.
 - 2026-12-08 - v0.241.1: Added soft menu cues through Effects volume/mute, a brief button glint on hover/focus, and subtle panel accents. Verified native menus at 1024×680 and 1440×900, UI bus output and mute, keyboard resume, solo saves, and two-peer restore.
