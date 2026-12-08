@@ -1215,16 +1215,16 @@ func _run_lighting_test(module_lighting_only: bool) -> void:
 				if not rocks.is_empty():
 					var previous_rock_node: MeshInstance2D = celestial.asteroid_sprite_nodes.get(0)
 					var previous_rock_mesh: Mesh = previous_rock_node.mesh if is_instance_valid(previous_rock_node) else null
-					celestial.draw_asteroid_chunks({"chunks": rocks}, Rect2(Vector2.ZERO, canvas.size), 1.0, canvas, Vector2.ZERO, Vector2.ZERO, 1.0, 1.0, 1.0, 0.0, 0)
+					celestial.draw_asteroid_chunks({"chunks": rocks}, Rect2(Vector2.ZERO, canvas.size), 1.0, canvas, Vector2.ZERO, Vector2.ZERO, 1.0, 1.0, 0.0, 0)
 					var current_rock_node: MeshInstance2D = celestial.asteroid_sprite_nodes[0]
 					assert(current_rock_node.mesh != null and current_rock_node.mesh.get_surface_count() == 1)
 					if previous_rock_mesh != null:
 						assert(current_rock_node == previous_rock_node and current_rock_node.mesh.get_rid() == previous_rock_mesh.get_rid())
 					# Exercise empty and reappearing batches before the next real render.
-					celestial.draw_asteroid_chunks({"chunks": []}, Rect2(Vector2.ZERO, canvas.size), 1.0, canvas, Vector2.ZERO, Vector2.ZERO, 1.0, 1.0, 1.0, 0.0, 0)
+					celestial.draw_asteroid_chunks({"chunks": []}, Rect2(Vector2.ZERO, canvas.size), 1.0, canvas, Vector2.ZERO, Vector2.ZERO, 1.0, 1.0, 0.0, 0)
 					assert(not current_rock_node.visible)
 					var retained_rock_rid: RID = current_rock_node.mesh.get_rid()
-					celestial.draw_asteroid_chunks({"chunks": rocks}, Rect2(Vector2.ZERO, canvas.size), 1.0, canvas, Vector2.ZERO, Vector2.ZERO, 1.0, 1.0, 1.0, 0.0, 0)
+					celestial.draw_asteroid_chunks({"chunks": rocks}, Rect2(Vector2.ZERO, canvas.size), 1.0, canvas, Vector2.ZERO, Vector2.ZERO, 1.0, 1.0, 0.0, 0)
 					assert(current_rock_node.visible and current_rock_node.mesh.get_rid() == retained_rock_rid)
 				batches.flush_world(0.0, art)
 				var materials: Dictionary = {}
