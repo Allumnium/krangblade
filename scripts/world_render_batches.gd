@@ -44,6 +44,8 @@ var ship_flag_entries: Array = []
 var sensor_flag_batch: MultiMeshInstance2D
 var sensor_flag_entries: Array = []
 var station_name_overlay: Control
+var structure_icon_overlay: Control
+var structure_icons: Array = []
 var station_name_entries: Array = []
 var health_batch: MultiMeshInstance2D
 var ring_batch: MultiMeshInstance2D
@@ -297,7 +299,7 @@ func build(canvas: Control) -> void:
 	mobile_hulls = Node2D.new()
 	map_canvas.add_child(mobile_hulls)
 	ship_flag_batch = _build_effect_batch(false, true)
-	ship_flag_batch.z_index = 1
+	ship_flag_batch.z_index = 3
 	# One instanced quad per flag: a role glyph in empire color and a soft halo.
 	var flag_shader := Shader.new()
 	flag_shader.code = """
@@ -400,6 +402,11 @@ void fragment() {
 	sensor_flag_batch = _build_effect_batch(false, true)
 	sensor_flag_batch.z_index = 3
 	sensor_flag_batch.material = flag_material
+	structure_icon_overlay = Control.new()
+	structure_icon_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	structure_icon_overlay.z_index = 3
+	map_canvas.add_child(structure_icon_overlay)
+	structure_icon_overlay.draw.connect(_draw_structure_icons)
 	# Same z as sensor flags, but later sibling order: names cover all map
 	# icons while remaining below the HUD (z=4).
 	station_name_overlay = Control.new()
@@ -413,6 +420,13 @@ void fragment() {
 func queue_station_name(point: Vector2, name_text: String, tint: Color) -> void:
 	station_name_entries.append([point, name_text, tint])
 
+func queue_structure_icon(texture: Texture2D, bounds: Rect2) -> void:
+	structure_icons.append([texture, bounds])
+
+func _draw_structure_icons() -> void:
+	for icon in structure_icons:
+		structure_icon_overlay.draw_texture_rect(icon[0], icon[1], false)
+
 func _draw_station_names() -> void:
 	var font: Font = HUD.BODY_FONT
 	for entry in station_name_entries:
@@ -424,6 +438,8 @@ func _draw_station_names() -> void:
 		station_name_overlay.draw_string(font, point, name_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, tint)
 
 func begin_frame() -> void:
+	structure_icons.clear()
+	structure_icon_overlay.queue_redraw()
 	station_connector_segments.clear()
 	station_name_entries.clear()
 	station_name_overlay.queue_redraw()

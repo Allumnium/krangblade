@@ -1,6 +1,8 @@
 shader_type canvas_item;
 render_mode unshaded;
 
+uniform bool foreground = false;
+
 varying vec2 cloud_position;
 varying vec2 noise_origin;
 varying float opacity;
@@ -25,9 +27,7 @@ float noise_field(vec2 p) {
 		mix(hash_cell(cell + vec2(0.0, 1.0)), hash_cell(cell + vec2(1.0)), f.x), f.y);
 }
 
-void fragment() {
-	vec2 drift = vec2(TIME * 0.003, -TIME * 0.002);
-	vec2 p = cloud_position * 6.2 + noise_origin;
+vec4 storm_cloud(vec2 p, vec2 drift, float seam) {
 	vec2 warped = p + 0.65 * vec2(noise_field(p * 0.66 + drift), noise_field(p * 0.72 + vec2(13.3, 6.1) - drift));
 	float billows = noise_field(warped + drift);
 	mat2 octave = mat2(vec2(0.80, 0.60), vec2(-0.60, 0.80));
@@ -43,8 +43,23 @@ void fragment() {
 	vec3 vapor = mix(cool, vec3(0.72, 0.37, 0.35), pocket);
 	vec3 shadow = mix(vec3(0.085, 0.095, 0.15), vapor * 0.49, smoothstep(0.05, 0.55, density));
 	vec3 lit = mix(vapor, vec3(0.90, 0.88, 0.91), crest * 0.56);
+	float alpha = mix(0.15 + density * 0.61, 0.92, smoothstep(0.08, 0.88, seam));
+	return vec4(mix(shadow, lit, smoothstep(0.17, 0.78, density)), alpha);
+}
+
+void fragment() {
 	vec2 mask = texture(TEXTURE, UV).rg;
 	float feather = smoothstep(0.04, 0.85, mask.r);
-	float gas_alpha = mix(0.15 + density * 0.61, 0.92, smoothstep(0.08, 0.88, mask.g));
-	COLOR = vec4(mix(shadow, lit, smoothstep(0.17, 0.78, density)), feather * gas_alpha * opacity);
+	vec2 drift = vec2(TIME * 0.003, -TIME * 0.002);
+	vec2 p = cloud_position * 6.2 + noise_origin;
+	vec4 gas;
+	if (foreground) {
+		float wisps = 0.7 * noise_field(p * 1.65 + vec2(3.1, 8.7) + drift)
+			+ 0.3 * noise_field(p * 4.5 - drift);
+		vec3 tint = mix(vec3(0.34, 0.48, 0.60), vec3(0.65, 0.49, 0.51), noise_field(p * 0.55));
+		gas = vec4(tint, 0.25 * smoothstep(0.46, 0.83, wisps));
+	} else {
+		gas = storm_cloud(p, drift, mask.g);
+	}
+	COLOR = vec4(gas.rgb, feather * gas.a * opacity);
 }

@@ -79,7 +79,7 @@ func _draw_station_jobs(system: Dictionary, center: Vector2, radius: float, tint
 		var point: Vector2 = center + Vector2((float(i % columns) - float(in_row - 1) * 0.5) * step, (float(row) - float(rows - 1) * 0.5) * step)
 		var icon: Texture2D = job_icon.call(job, int(system["owner"]))
 		var icon_size: float = cell * 0.82
-		map_canvas.draw_texture_rect(icon, Rect2(point - Vector2(icon_size * 0.5, cell * 0.5), Vector2.ONE * icon_size), false)
+		world_batches.queue_structure_icon(icon, Rect2(point - Vector2(icon_size * 0.5, cell * 0.5), Vector2.ONE * icon_size))
 		var width: float = cell * 0.92
 		var height: float = maxf(1.0, cell * 0.09)
 		var bar := Rect2(point + Vector2(-width * 0.5, cell * 0.39), Vector2(width, height))
@@ -240,7 +240,7 @@ func draw_shipyards(state: Dictionary, index: int, tint: Color, elapsed: float, 
 			if job["kind"] == "yard_upgrade":
 				var icon: Texture2D = command_card_ui.icon("upgrade")
 				var icon_size: float = 14.0 * scale
-				map_canvas.draw_texture_rect(icon, Rect2(point - Vector2.ONE * icon_size * 0.5, Vector2.ONE * icon_size), false)
+				world_batches.queue_structure_icon(icon, Rect2(point - Vector2.ONE * icon_size * 0.5, Vector2.ONE * icon_size))
 				var fraction: float = clampf(float(job["progress"]) / maxf(ECONOMY.EPS, float(job["work"])), 0.0, 1.0)
 				var bar := Rect2(point + Vector2(-7.0, 8.0) * scale, Vector2(14.0 * scale, maxf(1.0, 1.5 * scale)))
 				map_canvas.draw_rect(bar, Color("#101a26"))
@@ -296,7 +296,7 @@ func draw_attachments(state: Dictionary, index: int, tint: Color, elapsed: float
 			outline.append(shape[0])
 			map_canvas.draw_polyline(outline, tint, maxf(1.0, scale), true)
 			var icon: Texture2D = command_card_ui.icon(COMMAND_CARD_UI.attachment_icon(variant))
-			map_canvas.draw_texture_rect(icon, Rect2(point - Vector2.ONE * radius * 0.6, Vector2.ONE * radius * 1.2), false)
+			world_batches.queue_structure_icon(icon, Rect2(point - Vector2.ONE * radius * 0.6, Vector2.ONE * radius * 1.2))
 		if selected_buildings.has(Vector2i(index, port)):
 			world_batches.draw_selection_ring(point, radius + 4.0)
 		var maximum: float = ECONOMY.YARD_HP * int(module.get("level", 1))
@@ -356,7 +356,12 @@ func _draw_overview_ports(canvas: Control, state: Dictionary, index: int, elapse
 			canvas.draw_circle(point, OVERVIEW_PORT_RADIUS, Color("#122131", tint.a), true, -1.0, true)
 			canvas.draw_circle(point, OVERVIEW_PORT_RADIUS, Color(tint, tint.a * 0.7), false, 1.0, true)
 			var size: Vector2 = Vector2.ONE * OVERVIEW_PORT_ICON_SIZE
-			canvas.draw_texture_rect(command_card_ui.icon(icon_kind), Rect2((point - size * 0.5).round(), size), false)
+			var icon: Texture2D = command_card_ui.icon(icon_kind)
+			var icon_rect := Rect2((point - size * 0.5).round(), size)
+			if canvas == map_canvas:
+				world_batches.queue_structure_icon(icon, icon_rect)
+			else:
+				canvas.draw_texture_rect(icon, icon_rect, false)
 		elif not ECONOMY.attachment_port_available(system, port):
 			canvas.draw_circle(point, 4.0, tint, false, 1.5, true)
 		elif show_build_buttons:

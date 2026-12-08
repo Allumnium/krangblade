@@ -1084,15 +1084,48 @@ static func _stamp_nebula_vision(rows: Dictionary, point: Vector2, radius: float
 	_stamp_vision(disk, point, radius, true)
 	for y in disk:
 		for span: Vector2i in disk[y]:
+			var scan: float = (float(y) + 0.5) * VISION_CELL
+			var offset_y: float = scan - point.y
+			var cuts: Array[int] = [span.x, span.y + 1]
+			# A ray can change its polygon crossings only when its endpoint
+			# crosses an edge or the ray sweeps past a vertex before that row.
+			for cloud: Dictionary in nearby:
+				var outline: PackedVector2Array = cloud["outline"]
+				for i in range(outline.size()):
+					var a: Vector2 = outline[i]
+					var b: Vector2 = outline[(i + 1) % outline.size()]
+					if (a.y >= scan and b.y <= scan) or (b.y >= scan and a.y <= scan):
+						if a.y == b.y:
+							_cut_nebula_span(cuts, span, a.x)
+							_cut_nebula_span(cuts, span, b.x)
+						else:
+							_cut_nebula_span(cuts, span, lerpf(a.x, b.x, (scan - a.y) / (b.y - a.y)))
+					var vertex_y: float = a.y - point.y
+					if is_zero_approx(offset_y):
+						if is_zero_approx(vertex_y):
+							_cut_nebula_span(cuts, span, a.x)
+					elif not is_zero_approx(vertex_y):
+						var stretch: float = offset_y / vertex_y
+						if stretch >= 1.0:
+							_cut_nebula_span(cuts, span, point.x + (a.x - point.x) * stretch)
+			cuts.sort()
 			var start: int = span.x
-			for x in range(span.x, span.y + 1):
-				var target := (Vector2(x, y) + Vector2.ONE * 0.5) * VISION_CELL
-				if not MAP.nebula_clear_line(nearby, point, target, source_cloud):
-					if start < x:
-						_append_vision_span(rows, y, start, x - 1)
-					start = x + 1
-			if start <= span.y:
-				_append_vision_span(rows, y, start, span.y)
+			for end: int in cuts:
+				if end <= start:
+					continue
+				var sample: int = start + (end - start - 1) / 2
+				var target := Vector2((float(sample) + 0.5) * VISION_CELL, scan)
+				if MAP.nebula_clear_line(nearby, point, target, source_cloud):
+					_append_vision_span(rows, y, start, end - 1)
+				start = end
+
+static func _cut_nebula_span(cuts: Array[int], span: Vector2i, world_x: float) -> void:
+	var cell: int = floori(world_x / VISION_CELL - 0.5)
+	# Probe the cells immediately on either side of a crossing separately.
+	if cell + 2 <= span.x or cell >= span.y + 1:
+		return
+	for x in range(maxi(span.x, cell), mini(span.y + 1, cell + 2) + 1):
+		cuts.append(x)
 
 static func _append_nebula_sources(rows: Dictionary, sources: Dictionary, map_data: Dictionary, cache: Variant) -> void:
 	if sources.is_empty():

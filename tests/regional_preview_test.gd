@@ -20,6 +20,7 @@ func _run() -> void:
 	_test_nebula_minimum_width()
 	_test_generated_nebulae()
 	_test_nebula_effects()
+	_test_nebula_stamp_spans()
 	_test_combat_stance()
 	var session: Node = root.get_node("GameSession")
 	session.set("threaded_authority_requested", false)
@@ -120,6 +121,22 @@ func _test_nebula_speed_cap() -> void:
 			var expected: float = maximum * (0.9 if inside else 1.0)
 			assert(absf(speed - expected) < 0.1, "Expected speed %.2f, got %.2f (direct=%s, nebula=%s)" % [expected, speed, controlled, inside])
 	print("PASS: nebulae cap ordered and directly controlled flight at 90%; clear space keeps full speed")
+
+func _test_nebula_stamp_spans() -> void:
+	var outline := PackedVector2Array([Vector2(40, 40), Vector2(600, 40), Vector2(600, 600), Vector2(440, 600), Vector2(440, 200), Vector2(200, 200), Vector2(200, 600), Vector2(40, 600)])
+	var notch := {"center": Vector2(320, 320), "radius": 400.0, "outline": outline}
+	var clouds := [notch, M.make_nebula(Vector2(-270, 275), Vector2(145, 185), 0.42, 827)]
+	var map_data := {"nebulae": clouds}
+	for origin: Vector2 in [Vector2(320, 760), Vector2(-120, 200), Vector2(120, 200), Vector2(440, 200), Vector2(600, 40), Vector2(122.1, 318.3)]:
+		var disk: Dictionary = {}
+		E._stamp_vision(disk, origin, 1150.0)
+		var rows: Dictionary = {}
+		var source := M.nebula_source(map_data, origin)
+		E._stamp_nebula_vision(rows, origin, 1150.0, clouds, source)
+		for cell: Vector2i in disk:
+			var point := (Vector2(cell) + Vector2.ONE * 0.5) * E.VISION_CELL
+			assert(E.vision_rows_has(rows, cell) == M.nebula_clear_line(clouds, origin, point, source), "Fog coverage differs at %s from %s" % [cell, origin])
+	print("PASS: fog spans match per-cell line of sight at concave edges and vertices")
 
 func _test_combat_stance() -> void:
 	var miner := {"id": 1, "kind": "miner", "owner": 1, "aggressive_auto": true}
