@@ -24,6 +24,8 @@ Crystal Incubation uses the shared station port queue. EconomyRules owns the opt
 
 Chapter 1 maps with `campaign_route.primary_gate` enable the blockade finale. `map.gates[].offline` is immutable; `campaign_mission.flags.blockade_cleared` releases the alternate pair only after both authored pirates are gone. EconomyRules converts Marcus's existing hull record at Meridian and owns its `relic_missiles`, pending `relic_missile_target`, and per-ability `*_ready_at` deadlines. They stay with the hull through save/load and disappear with it on loss or restart. Earlier campaign saves without the route marker keep their original finale.
 
+After a campaign loss, the results screen can retry the same chapter's checkpoint. `GameSession` checks the saved payload's chapter before replacing the failed match and reuses the normal restore path.
+
 `map.campaign_narrows` binds Chapter 2's arrival, Ash Reach berth, raider and wreck positions. The fighter starts with a fresh loadout; only progression carries between chapters. EconomyRules binds the persistent salvage pile to Nadi's ship via `recovery_ship`; `campaign_mission.radio_state` saves the raider and wreck IDs so restoring never duplicates them. Normal unit orders, combat and cargo transfer return the records to Ash Reach. Unlike previews, neither playable chapter has a timer-based win.
 
 EconomyRules owns the optional `station.station_expansion` flag. The station queue sets it on completion; station destruction discards it with the station record. The normal station snapshot and fog observations carry it. `station_port_count` drives construction, markers, and picking; the extra ports leave the original orbital positions unchanged.
