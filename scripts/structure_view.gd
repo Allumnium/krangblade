@@ -254,14 +254,14 @@ func draw_shipyards(state: Dictionary, index: int, tint: Color, elapsed: float, 
 
 
 # Physical modules occupy the same orbital ports as shipyards.
-# At overview zoom, show each port's role under its parent station.
+# At overview zoom, show each port's role at its orbital bearing.
 func draw_attachments(state: Dictionary, index: int, tint: Color, elapsed: float, selected_buildings: Dictionary, show_port_markers: bool) -> void:
 	var system: Dictionary = state["planets"][index]
 	var center: Vector2 = screen_point.call(ECONOMY.station_position(state, index, elapsed))
 	var scale: float = ship_scale.call(true)
 	if scale < MODULE_DETAIL_SCALE:
 		if not show_port_markers:
-			_draw_overview_ports(map_canvas, system, center, tint)
+			_draw_overview_ports(map_canvas, state, index, elapsed, tint)
 		return
 	var pending: Dictionary = ECONOMY.station_construction_job(system)
 	var entries: Array = system.get("attachments", []).duplicate()
@@ -306,18 +306,21 @@ func station_port_marker_center(state: Dictionary, index: int, port: int, elapse
 	if float(ship_scale.call(true)) >= MODULE_DETAIL_SCALE:
 		return screen_point.call(port_visual_position(state, index, port, elapsed))
 	var station: Vector2 = screen_point.call(ECONOMY.station_position(state, index, elapsed))
-	return _overview_port_center(station, port, ECONOMY.station_port_count(state["planets"][index]), EMPTY_PORT_RADIUS)
+	return station + Vector2.from_angle(ECONOMY.station_port_angle(port, elapsed)) * _overview_port_ring_radius()
 
-func _overview_port_center(station: Vector2, port: int, count: int, slot_radius: float) -> Vector2:
+func station_name_lift() -> float:
+	if float(ship_scale.call(true)) >= MODULE_DETAIL_SCALE:
+		return 0.0
+	return _overview_port_ring_radius() + EMPTY_PORT_RADIUS - WORLD_RENDER_BATCHES.STATION_FLAG_RADIUS
+
+func _overview_port_ring_radius() -> float:
 	var edge: float = maxf(WORLD_RENDER_BATCHES.STATION_FLAG_RADIUS, float(station_radius.call()))
-	var middle: float = float(count + 1) * 0.5
-	return station + Vector2((float(port) - middle) * (2.0 * slot_radius + 5.0), edge + slot_radius + 7.0)
+	return maxf(edge + EMPTY_PORT_RADIUS + 7.0, 2.0 * EMPTY_PORT_RADIUS + 5.0)
 
 func draw_station_port_markers(canvas: Control, state: Dictionary, index: int, elapsed: float, tint: Color, active_port: int) -> void:
 	var system: Dictionary = state["planets"][index]
 	if float(ship_scale.call(true)) < MODULE_DETAIL_SCALE:
-		var station: Vector2 = screen_point.call(ECONOMY.station_position(state, index, elapsed))
-		_draw_overview_ports(canvas, system, station, tint, true, active_port)
+		_draw_overview_ports(canvas, state, index, elapsed, tint, true, active_port)
 		return
 	var bounds: Rect2 = Rect2(Vector2.ZERO, canvas.size).grow(EMPTY_PORT_RADIUS)
 	for port in range(1, ECONOMY.station_port_count(system) + 1):
@@ -334,12 +337,13 @@ func _draw_empty_port_button(canvas: Control, point: Vector2, active: bool) -> v
 	canvas.draw_line(point - Vector2(4, 0), point + Vector2(4, 0), edge, 2.0, true)
 	canvas.draw_line(point - Vector2(0, 4), point + Vector2(0, 4), edge, 2.0, true)
 
-func _draw_overview_ports(canvas: Control, system: Dictionary, center: Vector2, tint: Color, show_build_buttons: bool = false, active_port: int = 0) -> void:
+func _draw_overview_ports(canvas: Control, state: Dictionary, index: int, elapsed: float, tint: Color, show_build_buttons: bool = false, active_port: int = 0) -> void:
+	var system: Dictionary = state["planets"][index]
 	var radius: float = EMPTY_PORT_RADIUS if show_build_buttons else OVERVIEW_PORT_RADIUS
 	var bounds: Rect2 = Rect2(Vector2.ZERO, canvas.size).grow(radius)
 	var count: int = ECONOMY.station_port_count(system)
 	for port in range(1, count + 1):
-		var point: Vector2 = _overview_port_center(center, port, count, radius)
+		var point: Vector2 = station_port_marker_center(state, index, port, elapsed)
 		if not bounds.has_point(point):
 			continue
 		var module: Dictionary = ECONOMY.attachment_at_port(system, port)

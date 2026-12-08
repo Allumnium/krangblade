@@ -375,7 +375,7 @@ func _ships() -> void:
 
 func _combat() -> void:
 	_table(["Order", "Purpose"], [["Attack Move", "Engage along the route"], ["Move", "Travel to a point or follow a non-hostile ship"], ["Guard", "Defend a point or escort a ship. Drag to sweep an area and attack visible intruders."], ["Hold", "Stay in position"]])
-	_body("Defensive ships protect nearby allies; aggressive ships actively seek enemies. Damaged ships automatically seek safe repairs unless overridden. Friendly territory repairs ships and structures after %.0f seconds without damage." % E.FRIENDLY_REGEN_DAMAGE_DELAY)
+	_body("Combat ships can switch from defending nearby allies to seeking enemies. Harvesters stay defensive by default. Damaged ships seek safe repairs unless overridden. Friendly territory repairs ships and structures after %.0f seconds without damage." % E.FRIENDLY_REGEN_DAMAGE_DELAY)
 	_body("Pirates are peaceful for two minutes, then become increasingly aggressive until minute four. Destroy outposts to stop their reinforcements.")
 	_related([6, 7, 9, 10, 11])
 
