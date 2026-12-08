@@ -3,7 +3,7 @@ extends RefCounted
 ## Deterministic scenario rules. EconomyRules owns observations; GameSession
 ## owns solo launch; local UI consumes immutable ordered message snapshots.
 const DIALOGUE = preload("res://scripts/campaign_dialogue.gd")
-const PLAYABLE_CHAPTERS: int = 1
+const PLAYABLE_CHAPTERS: int = 2
 const INVESTIGATION_RADIUS: float = 650.0
 const RESCUE_CONTACT_RADIUS: float = 500.0
 const RESCUE_SAFE_RADIUS: float = 650.0
@@ -19,6 +19,8 @@ const FIGHTER_BOOST_COOLDOWN: float = 20.0
 const MISSILE_CAPACITY: int = 3
 const MISSILE_COOLDOWN: float = 20.0
 const GATE_SURVEY_RADIUS: float = 2200.0
+const NARROWS_HAIL_RADIUS: float = 650.0
+const NARROWS_RECOVERY_TONS: float = 4.0
 
 # Distinct campaign unit identities deliberately reuse proven hull behavior.
 # Never add these IDs to the standard shipyard recipe roster.
@@ -27,7 +29,9 @@ const NAMED_UNITS = {
 	"fighter_marcus": {"hull": "fighter", "name": "Fighter - Marcus", "voice": "marcus", "disbandable": false, "hp_multiplier": 1.5, "abilities": ["engine_boost", "relic_missile"]},
 	"rescue_transport": {"hull": "ship", "name": "Damaged Transport", "voice": "", "disbandable": false, "hp_multiplier": 1.0, "abilities": []},
 	"rescue_scavenger": {"hull": "fighter", "name": "Scavenger", "voice": "", "disbandable": false, "hp_multiplier": 1.0, "abilities": []},
-	"gate_sentry": {"hull": "fighter", "name": "Sentry", "voice": "", "disbandable": false, "hp_multiplier": 1.0, "abilities": []}
+	"gate_sentry": {"hull": "fighter", "name": "Sentry", "voice": "", "disbandable": false, "hp_multiplier": 1.0, "abilities": []},
+	"narrows_raider": {"hull": "fighter", "name": "Wreck Raider", "voice": "", "disbandable": false, "hp_multiplier": 1.0, "abilities": []},
+	"narrows_freighter": {"hull": "ship", "name": "Nadi's Recovery Freighter", "voice": "", "disbandable": false, "hp_multiplier": 1.0, "abilities": []}
 }
 
 static func named_unit(id: String) -> Dictionary:
@@ -72,6 +76,22 @@ static func definition(chapter: int, beacon_search: bool = true, gate_blockade: 
 			objectives.insert(5, {"id": "clear_blockade", "text": "Defeat the two pirates", "metric": "pirates_defeated", "target": 2.0,
 				"requires": ["collect_relic"], "actions": [{"kind": "flag", "id": "blockade_cleared"}, _radio("blockade_cleared")]})
 		return spec
+	if chapter == 2:
+		return {"chapter": 2, "seed": 8102, "layout": "Hub", "opponents": [],
+			"settings": {"size": "Compact", "ai_difficulty": "Easy"},
+			"fail_on_no_base": true, "capabilities": {"economy": false, "construction": false, "diplomacy": false, "research": false},
+			"start_actions": [DIALOGUE.live_action(2, "arrival")],
+			"failure_actions": [DIALOGUE.live_action(2, "failure")], "success_actions": [DIALOGUE.live_action(2, "success")],
+			"objectives": [
+				{"id": "access_agreement", "text": "Meet Nadi at Ash Reach", "metric": "nadi_contact", "target": 1.0,
+					"actions": [{"kind": "flag", "id": "passage_agreed"}, DIALOGUE.live_action(2, "trade")]},
+				{"id": "secure_wreck", "text": "Escort Nadi's freighter and clear the wreck", "metric": "wreck_safe", "target": 1.0,
+					"requires": ["access_agreement"], "actions": [{"kind": "flag", "id": "wreck_secured"}, DIALOGUE.live_action(2, "wreck")]},
+				{"id": "recover_wreck", "text": "Recover the convoy records", "metric": "wreck_loaded", "target": 1.0,
+					"requires": ["secure_wreck"], "actions": [{"kind": "flag", "id": "records_loaded"}, DIALOGUE.live_action(2, "bag"), DIALOGUE.live_action(2, "recorder")]},
+				{"id": "return_records", "text": "Bring the freighter back to Ash Reach", "metric": "records_delivered", "target": 1.0,
+					"requires": ["recover_wreck"]}
+			]}
 	return {"chapter": chapter, "seed": 8100 + chapter, "layout": "Hub", "opponents": [2],
 		"settings": {"size": "Compact", "ai_difficulty": "Easy"},
 		"objectives": [{"id": "preview", "text": "Preview transition (temporary)", "metric": "elapsed", "target": 5.0}]}

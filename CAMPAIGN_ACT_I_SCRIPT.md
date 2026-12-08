@@ -147,7 +147,7 @@ A poem by OpenAI GPT6.2, Earth year 2026
 
 **Splash:** Stanza 2
 
-**Mission briefing:** Enter the Narrows under Nadi Serrin's guidance. Protect her freighters, secure the wreck field and recover the missing convoy's records.
+**Mission briefing:** Meet Nadi Serrin in the Narrows. Escort her recovery freighter and retrieve the missing convoy's records.
 
 ### Opening scenes
 
@@ -169,20 +169,20 @@ A poem by OpenAI GPT6.2, Earth year 2026
 
 ### In-game communications and discoveries
 
-- `act1_ch02_radio_arrival` — start · planned · radio
-  - **Nadi:** Welcome to the Narrows. No one owns the whole place, and everyone owns the bit you're about to fly through.
+- `act1_ch02_radio_arrival` — start · live text · radio
+  - **Nadi:** Welcome to the Narrows, Commander. Bring your fighter to Ash Reach. I have a deal for you.
 - `act1_ch02_radio_arrival_reply` — after:arrival · planned · radio
   - **Marcus:** Show me the convoy's last known position.
-- `act1_ch02_radio_trade` — objective:access_agreement · planned · radio
-  - **Nadi:** Passage is arranged. My mining ships get protection, and you get your route. Try not to make me regret the discount.
+- `act1_ch02_radio_trade` — objective:access_agreement · live text · radio
+  - **Nadi:** Escort my freighter and leave the mining rights to me. In return, I'll show you where your convoy went down.
 - `act1_ch02_radio_escort` — objective:escort_assembled · planned · radio
   - **Sable:** The merchant vessels are ready. Keep our combat ships between them and the pirate approaches.
 - `act1_ch02_radio_pirates` — first:pirate_contact · planned · radio
   - **Nadi:** Contacts off the mining field. They're after the cargo. If you can discourage them, I'd appreciate it.
 - `act1_ch02_radio_pirates_reply` — after:pirates · planned · radio
   - **Marcus:** Protect the freighters. Don't chase anything away from the convoy.
-- `act1_ch02_radio_wreck` — objective:wreck_located · planned · radio
-  - **Scout pilot:** I've got civilian hull fragments. Multiple impact signatures. No intact transport in sight.
+- `act1_ch02_radio_wreck` — objective:secure_wreck · live text · radio
+  - **Nadi:** Select my freighter and right-click the wreck. My crew will bring back what they find.
 - `act1_ch02_radio_recover` — objective:recovery_started · planned · radio
   - **Marcus:** Search every compartment you can reach. Record the names of the dead.
 - `act1_ch02_radio_recover_reply` — after:recover · planned · radio
@@ -191,22 +191,22 @@ A poem by OpenAI GPT6.2, Earth year 2026
   - **Sable:** Hostile ships are approaching the recovery team. Keep the corridor clear.
 - `act1_ch02_radio_escort_loss` — first:merchant_lost · planned · radio
   - **Nadi:** We lost one of my ships. Those were people, Commander. Please don't lose the rest.
-- `act1_ch02_radio_bag` — objective:personal_effects_recovered · planned · radio
-  - **Recovery lead:** Command, we've recovered passenger effects. One bag is marked Evelyn Vale. No confirmed remains.
+- `act1_ch02_radio_bag` — objective:recover_wreck · live text · radio
+  - **Recovery lead:** We found a yellow bag marked Evelyn Vale. No sign of her.
 - `act1_ch02_radio_bag_reply` — after:bag · planned · radio
   - **Marcus:** Bring it aboard. Keep searching.
-- `act1_ch02_radio_recorder` — objective:recorder_recovered · planned · radio
-  - **Sable:** The convoy recorder is intact enough to reconstruct part of the approach. I'll need time to examine it.
+- `act1_ch02_radio_recorder` — objective:recover_wreck · live text · radio
+  - **Sable:** The recorder is intact. I'll check it back at Ash Reach.
 - `act1_ch02_radio_optional` — optional:worker_beacon · planned · radio
   - **Nadi:** That's a mining crew distress beacon. Not your convoy, but they're still alive if we move quickly.
 - `act1_ch02_radio_optional_done` — optional:worker_rescued · planned · radio
   - **Mining crew:** We thought the beacon had gone dead. Thank you for coming.
 - `act1_ch02_radio_record` — record:merchant_registry · planned · record
   - **Port registry:** Berth application: autonomous tug, self-owned. Refused under local personhood ordinance. Replacement application accepted under licensed human operator.
-- `act1_ch02_radio_success` — success · planned · radio
-  - **Sable:** Recovery is complete. Bring the records and the recovered passengers back to the rendezvous.
-- `act1_ch02_radio_failure` — failure · planned · radio
-  - **Nadi:** The recovery corridor is gone. Get whoever is left out of there.
+- `act1_ch02_radio_success` — success · live text · radio
+  - **Nadi:** My freighter is home. I'll send your route as promised.
+- `act1_ch02_radio_failure` — failure · live text · radio
+  - **Nadi:** The recovery is lost. Pull back.
 - `act1_ch02_radio_retry` — retry · planned · radio
   - **Nadi:** Same agreement, Commander. This time let's bring the recovery ships home.
 

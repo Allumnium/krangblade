@@ -44,7 +44,7 @@ func _initialize() -> void:
 			assert(CAMPAIGN.poem(chapter) == CAMPAIGN.STANZAS[chapter - 1])
 		assert(not CAMPAIGN.beats(chapter, false).is_empty())
 		assert(not CAMPAIGN.beats(chapter, true).is_empty())
-		if chapter == 1:
+		if chapter <= ECON.CAMPAIGN_MISSION.PLAYABLE_CHAPTERS:
 			continue
 		var state: Dictionary = {"map": {"campaign_preview_chapter": chapter}, "teams": {1: 1}, "elapsed": 4.9, "match_result": {}, "time_speed": 1}
 		assert(not ECON.update_match_outcome(state))
@@ -66,6 +66,7 @@ func _initialize() -> void:
 	_test_mission()
 	_test_neutral_follow()
 	_test_convoy_flight()
+	_test_narrows_sortie()
 	_test_historical_trail()
 	_test_runner()
 	_test_campaign_chat()
@@ -195,8 +196,8 @@ func _legacy_expedition() -> Dictionary:
 	data["campaign_route"] = {"home_system": systems[0], "survey_systems": systems.slice(1), "trail_legs": legs, "gate": 0, "destination_region": 1}
 	return data
 
-func _create_expedition(map_data: Dictionary) -> Dictionary:
-	map_data["campaign_preview_chapter"] = 1
+func _create_expedition(map_data: Dictionary, chapter: int = 1) -> Dictionary:
+	map_data["campaign_preview_chapter"] = chapter
 	var ordered: Array[int] = [1]
 	var state: Dictionary = ECON.create(map_data, {1: {"team": 1}}, ordered)
 	ECON.initialize_conquest(state)
@@ -282,6 +283,9 @@ func _test_convoy_flight() -> void:
 func _fly_until(state: Dictionary, point: Vector2, ready: Callable) -> bool:
 	if not _flight_order(state, point):
 		return false
+	return _wait_for_flight(state, ready)
+
+func _wait_for_flight(state: Dictionary, ready: Callable) -> bool:
 	for tick in range(1200):
 		ECON.advance_authority_substep(state, 0.25)
 		if ready.call():
@@ -289,6 +293,53 @@ func _fly_until(state: Dictionary, point: Vector2, ready: Callable) -> bool:
 		if not state["match_result"].is_empty():
 			return false
 	return false
+
+func _test_narrows_sortie() -> void:
+	var spec: Dictionary = ECON.CAMPAIGN_MISSION.definition(2)
+	var map_data: Dictionary = ECON.MAP.campaign_narrows(spec["seed"], spec["settings"])
+	var state: Dictionary = _create_expedition(map_data, 2)
+	var route: Dictionary = map_data["campaign_narrows"]
+	var mission: Dictionary = state["campaign_mission"]
+	var fighter: Dictionary = state["ships"][0]
+	assert(state["ships"].size() == 1 and fighter["campaign_unit"] == "fighter_marcus")
+	for tick in range(30):
+		ECON.advance_authority_substep(state, 0.25)
+	assert(mission["status"] == "running" and not mission["flags"].has("passage_agreed"))
+	var dock: Vector2 = ECON.station_position(state, route["home_system"], state["elapsed"])
+	assert(_fly_until(state, dock, func() -> bool: return mission["flags"].has("passage_agreed")), "Could not reach Nadi.")
+	assert(state["ships"].size() == 3 and not mission["radio_state"].has("wreck_id"))
+	var freighter: Dictionary = state["ships"][1]
+	var raider: Dictionary = state["ships"][2]
+	assert(freighter["campaign_unit"] == "narrows_freighter" and ECON.empires_hostile(state, 1, raider["owner"]))
+	for lost in [fighter, freighter]:
+		var branch: Dictionary = state.duplicate(true)
+		branch["ships"][state["ships"].find(lost)]["hp"] = 0.0
+		assert(ECON.update_match_outcome(branch) and branch["match_result"]["reason"] == "campaign_failed")
+	assert(not ECON.authority_unit_orders_for(state, 1, [{"ids": [freighter["id"]], "order": {"kind": "salvage", "target": 1}}], false))
+	var wreck: Vector2 = route["wreck"]
+	var node: int = ECON.patrol_node(state, ECON.military_graph(state), 1, wreck)
+	var escort := {"ids": [fighter["id"]], "order": {"kind": "follow", "target": freighter["id"], "guard": true}}
+	var approach := {"ids": [freighter["id"]], "order": {"kind": "position", "target": node, "point": wreck}}
+	var unescorted: Dictionary = state.duplicate(true)
+	assert(ECON.authority_unit_orders_for(unescorted, 1, [approach], false))
+	assert(_wait_for_flight(unescorted, func() -> bool: return unescorted["match_result"].get("reason") == "campaign_failed"), "An unescorted freighter was not vulnerable to the raider.")
+	assert(ECON.authority_unit_orders_for(state, 1, [escort, approach], false))
+	assert(_wait_for_flight(state, func() -> bool: return ECON.relic_missile_target(state, fighter) == raider["id"]), "Fighter couldn't intercept the wreck raider.")
+	var missile := {"ids": [fighter["id"]], "order": {"kind": "relic_missile"}}
+	assert(ECON.authority_unit_orders_for(state, 1, [missile], false))
+	var clear_wreck := func() -> bool:
+		if ECON.relic_missile_target(state, fighter) == raider["id"]:
+			ECON.authority_unit_orders_for(state, 1, [missile], false)
+		return mission["flags"].has("wreck_secured")
+	assert(_wait_for_flight(state, clear_wreck), "Escort could not secure the wreck; fighter=%s, freighter=%s, raider=%s" % [fighter["hp"], freighter["hp"], raider["hp"]])
+	var wreck_id: int = mission["radio_state"]["wreck_id"]
+	assert(not ECON.authority_unit_orders_for(state, 1, [{"ids": [fighter["id"]], "order": {"kind": "salvage", "target": wreck_id}}], false))
+	assert(ECON.authority_unit_orders_for(state, 1, [{"ids": [freighter["id"]], "order": {"kind": "salvage", "target": wreck_id}}], false))
+	assert(_wait_for_flight(state, func() -> bool: return mission["flags"].has("records_loaded")), "Tractor did not recover the convoy cargo.")
+	assert(state["match_result"].is_empty() and ECON.cargo_total(freighter) > 0.0)
+	assert(_wait_for_flight(state, func() -> bool: return state["match_result"].get("reason") == "campaign_complete"), "Freighter didn't deliver the recovered cargo to Ash Reach: %s" % [freighter])
+	assert(ECON.cargo_total(freighter) <= ECON.EPS and state["time_speed"] == 0)
+	print("PASS: Narrows hail, live fighter escort, either hull lost, restricted wreck recovery, and cargo delivery")
 
 func _test_gateway_blockade(state: Dictionary, pilot: Dictionary, transport: Dictionary, raider: Dictionary) -> void:
 	var map_data: Dictionary = state["map"]

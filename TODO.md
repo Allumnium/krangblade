@@ -198,7 +198,7 @@ Meridian is a young, poor frontier society whose scarcity encouraged autonomous 
 
 ## CAM-5d — Progressive campaign UI and civilian opening (approved v0.208.1)
 
-Next: build out Chapter 2's fighter escort, cargo recovery and merchant interaction. Do not make either opening mission depend on playable faction selection.
+Chapters 1 and 2 are playable without faction selection. Next: playtest the two missions in sequence for first-run pacing and escort readability before resuming playable faction work.
 
 - [ ] Remaining Chapter 1 expansion: maintenance facility and Imperial patrol beats, civilian docking, repairs and personal GC engine/shield/sensor upgrades, gateway pursuit and Nadi contact. Preserve later convoy wreckage/yellow bag and Rook revelations. Scout - Marcus is a named campaign-exclusive unit, not a buildable Scout variant. No disband; loss fails mission. Independent stats, Callum command responses, Silent Running and Emergency Repairs; balance/cooldowns and recording pending. Avoid forced delays; measure first-play duration rather than assuming it.
 

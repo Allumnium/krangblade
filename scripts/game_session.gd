@@ -296,7 +296,7 @@ func _update_campaign_save() -> void:
 
 ## Solo runs the same authoritative match simulation as a host, with no ENet peer.
 func start_solo(team: int = 1, opponent_teams: Array = [], colors: Array = [], map_seed: Variant = null, layout: String = "", mode: String = RULES.MODE_RTS, pirates: String = MAP.DEFAULT_PIRATES, settings: Dictionary = {}, tutorial: bool = false, preview_chapter: int = 0) -> bool:
-	if preview_chapter < 0 or preview_chapter > 8 or (preview_chapter > 0 and (tutorial or mode != RULES.MODE_CONQUEST or opponent_teams.size() != (0 if preview_chapter == 1 else 1))):
+	if preview_chapter < 0 or preview_chapter > 8 or (preview_chapter > 0 and (tutorial or mode != RULES.MODE_CONQUEST or opponent_teams.size() != (0 if preview_chapter <= ECONOMY.CAMPAIGN_MISSION.PLAYABLE_CHAPTERS else 1))):
 		return false
 	if tutorial and (not opponent_teams.is_empty() or mode != RULES.MODE_RTS):
 		return false
@@ -323,7 +323,7 @@ func start_solo(team: int = 1, opponent_teams: Array = [], colors: Array = [], m
 	map_layout = MAP.layout_for_mode(layout, mode, opponent_teams.size() + 1)
 	pirate_level = pirates
 	map_settings = MAP.normalize_settings(settings)
-	players = {1: {"name": "Marcus Vale" if preview_chapter == 1 else "Meridian" if preview_chapter > 0 else _sanitize_name(display_name), "team": team, "ready": true, "color": 1 if colors.is_empty() else int(colors[0])}}
+	players = {1: {"name": "Marcus Vale" if preview_chapter > 0 and preview_chapter <= ECONOMY.CAMPAIGN_MISSION.PLAYABLE_CHAPTERS else "Meridian" if preview_chapter > 0 else _sanitize_name(display_name), "team": team, "ready": true, "color": 1 if colors.is_empty() else int(colors[0])}}
 	for i in range(opponent_teams.size()):
 		players[i + 2] = {"name": RULES.ai_name(i), "team": int(opponent_teams[i]), "ready": true, "ai": true, "color": i + 2 if colors.is_empty() else int(colors[i + 1])}
 	history.clear()
@@ -1021,6 +1021,8 @@ func _create_match_economy(map_seed: int) -> Dictionary:
 		map_data = MAP.tutorial_opening(map_seed)
 	elif is_solo and campaign_preview_chapter == 1:
 		map_data = MAP.campaign_expedition(map_seed, map_settings)
+	elif is_solo and campaign_preview_chapter == 2:
+		map_data = MAP.campaign_narrows(map_seed, map_settings)
 	else:
 		map_data = MAP.generate(map_seed, players.size(), map_layout, pirate_level, map_settings, game_mode)
 	if is_solo and campaign_preview_chapter > 0:

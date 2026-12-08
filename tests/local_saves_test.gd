@@ -134,4 +134,35 @@ func _campaign() -> bool:
 	await scene_changed
 	session.leave_solo()
 	await scene_changed
+	session.threaded_authority_requested = true
+	if not _check(not session.start_campaign(3) and session.start_campaign(2) and session.threaded_authority_active, "Chapter 1 victory did not unlock the authored Chapter 2."):
+		return false
+	await scene_changed
+	if not _check(await _wait_for(func() -> bool: return SAVES.match_info(SAVES.CHECKPOINT).get("chapter") == 2), "Chapter 2 did not write its own opening checkpoint."):
+		return false
+	if not _check(session.load_game(SAVES.CHECKPOINT).is_empty(), "Could not restore the Chapter 2 opening."):
+		return false
+	await scene_changed
+	var narrows: Dictionary = session.economy
+	if not _check(narrows["map"].has("campaign_narrows") and narrows["ships"].size() == 1 and narrows["ships"][0]["campaign_unit"] == "fighter_marcus", "Restored Chapter 2 lost the authored map or starting fighter."):
+		return false
+	var home: int = narrows["map"]["campaign_narrows"]["home_system"]
+	var dock: Vector2 = ECON.station_position(narrows, home, narrows["elapsed"])
+	session.request_unit_orders([{"ids": [narrows["ships"][0]["id"]], "order": {"kind": "position", "target": home, "point": dock}}])
+	session.request_time_speed(5)
+	var agreement := func() -> bool: return session.economy.get("campaign_mission", {}).get("flags", {}).get("passage_agreed", false)
+	if not _check(await _wait_for(agreement), "Chapter 2 did not reach Nadi."):
+		return false
+	var checkpoint: Dictionary = SAVES.load_match(SAVES.CHECKPOINT)
+	if not _check(checkpoint.get("state", {}).get("campaign_mission", {}).get("flags", {}).get("passage_agreed", false), "Hailing Nadi did not checkpoint the escort."):
+		return false
+	if not _check(session.load_game(SAVES.CHECKPOINT).is_empty(), "Could not restore the escort checkpoint."):
+		return false
+	await scene_changed
+	narrows = session.economy
+	var radio: Dictionary = narrows["campaign_mission"]["radio_state"]
+	if not _check(narrows["ships"].size() == 3 and narrows["ships"][1]["campaign_unit"] == "narrows_freighter" and radio["narrows_raider_id"] == narrows["ships"][2]["id"], "The restored agreement did not preserve the loan and its raider."):
+		return false
+	session.leave_solo()
+	await scene_changed
 	return true
