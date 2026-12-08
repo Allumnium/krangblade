@@ -183,8 +183,10 @@ A poem by OpenAI GPT6.2, Earth year 2026
   - **Nadi:** Contacts off the mining field. They're after the cargo. If you can discourage them, I'd appreciate it.
 - `act1_ch02_radio_pirates_reply` — after:pirates · planned · radio
   - **Marcus:** Protect the freighters. Don't chase anything away from the convoy.
-- `act1_ch02_radio_wreck` — objective:secure_wreck · live text · radio
+- `act1_ch02_radio_wreck` — objective:secure_wreck · legacy saves · radio
   - **Nadi:** Select my freighter and right-click the wreck. My crew will bring back what they find.
+- `act1_ch02_radio_flank` — objective:secure_wreck · live text · radio
+  - **Nadi:** Raider on the far side. Screen the freighter while it tractors the wreck.
 - `act1_ch02_radio_recover` — objective:recovery_started · planned · radio
   - **Marcus:** Search every compartment you can reach. Record the names of the dead.
 - `act1_ch02_radio_recover_reply` — after:recover · planned · radio

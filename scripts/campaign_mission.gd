@@ -33,6 +33,7 @@ const NAMED_UNITS = {
 	"rescue_scavenger": {"hull": "fighter", "name": "Scavenger", "voice": "", "disbandable": false, "hp_multiplier": 1.0, "abilities": []},
 	"gate_sentry": {"hull": "fighter", "name": "Sentry", "voice": "", "disbandable": false, "hp_multiplier": 1.0, "abilities": []},
 	"narrows_raider": {"hull": "fighter", "name": "Wreck Raider", "voice": "", "disbandable": false, "hp_multiplier": 1.0, "abilities": []},
+	"narrows_flanker": {"hull": "fighter", "name": "Wreck Flanker", "voice": "", "disbandable": false, "hp_multiplier": 1.0, "abilities": []},
 	"narrows_freighter": {"hull": "ship", "name": "Nadi's Recovery Freighter", "voice": "", "disbandable": false, "hp_multiplier": 1.0, "abilities": []},
 	"narrows_escort": {"hull": "fighter", "name": "Nadi's Escort", "voice": "", "disbandable": false, "hp_multiplier": 1.0, "abilities": []},
 	"narrows_patrol": {"hull": "fighter", "name": "Imperial Interceptor", "voice": "", "disbandable": false, "hp_multiplier": 1.0, "abilities": []}
@@ -54,7 +55,7 @@ static func rescue_point(map_data: Dictionary) -> Vector2:
 static func _radio(key: String) -> Dictionary:
 	return DIALOGUE.live_action(1, key)
 
-static func definition(chapter: int, beacon_search: bool = true, gate_blockade: bool = true, contested_wreck: bool = true) -> Dictionary:
+static func definition(chapter: int, beacon_search: bool = true, gate_blockade: bool = true, contested_wreck: bool = true, recovery_flank: bool = true) -> Dictionary:
 	if chapter < 1 or chapter > 8:
 		return {}
 	if chapter == 1:
@@ -101,6 +102,8 @@ static func definition(chapter: int, beacon_search: bool = true, gate_blockade: 
 			var recovery: Array = spec["objectives"][2]["actions"]
 			recovery.pop_back()
 			recovery.insert(1, DIALOGUE.live_action(2, "intercept"))
+		if recovery_flank:
+			spec["objectives"][1]["actions"][1] = DIALOGUE.live_action(2, "flank")
 		return spec
 	return {"chapter": chapter, "seed": 8100 + chapter, "layout": "Hub", "opponents": [2],
 		"settings": {"size": "Compact", "ai_difficulty": "Easy"},

@@ -2021,7 +2021,7 @@ static func _pirate_faction_aggressive(state: Dictionary, faction: int) -> bool:
 	var radio: Dictionary = mission.get("radio_state", {})
 	if int(mission.get("chapter", 0)) == 1 and faction > 0 and (faction == int(radio.get("scavenger_id", -1)) or faction == int(radio.get("gate_sentry_id", -1))):
 		return true
-	if faction > 0 and faction == int(radio.get("narrows_raider_id", -1)):
+	if faction > 0 and (faction == int(radio.get("narrows_raider_id", -1)) or faction == int(radio.get("narrows_flanker_id", -1))):
 		return true
 	var aggression: float = pirate_aggression(state)
 	if aggression <= 0.0:
@@ -2041,7 +2041,7 @@ static func _pirate_decisions(state: Dictionary) -> void:
 	for craft in state["ships"]:
 		if craft.get("kind", "") == "pirate_base" and int(craft["owner"]) == PIRATE_OWNER and float(craft["hp"]) > EPS:
 			bases.append(craft)
-		elif bool(craft.get("rogue", false)) and not bool(craft.get("tutorial_target", false)) and craft.get("campaign_unit", "") not in ["rescue_scavenger", "gate_sentry", "narrows_raider"]:
+		elif bool(craft.get("rogue", false)) and not bool(craft.get("tutorial_target", false)) and craft.get("campaign_unit", "") not in ["rescue_scavenger", "gate_sentry", "narrows_raider", "narrows_flanker"]:
 			pirates.append(craft)
 	bases.append_array(_pirate_station_sources(state))
 	if pirates.is_empty():
@@ -19439,12 +19439,52 @@ static func _campaign_civilian_opening(state: Dictionary) -> void:
 	_seed_starting_exploration(state)
 	update_exploration(state)
 
-static func initialize_campaign_mission(state: Dictionary) -> void:
+static func campaign_survivors(state: Dictionary) -> Array:
+	var fleet: Array = []
+	for ship: Dictionary in state["ships"]:
+		if int(ship["owner"]) != 1 or float(ship["hp"]) <= EPS or bool(ship.get("rogue", false)):
+			continue
+		var unit: String = ship.get("campaign_unit", "")
+		var entry: Dictionary = {"id": int(ship.get("campaign_hull_id", ship["id"])),
+			"kind": ship["kind"], "unit": unit, "hp": float(ship["hp"])}
+		if unit in ["scout_marcus", "fighter_marcus"]:
+			entry["flagship_level"] = int(ship.get("flagship_level", 1))
+			entry["flagship_upgrades"] = ship.get("flagship_upgrades", []).duplicate()
+			if unit == "fighter_marcus":
+				entry["missiles"] = int(ship.get("relic_missiles", 0))
+		fleet.append(entry)
+	return fleet
+
+static func valid_campaign_fleet(fleet: Variant) -> bool:
+	if not fleet is Array:
+		return false
+	var seen: Dictionary = {}
+	var flagships: int = 0
+	for entry in fleet:
+		if not entry is Dictionary or not entry.get("id") is int or entry["id"] <= 0 or seen.has(entry["id"]):
+			return false
+		if entry.get("kind") not in SHIP_KINDS or not entry.get("unit") is String or not entry.get("hp") is float or not is_finite(entry["hp"]) or entry["hp"] <= EPS:
+			return false
+		var unit: String = entry["unit"]
+		if not unit.is_empty() and CAMPAIGN_MISSION.named_unit(unit).get("hull") != entry["kind"]:
+			return false
+		if unit in ["scout_marcus", "fighter_marcus"]:
+			flagships += 1
+			if not entry.get("flagship_level") is int or entry["flagship_level"] < 1 or not entry.get("flagship_upgrades") is Array:
+				return false
+			if not entry["flagship_upgrades"].all(func(upgrade: Variant) -> bool: return upgrade is String and not upgrade.is_empty()):
+				return false
+		if unit == "fighter_marcus" and (not entry.get("missiles") is int or entry["missiles"] < 0 or entry["missiles"] > CAMPAIGN_MISSION.MISSILE_CAPACITY):
+			return false
+		seen[entry["id"]] = true
+	return flagships == 1
+
+static func initialize_campaign_mission(state: Dictionary, fleet: Array = []) -> void:
 	var chapter: int = int(state.get("map", {}).get("campaign_preview_chapter", 0))
 	if chapter > 0:
 		var route: Dictionary = state["map"].get("campaign_route", {})
 		var narrows: Dictionary = state["map"].get("campaign_narrows", {})
-		state["campaign_mission"] = CAMPAIGN_MISSION.begin(CAMPAIGN_MISSION.definition(chapter, route.has("beacon"), route.has("primary_gate"), narrows.has("patrol_post")))
+		state["campaign_mission"] = CAMPAIGN_MISSION.begin(CAMPAIGN_MISSION.definition(chapter, route.has("beacon"), route.has("primary_gate"), narrows.has("patrol_post"), narrows.has("flanker_post")))
 		if chapter == 1 and state.get("map", {}).has("campaign_route") and state.has("galactic_credits"):
 			state["galactic_credits"][1] = 1500.0
 			_campaign_civilian_opening(state)
@@ -19452,11 +19492,41 @@ static func initialize_campaign_mission(state: Dictionary) -> void:
 			var home: int = int(narrows["home_system"])
 			if narrows.has("patrol_post"):
 				_initialize_narrows_factions(state, home)
-			var fighter: Dictionary = _launch_narrows_unit(state, home, "fighter_marcus")
-			fighter["position"] = narrows["arrival"]
-			fighter["navigation_target"] = narrows["arrival"]
-			fighter["relic_missiles"] = CAMPAIGN_MISSION.MISSILE_CAPACITY
-			command_hold_units(state, 1, [fighter["id"]], false)
+			_launch_narrows_arrival(state, home, narrows["arrival"], fleet)
+
+static func _launch_narrows_arrival(state: Dictionary, home: int, arrival: Vector2, fleet: Array) -> void:
+	if fleet.is_empty():
+		var fighter: Dictionary = _launch_narrows_unit(state, home, "fighter_marcus")
+		fighter["relic_missiles"] = CAMPAIGN_MISSION.MISSILE_CAPACITY
+		_place_campaign_arrival(state, fighter, arrival)
+		return
+	for entry: Dictionary in fleet:
+		state["next_id"] = maxi(state["next_id"], int(entry["id"]) + 1)
+	var wing_slot: int = 0
+	for entry: Dictionary in fleet:
+		var unit: String = entry["unit"]
+		var flagship: bool = unit in ["scout_marcus", "fighter_marcus"]
+		var legacy_swap: bool = unit == "scout_marcus"
+		var ship: Dictionary = _launch_campaign_hull(state, home, "fighter" if legacy_swap else entry["kind"],
+			"fighter_marcus" if legacy_swap else unit, Vector2.ZERO, 1)
+		ship["campaign_hull_id"] = entry["id"]
+		if not legacy_swap:
+			ship["hp"] = minf(entry["hp"], hull_max_hp(ship))
+		var point: Vector2 = arrival
+		if flagship:
+			ship["relic_missiles"] = int(entry.get("missiles", CAMPAIGN_MISSION.MISSILE_CAPACITY))
+			ship["flagship_level"] = entry["flagship_level"]
+			ship["flagship_upgrades"] = entry["flagship_upgrades"].duplicate()
+		else:
+			var side: float = 1.0 if wing_slot % 2 == 0 else -1.0
+			point += Vector2(-140.0, side * 140.0) * float(1 + (wing_slot >> 1))
+			wing_slot += 1
+		_place_campaign_arrival(state, ship, point)
+
+static func _place_campaign_arrival(state: Dictionary, ship: Dictionary, point: Vector2) -> void:
+	ship["position"] = point
+	ship["navigation_target"] = point
+	command_hold_units(state, 1, [ship["id"]], false)
 
 static func _initialize_narrows_factions(state: Dictionary, home: int) -> void:
 	var merchant: int = CAMPAIGN_MISSION.NARROWS_NADI
@@ -19472,14 +19542,17 @@ static func _initialize_narrows_factions(state: Dictionary, home: int) -> void:
 	state["diplomacy"][_diplomacy_pair(1, patrol)] = {"relation": DIPLO_WAR}
 
 static func _launch_narrows_unit(state: Dictionary, home: int, unit: String, offset: Vector2 = Vector2(220, 0), owner: int = 1) -> Dictionary:
+	return _launch_campaign_hull(state, home, CAMPAIGN_MISSION.named_unit(unit)["hull"], unit, offset, owner)
+
+static func _launch_campaign_hull(state: Dictionary, home: int, kind: String, unit: String, offset: Vector2, owner: int) -> Dictionary:
 	var id: int = int(state["next_id"])
 	state["next_id"] = id + 1
-	var spec: Dictionary = CAMPAIGN_MISSION.named_unit(unit)
 	var launch_site: Dictionary = state["planets"][home].duplicate()
 	launch_site["owner"] = owner
-	_launch_finished_hull(state, home, launch_site, {"id": id, "kind": spec["hull"], "population_allocated": 0.0, "spawn_offset": offset})
+	_launch_finished_hull(state, home, launch_site, {"id": id, "kind": kind, "population_allocated": 0.0, "spawn_offset": offset})
 	var craft: Dictionary = state["ships"].back()
-	craft["campaign_unit"] = unit
+	if not unit.is_empty():
+		craft["campaign_unit"] = unit
 	craft["hp"] = hull_max_hp(craft)
 	return craft
 
@@ -19505,6 +19578,12 @@ static func _narrows_wreck_spawn(state: Dictionary, route: Dictionary, freighter
 		"origin": route["wreck"], "position": route["wreck"], "drift": Vector2.ZERO,
 		"born": state["elapsed"], "claim": -1, "recovery_ship": freighter["id"]}
 	return id
+
+static func _spawn_narrows_raider(state: Dictionary, home: int, post: Vector2, unit: String) -> Dictionary:
+	var base: Dictionary = {"id": state["next_id"], "origin": home, "at": home, "position": post - Vector2(120, 0)}
+	var raider: Dictionary = _spawn_pirate_hull(state, base, "fighter", 0)
+	raider["campaign_unit"] = unit
+	return raider
 
 static func _campaign_narrows_facts(state: Dictionary, mission: Dictionary, route: Dictionary) -> Dictionary:
 	var radio: Dictionary = mission["radio_state"]
@@ -19536,10 +19615,7 @@ static func _campaign_narrows_facts(state: Dictionary, mission: Dictionary, rout
 			for offset in [Vector2(360, -210), Vector2(360, 210)]:
 				var escort: Dictionary = _launch_narrows_unit(state, home, "narrows_escort", offset)
 				command_hold_units(state, 1, [escort["id"]], false)
-		var post: Vector2 = route["raider_post"]
-		var base: Dictionary = {"id": state["next_id"], "origin": home, "at": home, "position": post - Vector2(120, 0)}
-		raider = _spawn_pirate_hull(state, base, "fighter", 0)
-		raider["campaign_unit"] = "narrows_raider"
+		raider = _spawn_narrows_raider(state, home, route["raider_post"], "narrows_raider")
 		raider["pirate_phase"] = "blockade"
 		radio["narrows_raider_id"] = raider["id"]
 		state["pirate_provocations"] = {1: true}
@@ -19551,6 +19627,11 @@ static func _campaign_narrows_facts(state: Dictionary, mission: Dictionary, rout
 	facts["wreck_safe"] = 1
 	if not radio.has("wreck_id"):
 		radio["wreck_id"] = _narrows_wreck_spawn(state, route, freighter)
+		if route.has("flanker_post"):
+			var flanker: Dictionary = _spawn_narrows_raider(state, home, route["flanker_post"], "narrows_flanker")
+			flanker["pirate_phase"] = "hunt"
+			flanker["pirate_target"] = freighter["id"]
+			radio["narrows_flanker_id"] = flanker["id"]
 	# Only this freighter can load the persistent pile; only the home berth can unload it.
 	facts["wreck_loaded"] = int(not state["salvage"].has(radio["wreck_id"]))
 	if facts["wreck_loaded"] == 1 and route.has("patrol_post"):

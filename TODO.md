@@ -230,6 +230,10 @@ This supersedes the station-owning Chapter 1 construction opening from v0.208.0,
 
 Every chapter needs combat that changes how the player completes its objective. Telegraph threats and give the player a choice of route, timing, or force allocation; neither kill-all cleanup nor repeated waves are substitutes. Preserve the missing-convoy story, Evelyn's agency, the yellow bag, and the reversal of Rook's gate decision. No player-owned station in the opening missions; use friendly ports and loaned craft where useful.
 
+- [ ] Target 10–20 minutes of active first-play time per mission at normal speed, excluding briefings, pauses and retries. Use distinct tactical decisions rather than longer travel or forced waits. Time uninterrupted human runs of Chapters 1 and 2 separately; record the combat, planning and travel breakdown before calling either mission finished.
+- [ ] Expand Chapter 1 with a playable gate-closure rescue and a distinct combat decision before the relic fight. Give the player something to defend or intercept rather than requiring another empty map leg.
+- [ ] Expand Chapter 2 beyond one wreck-to-berth sortie. Use the loaned squadron for concurrent work (e.g. screen the recovery ship while intercepting a threat to Nadi's traffic); avoid making a second identical load-and-return loop mandatory.
+
 | Chapter | Combat design target (not current gameplay) |
 | --- | --- |
 | 1 — Don't Wait Up | Save a transport in a short playable gate-closure opening. Later, run the rescue ship through Vesper or fight for a direct route past the blockade. |
@@ -241,9 +245,9 @@ Every chapter needs combat that changes how the player completes its objective. 
 | 7 — The Girl in the Room | Load civilians at multiple threatened berths. Evelyn directs evacuation traffic while escorts intercept raids; shift combat cover or reroute the tugs. |
 | 8 — Leave a Light On | Fall back in stages through the largest fleet fight. Seal the gate after the last required transport clears; no enemy flagship kill required. |
 
-- [ ] Persist the flagship's level and chosen upgrades and the ships available when the chapter ends. Start the next chapter with those same ships by default; track ship counts by hull type as a summary, not as a replacement roster. Only an authored story event (such as a time jump, a fleet split or the end of a loan) changes who continues. No deployment picker, reserve pool or automatic replacement fleet. Keep the campaign roster separate from live battle state, stations, cargo, and map resources.
-- [ ] Before fleet implementation, author the initial flagship and any story-driven hull transitions. Verify that permitted losses carry into the next chapter without making it unwinnable; use mission design or a specific story event, not automatic replacement, to preserve viability.
-- [ ] Extend the existing campaign-progress save rather than carrying forward a match snapshot. Proposed acceptance: commit flagship and roster results once with the successful chapter unlock; retry restores the attempt without charging losses twice, and older saves/replays cannot rewrite a later roster or duplicate rewards. Validate a two-chapter handoff and old-save defaults before relying on this for later missions.
+- The next mission starts with the same surviving ships by default; count hull types for the summary, not as a replacement roster. Only an authored story event changes who continues. No deployment picker, reserves or automatic replacement fleet.
+- [ ] Design flagship advancement rewards and meaningful upgrade choices. The existing relic fighter is Marcus's command ship, and the first handoff saves its level and upgrade IDs, but it does not yet award advancement.
+- [ ] Before authoring later hull transitions, verify that permitted losses carry into the next chapter without making it unwinnable. Explicitly resolve when Nadi's loans end rather than carrying them past the story agreement or silently replacing losses.
 - [ ] Playtest Chapter 2's direct breakthrough and wide return without a player-owned station. Check that threats are readable and splitting the squadron matters. Revisit the Chapter 1 opening after validating the Chapter 1 to 2 fleet handoff. Chapters 3–8 above are design targets, not authorization to start Chapter 3.
 
 ### CAM-6 — Act II direction (approved premise, story to be developed)
