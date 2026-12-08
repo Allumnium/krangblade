@@ -584,8 +584,7 @@ static func _step_exit(state: Dictionary, id: int, dt: float) -> void:
 	if across <= EXIT_HALF_WIDTH - MARINE_RADIUS and outward >= half - MARINE_RADIUS - 1.0:
 		marine["position"] = pos + direction * MOVE_SPEED * dt
 		marine["velocity"] = direction * MOVE_SPEED
-		var next_pos: Vector2 = marine["position"]
-		if next_pos.dot(direction) >= half + 55.0:
+		if (marine["position"] as Vector2).dot(direction) >= half + 55.0:
 			marine["status"] = "exited"
 		return
 	var goal: Vector2 = direction * (half - MARINE_RADIUS)
