@@ -1,5 +1,7 @@
 # Solarchy — completed work
 
+- v0.243.40: Implemented the targeted Colony Ship order behind a disabled map capability. Verified exact deep-space placement, star snapping, own-claim rejection, crew and cargo transfer, and survival of the losing ship when two orders compete.
+
 - 2026-12-08 - v0.243.39: Preserved existing station, shipyard and PDS target IDs when a deep-space site is added, and verified a Freighter docks at the new site's world position. Regional solo and two-peer regional ENet passed. The attachment selector reproduced the same AI assertion on unchanged main.
 
 - 2026-12-08 - v0.243.38: Verified an appended station survives a regional simulation tick, creates its own territorial claim and local sight, and remains hidden from an opponent without vision. Regional solo and two-peer regional ENet passed.

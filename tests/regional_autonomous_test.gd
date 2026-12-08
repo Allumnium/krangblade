@@ -69,7 +69,58 @@ func _test_runtime_station_tick() -> void:
 	assert((freighter["position"] as Vector2).distance_to(point) <= E.STATION_DOCK_RANGE + E.EPS)
 	print("PASS: runtime station claims, stable target IDs and civilian docking")
 
+func _test_found_station_order() -> void:
+	var map_data: Dictionary = M.generate(827, 2, "", M.DEFAULT_PIRATES, {}, M.MODE_CONQUEST, "Hub")
+	map_data["targeted_station_founding"] = true
+	var state: Dictionary = E.create(map_data, {1: {"team": 1}, 2: {"team": 2}}, [1, 2])
+	var home: Dictionary = state["planets"][0]
+	var region: Dictionary = map_data["regions"][0]
+	var center: Vector2 = region["center"]
+	var home_point: Vector2 = map_data["points"][0]
+	var point: Vector2 = center + home_point.direction_to(center) * float(region["radius"]) * 0.85
+	var ids: Array[int] = []
+	for offset in range(2):
+		var id: int = int(state["next_id"])
+		state["next_id"] = id + 1
+		E._finish(state, 0, home, {"id": id, "kind": "colony_ship", "population_allocated": 30.0})
+		state["ships"].back()["position"] = point.move_toward(center, 400.0 + offset * 40.0)
+		ids.append(id)
+	assert(not E.authority_unit_orders_for(state, 1, [{"ids": ids, "order": {"kind": "found_station", "target": -1, "point": home_point}}], false))
+	assert(E.authority_unit_orders_for(state, 1, [{"ids": ids, "order": {"kind": "found_station", "target": -1, "point": point}}], false))
+	var index: int = state["planets"].size()
+	for tick in range(45):
+		E.step(state, 1.0)
+	assert(state["planets"].size() == index + 1)
+	var site: Dictionary = state["planets"][index]
+	assert(site["owner"] == 1 and E.station_position(state, index, 0.0) == point)
+	assert(site["population"] == 30.0 and E.station_port_count(site) == 2)
+	var surviving: Array = state["ships"].filter(func(ship: Dictionary) -> bool: return ids.has(int(ship["id"])))
+	assert(surviving.size() == 1 and surviving[0].has("foundation_failed_at") and not E.colony_morphing(surviving[0]))
+	var anchor: int = -1
+	for candidate in region["systems"]:
+		if not E.territory_is_claimed(state, map_data["points"][candidate]):
+			anchor = int(candidate)
+			break
+	assert(anchor >= 0)
+	var anchor_point: Vector2 = map_data["points"][anchor]
+	var survivor: Dictionary = surviving[0]
+	survivor["position"] = anchor_point.move_toward(center, 400.0)
+	survivor["cargo"]["Metals"] = 5.0
+	assert(E.authority_unit_orders_for(state, 1, [{"ids": [survivor["id"]], "order": {"kind": "found_station", "target": anchor, "point": anchor_point + Vector2(120, 50)}}], false))
+	assert(E.unit_order_point(state, E.military_graph(state), survivor, survivor["unit_order"]) == anchor_point)
+	for tick in range(45):
+		E.step(state, 1.0)
+	var star_site: Dictionary = state["planets"][anchor]
+	assert(state["planets"].size() == index + 1 and E.has_station(star_site))
+	assert(star_site["owner"] == 1 and E.station_port_count(star_site) == 4 and E.station_population_growth(star_site) >= 1.0)
+	assert(is_equal_approx(star_site["stock"]["Metals"], 5.0))
+	print("PASS: targeted founding at exact coordinates and star anchors, own-claim rejection and competing hull survival")
+
 func _initialize() -> void:
+	if "--found-station-only" in OS.get_cmdline_user_args():
+		_test_found_station_order()
+		quit()
+		return
 	if "--runtime-station-only" in OS.get_cmdline_user_args():
 		_test_runtime_station_tick()
 		quit()

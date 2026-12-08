@@ -42,6 +42,7 @@ var motion_velocities: Dictionary = {} # pre-movement target velocity snapshot
 var idle_targets: Dictionary = {}
 var coordinated: Dictionary = {}
 var service_refs: Dictionary = {}
+var ready_foundations: Array[Dictionary] = []
 var guard_slots: Dictionary = {}
 var guard_sweep_goals: Dictionary = {}
 var guard_sweep_contacts: Dictionary = {}
