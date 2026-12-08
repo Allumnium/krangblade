@@ -629,6 +629,15 @@ func _resource_glow() -> Texture2D:
 	resource_glow_texture = ImageTexture.create_from_image(image)
 	return resource_glow_texture
 
+const SHIP_EXPLOSION_FLASH_TIME: float = 0.42
+
+func queue_ship_explosion_flash(point: Vector2, scale: float, age: float) -> void:
+	var life: float = clampf(1.0 - age / SHIP_EXPLOSION_FLASH_TIME, 0.0, 1.0)
+	if life <= 0.0:
+		return
+	queue_lamp_glow(point, (11.0 + 24.0 * (1.0 - life)) * scale, Color("#ff9b45"), life)
+	queue_projectile(point, (4.0 + 10.0 * life) * scale, Color(Color("#fff1cc"), life))
+
 func queue_lamp_glow(point: Vector2, radius: float, tint: Color, strength: float) -> void:
 	if not Rect2(Vector2.ZERO, map_canvas.size).grow(radius).has_point(point):
 		return

@@ -11,7 +11,6 @@ const STANDOFF := 76.0
 const COMBAT_SCALE := 0.29
 const MAX_FIGHT_TIME := 18.0
 const DEPART_SPEED := 225.0
-const BURST_TIME := 0.42
 
 enum Phase { GAP, PASS, APPROACH, SKIRMISH, DEPART }
 
@@ -306,7 +305,7 @@ func _advance_effects(delta: float) -> void:
 		if shot.target.hp > 0.0:
 			shot.target.hp -= shot.damage
 			if shot.target.hp <= 0.0:
-				bursts.append(Vector3(shot.endpoint.x, shot.endpoint.y, BURST_TIME))
+				bursts.append(Vector3(shot.endpoint.x, shot.endpoint.y, BATCHES.SHIP_EXPLOSION_FLASH_TIME))
 				mixer.play_cue("explosion_tiny", 0.17, true, shot.endpoint)
 				shot.target.target = null
 				combatants.erase(shot.target)
@@ -356,9 +355,7 @@ func _render(bounds: Rect2, audio_reach: float) -> void:
 		batches.queue_blaster_volley(shot.kind, shot.origin, shot.endpoint, shot.heading, shot.tint, ship_scale, travel)
 	for burst in bursts:
 		var burst_point := Vector2(burst.x, burst.y)
-		var life := burst.z / BURST_TIME
-		batches.queue_lamp_glow(burst_point, (11.0 + 24.0 * (1.0 - life)) * ship_scale, Color("#ff9b45"), life)
-		batches.queue_projectile(burst_point, (4.0 + 10.0 * life) * ship_scale, Color(Color("#fff1cc"), life))
+		batches.queue_ship_explosion_flash(burst_point, ship_scale, BATCHES.SHIP_EXPLOSION_FLASH_TIME - burst.z)
 	var gain := 0.0
 	if closest.is_finite():
 		gain = 0.45 * (1.0 - smoothstep(0.10, 1.0, closest.distance_to(center) / audio_reach))
