@@ -16249,10 +16249,10 @@ static func _dispatch_ai_diplomacy(state: Dictionary) -> void:
 static func _ai_colony_target(state: Dictionary, player: int, ship: Dictionary, reserved: Dictionary) -> int:
 	var points: Array = state["map"]["points"]
 	var here: int = int(ship["at"])
-	var position: Vector2 = ship.get("position", points[here])
+	var position: Vector2 = ship["position"] if ship.has("position") else station_position(state, here, float(state["elapsed"]))
 	var best: float = INF
 	var target: int = -1
-	for node in range(state["planets"].size()):
+	for node in range(points.size()):
 		if reserved.has(node) or colony_path(state, player, ship, node).is_empty():
 			continue
 		var richness: float = float(state["planets"][node]["abundance"].get("Metals", 0.0))
@@ -16261,6 +16261,46 @@ static func _ai_colony_target(state: Dictionary, player: int, ship: Dictionary, 
 			best = score
 			target = node
 	return target
+
+static func _ai_colony_plan(state: Dictionary, player: int, ship: Dictionary, reserved: Dictionary) -> Dictionary:
+	var target: int = _ai_colony_target(state, player, ship, reserved)
+	if target >= 0:
+		return {"target": target}
+	if not station_founding_enabled(state):
+		return {}
+	var map_data: Dictionary = state["map"]
+	var origin: Vector2 = ship["position"] if ship.has("position") else station_position(state, int(ship["at"]), float(state["elapsed"]))
+	var region_id: int = REGIONAL_TOPOLOGY.region_at(map_data, origin)
+	if region_id < 0:
+		return {}
+	var region: Dictionary = map_data["regions"][region_id]
+	var center: Vector2 = region["center"]
+	var best: float = INF
+	var choice: Dictionary = {}
+	for fraction in [0.0, 0.5, 0.8]:
+		for slot in range(1 if fraction == 0.0 else 12):
+			var point: Vector2 = center + Vector2.from_angle(TAU * float(slot) / 12.0) * float(region["radius"]) * fraction
+			var distance: float = origin.distance_squared_to(point)
+			if distance >= best or reserved.has(point) or not _foundation_available(state, -1, point):
+				continue
+			best = distance
+			choice = {"kind": "found_station", "target": -1, "point": point}
+	return choice
+
+static func _ai_send_colony(state: Dictionary, player: int, ship: Dictionary, plan: Dictionary, reserved: Dictionary) -> bool:
+	if plan.is_empty():
+		return false
+	var id: int = ship["id"]
+	var target: int = plan["target"]
+	if target >= 0:
+		if not send_colony(state, player, id, target, true):
+			return false
+		reserved[target] = true
+	elif issue_unit_order(state, player, [id], plan, false):
+		reserved[plan["point"]] = true
+	else:
+		return false
+	return true
 
 const ARMADA_LIMIT: int = 64
 const AI_TASK_FORCE_LIMIT: int = 12
@@ -17178,12 +17218,10 @@ static func _ai_turn(state: Dictionary, graph: Dictionary, player: int) -> void:
 	var expansion_ready: bool = developed and counts["fighter"] >= maxi(3, owned.size() * 2) and reserved.is_empty()
 	if expansion_ready:
 		for ship in census["idle_colonies"]:
-			var target: int = _ai_colony_target(state, player, ship, reserved)
-			if target >= 0 and send_colony(state, player, int(ship["id"]), target, true):
-				reserved[target] = true
+			if _ai_send_colony(state, player, ship, _ai_colony_plan(state, player, ship, reserved), reserved):
 				break
 	var probe: Dictionary = {"kind": "colony_ship", "owner": player, "at": home, "route": []}
-	var expansion: bool = expansion_ready and reserved.is_empty() and _ai_colony_target(state, player, probe, reserved) >= 0
+	var expansion: bool = expansion_ready and reserved.is_empty() and not _ai_colony_plan(state, player, probe, reserved).is_empty()
 	for index in owned:
 		var p: Dictionary = planets[index]
 		if not (p["queue"] as Array).is_empty():
@@ -17421,15 +17459,13 @@ static func _ai_resettle(state: Dictionary, player: int) -> void:
 		if int(ship["owner"]) == player and ship.get("kind", "") == "colony_ship":
 			var order: Dictionary = ship.get("unit_order", {})
 			if order.get("kind", "") == "found_station":
-				reserved[int(order["target"])] = true
+				reserved[order["target"] if int(order["target"]) >= 0 else order["point"]] = true
 			elif not (ship["route"] as Array).is_empty() or colony_morphing(ship):
 				reserved[int(ship["dest"])] = true
 	for ship in state["ships"]:
 		if int(ship["owner"]) != player or ship.get("kind", "") != "colony_ship" or not (ship["route"] as Array).is_empty() or colony_morphing(ship) or ship.get("unit_order", {}).get("kind", "") == "found_station":
 			continue
-		var target: int = _ai_colony_target(state, player, ship, reserved)
-		if target >= 0 and send_colony(state, player, int(ship["id"]), target, true):
-			reserved[target] = true
+		_ai_send_colony(state, player, ship, _ai_colony_plan(state, player, ship, reserved), reserved)
 
 ## Counts owned and queued hulls, reserved colony targets and useful mining
 ## fields, and refreshes each owned station's trade thresholds.
@@ -17453,7 +17489,7 @@ static func _ai_census(state: Dictionary, player: int, home: int) -> Dictionary:
 		elif kind == "colony_ship":
 			var order: Dictionary = ship.get("unit_order", {})
 			if order.get("kind", "") == "found_station":
-				reserved[int(order["target"])] = true
+				reserved[order["target"] if int(order["target"]) >= 0 else order["point"]] = true
 			elif (ship["route"] as Array).is_empty() and not colony_morphing(ship):
 				idle_colonies.append(ship)
 			elif int(ship["dest"]) >= 0:
@@ -17528,7 +17564,7 @@ static func _ai_station_goal(state: Dictionary, player: int, home: int, index: i
 		action = "ship"
 	elif has_yard and expansion and counts["colony_ship"] < 1 and ship_origin_population_met(p, "colony_ship", state):
 		var local_probe: Dictionary = {"kind": "colony_ship", "owner": player, "at": index, "route": []}
-		if _ai_colony_target(state, player, local_probe, census["reserved"]) >= 0:
+		if not _ai_colony_plan(state, player, local_probe, census["reserved"]).is_empty():
 			action = "colony_ship"
 	if action.is_empty():
 		return _ai_late_station_goal(p, home, index, census, state)
