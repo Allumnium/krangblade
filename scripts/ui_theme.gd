@@ -410,7 +410,7 @@ static func title_glint(label: Label) -> void:
 	var sync_size := func() -> void: material.set_shader_parameter("surface_size", label.size)
 	label.resized.connect(sync_size)
 	sync_size.call()
-	var sweep := label.create_tween()
+	var sweep := label.create_tween().set_loops()
 	sweep.tween_interval(1.0)
 	sweep.tween_method(func(value: float) -> void: material.set_shader_parameter("reveal", value), 0.0, 1.0, 0.86)
 
