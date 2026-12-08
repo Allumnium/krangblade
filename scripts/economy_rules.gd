@@ -2787,13 +2787,17 @@ static func colony_path(state: Dictionary, player: int, ship: Dictionary, target
 		return []
 	if not discovered(state, player, "planets", target) or not _civilian_known_path(state, player, start, target):
 		return []
+	if station_founding_enabled(state) and not _foundation_available(state, target, foundation_point(state, target, Vector2.ZERO)):
+		return []
 	return _rally_path(state, start, target)
 
 # Select on the authority, not from a stale client-side dropdown.
 static func colony_en_route(state: Dictionary, player: int, target: int) -> bool:
 	for ship in state["ships"]:
-		if int(ship["owner"]) == player and ship["kind"] == "colony_ship" and int(ship.get("dest", -1)) == target and ship.get("unit_order", {}).get("kind", "") == "colonize":
-			return true
+		if int(ship["owner"]) == player and ship["kind"] == "colony_ship":
+			var order: Dictionary = ship.get("unit_order", {})
+			if (order.get("kind", "") == "found_station" and int(order["target"]) == target) or (order.get("kind", "") == "colonize" and int(ship.get("dest", -1)) == target):
+				return true
 	return false
 
 static func nearest_idle_colony(state: Dictionary, player: int, target: int) -> int:
@@ -2804,13 +2808,14 @@ static func nearest_idle_colony(state: Dictionary, player: int, target: int) -> 
 	for ship in state["ships"]:
 		if int(ship["owner"]) != player or ship["kind"] != "colony_ship" or direct_control_active(ship):
 			continue
-		if ship.get("unit_order", {}).get("kind", "") == "colonize" and int(ship.get("dest", -1)) >= 0:
+		if ship.get("unit_order", {}).get("kind", "") == "found_station" or (ship.get("unit_order", {}).get("kind", "") == "colonize" and int(ship.get("dest", -1)) >= 0):
 			continue
 		var path: Array[int] = colony_path(state, player, ship, target)
 		if path.is_empty():
 			continue
-		var pos: Vector2 = ship.get("position", state["map"]["points"][int(ship["at"])])
-		var distance: float = pos.distance_to(state["map"]["points"][target])
+		var points: Array = _civilian_route_points(state)
+		var pos: Vector2 = ship.get("position", points[int(ship["at"])])
+		var distance: float = pos.distance_to(points[target])
 		var id: int = int(ship["id"])
 		if distance < best or (is_equal_approx(distance, best) and (chosen < 0 or id < chosen)):
 			best = distance
@@ -2862,6 +2867,8 @@ static func _step_colonize_autocast(state: Dictionary) -> void:
 			policies.erase(player)
 
 static func send_colony(state: Dictionary, player: int, ship_id: int, target: int, automatic: bool = true) -> bool:
+	if automatic and station_founding_enabled(state):
+		return issue_unit_order(state, player, [ship_id], {"kind": "found_station", "target": target, "point": Vector2.ZERO}, false) if target >= 0 else false
 	for ship in state["ships"]:
 		if int(ship["id"]) != ship_id:
 			continue
@@ -2884,10 +2891,88 @@ static func send_colony(state: Dictionary, player: int, ship_id: int, target: in
 	return false
 
 static func can_transform_colony(state: Dictionary, graph: Dictionary, ship: Dictionary) -> bool:
-	if ship.get("kind", "") != "colony_ship" or not ship.get("route", []).is_empty() or ship.has("colony_transform_progress"):
+	if station_founding_enabled(state) or ship.get("kind", "") != "colony_ship" or not ship.get("route", []).is_empty() or ship.has("colony_transform_progress"):
 		return false
 	var node: int = local_sector(graph, ship)
 	return node >= 0 and node < navigation_system_count(state["map"]) and int(state["planets"][node]["owner"]) == 0 and not has_station(state["planets"][node]) and discovered(state, int(ship["owner"]), "planets", node)
+
+static func station_founding_enabled(state: Dictionary) -> bool:
+	return bool(state.get("map", {}).get("targeted_station_founding", false))
+
+# Geometry only. Client previews must not ask live authority about hidden claims.
+static func foundation_point(state: Dictionary, anchor: int, point: Vector2) -> Vector2:
+	if not station_founding_enabled(state) or anchor < -1 or anchor >= navigation_system_count(state["map"]) or not point.is_finite():
+		return Vector2.INF
+	var map_data: Dictionary = state["map"]
+	var site: Vector2 = colony_station_position(state, anchor, 0.0) if anchor >= 0 else point
+	if not Rect2(Vector2.ZERO, map_data["size"]).has_point(site) or (map_data.has("regions") and REGIONAL_TOPOLOGY.region_at(map_data, site) < 0):
+		return Vector2.INF
+	return site
+
+static func _foundation_available(state: Dictionary, anchor: int, point: Vector2) -> bool:
+	if not point.is_finite() or territory_is_claimed(state, point):
+		return false
+	return anchor < 0 or (int(state["planets"][anchor]["owner"]) == 0 and not has_station(state["planets"][anchor]))
+
+static func _valid_foundation_order(state: Dictionary, ship: Dictionary, order: Dictionary) -> bool:
+	if ship.get("kind", "") != "colony_ship" or bool(ship.get("rogue", false)) or not order.get("target") is int or not order.get("point") is Vector2:
+		return false
+	var anchor: int = order["target"]
+	var site: Vector2 = foundation_point(state, anchor, order["point"])
+	var origin: Vector2 = ship.get("position", Vector2.INF)
+	return origin.is_finite() and _foundation_available(state, anchor, site) and is_finite(_civilian_known_cost(state, int(ship["owner"]), origin, site, base_ship_speed("colony_ship")))
+
+static func _abort_foundation(state: Dictionary, ship: Dictionary) -> void:
+	ship.erase("colony_transform_progress")
+	ship.erase("unit_order")
+	_finish_manual(ship)
+	ship["holding"] = true
+	ship["navigation_target"] = ship["position"]
+	ship["foundation_failed_at"] = float(state["elapsed"])
+
+static func _work_foundation(state: Dictionary, ship: Dictionary, dt: float) -> bool:
+	var order: Dictionary = ship["unit_order"]
+	var anchor: int = order["target"]
+	var point: Vector2 = order["point"]
+	if not _foundation_available(state, anchor, point):
+		_abort_foundation(state, ship)
+		return false
+	if not colony_morphing(ship):
+		if _regional_travel(state["map"], ship, point, dt):
+			return false
+		var remaining: float = (ship["position"] as Vector2).distance_to(point)
+		var budget: float = _cruise_travel_speed(ship, remaining, dt, (ship["position"] as Vector2).direction_to(point)) * dt
+		_navigate(ship, point, minf(remaining, budget))
+		if (ship["position"] as Vector2).distance_to(point) > EPS:
+			return false
+		ship["colony_transform_progress"] = 0.0
+		return false
+	ship["position"] = point
+	ship["navigation_target"] = point
+	ship["colony_transform_progress"] = minf(COLONY_TRANSFORM_TIME, float(ship["colony_transform_progress"]) + maxf(0.0, dt) * _player_factor(state, int(ship["owner"]), "rank_colony", 0.15))
+	return float(ship["colony_transform_progress"]) + EPS >= COLONY_TRANSFORM_TIME
+
+# Commit only after per-phase readers of the old station roster have finished.
+static func _settle_foundations(state: Dictionary, ready: Array[Dictionary]) -> void:
+	for ship in ready:
+		var order: Dictionary = ship.get("unit_order", {})
+		if order.get("kind", "") != "found_station":
+			continue
+		var index: int = order["target"]
+		var point: Vector2 = order["point"]
+		if not _foundation_available(state, index, point):
+			_abort_foundation(state, ship)
+			continue
+		if index < 0:
+			index = state["planets"].size()
+			var rng := RandomNumberGenerator.new()
+			rng.seed = int(state["map"]["seed"]) ^ index
+			var deep_space: Dictionary = _generate_system(rng, index, [])
+			deep_space["deep_space_position"] = point
+			deep_space["planetless"] = true
+			state["planets"].append(deep_space)
+		_convert_colony(state, ship, index)
+		_remove_indexed_hull(state, ship)
 
 static func _convert_colony(state: Dictionary, ship: Dictionary, at: int) -> bool:
 	var colony: Dictionary = state["planets"][at]
@@ -10235,7 +10320,7 @@ static func _regional_travel(map_data: Dictionary, ship: Dictionary, point: Vect
 	var gate_id: int = -1
 	# Actual movement must use the same observed route as civilian planning.
 	# Explicit moves and emergency withdrawal retain their authority behavior.
-	if not _movement_wall_state.is_empty() and (_civilian_auto_travel(ship) or ship.get("unit_order", {}).get("kind", "") == "colonize"):
+	if not _movement_wall_state.is_empty() and (_civilian_auto_travel(ship) or ship.get("unit_order", {}).get("kind", "") in ["colonize", "found_station"]):
 		var known: Variant = _civilian_known_gates(_movement_wall_state, int(ship["owner"]))
 		var threats: Array = _civilian_local_threats(_movement_wall_state, ship) if _civilian_auto_travel(ship) else []
 		var allowed: Variant = _civilian_safe_gates(_movement_wall_state, source, known, threats)
@@ -10818,6 +10903,8 @@ static func unit_order_point(state: Dictionary, graph: Dictionary, ship: Diction
 				if colony_morphing(ship) and ship.get("unit_order", {}) == order:
 					return colony_station_position(state, target, float(state["elapsed"]), float(order.get("orbit_phase", INF)))
 				return colony_approach_position(state, target, ship["position"])
+		"found_station":
+			return order.get("point", Vector2.INF)
 		"sector":
 			if target >= 0 and target < graph["points"].size():
 				return graph["points"][target]
@@ -10893,7 +10980,7 @@ static func _unit_order_running(ship: Dictionary) -> bool:
 			return bool(ship.get("salvage_delivery", false))
 		"colonize":
 			return int(ship.get("dest", -1)) >= 0
-		"warp_travel", "direct_control":
+		"warp_travel", "direct_control", "found_station":
 			return true
 		"collect":
 			return ship["kind"] == "science_ship" and cargo_resource_free(ship, ANTIMATTER) >= 1.0 - EPS
@@ -10928,6 +11015,8 @@ static func _valid_unit_order(state: Dictionary, graph: Dictionary, ship: Dictio
 		var connection: Dictionary = regional_gate_connection(state, owner, int(order["target"]))
 		var origin: Vector2 = unit_order_origin(state, graph, ship) if append and not autocast_enabled(ship, "explore") else ship["position"]
 		return not connection.is_empty() and REGIONAL_TOPOLOGY.region_at(state["map"], origin) == int(connection["region"])
+	if kind == "found_station":
+		return not append and _valid_foundation_order(state, ship, order)
 	if kind == "build_wall":
 		return false
 	if kind in ["build_cannon", "upgrade_cannon"]:
@@ -10949,6 +11038,8 @@ static func _valid_unit_order(state: Dictionary, graph: Dictionary, ship: Dictio
 	if ship["kind"] == "colony_ship" and kind in ["salvage", "drop"]:
 		return false
 	if kind == "transform":
+		if station_founding_enabled(state):
+			return false
 		if not append:
 			return can_transform_colony(state, graph, ship)
 		if ship["kind"] != "colony_ship":
@@ -11086,6 +11177,15 @@ static func _execute_unit_order(state: Dictionary, player: int, ids: Array, orde
 			return command_hold_units(state, player, ids, false)
 		"transform":
 			return _order_transform(state, player, ids)
+		"found_station":
+			var site: Vector2 = foundation_point(state, target, order["point"])
+			for ship in _owned_units(state, player, ids):
+				_reset_unit_for_order(ship)
+				_finish_manual(ship)
+				ship.erase("foundation_failed_at")
+				_set_unit_order(state, ship, {"kind": "found_station", "target": target, "point": site})
+				ship["navigation_target"] = site
+			return true
 		"follow":
 			return _order_follow(state, player, ids, order, target)
 		"sector_entry":
@@ -17318,10 +17418,14 @@ static func _ai_hunt_pirates(state: Dictionary, player: int, ready: Array) -> bo
 static func _ai_resettle(state: Dictionary, player: int) -> void:
 	var reserved: Dictionary = {}
 	for ship in state["ships"]:
-		if int(ship["owner"]) == player and ship.get("kind", "") == "colony_ship" and (not (ship["route"] as Array).is_empty() or colony_morphing(ship)):
-			reserved[int(ship["dest"])] = true
+		if int(ship["owner"]) == player and ship.get("kind", "") == "colony_ship":
+			var order: Dictionary = ship.get("unit_order", {})
+			if order.get("kind", "") == "found_station":
+				reserved[int(order["target"])] = true
+			elif not (ship["route"] as Array).is_empty() or colony_morphing(ship):
+				reserved[int(ship["dest"])] = true
 	for ship in state["ships"]:
-		if int(ship["owner"]) != player or ship.get("kind", "") != "colony_ship" or not (ship["route"] as Array).is_empty() or colony_morphing(ship):
+		if int(ship["owner"]) != player or ship.get("kind", "") != "colony_ship" or not (ship["route"] as Array).is_empty() or colony_morphing(ship) or ship.get("unit_order", {}).get("kind", "") == "found_station":
 			continue
 		var target: int = _ai_colony_target(state, player, ship, reserved)
 		if target >= 0 and send_colony(state, player, int(ship["id"]), target, true):
@@ -17347,7 +17451,10 @@ static func _ai_census(state: Dictionary, player: int, home: int) -> Dictionary:
 		if kind in MILITARY_KINDS and (kind != "scout" or (not conquest_enabled(state) and not state["map"].has("regions"))):
 			fighters.append(ship)
 		elif kind == "colony_ship":
-			if (ship["route"] as Array).is_empty() and not colony_morphing(ship):
+			var order: Dictionary = ship.get("unit_order", {})
+			if order.get("kind", "") == "found_station":
+				reserved[int(order["target"])] = true
+			elif (ship["route"] as Array).is_empty() and not colony_morphing(ship):
 				idle_colonies.append(ship)
 			elif int(ship["dest"]) >= 0:
 				reserved[int(ship["dest"])] = true
@@ -20874,6 +20981,7 @@ static func step(state: Dictionary, dt: float, profile: Dictionary = {}, motion_
 	_finish_hacks(state)
 	_dispatch_auto_hacks(state)
 	_collect_resource_drops(state, frame, dt, pre_jump_positions)
+	_settle_foundations(state, frame.ready_foundations)
 	_locomotion_dt = 0.0
 	_locomotion_used.clear()
 	_locomotion_speed_caps.clear()
@@ -21549,6 +21657,12 @@ static func _step_hull_overrides(state: Dictionary, frame: STEP_FRAME, ship: Dic
 		if float(ship.get("warp_ready", 0.0)) > previous_warp:
 			frame.combat_positions[int(ship["id"])] = ship["position"]
 			frame.motion_headings[int(ship["id"])] = ship.get("heading", Vector2.UP)
+		return true
+	if ship.get("unit_order", {}).get("kind", "") == "found_station":
+		if _work_foundation(state, ship, dt):
+			frame.ready_foundations.append(ship)
+		if colony_morphing(ship):
+			frame.repair_parked[int(ship["id"])] = true
 		return true
 	if colony_morphing(ship):
 		if _work_colony(state, ship, dt):
