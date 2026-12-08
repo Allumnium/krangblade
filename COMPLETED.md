@@ -1,5 +1,9 @@
 # Solarchy — completed work
 
+## Fortifications
+
+- 2026-12-07 - v0.239.2: Gave walls armored spans, larger pylons, and matching placement previews. Moved existing Imperial cannons onto the inner face of the capital perimeter while retaining inner defenses. Verified 24 Crown layouts, wall movement and weapon blocking, two-peer Crown replication, and overview/tactical rendering and picking on private Xvfb.
+
 ## Campaign and saves
 
 - 2026-12-07 - v0.239.1: Added the opt-in campaign playtest runner with isolated saves, active wall time, and objective splits. Verified both inclusive pacing boundaries, pause and speed handling, and exclusion of a restored checkpoint. Human first-play timings remain open.

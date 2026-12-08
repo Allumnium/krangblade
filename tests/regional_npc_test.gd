@@ -22,6 +22,7 @@ func _initialize() -> void:
 				assert(capital["buildings"].is_empty() and E.free_attachment_port(capital) == 4)
 				assert(E.rate(capital, "Food") > E.food_demand(capital))
 				assert(float(capital["stock"]["Crystals"]) > 0.0)
+				_check_capital_defenses(state)
 				assert(E.initialize_frontier_pirates(state))
 				var bases: int = 0
 				for craft in state["ships"]:
@@ -31,11 +32,42 @@ func _initialize() -> void:
 						assert(T.region_at(graph, craft["position"]) == graph["system_regions"][craft["origin"]])
 						assert(T.region_at(graph, E.pirate_yard_position(craft)) == T.region_at(graph, craft["position"]))
 				assert(bases == clampi(count + 1, 3, 5))
-	print("PASS: 24 Crown maps, pirate bases, yards, fleets and Imperial opening entirely inside regions")
+	print("PASS: 24 Crown maps, layered Imperial defenses and NPC openings entirely inside regions")
 	_test_fleets()
 	_test_recruitment()
 	_test_easy_crown_scout()
 	quit()
+
+func _check_capital_defenses(state: Dictionary) -> void:
+	var index: int = state["map"]["imperial_system"]
+	var center: Vector2 = state["map"]["points"][index]
+	var belt: Dictionary = state["map"]["fields"][index]
+	var rock_extent: float = float(belt["orbit_radius"]) * 1.13 + M.ASTEROID_MAX_RADIUS
+	var walls: Array = state["ships"].filter(func(craft: Dictionary) -> bool: return craft["kind"] == "wall_segment")
+	var cannons: Array = state["ships"].filter(func(craft: Dictionary) -> bool: return craft["kind"] == "defense_cannon")
+	var expected: int = maxi(1, int(state["planets"][index]["planet_count"]))
+	assert(walls.size() == E.IMPERIAL_WALL_SEGMENTS and cannons.size() == expected, "Unexpected defense count on seed %s." % state["map"]["seed"])
+	var perimeter_count: int = 0
+	var mounts: Dictionary = {}
+	for cannon in cannons:
+		assert(cannon["owner"] == state["imperial_owner"] and E.static_complete(cannon))
+		var point: Vector2 = cannon["position"]
+		var radius: float = center.distance_to(point)
+		if radius <= rock_extent:
+			assert(radius <= 610.1)
+			continue
+		var mounted: bool = false
+		for wall in walls:
+			var midpoint: Vector2 = wall["position"]
+			if point.distance_to(midpoint) > 80.0 or point.direction_to(midpoint).dot(cannon["heading"]) < 0.999:
+				continue
+			assert(radius < center.distance_to(midpoint) and not mounts.has(wall["id"]))
+			mounts[wall["id"]] = true
+			mounted = true
+			break
+		assert(mounted, "Outer cannon is not aligned behind a distinct wall section.")
+		perimeter_count += 1
+	assert(perimeter_count == ceili(float(expected) * 0.5))
 
 func _test_fleets() -> void:
 	var map_data: Dictionary = M.generate(827, 2, "", M.DEFAULT_PIRATES, {}, "Crown of the Sun", "Hub")
