@@ -172,14 +172,8 @@ func draw(selected: int, selected_units: Array[int], selected_field: int, select
 	if fog_state.observing or fog_state.map_explored:
 		REGIONAL_VIEW.draw_nebulae(minimap, state["map"], project, regional_scale, false)
 	else:
-		var rows: Dictionary = fog_state.live_nebula_rows(state["map"])
 		var cell: Vector2 = area.size / map_size.call() * ECONOMY.VISION_CELL
-		for y in rows:
-			for span: Vector2i in rows[y]:
-				var band := Rect2(area.position + Vector2(span.x, y) * cell, Vector2(span.y - span.x + 1, 1.0) * cell)
-				band = band.intersection(area)
-				if band.has_area():
-					minimap.draw_rect(band, Color(REGIONAL_VIEW.NEBULA_TINT, 0.48))
+		REGIONAL_VIEW.draw_visible_nebulae(minimap, fog_state.live_nebula_rows(state["map"]), area, cell)
 	for i in range(points.size()):
 		var tint := Color("#40566b")
 		if i < count and (known[i] or not state["map"].has("regions")):

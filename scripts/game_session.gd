@@ -822,6 +822,8 @@ func choose_map_setting(key: String, value: String) -> void:
 	if phase != "lobby" or not restore_title.is_empty() or not multiplayer.is_server() or not MAP.MAP_PRESETS.has(key) or not MAP.MAP_PRESETS[key].has(value) or map_settings.get(key) == value:
 		return
 	map_settings[key] = value
+	if key == "map_knowledge":
+		lobby_map_seed = MAP.reroll_seed(lobby_map_seed)
 	RULES.reset_guest_ready(players)
 	_send_roster()
 	_status("Game settings changed; guests must ready up again.")
@@ -845,10 +847,7 @@ func choose_lobby_seed(seed_value: int) -> void:
 func reroll_lobby_map() -> void:
 	if phase != "lobby" or not restore_title.is_empty() or not multiplayer.is_server():
 		return
-	var new_seed: int = int(randi())
-	if new_seed == lobby_map_seed:
-		new_seed += 1
-	lobby_map_seed = new_seed
+	lobby_map_seed = MAP.reroll_seed(lobby_map_seed)
 	RULES.reset_guest_ready(players)
 	_send_roster()
 	_status("Map rerolled; guests must ready up again.")
@@ -1298,18 +1297,16 @@ func _create_match_economy(map_seed: int, campaign_fleet: Array = []) -> Diction
 		map_data = MAP.generate(map_seed, players.size(), map_layout, pirate_level, map_settings, game_mode)
 	if is_solo and campaign_preview_chapter > 0:
 		map_data["campaign_preview_chapter"] = campaign_preview_chapter
-	var state: Dictionary = ECONOMY.create_match(map_data, players, RULES.ordered_peers(players))
-	if map_data.has("regions"):
-		state["fog_of_war"] = true
-	if not tutorial_active:
-		if game_mode == RULES.MODE_CONQUEST:
-			ECONOMY.initialize_conquest(state)
-		else:
-			ECONOMY.initialize_imperial_core(state)
-			ECONOMY.initialize_frontier_pirates(state)
-	ECONOMY.initialize_diplomacy(state)
+	var ordered: Array[int] = RULES.ordered_peers(players)
+	var state: Dictionary
 	if tutorial_active:
+		state = ECONOMY.create_match(map_data, players, ordered)
+		if map_data.has("regions"):
+			state["fog_of_war"] = true
+		ECONOMY.initialize_diplomacy(state)
 		state["tutorial_lesson"] = {}
+	else:
+		state = ECONOMY.create_skirmish_opening(map_data, players, ordered, game_mode)
 	state["time_speed"] = 1
 	state["eliminated"] = []
 	state["match_result"] = {}

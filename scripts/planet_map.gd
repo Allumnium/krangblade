@@ -38,6 +38,10 @@ static func starts_explored(map_data: Dictionary) -> bool:
 	return not map_data.has("tutorial_active_systems") and not map_data.has("campaign_route") and not map_data.has("campaign_narrows") \
 		and not map_data.has("campaign_preview_chapter") and map_data.get("settings", {}).get("map_knowledge") == MAP_EXPLORED
 
+static func reroll_seed(previous: int) -> int:
+	var seed_value: int = int(randi())
+	return seed_value + 1 if seed_value == previous else seed_value
+
 static func preset_factor(settings: Dictionary, key: String, low: float, high: float) -> float:
 	var choices: Array = MAP_PRESETS[key]
 	var value: String = str(settings.get(key, "Standard"))
