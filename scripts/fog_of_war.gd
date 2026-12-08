@@ -274,7 +274,7 @@ func _seed_starting_memory(state: Dictionary, player: int) -> void:
 func _observe_sites(state: Dictionary, player: int, map_size: Vector2) -> void:
 	var points: Array = state["map"]["points"]
 	for index in range(state["planets"].size()):
-		if terrain_known(state, player, "planets", index) and is_visible(points[index], map_size):
+		if index < points.size() and terrain_known(state, player, "planets", index) and is_visible(points[index], map_size):
 			_systems[index] = (state["planets"][index] as Dictionary).duplicate(true)
 			_observed_at[index] = float(state["elapsed"])
 		if station_visible(state, index, map_size):
@@ -282,8 +282,7 @@ func _observe_sites(state: Dictionary, player: int, map_size: Vector2) -> void:
 			_stations[index] = {"system": observed, "time": float(state["elapsed"])}
 		elif _stations.has(index):
 			var memory: Dictionary = _stations[index]
-			var phase: float = float(memory["system"]["station"].get("orbit_phase", float(index) * 2.399963))
-			var last_point: Vector2 = ECONOMY.colony_station_position(state, index, float(memory["time"]), phase)
+			var last_point: Vector2 = ECONOMY.station_position(state, index, float(memory["time"]))
 			if is_visible(last_point, map_size):
 				_stations.erase(index)
 	var fields: Array = state["map"].get("fields", [])
@@ -394,8 +393,10 @@ func station_observed_time(index: int) -> float:
 func system_view(state: Dictionary, index: int, map_size: Vector2) -> Dictionary:
 	if index < 0 or index >= state.get("planets", []).size():
 		return {}
-	if is_visible(state["map"]["points"][index], map_size):
+	if is_visible(ECONOMY.station_position(state, index, float(state["elapsed"])), map_size):
 		return state["planets"][index]
+	if index >= ECONOMY.navigation_system_count(state["map"]):
+		return _stations.get(index, {}).get("system", {})
 	return _systems.get(index, {})
 
 func field_view(state: Dictionary, index: int, map_size: Vector2) -> Dictionary:
