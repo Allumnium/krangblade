@@ -4924,6 +4924,10 @@ func _test_civilian_threat_navigation() -> void:
 	print("PASS: civilian threat segment detours, outward escape, explicit orders and retreat exclusion")
 
 func _initialize() -> void:
+	if "--territory-placement-only" in OS.get_cmdline_user_args():
+		_test_radial_territory_and_reveal()
+		quit()
+		return
 	if "--station-center-only" in OS.get_cmdline_user_args():
 		_test_manual_conversion_and_stats()
 		_test_nearest_colony_and_queued_hold()
@@ -9804,6 +9808,14 @@ func _test_radial_territory_and_reveal() -> void:
 	assert(is_equal_approx(support, ECON.territory_base_radius({"size": Vector2(100, 100)})))
 	var normalized: float = ECON.TERRITORY_CLAIM_RADIUS / support
 	assert(is_equal_approx(pow(1.0 - normalized * normalized, 2.0) * ECON.TERRITORY_SCORE_SCALE, float(ECON.TERRITORY_CLAIM_THRESHOLD)))
+	var claim_fixture: Dictionary = {"map": {"points": [Vector2(-1700.0, 0.0), Vector2(1700.0, 0.0)]},
+		"planets": [{"owner": 1, "station": {"hp": 100.0}}, {"owner": 2, "station": {"hp": 100.0}}]}
+	assert(ECON.territory_is_claimed(claim_fixture, Vector2(-200.0, 0.0)))
+	assert(not ECON.territory_is_claimed(claim_fixture, Vector2.ZERO))
+	claim_fixture["planets"][1]["owner"] = 1
+	assert(ECON.territory_is_claimed(claim_fixture, Vector2.ZERO))
+	claim_fixture["planets"][0]["station"] = {}
+	assert(not ECON.territory_is_claimed(claim_fixture, Vector2.ZERO))
 	var cells: Dictionary = ECON.team_vision(state, 1)
 	for rock in map["fields"][0]["chunks"]:
 		assert(cells.has(ECON.vision_cell(rock["position"])))
@@ -9817,7 +9829,7 @@ func _test_radial_territory_and_reveal() -> void:
 	assert(fog.discovered(state, 1, "planets", 1))
 	assert(fog.is_visible(map["points"][1], map["size"]))
 	assert(state == authority_state)
-	print("PASS: radial territory scale, home belt sight, bounded fog mask and local reveal")
+	print("PASS: radial territory boundary, same-faction overlap, home belt sight and local reveal")
 
 func _test_vision_span_stamping() -> void:
 	var sources: Dictionary = {Vector2i(0, 0): 1000.0, Vector2i(3, -2): 1000.0, Vector2i(-40, 7): 2700.0, Vector2i(5, 1): 850.0, Vector2i(120, 90): 1100.0, Vector2i(-3, -60): 1500.0, Vector2i(30, 30): 1234.5}

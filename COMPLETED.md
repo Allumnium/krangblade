@@ -1,5 +1,7 @@
 # Solarchy — completed work
 
+- 2026-12-08 - v0.243.35: Shared the radial claim rule between the territory overlay and authority as groundwork for Found Station. Verified claim edges and same-faction overlap, Godot import, regional solo and two-peer ENet. Founding itself remains pending.
+
 - 2026-12-08 - v0.243.32: Aligned wall-node artwork and ghosts to their segments and drew fleet counts over station markers, below the HUD. Native straight, bend, endpoint and overlap checks passed at 1280x720 and 1024x680; regional solo and two-peer ENet passed.
 
 - 2026-12-08 - v0.243.31: Scaled overview icon grouping by nearby same-faction ship count. Verified small, medium and dense formations and click/double-click selection at 1280x720 and 1024x680; regional solo and two-peer ENet passed.

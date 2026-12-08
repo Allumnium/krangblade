@@ -4,7 +4,6 @@ extends RefCounted
 const ECONOMY = preload("res://scripts/economy_rules.gd")
 const FIELD_RESOLUTION: int = 384
 const MAX_EMPIRES: int = 10 # Eight players, central Empire and pirates.
-const SCORE_SCALE: float = ECONOMY.TERRITORY_SCORE_SCALE
 const CLAIM_THRESHOLD: int = ECONOMY.TERRITORY_CLAIM_THRESHOLD
 
 var friendly_sectors: Array[int] = []
@@ -311,7 +310,7 @@ func _rebuild_field(empire_color: Callable) -> void:
 
 func _stamp_field(data: PackedByteArray, dimensions: Vector2i, source: Dictionary, channel: int) -> void:
 	var reach: float = ECONOMY.territory_kernel_reach(_base_radius, int(source["weight"]))
-	var peak: float = SCORE_SCALE
+	var reach_squared: float = reach * reach
 	var scale: Vector2 = Vector2(dimensions) / _extent
 	var center: Vector2 = source["point"]
 	var start: Vector2i = Vector2i(((center - Vector2.ONE * reach) * scale).floor()).max(Vector2i.ZERO)
@@ -319,11 +318,11 @@ func _stamp_field(data: PackedByteArray, dimensions: Vector2i, source: Dictionar
 	for y in range(start.y, finish.y + 1):
 		for x in range(start.x, finish.x + 1):
 			var world: Vector2 = (Vector2(x, y) + Vector2(0.5, 0.5)) / scale
-			var remaining: float = 1.0 - world.distance_squared_to(center) / (reach * reach)
-			if remaining <= 0.0:
+			var distance_squared: float = world.distance_squared_to(center)
+			if distance_squared >= reach_squared:
 				continue
 			var offset: int = (y * dimensions.x + x) * 4 + channel
-			data[offset] = mini(255, int(data[offset]) + roundi(peak * remaining * remaining))
+			data[offset] = mini(255, int(data[offset]) + ECONOMY.territory_kernel_score(distance_squared, reach_squared))
 
 func _draw_claims() -> void:
 	if _field_low != null:
