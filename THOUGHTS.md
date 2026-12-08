@@ -7,7 +7,7 @@ Observations and proposals are not approved work; agreed tasks belong in [TODO.m
 - Star-centered station trial: compare the station silhouette and port markers against the sun at different zoom levels. Mining and docking distances changed; compare opening logistics in play before deciding whether to keep the trial.
 - Title splash: the native resize check showed the text flat despite its initial tilt setting. If restoring the tilt, keep the animated transform separate from the container layout and recheck subtitle clearance on long lines.
 - Title dogfights sit behind the right-hand submenu. If encounters are hard to see while a mode menu is expanded, move the encounter lane rather than drawing ships over controls.
-- Nebula routes: larger clouds often survive on the frontier rather than between tightly spaced stars. Playtest whether they offer useful flanking routes before tuning frequency or clearance.
+- Nebula routes: seeded checks confirm clouds can form between stars. In skirmish playtests, check whether entry concealment offers useful flanks and whether large fleets can read cloud edges at overview zoom.
 - Pause menu at 1024×680: the panel leaves a large gap between its action list and Resume Game. Consider sizing the panel to its contents in a separate layout pass.
 - Menu glint: the sweep still uses the control rectangle rather than the artwork silhouette. Check for spill across the bevels if the sweep gets brighter or wider in a later pass.
 - Existing validation failure: the peaceful-combat fixture still reads a missing `guard_circle_contact` field on [v0.241.4 main](https://github.com/Allumnium/krangblade/actions/runs/47998972929/job/147249240765). Investigate that fixture separately from menu, save and audio work.

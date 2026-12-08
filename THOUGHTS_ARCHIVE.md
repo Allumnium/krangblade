@@ -1,5 +1,9 @@
 # Solarchy — thoughts archive
 
+## Resolved map observations
+
+- 2026-12-08 - v0.243.6: Fixed the tendency of large nebulae to survive only at the frontier. A shorter noise wavelength and clearances carved before contour tracing produced 50 interstellar clouds on 14 of 16 seeded maps.
+
 ## Resolved interface observations
 
 - 2026-12-07 - v0.230.5: Removed repeated setup and Trade copy, replaced the station's base growth headline with the sampled net rate, and made locked Research lead to a free port. Ship selection puts live orders before statistics; detailed formulas remain on hover and the command grid keeps its fixed slots. Verified in normal and constrained native windows.
