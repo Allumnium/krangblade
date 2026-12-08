@@ -167,6 +167,19 @@ func draw(selected: int, selected_units: Array[int], selected_field: int, select
 		locations.append(_minimap_point(points[i], area))
 		known.append(fog_state.discovered(state, viewer, "planets" if i < count else "fields", i if i < count else i - count))
 	territory_view.draw_claims(minimap, area.position, area.size)
+	var project := func(p: Vector2) -> Vector2: return _minimap_point(p, area)
+	var regional_scale: float = area.size.x / map_size.call().x
+	if fog_state.observing:
+		REGIONAL_VIEW.draw_nebulae(minimap, state["map"], project, regional_scale, false)
+	else:
+		var rows: Dictionary = fog_state.live_nebula_rows(state["map"])
+		var cell: Vector2 = area.size / map_size.call() * ECONOMY.VISION_CELL
+		for y in rows:
+			for span: Vector2i in rows[y]:
+				var band := Rect2(area.position + Vector2(span.x, y) * cell, Vector2(span.y - span.x + 1, 1.0) * cell)
+				band = band.intersection(area)
+				if band.has_area():
+					minimap.draw_rect(band, Color(REGIONAL_VIEW.NEBULA_TINT, 0.48))
 	for i in range(points.size()):
 		var tint := Color("#40566b")
 		if i < count and (known[i] or not state["map"].has("regions")):
@@ -197,7 +210,7 @@ func draw(selected: int, selected_units: Array[int], selected_field: int, select
 		var far: Vector2 = _minimap_point(map_size.call(), area)
 		minimap.draw_texture_rect_region(fog_state.texture, Rect2(corner, far - corner), Rect2(Vector2.ZERO, map_size.call() / fog_state.mask_world_cell()))
 	var gate_status: Dictionary = ECONOMY.regional_gate_status_ids(state, viewer)
-	REGIONAL_VIEW.draw(minimap, state["map"], func(p: Vector2) -> Vector2: return _minimap_point(p, area), area.size.x / map_size.call().x, func(id: int) -> bool: return fog_state.discovered(state, viewer, "gates", id), state.get("regional_gate_deadlines", {}), float(state["elapsed"]), false, func(id: int) -> bool: return gate_status.has(id) or fog_visible.call(state["map"]["gates"][id]["position"]), ECONOMY.CAMPAIGN_MISSION.blocked_gates(state))
+	REGIONAL_VIEW.draw(minimap, state["map"], project, regional_scale, func(id: int) -> bool: return fog_state.discovered(state, viewer, "gates", id), state.get("regional_gate_deadlines", {}), float(state["elapsed"]), false, func(id: int) -> bool: return gate_status.has(id) or fog_visible.call(state["map"]["gates"][id]["position"]), ECONOMY.CAMPAIGN_MISSION.blocked_gates(state), false)
 	# Mirror the main map's live hull visibility and interpolation; do not
 	# reveal undiscovered system ownership. Reuse this frame's pose cache and
 	# submit every hull dot as one triangle batch.

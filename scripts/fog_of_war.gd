@@ -402,6 +402,9 @@ func is_explored(point: Vector2, map_size: Vector2) -> bool:
 func is_sensor_contact(id: int) -> bool:
 	return not observing and _sensor_contacts.has(id)
 
+func live_nebula_rows(map_data: Dictionary) -> Dictionary:
+	return ECONOMY.visible_nebula_rows(map_data, _live)
+
 func is_visible(point: Vector2, map_size: Vector2) -> bool:
 	return point.is_finite() and Rect2(Vector2.ZERO, map_size).has_point(point) and (observing or ECONOMY.vision_rows_has(_live, ECONOMY.vision_cell(point)))
 

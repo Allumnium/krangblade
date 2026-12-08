@@ -2439,30 +2439,6 @@ func _refresh_station_build(primary: Dictionary, owned: bool) -> void:
 		if not owned:
 			command_card_ui.add_build_blocker(button, "Requires an owned station")
 
-func _draw_autobuild_border(border: Control) -> void:
-	var bounds := Rect2(Vector2.ONE * 2.0, border.size - Vector2.ONE * 4.0)
-	var pulse: float = 0.55 + 0.25 * sin(visual_clock * 4.0)
-	border.draw_rect(bounds, Color(HUD.ACCENT, pulse), false, 2.0)
-	var w: float = bounds.size.x
-	var h: float = bounds.size.y
-	var perimeter: float = 2.0 * (w + h)
-	if perimeter <= 0.0:
-		return
-	var path := PackedVector2Array()
-	for i in range(25):
-		var along: float = fposmod(visual_clock * 100.0 + float(i) * perimeter / 100.0, perimeter)
-		var point: Vector2
-		if along < w:
-			point = Vector2(along, 0)
-		elif along < w + h:
-			point = Vector2(w, along - w)
-		elif along < 2.0 * w + h:
-			point = Vector2(2.0 * w + h - along, h)
-		else:
-			point = Vector2(0, perimeter - along)
-		path.append(bounds.position + point)
-	border.draw_polyline(path, Color(HUD.ACCENT.lightened(0.65), 0.95), 3.0, true)
-
 func _yard_build_available(system: Dictionary, slot: int, kind: String) -> bool:
 	var state: Dictionary = _state()
 	return ECONOMY.council_ship_available(state, int(system["owner"]), kind) and ECONOMY.yard_fits(system, slot, kind) and ECONOMY.shipyard_operational(system, slot) and ECONOMY.shipyard_queue_count(system, slot) < ECONOMY.SHIPYARD_QUEUE_LIMIT and ECONOMY.construction_affordable(state, system, ECONOMY.construction_cost(system, kind, 1), kind, slot)
@@ -3105,21 +3081,11 @@ func _build_field_command_card(parent: Container) -> void:
 		button.toggle_mode = true
 		button.pressed.connect(_toggle_field_command.bind(key))
 		button.gui_input.connect(_field_toggle_input.bind(key, button))
-		var border := Control.new()
-		border.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		button.add_child(border)
-		border.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		border.draw.connect(_draw_field_enabled_border.bind(border))
-		border.hide()
-		button.set_meta("mode_border", border)
+		button.set_meta("mode_border", command_card_ui.add_outline(button, Color(HUD.ACCENT, 0.85)))
 		field_commands[key] = button
 		hotkeys.register(button, "field_" + key)
 	command_card_ui.fill_grid(field_command_grid)
 	field_command_grid.hide()
-
-func _draw_field_enabled_border(border: Control) -> void:
-	if border.size.x > 4.0 and border.size.y > 4.0:
-		border.draw_rect(Rect2(Vector2.ONE * 2.0, border.size - Vector2.ONE * 4.0), Color(HUD.ACCENT, 0.85), false, 2.0)
 
 func _field_toggle_input(event: InputEvent, key: String, button: Button) -> void:
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT and event.pressed and not button.disabled:
@@ -3171,13 +3137,7 @@ func _command_slot(id: String, hint: String, action: Callable, existing_slot: Co
 	slot.add_child(button)
 	button.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	command_buttons[id] = button
-	var active_border := Control.new()
-	active_border.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	button.add_child(active_border)
-	active_border.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	active_border.draw.connect(_draw_active_command.bind(active_border))
-	active_border.visible = false
-	button.set_meta("active_border", active_border)
+	button.set_meta("active_border", command_card_ui.add_outline(button, Color("#7de4ff")))
 	if COMMAND_HOTKEYS.DEFINITIONS.has("fleet_" + id):
 		hotkeys.register(button, "fleet_" + id)
 	return button
@@ -3217,14 +3177,9 @@ func _build_command_card(parent: VBoxContainer) -> void:
 		mask.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		button.add_child(mask)
 		mask.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		mask.draw.connect(_draw_autocast_cooldown.bind(mask))
+		mask.draw.connect(_draw_autocast_cooldown.bind(mask, button))
 		button.set_meta("cooldown_mask", mask)
-		var border := Control.new()
-		border.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		button.add_child(border)
-		border.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		border.draw.connect(_draw_autobuild_border.bind(border))
-		button.set_meta("auto_border", border)
+		button.set_meta("auto_border", command_card_ui.add_outline(button, HUD.ACCENT, func() -> float: return visual_clock))
 
 	# Science vessels cannot load cargo; Scan shares that existing slot.
 	var hack: Button = _command_slot("scan", "Hack · take control of a hostile ship", _arm_command.bind("scan"), command_card.get_child(5))
@@ -3233,14 +3188,9 @@ func _build_command_card(parent: VBoxContainer) -> void:
 	hack_mask.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hack.add_child(hack_mask)
 	hack_mask.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	hack_mask.draw.connect(_draw_autocast_cooldown.bind(hack_mask))
+	hack_mask.draw.connect(_draw_autocast_cooldown.bind(hack_mask, hack))
 	hack.set_meta("cooldown_mask", hack_mask)
-	var hack_border := Control.new()
-	hack_border.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hack.add_child(hack_border)
-	hack_border.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	hack_border.draw.connect(_draw_autobuild_border.bind(hack_border))
-	hack.set_meta("auto_border", hack_border)
+	hack.set_meta("auto_border", command_card_ui.add_outline(hack, HUD.ACCENT, func() -> float: return visual_clock))
 	hack.hide()
 	var boost: Button = _command_slot("engine_boost", "Engine Boost · Speed up nearby allies", _campaign_ability_selected.bind("engine_boost"), command_card.get_child(5))
 	command_card_ui.set_face(boost, "Engine\nBoost", command_card_ui.icon("move"))
@@ -3316,23 +3266,26 @@ func _autocast_input(event: InputEvent, mode: String, button: Button) -> void:
 		_toggle_autocast(mode)
 		button.accept_event()
 
-func _draw_autocast_cooldown(mask: Control) -> void:
+func _draw_autocast_cooldown(mask: Control, button: Button) -> void:
 	var fraction: float = clampf(float(mask.get_meta("fraction", 0.0)), 0.0, 1.0)
 	if fraction <= 0.0 or mask.size.x <= 0.0 or mask.size.y <= 0.0:
 		return
+	var bevel := HUD.button_bevel(button)
+	var shade := Color(0.0, 0.0, 0.0, 0.65)
+	if bevel.size() < 3:
+		return
+	if fraction >= 0.9999:
+		mask.draw_colored_polygon(bevel, shade)
+		return
 	var center: Vector2 = mask.size * 0.5
-	# Clockwise wipe from twelve o'clock; clip radial rays to the square.
+	# Extend the clockwise wipe beyond the bevel, then clip it to the face.
 	var polygon := PackedVector2Array([center])
 	var segments: int = maxi(2, ceili(fraction * 96.0))
 	for i in range(segments + 1):
 		var angle: float = -PI * 0.5 + TAU * (1.0 - fraction + fraction * float(i) / float(segments))
-		var ray := Vector2.from_angle(angle)
-		var distance: float = minf(center.x / maxf(absf(ray.x), 0.00001), center.y / maxf(absf(ray.y), 0.00001))
-		polygon.append(center + ray * distance)
-	if fraction >= 0.9999:
-		mask.draw_rect(Rect2(Vector2.ZERO, mask.size), Color(0.0, 0.0, 0.0, 0.65))
-	else:
-		mask.draw_colored_polygon(polygon, Color(0.0, 0.0, 0.0, 0.65))
+		polygon.append(center + Vector2.from_angle(angle) * mask.size.length())
+	for section in Geometry2D.intersect_polygons(polygon, bevel):
+		mask.draw_colored_polygon(section, shade)
 
 func _refresh_autocast_cards() -> void:
 	var state: Dictionary = _state()
@@ -3467,9 +3420,6 @@ func _arm_command(mode: String) -> void:
 	wall_drag_end = Vector2.INF
 	pending_command = mode if pending_command != mode else ""
 	_refresh_command_mode()
-
-func _draw_active_command(border: Control) -> void:
-	border.draw_rect(Rect2(Vector2.ONE * 2.0, border.size - Vector2.ONE * 4.0), Color("#7de4ff"), false, 2.0)
 
 func _active_command(ship: Dictionary) -> String:
 	if bool(ship.get("retreating", false)):

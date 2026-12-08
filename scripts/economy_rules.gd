@@ -1103,6 +1103,13 @@ static func _clip_nebula_vision(rows: Dictionary, clouds: Array, inside: Diction
 						_append_vision_span(visible, y, start, end)
 	return _normalize_vision_rows(visible) if not inside.is_empty() else visible
 
+static func visible_nebula_rows(map_data: Dictionary, live: Dictionary) -> Dictionary:
+	var clouds: Array = map_data.get("nebulae", [])
+	if clouds.is_empty() or live.is_empty():
+		return {}
+	var covered: Dictionary = _nebula_masks(clouds)[0]
+	return vision_rows_difference(live, vision_rows_difference(live, covered))
+
 static func _team_vision_sources(state: Dictionary, team: int, ship_cache: Variant = null, row_mode: bool = false, region_id: int = -1) -> Dictionary:
 	if ship_cache != null and ship_cache.get("row_mode", false) != row_mode:
 		ship_cache.clear()
