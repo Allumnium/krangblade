@@ -1,5 +1,7 @@
 # Solarchy — completed work
 
+- 2026-12-08 - v0.243.22: Fixed EVA using retired assistant settings instead of the shared Voices controls. Reproduced the skirmish error and verified playback, mute, zero volume and two-peer individual research.
+
 - 2026-12-08 - v0.243.15: Showed "(Paused)" in the Game menu heading only while the match is paused. Checked native solo and host headings and two-peer regional ENet without changing pause rules.
 
 - 2026-12-08 - v0.243.13: Shared the menu explosion flash with in-match ship deaths. Native Godot confirmed the flash fades before the existing debris; explosion audio was unchanged.

@@ -6334,7 +6334,7 @@ func _eva_play(line: String, priority: int = 1, force: bool = false) -> bool:
 	# Do not reveal the familiar EVA voice before the Act I conclusion.
 	if int(session.get("campaign_preview_chapter")) > 0:
 		return false
-	if not is_instance_valid(eva_player) or match_settings.assistant_muted or match_settings.assistant_volume <= 0.0 or match_settings.master_muted:
+	if not is_instance_valid(eva_player) or match_settings.voices_muted or match_settings.voices_volume <= 0.0 or match_settings.master_muted:
 		return false
 	var now: int = Time.get_ticks_msec()
 	if not force and now - int(eva_last.get(line, -60000)) < 12000:
