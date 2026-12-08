@@ -1,5 +1,7 @@
 # Solarchy — completed work
 
+- 2026-12-08 - v0.243.39: Preserved existing station, shipyard and PDS target IDs when a deep-space site is added, and verified a Freighter docks at the new site's world position. Regional solo and two-peer regional ENet passed. The attachment selector reproduced the same AI assertion on unchanged main.
+
 - 2026-12-08 - v0.243.38: Verified an appended station survives a regional simulation tick, creates its own territorial claim and local sight, and remains hidden from an opponent without vision. Regional solo and two-peer regional ENet passed.
 
 - 2026-12-08 - v0.243.37: Separated generated field navigation IDs from the mutable station roster. A focused scenario verified that adding a station leaves an existing field order valid at the same coordinates and preserves the civilian approach anchor. Regional solo and two-peer regional ENet passed.

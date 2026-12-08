@@ -19,12 +19,22 @@ func _test_runtime_station_tick() -> void:
 	assert(T.region_at(map_data, point) == 0)
 	assert(not E.territory_is_claimed(state, point))
 	assert(not E.team_vision(state, 1).has(E.vision_cell(point)))
+	var existing_targets: Dictionary = E.service_targets(state)
 	site["deep_space_position"] = point
 	site["planetless"] = true
 	site["owner"] = 1
 	site["population"] = 30.0
 	site["station"] = {"hp": E.STATION_HP, "weapons": []}
+	site["yards"].append(E._starting_shipyard())
 	state["planets"].append(site)
+	var new_targets: Dictionary = E.service_targets(state)
+	for id in existing_targets:
+		assert(is_same(existing_targets[id]["entity"], new_targets[id]["entity"]))
+	var station_id: int = E.station_target_id(state, index)
+	var yard_id: int = E.shipyard_target_id(state, index, 0)
+	assert(new_targets[station_id]["position"] == point and not existing_targets.has(station_id))
+	assert(E.shipyard_target_location(state, yard_id) == Vector2i(index, 0) and not existing_targets.has(yard_id))
+	assert(E.shipyard_target_location(state, station_id) == Vector2i(-1, -1))
 	E.step(state, 0.1)
 	assert(state["elapsed"] > 0.0)
 	assert(site["population"] == 30.0)
@@ -38,7 +48,26 @@ func _test_runtime_station_tick() -> void:
 	fog.update(state, 2, 2, map_data["size"])
 	assert(not fog.station_visible(state, index, map_data["size"]))
 	assert(fog.system_view(state, index, map_data["size"]).is_empty())
-	print("PASS: appended station survives a regional simulation tick with exact territory and sight")
+	var freighter: Dictionary = {}
+	for ship in state["ships"]:
+		if ship["kind"] == "ship" and int(ship["owner"]) == 1:
+			freighter = ship
+			break
+	assert(not freighter.is_empty())
+	freighter["position"] = point.move_toward(center, 750.0)
+	freighter["dest"] = index
+	var route: Array[int] = E._rally_path(state, int(freighter["at"]), index)
+	assert(route == [0, index])
+	E._set_route(freighter, route)
+	assert(E._civilian_route_safe(state, freighter, E.planet_teams(state), 1))
+	var docked: bool = false
+	for attempt in range(100):
+		if E._move(state, freighter, 0.1, Vector2.INF, -1, E.STATION_DOCK_RANGE):
+			docked = true
+			break
+	assert(docked and int(freighter["at"]) == index)
+	assert((freighter["position"] as Vector2).distance_to(point) <= E.STATION_DOCK_RANGE + E.EPS)
+	print("PASS: runtime station claims, stable target IDs and civilian docking")
 
 func _initialize() -> void:
 	if "--runtime-station-only" in OS.get_cmdline_user_args():

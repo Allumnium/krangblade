@@ -7,6 +7,9 @@ const REGIONAL_TOPOLOGY = preload("res://scripts/regional_topology.gd")
 const AUTHORITY_MATCH_SPEEDS: Array[int] = [0, 1, 2, 5]
 static var cached_civilian_routes: Dictionary = {}
 static var cached_route_topology: Dictionary = {}
+static var _civilian_site_points: Array = []
+static var _civilian_site_roster: Array = []
+static var _civilian_site_map_points: Array = []
 static var cached_military_graph: Dictionary = {}
 static var cached_military_map: Dictionary = {}
 static var cached_military_source: Dictionary = {}
@@ -2872,7 +2875,7 @@ static func send_colony(state: Dictionary, player: int, ship_id: int, target: in
 		ship.erase("withdrawal_objective")
 		_set_unit_order(state, ship, {"kind": "colonize", "target": target, "automatic": automatic})
 		ship["dest"] = target
-		_ensure_position(state["map"]["points"], ship)
+		_ensure_position(_civilian_route_points(state), ship)
 		ship["navigation_target"] = colony_approach_position(state, target, ship["position"])
 		ship["return_path"] = path.duplicate()
 		_clear_local_hold(ship)
@@ -2952,7 +2955,7 @@ static func _work_colony(state: Dictionary, ship: Dictionary, dt: float) -> bool
 		ship.erase("colony_transform_progress")
 		_set_route(ship, back)
 		return false
-	_ensure_position(state["map"]["points"], ship)
+	_ensure_position(_civilian_route_points(state), ship)
 	var point: Vector2 = colony_approach_position(state, target, ship["position"])
 	if not _move(state, ship, dt, point, target):
 		ship.erase("colony_transform_progress")
@@ -4169,7 +4172,7 @@ static func shipyard_port_position(state: Dictionary, index: int, port: int, ela
 
 static func _rally_path(state: Dictionary, index: int, target: int) -> Array[int]:
 	var route: Array[int] = []
-	var count: int = state["map"]["points"].size()
+	var count: int = _civilian_route_points(state).size()
 	if index < 0 or target < 0 or index >= count or target >= count:
 		return route
 	route.append(index)
@@ -4182,7 +4185,7 @@ static func _rally_path(state: Dictionary, index: int, target: int) -> Array[int
 static func _rally_anchor(state: Dictionary, player: int, point: Vector2, fallback: int) -> int:
 	var best: float = INF
 	var result: int = fallback
-	for node in range(state["planets"].size()):
+	for node in range(navigation_system_count(state["map"])):
 		if not discovered(state, player, "planets", node):
 			continue
 		var distance: float = point.distance_squared_to(state["map"]["points"][node])
@@ -4907,12 +4910,13 @@ static func _civilian_access(state: Dictionary, teams: Array[int], group: int) -
 
 static func _civilian_route_safe(state: Dictionary, ship: Dictionary, teams: Array[int], group: int) -> bool:
 	var map_data: Dictionary = state["map"]
-	var origin: Vector2 = ship.get("position", map_data["points"][int(ship["at"])])
+	var points: Array = _civilian_route_points(state)
+	var origin: Vector2 = ship.get("position", points[int(ship["at"])])
 	for waypoint in ship.get("route", []):
 		if int(waypoint) != int(ship["at"]) and not _civilian_transit_allowed(state, group, teams[int(waypoint)]):
 			return false
 		if map_data.has("regions"):
-			var goal: Vector2 = map_data["points"][int(waypoint)]
+			var goal: Vector2 = points[int(waypoint)]
 			if not is_finite(_civilian_known_cost(state, int(ship["owner"]), origin, goal, FREIGHTER_SPEED)):
 				return false
 			origin = goal
@@ -4961,8 +4965,25 @@ static func _civilian_known_cost(state: Dictionary, player: int, origin: Vector2
 static func _civilian_known_path(state: Dictionary, player: int, a: int, b: int) -> bool:
 	if not state["map"].has("regions"):
 		return true
-	var points: Array = state["map"]["points"]
+	var points: Array = _civilian_route_points(state)
 	return is_finite(_civilian_known_cost(state, player, points[a], points[b], FREIGHTER_SPEED))
+
+# Civilian routes name station records rather than military navigation nodes.
+# Geometry only changes when authority appends a new site or replaces a roster.
+static func _civilian_route_points(state: Dictionary) -> Array:
+	var points: Array = state["map"]["points"]
+	if not state.has("planets"):
+		return points
+	var roster: Array = state["planets"]
+	if roster.size() <= points.size():
+		return points
+	if not is_same(_civilian_site_roster, roster) or not is_same(_civilian_site_map_points, points) or _civilian_site_points.size() != roster.size():
+		_civilian_site_roster = roster
+		_civilian_site_map_points = points
+		_civilian_site_points = points.duplicate()
+		for index in range(points.size(), roster.size()):
+			_civilian_site_points.append(roster[index]["deep_space_position"])
+	return _civilian_site_points
 
 # Route arrays retain only origin and final system for existing job bookkeeping.
 static func _path(state: Dictionary, teams: Array[int], team: int, a: int, b: int, _cache: Dictionary) -> Array[int]:
@@ -5983,7 +6004,7 @@ static func _service_point(state: Dictionary, ship: Dictionary, index: int) -> V
 		var owner: int = int(state["planets"][index]["owner"])
 		if _cargo_target_allowed(state, int(ship["owner"]), {"owner": owner}):
 			return station_position(state, index, float(state["elapsed"]))
-	return state["map"]["points"][index]
+	return _civilian_route_points(state)[index]
 
 const CRUISE_SPEED_MULTIPLIER: float = 5.0
 const CRUISE_ACCELERATION_TIMES = {1: 5.0, 2: 7.5, 3: 10.0}
@@ -6108,7 +6129,7 @@ static func _moving_berth_goal(state: Dictionary, ship: Dictionary, node: int, c
 
 static func _move(state: Dictionary, ship: Dictionary, dt: float, explicit_dock: Vector2 = Vector2.INF, dock_index: int = -1, dock_range: float = 0.0) -> bool:
 	var route: Array = ship["route"]
-	var points: Array = state["map"]["points"]
+	var points: Array = _civilian_route_points(state)
 	_ensure_position(points, ship)
 	var remaining: float = INF if route.size() > 1 else ((ship["position"] as Vector2).distance_to(points[int(route[0])]) if not route.is_empty() else 0.0)
 	if route.size() == 1 and explicit_dock.is_finite() and int(route[0]) == dock_index:
@@ -7316,7 +7337,7 @@ static func _mining_path(state: Dictionary, teams: Array[int], team: int, start:
 static func _mining_depot(state: Dictionary, ship: Dictionary, teams: Array[int], team: int, anchor: int, resource: String, _cache: Dictionary, point: Vector2 = Vector2.INF, allow_full: bool = false) -> int:
 	var best: float = INF
 	var chosen: int = -1
-	var origin: Vector2 = point if point.is_finite() else ship.get("position", state["map"]["points"][anchor])
+	var origin: Vector2 = point if point.is_finite() else ship.get("position", _civilian_route_points(state)[anchor])
 	for i in range((state["planets"] as Array).size()):
 		var p: Dictionary = state["planets"][i]
 		if int(p["owner"]) != int(ship["owner"]) or not has_station(p) or (not allow_full and empire_storage_free(state, p, resource) <= EPS) or not _civilian_transit_allowed(state, team, teams[i]):
@@ -7715,7 +7736,7 @@ static func _work_miner(state: Dictionary, ship: Dictionary, teams: Array[int], 
 		ship["field_leg"] = 0.0
 		mode = "outbound"
 	var origin: Vector2 = _service_point(state, ship, anchor)
-	_ensure_position(state["map"]["points"], ship)
+	_ensure_position(_civilian_route_points(state), ship)
 	if mode == "outbound":
 		_miner_outbound(state, ship, field, field_index, origin, dt)
 	elif mode == "mining":
@@ -9001,14 +9022,15 @@ static func service_targets(state: Dictionary, only_id: int = -1, requested: Var
 	var count: int = state["planets"].size()
 	for node in range(count):
 		var p: Dictionary = state["planets"][node]
-		if has_station(p) and (only_id == -1 or only_id == station_target_id(state, node)) and (requested == null or requested.has(station_target_id(state, node))):
-			targets[station_target_id(state, node)] = {"owner": p["owner"], "entity": p["station"], "position": station_position(state, node, float(state["elapsed"])), "max_hp": station_max_hp(p), "node": node, "kind": "station"}
+		var station_id: int = station_target_id(state, node)
+		if has_station(p) and (only_id == -1 or only_id == station_id) and (requested == null or requested.has(station_id)):
+			targets[station_id] = {"owner": p["owner"], "entity": p["station"], "position": station_position(state, node, float(state["elapsed"])), "max_hp": station_max_hp(p), "node": node, "kind": "station"}
 		for slot in range(p["yards"].size()):
-			var yard_id: int = shipyard_target_id(node, slot)
+			var yard_id: int = shipyard_target_id(state, node, slot)
 			if (only_id != -1 and only_id != yard_id) or (requested != null and not requested.has(yard_id)):
 				continue
 			var yard: Dictionary = p["yards"][slot]
-			targets[yard_id] = {"owner": p["owner"], "entity": yard, "position": shipyard_position(state, node, slot, float(state["elapsed"])), "max_hp": YARD_HP * int(yard["level"]), "node": node, "kind": "yard"}
+			targets[yard_id] = {"owner": p["owner"], "entity": yard, "position": shipyard_position(state, node, slot, float(state["elapsed"])), "max_hp": YARD_HP * int(yard["level"]), "node": node, "slot": slot, "kind": "yard"}
 		for module in p.get("attachments", []):
 			var target_id: int = attachment_target_id(module)
 			if not attachment_live(module) or (only_id != -1 and only_id != target_id) or (requested != null and not requested.has(target_id)):
@@ -9020,7 +9042,8 @@ static func service_targets(state: Dictionary, only_id: int = -1, requested: Var
 			if only_id != -1 or requested != null:
 				var matching: bool = false
 				for slot in defenses:
-					if (only_id == -1 or only_id == -2 - count * 3 - int(slot) * count - node) and (requested == null or requested.has(-2 - count * 3 - int(slot) * count - node)):
+					var pds_id: int = planetary_defense_target_id(state, node, int(slot))
+					if (only_id == -1 or only_id == pds_id) and (requested == null or requested.has(pds_id)):
 						matching = true
 						break
 				if not matching:
@@ -9028,14 +9051,15 @@ static func service_targets(state: Dictionary, only_id: int = -1, requested: Var
 			var bodies: Array = system_bodies(p, int(state["map"]["seed"]), node)
 			var radius: float = system_world_radius(state, node)
 			for slot in defenses:
-				if (only_id != -1 and only_id != -2 - count * 3 - int(slot) * count - node) or (requested != null and not requested.has(-2 - count * 3 - int(slot) * count - node)):
+				var pds_id: int = planetary_defense_target_id(state, node, int(slot))
+				if (only_id != -1 and only_id != pds_id) or (requested != null and not requested.has(pds_id)):
 					continue
 				if int(slot) < 0 or int(slot) >= bodies.size():
 					continue
 				var center: Vector2 = state["map"]["points"][node]
 				var point: Vector2 = center + body_position(bodies[int(slot)], radius, float(state["elapsed"]))
 				# Keep established system-centered combat range; repairs use the actual battery.
-				targets[-2 - count * 3 - int(slot) * count - node] = {"owner": p["owner"], "entity": defenses[slot], "position": center, "repair_position": point, "max_hp": PDS_HP, "node": node, "kind": "pds"}
+				targets[pds_id] = {"owner": p["owner"], "entity": defenses[slot], "position": center, "repair_position": point, "max_hp": PDS_HP, "node": node, "slot": int(slot), "kind": "pds"}
 	return targets
 
 # Movement uses a frozen service snapshot. With no Harvester, every reader
@@ -10294,10 +10318,10 @@ static func _shift_rally_yard_target(rally: Dictionary, removed: int, shifted: D
 	return true
 
 static func _shift_yard_targets(state: Dictionary, node: int, slot: int) -> void:
-	var removed: int = shipyard_target_id(node, slot)
+	var removed: int = shipyard_target_id(state, node, slot)
 	var shifted: Dictionary = {}
 	for current in range(slot, state["planets"][node]["yards"].size()):
-		shifted[shipyard_target_id(node, current + 1)] = shipyard_target_id(node, current)
+		shifted[shipyard_target_id(state, node, current + 1)] = shipyard_target_id(state, node, current)
 	for system in state["planets"]:
 		for yard in system["yards"]:
 			if not _shift_rally_yard_target(yard.get("rally", {}), removed, shifted):
@@ -12917,7 +12941,7 @@ static func _allocate_fighters(state: Dictionary, graph: Dictionary, player: int
 static func combat_position(state: Dictionary, graph: Dictionary, ship: Dictionary) -> Vector2:
 	if ship.has("position"):
 		return ship["position"]
-	var points: Array = graph["points"] if ship.get("kind", "") in MILITARY_KINDS else state["map"]["points"]
+	var points: Array = graph["points"] if ship.get("kind", "") in MILITARY_KINDS else _civilian_route_points(state)
 	return _initial_position(points, ship)
 
 # Influence derives from physical state. Fully friendly influence also permits
@@ -13406,7 +13430,7 @@ static func _destroy_station(state: Dictionary, graph: Dictionary, index: int) -
 	p["owner"] = owner
 	_record_ship_destruction(state, graph, {"id": station_target_id(state, index), "kind": "station", "owner": owner, "position": point, "heading": Vector2.UP, "cargo": salvage})
 	for slot in range(p["yards"].size()):
-		_record_ship_destruction(state, graph, {"id": shipyard_target_id(index, slot), "kind": "shipyard", "owner": owner, "position": shipyard_position(state, index, slot, float(state["elapsed"])), "heading": Vector2.UP})
+		_record_ship_destruction(state, graph, {"id": shipyard_target_id(state, index, slot), "kind": "shipyard", "owner": owner, "position": shipyard_position(state, index, slot, float(state["elapsed"])), "heading": Vector2.UP})
 	p["station"] = {}
 	p["owner"] = 0
 	if individual_research_enabled(state):
@@ -13437,19 +13461,30 @@ static func _destroy_station(state: Dictionary, graph: Dictionary, index: int) -
 
 # Use the built module ID, so orders cannot retarget a replacement at the same port.
 const ATTACHMENT_TARGET_BASE: int = -1000000000
+const RUNTIME_SITE_TARGET_BASE: int = -250000000
+const RUNTIME_SITE_TARGET_STRIDE: int = 7
 
 static func attachment_target_id(module: Dictionary) -> int:
 	return ATTACHMENT_TARGET_BASE - int(module["id"])
 
 static func station_target_id(state: Dictionary, index: int) -> int:
+	var count: int = navigation_system_count(state["map"])
+	if index >= count:
+		return RUNTIME_SITE_TARGET_BASE - (index - count) * RUNTIME_SITE_TARGET_STRIDE
 	# Three yard IDs plus six possible PDS IDs per system precede stations.
-	return -2 - state["planets"].size() * 9 - index
+	return -2 - count * 9 - index
+
+static func planetary_defense_target_id(state: Dictionary, index: int, slot: int) -> int:
+	var count: int = navigation_system_count(state["map"])
+	return -2 - (3 + slot) * count - index
 
 const EXPANDED_YARD_TARGET_BASE: int = -500000000
 const SIXTH_YARD_TARGET_BASE: int = -750000000
 const LEGACY_YARD_TARGET_STRIDE: int = 3
 
-static func shipyard_target_id(index: int, slot: int) -> int:
+static func shipyard_target_id(state: Dictionary, index: int, slot: int) -> int:
+	if index >= navigation_system_count(state["map"]):
+		return station_target_id(state, index) - 1 - slot
 	if slot < LEGACY_YARD_TARGET_STRIDE:
 		return -2 - index * LEGACY_YARD_TARGET_STRIDE - slot
 	# Keep the original overflow IDs stable and outside the station/PDS ranges.
@@ -13463,6 +13498,13 @@ static func shipyard_target_location(state: Dictionary, id: int) -> Vector2i:
 	var offset: int = 0
 	if id <= ATTACHMENT_TARGET_BASE:
 		return Vector2i(-1, -1)
+	var count: int = navigation_system_count(state["map"])
+	var planets: Array = state["planets"]
+	if id <= RUNTIME_SITE_TARGET_BASE and id > EXPANDED_YARD_TARGET_BASE:
+		var site_index: int = RUNTIME_SITE_TARGET_BASE - id
+		var index: int = count + floori(float(site_index) / RUNTIME_SITE_TARGET_STRIDE)
+		var slot: int = site_index % RUNTIME_SITE_TARGET_STRIDE - 1
+		return Vector2i(index, slot) if index < planets.size() and slot >= 0 and slot < planets[index]["yards"].size() else Vector2i(-1, -1)
 	if id <= SIXTH_YARD_TARGET_BASE:
 		encoded = SIXTH_YARD_TARGET_BASE - id
 		stride = 1
@@ -13471,8 +13513,7 @@ static func shipyard_target_location(state: Dictionary, id: int) -> Vector2i:
 		encoded = EXPANDED_YARD_TARGET_BASE - id
 		stride = 2
 		offset = LEGACY_YARD_TARGET_STRIDE
-	var planets: Array = state["planets"]
-	if encoded >= 0 and encoded < planets.size() * stride:
+	if encoded >= 0 and encoded < count * stride:
 		var index: int = floori(float(encoded) / stride)
 		var slot: int = encoded % stride + offset
 		if slot < planets[index]["yards"].size():
@@ -14606,7 +14647,7 @@ static func _index_combat_structures(state: Dictionary, frame: COMBAT_FRAME, per
 			_insert_combat_structure(cells, pos, {"id": target_id, "owner": system["owner"], "kind": "station"}, detached, persistent_buckets)
 			_include_combat_activity_cell(frame.activity_bounds, int(team_by_id[target_id]), Vector2i(floori(pos.x / LASER_RANGE), floori(pos.y / LASER_RANGE)))
 		for slot in range(system["yards"].size()):
-			var target_id: int = shipyard_target_id(index, slot)
+			var target_id: int = shipyard_target_id(state, index, slot)
 			var pos: Vector2 = shipyard_position(state, index, slot, float(state["elapsed"]))
 			yard_targets[target_id] = Vector2i(index, slot)
 			health[target_id] = float(system["yards"][slot].get("hp", YARD_HP * int(system["yards"][slot]["level"])))
@@ -18919,7 +18960,7 @@ static func _idle_formation_targets(state: Dictionary, _graph: Dictionary) -> Di
 static func _evacuate_civilian(state: Dictionary, ship: Dictionary, teams: Array[int]) -> bool:
 	var team: int = _combat_group(state, int(ship["owner"]))
 	var miner: bool = ship.get("kind", "") == "miner"
-	_ensure_position(state["map"]["points"], ship)
+	_ensure_position(_civilian_route_points(state), ship)
 	var best: float = INF
 	var destination: int = -1
 	for node in range(teams.size()):
@@ -21125,7 +21166,7 @@ static func _prepare_combat_hulls(state: Dictionary, combat_graph: Dictionary, d
 					events.remove_at(i)
 			if events.is_empty():
 				craft.erase("mounted_shots")
-		_ensure_position(combat_graph["points"] if craft.get("kind", "") in MILITARY_KINDS else state["map"]["points"], craft)
+		_ensure_position(combat_graph["points"] if craft.get("kind", "") in MILITARY_KINDS else _civilian_route_points(state), craft)
 		_regenerate_at(state, claims, craft, hull_max_hp(craft), dt, int(craft["owner"]), craft["position"])
 		var owner: int = int(craft["owner"])
 		if not loading_by_owner.has(owner):

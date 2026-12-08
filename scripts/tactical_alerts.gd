@@ -92,7 +92,7 @@ func _sync_damage_and_wages(state: Dictionary, player: int, now: int, off_camera
 			var point: Vector2 = ECONOMY.station_position(state, index, float(state["elapsed"]))
 			_track_structure_damage(id, station, point, current, now, off_camera, play_cue)
 		for slot in range(system["yards"].size()):
-			var id: int = ECONOMY.shipyard_target_id(index, slot)
+			var id: int = ECONOMY.shipyard_target_id(state, index, slot)
 			var point: Vector2 = ECONOMY.shipyard_position(state, index, slot, float(state["elapsed"]))
 			_track_structure_damage(id, system["yards"][slot], point, current, now, off_camera, play_cue)
 	for event in state.get("ship_destructions", []):

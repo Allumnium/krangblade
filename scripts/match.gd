@@ -5780,12 +5780,12 @@ func _entity_hit(state: Dictionary, point: Vector2, prefer_hostile_station: bool
 		return ECONOMY.attachment_target_id(ECONOMY.attachment_at_port(state["planets"][attachment.x], attachment.y))
 	var yard: Vector2i = _yard_hit(point, state)
 	if yard.x >= 0:
-		return ECONOMY.shipyard_target_id(yard.x, yard.y)
+		return ECONOMY.shipyard_target_id(state, yard.x, yard.y)
 	if station >= 0:
 		return ECONOMY.station_target_id(state, station)
 	var body: Vector2i = _body_hit(point, state)
 	if body.x >= 0 and state["planets"][body.x].get("pds", {}).has(body.y):
-		return -2 - state["planets"].size() * 3 - body.y * state["planets"].size() - body.x
+		return ECONOMY.planetary_defense_target_id(state, body.x, body.y)
 	# Commands can hit the same sensor circles drawn above fog without
 	# making those hulls selectable or revealing their ship details.
 	var nearest: float = 5.0
@@ -5941,10 +5941,8 @@ func _command_at(point: Vector2, force_position: bool = false, patrol: bool = fa
 			# PDS combat references are attached to the sector star. A
 			# non-attack move must instead reach the clicked orbital body.
 			if ref.get("kind") == "pds":
-				var count: int = state["planets"].size()
 				var pds_node: int = int(ref["node"])
-				var slot: int = floori(float(-2 - count * 3 - target - pds_node) / float(count))
-				endpoint = _building_world(state, Vector2i(pds_node, slot), "pds")
+				endpoint = _building_world(state, Vector2i(pds_node, int(ref["slot"])), "pds")
 			var destination: int = ECONOMY.patrol_node(state, graph, _me(), endpoint)
 			if destination < 0:
 				continue
@@ -6701,9 +6699,9 @@ func _sync_tactical_alerts(state: Dictionary) -> void:
 			muted_ids.append(ECONOMY.station_target_id(state, selected))
 	elif building_selection_kind == "shipyard":
 		for ref in selected_buildings:
-			muted_ids.append(ECONOMY.shipyard_target_id(ref.x, ref.y))
+			muted_ids.append(ECONOMY.shipyard_target_id(state, ref.x, ref.y))
 		if selected >= 0 and selected_yard >= 0:
-			muted_ids.append(ECONOMY.shipyard_target_id(selected, selected_yard))
+			muted_ids.append(ECONOMY.shipyard_target_id(state, selected, selected_yard))
 	alert_tracker.sync(state, _me(), Time.get_ticks_msec(), _alert_off_camera, _ship_kind_name, Callable(sound_mixer, "play_cue"), muted_ids)
 
 var publication_profile: Dictionary = {}
@@ -7975,31 +7973,20 @@ func _draw_map_content() -> void:
 			if wall_beam:
 				pose_overrides[shooter] = _draw_ship_laser(ship, pose_overrides.get(shooter, poses[shooter]), _screen_point(ship["wall_laser_endpoint"]), 1.5 if yard_target < -1 else 1.0)
 			if not wall_beam and poses.has(shooter) and yard_target < -1 and float(ship.get("yard_laser_until", -1.0)) >= float(state["elapsed"]):
-				var encoded: int = -2 - yard_target
-				var count: int = (state["planets"] as Array).size()
-				if yard_target <= ECONOMY.ATTACHMENT_TARGET_BASE:
-					var module_target: Dictionary = service_refs.get(yard_target, {})
-					if not module_target.is_empty():
-						var module_ref := Vector2i(int(module_target["node"]), int(module_target["entity"]["station_slot"]))
-						var module_point: Vector2 = _building_world(state, module_ref, "attachment")
-						pose_overrides[shooter] = _draw_ship_laser(ship, pose_overrides.get(shooter, poses[shooter]), _screen_point(module_point), 1.5)
-				elif encoded < count * 3 or yard_target <= ECONOMY.EXPANDED_YARD_TARGET_BASE:
-					var yard: Vector2i = ECONOMY.shipyard_target_location(state, yard_target)
-					if yard.x >= 0:
-						pose_overrides[shooter] = _draw_ship_laser(ship, pose_overrides.get(shooter, poses[shooter]), _screen_point(_building_world(state, yard, "shipyard")), 1.5)
-				elif encoded >= count * 9:
-					var station_index: int = encoded - count * 9
-					if station_index < count and ECONOMY.has_station(state["planets"][station_index]):
-						pose_overrides[shooter] = _draw_ship_laser(ship, pose_overrides.get(shooter, poses[shooter]), _screen_point(ECONOMY.station_position(state, station_index, float(state["elapsed"]))), 1.5)
-				else:
-					var pds_index: int = posmod(encoded - count * 3, count)
-					var pds_slot: int = floori(float(encoded - count * 3) / float(count))
-					if state["planets"][pds_index].get("pds", {}).has(pds_slot):
-						var endpoint: Vector2 = _screen_point(points[pds_index])
-						var pds_radius: float = _planet_radius(pds_index, state)
-						if celestial_view.planet_detail_opacity(pds_index, pds_radius) >= 0.5:
-							endpoint += celestial_view.body_position(celestial_view.system_visual(pds_index, state)["bodies"][pds_slot], pds_radius, celestial_view.orbit_time(state))
-						pose_overrides[shooter] = _draw_ship_laser(ship, pose_overrides.get(shooter, poses[shooter]), endpoint, 1.5)
+				var target_ref: Dictionary = service_refs.get(yard_target, {})
+				var target_kind: String = target_ref.get("kind", "")
+				var endpoint: Vector2 = target_ref.get("position", Vector2.INF)
+				if target_kind == "attachment":
+					endpoint = _building_world(state, Vector2i(int(target_ref["node"]), int(target_ref["entity"]["station_slot"])), "attachment")
+				elif target_kind == "yard":
+					endpoint = _building_world(state, Vector2i(int(target_ref["node"]), int(target_ref["slot"])), "shipyard")
+				elif target_kind == "pds":
+					var pds_index: int = int(target_ref["node"])
+					var radius: float = _planet_radius(pds_index, state)
+					if celestial_view.planet_detail_opacity(pds_index, radius) >= 0.5:
+						endpoint = _building_world(state, Vector2i(pds_index, int(target_ref["slot"])), "pds")
+				if endpoint.is_finite():
+					pose_overrides[shooter] = _draw_ship_laser(ship, pose_overrides.get(shooter, poses[shooter]), _screen_point(endpoint), 1.5)
 			if not wall_beam and poses.has(shooter) and poses.has(target) and float(ship.get("laser_until", 0.0)) >= float(state["elapsed"]):
 				pose_overrides[shooter] = _draw_ship_laser(ship, pose_overrides.get(shooter, poses[shooter]), poses[target]["point"], 1.0)
 		if bool(ship.get("retreating", false)) and poses.has(shooter) and (ship["route"] as Array).is_empty():
@@ -8019,9 +8006,8 @@ func _draw_map_content() -> void:
 			var origin: Vector2 = poses[shooter]["point"]
 			var endpoint: Vector2 = poses[repair]["point"] if poses.has(repair) else _screen_point(service_refs[repair].get("repair_position", service_refs[repair]["position"]))
 			if str(service_refs[repair].get("kind", "")) == "pds":
-				var count: int = state["planets"].size()
-				var encoded: int = -2 - repair - count * 3
-				endpoint = _screen_point(_building_world(state, Vector2i(posmod(encoded, count), floori(float(encoded) / float(count))), "pds"))
+				var ref: Dictionary = service_refs[repair]
+				endpoint = _screen_point(_building_world(state, Vector2i(int(ref["node"]), int(ref["slot"])), "pds"))
 			var axis: Vector2 = origin.direction_to(endpoint)
 			if not axis.is_zero_approx():
 				if bool(ship.get("holding", false)):
