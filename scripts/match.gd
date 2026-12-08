@@ -5650,15 +5650,16 @@ func _select_at(point: Vector2, additive: bool = false, double_click: bool = fal
 	selected_ship_id = next_ship
 	if not additive:
 		selected_units.clear()
+	var members: Array = picked.get("members", [])
 	for craft in state["ships"]:
 		if int(craft["id"]) == selected_ship_id:
-			if additive and picked.get("members", []).size() < 2 and selected_units.has(selected_ship_id):
+			if additive and members.size() < 2 and selected_units.has(selected_ship_id):
 				selected_units.erase(selected_ship_id)
 				selected_ship_id = selected_units[0] if not selected_units.is_empty() else -1
-			elif picked.get("members", []).size() < 2 and not selected_units.has(selected_ship_id):
+			elif members.size() < 2 and not selected_units.has(selected_ship_id):
 				selected_units.append(selected_ship_id)
-			if double_click and picked.get("members", []).size() < 2:
-				var kind: String = str(craft["kind"])
+			if double_click:
+				var kind: String = str(picked.get("kind", craft["kind"]))
 				var team: int = ECONOMY.combat_group(state, _me())
 				if ECONOMY.combat_group(state, int(craft["owner"])) != team:
 					selected_units.clear()
@@ -5671,8 +5672,7 @@ func _select_at(point: Vector2, additive: bool = false, double_click: bool = fal
 					selected_ship_id = selected_units[0]
 			break
 	# Clicking a count marker selects its currently visible members once.
-	var members: Array = picked.get("members", [])
-	if members.size() >= 2:
+	if not double_click and members.size() >= 2:
 		var remove_group: bool = additive and members.all(func(member: Variant) -> bool: return selected_units.has(int(member)))
 		if not additive:
 			selected_units.clear()
@@ -7676,6 +7676,7 @@ func _overview_clusters(state: Dictionary, poses: Dictionary) -> Dictionary:
 		if priority > int(marker["priority"]):
 			marker["priority"] = priority
 			marker["role"] = WORLD_RENDER_BATCHES.ship_flag_role(str(ship["kind"]))
+			marker["kind"] = ship["kind"]
 	for marker in markers.values():
 		marker["point"] /= float(marker["count"])
 	return markers
@@ -7697,7 +7698,7 @@ func _ship_click_hit(state: Dictionary, poses: Dictionary, point: Vector2) -> Di
 			var distance: float = point.distance_to(marker["point"])
 			if distance <= _cluster_flag_radius(int(marker["count"])) + 5.0 and distance < nearest:
 				nearest = distance
-				result = {"id": marker["id"], "distance": distance, "icon": true, "members": marker["members"]}
+				result = {"id": marker["id"], "distance": distance, "icon": true, "members": marker["members"], "kind": marker["kind"]}
 		for ship in state["ships"]:
 			var id: int = int(ship["id"])
 			if grouped.has(id) or not poses.has(id) or not _ship_has_flag(ship) or ECONOMY.colony_morphing(ship):

@@ -1084,6 +1084,18 @@ static func _nebula_mask(clouds: Array) -> Dictionary:
 	return coverage
 
 static func _stamp_nebula_vision(rows: Dictionary, point: Vector2, radius: float, nearby: Array, source_cloud: Dictionary) -> void:
+	if not source_cloud.is_empty() and nearby.size() == 1 and is_same(nearby[0], source_cloud):
+		var outline: PackedVector2Array = source_cloud["outline"]
+		var radius_squared: float = radius * radius
+		var touches_edge: bool = false
+		for i in range(outline.size()):
+			var nearest := Geometry2D.get_closest_point_to_segment(point, outline[i], outline[(i + 1) % outline.size()])
+			if point.distance_squared_to(nearest) <= radius_squared:
+				touches_edge = true
+				break
+		if not touches_edge:
+			_stamp_vision(rows, point, radius, true)
+			return
 	var disk: Dictionary = {}
 	_stamp_vision(disk, point, radius, true)
 	for y in disk:

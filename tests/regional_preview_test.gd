@@ -127,6 +127,12 @@ func _test_nebula_stamp_spans() -> void:
 	var notch := {"center": Vector2(320, 320), "radius": 400.0, "outline": outline}
 	var clouds := [notch, M.make_nebula(Vector2(-270, 275), Vector2(145, 185), 0.42, 827)]
 	var map_data := {"nebulae": clouds}
+	var interior := Vector2(120, 320)
+	var interior_rows: Dictionary = {}
+	var interior_disk: Dictionary = {}
+	E._stamp_nebula_vision(interior_rows, interior, 60.0, [notch], notch)
+	E._stamp_vision(interior_disk, interior, 60.0, true)
+	assert(not interior_disk.is_empty() and interior_rows == interior_disk)
 	for origin: Vector2 in [Vector2(320, 760), Vector2(-120, 200), Vector2(120, 200), Vector2(440, 200), Vector2(600, 40), Vector2(122.1, 318.3)]:
 		var disk: Dictionary = {}
 		E._stamp_vision(disk, origin, 1150.0)
