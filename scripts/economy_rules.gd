@@ -657,6 +657,7 @@ const YARD_SIGHT: float = 1000.0
 const PDS_SIGHT: float = 1000.0
 const NEBULA_VISION_FACTOR: float = 0.5
 const NEBULA_SHIELD_DRAIN: float = 5.0
+const NEBULA_SPEED_FACTOR: float = 0.9
 
 static func sight_radius(kind: String) -> float:
 	match kind:
@@ -5798,7 +5799,10 @@ static func _work_direct_control(state: Dictionary, graph: Dictionary, ship: Dic
 	var axis: Vector2 = heading.rotated(omega * dt).normalized()
 	ship["heading"] = axis
 	ship["motion_turn_thrust"] = clampf((omega - previous_omega) / maxf(EPS, turn_accel * dt), -1.0, 1.0)
-	var forward: float = float(stats["forward"])
+	var speed_factor: float = NEBULA_SPEED_FACTOR if hull_in_nebula(state, ship) else 1.0
+	var forward: float = float(stats["forward"]) * speed_factor
+	var reverse: float = float(stats["reverse"]) * speed_factor
+	var strafe: float = float(stats["strafe"]) * speed_factor
 	# Forward thrust retains the cruise ramp during turns. Angular input
 	# reduces available forward speed continuously; pure strafe/reverse
 	# retain their own smaller directional ceilings.
@@ -5808,11 +5812,13 @@ static func _work_direct_control(state: Dictionary, graph: Dictionary, ship: Dic
 		forward *= 1.0 - 0.35 * clampf(absf(omega) / maxf(EPS, max_turn), 0.0, 1.0)
 	else:
 		_reset_cruise(ship)
-	var longitudinal: float = controls.y * (forward if controls.y >= 0.0 else float(stats["reverse"]))
-	var desired: Vector2 = axis * longitudinal + axis.rotated(PI * 0.5) * controls.x * float(stats["strafe"])
-	desired = LOCOMOTION.directional_limit(desired, axis, forward, float(stats["reverse"]), float(stats["strafe"]))
+	var longitudinal: float = controls.y * (forward if controls.y >= 0.0 else reverse)
+	var desired: Vector2 = axis * longitudinal + axis.rotated(PI * 0.5) * controls.x * strafe
+	desired = LOCOMOTION.directional_limit(desired, axis, forward, reverse, strafe)
 	var previous_velocity: Vector2 = ship.get("motion_velocity", Vector2.ZERO)
 	var velocity: Vector2 = LOCOMOTION.linear_step(previous_velocity, desired, float(stats["acceleration"]), float(stats["braking"]), dt)
+	if speed_factor < 1.0:
+		velocity = velocity.limit_length(maxf(forward, maxf(reverse, strafe)))
 	ship["motion_thrust"] = ((velocity - previous_velocity) / maxf(EPS, float(stats["braking"]) * dt)).limit_length(1.0)
 	var bounds: Vector2 = state["map"]["size"]
 	var candidate: Vector2 = (before + velocity * dt).clamp(Vector2.ZERO, bounds - Vector2.ONE)
@@ -5853,16 +5859,20 @@ static func _commit_motion_sample(ship: Dictionary, before: Vector2, after: Vect
 		var angular: Vector2 = LOCOMOTION.angular_step(heading.angle(), float(ship.get("motion_angular_velocity", 0.0)), face.angle(), float(stats["turn_speed"]), float(stats["turn_acceleration"]), dt)
 		var axis: Vector2 = Vector2.from_angle(angular.x)
 		var boost: float = _engine_boost_factor(ship)
-		var forward: float = float(stats["forward"]) * boost
+		var speed_factor: float = NEBULA_SPEED_FACTOR if hull_in_nebula(_movement_wall_state, ship) else 1.0
+		var forward: float = float(stats["forward"]) * boost * speed_factor
 		var cruise: bool = bool(ship.get("_cruise_requested", false))
 		var maximum: float = forward * CRUISE_SPEED_MULTIPLIER if cruise else forward
+		var hull_limit: float = maximum
 		if not bool(ship.get("retreating", false)):
 			maximum = minf(maximum, float(_locomotion_speed_caps.get(id, INF)))
 		var approach: float = LOCOMOTION.moving_approach_speed(before.distance_to(goal), float(stats["braking"]), maximum, target_velocity.dot(before.direction_to(goal)))
 		requested = requested.limit_length(approach)
-		requested = requested.limit_length(LOCOMOTION.steering_speed_limit(requested, axis, maximum, float(stats["reverse"]) * boost, float(stats["strafe"]) * boost))
+		requested = requested.limit_length(LOCOMOTION.steering_speed_limit(requested, axis, maximum, float(stats["reverse"]) * boost * speed_factor, float(stats["strafe"]) * boost * speed_factor))
 		var previous_velocity: Vector2 = ship.get("motion_velocity", Vector2.ZERO)
 		var velocity: Vector2 = LOCOMOTION.linear_step(previous_velocity, requested, float(stats["acceleration"]) * boost, float(stats["braking"]), dt)
+		if speed_factor < 1.0:
+			velocity = velocity.limit_length(hull_limit)
 		ship["motion_thrust"] = ((velocity - previous_velocity) / maxf(EPS, float(stats["braking"]) * dt)).limit_length(1.0)
 		# Never exceed the original navigation budget or leave its legal
 		# swept corridor on a reverse/avoidance correction. Recheck walls
