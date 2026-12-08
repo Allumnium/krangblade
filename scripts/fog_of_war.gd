@@ -8,6 +8,7 @@ var _live: Dictionary = {} # Exact, sorted disjoint x intervals keyed by cell y.
 var _sensor_contacts: Dictionary = {}
 var observing: bool = false
 var revealed: bool = false
+var map_explored: bool = false
 var _mask_stride: int = 1
 var _mask_live := PackedInt32Array() # Dense coarse pixel counts; exact vision remains unchanged.
 var _ship_vision_cache: Dictionary = {}
@@ -31,6 +32,7 @@ func update(state: Dictionary, player: int, motion_revision: Variant, map_size: 
 	if state.is_empty():
 		observing = false
 		revealed = false
+		map_explored = false
 		_mask_live.clear()
 		_live.clear()
 		_sensor_contacts.clear()
@@ -48,6 +50,7 @@ func update(state: Dictionary, player: int, motion_revision: Variant, map_size: 
 		texture = null
 		_mask_image = null
 		return false
+	var next_explored: bool = MAP.starts_explored(state["map"])
 	var identity: Array = [player, state["map"].get("seed", 0), map_size, state["map"]["points"]]
 	# A tutorial expansion keeps the existing star and field coordinates;
 	# resize the mask but do not discard previously observed sites or rocks.
@@ -55,7 +58,8 @@ func update(state: Dictionary, player: int, motion_revision: Variant, map_size: 
 		_map_identity = identity
 		_mask_image = null
 		_revision.clear()
-	if identity != _map_identity:
+	if identity != _map_identity or next_explored != map_explored:
+		map_explored = next_explored
 		_map_identity = identity
 		_mask_image = null
 		_live.clear()
@@ -103,7 +107,7 @@ func update(state: Dictionary, player: int, motion_revision: Variant, map_size: 
 	profile["sensors"] = float(Time.get_ticks_usec() - started) / 1000.0
 	started = Time.get_ticks_usec()
 	var coverage_changed: bool = _live != prior_live
-	if coverage_changed:
+	if coverage_changed and not map_explored:
 		_explored = ECONOMY.vision_rows_union(_explored, _live)
 	_observe_sites(state, player, map_size)
 	profile["sites"] = float(Time.get_ticks_usec() - started) / 1000.0
@@ -134,6 +138,9 @@ func discovered(state: Dictionary, player: int, kind: String, index: int) -> boo
 		return false
 	return ECONOMY.discovered(state, player, kind, index)
 
+func terrain_known(state: Dictionary, player: int, kind: String, index: int) -> bool:
+	return (map_explored and kind in ["planets", "fields"]) or discovered(state, player, kind, index)
+
 func _update_mask(prior_live: Dictionary, map_size: Vector2) -> void:
 	# Bound presentation texture uploads independently of exact gameplay sight.
 	# A coarse texel is transparent when any of its exact vision cells is live.
@@ -150,7 +157,7 @@ func _update_mask(prior_live: Dictionary, map_size: Vector2) -> void:
 		_mask_live.resize(dimensions.x * dimensions.y)
 		_mask_live.fill(0)
 		_mask_image = Image.create(dimensions.x, dimensions.y, false, Image.FORMAT_RGBA8)
-		_mask_image.fill(Color(0.015, 0.025, 0.04, 1.0))
+		_mask_image.fill(explored_color if map_explored else Color(0.015, 0.025, 0.04, 1.0))
 		for y in _explored:
 			var py: int = floori(float(y) / float(_mask_stride))
 			if py < 0 or py >= dimensions.y:
@@ -219,14 +226,31 @@ func _seed_starting_memory(state: Dictionary, player: int) -> void:
 	for region in state.get("starting_survey", []):
 		if ECONOMY._shares_group_vision(state, team, ECONOMY._combat_group(state, int(region["owner"]))):
 			regions.append(region)
-	_explored = ECONOMY.starting_vision_rows(regions)
-	if regions.is_empty():
+	if not map_explored:
+		_explored = ECONOMY.starting_vision_rows(regions)
+	if regions.is_empty() and not map_explored:
 		return
 	var players: Dictionary = {}
 	for owner in ordered:
 		players[owner] = {"team": int(state["teams"].get(owner, owner))}
 	var initial_map: Dictionary = _initial_map
 	var initial: Dictionary = ECONOMY.create(initial_map, players, ordered, false)
+	if map_explored:
+		for index in range(initial["planets"].size()):
+			var system: Dictionary = initial["planets"][index]
+			_systems[index] = {"owner": 0, "home": false, "station": {}, "planetless": system["planetless"],
+				"size_factor": system["size_factor"], "abundance": system["abundance"], "bonuses": system["bonuses"]}
+			if system.has("map_habitable"):
+				_systems[index]["map_habitable"] = system["map_habitable"]
+		for index in range(initial_map.get("fields", []).size()):
+			var field: Dictionary = initial_map["fields"][index]
+			if bool(field.get("antimatter", false)):
+				_fields[index] = field.duplicate(true)
+			else:
+				for rock in field.get("chunks", []):
+					var known_rock: Dictionary = rock.duplicate()
+					known_rock["surveyed"] = true
+					_rock_memory[index][int(rock["id"])] = known_rock
 	for region in regions:
 		var center: Vector2 = region["center"]
 		var squared: float = float(region["radius"]) ** 2
@@ -250,7 +274,7 @@ func _seed_starting_memory(state: Dictionary, player: int) -> void:
 func _observe_sites(state: Dictionary, player: int, map_size: Vector2) -> void:
 	var points: Array = state["map"]["points"]
 	for index in range(state["planets"].size()):
-		if ECONOMY.discovered(state, player, "planets", index) and is_visible(points[index], map_size):
+		if terrain_known(state, player, "planets", index) and is_visible(points[index], map_size):
 			_systems[index] = (state["planets"][index] as Dictionary).duplicate(true)
 			_observed_at[index] = float(state["elapsed"])
 		if station_visible(state, index, map_size):
@@ -264,7 +288,7 @@ func _observe_sites(state: Dictionary, player: int, map_size: Vector2) -> void:
 				_stations.erase(index)
 	var fields: Array = state["map"].get("fields", [])
 	for index in range(fields.size()):
-		if bool(fields[index].get("antimatter", false)) and ECONOMY.discovered(state, player, "fields", index) and is_visible(fields[index]["position"], map_size):
+		if bool(fields[index].get("antimatter", false)) and terrain_known(state, player, "fields", index) and is_visible(fields[index]["position"], map_size):
 			_fields[index] = (fields[index] as Dictionary).duplicate(true)
 
 # Only surveyed rocks enter memory. Starting survey seeds historical ore;
@@ -397,7 +421,7 @@ func observed_state(state: Dictionary, map_size: Vector2) -> Dictionary:
 	return view
 
 func is_explored(point: Vector2, map_size: Vector2) -> bool:
-	return point.is_finite() and Rect2(Vector2.ZERO, map_size).has_point(point) and (observing or ECONOMY.vision_rows_has(_explored, ECONOMY.vision_cell(point)) or ECONOMY.vision_rows_has(_live, ECONOMY.vision_cell(point)))
+	return point.is_finite() and Rect2(Vector2.ZERO, map_size).has_point(point) and (map_explored or observing or ECONOMY.vision_rows_has(_explored, ECONOMY.vision_cell(point)) or ECONOMY.vision_rows_has(_live, ECONOMY.vision_cell(point)))
 
 func is_sensor_contact(id: int) -> bool:
 	return not observing and _sensor_contacts.has(id)

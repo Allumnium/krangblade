@@ -165,11 +165,11 @@ func draw(selected: int, selected_units: Array[int], selected_field: int, select
 	var known: Array[bool] = []
 	for i in range(points.size()):
 		locations.append(_minimap_point(points[i], area))
-		known.append(fog_state.discovered(state, viewer, "planets" if i < count else "fields", i if i < count else i - count))
+		known.append(fog_state.terrain_known(state, viewer, "planets" if i < count else "fields", i if i < count else i - count))
 	territory_view.draw_claims(minimap, area.position, area.size)
 	var project := func(p: Vector2) -> Vector2: return _minimap_point(p, area)
 	var regional_scale: float = area.size.x / map_size.call().x
-	if fog_state.observing:
+	if fog_state.observing or fog_state.map_explored:
 		REGIONAL_VIEW.draw_nebulae(minimap, state["map"], project, regional_scale, false)
 	else:
 		var rows: Dictionary = fog_state.live_nebula_rows(state["map"])

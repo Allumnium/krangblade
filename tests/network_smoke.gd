@@ -117,21 +117,24 @@ func _roster_changed() -> void:
 	if mode in ["regional", "regional-crown"]:
 		var preset: String = "Hub" if expected_players == 2 else "Ring"
 		var game_mode: String = RULES.MODE_RTS if mode == "regional-crown" else RULES.MODE_CONQUEST
+		var knowledge: String = MAP.MAP_UNEXPLORED if mode == "regional" else MAP.MAP_EXPLORED
 		if role == "host":
 			if not color_requested:
 				color_requested = true
 				session.call("choose_game_mode", game_mode)
 				session.call("choose_map_layout", preset)
 				session.call("choose_lobby_seed", 827)
+				session.call("choose_map_setting", "map_knowledge", knowledge)
 			if roster.size() == expected_players and not started and bool(session.call("can_start")):
 				started = true
 				session.call_deferred("start_match")
 		else:
 			var peer_id: int = session.multiplayer.get_unique_id()
-			if roster.has(peer_id) and session.get("game_mode") == game_mode and session.get("map_layout") == preset and int(session.get("lobby_map_seed")) == 827 and not ready_sent:
+			if roster.has(peer_id) and session.get("game_mode") == game_mode and session.get("map_layout") == preset and int(session.get("lobby_map_seed")) == 827 and session.get("map_settings").get("map_knowledge") == knowledge and not ready_sent:
 				session.call("choose_map_layout", "Radial")
-				if session.get("map_layout") != preset:
-					_fail("Guest changed host-owned regional preset.")
+				session.call("choose_map_setting", "map_knowledge", MAP.MAP_EXPLORED if knowledge == MAP.MAP_UNEXPLORED else MAP.MAP_UNEXPLORED)
+				if session.get("map_layout") != preset or session.get("map_settings").get("map_knowledge") != knowledge:
+					_fail("Guest changed host-owned map settings.")
 					return
 				ready_sent = true
 				session.call_deferred("toggle_ready")
@@ -566,6 +569,9 @@ func _begin_regional_network_check() -> void:
 	var home: int = ordered.find(self_id)
 	if home < 0 or ordered.size() != expected_players or map_data.get("regional_preset") != preset or int(map_data["seed"]) != 827 or not bool(state.get("fog_of_war", false)):
 		_fail("Regional preview topology or fog did not replicate.")
+		return
+	if MAP.starts_explored(map_data) != (mode == "regional-crown"):
+		_fail("Starting map knowledge did not replicate.")
 		return
 	var expected: Dictionary = ECON.MAP.generate(827, expected_players, preset, map_data["pirates"], map_data["settings"], map_data["mode"])
 	if not map_data.has("nebulae") or map_data["nebulae"] != expected["nebulae"]:

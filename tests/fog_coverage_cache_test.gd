@@ -10,6 +10,7 @@ func _initialize() -> void:
 func _run() -> void:
 	_test_research_facility_prerequisite()
 	_test_match_end_reveal()
+	_test_explored_map()
 	_test_asteroid_memory()
 	_test_field_culling()
 	_test_static_structure_vision()
@@ -168,7 +169,7 @@ func _assert_mask_parity(fog: RefCounted, expected: Dictionary) -> void:
 	for y in range(dimensions.y):
 		for x in range(dimensions.x):
 			var pixel := Vector2i(x, y)
-			var expected_alpha: float = 0.0 if live_pixels.has(pixel) else (0.48 if explored_pixels.has(pixel) else 1.0)
+			var expected_alpha: float = 0.0 if live_pixels.has(pixel) else (0.48 if fog.map_explored or explored_pixels.has(pixel) else 1.0)
 			assert(absf(image.get_pixelv(pixel).a - expected_alpha) <= 1.0 / 255.0 + 0.00001, "Fog mask differs")
 
 func _test_coarse_mask_deltas() -> void:
@@ -300,6 +301,30 @@ func _test_asteroid_memory() -> void:
 	fog._observe_rocks(state, size)
 	assert(fog.rock_view(0)["hidden"].is_empty() and fog.rock_at(0, 1).is_empty())
 
+
+func _test_explored_map() -> void:
+	var players := {1: {"team": 1}, 2: {"team": 2}}
+	var map_data := MAP.generate(827, 2, "Hub", MAP.DEFAULT_PIRATES, {}, "Conquest")
+	var state := ECON.create(map_data, players, [1, 2], false)
+	state["fog_of_war"] = true
+	var size: Vector2 = map_data["size"]
+	var remote: int = int(map_data["regions"][1]["home"])
+	var point: Vector2 = map_data["points"][remote]
+	var fog = FOG.new()
+	fog.update(state, 1, 1, size)
+	assert(fog.is_explored(point, size) and not fog.is_visible(point, size) and not fog.observing)
+	assert(fog.terrain_known(state, 1, "planets", remote) and not fog.discovered(state, 1, "planets", remote))
+	assert(int(fog.system_view(state, remote, size)["owner"]) == 0)
+	assert(not ECON.has_station(fog.station_observed_state(state, size)["planets"][remote]))
+	var pixel: Vector2i = fog._mask_cell(ECON.vision_cell(point))
+	assert(absf(fog._mask_image.get_pixelv(pixel).a - 0.48) <= 1.0 / 255.0)
+	map_data["settings"]["map_knowledge"] = MAP.MAP_UNEXPLORED
+	assert(fog.update(state, 1, 1, size))
+	assert(not fog.is_explored(point, size) and not fog.terrain_known(state, 1, "planets", remote))
+	assert(fog._mask_image.get_pixelv(pixel).a == 1.0)
+	assert(not MAP.starts_explored(MAP.campaign_expedition(827)) and not MAP.starts_explored(MAP.campaign_narrows(827)))
+	assert(not MAP.starts_explored(MAP.tutorial_opening(827)))
+	print("PASS: default explored terrain, hidden enemy infrastructure, and opt-in unexplored fog")
 
 func _test_match_end_reveal() -> void:
 	var state: Dictionary = ECON.create(MAP.generate(827, 2, "Grid"), {1: {"team": 1}, 2: {"team": 2}}, [1, 2], false)
