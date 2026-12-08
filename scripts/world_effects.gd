@@ -173,17 +173,23 @@ static func weapon_recoil(ship: Dictionary, now: float, facing: Vector2) -> Vect
 	return kick.limit_length(4.5)
 
 func draw_mounted_shots(state: Dictionary, ship: Dictionary, pose: Dictionary, celestial_view: CELESTIAL_VIEW, project: Callable, empire_color: Callable, ship_scale: Callable, world_batches: WORLD_RENDER_BATCHES) -> void:
-	var now: float = celestial_view.orbit_time(state)
-	var tint: Color = empire_color.call(int(ship["owner"]))
-	var scale: float = ship_scale.call()
+	var frame: int = Engine.get_process_frames()
+	var events: Array = ship.get("mounted_shots", [])
 	var seed_value: int = int(state["map"]["seed"])
+	if events.is_empty() and blaster_prune_frame == frame and blaster_visual_seed == seed_value:
+		return
+	var now: float = celestial_view.orbit_time(state)
 	if blaster_visual_seed != seed_value:
 		blaster_visual_seed = seed_value
 		blaster_visuals.clear()
-	if blaster_prune_frame != Engine.get_process_frames():
-		blaster_prune_frame = Engine.get_process_frames()
+	if blaster_prune_frame != frame:
+		blaster_prune_frame = frame
 		_prune_blaster_visuals(now)
-	for event in ship.get("mounted_shots", []):
+	if events.is_empty():
+		return
+	var tint: Color = empire_color.call(int(ship["owner"]))
+	var scale: float = ship_scale.call()
+	for event in events:
 		var age: float = maxf(0.0, now - float(event["started"]))
 		if now > float(event["until"]):
 			continue
@@ -361,14 +367,18 @@ func impact_lights(state: Dictionary, poses: Dictionary, refs: Dictionary, bound
 	for ship in state["ships"]:
 		if not poses.has(int(ship["id"])):
 			continue
-		var tint: Color = empire_color.call(int(ship["owner"]))
 		if not ECONOMY.weapon_mounts(str(ship["kind"])).is_empty():
-			for event in ship.get("mounted_shots", []):
+			var events: Array = ship.get("mounted_shots", [])
+			if events.is_empty():
+				continue
+			var tint: Color = empire_color.call(int(ship["owner"]))
+			for event in events:
 				var age: float = now - float(event["started"])
 				var delay: float = ECONOMY.BLASTER_TRAVEL if event["type"] == "blaster" else (0.65 if event["type"] == "missile" else 0.0)
 				if age >= delay and age < delay + 0.18:
 					_impact_entry(lights, event["endpoint"], tint, 1.3 * (1.0 - (age - delay) / 0.18), radius, bounds, project, visible)
 			continue
+		var tint: Color = empire_color.call(int(ship["owner"]))
 		if ship.has("blaster_fired") and ship.has("blaster_endpoint"):
 			var age: float = now - float(ship["blaster_fired"])
 			for prior in range(int(ship.get("blaster_visual_shot", 0)) + 1):

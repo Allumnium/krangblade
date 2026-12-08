@@ -7435,10 +7435,13 @@ func _update_unit_camera(state: Dictionary, poses: Dictionary, delta: float) -> 
 	elif structure_valid:
 		preview_zoom = minf(panel.x, panel.y) * 0.27 / maxf(0.000001, HULL_ART.SHIPYARD_HALF_LENGTH * CAMERA_VIEW.ship_art_scale(preview_fit, 1.0))
 	preview_poses = {}
+	var midpoint: Vector2 = square * 0.5
 	for ship_id in poses:
-		var entry: Dictionary = poses[ship_id].duplicate()
-		entry["point"] = square * 0.5 + ((entry["world"] as Vector2) - preview_center) * preview_fit * preview_zoom
-		preview_poses[ship_id] = entry
+		var entry: Dictionary = poses[ship_id]
+		var world: Vector2 = entry["world"]
+		# Keep offscreen endpoints for beams, lights and transfers, but no
+		# movement or selection metadata is needed in the second projection.
+		preview_poses[ship_id] = {"point": midpoint + (world - preview_center) * preview_fit * preview_zoom, "world": world, "direction": entry["direction"], "kind": entry["kind"]}
 	# Match the main orbital clock exactly; detail fades belong to this camera.
 	preview_celestial.orbit_seed = celestial_view.orbit_seed
 	preview_celestial.orbit_visual_time = celestial_view.orbit_visual_time
@@ -8000,26 +8003,35 @@ func _draw_map_content() -> void:
 			for member in marker["members"]:
 				clustered_hulls[member] = true
 	var ship_metrics_cache: Dictionary = {}
+	var hull_bounds_by_kind: Dictionary = {}
 	var owner_color_cache: Dictionary = {}
 	var hull_texture_cache: Dictionary = {}
 	var simulation_running: bool = int(state.get("time_speed", 1)) > 0
+	var preview_ship_id: int = selection_inspector.preview_id() if preview_rendering else -1
 	var selected_lookup: Dictionary = {}
 	for id in selected_units:
 		selected_lookup[id] = true
 	for ship in state["ships"]:
-		if not poses.has(int(ship["id"])):
-			continue
 		var ship_id: int = int(ship["id"])
+		if not poses.has(ship_id):
+			continue
 		var kind: String = str(ship["kind"])
-		var owner: int = int(ship["owner"])
-		var pose: Dictionary = pose_overrides.get(ship_id, poses[ship_id])
-		var point: Vector2 = pose["point"]
+		var base_pose: Dictionary = poses[ship_id]
+		var point: Vector2 = base_pose["point"]
 		var scale: float = ship_scale * HULL_ART.visual_scale(kind)
-		var midpoint_visible: bool = viewport_bounds.grow(maxf(32.0, 80.0 * scale)).has_point(point)
+		var hull_bounds: Rect2
+		if hull_bounds_by_kind.has(kind):
+			hull_bounds = hull_bounds_by_kind[kind]
+		else:
+			hull_bounds = viewport_bounds.grow(maxf(32.0, 80.0 * scale))
+			hull_bounds_by_kind[kind] = hull_bounds
+		var midpoint_visible: bool = hull_bounds.has_point(point)
 		if not midpoint_visible and kind != "wall_segment":
 			continue
+		var pose: Dictionary = pose_overrides.get(ship_id, base_pose)
 		var direction: Vector2 = pose["direction"]
-		if preview_rendering and ship_id == selection_inspector.preview_id():
+		var owner: int = int(ship["owner"])
+		if ship_id == preview_ship_id:
 			selection_inspector.show_camera(direction)
 		var empire: Color
 		if owner_color_cache.has(owner):
@@ -8049,8 +8061,9 @@ func _draw_map_content() -> void:
 					plume = world_batches.exhaust_center(kind, point, engine_axis, scale, thrust)
 				world_batches.queue_lamp_glow(plume, (9.0 + 8.0 * thrust) * scale, empire, 0.22 * thrust)
 
-		if ship_id == selected_ship_id or selected_lookup.has(ship_id):
-			if not preview_rendering and weapon_arc_lens and owner == _me() and selected_units.size() <= 32:
+		var hull_selected: bool = not preview_rendering and (ship_id == selected_ship_id or selected_lookup.has(ship_id))
+		if hull_selected:
+			if weapon_arc_lens and owner == _me() and selected_units.size() <= 32:
 				_draw_weapon_arcs(ship, poses[ship_id])
 			var radius: float = maxf(5.0, hull_art.ui_radius(kind) * scale)
 			world_batches.draw_selection_ring(point, radius)
@@ -8059,14 +8072,14 @@ func _draw_map_content() -> void:
 		if metrics.is_empty():
 			metrics = {"radius": hull_art.ui_radius(kind), "max_hp": ECONOMY.ship_max_hp(kind), "half_size": hull_art.texture_half_size(kind), "cargo_capacity": ECONOMY.cargo_capacity(kind) if kind in ECONOMY.SHIP_KINDS else 0.0}
 			ship_metrics_cache[kind] = metrics
-		var radius: float = float(metrics["radius"])
-		var maximum_hp: float = ECONOMY.hull_max_hp(ship) if ECONOMY.is_static_structure(ship) else float(metrics["max_hp"])
 		var half_size: float = float(metrics["half_size"])
 		var shield: float = _shield_fraction(ship)
 		var has_flag: bool = _ship_has_flag(ship) and not ECONOMY.colony_morphing(ship)
 		var visible_flag_opacity: float = flag_opacity * (0.45 if cloaked else 1.0) if has_flag else 0.0
-		var display_capacity: float = 1.0 if kind == "science_ship" and float(ship.get("cargo", {}).get(ECONOMY.ANTIMATTER, 0.0)) > ECONOMY.EPS else float(metrics["cargo_capacity"])
-		_draw_damage_bar(point, radius * scale, float(ship.get("hp", maximum_hp)) / maximum_hp, shield, ship.get("cargo", {}), display_capacity, ship_id == selected_ship_id or selected_lookup.has(ship_id), 1.0 - visible_flag_opacity)
+		if not preview_rendering:
+			var maximum_hp: float = ECONOMY.hull_max_hp(ship) if ECONOMY.is_static_structure(ship) else float(metrics["max_hp"])
+			var display_capacity: float = 1.0 if kind == "science_ship" and float(ship.get("cargo", {}).get(ECONOMY.ANTIMATTER, 0.0)) > ECONOMY.EPS else float(metrics["cargo_capacity"])
+			_draw_damage_bar(point, float(metrics["radius"]) * scale, float(ship.get("hp", maximum_hp)) / maximum_hp, shield, ship.get("cargo", {}), display_capacity, hull_selected, 1.0 - visible_flag_opacity)
 		if kind == "colony_ship" and ship.has("colony_transform_progress"):
 			structure_view.draw_colony_transform(ship, point, direction.normalized(), scale, empire, float(state["elapsed"]))
 			continue
