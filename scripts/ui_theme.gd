@@ -183,8 +183,8 @@ class MenuLight extends ColorRect:
 		active = highlighted
 		if sweep != null:
 			sweep.kill()
-		sweep = create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-		sweep.tween_method(_set_reveal, reveal, 1.0 if active else 0.0, 0.30 if active else 0.15)
+		sweep = create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+		sweep.tween_method(_set_reveal, reveal, 1.0 if active else 0.0, 0.48 if active else 0.15)
 
 static func _menu_light(control: Control, is_panel: bool) -> MenuLight:
 	var light := MenuLight.new()
