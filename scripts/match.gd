@@ -4854,6 +4854,10 @@ func _leave() -> void:
 		get_tree().call_deferred("change_scene_to_file", "res://scenes/main.tscn")
 
 func _refresh_colony_choices(state: Dictionary, p: Dictionary, phase: String) -> void:
+	if ECONOMY.station_founding_enabled(state):
+		send_colony_button.hide()
+		send_colony_button.disabled = true
+		return
 	var neutral: bool = not p.is_empty() and int(p.get("owner", -1)) == 0 and phase == "match"
 	send_colony_button.visible = neutral
 	# A hidden target must use last-known ownership; the host still validates
