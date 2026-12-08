@@ -200,10 +200,15 @@ static func menu_panel(control: Control) -> void:
 	_menu_light(control, true)
 
 static func menu_feedback(node: Node, play_cue: Callable) -> void:
-	if not (node is Button or node is ItemList) or node.has_meta("menu_feedback"):
+	if not (node is Button or node is ItemList or (node is Window and not node is Popup)) or node.has_meta("menu_feedback"):
 		return
 	node.set_meta("menu_feedback", true)
-	if node is Button:
+	if node is Window:
+		node.about_to_popup.connect(play_cue.bind("menu_panel_open"))
+		if node is ConfirmationDialog or (node is AcceptDialog and node.has_meta("menu_confirm_feedback")):
+			node.get_ok_button().set_meta("menu_press_cue", "")
+			node.confirmed.connect(play_cue.bind("menu_accept"))
+	elif node is Button:
 		var button: Button = node
 		_install_button_light.call_deferred(button)
 		button.mouse_entered.connect(func() -> void:
@@ -212,9 +217,12 @@ static func menu_feedback(node: Node, play_cue: Callable) -> void:
 		if button is OptionButton:
 			button.item_selected.connect(func(_index: int) -> void: play_cue.call("menu_press"))
 		else:
-			button.pressed.connect(play_cue.bind("menu_press"))
+			button.pressed.connect(func() -> void:
+				var cue: String = button.get_meta("menu_press_cue", "menu_press")
+				if not cue.is_empty():
+					play_cue.call(cue))
 	elif node is ItemList:
-		node.item_selected.connect(func(_index: int) -> void: play_cue.call("menu_hover"))
+		node.item_selected.connect(func(_index: int) -> void: play_cue.call("select"))
 		node.item_activated.connect(func(_index: int) -> void: play_cue.call("menu_press"))
 
 static func _install_button_light(button: Button) -> void:

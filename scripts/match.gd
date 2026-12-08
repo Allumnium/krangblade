@@ -1068,6 +1068,7 @@ func _layout_match_header() -> void:
 func _build_match_dialogs() -> void:
 	codex = CODEX.new()
 	codex.hide()
+	codex.add_to_group("menu_feedback")
 	add_child(codex)
 	match_menu = _setup_menu_dialog(AcceptDialog.new())
 	match_menu.ok_button_text = "Resume Game"
@@ -6323,14 +6324,14 @@ func _poi_name(node: int) -> String:
 # UI cues are local, while world cues use the same authority snapshots as
 # combat visuals. No audio events or additional network traffic are required.
 func _sound_button_added(node: Node) -> void:
-	if not (node is BaseButton or node is ItemList) or not is_ancestor_of(node):
+	if not (node is BaseButton or node is ItemList or node is Window) or not is_ancestor_of(node):
 		return
-	var parent: Node = node.get_parent()
-	while parent != self:
-		if parent.is_in_group("menu_feedback"):
+	var scope: Node = node
+	while scope != self:
+		if scope.is_in_group("menu_feedback"):
 			HUD.menu_feedback(node, sound_mixer.play_cue)
 			return
-		parent = parent.get_parent()
+		scope = scope.get_parent()
 	if node is BaseButton and not node.pressed.is_connected(_sound_click):
 		node.pressed.connect(_sound_click)
 

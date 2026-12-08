@@ -24,6 +24,9 @@ var _delete_dialog: ConfirmationDialog
 var _delete_slot: String
 var _filter: OptionButton
 
+func _init() -> void:
+	set_meta("menu_confirm_feedback", true)
+
 func _ready() -> void:
 	_session = get_node("/root/GameSession")
 	_session.connect("save_finished", _save_finished)
