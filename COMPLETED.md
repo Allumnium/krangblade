@@ -8,6 +8,7 @@
 
 ## Map generation
 
+- 2026-12-08 - v0.243.20: Defaulted new skirmishes to explored terrain with live fog and kept Unexplored as a setup option. Campaigns, Tutorial and older saves retain their fog. Verified both native fog modes, hidden enemy infrastructure, regional solo and host-selected settings over two-peer ENet.
 - 2026-12-08 - v0.243.19: Doubled nebula texture feature size and applied two 30% translucency masks to each gas pass. Verified native rendering at two zoom levels, regional solo and two-peer ENet; gameplay unchanged.
 - 2026-12-08 - v0.243.18: Made nebula detail ten times finer and capped ship sight inside at 600 after a 25% reduction. Verified native rendering at two zoom levels, exact fog and contact boundaries, regional solo, and two-peer ENet.
 - 2026-12-08 - v0.243.17: Reduced nebula-edge fog stamping from 322 to 133 ms per 16-position benchmark batch with identical coverage. Drew dense gas behind hulls and sparse wisps in front, below tactical icons. Verified per-cell visibility equivalence, native station rendering at two scales, regional solo and two-peer ENet.

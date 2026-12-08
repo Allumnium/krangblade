@@ -561,13 +561,14 @@ func _build_match_setup(solo: bool) -> void:
 	settings.add_child(preset_grid)
 	var pickers: Dictionary = solo_setting_pickers if solo else lobby_setting_pickers
 	pickers.clear()
+	var defaults := MAP.normalize_settings()
 	for key in MAP.MAP_PRESETS:
 		preset_grid.add_child(_text(MAP.PRESET_LABELS[key], 13, MUTED))
 		var choice := OptionButton.new()
 		choice.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		for value in MAP.MAP_PRESETS[key]:
 			choice.add_item(value)
-		choice.select(1)
+		choice.select(MAP.MAP_PRESETS[key].find(defaults[key]))
 		preset_grid.add_child(choice)
 		pickers[key] = choice
 		if solo:

@@ -21,16 +21,22 @@ const FRONTIER_RADIUS_FACTOR: float = 1.18
 const DEFAULT_LAYOUT: String = "Radial"
 const PIRATE_LEVELS: Array[String] = ["Mild", "Aggressive", "Hordes"]
 const DEFAULT_PIRATES: String = "Aggressive"
-const MAP_PRESETS = {"size": ["Compact", "Standard", "Vast"], "resources": ["Scarce", "Standard", "Abundant"], "habitability": ["Sparse", "Standard", "Rich"], "empire": ["Weak", "Standard", "Strong"], "economy": ["Modest", "Standard", "Advanced"], "ai_difficulty": ["Easy", "Normal", "Hard"]}
-const PRESET_LABELS = {"size": "Galaxy size", "resources": "Resources", "habitability": "Habitability", "empire": "Empire strength", "economy": "Starting economy", "ai_difficulty": "AI difficulty"}
+const MAP_EXPLORED := "Explored"
+const MAP_UNEXPLORED := "Unexplored"
+const MAP_PRESETS = {"size": ["Compact", "Standard", "Vast"], "resources": ["Scarce", "Standard", "Abundant"], "habitability": ["Sparse", "Standard", "Rich"], "empire": ["Weak", "Standard", "Strong"], "economy": ["Modest", "Standard", "Advanced"], "ai_difficulty": ["Easy", "Normal", "Hard"], "map_knowledge": [MAP_EXPLORED, MAP_UNEXPLORED]}
+const PRESET_LABELS = {"size": "Galaxy size", "resources": "Resources", "habitability": "Habitability", "empire": "Empire strength", "economy": "Starting economy", "ai_difficulty": "AI difficulty", "map_knowledge": "Map knowledge"}
 
 static func normalize_settings(settings: Dictionary = {}) -> Dictionary:
 	var result: Dictionary = {}
 	for key in MAP_PRESETS:
-		var default_value: String = str(MAP_PRESETS[key][1])
+		var default_value: String = MAP_EXPLORED if key == "map_knowledge" else str(MAP_PRESETS[key][1])
 		var value: String = str(settings.get(key, default_value))
 		result[key] = value if MAP_PRESETS[key].has(value) else default_value
 	return result
+
+static func starts_explored(map_data: Dictionary) -> bool:
+	return not map_data.has("tutorial_active_systems") and not map_data.has("campaign_route") and not map_data.has("campaign_narrows") \
+		and not map_data.has("campaign_preview_chapter") and map_data.get("settings", {}).get("map_knowledge") == MAP_EXPLORED
 
 static func preset_factor(settings: Dictionary, key: String, low: float, high: float) -> float:
 	var choices: Array = MAP_PRESETS[key]

@@ -7564,12 +7564,12 @@ func _prepare_world_lighting(state: Dictionary, points: Array, poses: Dictionary
 	var blockers: Array = []
 	var station_blockers: Array = []
 	for index in range(points.size()):
-		if not fog_state.discovered(state, _me(), "planets", index) or not fog_state.is_explored(points[index], _map_size()):
+		if not fog_state.terrain_known(state, _me(), "planets", index) or not fog_state.is_explored(points[index], _map_size()):
 			continue
 		var pos: Vector2 = _screen_point(points[index])
 		if not bounds.grow(radius).has_point(pos):
 			continue
-		var tint: Color = Color("#ffe6bb") if ECONOMY.has_planets(state["planets"][index]) else Color("#a7c9ff")
+		var tint: Color = Color("#ffe6bb") if ECONOMY.has_planets(fog_state.system_view(state, index, _map_size())) else Color("#a7c9ff")
 		var stellar_ring: float = celestial_view.star_draw_radius(_planet_radius(index, state))
 		_keep_near_light(stars, [pos, radius, tint, 1.55, center.distance_squared_to(pos), true, stellar_ring])
 		world_batches.draw_resource_glow(pos, 1800.0 * render_scale, tint, 0.045)
@@ -7766,15 +7766,18 @@ func _draw_map_content() -> void:
 		if not viewport_bounds.grow(float(field.get("rock_extent", field["radius"])) * render_scale * 2.0 + 40.0).has_point(center):
 			continue
 		if not bool(field.get("antimatter", false)):
-			var live_rocks: Array = fog_state.rock_view(field_index).get("live", [])
+			var rock_view: Dictionary = fog_state.rock_view(field_index)
+			var rocks: Array = rock_view.get("live", [])
+			if fog_state.map_explored:
+				rocks = rocks + rock_view.get("hidden", [])
 			var transforms: Array[Transform2D] = MAP.asteroid_orbit_transforms(field, celestial_view.orbit_time(state))
-			celestial_view.draw_asteroid_chunks({"chunks": live_rocks}, viewport_bounds, render_scale, map_canvas, _draw_projection_size * 0.5, _draw_world_center, _draw_fit, _draw_zoom, visual_clock, field_index, transforms)
+			celestial_view.draw_asteroid_chunks({"chunks": rocks}, viewport_bounds, render_scale, map_canvas, _draw_projection_size * 0.5, _draw_world_center, _draw_fit, _draw_zoom, visual_clock, field_index, transforms)
 			if selected_field == field_index and selected_rock >= 0:
 				var rock: Dictionary = fog_state.rock_at(field_index, selected_rock)
 				if not rock.is_empty() and _fog_visible(rock["position"]):
 					_draw_rock_selection(map_canvas, rock, render_scale, MAP.asteroid_orbit_position(rock, transforms))
 			continue
-		if not fog_state.discovered(state, _me(), "fields", field_index):
+		if not fog_state.terrain_known(state, _me(), "fields", field_index):
 			if bool(field.get("antimatter", false)):
 				map_canvas.draw_string(font, center + Vector2(-10, 5), "?", HORIZONTAL_ALIGNMENT_CENTER, 20, 14, HUD.MUTED)
 			continue
@@ -7804,7 +7807,7 @@ func _draw_map_content() -> void:
 			continue
 	for i in range(points.size()):
 		var pos: Vector2 = _screen_point(points[i])
-		if not fog_state.discovered(state, _me(), "planets", i):
+		if not fog_state.terrain_known(state, _me(), "planets", i):
 			continue
 		var live: bool = _fog_visible(points[i])
 		var system: Dictionary = fog_state.system_view(state, i, _map_size())
