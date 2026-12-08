@@ -76,7 +76,7 @@ func update(state: Dictionary, player: int, motion_revision: Variant, map_size: 
 		_revision.clear()
 		_initial_map = state["map"]
 		if _initial_map.has("layout") and not _initial_map.has("tutorial_active_systems"):
-			_initial_map = MAP.generate(int(_initial_map["seed"]), int(_initial_map.get("player_count", state.get("starting_empires", []).size())), str(_initial_map["layout"]), str(_initial_map.get("pirates", MAP.DEFAULT_PIRATES)), _initial_map.get("settings", {}), str(_initial_map.get("mode", "Crown of the Sun")), str(_initial_map.get("regional_preset", "")))
+			_initial_map = MAP.generate(int(_initial_map["seed"]), int(_initial_map.get("player_count", state.get("starting_empires", []).size())), str(_initial_map["layout"]), str(_initial_map.get("pirates", MAP.DEFAULT_PIRATES)), _initial_map.get("settings", {}), str(_initial_map.get("mode", "Crown of the Sun")), str(_initial_map.get("regional_preset", "")), bool(_initial_map.get("sparse_skirmish", false)))
 		_seed_rock_memory()
 		_seed_starting_memory(state, player)
 	var team: int = ECONOMY._combat_group(state, player)

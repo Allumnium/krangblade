@@ -128,7 +128,7 @@ static func neutral_habitability(seed_value: int, count: int, edges: Array, home
 			habitable.append(index)
 	return habitable
 
-static func generate(seed_value: int, player_count: int = 3, _layout: String = "", pirates: String = DEFAULT_PIRATES, settings: Dictionary = {}, mode: String = "Crown of the Sun", regional_preset: String = "") -> Dictionary:
+static func generate(seed_value: int, player_count: int = 3, _layout: String = "", pirates: String = DEFAULT_PIRATES, settings: Dictionary = {}, mode: String = "Crown of the Sun", regional_preset: String = "", sparse_skirmish: bool = false) -> Dictionary:
 	settings = normalize_settings(settings)
 	var spacing_factor: float = preset_factor(settings, "size", 0.85, 1.30)
 	var spacing: float = RADIAL_STAR_SPACING * spacing_factor
@@ -306,6 +306,20 @@ static func generate(seed_value: int, player_count: int = 3, _layout: String = "
 		# Each region gets a neutral crystal belt without changing total ore.
 		for region in regional["regions"]:
 			_seed_crystal_deposit(fields[int(region["systems"][1])])
+		if sparse_skirmish:
+			# Keep the first star and the existing resource fields and gates in each
+			# region. Fields retain their IDs, geometry and ore, but access now
+			# routes through the remaining star rather than the removed anchors.
+			points.resize(regional["regions"].size())
+			clusters.resize(points.size())
+			edges.clear()
+			regional["system_regions"].resize(points.size())
+			for region in regional["regions"]:
+				region["systems"].resize(1)
+			for field in fields:
+				var anchor: int = int(regional["regions"][field["region"]]["systems"][0])
+				field["anchor"] = anchor
+				field["access"] = [anchor]
 	var names: Array[String] = system_names(seed_value, points.size())
 	if mode != MODE_CONQUEST:
 		names[imperial_system] += " (Empire)"
@@ -313,6 +327,9 @@ static func generate(seed_value: int, player_count: int = 3, _layout: String = "
 	var result: Dictionary = {"seed": seed_value, "layout": layout, "mode": mode, "settings": settings, "pirates": "Disabled" if mode == MODE_CONQUEST else (pirates if PIRATE_LEVELS.has(pirates) else DEFAULT_PIRATES), "planetless": empty, "neutral_habitable": neutral_habitability(seed_value, points.size(), edges, player_count, empty, habitable_chance), "antimatter_home_clearance": spacing * MAP_LINEAR_SCALE, "names": names, "points": points, "edges": edges, "clusters": clusters, "fields": fields, "field_edges": field_edges, "size": bounds * MAP_LINEAR_SCALE, "cluster_sizes": [], "player_count": player_count, "max_junctions": points.size(), "imperial_system": -1 if mode == MODE_CONQUEST else imperial_system}
 	if not regional.is_empty():
 		result.merge({"regional_preset": regional["preset"], "regions": regional["regions"], "system_regions": regional["system_regions"], "gates": regional["gates"]})
+		if sparse_skirmish:
+			result["sparse_skirmish"] = true
+			result["targeted_station_founding"] = true
 	result["nebulae"] = _generated_nebulae(result, spacing * MAP_LINEAR_SCALE)
 	return result
 

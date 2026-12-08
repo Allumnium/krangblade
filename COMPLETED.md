@@ -1,5 +1,7 @@
 # Solarchy — completed work
 
+- v0.243.42: Added an opt-in Hub/Ring generator variant with one star per region. Verified both skirmish modes keep the original gate topology, ore, and asteroid IDs and can start the simulation. Verified an AI Colony Ship completes a deep-space foundation when no star is available. No live game uses the variant yet.
+
 - v0.243.41: Wired the capability-gated Found Station command and fog-safe placement ghost. Appended sites render and select as stations rather than stars. Verified authority command dispatch and rendered match lifecycle at 1280x800 and 1024x680.
 
 - v0.243.40: Implemented the targeted Colony Ship order behind a disabled map capability. Verified exact deep-space placement, star snapping, own-claim rejection, crew and cargo transfer, and survival of the losing ship when two orders compete.

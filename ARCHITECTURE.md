@@ -63,6 +63,8 @@ Never rearrange these phases or reuse stale cached routes across ownership chang
 
 Found Station stores its canonical target in the hull's unit order. Finished morphs wait in `StepFrame.ready_foundations` until movement and handoffs finish, then authority rechecks each claim before mutating the station roster. This keeps in-frame navigation and service readers on a consistent roster and prevents competing completions from both succeeding.
 
+Reduced-star skirmish generation is opt-in. The `sparse_skirmish` map marker identifies the generator variant for fog reconstruction; `targeted_station_founding` controls order admission. The variant preserves field IDs, inventories and gates but assigns field access to the single remaining star in each region.
+
 ## State ownership and lifecycle
 
 The authoritative `state: Dictionary` is initialized by `EconomyRules.create`. Key families (non-exhaustive; consult source for the current schema):
