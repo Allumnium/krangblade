@@ -166,6 +166,13 @@ func _test_nebula_effects() -> void:
 	assert(not E.vision_rows_has(rows, cell) and not E.team_vision(state, 1).has(cell))
 	assert(E.visible_nebula_rows(map_data, rows).is_empty())
 	assert(E.vision_rows_has(rows, E.vision_cell(scout["position"])))
+	var far_side := center + Vector2(1200, 0)
+	assert(not E.vision_rows_has(rows, E.vision_cell(far_side)))
+	assert(E.vision_rows_has(rows, E.vision_cell(center + Vector2(-1100, 2100))))
+	var ally: Dictionary = {"id": 3, "kind": "scout", "owner": 1, "position": far_side + Vector2(120, 0), "hp": 5.0}
+	state["ships"].append(ally)
+	assert(E.vision_rows_has(E.team_vision_rows(state, 1, cache), E.vision_cell(far_side)))
+	state["ships"].pop_back()
 	assert(not E.ship_visible_to_team(state, enemy, 1) and not E.team_sensor_contacts(state, 1, rows, true).has(2))
 	assert(not E._contact_in_range(map_data, scout["position"], center, E.sight_radius("scout"), E.sensor_radius("scout")))
 	scout["position"] = center - Vector2(120, 0)
@@ -184,7 +191,11 @@ func _test_nebula_effects() -> void:
 	assert(not E.vision_rows_has(rows, cell), "Previously seen cloud cells must return to fog on exit.")
 	enemy["position"] = center
 	scout["kind"] = "fighter"
+	state["fog_of_war"] = true
 	assert(not E.command_attack(state, 1, [1], 2))
+	enemy["position"] = far_side
+	assert(not E.command_attack(state, 1, [1], 2))
+	enemy["position"] = center
 	scout["position"] = center - Vector2(120, 0)
 	assert(E.command_attack(state, 1, [1], 2))
 	scout["hp"] = 0.0
@@ -197,6 +208,10 @@ func _test_nebula_effects() -> void:
 	enemy["position"] = center
 	assert(not E.team_sensor_contacts(state, 1, {}).has(2))
 	enemy["position"] = center + Vector2(1200, 0)
+	assert(not E.team_sensor_contacts(state, 1, {}).has(2))
+	assert(not E._contact_in_range(map_data, scout["position"], enemy["position"], E.sight_radius("scout"), E.sensor_radius("scout")))
+	scout["position"] += Vector2(0, 2300)
+	enemy["position"] += Vector2(0, 2300)
 	assert(E.team_sensor_contacts(state, 1, {}).has(2))
 	var disruptor: Dictionary = {"kind": "science_ship", "position": center}
 	assert(not E.science_scan_ready(state, disruptor))
@@ -217,4 +232,8 @@ func _test_nebula_effects() -> void:
 	assert(is_zero_approx(float(cruiser["shield"])))
 	E._refresh_reward_defenses(state, 1.0)
 	assert(is_equal_approx(float(cruiser["shield"]), maximum * 0.05))
-	print("PASS: Interstellar Perlin contours, outside/inside/exit fog, separate clouds, attack admission, sensors, Hack and shield effects")
+	var concave := PackedVector2Array([Vector2(0, 0), Vector2(400, 0), Vector2(400, 400), Vector2(300, 400), Vector2(300, 100), Vector2(100, 100), Vector2(100, 400), Vector2(0, 400)])
+	var notch := {"center": Vector2(200, 200), "radius": 300.0, "outline": concave}
+	assert(not M.nebula_clear_line([notch], Vector2(50, 200), Vector2(350, 200), notch))
+	assert(M.nebula_clear_line([notch], Vector2(50, 200), Vector2(150, 200), notch))
+	print("PASS: Interstellar Perlin contours, far-side fog and sensors, inside/exit sight, concave clouds, attack admission, Hack and shield effects")

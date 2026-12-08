@@ -3015,11 +3015,13 @@ func _draw_fog_content() -> void:
 			var radius: float = ECONOMY.hull_sensor_radius(state, ship) * scale
 			var center: Vector2 = poses[id]["point"]
 			if radius >= 3.0 and bounds.grow(radius).has_point(center):
+				var origin: Vector2 = ship["position"]
+				var nearby := MAP.nebulae_near(state["map"], origin, radius / scale)
 				# Sample at fixed screen-space spacing; bound work at extreme zoom.
 				var dots: int = clampi(ceili(TAU * radius / 9.0), 12, 2048)
 				for i in range(dots):
 					var dot: Vector2 = center + Vector2.from_angle(TAU * float(i) / float(dots)) * radius
-					if bounds.grow(2.0).has_point(dot):
+					if bounds.grow(2.0).has_point(dot) and MAP.nebula_clear_line(nearby, origin, origin + (dot - center) / scale, {}):
 						fog_overlay.draw_circle(dot, 1.25, Color(0.30, 0.85, 0.90, 0.82), true, -1.0, true)
 		if not fog_state.observing and not poses.has(id) and fog_state.is_sensor_contact(id):
 			var point: Vector2 = _sensor_marker_point(state, ship)

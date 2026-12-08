@@ -1,5 +1,5 @@
 extends Node2D
-## Client-only gas meshes clipped by the authoritative cloud polygons.
+## Client-only gas meshes feathered outside the authoritative cloud polygons.
 const GAS_SHADER = preload("res://assets/shaders/nebula_gas.gdshader")
 const DETAIL_START: float = 16.0
 const DETAIL_FULL: float = 45.0
@@ -34,6 +34,14 @@ func _add_cloud(cloud: Dictionary) -> void:
 	var center: Vector2 = cloud["center"]
 	var radius: float = cloud["radius"]
 	var outline: PackedVector2Array = cloud["outline"]
+	var core_outline := outline
+	var core_bounds := Rect2(outline[0], Vector2.ZERO)
+	for point in outline:
+		core_bounds = core_bounds.expand(point)
+	var feather: float = minf(core_bounds.size.x, core_bounds.size.y) * 0.18
+	var expanded := Geometry2D.offset_polygon(outline, feather, Geometry2D.JOIN_ROUND)
+	if expanded.size() == 1:
+		outline = expanded[0]
 	var triangle_indices := Geometry2D.triangulate_polygon(outline)
 	if triangle_indices.is_empty():
 		push_warning("Could not triangulate nebula at %s" % str(cloud["center"]))
@@ -55,7 +63,7 @@ func _add_cloud(cloud: Dictionary) -> void:
 	mesh.polygon = vertices
 	mesh.polygons = triangles
 	mesh.uv = uv
-	mesh.texture = _edge_mask(outline, bounds.position, pixel, resolution, minf(bounds.size.x, bounds.size.y) * 0.18)
+	mesh.texture = _edge_mask(outline, core_outline, bounds.position, pixel, resolution, feather)
 	mesh.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	mesh.color = Color(1.0, fposmod(center.x * 0.00387, 1.0), fposmod(center.y * 0.00473, 1.0))
 	mesh.position = center
@@ -63,14 +71,19 @@ func _add_cloud(cloud: Dictionary) -> void:
 	mesh.material = gas_material
 	add_child(mesh)
 
-func _edge_mask(outline: PackedVector2Array, origin: Vector2, pixel: Vector2, resolution: Vector2i, feather: float) -> ImageTexture:
-	var mask := Image.create_empty(resolution.x, resolution.y, false, Image.FORMAT_R8)
+func _edge_mask(outline: PackedVector2Array, core: PackedVector2Array, origin: Vector2, pixel: Vector2, resolution: Vector2i, feather: float) -> ImageTexture:
+	var mask := Image.create_empty(resolution.x, resolution.y, false, Image.FORMAT_RG8)
 	for y in range(resolution.y):
 		for x in range(resolution.x):
 			var point := origin + Vector2(x, y) * pixel
-			var distance: float = feather * feather
-			for i in range(outline.size()):
-				var nearest := Geometry2D.get_closest_point_to_segment(point, outline[i], outline[(i + 1) % outline.size()])
-				distance = minf(distance, point.distance_squared_to(nearest))
-			mask.set_pixel(x, y, Color(sqrt(distance) / feather, 0.0, 0.0))
+			var fade: float = _edge_distance(point, outline, feather) / feather
+			var seam: float = 1.0 - _edge_distance(point, core, feather) / feather
+			mask.set_pixel(x, y, Color(fade, seam, 0.0))
 	return ImageTexture.create_from_image(mask)
+
+func _edge_distance(point: Vector2, outline: PackedVector2Array, limit: float) -> float:
+	var distance: float = limit * limit
+	for i in range(outline.size()):
+		var nearest := Geometry2D.get_closest_point_to_segment(point, outline[i], outline[(i + 1) % outline.size()])
+		distance = minf(distance, point.distance_squared_to(nearest))
+	return sqrt(distance)

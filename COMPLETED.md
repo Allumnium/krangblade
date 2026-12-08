@@ -4,6 +4,7 @@
 
 ## Map generation
 
+- 2026-12-08 - v0.243.11: Blocked vision and sensors through nebulae, including far-side contacts, and feathered gas over the fog boundary. Verified solo sight/contact cases, two-peer regional ENet, and native fog-seam rendering at two zooms.
 - 2026-12-08 - v0.243.7: Restricted minimap clouds to live sight without changing tactical gas or setup previews. Verified native entry/exit, explored fog, regional solo and two-peer ENet.
 - 2026-12-08 - v0.243.6: Shortened the Perlin scale and carved star, home, and gate clearances so unnamed clouds can form between stars. Found interstellar clouds on 14 of 16 seeded maps. Entering a cloud reveals only local sight within it; leaving hides contacts again. Verified attack admission, native fog and contact rendering at 1024x680 and 1280x800, campaign routes, solo saves and two-peer regional ENet.
 - 2026-12-08 - v0.243.3: Traced large, optional nebulae from a seeded Perlin field and rejected clouds too close to stars, starts or gates. Verified generated outlines, native rendering, campaign behavior, saves, and two-peer regional replication.

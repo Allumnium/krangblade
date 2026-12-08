@@ -35,6 +35,8 @@ void fragment() {
 	float light = smoothstep(0.13, 0.77, density);
 	vec3 shadow = vec3(0.26, 0.19, 0.47);
 	vec3 lit = mix(vec3(0.69, 0.47, 0.82), vec3(0.41, 0.58, 0.83), cushion);
-	float feather = smoothstep(0.04, 1.0, texture(TEXTURE, UV).r);
-	COLOR = vec4(mix(shadow, lit, light), feather * (0.15 + density * 0.61) * opacity);
+	vec2 mask = texture(TEXTURE, UV).rg;
+	float feather = smoothstep(0.04, 0.85, mask.r);
+	float gas_alpha = mix(0.15 + density * 0.61, 0.92, smoothstep(0.08, 0.88, mask.g));
+	COLOR = vec4(mix(shadow, lit, light), feather * gas_alpha * opacity);
 }
