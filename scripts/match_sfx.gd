@@ -6,7 +6,6 @@ const WORLD_VOICES: int = 20
 const UI_VOICES: int = 4
 const MINING_LOOP_PATH: String = "res://assets/sfx/ElevenLabs_audio_elevenlabs-sound-effects-v3_Continuous spac_2026-11-28T20_38_06.mp3"
 const MINING_LOOP = preload("res://assets/sfx/ElevenLabs_audio_elevenlabs-sound-effects-v3_Continuous spac_2026-11-28T20_38_06.mp3")
-const CLICK_SOUND = preload("res://assets/sfx/click.mp3")
 const RECORDED_CUES: Dictionary = {
 	"blaster": preload("res://assets/sfx/blaster.mp3"),
 	"repair": preload("res://assets/sfx/healing-beam.mp3"),
@@ -15,8 +14,7 @@ const RECORDED_CUES: Dictionary = {
 	"explosion_ship": preload("res://assets/sfx/ship_explosion.mp3"),
 	"explosion_medium": preload("res://assets/sfx/explosion-medium.mp3"),
 	"explosion_large": preload("res://assets/sfx/explosion-large.mp3"),
-	"click": CLICK_SOUND,
-	"menu_press": CLICK_SOUND,
+	"queueAdd": preload("res://assets/sfx/queueAdd.mp3"),
 	"menu_accept": preload("res://assets/sfx/accept.wav"),
 	"menu_panel_open": preload("res://assets/sfx/panel-open.mp3"),
 	"select": preload("res://assets/sfx/select_ui.wav"),
@@ -81,13 +79,11 @@ const CUES: Dictionary = {
 	"tractor": [0.22, 0.075, 2, 0],
 	"resource_pickup": [0.20, 0.30, 2, 2],
 	"select": [0.075, 0.16, 2, 1],
-	"click": [0.07, 0.18, 2, 1],
 	"menu_hover": [0.052, 0.092, 1, 0],
-	"menu_press": [0.12, 0.25, 1, 2],
 	"menu_accept": [0.25, 0.18, 2, 3],
 	"menu_panel_open": [0.25, 0.50, 2, 1],
 	"order": [0.13, 0.23, 2, 2],
-	"queue": [0.19, 0.24, 2, 2],
+	"queueAdd": [0.19, 0.24, 2, 2],
 	"place": [0.08, 0.18, 1, 2],
 	"complete": [0.36, 0.28, 2, 3],
 	"ship_ready": [0.42, 0.25, 2, 3],
@@ -104,7 +100,7 @@ const REWARD_NOTES: Dictionary = {
 	"objective_first": [[0.0, 392.0, 0.32, 0.38], [0.085, 523.25, 0.37, 0.42], [0.17, 659.25, 0.40, 0.42], [0.255, 783.99, 0.43, 0.42], [0.36, 1046.50, 0.46, 0.70], [0.36, 523.25, 0.19, 0.70], [0.36, 659.25, 0.16, 0.70], [0.36, 261.63, 0.16, 0.68], [0.51, 1318.51, 0.19, 0.57]],
 }
 const REWARD_ORDER: Array[String] = ["", "notice", "objective_complete", "objective_first"]
-const MENU_CUES: Array[String] = ["menu_hover", "menu_press", "menu_accept", "menu_panel_open", "select"]
+const MENU_CUES: Array[String] = ["menu_hover", "menu_accept", "menu_panel_open", "select"]
 var menu_only: bool = false
 var streams: Dictionary = {}
 var world_pool: Array[Dictionary] = []
@@ -163,7 +159,7 @@ func _ready() -> void:
 				one_shot.loop_mode = AudioStreamWAV.LOOP_DISABLED
 			variants.append(one_shot)
 		else:
-			for variant in range(5 if kind in ["laser", "blaster", "missile"] else (3 if kind in ["repair", "tractor", "click", "select"] else 1)):
+			for variant in range(5 if kind in ["laser", "blaster", "missile"] else (3 if kind in ["repair", "tractor", "select"] else 1)):
 				variants.append(_synthesize(kind, variant))
 		streams[kind] = variants
 	for i in range(UI_VOICES):
@@ -171,8 +167,12 @@ func _ready() -> void:
 		player.bus = "UI"
 		add_child(player)
 		ui_pool.append({"player": player, "kind": "", "gain": 0.0, "priority": 0})
+	thrust_player = _new_spatial_player()
+	thrust_player.volume_db = -80.0
+	var thrust_stream: AudioStreamMP3 = THRUST_LOOP.duplicate() as AudioStreamMP3
+	thrust_stream.loop = true
+	thrust_player.stream = thrust_stream
 	if menu_only:
-		set_process(false)
 		return
 	for i in range(WORLD_VOICES):
 		world_pool.append({"player": _new_spatial_player(), "kind": "", "gain": 0.0, "priority": 0, "point": null})
@@ -184,12 +184,6 @@ func _ready() -> void:
 	if loop.get_length() <= 0.0:
 		push_error("Mining laser MP3 has no playable duration.")
 
-	thrust_player = _new_spatial_player()
-	thrust_player.volume_db = -80.0
-	var thrust_stream: AudioStreamMP3 = THRUST_LOOP.duplicate() as AudioStreamMP3
-	thrust_stream.loop = true
-	thrust_player.stream = thrust_stream
-	
 # Public arena event contract: the arena presentation calls reset on entry
 # (with the current sequence when joining an already-running round), then
 # supplies new authority events in increasing sequence order. One down event
@@ -315,6 +309,11 @@ func set_thrust_gain(gain: float, point: Variant = null) -> void:
 	thrust_updated_ms = Time.get_ticks_msec()
 	if gain > 0.0:
 		_position_voice(thrust_player, point)
+
+func stop_thrust() -> void:
+	thrust_target = 0.0
+	thrust_level = 0.0
+	thrust_player.stop()
 
 static func thrust_size_gain(size_class: int) -> float:
 	return THRUST_SIZE_GAINS[clampi(size_class, 1, 3) - 1]
@@ -611,15 +610,12 @@ func _synthesize(kind: String, variant: int) -> AudioStreamWAV:
 					sample = sin(phase + 0.7 * sin(phase * 2.0)) * 0.42 + sin(phase * 1.5) * 0.17 + grit * 0.12
 				else:
 					sample = (sin(phase) * 0.42 + sin(phase * 0.5) * 0.25 + low * 0.3) * (0.7 + 0.3 * sin(TAU * 11.0 * t))
-			"click", "select":
-				frequency = 850.0 if kind == "click" else 1200.0
+			"select":
+				frequency = 1200.0
 				sample = (sin(phase) * 0.47 + sin(phase * 1.92) * 0.16 + grit * 0.35 + noise * 0.13 * exp(-25.0 * u)) * exp(-6.0 * u)
 			"menu_hover":
 				frequency = lerpf(760.0, 580.0, u)
 				sample = (sin(phase) * 0.54 + sin(phase * 2.01) * 0.16 + grit * 0.12) * exp(-4.8 * u)
-			"menu_press":
-				frequency = lerpf(490.0, 655.0, minf(u * 2.0, 1.0))
-				sample = sin(phase) * 0.51 * exp(-4.0 * u) + (sin(phase * 1.49) * 0.20 + grit * 0.33) * exp(-10.0 * u)
 			"resource_pickup":
 				# Short ascending two-note glass pluck, with a rounded attack.
 				var age: float = t if t < 0.065 else t - 0.065
@@ -635,7 +631,7 @@ func _synthesize(kind: String, variant: int) -> AudioStreamWAV:
 				frequency = 440.0 if u < 0.48 else 330.0
 				var gate: float = fmod(u, 0.5)
 				sample = (sin(phase) * 0.55 + sin(phase * 2.0) * 0.13) * minf(1.0, gate * 35.0) * clampf((0.42 - gate) * 15.0, 0.0, 1.0)
-			"order", "queue", "complete", "notice":
+			"order", "complete", "notice":
 				frequency = 440.0 if kind == "order" else 520.0
 				if u > 0.38:
 					frequency *= 1.5

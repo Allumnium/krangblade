@@ -13,11 +13,12 @@ var sound_destruction_sequence: int = 0
 var sound_objectives: Dictionary = {}
 var sound_hulls: Dictionary = {}
 var sound_structures: Dictionary = {}
-var known_upgrade_jobs: Dictionary = {}
+var known_queue_jobs: Dictionary = {}
 var upgrade_audio_initialized: bool = false
 var known_research_completed: Array = []
+var last_upgrade_elapsed: float = -1.0
 
-func sync_upgrade_audio(state: Dictionary, local_player: int, sound_mixer: Node) -> void:
+func sync_upgrade_audio(state: Dictionary, local_player: int, sound_mixer: Node, introduce_ship: Callable = Callable()) -> void:
 	var active: Dictionary = {}
 	var structures: Dictionary = {}
 	var added: bool = false
@@ -27,10 +28,9 @@ func sync_upgrade_audio(state: Dictionary, local_player: int, sound_mixer: Node)
 		if int(system["owner"]) != local_player:
 			continue
 		for job in system["queue"]:
-			var id: int = int(job["id"])
-			active[id] = true
-			if not known_upgrade_jobs.has(id):
-				added = true
+			active[int(job["id"])] = true
+		for site_id in system.get("station_sites", []):
+			active[int(site_id)] = true
 		var level: int = int(system.get("warehouse_level", 0)) + int(system.get("habitation_level", 0)) + int(system.get("orbital_housing", 0)) + system.get("pds", {}).size()
 		for yard in system.get("yards", []):
 			level += int(yard["level"])
@@ -43,6 +43,7 @@ func sync_upgrade_audio(state: Dictionary, local_player: int, sound_mixer: Node)
 	var hulls: Dictionary = {}
 	var placed: bool = false
 	var ship_ready: bool = false
+	var commissioned: Array[Dictionary] = []
 	for ship in state["ships"]:
 		if int(ship["owner"]) == local_player:
 			var id: int = int(ship["id"])
@@ -52,24 +53,33 @@ func sync_upgrade_audio(state: Dictionary, local_player: int, sound_mixer: Node)
 					placed = placed or not ECONOMY.static_complete(ship)
 				else:
 					ship_ready = true
+					if float(ship.get("commissioned_at", -INF)) + ECONOMY.EPS >= last_upgrade_elapsed:
+						commissioned.append(ship)
 	var completed: Array = ECONOMY.research_state_for(state, local_player).get("completed", [])
 	if upgrade_audio_initialized:
+		for id in active:
+			if not known_queue_jobs.has(id):
+				added = true
+				break
 		for project in completed:
 			if not known_research_completed.has(project):
 				sound_mixer.play_cue("objective_complete")
 				break
 		if added:
-			sound_mixer.play_cue("queue")
+			sound_mixer.play_cue("queueAdd")
 		if placed:
 			sound_mixer.play_cue("place")
 		if complete:
 			sound_mixer.play_cue("complete")
 		if ship_ready:
 			sound_mixer.play_cue("ship_ready")
+		if not commissioned.is_empty() and introduce_ship.is_valid():
+			introduce_ship.call(commissioned)
 	known_research_completed = completed.duplicate()
-	known_upgrade_jobs = active
+	known_queue_jobs = active
 	sound_hulls = hulls
 	sound_structures = structures
+	last_upgrade_elapsed = float(state["elapsed"])
 	upgrade_audio_initialized = true
 
 # Compare each emitter's own shot timestamp, not a strict global elapsed

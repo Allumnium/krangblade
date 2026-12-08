@@ -9,6 +9,7 @@ const TERRITORY = preload("res://scripts/territory_view.gd")
 const CELESTIAL = preload("res://scripts/celestial_view.gd")
 const HUD = preload("res://scripts/ui_theme.gd")
 const BACKDROP = preload("res://scripts/space_background.gd")
+const MENU_FLYBYS = preload("res://scripts/menu_flybys.gd")
 const SETTINGS = preload("res://scripts/match_settings.gd")
 const HOTKEYS = preload("res://scripts/command_hotkeys.gd")
 const CARD_UI = preload("res://scripts/command_card_ui.gd")
@@ -229,6 +230,11 @@ func _root() -> VBoxContainer:
 	background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	background.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(background)
+	if screen == "menu":
+		var flybys := MENU_FLYBYS.new()
+		flybys.mixer = menu_sfx
+		background.add_child(flybys)
+		flybys.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var margins := MarginContainer.new()
 	margins.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	for edge in ["left", "right", "top", "bottom"]:
@@ -972,7 +978,7 @@ func _show_campaign_story(chapter: int, ending: bool, index: int = 0) -> void:
 	_root()
 	# Remove the generic menu backdrop; the illustration is the entire stage.
 	for child in get_children():
-		if child != menu_music and child != settings_dialog and child != codex:
+		if child != menu_music and child != menu_sfx and child != settings_dialog and child != codex:
 			remove_child(child)
 			child.queue_free()
 	var entry: Dictionary = pages[index]

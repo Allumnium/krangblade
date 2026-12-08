@@ -3827,8 +3827,45 @@ func _test_snapshot_sfx() -> void:
 	probe.free()
 	print("PASS: construction placement audio and silent shield hits")
 
+func _test_queue_and_commission_audio() -> void:
+	var tracker = preload("res://scripts/match_audio_tracker.gd").new()
+	var probe := SnapshotSoundProbe.new()
+	var system := {"owner": 1, "queue": [{"id": 10}], "station_sites": []}
+	var enemy := {"owner": 2, "queue": [], "station_sites": []}
+	var state := {"elapsed": 10.0, "ships": [], "planets": [system, enemy]}
+	var introduced: Array[int] = []
+	var record := func(ships: Array[Dictionary]) -> void:
+		for craft in ships:
+			introduced.append(int(craft["id"]))
+	var sample := func() -> void: tracker.sync_upgrade_audio(state, 1, probe, record)
+	sample.call()
+	assert(probe.heard.is_empty(), "Do not replay existing jobs on initial sync.")
+	state["elapsed"] = 11.0
+	enemy["queue"].append({"id": 11})
+	sample.call()
+	assert(probe.heard.is_empty(), "Remote construction must not play a local queue cue.")
+	system["queue"].append({"id": 12})
+	system["station_sites"].append(13)
+	sample.call()
+	sample.call()
+	assert(probe.heard == ["queueAdd"], "Coalesce accepted jobs in the same snapshot.")
+	probe.heard.clear()
+	state["elapsed"] = 12.0
+	system["queue"].clear()
+	state["ships"].append_array([
+		{"id": 10, "owner": 1, "kind": "fighter", "commissioned_at": 11.0},
+		{"id": 12, "owner": 1, "kind": "scout"},
+		{"id": 14, "owner": 2, "kind": "miner", "commissioned_at": 11.0},
+		{"id": 15, "owner": 1, "kind": "fighter", "commissioned_at": 9.0}])
+	sample.call()
+	sample.call()
+	assert(probe.heard == ["ship_ready"] and introduced == [10], "Introduce only newly built local hulls, once.")
+	probe.free()
+	print("PASS: accepted local queue additions and new local ship commissions")
+
 func _test_sfx_rules() -> void:
 	_test_snapshot_sfx()
+	_test_queue_and_commission_audio()
 	var mixer = preload("res://scripts/match_sfx.gd")
 	assert(mixer.spatial_gain(0.0, 1000.0, 8.0) > mixer.spatial_gain(800.0, 1000.0, 8.0))
 	assert(mixer.spatial_gain(0.0, 1000.0, 8.0) > mixer.spatial_gain(0.0, 1000.0, 1.0))

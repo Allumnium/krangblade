@@ -4229,6 +4229,8 @@ static func _launch_finished_hull(state: Dictionary, index: int, p: Dictionary, 
 	state["ships"].append({"id": int(item["id"]), "kind": str(item["kind"]), "owner": int(p["owner"]), "origin": index, "at": index,
 		"position": launch, "heading": Vector2.UP, "navigation_target": launch,
 		"route": [], "leg": 0.0, "source": -1, "dest": -1, "hp": ship_max_hp(str(item["kind"])), "crew": float(item.get("population_allocated", 0.0)), "cargo": empty_stock(), "field": -1, "mining_mode": "idle", "field_leg": 0.0})
+	if not bool(item.get("starting_fleet", false)):
+		state["ships"].back()["commissioned_at"] = float(state["elapsed"])
 	if item["kind"] == "miner":
 		state["ships"].back()["mine_metal_auto"] = true
 		state["ships"].back()["mine_crystal_auto"] = true
