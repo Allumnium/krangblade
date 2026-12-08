@@ -67,7 +67,7 @@ The authoritative `state: Dictionary` is initialized by `EconomyRules.create`. K
 
 | Root keys | Meaning / lifetime |
 |---|---|
-| `map` | Seeded points/fields/topology. Barren chunks use an empty `resource` and zero stock in the map template; they persist. Mining removes depleted ore-bearing chunks without renumbering the survivors. |
+| `map` | Seeded points/fields/topology. Navigation fields are numbered after the immutable generated system prefix, never after the live station roster. Barren chunks use an empty `resource` and zero stock in the map template; they persist. Mining removes depleted ore-bearing chunks without renumbering the survivors. |
 | `planets` | Indexed systems: ownership, production, stocks, shipyard/infrastructure queues, population, upgrades. The Found Station groundwork reserves an append-only suffix for deep-space sites, with their fixed `deep_space_position` on the authoritative record. Destroying a station must not remove or relocate the site. The snapshot codec carries these records after the generated system prefix and does not add them to the map template. |
 | `ships` | Ordered live hull dictionaries with stable integer IDs, authoritative world positions/headings, cargo, orders, HP |
 | `teams`, diplomacy and `military` | Relationships, legacy team groups and strategy metadata; changes may invalidate navigation/safety caches |
