@@ -22,6 +22,8 @@
 
 Crystal Incubation uses the shared station port queue. EconomyRules owns the optional `specialization: "incubator"` on an Industry attachment, so its existing module lifecycle and snapshots carry it without a separate production ledger. It produces Crystals, not Metals. Previously installed planetary production still uses the legacy building ledger.
 
+EconomyRules stamps completed non-starting shipyard hulls with `commissioned_at`. It follows the hull in regular match snapshots and saves, and is not carried into the next campaign chapter. The match baselines this history on entry or restore; occasional introductions use the local Voices bus and never affect gameplay.
+
 Chapter 1 maps with `campaign_route.primary_gate` enable the blockade finale. `map.gates[].offline` is immutable; `campaign_mission.flags.blockade_cleared` releases the alternate pair only after both authored pirates are gone. EconomyRules converts Marcus's existing hull record at Meridian and owns its `relic_missiles`, pending `relic_missile_target`, and per-ability `*_ready_at` deadlines. They stay with the hull through save/load and disappear with it on loss or restart. Earlier campaign saves without the route marker keep their original finale.
 
 New Chapter 1 maps with `campaign_route.evacuation_start` open with a combat escort. EconomyRules owns the transport, escort wing, and one-shot raider identities in `campaign_mission.radio_state`. Delivering the transport returns the loaned hulls to Meridian and unlocks the beacon objective. The stage does not require killing the raiders. Older maps open at the beacon or historical trail as before.

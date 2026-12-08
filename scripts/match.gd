@@ -166,6 +166,18 @@ var campaign_radio_queue: Array[Dictionary] = []
 var campaign_radio_read_until: int = 0
 var unit_voice: AudioStreamPlayer
 var unit_voice_last_ms: int = -3000
+var unit_intro_ready_ms: int = 0
+const UNIT_INTRO_ALTERNATES = {
+	"fighter": "fighter_command_2",
+	"cruiser": "cruiser_command_3",
+	"destroyer": "destroyer_command_2",
+	"railgun": "railgun_command_2",
+	"scout": "scout_command_3",
+	"harvester": "harvester_command_3",
+	"freighter": "freighter_command_3",
+	"lab": "lab_command_5",
+	"colony": "colony_command_5",
+}
 var unit_voice_command_ms: int = -6000
 var unit_voice_last_command: String = ""
 var unit_voice_last_line: String = ""
@@ -2560,11 +2572,11 @@ func _job_icon(job: Dictionary, owner: int) -> Texture2D:
 	if ECONOMY.SHIP_KINDS.has(job["kind"]):
 		return hull_art.production_icon(str(job["kind"]), _empire_color(owner), 44, owner)
 	if job["kind"] == "yard":
-		return hull_art.production_icon("shipyard", _empire_color(owner), 44)
-	if job["kind"] in ["yard_upgrade", "station_expansion"]:
+		return command_card_ui.icon("yard", 44)
+	if job["kind"] in ["yard_upgrade", "station_expansion", "attachment_upgrade"]:
 		return command_card_ui.icon("upgrade", 44)
-	if job["kind"] in ["attachment", "attachment_upgrade"] and job["target"] == ECONOMY.INCUBATOR:
-		return command_card_ui.icon("Crystals", 44)
+	if job["kind"] == "attachment":
+		return command_card_ui.icon(COMMAND_CARD_UI.attachment_icon(str(job["target"])), 44)
 	return command_card_ui.icon(str(job["target"]) if job["kind"] in ["economy_building", "production"] else str(job["kind"]), 44)
 
 func _refresh_station_queue(system: Dictionary, owned: bool) -> void:
@@ -6329,8 +6341,6 @@ func _sound_button_added(node: Node) -> void:
 			HUD.menu_feedback(node, sound_mixer.play_cue)
 			return
 		scope = scope.get_parent()
-	if node is BaseButton and not node.pressed.is_connected(_sound_click):
-		node.pressed.connect(_sound_click)
 
 func _eva_play(line: String, priority: int = 1, force: bool = false) -> bool:
 	# Do not reveal the familiar EVA voice before the Act I conclusion.
@@ -6446,26 +6456,28 @@ func _pulse_campaign_radio() -> void:
 		return
 
 
-func _play_unit_voice(line: String, selected_id: int = -1, command: String = "") -> void:
+func _play_unit_voice(line: String, selected_id: int = -1, command: String = "") -> bool:
 	if is_instance_valid(campaign_radio) and (campaign_radio.playing or not campaign_radio_queue.is_empty()):
-		return
+		return false
 	if (is_instance_valid(eva_player) and eva_player.playing) or line.is_empty() or not is_instance_valid(unit_voice) or (command.is_empty() and unit_voice.playing) or match_settings.voices_muted or match_settings.voices_volume <= 0.0 or match_settings.master_muted:
-		return
+		return false
 	var now: int = Time.get_ticks_msec()
 	if command.is_empty() and now - unit_voice_last_ms < 3000:
-		return
+		return false
 	if not command.is_empty() and command == unit_voice_last_command and now - unit_voice_command_ms < 6000:
-		return
+		return false
 	if selected_id >= 0 and now - int(unit_voice_selection_ms.get(selected_id, -15000)) < 15000:
-		return
+		return false
 	if not unit_voice_streams.has(line):
 		var path: String = "res://assets/audio/unit_voices/%s.mp3" % line
 		if not ResourceLoader.exists(path):
-			return
+			push_warning("Missing unit voice: " + path)
+			return false
 		unit_voice_streams[line] = load(path)
 	var stream: AudioStream = unit_voice_streams[line] as AudioStream
 	if stream == null:
-		return
+		push_warning("Invalid unit voice: " + line)
+		return false
 	unit_voice.stop()
 	unit_voice.stream = stream
 	unit_voice.play()
@@ -6479,6 +6491,7 @@ func _play_unit_voice(line: String, selected_id: int = -1, command: String = "")
 		for old_id in unit_voice_selection_ms.keys():
 			if now - int(unit_voice_selection_ms[old_id]) >= 15000:
 				unit_voice_selection_ms.erase(old_id)
+	return true
 
 func _unit_voice_role(craft: Dictionary) -> String:
 	if craft.has("campaign_unit"):
@@ -6559,8 +6572,18 @@ func _voice_disband(ids: Array) -> void:
 		_play_unit_voice(role + "_disband", -1, "disband")
 		return
 
-func _sound_click() -> void:
-	sound_mixer.play_cue("click")
+func _voice_commissioned_ships(ships: Array[Dictionary]) -> void:
+	var now := Time.get_ticks_msec()
+	if now < unit_intro_ready_ms:
+		return
+	var craft: Dictionary = ships.pick_random()
+	var role: String = "harvester" if craft["kind"] == "construction_ship" else _unit_voice_role(craft)
+	var line: String = role + "_select"
+	var alternate: String = UNIT_INTRO_ALTERNATES[role]
+	if line == unit_voice_last_line or (alternate != unit_voice_last_line and randf() < 0.5):
+		line = alternate
+	if _play_unit_voice(line, int(craft["id"])):
+		unit_intro_ready_ms = now + randi_range(18000, 30000)
 
 func _sound_chat() -> void:
 	if str(session.get("phase")) == "match" and not session.get("match_chat").is_empty():
@@ -6570,7 +6593,7 @@ func _sound_chat() -> void:
 func _sync_upgrade_audio(state: Dictionary) -> void:
 	if state.is_empty() or str(session.get("phase")) != "match":
 		return
-	audio_tracker.sync_upgrade_audio(state, _me(), sound_mixer)
+	audio_tracker.sync_upgrade_audio(state, _me(), sound_mixer, _voice_commissioned_ships)
 
 func _sync_world_audio(state: Dictionary) -> void:
 	if state.is_empty() or str(session.get("phase")) != "match":
@@ -6664,7 +6687,7 @@ func _jump_notice_location(alert: Dictionary) -> void:
 	_center_world(destination)
 	_position_territory()
 	map_canvas.queue_redraw()
-	sound_mixer.play_cue("click")
+	sound_mixer.play_cue("select")
 
 func _sync_tactical_alerts(state: Dictionary) -> void:
 	if state.is_empty() or str(session.get("phase")) != "match":
