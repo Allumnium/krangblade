@@ -1101,6 +1101,7 @@ func _build_match_dialogs() -> void:
 	match_menu.add_child(menu_actions)
 	HUD.menu_panel(menu_actions)
 	match_menu_heading = _label("Game menu", 20)
+	match_menu_heading.autowrap_mode = TextServer.AUTOWRAP_OFF
 	menu_actions.add_child(match_menu_heading)
 	if bool(session.get("is_solo")) or multiplayer.is_server():
 		menu_save = _menu_button(menu_actions, "Save game", &"save")
@@ -4832,6 +4833,7 @@ func _show_game_menu() -> void:
 		menu_save.disabled = not session.call("can_save_game")
 	if is_instance_valid(menu_load):
 		menu_load.disabled = not session.call("can_load_game")
+	match_menu.reset_size()
 	match_menu.popup_centered()
 	match_menu.get_ok_button().grab_focus()
 

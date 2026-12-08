@@ -1,5 +1,7 @@
 # Solarchy — completed work
 
+- v0.244.7: The in-game Escape menu fits its content on every open. Keep the heading on one line and reset the popup size before centering it. Verified native Escape, oversized reopen, Options → Back and Resume at 1024×680 and 1280×800.
+
 - v0.244.6: Match nebulae use the same coarse world-space texture at every cloud size without changing their outlines or the title-menu effect. World gates use icons instead of labels; select one for its name and relevant status. Verified matching native gas detail, gate selection at 1024×680 and 1280×800, and two-peer ENet charge, transit and lobby return.
 
 - v0.244.5: Show available residents / owned station capacity in the top bar. Freighters prefer full market loads and require half a hold of one resource to start a sale; qualified unloads can finish below half. Verified station demographics, market batch boundaries and settlement, rendered solo at 1024×680 and 1280×800, and two-peer ENet founding.
