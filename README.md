@@ -8,7 +8,7 @@ Open `project.godot` in Godot 4.7.2 and run the project (Compatibility renderer)
 
 - **Crown of the Sun:** Compete for Imperial favor, destroy the walled Imperial capital, or outlast the other factions. The capital has cannons at its perimeter and in its interior.
 - **Conquest:** Hold 60% of the star systems for 60 consecutive seconds or be the last surviving faction. No Empire or pirates.
-- **Campaign:** Follow the escort beacon, rescue the damaged transport, and survey the alternate route. Finish Chapter 1 to unlock Chapter 2 at Ash Reach.
+- **Campaign:** Create or select a named run. Each run keeps its own fleet, chapter progress, and checkpoint, also available from **Load Game**. Earlier campaign saves appear as **Original campaign**. Finish Chapter 1 to unlock Chapter 2 at Ash Reach.
 
 Harvesters and Freighters handle mining and logistics. Build Industry, Agriculture, and other modules in shared station ports, and use shipyards to build ships. Open the searchable in-game **Codex** from the menu or the question-mark button in a match for current controls and rules.
 

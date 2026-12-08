@@ -100,6 +100,7 @@ var codex: CODEX
 var network: Node
 var screen: String = ""
 var campaign_speaking: bool = false
+var selected_campaign_run: String = ""
 var save_browser: AcceptDialog
 var saved_ip: String = "127.0.0.1"
 var name_edit: LineEdit
@@ -143,6 +144,7 @@ func _ready() -> void:
 	network.connect("lobbies_changed", _refresh_browser)
 	_start_menu_music()
 	var campaign_return: Dictionary = network.call("take_campaign_preview_return")
+	selected_campaign_run = campaign_return.get("run_id", "")
 	var briefing_chapter: int = campaign_return.get("briefing_chapter", 0)
 	if briefing_chapter > 0:
 		_show_campaign_poem(briefing_chapter)
@@ -686,34 +688,141 @@ func _show_campaign_menu(error: String = "") -> void:
 	var col := _root()
 	var heading := HBoxContainer.new()
 	col.add_child(heading)
-	var title := _text("ACT I — LEAVE A LIGHT ON", 26, HUD.ACCENT)
+	var title := _text("Campaign", 26, HUD.ACCENT)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	heading.add_child(title)
 	heading.add_child(_button("Back", _show_menu))
-	var progress: Dictionary = network.call("campaign_progress")
-	if progress.has("error"):
-		col.add_child(_text(str(progress["error"]), 14, MUTED))
+	var layout := HBoxContainer.new()
+	layout.add_theme_constant_override("separation", 16)
+	layout.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	col.add_child(layout)
+	var library := _panel()
+	library.custom_minimum_size.x = 235
+	layout.add_child(library)
+	var choices := VBoxContainer.new()
+	library.add_child(choices)
+	choices.add_child(_button("New Campaign", _new_campaign))
+	var runs := ItemList.new()
+	runs.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	runs.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	choices.add_child(runs)
+	var panel := _panel()
+	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	layout.add_child(panel)
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	panel.add_child(scroll)
+	var details := VBoxContainer.new()
+	details.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	details.add_theme_constant_override("separation", 10)
+	scroll.add_child(details)
+	for entry in SAVES.campaign_runs():
+		var index: int = runs.add_item(entry["name"])
+		runs.set_item_metadata(index, entry["id"])
+		if entry["id"] == selected_campaign_run:
+			runs.select(index)
+	runs.item_selected.connect(func(index: int) -> void:
+		selected_campaign_run = runs.get_item_metadata(index)
+		_campaign_run_details(details))
+	_campaign_run_details(details, error)
+
+func _campaign_run_details(details: VBoxContainer, error: String = "") -> void:
+	for child in details.get_children():
+		details.remove_child(child)
+		child.queue_free()
+	if not error.is_empty():
+		details.add_child(_text(error, 14, MUTED))
+	if selected_campaign_run.is_empty():
+		details.add_child(_text("Select a campaign or start a new one.", 16, MUTED))
 		return
+	var progress: Dictionary = network.call("campaign_progress", selected_campaign_run)
+	if progress.has("error"):
+		details.add_child(_text(str(progress["error"]), 14, MUTED))
+		details.add_child(_button("Delete Campaign", _confirm_campaign_delete))
+		return
+	details.add_child(_text(str(progress.get("name", "Original campaign")), 14, HUD.ACCENT))
 	var chapter: int = int(progress["chapter"])
 	var last_playable: int = CAMPAIGN_MISSION.PLAYABLE_CHAPTERS
+	var shown_chapter: int = mini(chapter, last_playable)
+	details.add_child(_text("Chapter %d · %s" % [shown_chapter, CAMPAIGN.TITLES[shown_chapter - 1]], 22))
+	var art := TextureRect.new()
+	art.texture = CAMPAIGN.splash_illustration(shown_chapter)
+	art.custom_minimum_size.y = 210
+	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	details.add_child(art)
+	var checkpoint: Dictionary = SAVES.match_info(SAVES.checkpoint_slot(selected_campaign_run))
+	var has_checkpoint: bool = checkpoint.get("chapter") == chapter
+	var objective := _text(str(checkpoint.get("objective", CAMPAIGN_DIALOGUE.briefing(shown_chapter))) if has_checkpoint else CAMPAIGN_DIALOGUE.briefing(shown_chapter), 16)
+	objective.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	details.add_child(objective)
+	if has_checkpoint:
+		details.add_child(_text("Checkpoint · " + SAVES.local_saved_at(checkpoint), 14, MUTED))
+	var fleet: Dictionary = checkpoint.get("fleet", progress.get("ship_counts", {})) if has_checkpoint else progress.get("ship_counts", {})
+	if not fleet.is_empty():
+		var ships: PackedStringArray = []
+		for kind in fleet:
+			ships.append("%d × %s" % [fleet[kind], str(kind).capitalize()])
+		details.add_child(_text("Fleet · " + " · ".join(ships), 14, MUTED))
+	var actions := HFlowContainer.new()
+	details.add_child(actions)
 	if chapter > last_playable:
-		col.add_child(_text("Next mission not available yet.", 14, MUTED))
-		col.add_child(_button("Replay " + CAMPAIGN.TITLES[last_playable - 1], _show_campaign_poem.bind(last_playable)))
-		return
-	col.add_child(_text(CAMPAIGN.TITLES[chapter - 1], 20))
-	if not error.is_empty():
-		col.add_child(_text(error, 14, MUTED))
-	var checkpoint: Dictionary = SAVES.match_info(SAVES.CHECKPOINT)
-	if checkpoint.get("chapter") == chapter:
-		col.add_child(_button("Continue", _continue_campaign))
-		col.add_child(_button("Restart mission", _confirm_campaign_restart.bind(chapter)))
+		details.add_child(_text("Next mission not available yet.", 14, MUTED))
+		actions.add_child(_button("Replay Mission", _show_campaign_poem.bind(last_playable)))
+	elif has_checkpoint:
+		actions.add_child(_button("Load Checkpoint", _continue_campaign))
+		actions.add_child(_button("Restart Mission", _confirm_campaign_restart.bind(chapter)))
 	else:
 		if checkpoint.has("error"):
-			col.add_child(_text(str(checkpoint["error"]), 14, MUTED))
-		col.add_child(_button("New campaign" if chapter == 1 else "Begin mission", _show_campaign_poem.bind(chapter)))
+			details.add_child(_text(str(checkpoint["error"]), 14, MUTED))
+		actions.add_child(_button("Begin Mission", _show_campaign_poem.bind(chapter)))
+	actions.add_child(_button("Delete Campaign", _confirm_campaign_delete))
+
+func _new_campaign() -> void:
+	var dialog := ConfirmationDialog.new()
+	dialog.borderless = true
+	dialog.transient = true
+	dialog.exclusive = true
+	dialog.dialog_text = "Name your campaign."
+	dialog.ok_button_text = "Create"
+	var field := LineEdit.new()
+	field.max_length = SAVES.MAX_NAME_LENGTH
+	field.text = "Campaign %d" % (SAVES.campaign_runs().size() + 1)
+	dialog.add_child(field)
+	add_child(dialog)
+	dialog.confirmed.connect(func() -> void:
+		var run_id: String = SAVES.create_campaign_run(field.text)
+		dialog.queue_free()
+		if run_id.is_empty():
+			_show_campaign_menu("Could not create campaign. Enter a valid name.")
+			return
+		selected_campaign_run = run_id
+		_show_campaign_menu())
+	dialog.canceled.connect(dialog.queue_free)
+	dialog.popup_centered(Vector2i(340, 130))
+	field.grab_focus()
+	field.select_all()
+
+func _confirm_campaign_delete() -> void:
+	var run_id: String = selected_campaign_run
+	var dialog := ConfirmationDialog.new()
+	dialog.borderless = true
+	dialog.transient = true
+	dialog.exclusive = true
+	dialog.dialog_text = "Delete this campaign and its checkpoint? Manual saves will remain."
+	dialog.ok_button_text = "Delete"
+	add_child(dialog)
+	dialog.confirmed.connect(func() -> void:
+		dialog.queue_free()
+		var deleted: bool = SAVES.delete_campaign_run(run_id)
+		if deleted:
+			selected_campaign_run = ""
+		_show_campaign_menu("" if deleted else "Could not delete campaign."))
+	dialog.canceled.connect(dialog.queue_free)
+	dialog.popup_centered()
 
 func _continue_campaign() -> void:
-	var error: String = network.call("load_game", SAVES.CHECKPOINT)
+	var error: String = network.call("load_game", SAVES.checkpoint_slot(selected_campaign_run))
 	if not error.is_empty():
 		_show_campaign_menu(error)
 
@@ -722,7 +831,7 @@ func _confirm_campaign_restart(chapter: int) -> void:
 	confirm.borderless = true
 	confirm.transient = true
 	confirm.exclusive = true
-	confirm.dialog_text = "Replace the current checkpoint?"
+	confirm.dialog_text = "Restart from the beginning of this mission? The checkpoint will be replaced. Manual saves will remain."
 	confirm.ok_button_text = "Restart"
 	add_child(confirm)
 	confirm.confirmed.connect(func() -> void:
@@ -994,7 +1103,7 @@ func _campaign_book_next(player: AudioStreamPlayer, lines: Array, labels: Array[
 
 func _start_campaign_match(chapter: int) -> void:
 	_stop_campaign_voice()
-	if not bool(network.call("start_campaign", chapter)):
+	if not bool(network.call("start_campaign", chapter, selected_campaign_run)):
 		_show_campaign_menu("Could not start mission.")
 
 func _stop_campaign_voice() -> void:
