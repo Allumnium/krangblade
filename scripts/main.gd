@@ -181,7 +181,7 @@ func _start_menu_music() -> void:
 		return
 	menu_music = AudioStreamPlayer.new()
 	add_child(menu_music)
-	menu_settings.configure(menu_music, menu_hotkeys, menu_cards, _settings_label, _settings_button, get_viewport_rect)
+	menu_settings.configure(menu_music, menu_hotkeys, menu_cards, _settings_label, _settings_button, get_viewport_rect, menu_sfx.play_cue.bind("queueAdd"))
 	menu_settings.load_settings()
 	menu_hotkeys.load_overrides(menu_settings.settings, menu_cards)
 	menu_settings.apply_settings()

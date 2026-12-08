@@ -421,7 +421,7 @@ func _ready() -> void:
 	background_music = AudioStreamPlayer.new()
 	add_child(background_music)
 	music_director.configure(self, background_music)
-	match_settings.configure(background_music, hotkeys, command_card_ui, _label, _button, get_viewport_rect)
+	match_settings.configure(background_music, hotkeys, command_card_ui, _label, _button, get_viewport_rect, sound_mixer.play_cue.bind("queueAdd"))
 	match_settings.load_settings()
 	match_settings.apply_settings()
 	add_child(sound_mixer)
@@ -5559,7 +5559,6 @@ func _select_at(point: Vector2, additive: bool = false, double_click: bool = fal
 	var state: Dictionary = _state()
 	if state.is_empty() or str(session.get("phase")) != "match":
 		return
-	sound_mixer.play_cue("select")
 	last_control_group_recall = -1
 	if not additive:
 		var port: int = _empty_station_port_hit(point, state)
@@ -5723,7 +5722,6 @@ func _select_box(rect: Rect2, additive: bool) -> void:
 	var state: Dictionary = _state()
 	if state.is_empty() or str(session.get("phase")) != "match":
 		return
-	sound_mixer.play_cue("select")
 	last_control_group_recall = -1
 	_clear_building_selection()
 	if not additive:
@@ -6685,7 +6683,6 @@ func _jump_notice_location(alert: Dictionary) -> void:
 	_center_world(destination)
 	_position_territory()
 	map_canvas.queue_redraw()
-	sound_mixer.play_cue("select")
 
 func _sync_tactical_alerts(state: Dictionary) -> void:
 	if state.is_empty() or str(session.get("phase")) != "match":

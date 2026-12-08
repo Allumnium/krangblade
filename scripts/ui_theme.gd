@@ -324,7 +324,7 @@ static func menu_panel(control: Control) -> void:
 	_menu_light(control, true)
 
 static func menu_feedback(node: Node, play_cue: Callable) -> void:
-	if not (node is Button or node is ItemList or (node is Window and not node is Popup)) or node.has_meta("menu_feedback"):
+	if not (node is Button or (node is Window and not node is Popup)) or node.has_meta("menu_feedback"):
 		return
 	node.set_meta("menu_feedback", true)
 	if node is Window:
@@ -336,16 +336,11 @@ static func menu_feedback(node: Node, play_cue: Callable) -> void:
 	elif node is Button:
 		var button: Button = node
 		_install_button_light.call_deferred(button)
-		button.mouse_entered.connect(func() -> void:
-			if not button.disabled:
-				play_cue.call("menu_hover"))
 		if button.has_meta("menu_press_cue"):
 			button.pressed.connect(func() -> void:
 				var cue: String = button.get_meta("menu_press_cue", "")
 				if not cue.is_empty():
 					play_cue.call(cue))
-	elif node is ItemList:
-		node.item_selected.connect(func(_index: int) -> void: play_cue.call("select"))
 
 static func _install_button_light(button: Button) -> void:
 	if not is_instance_valid(button) or not button.is_inside_tree():
