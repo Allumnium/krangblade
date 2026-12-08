@@ -4,6 +4,7 @@ const DIALOGUE = preload("res://scripts/campaign_dialogue.gd")
 const ECON = preload("res://scripts/economy_rules.gd")
 const TRAILS = preload("res://scripts/logistics_view.gd")
 const NOTICE_UI = preload("res://scripts/match_notice_ui.gd")
+const PLAYTEST = preload("res://tests/campaign_playtest.gd")
 
 class ChatSessionStub extends Node:
 	var phase: String = "match"
@@ -70,8 +71,31 @@ func _initialize() -> void:
 	_test_historical_trail()
 	_test_runner()
 	_test_campaign_chat()
+	_test_playtest_timing()
 	print("Campaign preview content and authority mission outcomes passed.")
 	quit()
+
+func _test_playtest_timing() -> void:
+	var attempt := PLAYTEST.Attempt.new(2, 1000)
+	var recovered := [{"status": "complete", "id": "recover_wreck"}]
+	attempt.sample(1000, 1, true, [])
+	attempt.sample(300_000, 0, true, recovered)
+	attempt.sample(350_000, 1, false, recovered)
+	attempt.sample(400_000, 1, true, recovered)
+	attempt.sample(700_999, 1, true, recovered)
+	assert(not attempt.report("campaign_complete")["within_target"], "Under 10 active minutes must not qualify.")
+	attempt.sample(701_000, 1, true, recovered)
+	var result: Dictionary = attempt.report("campaign_complete")
+	assert(result["within_target"] and result["active_ms"] == 600_000 and result["objectives_ms"] == {"recover_wreck": 299_000},
+		"Pauses and loss of focus must not count, and the first objective timestamp must be retained.")
+	attempt.sample(1_301_000, 1, true, recovered)
+	assert(attempt.report("campaign_complete")["within_target"], "20 active minutes is within the target.")
+	attempt.sample(1_301_001, 1, true, recovered)
+	assert(not attempt.report("campaign_complete")["within_target"], "Over 20 active minutes must not qualify.")
+	var accelerated := PLAYTEST.Attempt.new(1, 0)
+	accelerated.sample(0, 1, true, [])
+	accelerated.sample(900_000, 2, true, [])
+	assert(not accelerated.report("campaign_complete")["eligible"], "A speed-up must invalidate an otherwise in-range finish.")
 
 func _test_mission() -> void:
 	var map_data: Dictionary = _legacy_expedition()
