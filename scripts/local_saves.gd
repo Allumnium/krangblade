@@ -131,7 +131,7 @@ static func save_match(slot: String, data: Dictionary, display_name: String = ""
 	var state: Dictionary = data["state"]
 	var now: float = Time.get_unix_time_from_system()
 	var header := {"chapter": data["chapter"], "tutorial": data["tutorial"], "elapsed": state["elapsed"],
-		"saved_at": int(now), "saved_at_ms": int(now * 1000.0)}
+		"saved_at": int(now), "saved_at_ms": int(now * 1000.0), "layout": data.get("layout", "")}
 	if not display_name.is_empty():
 		header["name"] = display_name.strip_edges()
 	return _write(_path(slot), header, data)
@@ -151,6 +151,9 @@ static func match_info(slot: String) -> Dictionary:
 
 static func load_match(slot: String) -> Dictionary:
 	return _read(_path(slot), false) if valid_slot(slot) else _error("Invalid save slot.")
+
+static func delete_manual_match(slot: String) -> bool:
+	return valid_manual_slot(slot) and DirAccess.remove_absolute(_path(slot)) == OK
 
 static func campaign_progress() -> Dictionary:
 	var result := _read(_path("campaign"), false)

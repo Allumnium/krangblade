@@ -1070,7 +1070,9 @@ func _build_match_dialogs() -> void:
 	codex.hide()
 	add_child(codex)
 	match_menu = _setup_menu_dialog(AcceptDialog.new())
-	match_menu.ok_button_text = "Resume"
+	match_menu.ok_button_text = "Resume Game"
+	match_menu.confirmed.connect(_resume_from_menu)
+	match_menu.canceled.connect(_resume_from_menu)
 	HUD.action(match_menu.get_ok_button())
 	var menu_actions := VBoxContainer.new()
 	menu_actions.custom_minimum_size.x = 260
@@ -4287,7 +4289,9 @@ func _refresh() -> void:
 	developer_tools.refresh_speed(state)
 	if _profiling_publication:
 		publication_profile["developer_speed"] = float(Time.get_ticks_usec() - speed_started) / 1000.0
-	menu_exit.text = "Return to campaign" if int(session.get("campaign_preview_chapter")) > 0 else "Return to main menu"
+	var in_campaign: bool = int(session.get("campaign_preview_chapter")) > 0
+	match_menu.ok_button_text = "Resume Mission" if in_campaign else "Resume Game"
+	menu_exit.text = "Exit to Campaign Menu" if in_campaign else "Exit to Main Menu"
 	if not bool(session.get("is_solo")) and multiplayer.is_server():
 		menu_exit.text = "Return to lobby"
 	if phase == "loading" and multiplayer.is_server():
@@ -4760,6 +4764,7 @@ func _open_menu() -> void:
 	_show_game_menu()
 
 func _show_game_menu() -> void:
+	session.call("set_solo_menu_paused", true)
 	if is_instance_valid(menu_save):
 		menu_save.disabled = not session.call("can_save_game")
 		menu_load.disabled = not session.call("can_load_game")
@@ -4769,9 +4774,13 @@ func _show_game_menu() -> void:
 func _return_to_game_menu() -> void:
 	_show_game_menu.call_deferred()
 
+func _resume_from_menu() -> void:
+	session.call("set_solo_menu_paused", false)
+
 func _menu_action(action: StringName) -> void:
 	if action == &"results":
 		match_menu.hide()
+		_resume_from_menu()
 		_open_match_results()
 	elif action == &"options":
 		match_menu.hide()

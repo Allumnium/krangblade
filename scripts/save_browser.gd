@@ -17,6 +17,10 @@ var _rows: ItemList
 var _message: Label
 var _back: Button
 var _new_save: Button
+var _delete: Button
+var _delete_dialog: ConfirmationDialog
+var _delete_slot: String
+var _filter: OptionButton
 
 func _ready() -> void:
 	_session = get_node("/root/GameSession")
@@ -34,6 +38,11 @@ func _ready() -> void:
 	_heading = Label.new()
 	_heading.add_theme_font_size_override("font_size", 20)
 	content.add_child(_heading)
+	_filter = OptionButton.new()
+	for caption in ["All Games", "Campaign", "Skirmish", "Tutorial"]:
+		_filter.add_item(caption)
+	_filter.item_selected.connect(func(_index: int) -> void: _update_rows())
+	content.add_child(_filter)
 	_rows = ItemList.new()
 	_rows.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_rows.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -50,7 +59,7 @@ func _ready() -> void:
 	_save_name.text_submitted.connect(func(_text: String) -> void: _submit())
 	_name_row.add_child(_save_name)
 	_new_save = Button.new()
-	_new_save.text = "New save"
+	_new_save.text = "Clear selection"
 	_new_save.pressed.connect(_start_new_save)
 	HUD.action(_new_save)
 	_name_row.add_child(_new_save)
@@ -60,6 +69,15 @@ func _ready() -> void:
 	HUD.action(get_ok_button())
 	_back = add_cancel_button("Back")
 	HUD.action(_back)
+	_delete = add_button("Delete", true)
+	_delete.pressed.connect(_confirm_delete)
+	_delete_dialog = ConfirmationDialog.new()
+	_delete_dialog.borderless = true
+	_delete_dialog.transient = true
+	_delete_dialog.exclusive = true
+	_delete_dialog.ok_button_text = "Delete"
+	_delete_dialog.confirmed.connect(_delete_selected)
+	add_child(_delete_dialog)
 	confirmed.connect(_submit)
 	canceled.connect(func() -> void: back_requested.emit())
 
@@ -67,6 +85,9 @@ func open(writing: bool) -> void:
 	_writing = writing
 	_heading.text = "Save game" if writing else "Load game"
 	_name_row.visible = writing
+	_filter.visible = not writing
+	_filter.select(0)
+	_delete.visible = not writing
 	_update_rows()
 	popup_centered(Vector2i(640, 370))
 	if writing:
@@ -80,19 +101,27 @@ func _update_rows() -> void:
 		var checkpoint := SAVES.match_info(SAVES.CHECKPOINT)
 		if not checkpoint.is_empty():
 			entries.push_front({"slot": SAVES.CHECKPOINT, "info": checkpoint})
+	var local_offset: int = int(Time.get_time_zone_from_system()["bias"]) * 60
 	for entry in entries:
 		var slot: String = entry["slot"]
 		var info: Dictionary = entry["info"]
+		var chapter: int = int(info.get("chapter", 0))
+		var is_campaign: bool = CAMPAIGN.valid_chapter(chapter)
+		var category: int = 1 if is_campaign else 3 if info.get("tutorial", false) else 2
+		if _filter.selected != 0 and (_filter.selected != category or info.has("error")):
+			continue
 		var title: String = SAVES.display_title(slot, info)
 		var summary: String
 		if info.has("error"):
 			summary = str(info["error"])
 		else:
-			var chapter: int = int(info.get("chapter", 0))
-			var name_text: String = CAMPAIGN.TITLES[chapter - 1] if CAMPAIGN.valid_chapter(chapter) else ("Tutorial" if info.get("tutorial", false) else "Solo")
+			var name_text: String = "Campaign · " + CAMPAIGN.TITLES[chapter - 1] if is_campaign else ("Tutorial" if category == 3 else "Skirmish")
+			var layout: String = str(info.get("layout", ""))
+			if category == 2 and not layout.is_empty():
+				name_text += " · " + layout
 			var elapsed: int = maxi(0, int(info.get("elapsed", 0)))
-			var saved_at: String = Time.get_datetime_string_from_unix_time(int(info.get("saved_at", 0)), true)
-			summary = "%s  •  %02d:%02d  •  %s UTC" % [name_text, elapsed / 60, elapsed % 60, saved_at.substr(0, 16)]
+			var saved_at: String = Time.get_datetime_string_from_unix_time(int(info["saved_at"]) + local_offset, true)
+			summary = "%s  •  %02d:%02d  •  %s" % [name_text, elapsed / 60, elapsed % 60, saved_at.substr(0, 16)]
 		var caption: String = title + " — " + summary
 		var row: int = _rows.add_item(caption)
 		_rows.set_item_metadata(row, {"slot": slot, "title": title})
@@ -113,9 +142,28 @@ func _select(index: int) -> void:
 func _reset_action() -> void:
 	_confirming = false
 	var selected: PackedInt32Array = _rows.get_selected_items()
-	ok_button_text = ("Save" if selected.is_empty() else "Overwrite") if _writing else "Load"
+	ok_button_text = ("Save as New" if selected.is_empty() else "Overwrite") if _writing else "Load"
+	_new_save.visible = _writing and not selected.is_empty()
+	_delete.disabled = _pending or selected.is_empty() or not SAVES.valid_manual_slot(_rows.get_item_metadata(selected[0])["slot"])
 	get_ok_button().disabled = _pending or (not SAVES.valid_display_name(_save_name.text) if _writing else selected.is_empty())
 	_message.text = "No saved games." if not _writing and _rows.item_count == 0 else ""
+
+func _confirm_delete() -> void:
+	var selected: PackedInt32Array = _rows.get_selected_items()
+	if _writing or _pending or selected.is_empty():
+		return
+	var entry: Dictionary = _rows.get_item_metadata(selected[0])
+	if not SAVES.valid_manual_slot(entry["slot"]):
+		return
+	_delete_slot = entry["slot"]
+	_delete_dialog.dialog_text = "Delete \"%s\"?" % entry["title"]
+	_delete_dialog.popup_centered()
+
+func _delete_selected() -> void:
+	if not SAVES.delete_manual_match(_delete_slot):
+		_message.text = "Could not delete save."
+		return
+	_update_rows()
 
 func _submit() -> void:
 	if get_ok_button().disabled:

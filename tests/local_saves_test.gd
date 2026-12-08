@@ -42,6 +42,17 @@ func _threaded_solo() -> bool:
 	if not _check(session.start_solo(1, [], [], 827, "Grid") and session.threaded_authority_active, "Threaded solo did not start."):
 		return false
 	await scene_changed
+	session.set_solo_menu_paused(true)
+	var worker: RefCounted = session.get("_authority_worker")
+	if not _check(await _wait_for(func() -> bool: return not worker.call("busy")), "An in-flight authority step did not drain."):
+		return false
+	var paused_at: float = session.economy["elapsed"]
+	await create_timer(0.32).timeout
+	if not _check(session.solo_menu_paused() and session.economy["elapsed"] == paused_at and session.economy["time_speed"] == 1, "Solo menu did not suspend ticks without changing the selected speed."):
+		return false
+	session.set_solo_menu_paused(false)
+	if not _check(await _wait_for(func() -> bool: return session.economy["elapsed"] > paused_at), "Solo authority did not resume after the menu."):
+		return false
 	session.request_time_speed(0)
 	if not _check(await _wait_for(func() -> bool: return session.economy.get("time_speed") == 0), "Authority did not pause."):
 		return false
@@ -96,6 +107,9 @@ func _named_saves(first_slot: String, saved: Dictionary) -> bool:
 		return false
 	var entries := SAVES.manual_matches()
 	if not _check(entries.size() == 6 and entries[0]["slot"] == first_slot and entries[0]["info"]["name"] == "Frontier return" and SAVES.display_title(entries[-1]["slot"], entries[-1]["info"]) == "Slot 1", "Named saves were lost, misordered, duplicated or broke legacy discovery."):
+		return false
+	var deleted_slot: String = entries[1]["slot"]
+	if not _check(not SAVES.delete_manual_match(SAVES.CHECKPOINT) and SAVES.delete_manual_match(deleted_slot) and SAVES.match_info(deleted_slot).is_empty() and SAVES.manual_matches().size() == 5, "Deleting a manual save did not preserve other entries and the reserved checkpoint."):
 		return false
 	return _check(not SAVES.valid_manual_slot("../campaign") and not SAVES.valid_manual_slot(SAVES.CHECKPOINT), "Manual save IDs accepted a path or a reserved ID.")
 
