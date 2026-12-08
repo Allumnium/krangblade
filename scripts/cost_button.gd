@@ -38,7 +38,7 @@ static func fill_info(label: RichTextLabel, description: String, costs_by_resour
 			lines.remove_at(index)
 			break
 	label.push_color(HUD.ACCENT)
-	HUD.add_credit_text(label, heading)
+	HUD.add_resource_text(label, heading)
 	label.pop()
 	if not costs_by_resource.is_empty():
 		label.newline()
@@ -89,7 +89,7 @@ static func fill_info(label: RichTextLabel, description: String, costs_by_resour
 			label.add_text(detail.trim_prefix("Reference: "))
 			label.pop()
 		else:
-			HUD.add_credit_text(label, detail)
+			HUD.add_resource_text(label, detail)
 
 # Queue tiles still use native hover timing, but render currency inline.
 func _make_custom_tooltip(for_text: String) -> Object:

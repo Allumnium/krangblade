@@ -225,7 +225,8 @@ var attachment_upgrade_button: Button
 var attachment_dismantle_button: Button
 var attachment_dismantle_dialog: ConfirmationDialog
 var attachment_dismantle_request: Array = []
-var attachment_status: Label
+var attachment_status: RichTextLabel
+var attachment_status_key: Array[String] = []
 var selected_attachment_port: int = -1
 var selected_empty_port: int = 0
 var station_select_yards_button: Button
@@ -1513,9 +1514,7 @@ func _build_station_overview() -> void:
 	station_columns.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	planet_overview.add_child(station_columns)
 	_build_neutral_system_details()
-	attachment_status = _label("", 12)
-	attachment_status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	attachment_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	attachment_status = HUD.currency_label(12)
 	station_columns.add_child(attachment_status)
 	attachment_status.hide()
 	population_label = _label("", 13)
@@ -2145,7 +2144,7 @@ func _refresh_attachment_build(p: Dictionary) -> void:
 				break
 		button.disabled = not available
 		command_card_ui.set_build_available(button, available)
-		var hint: String = kind.capitalize() + "\n" + UI_TEXT.attachment_effect(state, preview_system, kind)
+		var hint: String = kind.capitalize() + "\n" + UI_TEXT.attachment_effect(state, preview_system, kind, 1, true)
 		_set_cost_tooltip(button, hint, recipe, 0.0, _available_cost_resources(preview_system))
 		if needs_expansion:
 			command_card_ui.add_build_blocker(button, "Requires completed station expansion")
@@ -2330,14 +2329,14 @@ func _refresh_station_build(primary: Dictionary, owned: bool) -> void:
 			display_level = mini(level + 1, ECONOMY.building_level_cap(p, state))
 			available = ECONOMY.warehouse_available(p, _state())
 			work = ECONOMY.nominal_work("warehouse", level + 1)
-			description = "Storage: %s Metals · %s Crystals" % [UI_TEXT.resource_amount(ECONOMY.storage_capacity(p, "Metals"), 0), UI_TEXT.resource_amount(ECONOMY.storage_capacity(p, "Crystals"), 0)]
+			description = "Storage: {metals} %s · {crystals} %s" % [UI_TEXT.resource_amount(ECONOMY.storage_capacity(p, "Metals"), 0), UI_TEXT.resource_amount(ECONOMY.storage_capacity(p, "Crystals"), 0)]
 			if eligible:
 				recipe = ECONOMY.base_recipe_cost("warehouse", level + 1)
 				var preview: Dictionary = p.duplicate()
 				preview["warehouse_level"] = level + 1
 				var previous: Dictionary = p.duplicate()
 				previous["warehouse_level"] = level
-				description = "+%s Metals · +%s Crystals" % [UI_TEXT.resource_amount(ECONOMY.storage_capacity(preview, "Metals") - ECONOMY.storage_capacity(previous, "Metals"), 0), UI_TEXT.resource_amount(ECONOMY.storage_capacity(preview, "Crystals") - ECONOMY.storage_capacity(previous, "Crystals"), 0)]
+				description = "{metals} +%s · {crystals} +%s" % [UI_TEXT.resource_amount(ECONOMY.storage_capacity(preview, "Metals") - ECONOMY.storage_capacity(previous, "Metals"), 0), UI_TEXT.resource_amount(ECONOMY.storage_capacity(preview, "Crystals") - ECONOMY.storage_capacity(previous, "Crystals"), 0)]
 				if level > current_level:
 					description += "\n%d queued" % (level - current_level)
 		elif key == "housing":
@@ -4460,15 +4459,21 @@ func _refresh() -> void:
 		info.text = kind.capitalize()
 		system_owner_label.text = _empire_name(int(p["owner"]))
 		system_owner_label.add_theme_color_override("font_color", _empire_color(int(p["owner"])))
-		attachment_status.text = "Level %d · %.0f / %.0f HP\nPort %d · %s" % [level, float(module.get("hp", 0.0)), ECONOMY.YARD_HP * level, selected_attachment_port, _system_name(selected)]
-		attachment_status.text += "\n" + UI_TEXT.attachment_effect(state, p, kind, level)
+		var status_heading: String = "Level %d · %.0f / %.0f HP\nPort %d · %s\n" % [level, float(module.get("hp", 0.0)), ECONOMY.YARD_HP * level, selected_attachment_port, _system_name(selected)]
+		var status_effect: String = UI_TEXT.attachment_effect(state, p, kind, level)
+		var status_key: Array[String] = [status_heading, status_effect]
+		if status_key != attachment_status_key:
+			attachment_status_key = status_key
+			attachment_status.clear()
+			attachment_status.add_text(status_heading)
+			HUD.add_resource_text(attachment_status, status_effect, 12)
 		var upgrade_level: int = ECONOMY.attachment_upgrade_level(p, selected_attachment_port, state)
 		var recipe: Dictionary = ECONOMY.attachment_recipe(kind, upgrade_level)
 		attachment_upgrade_button.disabled = int(p["owner"]) != _me() or upgrade_level == 0 or ECONOMY.station_queue_count(p) >= ECONOMY.STATION_QUEUE_LIMIT or not ECONOMY.construction_affordable(state, p, recipe)
 		attachment_dismantle_button.disabled = int(p["owner"]) != _me() or module.is_empty()
 		var upgrade_hint: String = "Upgrade module"
 		if upgrade_level > 0 and kind in ["agriculture", "habitation"]:
-			upgrade_hint += "\n" + UI_TEXT.attachment_effect(state, p, kind, upgrade_level - level)
+			upgrade_hint += "\n" + UI_TEXT.attachment_effect(state, p, kind, upgrade_level - level, true)
 		_set_cost_tooltip(attachment_upgrade_button, upgrade_hint, recipe, 0.0, _available_cost_resources(p))
 		return
 	if yard_selected:

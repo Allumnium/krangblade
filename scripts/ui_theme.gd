@@ -51,6 +51,7 @@ static func resource_icon(resource: String, pixels: int) -> Texture2D:
 
 # Internal markup token, never displayed as a currency abbreviation.
 const CREDIT_MARKER: String = "{credit}"
+const RESOURCE_MARKERS := {"credit": "GC", "metals": "Metals", "crystals": "Crystals"}
 
 static func add_credit_text(label: RichTextLabel, value: String, pixels: int = 14) -> void:
 	var parts: PackedStringArray = value.split(CREDIT_MARKER)
@@ -58,6 +59,19 @@ static func add_credit_text(label: RichTextLabel, value: String, pixels: int = 1
 		if i > 0:
 			label.add_image(resource_icon("GC", pixels), pixels, pixels)
 		label.add_text(parts[i])
+
+static func add_resource_text(label: RichTextLabel, value: String, pixels: int = 14) -> void:
+	var parts := value.split("{")
+	label.add_text(parts[0])
+	for i in range(1, parts.size()):
+		var part: String = parts[i]
+		var end: int = part.find("}")
+		var resource: String = RESOURCE_MARKERS.get(part.left(end), "") if end >= 0 else ""
+		if resource.is_empty():
+			label.add_text("{" + part)
+		else:
+			label.add_image(resource_icon(resource, pixels), pixels, pixels)
+			label.add_text(part.substr(end + 1))
 
 static func currency_label(points: int = 14, tint: Color = TEXT) -> RichTextLabel:
 	var label := RichTextLabel.new()
