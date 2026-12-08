@@ -231,7 +231,6 @@ This supersedes the station-owning Chapter 1 construction opening from v0.208.0,
 Every chapter needs combat that changes how the player completes its objective. Telegraph threats and give the player a choice of route, timing, or force allocation; neither kill-all cleanup nor repeated waves are substitutes. Preserve the missing-convoy story, Evelyn's agency, the yellow bag, and the reversal of Rook's gate decision. No player-owned station in the opening missions; use friendly ports and loaned craft where useful.
 
 - [ ] Target 10–20 minutes of active first-play time per mission at normal speed, excluding briefings, pauses and retries. Use distinct tactical decisions rather than longer travel or forced waits. Time uninterrupted human runs of Chapters 1 and 2 separately; record the combat, planning and travel breakdown before calling either mission finished.
-- [ ] Expand Chapter 1 with a playable gate-closure rescue and a distinct combat decision before the relic fight. Give the player something to defend or intercept rather than requiring another empty map leg.
 - [ ] Expand Chapter 2 beyond one wreck-to-berth sortie. Use the loaned squadron for concurrent work (e.g. screen the recovery ship while intercepting a threat to Nadi's traffic); avoid making a second identical load-and-return loop mandatory.
 
 | Chapter | Combat design target (not current gameplay) |

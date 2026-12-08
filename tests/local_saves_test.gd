@@ -109,9 +109,14 @@ func _campaign() -> bool:
 		return false
 	var state: Dictionary = session.economy
 	var mission: Dictionary = state["campaign_mission"]
-	mission["objectives"][0]["status"] = "complete"
+	var home_system: int = state["map"]["campaign_route"]["home_system"]
+	state["ships"][1]["position"] = ECON.station_position(state, home_system, state["elapsed"])
+	ECON.update_match_outcome(state)
+	if not _check(mission["flags"].get("evacuation_safe") and state["ships"][1]["owner"] == 2, "The evacuation did not release the borrowed fleet before the next stage."):
+		return false
+	mission["objectives"][1]["status"] = "complete"
 	mission["flags"]["rescue_available"] = true
-	mission["objectives"][1]["status"] = "active"
+	mission["objectives"][2]["status"] = "active"
 	var slot: String = SAVES.new_manual_slot()
 	session.request_save_game(slot, "Chapter 1")
 	if not _check(await _wait_for(func() -> bool: return SAVES.load_match(SAVES.CHECKPOINT).get("state", {}).get("campaign_mission", {}).get("flags", {}).get("rescue_available", false)), "Finishing an objective did not replace the checkpoint."):
@@ -129,7 +134,7 @@ func _campaign() -> bool:
 	await scene_changed
 	state = session.economy
 	mission = state["campaign_mission"]
-	if not _check(mission["flags"]["rescue_available"] and mission["objectives"][1]["status"] == "active" and state["match_result"].is_empty(), "Checkpoint lost mission progress or loaded the failure."):
+	if not _check(mission["flags"]["rescue_available"] and mission["objectives"][2]["status"] == "active" and state["match_result"].is_empty(), "Checkpoint lost mission progress or loaded the failure."):
 		return false
 	var flagship: Dictionary = state["ships"][0]
 	flagship.merge({"kind": "fighter", "campaign_unit": "fighter_marcus", "hp": 9.0, "relic_missiles": 1,

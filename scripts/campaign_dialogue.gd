@@ -4,6 +4,8 @@ extends RefCounted
 ## "after" references the preceding event key within the same chapter.
 const CHAPTERS = [
 	{"brief": "The northern gateway was deliberately shut down. Six thousand passengers are missing, including Evelyn Vale. Investigate the convoy’s abandoned escort beacon.", "events": [
+		{"id":"act1_ch01_radio_evacuation","key":"evacuation","trigger":"start","speaker":"Sable","text":"The gate just closed. Get the transport to Meridian. Use both escorts; raiders are moving in.","audio":"","delivery":"radio","status":"live"},
+		{"id":"act1_ch01_radio_evacuation_complete","key":"evacuation_complete","trigger":"objective:evacuate_gate","speaker":"Meridian control","text":"Transport safe. Our escorts will cover the other arrivals.","audio":"","delivery":"radio","status":"live"},
 		{"id":"act1_ch01_radio_beacon_arrival","key":"beacon_arrival","trigger":"start","speaker":"Sable","text":"An Imperial escort beacon is still transmitting. Fly close enough to read its log.","audio":"","delivery":"radio","status":"live"},
 		{"id":"act1_ch01_radio_beacon_record","key":"beacon_record","trigger":"objective:survey_systems","speaker":"Sable","text":"The escorts pulled out. I have a bearing on a distress call beyond the Vesper Nebula.","audio":"","delivery":"radio","status":"live"},
 		{"id":"act1_ch01_radio_captain_log","key":"captain_log","trigger":"objective:rescue_escort","speaker":"Transport captain","text":"Our log shows we were ordered to hold as the escorts withdrew. Some ships broke formation for the alternate gateway. Check there for Evelyn.","audio":"","delivery":"radio","status":"live"},
