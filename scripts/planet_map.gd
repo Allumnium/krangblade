@@ -59,6 +59,9 @@ const STAR_SITE_CHANCE: float = 0.30
 const ASTEROID_SITE_CHANCE: float = 0.35
 const ASTEROID_ORBIT_STEP: float = 1.0
 const MAX_CRYSTAL_SHARE: float = 0.2
+const NEBULA_STAR_CLEARANCE: float = 0.30
+const NEBULA_HOME_CLEARANCE: float = 0.46
+const NEBULA_MIN_AREA: float = 0.24
 
 static func valid_layout(layout: String) -> bool:
 	return LAYOUTS.has(layout)
@@ -332,30 +335,87 @@ static func in_nebula(map_data: Dictionary, point: Vector2) -> bool:
 	return false
 
 static func _generated_nebulae(map_data: Dictionary, spacing: float) -> Array:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = int(map_data["seed"]) ^ 0x4e454255
+	var noise := FastNoiseLite.new()
+	noise.seed = int(map_data["seed"]) ^ 0x4e454255
+	noise.noise_type = FastNoiseLite.TYPE_PERLIN
+	noise.frequency = 1.0 / (spacing * 2.6)
+	noise.fractal_type = FastNoiseLite.FRACTAL_FBM
+	noise.fractal_octaves = 3
+	noise.fractal_gain = 0.30
+	var cell: float = spacing / 28.0
 	var clouds: Array = []
-	if map_data.has("regions"):
-		for region in map_data["regions"]:
-			var center: Vector2 = region["center"]
-			center += Vector2.from_angle(rng.randf_range(0.0, TAU)) * rng.randf_range(0.0, spacing * 0.10)
-			clouds.append(make_nebula(center, Vector2(spacing * 0.42, spacing * 0.23), rng.randf_range(0.0, TAU), rng.randi()))
-		return clouds
-	var points: Array = map_data["points"]
-	var edges: Array = map_data["edges"].duplicate()
-	var count: int = clampi(int(map_data["player_count"]), 1, 5)
-	while not edges.is_empty() and clouds.size() < count:
-		var edge: Array = edges.pop_at(rng.randi_range(0, edges.size() - 1))
-		var from: Vector2 = points[edge[0]]
-		var to: Vector2 = points[edge[1]]
-		var center: Vector2 = from.lerp(to, rng.randf_range(0.42, 0.58))
-		var extent: float = minf(spacing, from.distance_to(to)) * 0.25
-		if points.any(func(star: Vector2) -> bool: return star.distance_to(center) < extent * 1.65):
-			continue
-		if clouds.any(func(cloud: Dictionary) -> bool: return center.distance_to(cloud["center"]) < extent * 2.7):
-			continue
-		clouds.append(make_nebula(center, Vector2(extent, extent * 0.58), (to - from).angle() + rng.randf_range(-0.4, 0.4), rng.randi()))
+	var regions: Array = map_data.get("regions", [])
+	var bounds := Rect2(Vector2.ZERO, map_data["size"])
+	if regions.is_empty():
+		_trace_nebulae(clouds, noise, bounds, {}, cell, spacing, map_data)
+	else:
+		# Use the same world-space field in every playable disk, without tracing unreachable space.
+		for region: Dictionary in regions:
+			var reach: Vector2 = Vector2.ONE * float(region["radius"])
+			_trace_nebulae(clouds, noise, Rect2(region["center"] - reach, reach * 2.0).intersection(bounds), region, cell, spacing, map_data)
 	return clouds
+
+static func _trace_nebulae(clouds: Array, noise: FastNoiseLite, bounds: Rect2, region: Dictionary, cell: float, spacing: float, map_data: Dictionary) -> void:
+	var origin: Vector2 = (bounds.position / cell).ceil() * cell
+	var dimensions := Vector2i(((bounds.end - origin) / cell).floor())
+	var mask := BitMap.new()
+	mask.create(dimensions)
+	var region_center: Vector2 = region.get("center", Vector2.ZERO)
+	var region_limit: float = pow(float(region.get("radius", INF)) - cell * 1.5, 2.0)
+	for y in range(1, dimensions.y - 1):
+		for x in range(1, dimensions.x - 1):
+			var point := origin + Vector2(x, y) * cell
+			if point.distance_squared_to(region_center) <= region_limit and noise.get_noise_2dv(point) > 0.15:
+				mask.set_bit(x, y, true)
+	for outline: PackedVector2Array in mask.opaque_to_polygons(Rect2i(Vector2i.ZERO, dimensions), 1.1):
+		for i in range(outline.size()):
+			outline[i] = origin + outline[i] * cell
+		var triangles := Geometry2D.triangulate_polygon(outline)
+		if triangles.is_empty():
+			continue
+		var area: float = 0.0
+		var largest: float = 0.0
+		var center := Vector2.ZERO
+		for i in range(0, triangles.size(), 3):
+			var a := outline[triangles[i]]
+			var b := outline[triangles[i + 1]]
+			var c := outline[triangles[i + 2]]
+			var triangle_area: float = absf((b - a).cross(c - a)) * 0.5
+			area += triangle_area
+			if triangle_area > largest:
+				largest = triangle_area
+				center = (a + b + c) / 3.0
+		if area < spacing * spacing * NEBULA_MIN_AREA:
+			continue
+		var radius: float = 0.0
+		for vertex in outline:
+			radius = maxf(radius, center.distance_to(vertex))
+		var cloud := {"center": center, "radius": radius + 0.1, "outline": outline, "name": "Nebula"}
+		if _nebula_is_clear(cloud, map_data, spacing):
+			clouds.append(cloud)
+
+static func _nebula_is_clear(cloud: Dictionary, map_data: Dictionary, spacing: float) -> bool:
+	var points: Array = map_data["points"]
+	for index in range(points.size()):
+		var clearance := spacing * (NEBULA_HOME_CLEARANCE if index < int(map_data["player_count"]) else NEBULA_STAR_CLEARANCE)
+		if _nebula_touches(cloud, points[index], clearance):
+			return false
+	for gate: Dictionary in map_data.get("gates", []):
+		if _nebula_touches(cloud, gate["position"], REGIONAL.ASSEMBLY_RADIUS):
+			return false
+	return true
+
+static func _nebula_touches(cloud: Dictionary, point: Vector2, clearance: float) -> bool:
+	if point.distance_squared_to(cloud["center"]) > pow(float(cloud["radius"]) + clearance, 2.0):
+		return false
+	var outline: PackedVector2Array = cloud["outline"]
+	if Geometry2D.is_point_in_polygon(point, outline):
+		return true
+	for i in range(outline.size()):
+		var nearest := Geometry2D.get_closest_point_to_segment(point, outline[i], outline[(i + 1) % outline.size()])
+		if point.distance_squared_to(nearest) <= clearance * clearance:
+			return true
+	return false
 
 # Preserve the usual frontier-only crystal distribution whenever possible.
 # If placement produced no standalone ordinary fields, give each home a

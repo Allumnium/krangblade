@@ -15,15 +15,9 @@ func _run() -> void:
 			var map_data: Dictionary = M.generate(827, 2, preset, M.DEFAULT_PIRATES, {}, mode)
 			assert(map_data["layout"] == preset and map_data["regional_preset"] == preset)
 			assert(map_data == M.generate(827, 2, preset, M.DEFAULT_PIRATES, {}, mode))
-			assert(map_data["nebulae"].size() == map_data["regions"].size())
-			for cloud in map_data["nebulae"]:
-				assert(M.in_nebula(map_data, cloud["center"]))
-				for vertex in cloud["outline"]:
-					assert(T.region_at(map_data, vertex) == T.region_at(map_data, cloud["center"]))
 	assert(not M.generate(827, 2, M.DEFAULT_LAYOUT).has("regions"))
-	assert(not M.generate(827, 2, M.DEFAULT_LAYOUT)["nebulae"].is_empty())
-	assert(M.generate(827, 2, "Hub")["nebulae"] != M.generate(828, 2, "Hub")["nebulae"])
 	assert(not M.tutorial_opening(827).has("regions"))
+	_test_generated_nebulae()
 	_test_nebula_effects()
 	var session: Node = root.get_node("GameSession")
 	session.set("threaded_authority_requested", false)
@@ -85,6 +79,43 @@ func _run() -> void:
 	await process_frame
 	await process_frame
 	quit()
+
+func _test_generated_nebulae() -> void:
+	var cloud_count := 0
+	var empty_count := 0
+	var has_concave_cloud := false
+	var spacing := M.RADIAL_STAR_SPACING * M.MAP_LINEAR_SCALE
+	for layout in ["Radial", "Grid", "Hub", "Ring"]:
+		for seed_value in [819, 827, 829, 831]:
+			var data := M.generate(seed_value, 4, layout, M.DEFAULT_PIRATES, {}, R.MODE_CONQUEST)
+			var clouds: Array = data["nebulae"]
+			cloud_count += clouds.size()
+			empty_count += int(clouds.is_empty())
+			for cloud: Dictionary in clouds:
+				var outline: PackedVector2Array = cloud["outline"]
+				var center: Vector2 = cloud["center"]
+				assert(M.in_nebula(data, center))
+				var area := _outline_area(outline)
+				assert(area >= spacing * spacing * 0.24, "Only galaxy-scale clouds should survive.")
+				has_concave_cloud = has_concave_cloud or area < _outline_area(Geometry2D.convex_hull(outline)) * 0.93
+				for vertex in outline:
+					assert(Rect2(Vector2.ZERO, data["size"]).has_point(vertex))
+					assert(not data.has("regions") or T.region_at(data, vertex) == T.region_at(data, center))
+				for index in range(data["points"].size()):
+					var star: Vector2 = data["points"][index]
+					var clearance := spacing * (0.46 if index < 4 else 0.30)
+					assert(not Geometry2D.is_point_in_polygon(star, outline))
+					for i in range(outline.size()):
+						var nearest := Geometry2D.get_closest_point_to_segment(star, outline[i], outline[(i + 1) % outline.size()])
+						assert(nearest.distance_to(star) > clearance, "A generated cloud is too close to a star.")
+	assert(cloud_count >= 8 and empty_count > 0 and has_concave_cloud)
+	assert(M.generate(827, 4, "Hub")["nebulae"] != M.generate(828, 4, "Hub")["nebulae"])
+
+func _outline_area(outline: PackedVector2Array) -> float:
+	var area := 0.0
+	for i in range(1, outline.size() - 1):
+		area += (outline[i] - outline[0]).cross(outline[i + 1] - outline[0])
+	return absf(area) * 0.5
 
 func _test_nebula_effects() -> void:
 	var center := Vector2(10000, 10000)

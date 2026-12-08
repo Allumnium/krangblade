@@ -568,7 +568,7 @@ func _begin_regional_network_check() -> void:
 		_fail("Regional preview topology or fog did not replicate.")
 		return
 	var expected: Dictionary = ECON.MAP.generate(827, expected_players, preset, map_data["pirates"], map_data["settings"], map_data["mode"])
-	if map_data.get("nebulae", []).is_empty() or map_data["nebulae"] != expected["nebulae"]:
+	if not map_data.has("nebulae") or map_data["nebulae"] != expected["nebulae"]:
 		_fail("Seeded nebula outlines did not survive the regional snapshot.")
 		return
 	if bool(session.get("threaded_authority_active")) != (role == "host"):
