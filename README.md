@@ -4,11 +4,12 @@ A real-time space strategy game of civilization, trade, diplomacy and conquest.
 
 ## Play
 
-Open `project.godot` in Godot 4.7.2 and run the project (Compatibility renderer). **Single Player** opens Campaign, Skirmish, Tutorial, and Load Game. **Multiplayer** offers Host Game and Join Game. Direct IP uses ENet on UDP 24567; LAN discovery uses UDP 24568. Steam is not required.
+Open `project.godot` in Godot 4.7.2 and run the project (Compatibility renderer). **Single Player** opens Campaign, Skirmish, Tutorial, and Load Game. **Multiplayer** offers Host Game, Join Game, and Host Saved Game. Direct IP uses ENet on UDP 24567; LAN discovery uses UDP 24568. Steam is not required.
 
 - **Crown of the Sun:** Compete for Imperial favor, destroy the walled Imperial capital, or outlast the other factions. The capital has cannons at its perimeter and in its interior.
 - **Conquest:** Hold 60% of the star systems for 60 consecutive seconds or be the last surviving faction. No Empire or pirates.
 - **Campaign:** Create or select a named run. Each run keeps its own fleet, chapter progress, and checkpoint, also available from **Load Game**. Earlier campaign saves appear as **Original campaign**. Finish Chapter 1 to unlock Chapter 2 at Ash Reach.
+- **Multiplayer saves:** Save from the host's game menu while all human players are connected. To resume, use **Host Saved Game**, assign each returning or replacement guest to a saved faction, and wait for everyone to ready up. The host keeps the original host faction; AI factions stay AI. Saves are stored on the host, not in the cloud.
 
 Harvesters and Freighters handle mining and logistics. Build Industry, Agriculture, and other modules in shared station ports, and use shipyards to build ships. Open the searchable in-game **Codex** from the menu or the question-mark button in a match for current controls and rules.
 
@@ -35,8 +36,8 @@ Update this map when responsibility moves. Use the named functions as search anc
 | `scripts/campaign_mission.gd` | Scene-free objective runner and radio triggers for Chapter 1's rescue and relic fighter and Chapter 2's Narrows escort and recovery. EconomyRules owns authored hulls, cargo and outcomes; the HUD reads the mission snapshot. |
 | `scripts/campaign_dialogue.gd`, `CAMPAIGN_ACT_I_SCRIPT.md` | Authored campaign briefing, radio/record text and stable event IDs; only explicitly live events are used by CampaignMission. Planned trigger descriptions are not simulation rules. |
 | `scripts/campaign_preview.gd` | Local Act I chapter data, poem, preview story beats and temporary art; main menu owns presentation, GameSession owns solo preview lifecycle, EconomyRules owns match result. |
-| `scripts/local_saves.gd`, `scripts/save_browser.gd` | Versioned local solo snapshots, campaign progression and slot metadata; browser owns slot selection and overwrite confirmation. GameSession alone captures/restores authority and advances campaign progress. |
-| `scripts/game_session.gd` | Persistent lobby and match lifecycle, authority and ENet. `request_*` → `_rpc_*`/authority dispatch → simulation rules; `_economy_tick`, `_encode_replica`, `_rpc_economy` and motion roster handle timing and transport. Keep RPC endpoints on this persistent node. |
+| `scripts/local_saves.gd`, `scripts/save_browser.gd` | Versioned solo and host snapshots, campaign progression and save metadata; browser owns selection and overwrite confirmation. GameSession alone captures/restores authority and advances campaign progress. |
+| `scripts/game_session.gd` | Persistent lobby and match lifecycle, authority and ENet. Saved lobbies bind connections to unchanged faction IDs; replication ACKs remain transport-keyed. `request_*` → `_rpc_*`/authority dispatch → simulation rules; `_economy_tick`, `_encode_replica`, `_rpc_economy` and motion roster handle timing and transport. Keep RPC endpoints on this persistent node. |
 | `scripts/arena.gd`, `scripts/arena_lighting.gd` | Standalone arena client presentation, single follow-camera projection, isolated lit world canvas and unlit HUD, pooled 2D lights, shadow occluders and marine shield overlays (`shaders/marine_shield.gdshader`). ArenaRules/GameSession retain authority. |
 | `scripts/match.gd` | Client match controller; `_build_ui` orchestrates named map, header, dialog, deck, inspector and Trade builders; `_refresh`, command cards/inspectors, input and selection, camera/projection, rendering (`_draw_map`, ship/station draw helpers), fog/territory, tactical alert presentation (`_sync_tactical_alerts` delegates to tracker), Empire/diplomacy and conquest UI orchestration. Never the owner of simulation mutations. |
 | `scripts/ui_text.gd` | Shared display naming, numeric formatting, weapon/ship summaries and read-only economy building previews; used by match and Codex. |
@@ -86,7 +87,7 @@ Update this map when responsibility moves. Use the named functions as search anc
 | `scripts/selection_inspector.gd` | Selected entity portrait, health/shield labels, weapon readouts, multi-ship tile grid/cache and detail viewport with its own starfield. Match retains selection/focus, detailed entity panels and authority commands. |
 | `scripts/match_session.gd` | Small roster holder; not configured as the current autoload. Check remaining references before changing/removing it. |
 | `tests/economy_rules_test.gd`, `tests/lobby_rules_test.gd` | Rule regressions, seeded maps and semantic fixtures. |
-| `tests/solo_smoke.gd`, `tests/network_smoke.gd` | Real match lifecycle, authority, state replication and ENet peers. |
+| `tests/solo_smoke.gd`, `tests/network_smoke.gd`, `tests/network_restore_test.gd` | Real match lifecycle, authority, state replication, and restored factions under new ENet connections. |
 | `tests/fleet_benchmark.gd`, `tests/contested_benchmark.gd`, `PERFORMANCE.md` | Fleet-scale and contested simulation measurement. |
 | `tests/determinism_probe.gd` | Seeded state-hash checkpoints proving refactors preserve simulation behavior. |
 | `tools/check_gdscript.py` | Discover and parse every tracked `.gd` file; run locally after `godot --headless --path . --import` using `python3 tools/check_gdscript.py` (optional `--godot /path/to/godot`). |

@@ -3,7 +3,7 @@ extends Window
 const E = preload("res://scripts/economy_rules.gd")
 const HUD = preload("res://scripts/ui_theme.gd")
 const TOPICS = [
-	["Getting started", "Overview", "opening start strategy time victory basics crown of the sun quick start"],
+	["Getting started", "Overview", "opening start strategy time victory basics crown of the sun quick start multiplayer save load resume host"],
 	["Economy", "Resources", "metals food crystals antimatter mining stock production galactic credits currency taxes treasury gc"],
 	["Economy", "Population", "growth doubling reserve farming starvation settlements habitat"],
 	["Economy", "Mining & resource drops", "miner asteroid crystals cargo repair debris"],
@@ -320,6 +320,8 @@ func _overview() -> void:
 	_body("Chapter 2: screen Nadi's courier while her freighter salvages the wreck. Escort the freighter back or divert it around the patrol with Move waypoints.")
 	_body("Surviving ships carry into the next mission unless the story says they stay behind.")
 	_body("Nebulae block sensors, halve sight, suppress active abilities and drain %.0f shield points per second." % E.NEBULA_SHIELD_DRAIN)
+	_section("Multiplayer saves")
+	_body("The host saves while everyone is connected. In Host Saved Game, assign each guest a saved faction before resuming.")
 	_section("First steps")
 	_note("Single Player → Tutorial teaches exploration, construction, colonization, trade, fleet orders, research and Imperial favor.")
 	_table(["Priority", "Action"], [["Economy", "Mine Metals and use station ports for Industry, Agriculture and Habitation."], ["Fleet", "Upgrade your shipyard; build escorts and a Scout."], ["Expansion", "Build a Colony Ship and claim a neutral system."]])

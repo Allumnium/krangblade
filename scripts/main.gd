@@ -102,6 +102,8 @@ var screen: String = ""
 var campaign_speaking: bool = false
 var selected_campaign_run: String = ""
 var save_browser: AcceptDialog
+var saved_lobby_hint: Label
+var showing_saved_lobby: bool = false
 var saved_ip: String = "127.0.0.1"
 var name_edit: LineEdit
 var address_edit: LineEdit
@@ -291,7 +293,8 @@ func _show_menu() -> void:
 		["Tutorial", _start_tutorial], ["Load Game", _open_saved_games]]))
 	actions.add_child(single)
 	actions.add_child(_button("MULTIPLAYER", func() -> void: _expand_menu(submenu, choices, [
-		["Host Game", _show_multiplayer.bind(true)], ["Join Game", _show_multiplayer]])))
+		["Host Game", _show_multiplayer.bind(true)], ["Join Game", _show_multiplayer],
+		["Host Saved Game", _show_multiplayer.bind(true, true)]])))
 	actions.add_child(_button("OPTIONS", _open_settings))
 	actions.add_child(_button("CODEX", _open_codex))
 	actions.add_child(_button("QUIT", func() -> void: get_tree().quit()))
@@ -676,12 +679,12 @@ func _solo_map_settings() -> Dictionary:
 		settings[key] = MAP.MAP_PRESETS[key][solo_setting_pickers[key].selected]
 	return MAP.normalize_settings(settings)
 
-func _open_saved_games() -> void:
+func _open_saved_games(hosting: bool = false) -> void:
 	if not is_instance_valid(save_browser):
 		save_browser = SAVE_BROWSER.new()
 		save_browser.theme = theme
 		add_child(save_browser)
-	save_browser.call("open", false)
+	save_browser.call("open", false, hosting, name_edit.text if hosting else "")
 
 func _show_campaign_menu(error: String = "") -> void:
 	screen = "campaign"
@@ -1162,10 +1165,10 @@ func _start_solo_from_setup() -> void:
 	var map_seed: int = solo_random_seed if seed_text.is_empty() else seed_text.to_int()
 	network.call("start_solo", 1, opponents, colors, map_seed, MAP.LAYOUTS[solo_layout_picker.selected], RULES.PLAYABLE_MODES[solo_mode_picker.selected], MAP.PIRATE_LEVELS[solo_pirate_picker.selected], _solo_map_settings())
 
-func _show_multiplayer(hosting: bool = false) -> void:
+func _show_multiplayer(hosting: bool = false, restoring: bool = false) -> void:
 	screen = "multiplayer"
 	var col := _root()
-	_setup_header(col, "HOST GAME" if hosting else "JOIN GAME")
+	_setup_header(col, "HOST SAVED GAME" if restoring else ("HOST GAME" if hosting else "JOIN GAME"))
 	var panel := _panel()
 	col.add_child(panel)
 	var form := VBoxContainer.new()
@@ -1182,7 +1185,10 @@ func _show_multiplayer(hosting: bool = false) -> void:
 		form.add_child(_text("HOST IP ADDRESS", 13, MUTED))
 	form.add_child(address_edit)
 	address_edit.visible = not hosting
-	form.add_child(_button("HOST GAME" if hosting else "JOIN GAME", _host if hosting else _join))
+	if restoring:
+		form.add_child(_button("Choose save", _open_saved_games.bind(true)))
+	else:
+		form.add_child(_button("HOST GAME" if hosting else "JOIN GAME", _host if hosting else _join))
 	multiplayer_status_label = _text(str(network.get("status")), 14, MUTED)
 	form.add_child(multiplayer_status_label)
 	if hosting:
@@ -1249,7 +1255,103 @@ func _join() -> void:
 
 func _show_lobby() -> void:
 	screen = "lobby"
-	_build_match_setup(false)
+	showing_saved_lobby = not str(network.get("restore_title")).is_empty()
+	if not showing_saved_lobby:
+		_build_match_setup(false)
+		return
+	var col := _root()
+	var header := HBoxContainer.new()
+	col.add_child(header)
+	var title_text: String = network.get("restore_title")
+	var title := _text(title_text, 28)
+	title.clip_text = true
+	title.tooltip_text = title_text
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	header.add_child(title)
+	header.add_child(_button("Leave lobby", _leave))
+	col.add_child(_text("%s · %s" % [network.get("game_mode"), network.get("map_layout")], 14, MUTED))
+	var panel := _panel()
+	col.add_child(panel)
+	roster = VBoxContainer.new()
+	roster.add_theme_constant_override("separation", 4)
+	panel.add_child(roster)
+	saved_lobby_hint = _text("", 14, MUTED)
+	col.add_child(saved_lobby_hint)
+	_build_lobby_chat(col)
+	var footer := HBoxContainer.new()
+	col.add_child(footer)
+	status_label = _text("", 14, MUTED)
+	status_label.clip_text = true
+	status_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	footer.add_child(status_label)
+	ready_button = _button("Ready", _toggle_ready)
+	start_button = _button("Resume match", Callable(network, "start_match"))
+	footer.add_child(ready_button)
+	footer.add_child(start_button)
+	_refresh_status()
+	_refresh_roster()
+	_refresh_chat()
+
+func _refresh_saved_roster(entries: Dictionary) -> void:
+	for child in roster.get_children():
+		roster.remove_child(child)
+		child.queue_free()
+	var is_host: bool = multiplayer.is_server()
+	var is_lobby: bool = network.get("phase") == "lobby"
+	var local_id: int = network.call("local_faction_id")
+	var occupants: Dictionary = network.get("restore_occupants")
+	for faction in RULES.ordered_peers(entries):
+		var entry: Dictionary = entries[faction]
+		var ai: bool = entry.get("ai", false)
+		var color: int = entry["color"]
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 12)
+		roster.add_child(row)
+		var saved_name: String = str(entry["name"]).trim_suffix(" (AI)") if ai else entry["name"]
+		var name_text: String = "%s · %s" % [RULES.COLOR_NAMES[color], saved_name]
+		var label := _text(name_text, 16, RULES.EMPIRE_COLORS[color])
+		label.clip_text = true
+		label.tooltip_text = name_text
+		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(label)
+		if is_host and faction != 1 and not ai:
+			var picker := OptionButton.new()
+			picker.custom_minimum_size.x = 220
+			picker.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+			picker.add_item("Unassigned", 0)
+			var options: Dictionary = network.call("restore_guest_options", faction)
+			for peer_id in options:
+				picker.add_item(options[peer_id], peer_id)
+			picker.select(picker.get_item_index(network.call("restore_assigned_peer", faction)))
+			picker.disabled = not is_lobby or options.is_empty()
+			picker.item_selected.connect(func(index: int) -> void:
+				var error: String = network.call("assign_restore_faction", faction, picker.get_item_id(index))
+				if not error.is_empty():
+					_refresh_roster()
+					saved_lobby_hint.text = error
+					saved_lobby_hint.show())
+			row.add_child(picker)
+		else:
+			var occupant_name: String = "AI" if ai else str(occupants.get(faction, "Unassigned"))
+			var occupant := _text(occupant_name, 14, MUTED)
+			occupant.custom_minimum_size.x = 220
+			occupant.clip_text = true
+			occupant.tooltip_text = occupant_name
+			row.add_child(occupant)
+		var ready_text: String = ""
+		if faction != 1 and not ai and occupants.has(faction):
+			ready_text = "Ready" if entry["ready"] else "Waiting"
+		var ready := _text(ready_text, 14, MUTED)
+		ready.custom_minimum_size.x = 64
+		row.add_child(ready)
+	ready_button.visible = not is_host and local_id > 0
+	ready_button.disabled = not is_lobby
+	ready_button.text = "Unready" if entries.get(local_id, {}).get("ready", false) else "Ready"
+	start_button.visible = is_host
+	start_button.disabled = not bool(network.call("can_start"))
+	saved_lobby_hint.text = "Waiting for a faction assignment." if not is_host and local_id == 0 else ""
+	saved_lobby_hint.visible = not saved_lobby_hint.text.is_empty()
+	chat_edit.editable = is_lobby
 
 func _refresh_status() -> void:
 	if screen == "lobby" and is_instance_valid(status_label):
@@ -1332,7 +1434,13 @@ func _map_layout_picker() -> OptionButton:
 func _refresh_roster() -> void:
 	if screen != "lobby" or not is_instance_valid(roster):
 		return
+	if showing_saved_lobby != (not str(network.get("restore_title")).is_empty()):
+		_show_lobby()
+		return
 	var roster_data: Dictionary = network.get("players")
+	if showing_saved_lobby:
+		_refresh_saved_roster(roster_data)
+		return
 	var is_host: bool = multiplayer.is_server()
 	var is_lobby: bool = str(network.get("phase")) == "lobby"
 	_build_roster_rows(roster, roster_data, false)
