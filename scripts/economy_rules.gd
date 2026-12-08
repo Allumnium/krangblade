@@ -2021,7 +2021,7 @@ static func _pirate_faction_aggressive(state: Dictionary, faction: int) -> bool:
 	var radio: Dictionary = mission.get("radio_state", {})
 	if int(mission.get("chapter", 0)) == 1 and faction > 0 and (faction == int(radio.get("scavenger_id", -1)) or faction == int(radio.get("gate_sentry_id", -1)) or faction in radio.get("evacuation_raiders", [])):
 		return true
-	if faction > 0 and (faction == int(radio.get("narrows_raider_id", -1)) or faction == int(radio.get("narrows_flanker_id", -1))):
+	if faction > 0 and (faction == int(radio.get("narrows_raider_id", -1)) or faction == int(radio.get("narrows_flanker_id", -1)) or faction == int(radio.get("narrows_pursuer_id", -1))):
 		return true
 	var aggression: float = pirate_aggression(state)
 	if aggression <= 0.0:
@@ -2041,7 +2041,7 @@ static func _pirate_decisions(state: Dictionary) -> void:
 	for craft in state["ships"]:
 		if craft.get("kind", "") == "pirate_base" and int(craft["owner"]) == PIRATE_OWNER and float(craft["hp"]) > EPS:
 			bases.append(craft)
-		elif bool(craft.get("rogue", false)) and not bool(craft.get("tutorial_target", false)) and craft.get("campaign_unit", "") not in ["rescue_scavenger", "gate_sentry", "gate_raider", "narrows_raider", "narrows_flanker"]:
+		elif bool(craft.get("rogue", false)) and not bool(craft.get("tutorial_target", false)) and craft.get("campaign_unit", "") not in ["rescue_scavenger", "gate_sentry", "gate_raider", "narrows_raider", "narrows_flanker", "narrows_pursuer"]:
 			pirates.append(craft)
 	bases.append_array(_pirate_station_sources(state))
 	if pirates.is_empty():
@@ -19487,6 +19487,8 @@ static func initialize_campaign_mission(state: Dictionary, fleet: Array = []) ->
 		var spec: Dictionary = CAMPAIGN_MISSION.definition(chapter, route.has("beacon"), route.has("primary_gate"), narrows.has("patrol_post"), narrows.has("flanker_post"))
 		if chapter == 1 and route.has("evacuation_start"):
 			CAMPAIGN_MISSION.add_gate_evacuation(spec)
+		if chapter == 2 and narrows.has("courier_start"):
+			CAMPAIGN_MISSION.add_narrows_interception(spec)
 		state["campaign_mission"] = CAMPAIGN_MISSION.begin(spec)
 		if chapter == 1 and state.get("map", {}).has("campaign_route") and state.has("galactic_credits"):
 			state["galactic_credits"][1] = 1500.0
@@ -19531,7 +19533,7 @@ static func _launch_narrows_arrival(state: Dictionary, home: int, arrival: Vecto
 static func _place_campaign_arrival(state: Dictionary, ship: Dictionary, point: Vector2) -> void:
 	ship["position"] = point
 	ship["navigation_target"] = point
-	command_hold_units(state, 1, [ship["id"]], false)
+	command_hold_units(state, int(ship["owner"]), [ship["id"]], false)
 
 static func _launch_gate_evacuation(state: Dictionary, route: Dictionary) -> void:
 	var start: Vector2 = route["evacuation_start"]
@@ -19634,6 +19636,28 @@ static func _spawn_campaign_raider(state: Dictionary, home: int, post: Vector2, 
 	raider["campaign_unit"] = unit
 	return raider
 
+static func _launch_narrows_courier(state: Dictionary, route: Dictionary, radio: Dictionary) -> Dictionary:
+	var home: int = int(route["home_system"])
+	var owner: int = CAMPAIGN_MISSION.NARROWS_NADI
+	var courier: Dictionary = _launch_narrows_unit(state, home, "narrows_courier", Vector2.ZERO, owner)
+	_place_campaign_arrival(state, courier, route["courier_start"])
+	var pursuer: Dictionary = _spawn_campaign_raider(state, home, route["courier_ambush"], "narrows_pursuer")
+	pursuer["pirate_phase"] = "hunt"
+	pursuer["pirate_target"] = courier["id"]
+	radio["narrows_courier_id"] = courier["id"]
+	radio["narrows_pursuer_id"] = pursuer["id"]
+	state["pirate_provocations"][owner] = true
+	return courier
+
+static func _advance_narrows_courier(state: Dictionary, courier: Dictionary, home: int, dock: Vector2, facts: Dictionary) -> void:
+	if (courier["position"] as Vector2).distance_to(dock) <= STATION_DOCK_RANGE:
+		_remove_indexed_hull(state, courier)
+		facts["courier_safe"] = 1
+	elif not _unit_order_running(courier):
+		if not _order_position(state, int(courier["owner"]), [courier["id"]], {"kind": "position", "target": home, "point": dock, "move_only": true}, home):
+			push_error("Narrows courier could not route to Ash Reach.")
+			facts["viable"] = false
+
 static func _campaign_narrows_facts(state: Dictionary, mission: Dictionary, route: Dictionary) -> Dictionary:
 	var radio: Dictionary = mission["radio_state"]
 	var flags: Dictionary = mission["flags"]
@@ -19642,6 +19666,7 @@ static func _campaign_narrows_facts(state: Dictionary, mission: Dictionary, rout
 	var fighter: Dictionary = {}
 	var freighter: Dictionary = {}
 	var raider: Dictionary = {}
+	var courier: Dictionary = {}
 	for craft in state["ships"]:
 		if float(craft["hp"]) <= EPS:
 			continue
@@ -19649,6 +19674,7 @@ static func _campaign_narrows_facts(state: Dictionary, mission: Dictionary, rout
 			"fighter_marcus": fighter = craft
 			"narrows_freighter": freighter = craft
 			"narrows_raider": raider = craft
+			"narrows_courier": courier = craft
 	if fighter.is_empty() or not has_station(state["planets"][home]) or (radio.has("narrows_raider_id") and freighter.is_empty()):
 		return {"viable": false}
 	var distance: float = (fighter["position"] as Vector2).distance_to(dock)
@@ -19681,6 +19707,12 @@ static func _campaign_narrows_facts(state: Dictionary, mission: Dictionary, rout
 			flanker["pirate_phase"] = "hunt"
 			flanker["pirate_target"] = freighter["id"]
 			radio["narrows_flanker_id"] = flanker["id"]
+		if route.has("courier_start"):
+			courier = _launch_narrows_courier(state, route, radio)
+	if radio.has("narrows_courier_id") and not flags.get("courier_safe", false):
+		if courier.is_empty():
+			return {"viable": false}
+		_advance_narrows_courier(state, courier, home, dock, facts)
 	# Only this freighter can load the persistent pile; only the home berth can unload it.
 	facts["wreck_loaded"] = int(not state["salvage"].has(radio["wreck_id"]))
 	if facts["wreck_loaded"] == 1 and route.has("patrol_post"):

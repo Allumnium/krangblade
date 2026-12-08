@@ -37,6 +37,8 @@ const NAMED_UNITS = {
 	"gate_sentry": {"hull": "fighter", "name": "Sentry", "voice": "", "disbandable": false, "hp_multiplier": 1.0, "abilities": []},
 	"narrows_raider": {"hull": "fighter", "name": "Wreck Raider", "voice": "", "disbandable": false, "hp_multiplier": 1.0, "abilities": []},
 	"narrows_flanker": {"hull": "fighter", "name": "Wreck Flanker", "voice": "", "disbandable": false, "hp_multiplier": 1.0, "abilities": []},
+	"narrows_courier": {"hull": "ship", "name": "Nadi's Courier", "voice": "", "disbandable": false, "hp_multiplier": 0.7, "abilities": []},
+	"narrows_pursuer": {"hull": "fighter", "name": "Courier Raider", "voice": "", "disbandable": false, "hp_multiplier": 1.0, "abilities": []},
 	"narrows_freighter": {"hull": "ship", "name": "Nadi's Recovery Freighter", "voice": "", "disbandable": false, "hp_multiplier": 1.0, "abilities": []},
 	"narrows_escort": {"hull": "fighter", "name": "Nadi's Escort", "voice": "", "disbandable": false, "hp_multiplier": 1.0, "abilities": []},
 	"narrows_patrol": {"hull": "fighter", "name": "Imperial Interceptor", "voice": "", "disbandable": false, "hp_multiplier": 1.0, "abilities": []}
@@ -119,6 +121,12 @@ static func add_gate_evacuation(spec: Dictionary) -> void:
 	spec["objectives"].push_front({"id": "evacuate_gate", "text": "Escort the evacuation transport to Meridian",
 		"metric": "evacuation_safe", "target": 1.0,
 		"actions": [{"kind": "flag", "id": "evacuation_safe"}, _radio("evacuation_complete"), _radio("beacon_arrival")]})
+
+static func add_narrows_interception(spec: Dictionary) -> void:
+	spec["objectives"][1]["actions"].append(DIALOGUE.live_action(2, "courier_attack"))
+	spec["objectives"].insert(2, {"id": "screen_courier", "text": "Protect Nadi's courier to Ash Reach",
+		"metric": "courier_safe", "target": 1.0, "requires": ["secure_wreck"],
+		"actions": [{"kind": "flag", "id": "courier_safe"}, DIALOGUE.live_action(2, "courier_safe")]})
 
 static func blocked_gates(state: Dictionary) -> Dictionary:
 	var map_data: Dictionary = state.get("map", {})

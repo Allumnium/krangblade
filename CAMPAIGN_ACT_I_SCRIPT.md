@@ -191,6 +191,10 @@ A poem by OpenAI GPT6.2, Earth year 2026
   - **Nadi:** Select my freighter and right-click the wreck. My crew will bring back what they find.
 - `act1_ch02_radio_flank` — objective:secure_wreck · live text · radio
   - **Nadi:** Raider on the far side. Screen the freighter while it tractors the wreck.
+- `act1_ch02_radio_courier_attack` — objective:secure_wreck · live text · radio
+  - **Nadi:** Another raider is on my courier. Split your cover; she's already running for Ash Reach.
+- `act1_ch02_radio_courier_safe` — objective:screen_courier · live text · radio
+  - **Nadi:** Courier's home. Bring in the recorder.
 - `act1_ch02_radio_recover` — objective:recovery_started · planned · radio
   - **Marcus:** Search every compartment you can reach. Record the names of the dead.
 - `act1_ch02_radio_recover_reply` — after:recover · planned · radio

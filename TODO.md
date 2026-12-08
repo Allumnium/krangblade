@@ -231,12 +231,11 @@ This supersedes the station-owning Chapter 1 construction opening from v0.208.0,
 Every chapter needs combat that changes how the player completes its objective. Telegraph threats and give the player a choice of route, timing, or force allocation; neither kill-all cleanup nor repeated waves are substitutes. Preserve the missing-convoy story, Evelyn's agency, the yellow bag, and the reversal of Rook's gate decision. No player-owned station in the opening missions; use friendly ports and loaned craft where useful.
 
 - [ ] Target 10–20 minutes of active first-play time per mission at normal speed, excluding briefings, pauses and retries. Use distinct tactical decisions rather than longer travel or forced waits. Time uninterrupted human runs of Chapters 1 and 2 separately; record the combat, planning and travel breakdown before calling either mission finished.
-- [ ] Expand Chapter 2 beyond one wreck-to-berth sortie. Use the loaned squadron for concurrent work (e.g. screen the recovery ship while intercepting a threat to Nadi's traffic); avoid making a second identical load-and-return loop mandatory.
 
 | Chapter | Combat design target (not current gameplay) |
 | --- | --- |
 | 1 — Don't Wait Up | Save a transport in a short playable gate-closure opening. Later, run the rescue ship through Vesper or fight for a direct route past the blockade. |
-| 2 — The Dead Don't Pay | Contest the wreck with Marcus and loaned escorts. Divert or break through an Imperial interception after pickup; delivering the recorder wins. |
+| 2 — The Dead Don't Pay | Split Marcus and the loaned escorts between the contested wreck and Nadi's courier. Bring both ships home; divert or break through the Imperial interception after pickup. |
 | 3 — Among Strangers | Intercept threats on two approaches while independent civilian traffic moves; use allied contacts to decide where to commit. |
 | 4 — The Man Who Closed the Gate | Break a blockade and sustain deliveries. A small, stocked outpost makes the first station ownership useful: reinforce escorts or support the supply lane. |
 | 5 — A Thousand Voices | Hold Haven while a strike group cuts Concord's reinforcements; take the initiative instead of waiting out a timer. |

@@ -1716,7 +1716,9 @@ func _draw_minimap() -> void:
 	var state: Dictionary = _state()
 	var mission: Dictionary = state.get("campaign_mission", {})
 	if state.get("map", {}).has("campaign_narrows") and mission.get("status") == "running":
-		zones = [_narrows_objective_marker(state, mission["flags"])]
+		zones = _narrows_objective_markers(state, mission)
+		if zones.size() > 1:
+			zones[0].erase("label")
 	elif mission.get("status") == "running":
 		var route: Dictionary = state.get("map", {}).get("campaign_route", {})
 		if route.has("beacon"):
@@ -2684,7 +2686,8 @@ func _draw_convoy_trail(state: Dictionary) -> void:
 	if mission.get("status", "") != "running":
 		return
 	if int(mission["chapter"]) == 2 and state["map"].has("campaign_narrows"):
-		_draw_narrows_objective(state, mission["flags"])
+		for marker: Dictionary in _narrows_objective_markers(state, mission):
+			_draw_narrows_objective(marker)
 		return
 	if int(mission["chapter"]) != 1:
 		return
@@ -2735,8 +2738,19 @@ func _narrows_objective_marker(state: Dictionary, flags: Dictionary) -> Dictiona
 	var radius: float = ECONOMY.STATION_DOCK_RANGE if flags.get("records_loaded", false) else ECONOMY.CAMPAIGN_MISSION.NARROWS_HAIL_RADIUS
 	return {"point": dock, "radius": radius}
 
-func _draw_narrows_objective(state: Dictionary, flags: Dictionary) -> void:
-	var marker: Dictionary = _narrows_objective_marker(state, flags)
+func _narrows_objective_markers(state: Dictionary, mission: Dictionary) -> Array[Dictionary]:
+	var flags: Dictionary = mission["flags"]
+	var markers: Array[Dictionary] = [_narrows_objective_marker(state, flags)]
+	var courier_id: int = int(mission["radio_state"].get("narrows_courier_id", -1))
+	if courier_id >= 0 and not flags.get("courier_safe", false):
+		for ship: Dictionary in state["ships"]:
+			if int(ship["id"]) == courier_id:
+				var point: Vector2 = ship_motion.world_position(ship, state["map"]["points"], session)
+				markers.append({"point": point, "radius": ECONOMY.STATION_DOCK_RANGE, "label": "Courier"})
+				break
+	return markers
+
+func _draw_narrows_objective(marker: Dictionary) -> void:
 	var point: Vector2 = _screen_point(marker["point"])
 	if not Rect2(Vector2.ZERO, queued_order_overlay.size).grow(22.0).has_point(point):
 		return
