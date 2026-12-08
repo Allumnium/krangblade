@@ -3,6 +3,7 @@ const M = preload("res://scripts/planet_map.gd")
 const E = preload("res://scripts/economy_rules.gd")
 const R = preload("res://scripts/lobby_rules.gd")
 const T = preload("res://scripts/regional_topology.gd")
+const SAVES = preload("res://scripts/local_saves.gd")
 
 func _initialize() -> void:
 	_run.call_deferred()
@@ -99,7 +100,7 @@ func _test_runtime_station_startup() -> void:
 	var state: Dictionary = session.economy
 	current_scene.match_settings.voices_muted = true
 	state["ai_players"].clear()
-	state["map"]["targeted_station_founding"] = true
+	assert(E.station_founding_enabled(state) and state["map"]["points"].size() == state["map"]["regions"].size())
 	var region: Dictionary = state["map"]["regions"][0]
 	var center: Vector2 = region["center"]
 	var home: Vector2 = state["map"]["points"][0]
@@ -124,9 +125,32 @@ func _test_runtime_station_startup() -> void:
 			await process_frame
 		current_scene._select_building_ref(Vector2i(site, 0), "station")
 		await process_frame
+	var target_id: int = E.station_target_id(state, site)
+	for ship in state["ships"]:
+		if ship["kind"] != "ship" or int(ship["owner"]) != 1:
+			continue
+		ship["position"] = target.move_toward(center, E.STATION_DOCK_RANGE + 180.0)
+		ship["cargo"]["Metals"] = 5.0
+		session.request_unit_orders([{"ids": [ship["id"]], "order": {"kind": "deposit", "target": target_id}}])
+		for tick in range(80):
+			E.step(state, 0.25)
+			if float(ship["cargo"]["Metals"]) <= E.EPS:
+				break
+		break
+	assert(is_equal_approx(float(state["planets"][site]["stock"]["Metals"]), 5.0))
+	var slot: String = SAVES.new_manual_slot()
+	session.request_save_game(slot, "Deep-Space Founding")
+	assert(session.load_game(slot).is_empty())
+	await process_frame
+	await process_frame
+	var restored: Dictionary = session.economy
+	assert(E.station_founding_enabled(restored) and restored["planets"].size() == site + 1)
+	assert(E.station_target_id(restored, site) == target_id and E.station_position(restored, site, 0.0).is_equal_approx(target))
+	assert(is_equal_approx(float(restored["planets"][site]["stock"]["Metals"]), 5.0))
+	assert(SAVES.delete_manual_match(slot))
 	session.leave_solo()
 	await process_frame
-	print("PASS: match lifecycle with an authority-founded deep-space station")
+	print("PASS: match lifecycle with an authority-founded deep-space station, manual unloading and save/restore")
 
 func _test_nebula_speed_cap() -> void:
 	var players: Dictionary = {1: {"team": 1}, 2: {"team": 2}}

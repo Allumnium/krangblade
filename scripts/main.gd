@@ -1480,7 +1480,7 @@ func _update_map_preview(preview: Control, entries: Dictionary, seed_value: int,
 		return
 	var signature: Array = [seed_value, entries.size(), layout, pirates, settings, mode]
 	if preview.get_meta("signature", []) != signature:
-		preview.set_meta("map", MAP.generate(seed_value, entries.size(), layout, pirates, settings, mode))
+		preview.set_meta("map", MAP.generate_skirmish(seed_value, entries.size(), layout, pirates, settings, mode))
 		preview.set_meta("signature", signature)
 	var colors: Array[Color] = []
 	var ordered: Array[int] = []

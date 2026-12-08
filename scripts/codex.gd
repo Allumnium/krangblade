@@ -324,7 +324,7 @@ func _overview() -> void:
 	_body("The host saves while everyone is connected. In Host Saved Game, assign each guest a saved faction before resuming.")
 	_section("First steps")
 	_note("Single Player → Tutorial teaches exploration, construction, colonization, trade, fleet orders, research and Imperial favor.")
-	_table(["Priority", "Action"], [["Economy", "Mine Metals and use station ports for Industry, Agriculture and Habitation."], ["Fleet", "Upgrade your shipyard; build escorts and a Scout."], ["Expansion", "Build a Colony Ship and claim a neutral system."]])
+	_table(["Priority", "Action"], [["Economy", "Mine Metals and use station ports for Industry, Agriculture and Habitation."], ["Fleet", "Upgrade your shipyard; build escorts and a Scout."], ["Expansion", "Build a Colony Ship to found a station."]])
 	_note("Pirates become hostile after the opening grace period.")
 	_related([1, 5, 7, 11, 9])
 
@@ -351,9 +351,9 @@ func _trade() -> void:
 	_related([1, 3, 6, 10, 11])
 
 func _expansion() -> void:
-	_body("Select a surveyed neutral system to compare its planets and production. Build a Colony Ship at a Medium or Large shipyard, then right-click a neutral system to colonize it.")
-	_body("Build production and supply the new colony. Habitable systems support better population growth; orbital housing supports planetless systems.")
-	_note("Stations establish territory. Destroying one removes its claim. Pirates may claim systems or establish frontier outposts.")
+	_body("In Hub and Ring skirmishes, select a Colony Ship, choose Found Station, then click a star or open space outside all claims, including your own. Fog does not prevent founding. On legacy maps, right-click a neutral star to colonize it.")
+	_body("Star stations have four ports, six when expanded, and base population growth. Deep-space stations have two ports, four when expanded, and need Agriculture to grow.")
+	_note("Stations claim territory until destroyed.")
 	_related([2, 6, 7, 8])
 
 func _infrastructure() -> void:
@@ -364,8 +364,8 @@ func _infrastructure() -> void:
 
 func _ships() -> void:
 	_body("Economy buildings have three levels. Miniaturization unlocks levels IV and V.")
-	_body("Stations have %d ports. Expand to %d and unlock Habitation and Laboratory. Build from the station card, or click + to choose a port. Select a completed module to inspect, upgrade, or dismantle it for half its cost. Select a shipyard to build ships; upgrade it for larger hulls." % [E.BASE_STATION_PORTS, E.EXPANDED_STATION_PORTS])
-	_table(["Role", "Purpose"], [["Harvester", "Mine and repair"], ["Freighter", "Trade and logistics"], ["Scout", "Explore"], ["Disruptor", "Hack hostile ships (5 s cast, 60 s cooldown; right-click for auto)"], ["Colony Ship", "Claim systems; no upkeep"], ["Warships", "Protect and attack"]])
+	_body("Expand stations to unlock Habitation and Laboratory. Build from the station card, or click + to choose a port. Select a completed module to inspect, upgrade, or dismantle it for half its cost. Select a shipyard to build ships; upgrade it for larger hulls.")
+	_table(["Role", "Purpose"], [["Harvester", "Mine and repair"], ["Freighter", "Trade and logistics"], ["Scout", "Explore"], ["Disruptor", "Hack hostile ships (5 s cast, 60 s cooldown; right-click for auto)"], ["Colony Ship", "Found stations"], ["Warships", "Protect and attack"]])
 	_body("Explored maps show terrain, not enemy activity. Use Explore to scout; another order stops it. Click a ship or structure portrait to follow it; pan to stop.")
 	_body("Use Rally to set a launch destination or follow an allied visible target. Construction commands queue one build per eligible structure. Build replacements manually; ship work can be automated, not construction.")
 	_body("Hub and Ring maps have separate star clusters. Combat and vision stay within each cluster. Gate names show which clusters they connect. Live charge status is visible on links touching clusters where you have ships or structures. Right-click a known gate to jump. Ships can be attacked during the 20-second charge. The full map is revealed after the match.")
