@@ -67,7 +67,7 @@ static func draw(canvas: Control, map_data: Dictionary, project: Callable, scale
 		var id: int = int(gate["id"])
 		var partner: Dictionary = gates[int(gate["destination"])]
 		var other: int = int(partner["id"])
-		if id < other and not bool(gate.get("offline", false)) and not blocked.has(id) and (known.call(id) or known.call(other)):
+		if id < other and not bool(gate.get("offline", false)) and not blocked.has(id) and _charted_link(gate, partner, known):
 			var start: Vector2 = project.call(gate["position"])
 			var end: Vector2 = project.call(partner["position"])
 			# Avoid generating thousands of dashes at close-up zoom.
@@ -116,6 +116,11 @@ static func draw(canvas: Control, map_data: Dictionary, project: Callable, scale
 			label_obstacles.append(Rect2(point - Vector2.ONE * radius, Vector2.ONE * radius * 2.0).grow(4.0))
 	for label in gate_labels:
 		_draw_gate_label(canvas, bounds, label[0], label[1], label[2], label[3], label[4], label_obstacles)
+
+static func _charted_link(gate: Dictionary, partner: Dictionary, known: Callable) -> bool:
+	var source_known: bool = known.call(int(gate["id"]))
+	var partner_known: bool = known.call(int(partner["id"]))
+	return (source_known and partner_known) if gate.get("uncharted", false) or partner.get("uncharted", false) else (source_known or partner_known)
 
 static func _draw_gate_label(canvas: Control, bounds: Rect2, point: Vector2, radius: float, text: String, tint: Color, toward_right: bool, obstacles: Array[Rect2]) -> void:
 	var width: float = ThemeDB.fallback_font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x

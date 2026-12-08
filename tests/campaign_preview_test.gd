@@ -356,7 +356,8 @@ func _test_gateway_blockade(state: Dictionary, pilot: Dictionary, transport: Dic
 	var boost: Array = [{"ids": [id], "order": {"kind": "engine_boost"}}]
 	assert(_fly_until(state, primary_position, func() -> bool: return ECON.discovered(state, 1, "gates", primary)))
 	assert(not ECON.authority_unit_orders_for(state, 1, [{"ids": [id], "order": {"kind": "regional_gate", "target": primary}}], false))
-	assert(_fly_until(state, gateway, func() -> bool: return flags.get("blockade_surveyed", false)), "The Scout never surveyed the alternate.")
+	var bearing: Vector2 = ECON.CAMPAIGN_MISSION.alternate_gate_bearing(map_data)
+	assert(_fly_until(state, bearing, func() -> bool: return flags.get("blockade_surveyed", false)), "The charted bearing did not lead the Scout to the alternate.")
 	assert(not ECON.authority_unit_orders_for(state, 1, transit, false))
 	assert(not ECON.authority_unit_orders_for(state, 1, missiles, false))
 	assert(_flight_order(state, remote))

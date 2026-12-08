@@ -2,6 +2,7 @@
 
 ## Campaign and saves
 
+- 2026-12-07 - v0.234.1: Framed Marcus with the opening beacon and marked the post-rescue search on the map and minimap. The alternate gateway no longer reveals its far endpoint or connection before local discovery. Verified on isolated Xvfb at 1024x680 and 1280x720, with campaign flight to the bearing, saved games, and two-peer regional ENet.
 - 2026-12-07 - v0.234.0: Made Chapter 2 playable. Meet Nadi at Ash Reach, protect her recovery freighter in the Narrows, and bring back the convoy recorder and Evelyn's bag. Verified the full authority sortie, loss and unescorted outcomes, Chapter 1 → 2 progression, threaded opening and escort checkpoints, native wreck selection at 1024x680 and 1280x720, and two-peer regional ENet.
 - 2026-12-07 - v0.233.0: Made the Northern Gate visibly offline and added a two-pirate blockade to the alternate gate. Marcus trades his Scout for Meridian's relic fighter (15 HP, Engine Boost, three missiles with a 20-second cooldown and station rearming). Verified the whole mission with authority orders, old route compatibility, native controls at two window sizes, solo saves and real two-peer regional ENet.
 - 2026-12-07 - v0.232.0: Replaced numbered convoy stops with an escort beacon and distress bearing. Chapter 1 pauses before combat to teach Engine Boost; both the clear lane and the Vesper Nebula shortcut are flyable. Verified both escorts and subsequent gateway escape with real orders, native Boost interaction at 1024x680 and 1280x720, and checkpoint/save compatibility.

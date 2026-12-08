@@ -2,8 +2,6 @@
 
 Current feature priority: [the first two campaign missions](#cam-5d--progressive-campaign-ui-and-civilian-opening-approved-v02081). Playable faction selection is on hold until those missions are established and faction work is explicitly resumed. See [COMPLETED.md](COMPLETED.md) for verified work, [validation backlog](#existing-validation-backlog) for outstanding checks and the [retired task archive](THOUGHTS_ARCHIVE.md#retired-todo-items) for superseded or rejected work.
 
-- [ ] As part of Chapter 1 playtesting, frame the scout and opening objective and delay revealing the destination gate until the route is discovered.
-
 - [ ] CAM-5b v0.206.0: Verify splash layout at 1024×680 and 1920×1080, final poem scrolling/credit, immediate keyboard navigation and page cleanup; author eight unique spoiler-safe splash PNGs with lower-right negative space, then layered motion and recorded dialogue. - v0.206.0: Campaign splash presentation: edge-to-edge chapter artwork with replaceable splash_01–08 PNG hooks, spoiler-safe existing vector fallbacks, lower-right serif verse and local gradient, exact final poem/credit, scrollable overflow, focused immediate Continue and page-owned fades. Existing story/voice and mission authority unchanged. Final art, layered motion, recorded voices and local graphical/ENet validation pending.
 
 
