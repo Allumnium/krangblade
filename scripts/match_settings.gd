@@ -310,7 +310,7 @@ func _open_hotkey_editor() -> void:
 		right.add_child(hotkey_scroll)
 		hotkey_rows = VBoxContainer.new()
 		hotkey_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		hotkey_rows.theme = HUD.compact()
+		hotkey_rows.theme = HUD.compact(true)
 		hotkey_rows.add_theme_constant_override("separation", 3)
 		hotkey_scroll.add_child(hotkey_rows)
 		body.add_child(HSeparator.new())

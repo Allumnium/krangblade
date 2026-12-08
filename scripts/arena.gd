@@ -58,7 +58,7 @@ var marine_recharging: Dictionary = {}
 var marine_shield_flashes: Dictionary = {}
 
 func _ready() -> void:
-	theme = HUD.create()
+	theme = HUD.create(true)
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	session = get_node("/root/GameSession")
 	_setup_world_canvas()

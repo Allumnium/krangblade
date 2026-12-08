@@ -1052,6 +1052,8 @@ func _build_match_header() -> void:
 	help.tooltip_text = "Solarchy Codex"
 	help.focus_mode = Control.FOCUS_NONE
 	leave = _button("MENU", _open_menu, row)
+	leave.add_theme_font_override("font", HUD.MENU_BUTTON_FONT)
+	leave.add_theme_font_size_override("font_size", HUD.MENU_BUTTON_FONT_SIZE)
 	leave.custom_minimum_size.y = 28
 	help.custom_minimum_size.y = 28
 	row.move_child(leave, 0)
@@ -1081,7 +1083,8 @@ func _build_match_dialogs() -> void:
 	codex.hide()
 	codex.add_to_group("menu_feedback")
 	add_child(codex)
-	match_menu = _setup_menu_dialog(AcceptDialog.new())
+	var menu_theme := HUD.create(true)
+	match_menu = _setup_menu_dialog(AcceptDialog.new(), menu_theme)
 	match_menu.ok_button_text = "Resume Game"
 	match_menu.confirmed.connect(_resume_from_menu)
 	match_menu.canceled.connect(_resume_from_menu)
@@ -1098,7 +1101,7 @@ func _build_match_dialogs() -> void:
 		menu_load = _menu_button(menu_actions, "Load game", &"load")
 	if is_instance_valid(menu_save):
 		save_browser = preload("res://scripts/save_browser.gd").new()
-		save_browser.theme = theme
+		save_browser.theme = menu_theme
 		save_browser.add_to_group("menu_feedback")
 		add_child(save_browser)
 		save_browser.connect("back_requested", _return_to_game_menu)
@@ -1109,13 +1112,13 @@ func _build_match_dialogs() -> void:
 	menu_actions.add_child(HSeparator.new())
 	menu_exit = _menu_button(menu_actions, "Return to main menu", &"leave")
 	HUD.action(menu_exit, Color("#e9a276"))
-	match_options = _setup_menu_dialog(AcceptDialog.new())
+	match_options = _setup_menu_dialog(AcceptDialog.new(), menu_theme)
 	match_options.ok_button_text = "Back"
 	match_options.confirmed.connect(_return_to_game_menu)
 	match_options.canceled.connect(_return_to_game_menu)
 	HUD.action(match_options.get_ok_button())
 	match_settings.build_menu(match_options)
-	leave_confirmation = _setup_menu_dialog(ConfirmationDialog.new()) as ConfirmationDialog
+	leave_confirmation = _setup_menu_dialog(ConfirmationDialog.new(), menu_theme) as ConfirmationDialog
 	leave_confirmation.cancel_button_text = "Back"
 	HUD.warning_dialog(leave_confirmation)
 	HUD.action(leave_confirmation.get_cancel_button())
@@ -1123,7 +1126,7 @@ func _build_match_dialogs() -> void:
 	leave_confirmation.confirmed.connect(_leave)
 	match_result_dialog = AcceptDialog.new()
 	match_result_dialog.borderless = true
-	match_result_dialog.theme = theme
+	match_result_dialog.theme = menu_theme
 	match_result_dialog.unresizable = true
 	match_result_dialog.transient = true
 	match_result_dialog.exclusive = false
@@ -1162,10 +1165,10 @@ func _build_match_dialogs() -> void:
 			result_action_error.text = error
 			result_action_error.show())
 
-func _setup_menu_dialog(dialog: AcceptDialog) -> AcceptDialog:
+func _setup_menu_dialog(dialog: AcceptDialog, menu_theme: Theme) -> AcceptDialog:
 	dialog.hide()
 	dialog.borderless = true
-	dialog.theme = theme
+	dialog.theme = menu_theme
 	dialog.transient = true
 	dialog.popup_window = true
 	dialog.unresizable = true
@@ -1682,22 +1685,17 @@ func _layout_command_grids() -> void:
 				continue
 			var caption: Label = face.get_meta("caption")
 			var lines := caption.text.split("\n")
-			for font: Font in [HUD.BODY_FONT, ThemeDB.fallback_font]:
-				var font_size := 11
-				var fits := false
-				while font_size >= 8:
-					fits = true
-					for line in lines:
-						if font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x > slot_width - 4.0:
-							fits = false
-							break
-					if fits or font_size == 8:
+			var font_size := 11
+			while font_size > 8:
+				var fits := true
+				for line in lines:
+					if HUD.BODY_FONT.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x > slot_width - 4.0:
+						fits = false
 						break
-					font_size -= 1
-				caption.add_theme_font_override("font", font)
-				caption.add_theme_font_size_override("font_size", font_size)
 				if fits:
 					break
+				font_size -= 1
+			caption.add_theme_font_size_override("font_size", font_size)
 	if is_instance_valid(station_trade_back):
 		station_trade_back.custom_minimum_size = Vector2(slot_width, 36.0)
 	selection_inspector.layout(console_center, building_group_grid)

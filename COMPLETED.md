@@ -6,6 +6,7 @@
 
 ## Menu and saved games
 
+- 2026-12-08 - v0.242.2: Switched text and gameplay commands to Quantico and menu buttons to Jersey 20, including the HUD Menu button. Preserved the title lettering. Verified native menus, pause/resume, and station command readability at 1024×680 and 1440×900.
 - 2026-12-08 - v0.242.0: Replaced the generic click with a confirmed queue cue, matched station queue icons to commands, and added occasional two-line ship introductions from the existing recordings. Added title flybys with the match engine sound and 4–20-second gaps. Verified native playback, icon matching and menu interaction, focused audio, solo saves and two-peer restore.
 - 2026-12-08 - v0.241.4: Integrated the supplied UI art and fonts through the shared theme, with nine-slice panels and readable compact command labels. Verified native menus, dialogs, the HUD, the volume slider and trade switches at 1024×680 and 1440×900.
 - 2026-12-08 - v0.241.4: Removed ordinary shield-hit audio and its clip. Verified silent RTS shield damage and that Shield Contest keeps its impact flashes and distinct shield-break cue. Focused audio, solo save and two-peer restore checks passed.
