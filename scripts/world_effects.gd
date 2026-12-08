@@ -231,7 +231,6 @@ func draw_blaster_tracers(state: Dictionary, ship: Dictionary, poses: Dictionary
 	var age: float = maxf(0.0, celestial_view.orbit_time(state) - float(ship["blaster_fired"]))
 	if age >= ECONOMY.BLASTER_TRAVEL:
 		return
-	var mounts: Array = {"scout": [Vector2(11, 0)], "fighter": [Vector2(1, -5), Vector2(1, 5)], "cruiser": [Vector2(17, 0), Vector2(5, -10), Vector2(5, 10)], "destroyer": [Vector2(34, -5), Vector2(34, 5), Vector2(14, -15), Vector2(14, 15)]}.get(ship["kind"], [])
 	var start: Vector2 = screen_point.call(ship["blaster_origin"])
 	var endpoint: Vector2 = screen_point.call(ship["blaster_endpoint"])
 	var direction: Vector2 = ship.get("blaster_heading", poses.get(int(ship["id"]), {}).get("direction", start.direction_to(endpoint)))
@@ -241,12 +240,7 @@ func draw_blaster_tracers(state: Dictionary, ship: Dictionary, poses: Dictionary
 		var travel: float = (age + float(prior) * ECONOMY.BLASTER_SHOT_INTERVAL) / ECONOMY.BLASTER_TRAVEL
 		if travel >= 1.0:
 			break
-		for mount in mounts:
-			var muzzle: Vector2 = start + (direction * mount.x + direction.orthogonal() * mount.y) * scale
-			var point: Vector2 = muzzle.lerp(endpoint, travel)
-			var radius: float = clampf(scale * 0.9, 1.0, 3.5)
-			world_batches.queue_projectile(point, radius * 1.8, Color(tint, 0.24))
-			world_batches.queue_projectile(point, radius, tint)
+		world_batches.queue_blaster_volley(ship["kind"], start, endpoint, direction, tint, scale, travel)
 
 func draw_ship_laser(ship: Dictionary, pose: Dictionary, endpoint: Vector2, width: float, ship_scale: Callable, empire_color: Callable, world_batches: WORLD_RENDER_BATCHES) -> void:
 	if ship["kind"] in ["scout", "fighter"]:

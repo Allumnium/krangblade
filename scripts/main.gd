@@ -390,6 +390,7 @@ func _build_menu_brand(parent: VBoxContainer) -> void:
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	brand.add_child(title)
+	HUD.title_glint(title)
 	if name_parts.size() > 1:
 		var subtitle := _text(name_parts[1].to_upper(), 33, HUD.ACCENT)
 		subtitle.add_theme_font_override("font", HUD.DISPLAY_FONT)
@@ -397,6 +398,7 @@ func _build_menu_brand(parent: VBoxContainer) -> void:
 		subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		subtitle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		brand.add_child(subtitle)
+		HUD.title_glint(subtitle)
 	# Reserve fixed layout space; animate only the label's visual transform.
 	var splash := _text(MENU_SPLASHES.pick_random(), 27, Color("#ffdc62"))
 	splash.name = "MenuSplash"
