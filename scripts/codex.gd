@@ -38,7 +38,7 @@ func _ready() -> void:
 	popup_window = true
 	close_requested.connect(hide)
 	var frame := PanelContainer.new()
-	frame.add_theme_stylebox_override("panel", HUD.surface(Color("#0b1622"), Color("#42647e"), 14, 5))
+	frame.add_theme_stylebox_override("panel", HUD.panel_box(14, true))
 	add_child(frame)
 	frame.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var root := VBoxContainer.new()
@@ -47,7 +47,8 @@ func _ready() -> void:
 	var heading := HBoxContainer.new()
 	heading.add_theme_constant_override("separation", 10)
 	root.add_child(heading)
-	var emblem := _label(heading, "SOLARCHY  /  CODEX", 20, HUD.ACCENT)
+	var emblem := _label(heading, "SOLARCHY  /  CODEX", 24, HUD.ACCENT)
+	emblem.add_theme_font_override("font", HUD.DISPLAY_FONT)
 	emblem.autowrap_mode = TextServer.AUTOWRAP_OFF
 	emblem.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	emblem.size_flags_horizontal = Control.SIZE_EXPAND_FILL

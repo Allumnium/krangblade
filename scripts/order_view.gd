@@ -467,7 +467,7 @@ func draw_queued_chains(canvas: CanvasItem, state: Dictionary, poses: Dictionary
 			if endpoint.is_finite():
 				start = endpoint
 				anchor = endpoint
-	var font: Font = ThemeDB.fallback_font
+	var font: Font = HUD.BODY_FONT
 	var label_slots: Dictionary = {}
 	var markers: Dictionary = {}
 	for leg in legs.values():

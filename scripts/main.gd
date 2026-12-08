@@ -85,7 +85,7 @@ class MapPreview:
 				draw_circle(position, 5.0 if home else 2.5, tint)
 			if home:
 				draw_arc(position, 6.0, 0.0, TAU, 20, colors[index], 1.0, true)
-		var font: Font = ThemeDB.fallback_font
+		var font: Font = HUD.BODY_FONT
 		draw_string(font, Vector2(10, 17), "%d systems · %d planetless · %d habitable neutrals" % [points.size(), graph.get("planetless", []).size(), graph.get("neutral_habitable", []).size()], HORIZONTAL_ALIGNMENT_LEFT, size.x - 20, 12, Color("#d5e0eb"))
 		draw_string(font, Vector2(10, size.y - 9), "Cyan: gateways  |  Rings: regions" if graph.has("regions") else "Gold: Empire  |  Green: habitable  |  Hollow: planetless", HORIZONTAL_ALIGNMENT_LEFT, size.x - 20, 11, Color("#aebccd"))
 
@@ -259,7 +259,7 @@ func _button(title: String, handler: Callable, cue: String = "") -> Button:
 
 func _panel() -> PanelContainer:
 	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", HUD.surface(Color("#0c1928ed"), Color("#34546e"), 14))
+	panel.add_theme_stylebox_override("panel", HUD.panel_box(14))
 	HUD.menu_panel(panel)
 	return panel
 
@@ -332,12 +332,14 @@ func _build_menu_brand(parent: VBoxContainer) -> void:
 	parent.add_child(brand)
 	var name_parts: PackedStringArray = str(ProjectSettings.get_setting("application/config/name")).split(" - ", false, 1)
 	var title := _text(name_parts[0].to_upper(), 58, HUD.ACCENT)
+	title.add_theme_font_override("font", HUD.DISPLAY_FONT)
 	title.name = "GameTitle"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	brand.add_child(title)
 	if name_parts.size() > 1:
 		var subtitle := _text(name_parts[1].to_upper(), 25, HUD.ACCENT)
+		subtitle.add_theme_font_override("font", HUD.DISPLAY_FONT)
 		subtitle.name = "GameSubtitle"
 		subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		subtitle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -406,6 +408,7 @@ func _setup_header(col: VBoxContainer, title_text: String) -> void:
 	var header := HBoxContainer.new()
 	col.add_child(header)
 	var title := _text(title_text, 32)
+	title.add_theme_font_override("font", HUD.DISPLAY_FONT)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(title)
 	header.add_child(_button("BACK", _show_menu))
@@ -704,6 +707,7 @@ func _show_campaign_menu(error: String = "") -> void:
 	var heading := HBoxContainer.new()
 	col.add_child(heading)
 	var title := _text("Campaign", 26, HUD.ACCENT)
+	title.add_theme_font_override("font", HUD.DISPLAY_FONT)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	heading.add_child(title)
 	heading.add_child(_button("Back", _show_menu))
@@ -826,6 +830,7 @@ func _confirm_campaign_delete() -> void:
 	dialog.exclusive = true
 	dialog.dialog_text = "Delete this campaign and its checkpoint? Manual saves will remain."
 	dialog.ok_button_text = "Delete"
+	HUD.warning_dialog(dialog)
 	add_child(dialog)
 	dialog.confirmed.connect(func() -> void:
 		dialog.queue_free()
@@ -848,6 +853,7 @@ func _confirm_campaign_restart(chapter: int) -> void:
 	confirm.exclusive = true
 	confirm.dialog_text = "Restart from the beginning of this mission? The checkpoint will be replaced. Manual saves will remain."
 	confirm.ok_button_text = "Restart"
+	HUD.warning_dialog(confirm)
 	add_child(confirm)
 	confirm.confirmed.connect(func() -> void:
 		confirm.queue_free()

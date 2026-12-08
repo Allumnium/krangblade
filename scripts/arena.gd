@@ -567,10 +567,11 @@ func _sample_impacts(state: Dictionary) -> void:
 					marine_shield_flashes[victim] = {"start": now, "duration": SHIELD_BREAK_FLASH_MS if broken else SHIELD_FLASH_MS, "broken": broken, "direction": impact.get("direction", Vector2.ZERO)}
 		var cue: String = "arena_metal_hit"
 		match kind:
-			"shield": cue = "arena_shield_hit"
+			"shield": cue = ""
 			"shield_break": cue = "arena_shield_break"
 			"cover_break": cue = "explosion_tiny"
-		_play_arena_spatial(cue, impact["point"], 0.65 if kind == "cover_break" else 1.0)
+		if not cue.is_empty():
+			_play_arena_spatial(cue, impact["point"], 0.65 if kind == "cover_break" else 1.0)
 		impact_flashes.append({"point": impact["point"], "kind": kind, "start": now, "duration": 550 if kind == "cover_break" else 260})
 		if impact_flashes.size() > 48:
 			impact_flashes.pop_front()

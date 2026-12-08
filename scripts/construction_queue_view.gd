@@ -22,13 +22,17 @@ func _style_progress(bar: ProgressBar, p: Dictionary, job: Dictionary) -> void:
 			blocked.append("Waiting for resources")
 	elif not job.is_empty():
 		blocked = ECONOMY.construction_blockers(p, job)
-	bar.set_meta("blocked", not blocked.is_empty())
+	var was_blocked: bool = bar.get_meta("blocked", false)
+	var is_blocked: bool = not blocked.is_empty()
+	bar.set_meta("blocked", is_blocked)
 	if blocked.is_empty():
-		bar.remove_theme_stylebox_override("fill")
-		bar.remove_theme_stylebox_override("background")
+		if was_blocked:
+			bar.remove_theme_stylebox_override("fill")
+			bar.remove_theme_stylebox_override("background")
+		bar.tooltip_text = ""
 	else:
-		bar.add_theme_stylebox_override("background", HUD.surface(Color("#33251a"), Color("#db9b54"), 0, 3))
-		bar.add_theme_stylebox_override("fill", HUD.surface(Color("#b56b35"), Color("#f2b57e"), 0, 3))
+		if not was_blocked:
+			HUD.blocked_progress(bar)
 		bar.tooltip_text = "Blocked: " + ", ".join(blocked)
 
 func _job_name(item: Dictionary, selected_system: Dictionary) -> String:

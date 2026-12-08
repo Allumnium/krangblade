@@ -82,6 +82,7 @@ func _ready() -> void:
 	_delete_dialog.transient = true
 	_delete_dialog.exclusive = true
 	_delete_dialog.ok_button_text = "Delete"
+	HUD.warning_dialog(_delete_dialog)
 	_delete_dialog.confirmed.connect(_delete_selected)
 	add_child(_delete_dialog)
 	confirmed.connect(_submit)

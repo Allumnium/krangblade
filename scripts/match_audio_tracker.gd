@@ -8,7 +8,6 @@ var sound_elapsed: float = -1.0
 var mining_points := PackedVector2Array()
 var mining_snapshot_ms: int = -100000
 var weapon_stamps: Dictionary = {}
-var shield_levels: Dictionary = {}
 var resource_pickup_counts: Dictionary = {}
 var sound_destruction_sequence: int = 0
 var sound_objectives: Dictionary = {}
@@ -148,27 +147,19 @@ func sync_world_audio(state: Dictionary, local_player: int, center: Vector2, rad
 				mining_points.append(ship["position"])
 	if advanced or initial:
 		var observed: Dictionary = {}
-		var observed_shields: Dictionary = {}
 		# Timestamp edges, not visual-frame repeats. A sampled volley can
 		# represent several actual shots between network snapshots.
 		for ship in state["ships"]:
-			var id: int = int(ship["id"])
-			var key: String = "h:%d:" % id
+			var key: String = "h:%d:" % int(ship["id"])
 			var laser: bool = _weapon_edge(key + "laser", float(ship.get("laser_until", -1.0)) - 0.2, observed, initial)
 			var yard_laser: bool = _weapon_edge(key + "yard", float(ship.get("yard_laser_until", -1.0)) - 0.2, observed, initial)
 			var cannon: bool = _weapon_edge(key + "cannon", float(ship.get("cannon_until", -1.0)) - 0.3, observed, initial)
 			laser = laser or yard_laser or cannon
 			var blaster: bool = _weapon_edge(key + "blaster", float(ship.get("blaster_fired", -1.0)), observed, initial)
 			var missile: bool = _weapon_edge(key + "missile", float(ship.get("missile_until", -1.0)) - 0.65, observed, initial)
-			var shield_impact: bool = false
-			if ship.has("shield_max"):
-				var shield: float = float(ship.get("shield", 0.0))
-				observed_shields[id] = shield
-				var hit: bool = _weapon_edge(key + "shield", float(ship.get("shield_hit", -1.0)), observed, initial)
-				shield_impact = hit and shield < float(shield_levels.get(id, shield))
 			var repair: bool = not initial and ship.has("repair_target")
 			var tractor: bool = not initial and bool(ship.get("tractor_active", false))
-			if not (laser or blaster or missile or shield_impact or repair or tractor) or not ship_visible.call(state, ship):
+			if not (laser or blaster or missile or repair or tractor) or not ship_visible.call(state, ship):
 				continue
 			var gain: float = _sound_gain(ship["position"], center, radius, zoom_level)
 			var weapon_gain: float = SFX.weapon_spatial_gain((ship["position"] as Vector2).distance_to(center), radius, zoom_level)
@@ -178,8 +169,6 @@ func sync_world_audio(state: Dictionary, local_player: int, center: Vector2, rad
 				sound_mixer.offer("blaster", weapon_gain, ship["position"])
 			if missile:
 				sound_mixer.offer("missile", weapon_gain, ship["position"])
-			if shield_impact:
-				sound_mixer.offer("shield_impact", gain, ship["position"])
 			if repair:
 				sound_mixer.offer("repair", gain, ship["position"])
 			if tractor:
@@ -198,7 +187,6 @@ func sync_world_audio(state: Dictionary, local_player: int, center: Vector2, rad
 			if firing and ECONOMY.discovered(state, local_player, "planets", index):
 				sound_mixer.offer("laser", SFX.weapon_spatial_gain((state["map"]["points"][index] as Vector2).distance_to(center), radius, zoom_level), state["map"]["points"][index])
 		weapon_stamps = observed
-		shield_levels = observed_shields
 	sound_elapsed = now
 	sound_mixer.flush()
 

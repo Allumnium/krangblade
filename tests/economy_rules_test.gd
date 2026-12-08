@@ -3811,35 +3811,21 @@ func _test_snapshot_sfx() -> void:
 	var state := {"elapsed": 0.0, "ships": [ship], "planets": []}
 	var sample := func() -> void:
 		tracker.sync_upgrade_audio(state, 1, probe)
-		tracker.sync_world_audio(state, 1, Vector2.ZERO, 1000.0, 8.0, func(_state: Dictionary, craft: Dictionary) -> bool: return not craft.get("hidden", false), probe)
+		tracker.sync_world_audio(state, 1, Vector2.ZERO, 1000.0, 8.0, func(_state: Dictionary, _craft: Dictionary) -> bool: return true, probe)
 	sample.call()
 	assert(probe.heard.is_empty())
 	state["elapsed"] = 0.1
 	state["ships"].append(site)
-	ship["shield"] = 0.0
+	ship["shield"] = 75.0
 	ship["shield_hit"] = 0.0
 	sample.call()
-	assert(probe.heard == ["place", "shield_impact"])
+	assert(probe.heard == ["place"], "Shield damage must be silent.")
 	probe.heard.clear()
 	state["elapsed"] = 0.2
-	ship["shield_hit"] = 0.1
 	sample.call()
-	sample.call()
-	assert(probe.heard.is_empty(), "Repeated site snapshots and hull-only hits must be silent.")
-	ship["shield"] = 50.0
-	state["elapsed"] = 0.3
-	sample.call()
-	ship["shield"] = 40.0
-	ship["shield_hit"] = 0.3
-	ship["hidden"] = true
-	state["elapsed"] = 0.4
-	sample.call()
-	ship.erase("hidden")
-	state["elapsed"] = 0.5
-	sample.call()
-	assert(probe.heard.is_empty(), "Hidden shield impacts must not play when revealed.")
+	assert(probe.heard.is_empty(), "Repeated site snapshots must not repeat the placement cue.")
 	probe.free()
-	print("PASS: construction placement and shield impact snapshot audio")
+	print("PASS: construction placement audio and silent shield hits")
 
 func _test_sfx_rules() -> void:
 	_test_snapshot_sfx()
@@ -3848,7 +3834,7 @@ func _test_sfx_rules() -> void:
 	assert(mixer.spatial_gain(0.0, 1000.0, 8.0) > mixer.spatial_gain(0.0, 1000.0, 1.0))
 	assert(mixer.spatial_gain(1800.0, 1000.0, 8.0) == 0.0)
 	var instance = mixer.new()
-	for cue in ["arena_step", "arena_metal_hit", "arena_shield_hit", "arena_shield_break", "arena_recharge"]:
+	for cue in ["arena_step", "arena_metal_hit", "arena_shield_break", "arena_recharge"]:
 		var effect: AudioStreamWAV = instance._synthesize(cue, 0)
 		assert(effect.get_length() > 0.0 and not effect.data.is_empty())
 	for i in range(100):

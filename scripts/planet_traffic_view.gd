@@ -150,7 +150,7 @@ func _draw_planet_buildings(system: Dictionary, bodies: Array, slot: int, point:
 		var amount: float = float(cycle.get("last_amount", 0.0)) * float(level) / maxf(1.0, float(system.get("buildings", {}).get(resource, 0)))
 		if amount > ECONOMY.EPS and age >= 0.0 and age < 0.9:
 			var label: String = "+%s" % String.num(amount, 3)
-			var font: Font = ThemeDB.fallback_font
+			var font: Font = HUD.BODY_FONT
 			var label_width: float = font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
 			var outward: Vector2 = ECONOMY.planetary_building_offset(radius, resource).normalized()
 			var text_at: Vector2 = point + outward * (radius * 1.65 + 7.0 + age * 12.0) + Vector2(-label_width * 0.5, 3.0)

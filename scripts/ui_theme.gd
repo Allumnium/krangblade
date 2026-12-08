@@ -6,6 +6,12 @@ const ACCENT := Color("#62cbe8")
 const CREDIT_COLOR := Color("#e7c76b")
 const CONSOLE_BACKGROUND := Color("#080c12")
 const MENU_SURFACE = preload("res://assets/ui/menu_surface.gdshader")
+const DISPLAY_FONT = preload("res://assets/fonts/_73A5E77 - Copy.TTF")
+const BUTTON_FACE = preload("res://assets/ui/Btn_CharacterMenu_n.png")
+const BUTTON_ACTIVE = preload("res://assets/ui/Btn_CharacterMenu_p.png")
+const PANEL_FACE = preload("res://assets/ui/Panel_StoreItem.png")
+const DIALOG_FACE = preload("res://assets/ui/Popup_GameTips.png")
+const SLIDER_KNOB = preload("res://assets/ui/Btn_RandomName_p.png")
 const COLORS = {
 	"Metals": Color("#c1cedc"), "Food": Color("#8ed779"),
 	"Crystals": Color("#c8a2ff"), "Raw antimatter": Color("#f279d7"),
@@ -21,6 +27,13 @@ const ICONS = {
 # Rasterize fixed-size resource icons once at their actual HUD dimensions.
 # World overlays and scalable portraits still use their original textures.
 static var pixel_icons: Dictionary = {}
+static var BODY_FONT: Font = _body_font()
+
+static func _body_font() -> FontVariation:
+	var font := FontVariation.new()
+	font.base_font = preload("res://assets/fonts/Starhull.fnt")
+	font.fallbacks = [ThemeDB.fallback_font]
+	return font
 
 # Keep stable simulation, network, hotkey and art IDs separate from captions.
 static func resource_name(resource: String) -> String:
@@ -74,30 +87,78 @@ static func surface(bg: Color, edge: Color, margin: int = 8, radius: int = 5) ->
 	style.set_content_margin_all(margin)
 	return style
 
+static func _patch(texture: Texture2D, edges: Vector2, padding: int) -> StyleBoxTexture:
+	var style := StyleBoxTexture.new()
+	style.texture = texture
+	for side in [SIDE_LEFT, SIDE_RIGHT]:
+		style.set_texture_margin(side, edges.x)
+	for side in [SIDE_TOP, SIDE_BOTTOM]:
+		style.set_texture_margin(side, edges.y)
+	style.set_content_margin_all(padding)
+	return style
+
+static func panel_box(padding: int = 10, dialog: bool = false) -> StyleBoxTexture:
+	return _patch(DIALOG_FACE if dialog else PANEL_FACE, Vector2(12, 12), padding)
+
+static func _button_box(texture: Texture2D, padding: int, warning: bool = false) -> StyleBoxTexture:
+	var style := _patch(texture, Vector2(13, 9) if warning else Vector2(14, 9), padding)
+	var gutter := Vector2(3, 3) if warning else Vector2(6, 6)
+	style.region_rect = Rect2(gutter, texture.get_size() - gutter * 2.0)
+	return style
+
+static func warning_dialog(dialog: ConfirmationDialog) -> void:
+	dialog.transparent_bg = true
+	dialog.theme_type_variation = &"WarningDialog"
+	var button := dialog.get_ok_button()
+	var normal := _button_box(preload("res://assets/ui/Btn_Rectangle01Red_n.png"), 8, true)
+	var active := _button_box(preload("res://assets/ui/Btn_Rectangle01Red_p.png"), 8, true)
+	button.add_theme_stylebox_override("normal", normal)
+	button.add_theme_stylebox_override("hover", active)
+	button.add_theme_stylebox_override("pressed", active)
+
+static func _bar(texture: Texture2D, tint: Color = Color.WHITE) -> StyleBoxTexture:
+	var style := _patch(texture, Vector2(5, 1), 0)
+	style.modulate_color = tint
+	return style
+
+static func blocked_progress(bar: ProgressBar) -> void:
+	bar.add_theme_stylebox_override("background", _bar(preload("res://assets/ui/Progress_Cp_Bg.png")))
+	var fill := _bar(preload("res://assets/ui/Progress_Cp.png"))
+	fill.axis_stretch_horizontal = StyleBoxTexture.AXIS_STRETCH_MODE_TILE
+	bar.add_theme_stylebox_override("fill", fill)
+
+static func shield_progress(bar: ProgressBar) -> void:
+	bar.add_theme_stylebox_override("background", _bar(preload("res://assets/ui/Progress_CharacterAttribute_bg.png"), Color("#34516b")))
+	bar.add_theme_stylebox_override("fill", _bar(preload("res://assets/ui/Progress_CharacterAttribute.png"), Color("#6fbaff")))
+
 static func create() -> Theme:
 	var result := Theme.new()
-	result.default_font_size = 14
+	result.default_font = BODY_FONT
+	result.default_font_size = 13
 	result.set_color("font_color", "Label", TEXT)
 	result.set_stylebox("panel", "TooltipPanel", surface(Color("#101b29"), Color("#6385a4"), 7, 3))
 	result.set_color("font_color", "TooltipLabel", Color.WHITE)
 	result.set_font_size("font_size", "TooltipLabel", 14)
 	result.set_color("default_color", "RichTextLabel", TEXT)
-	result.set_stylebox("panel", "PanelContainer", surface(Color("#0c1928ed"), Color("#284661"), 10))
-	result.set_stylebox("panel", "TabContainer", surface(Color("#091624"), Color("#284661"), 6))
+	result.set_stylebox("panel", "PanelContainer", panel_box())
+	result.set_stylebox("panel", "TabContainer", panel_box(6))
 	result.set_stylebox("tab_selected", "TabContainer", surface(Color("#193c52"), ACCENT, 7, 3))
 	result.set_stylebox("tab_unselected", "TabContainer", surface(Color("#122337"), Color("#284661"), 7, 3))
 	result.set_stylebox("tab_hovered", "TabContainer", surface(Color("#23475e"), ACCENT, 7, 3))
 	result.set_color("font_selected_color", "TabContainer", TEXT)
 	result.set_color("font_unselected_color", "TabContainer", MUTED)
 	result.set_color("font_hovered_color", "TabContainer", TEXT)
-	result.set_stylebox("panel", "PopupMenu", surface(Color("#122439"), Color("#3a627e"), 6))
-	result.set_stylebox("panel", "AcceptDialog", surface(Color("#0c1928"), Color("#284661"), 16))
+	result.set_stylebox("panel", "PopupMenu", panel_box(6))
+	result.set_stylebox("panel", "AcceptDialog", panel_box(16, true))
+	result.set_type_variation(&"WarningDialog", &"ConfirmationDialog")
+	result.set_stylebox("panel", "WarningDialog", _patch(preload("res://assets/ui/Popup_Warning.png"), Vector2(12, 12), 16))
 	result.set_stylebox("embedded_border", "Window", surface(Color("#0c1928"), ACCENT, 8))
 	result.set_color("title_color", "Window", TEXT)
 	result.set_color("font_color", "AcceptDialog", TEXT)
-	var normal := surface(Color("#14283b"), Color("#34546e"), 7)
-	var hover := surface(Color("#1d3b51"), ACCENT, 7)
-	var pressed := surface(Color("#24526a"), ACCENT, 7)
+	var normal := _button_box(BUTTON_FACE, 7)
+	var hover: StyleBoxTexture = normal.duplicate()
+	hover.modulate_color = Color(1.32, 1.32, 1.32)
+	var pressed := _button_box(BUTTON_ACTIVE, 7)
 	var disabled := surface(Color("#101c29"), Color("#263748"), 7)
 	var focus := surface(Color.TRANSPARENT, ACCENT, 0)
 	focus.draw_center = false
@@ -106,12 +167,39 @@ static func create() -> Theme:
 		result.set_stylebox("normal", type, normal)
 		result.set_stylebox("hover", type, hover)
 		result.set_stylebox("pressed", type, pressed)
+		result.set_stylebox("hover_pressed", type, pressed)
 		result.set_stylebox("disabled", type, disabled)
 		result.set_stylebox("focus", type, focus)
 		result.set_color("font_color", type, TEXT)
 		result.set_color("font_hover_color", type, Color.WHITE)
 		result.set_color("font_pressed_color", type, Color.WHITE)
 		result.set_color("font_disabled_color", type, Color("#607387"))
+	for type in ["CheckBox", "CheckButton"]:
+		for state in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
+			result.set_stylebox(state, type, StyleBoxEmpty.new())
+		result.set_stylebox("focus", type, focus)
+		for state in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color"]:
+			result.set_color(state, type, TEXT)
+		result.set_color("font_disabled_color", type, MUTED)
+	var check_on = preload("res://assets/ui/Checkbox_On.png")
+	var check_off = preload("res://assets/ui/Checkbox_Off.png")
+	var switch_on = preload("res://assets/ui/Switch_On.png")
+	var switch_off = preload("res://assets/ui/Switch_Off.png")
+	for suffix in ["", "_disabled", "_mirrored", "_disabled_mirrored"]:
+		result.set_icon("checked" + suffix, "CheckBox", check_on)
+		result.set_icon("unchecked" + suffix, "CheckBox", check_off)
+		result.set_icon("checked" + suffix, "CheckButton", switch_on)
+		result.set_icon("unchecked" + suffix, "CheckButton", switch_off)
+	var slider_track := _patch(preload("res://assets/ui/Slider1_bg.png"), Vector2(5, 1), 0)
+	var slider_fill := _patch(preload("res://assets/ui/Slider1.png"), Vector2(5, 1), 0)
+	for track in [slider_track, slider_fill]:
+		track.set_content_margin(SIDE_TOP, 4)
+		track.set_content_margin(SIDE_BOTTOM, 4)
+	result.set_stylebox("slider", "HSlider", slider_track)
+	result.set_stylebox("grabber_area", "HSlider", slider_fill)
+	result.set_stylebox("grabber_area_highlight", "HSlider", slider_fill)
+	result.set_icon("grabber", "HSlider", SLIDER_KNOB)
+	result.set_icon("grabber_highlight", "HSlider", SLIDER_KNOB)
 	result.set_stylebox("normal", "LineEdit", surface(Color("#081523"), Color("#2b4660"), 6))
 	result.set_stylebox("read_only", "LineEdit", disabled)
 	result.set_stylebox("focus", "LineEdit", focus)
@@ -119,30 +207,32 @@ static func create() -> Theme:
 	result.set_color("font_placeholder_color", "LineEdit", MUTED)
 	result.set_color("caret_color", "LineEdit", ACCENT)
 	result.set_stylebox("panel", "ItemList", surface(Color("#081522"), Color("#284661"), 5))
-	result.set_stylebox("selected", "ItemList", pressed)
-	result.set_stylebox("selected_focus", "ItemList", pressed)
+	result.set_stylebox("selected", "ItemList", surface(Color("#24526a"), ACCENT, 4))
+	result.set_stylebox("selected_focus", "ItemList", result.get_stylebox("selected", "ItemList"))
 	result.set_color("font_color", "ItemList", TEXT)
 	result.set_constant("v_separation", "ItemList", 5)
-	result.set_stylebox("background", "ProgressBar", surface(Color("#091420"), Color("#29445c"), 0, 3))
-	result.set_stylebox("fill", "ProgressBar", surface(Color("#237f9f"), ACCENT, 0, 3))
+	result.set_stylebox("background", "ProgressBar", _bar(preload("res://assets/ui/ProgressLv_bg.png")))
+	result.set_stylebox("fill", "ProgressBar", _bar(preload("res://assets/ui/ProgressLv.png")))
 	result.set_color("font_color", "ProgressBar", TEXT)
+	result.set_color("font_outline_color", "ProgressBar", CONSOLE_BACKGROUND)
+	result.set_constant("outline_size", "ProgressBar", 2)
 	result.set_stylebox("scroll", "VScrollBar", surface(Color("#0a1420"), Color("#192d40"), 2))
 	result.set_stylebox("grabber", "VScrollBar", surface(Color("#355a74"), Color("#487b97"), 3))
 	result.set_stylebox("grabber_highlight", "VScrollBar", surface(Color("#477f99"), ACCENT, 3))
 	result.set_stylebox("grabber_pressed", "VScrollBar", surface(Color("#477f99"), ACCENT, 3))
 	result.set_color("font_color", "PopupMenu", TEXT)
-	result.set_stylebox("hover", "PopupMenu", hover)
+	result.set_stylebox("hover", "PopupMenu", surface(Color("#1d3b51"), ACCENT, 4))
 	return result
 
 static func compact() -> Theme:
 	var result: Theme = create()
 	result.default_font_size = 12
-	result.set_stylebox("panel", "PanelContainer", surface(CONSOLE_BACKGROUND, Color("#284661"), 3, 3))
-	result.set_stylebox("panel", "TabContainer", surface(CONSOLE_BACKGROUND, Color("#284661"), 3, 3))
+	result.set_stylebox("panel", "PanelContainer", panel_box(3))
+	result.set_stylebox("panel", "TabContainer", panel_box(3))
 	for type in ["HBoxContainer", "VBoxContainer"]:
 		result.set_constant("separation", type, 3)
 	for type in ["Button", "OptionButton", "LineEdit"]:
-		for name in ["normal", "hover", "pressed", "disabled", "read_only"]:
+		for name in ["normal", "hover", "pressed", "hover_pressed", "disabled", "read_only"]:
 			if result.has_stylebox(name, type):
 				var style: StyleBox = result.get_stylebox(name, type).duplicate()
 				style.set_content_margin_all(3)
@@ -154,9 +244,9 @@ static func compact() -> Theme:
 	return result
 
 static func action(button: Button, accent: Color = ACCENT, dense: bool = false) -> void:
-	var margin: int = 3 if dense else 7
-	button.add_theme_stylebox_override("normal", surface(Color("#193448"), accent.darkened(0.35), margin, 3 if dense else 5))
-	button.add_theme_stylebox_override("hover", surface(Color("#285268"), accent, margin, 3 if dense else 5))
+	var face := _button_box(BUTTON_FACE, 3 if dense else 7)
+	face.modulate_color = Color(1.15, 1.15, 1.15)
+	button.add_theme_stylebox_override("normal", face)
 	button.add_theme_color_override("font_color", accent.lightened(0.25))
 
 class MenuLight extends ColorRect:
@@ -204,6 +294,7 @@ static func menu_feedback(node: Node, play_cue: Callable) -> void:
 		return
 	node.set_meta("menu_feedback", true)
 	if node is Window:
+		node.transparent_bg = true
 		node.about_to_popup.connect(play_cue.bind("menu_panel_open"))
 		if node is ConfirmationDialog or (node is AcceptDialog and node.has_meta("menu_confirm_feedback")):
 			node.get_ok_button().set_meta("menu_press_cue", "")
@@ -234,7 +325,7 @@ static func _install_button_light(button: Button) -> void:
 
 static func section(parent: Container, title_text: String, dense: bool = false) -> VBoxContainer:
 	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", surface(CONSOLE_BACKGROUND if dense else Color("#0a1726ed"), Color("#233e56"), 3 if dense else 9, 3 if dense else 5))
+	panel.add_theme_stylebox_override("panel", panel_box(3 if dense else 9))
 	parent.add_child(panel)
 	var body := VBoxContainer.new()
 	body.add_theme_constant_override("separation", 2 if dense else 6)

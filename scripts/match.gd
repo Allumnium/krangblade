@@ -368,7 +368,6 @@ var info: Label
 var visual_clock: float = 0.0
 var trade_sliders: Dictionary = {}
 var trade_checks: Dictionary = {}
-var trade_check_icons: Dictionary = {}
 var trade_stock_labels: Dictionary = {}
 var population_icons: Dictionary = {}
 var production_summary: VBoxContainer
@@ -487,7 +486,7 @@ func _build_tutorial_opening_hint() -> void:
 	tutorial_panel = PanelContainer.new()
 	tutorial_panel.z_index = 5
 	tutorial_panel.mouse_filter = Control.MOUSE_FILTER_STOP
-	tutorial_panel.add_theme_stylebox_override("panel", HUD.surface(Color("#0c1928ed"), HUD.ACCENT, 8, 8))
+	tutorial_panel.add_theme_stylebox_override("panel", HUD.panel_box(8, true))
 	add_child(tutorial_panel)
 	var column := VBoxContainer.new()
 	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1106,7 +1105,7 @@ func _build_match_dialogs() -> void:
 	match_settings.build_menu(match_options)
 	leave_confirmation = _setup_menu_dialog(ConfirmationDialog.new()) as ConfirmationDialog
 	leave_confirmation.cancel_button_text = "Back"
-	HUD.action(leave_confirmation.get_ok_button(), Color("#e9a276"))
+	HUD.warning_dialog(leave_confirmation)
 	HUD.action(leave_confirmation.get_cancel_button())
 	leave_confirmation.canceled.connect(_return_to_game_menu)
 	leave_confirmation.confirmed.connect(_leave)
@@ -1670,12 +1669,23 @@ func _layout_command_grids() -> void:
 			if not face is Button or not face.has_meta("caption"):
 				continue
 			var caption: Label = face.get_meta("caption")
-			var font: Font = caption.get_theme_font("font")
-			var font_size: int = 11
-			for line in caption.text.split("\n"):
-				while font_size > 8 and font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x > slot_width - 4.0:
+			var lines := caption.text.split("\n")
+			for font: Font in [HUD.BODY_FONT, ThemeDB.fallback_font]:
+				var font_size := 11
+				var fits := false
+				while font_size >= 8:
+					fits = true
+					for line in lines:
+						if font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x > slot_width - 4.0:
+							fits = false
+							break
+					if fits or font_size == 8:
+						break
 					font_size -= 1
-			caption.add_theme_font_size_override("font_size", font_size)
+				caption.add_theme_font_override("font", font)
+				caption.add_theme_font_size_override("font_size", font_size)
+				if fits:
+					break
 	if is_instance_valid(station_trade_back):
 		station_trade_back.custom_minimum_size = Vector2(slot_width, 36.0)
 	selection_inspector.layout(console_center, building_group_grid)
@@ -2028,8 +2038,10 @@ func _build_station_command_card(parent: Container) -> void:
 	attachment_upgrade_button = _station_button(attachment_command_grid, "Upgrade", "upgrade", _upgrade_attachment)
 	attachment_dismantle_button = _station_button(attachment_command_grid, "Dismantle", "cancel", _confirm_attachment_dismantle)
 	attachment_dismantle_dialog = ConfirmationDialog.new()
+	attachment_dismantle_dialog.borderless = true
 	attachment_dismantle_dialog.title = "Dismantle module?"
 	attachment_dismantle_dialog.ok_button_text = "Dismantle"
+	HUD.warning_dialog(attachment_dismantle_dialog)
 	attachment_dismantle_dialog.confirmed.connect(_dismantle_attachment)
 	add_child(attachment_dismantle_dialog)
 	attachment_command_grid.hide()
@@ -4202,21 +4214,6 @@ func _compact_trade_check(check: CheckBox) -> void:
 		var style: StyleBox = check.get_theme_stylebox(style_name).duplicate()
 		style.set_content_margin_all(0)
 		check.add_theme_stylebox_override(style_name, style)
-	# Native-size boxes with a high-contrast empty outline on the dark HUD.
-	if trade_check_icons.is_empty():
-		for state_name in ["checked", "unchecked", "checked_disabled", "unchecked_disabled"]:
-			var checked: bool = state_name.begins_with("checked")
-			var disabled: bool = state_name.ends_with("disabled")
-			var fill: String = "#b9c8d6" if checked else "#122536"
-			var edge: String = "#a3cce4" if not disabled else "#677f90"
-			if disabled and checked:
-				fill = "#677f90"
-			var mark: String = '<path d="M3.5 7L6 9.5L10.5 4.5" fill="none" stroke="#102335" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>' if checked else ""
-			var image := Image.new()
-			image.load_svg_from_string('<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 14 14"><rect x="1" y="1" width="12" height="12" rx="1.5" fill="%s" stroke="%s" stroke-width="1.5"/>%s</svg>' % [fill, edge, mark])
-			trade_check_icons[state_name] = ImageTexture.create_from_image(image)
-	for state_name in trade_check_icons:
-		check.add_theme_icon_override(state_name, trade_check_icons[state_name])
 
 func _state() -> Dictionary:
 	return session.get("economy")
@@ -4722,7 +4719,7 @@ class PerformanceGraph extends Control:
 				var value: float = float(sample["players"].get(id, {}).get(metric, 0.0))
 				low = minf(low, value)
 				high = maxf(high, value)
-		var font: Font = ThemeDB.fallback_font
+		var font: Font = HUD.BODY_FONT
 		for i in range(5):
 			var t: float = float(i) / 4.0
 			var y: float = plot.end.y - t * plot.size.y
@@ -7749,7 +7746,7 @@ func _draw_map_content() -> void:
 	var station_view: Dictionary = fog_state.station_observed_state(state, _map_size())
 	_prepare_world_lighting(state, points, poses, viewport_bounds, render_scale, station_view)
 	celestial_view.set_asteroid_lights(map_canvas, world_batches.world_lights)
-	var font: Font = ThemeDB.fallback_font
+	var font: Font = HUD.BODY_FONT
 	var fields: Array = state["map"].get("fields", [])
 	for field_index in range(fields.size()):
 		var field: Dictionary = fields[field_index]
@@ -8169,7 +8166,7 @@ func _draw_objectives_overlay() -> void:
 	if state.is_empty():
 		return
 	conquest_ui.draw(state)
-	notice_ui.draw(ThemeDB.fallback_font)
+	notice_ui.draw(HUD.BODY_FONT)
 
 func _empire_name(id: int) -> String:
 	return empire_ui.empire_name(id)
