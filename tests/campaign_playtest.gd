@@ -44,6 +44,7 @@ func _open() -> void:
 	_session = root.get_node("GameSession")
 	_session.phase_changed.connect(_on_phase_changed)
 	_session.economy_changed.connect(_sample)
+	_session.solo_menu_pause_changed.connect(_sample)
 	root.focus_entered.connect(_sample)
 	root.focus_exited.connect(_sample)
 	scene_changed.connect(_on_scene_changed)
@@ -72,7 +73,7 @@ func _sample() -> void:
 		return
 	var state: Dictionary = _session.economy
 	var outcome: String = state["match_result"].get("reason", "")
-	_attempt.sample(Time.get_ticks_msec(), int(state["time_speed"]), root.has_focus(), state["campaign_mission"]["objectives"])
+	_attempt.sample(Time.get_ticks_msec(), 0 if _session.solo_menu_paused() else int(state["time_speed"]), root.has_focus(), state["campaign_mission"]["objectives"])
 	if not outcome.is_empty():
 		var summary: Dictionary = _attempt.report(outcome)
 		summary["version"] = ProjectSettings.get_setting("application/config/version")

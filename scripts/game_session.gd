@@ -10,6 +10,7 @@ signal economy_changed
 signal lobbies_changed
 signal save_finished(message: String, success: bool)
 signal checkpoint_failed(message: String)
+signal solo_menu_pause_changed
 
 const RULES = preload("res://scripts/lobby_rules.gd")
 const ARENA = preload("res://scripts/arena_rules.gd")
@@ -199,6 +200,20 @@ func can_save_game() -> bool:
 
 func can_load_game() -> bool:
 	return not _save_pending and (phase == "offline" or (is_solo and phase == "match" and game_mode != RULES.MODE_ARENA))
+
+func set_solo_menu_paused(value: bool) -> void:
+	if is_solo and phase == "match" and game_mode != RULES.MODE_ARENA and economy_timer.paused != value:
+		economy_timer.paused = value
+		if value and _authority_tick_queued:
+			for index in range(_authority_jobs.size() - 1, -1, -1):
+				if _authority_jobs[index]["kind"] == "tick":
+					_authority_jobs.remove_at(index)
+					break
+			_authority_tick_queued = false
+		solo_menu_pause_changed.emit()
+
+func solo_menu_paused() -> bool:
+	return is_solo and phase == "match" and economy_timer.paused
 
 func request_save_game(slot: String, display_name: String) -> void:
 	if not can_save_game() or _save_pending:
@@ -1057,6 +1072,7 @@ func _activate_match(snapshot: Dictionary, map_seed: int, saved_state: Dictionar
 	_set_phase("match")
 	_status("Match in progress")
 	if is_solo or multiplayer.is_server():
+		economy_timer.paused = false
 		economy_timer.start()
 	roster_changed.emit()
 	owners_changed.emit()

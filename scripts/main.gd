@@ -268,14 +268,28 @@ func _show_menu() -> void:
 	col.add_spacer(false)
 	var center := CenterContainer.new()
 	col.add_child(center)
+	var navigation := HBoxContainer.new()
+	navigation.add_theme_constant_override("separation", 16)
+	center.add_child(navigation)
 	var actions := VBoxContainer.new()
+	actions.custom_minimum_size.x = 170
 	actions.add_theme_constant_override("separation", 12)
-	center.add_child(actions)
-	actions.add_child(_button("TUTORIAL", _start_tutorial))
-	actions.add_child(_button("CAMPAIGN", _show_campaign_menu))
-	actions.add_child(_button("SINGLE PLAYER", _show_solo_setup))
-	actions.add_child(_button("LOAD GAME", _open_saved_games))
-	actions.add_child(_button("MULTIPLAYER", _show_multiplayer))
+	navigation.add_child(actions)
+	var submenu_space := VBoxContainer.new()
+	submenu_space.custom_minimum_size.x = 205
+	navigation.add_child(submenu_space)
+	var submenu := _panel()
+	submenu.hide()
+	submenu_space.add_child(submenu)
+	var choices := VBoxContainer.new()
+	choices.add_theme_constant_override("separation", 8)
+	submenu.add_child(choices)
+	var single := _button("SINGLE PLAYER", func() -> void: _expand_menu(submenu, choices, [
+		["Campaign", _show_campaign_menu], ["Skirmish", _show_solo_setup],
+		["Tutorial", _start_tutorial], ["Load Game", _open_saved_games]]))
+	actions.add_child(single)
+	actions.add_child(_button("MULTIPLAYER", func() -> void: _expand_menu(submenu, choices, [
+		["Host Game", _show_multiplayer.bind(true)], ["Join Game", _show_multiplayer]])))
 	actions.add_child(_button("OPTIONS", _open_settings))
 	actions.add_child(_button("CODEX", _open_codex))
 	actions.add_child(_button("QUIT", func() -> void: get_tree().quit()))
@@ -284,6 +298,16 @@ func _show_menu() -> void:
 	version_label.name = "GameVersion"
 	version_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	col.add_child(version_label)
+	single.grab_focus()
+
+func _expand_menu(panel: PanelContainer, choices: VBoxContainer, entries: Array) -> void:
+	for child in choices.get_children():
+		choices.remove_child(child)
+		child.queue_free()
+	for entry in entries:
+		choices.add_child(_button(entry[0], entry[1]))
+	panel.show()
+	(choices.get_child(0) as Button).grab_focus()
 
 func _build_menu_brand(parent: VBoxContainer) -> void:
 	var brand := VBoxContainer.new()
@@ -1029,10 +1053,10 @@ func _start_solo_from_setup() -> void:
 	var map_seed: int = solo_random_seed if seed_text.is_empty() else seed_text.to_int()
 	network.call("start_solo", 1, opponents, colors, map_seed, MAP.LAYOUTS[solo_layout_picker.selected], RULES.PLAYABLE_MODES[solo_mode_picker.selected], MAP.PIRATE_LEVELS[solo_pirate_picker.selected], _solo_map_settings())
 
-func _show_multiplayer() -> void:
+func _show_multiplayer(hosting: bool = false) -> void:
 	screen = "multiplayer"
 	var col := _root()
-	_setup_header(col, "MULTIPLAYER")
+	_setup_header(col, "HOST GAME" if hosting else "JOIN GAME")
 	var panel := _panel()
 	col.add_child(panel)
 	var form := VBoxContainer.new()
@@ -1043,16 +1067,17 @@ func _show_multiplayer() -> void:
 	name_edit.text = str(network.get("display_name"))
 	name_edit.max_length = 24
 	form.add_child(name_edit)
-	form.add_child(_text("HOST IP ADDRESS", 13, MUTED))
 	address_edit = LineEdit.new()
 	address_edit.text = saved_ip
+	if not hosting:
+		form.add_child(_text("HOST IP ADDRESS", 13, MUTED))
 	form.add_child(address_edit)
-	var buttons := HBoxContainer.new()
-	form.add_child(buttons)
-	buttons.add_child(_button("HOST GAME", _host))
-	buttons.add_child(_button("JOIN GAME", _join))
+	address_edit.visible = not hosting
+	form.add_child(_button("HOST GAME" if hosting else "JOIN GAME", _host if hosting else _join))
 	multiplayer_status_label = _text(str(network.get("status")), 14, MUTED)
 	form.add_child(multiplayer_status_label)
+	if hosting:
+		return
 	var browser_panel := _panel()
 	browser_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	col.add_child(browser_panel)
@@ -1105,9 +1130,8 @@ func _join_discovered(address: String) -> void:
 	_join()
 
 func _host() -> void:
-	saved_ip = address_edit.text
 	if not bool(network.call("host_game", name_edit.text)):
-		_show_multiplayer()
+		_show_multiplayer(true)
 
 func _join() -> void:
 	saved_ip = address_edit.text

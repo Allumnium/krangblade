@@ -4,7 +4,7 @@ A real-time space strategy game of civilization, trade, diplomacy and conquest.
 
 ## Play
 
-Open `project.godot` in Godot 4.7.2 and run the project (Compatibility renderer). Choose **Tutorial** to learn the controls, **Single Player** for an offline match, or **Multiplayer** to host or join. Direct IP uses ENet on UDP 24567; LAN discovery uses UDP 24568. Steam is not required.
+Open `project.godot` in Godot 4.7.2 and run the project (Compatibility renderer). **Single Player** opens Campaign, Skirmish, Tutorial, and Load Game. **Multiplayer** offers Host Game and Join Game. Direct IP uses ENet on UDP 24567; LAN discovery uses UDP 24568. Steam is not required.
 
 - **Crown of the Sun:** Compete for Imperial favor, destroy the walled Imperial capital, or outlast the other factions. The capital has cannons at its perimeter and in its interior.
 - **Conquest:** Hold 60% of the star systems for 60 consecutive seconds or be the last surviving faction. No Empire or pirates.

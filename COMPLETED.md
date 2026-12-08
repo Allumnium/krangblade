@@ -1,5 +1,9 @@
 # Solarchy — completed work
 
+## Menu and saved games
+
+- 2026-12-08 - v0.239.3: Grouped solo and network actions in right-hand submenus. Solo menus suspend simulation ticks across their dialogs without changing game speed. Clarified resume and exit; added save filters, local timestamps, and confirmed deletion of manual saves. Verified save compatibility and the 1024×680 menu flow on private Xvfb.
+
 ## Fortifications
 
 - 2026-12-07 - v0.239.2: Gave walls armored spans, larger pylons, and matching placement previews. Moved existing Imperial cannons onto the inner face of the capital perimeter while retaining inner defenses. Verified 24 Crown layouts, wall movement and weapon blocking, two-peer Crown replication, and overview/tactical rendering and picking on private Xvfb.
