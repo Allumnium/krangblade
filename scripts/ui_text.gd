@@ -100,26 +100,34 @@ static func signed_yield(value: float) -> String:
 	var number: String = "%+.4f" % value if absf(value) < 0.001 else ("%+.3f" % value if absf(value) < 0.1 else "%+.2f" % value)
 	return number.rstrip("0").trim_suffix(".")
 
-static func attachment_effect(state: Dictionary, system: Dictionary, kind: String, level: int = 1) -> String:
+static func attachment_effect(state: Dictionary, system: Dictionary, kind: String, level: int = 1, preview: bool = false) -> String:
 	match kind:
 		"industry", ECONOMY.INCUBATOR:
 			var resource: String = "Metals" if kind == "industry" else "Crystals"
 			if kind == ECONOMY.INCUBATOR and not ECONOMY.production_available(system, resource):
-				return "Produces Crystals; requires a Crystal deposit."
-			return "Produces %s %s/s." % [resource_amount(ECONOMY.attachment_production_per_level(system, resource) * level, 2), resource]
+				return "Requires a {crystals} deposit."
+			var icon: String = "{metals}" if kind == "industry" else "{crystals}"
+			return "Produces %s %s/s" % [icon, resource_amount(ECONOMY.attachment_production_per_level(system, resource) * level, 2)]
 		"agriculture":
-			return agriculture_effect(level)
+			var growth: float = ECONOMY.AGRICULTURE_POPULATION_GROWTH * level
+			var tax_gain: float = ECONOMY.station_resident_tax(system, growth)
+			return "%s\nEach growth sec: {credit} +%s/s tax\n%s" % [agriculture_effect(level), String.num(tax_gain, 4), _tax_at_capacity(system, ECONOMY.station_population_capacity(system))]
 		"habitation":
-			return habitation_effect(level)
+			var extra: float = ECONOMY.HABITATION_POPULATION_CAPACITY * level
+			var capacity: float = ECONOMY.station_population_capacity(system) + (extra if preview else 0.0)
+			return "%s\n%s ({credit} %s/s)" % [habitation_effect(level), _tax_at_capacity(system, capacity), signed_yield(ECONOMY.station_resident_tax(system, extra))]
 		"warehouse":
-			return "+%.0f base storage each for Metals and Crystals." % (ECONOMY.WAREHOUSE_CAPACITY_PER_LEVEL * level)
+			return "Storage: +%.0f each {metals} {crystals}" % (ECONOMY.WAREHOUSE_CAPACITY_PER_LEVEL * level)
 		"laboratory":
-			return "Advances active research: %s RP/s\nUses %s local Crystals/s." % [resource_amount(ECONOMY.research_points_per_second(state, int(system["owner"])) * level, 2), resource_amount(ECONOMY.RESEARCH_CRYSTALS_PER_SECOND * level, 2)]
+			return "Research: %s RP/s\nUses {crystals} %s/s locally" % [resource_amount(ECONOMY.research_points_per_second(state, int(system["owner"])) * level, 2), resource_amount(ECONOMY.RESEARCH_CRYSTALS_PER_SECOND * level, 2)]
 		"fortification":
 			return "Fires at hostiles: %.0f damage/shot · %.0f range." % [ECONOMY.PDS_DAMAGE * level, ECONOMY.PDS_RANGE]
 		"shipyard":
 			return "Builds ships up to %s size. Upgrade for larger hulls." % ECONOMY.size_name(ECONOMY.max_size(level))
 	return ""
+
+static func _tax_at_capacity(system: Dictionary, capacity: float) -> String:
+	return "Tax at %.0f cap: {credit} %s/s" % [capacity, resource_amount(ECONOMY.station_resident_tax(system, capacity), 2)]
 
 static func permanent_station_blocker(p: Dictionary, key: String) -> String:
 	if key in ECONOMY.RESOURCES or key == "pds":

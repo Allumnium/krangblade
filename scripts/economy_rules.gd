@@ -1744,13 +1744,19 @@ static func _accrue_base_galactic_income(state: Dictionary, dt: float) -> void:
 			credits[owner] = float(credits[owner]) + BASE_GALACTIC_INCOME * dt
 			_stat_add(state, int(owner), "income", BASE_GALACTIC_INCOME * dt)
 
+static func station_resident_tax(station: Dictionary, residents: float) -> float:
+	return _resident_tax_for_population(residents, _rank_factor(station, "rank_tax", 0.05))
+
+static func _resident_tax_for_population(residents: float, factor: float) -> float:
+	return maxf(0.0, residents) * RESIDENT_TAX_RATE * factor
+
 static func resident_tax_income(state: Dictionary, player: int) -> float:
 	var total: float = 0.0
 	if player <= 0 or not state.get("galactic_credits", {}).has(player):
 		return total
 	for planet in state.get("planets", []):
 		if int(planet["owner"]) == player:
-			total += maxf(0.0, float(planet["population"])) * RESIDENT_TAX_RATE * _rank_factor(planet, "rank_tax", 0.05)
+			total += station_resident_tax(planet, float(planet["population"]))
 	return total
 
 # One pass over systems, independent of fleet size. Use starting residents
@@ -1767,7 +1773,7 @@ static func _accrue_resident_taxes(state: Dictionary, dt: float, bases: Dictiona
 		if owner > 0 and credits.has(owner):
 			var basis: Dictionary = bases.get(index, {})
 			var factor: float = _rank_factor(planet, "rank_tax", 0.05) if basis.is_empty() else float(basis["tax"])
-			var income: float = maxf(0.0, float(planet["population"])) * RESIDENT_TAX_RATE * factor * dt
+			var income: float = _resident_tax_for_population(float(planet["population"]), factor) * dt
 			credits[owner] = float(credits[owner]) + income
 			_stat_add(state, owner, "income", income)
 

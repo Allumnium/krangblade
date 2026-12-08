@@ -138,6 +138,11 @@ func _test_station_population_growth() -> void:
 	ECON._grow_station_populations(state, 37.5)
 	assert(is_equal_approx(float(home["population"]), 600.0))
 	assert(is_equal_approx(ECON.resident_tax_income(state, 1), 30.0))
+	home["conquest_rewards"] = ["rank_tax"]
+	var cap_tax: float = ECON.station_resident_tax(home, ECON.station_population_capacity(home))
+	assert(is_equal_approx(cap_tax, 31.5))
+	assert(is_equal_approx(cap_tax, ECON.resident_tax_income(state, 1)))
+	home.erase("conquest_rewards")
 	state["fog_of_war"] = false
 	var graph: Dictionary = ECON.military_graph(state)
 	var field_node: int = int(graph["system_count"])
