@@ -123,6 +123,8 @@ func draw_destructions(viewport_bounds: Rect2, visual_clock: float, ship_scale: 
 		var fade: float = clampf(1.0 - age / DESTRUCTION_LIFETIME, 0.0, 1.0)
 		if fade <= 0.0:
 			continue
+		if not bool(effect["structure"]):
+			world_batches.queue_ship_explosion_flash(point, scale, age)
 		# Local forward and lateral match the original hull transform.
 		var forward: Vector2 = Vector2.from_angle(float(effect["angle"])) * scale
 		var lateral: Vector2 = forward.orthogonal()
