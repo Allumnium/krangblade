@@ -3,7 +3,7 @@
 Observations and proposals are not approved work; agreed tasks belong in [TODO.md](TODO.md). [THOUGHTS_ARCHIVE.md](THOUGHTS_ARCHIVE.md) preserves resolved observations, superseded designs and consolidated version history. Older notes below can still contain useful open questions; their historical version and validation status do not describe current main.
 
 - Save timestamps use the viewing client's current offset. Historical daylight-saving offsets can differ; keep UTC on disk so a future date-aware formatter can correct that without migrating saves.
-- Audio mix: ordinary shield hits and generic clicks are silent. Compare the new title flyby engines against the menu score and listen for launch chatter during dense battles before changing levels or cadence.
+- Audio mix: ordinary shield hits and generic clicks are silent. Compare title flyby engines and rare skirmish cues against the menu score and listen for launch chatter during dense battles before changing levels or cadence.
 - Star-centered station trial: compare the station silhouette and port markers against the sun at different zoom levels. Mining and docking distances changed; compare opening logistics in play before deciding whether to keep the trial.
 - Pause menu at 1024×680: the panel leaves a large gap between its action list and Resume Game. Consider sizing the panel to its contents in a separate layout pass.
 - Menu glint: the sweep still uses the control rectangle rather than the artwork silhouette. Check for spill across the bevels if the sweep gets brighter or wider in a later pass.

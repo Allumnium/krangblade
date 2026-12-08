@@ -101,6 +101,7 @@ const REWARD_NOTES: Dictionary = {
 }
 const REWARD_ORDER: Array[String] = ["", "notice", "objective_complete", "objective_first"]
 const MENU_CUES: Array[String] = ["menu_hover", "menu_accept", "menu_panel_open", "select"]
+const MENU_WORLD_CUES: Array[String] = ["blaster", "explosion_tiny"]
 var menu_only: bool = false
 var streams: Dictionary = {}
 var world_pool: Array[Dictionary] = []
@@ -132,7 +133,7 @@ var arena_down_count: int = 0
 func _ready() -> void:
 	rng.randomize()
 	for kind in CUES:
-		if menu_only and not MENU_CUES.has(kind):
+		if menu_only and not (MENU_CUES.has(kind) or MENU_WORLD_CUES.has(kind)):
 			continue
 		var replacement: AudioStream
 		for extension in ["wav", "mp3"]:
@@ -172,10 +173,10 @@ func _ready() -> void:
 	var thrust_stream: AudioStreamMP3 = THRUST_LOOP.duplicate() as AudioStreamMP3
 	thrust_stream.loop = true
 	thrust_player.stream = thrust_stream
+	for i in range(4 if menu_only else WORLD_VOICES):
+		world_pool.append({"player": _new_spatial_player(), "kind": "", "gain": 0.0, "priority": 0, "point": null})
 	if menu_only:
 		return
-	for i in range(WORLD_VOICES):
-		world_pool.append({"player": _new_spatial_player(), "kind": "", "gain": 0.0, "priority": 0, "point": null})
 	mining_player = _new_spatial_player()
 	mining_player.volume_db = -80.0
 	var loop: AudioStreamMP3 = MINING_LOOP.duplicate() as AudioStreamMP3
@@ -183,6 +184,10 @@ func _ready() -> void:
 	mining_player.stream = loop
 	if loop.get_length() <= 0.0:
 		push_error("Mining laser MP3 has no playable duration.")
+
+func stop_world_cues() -> void:
+	for voice in world_pool:
+		voice["player"].stop()
 
 # Public arena event contract: the arena presentation calls reset on entry
 # (with the current sequence when joining an already-running round), then
@@ -295,6 +300,8 @@ func set_world_view(center: Vector2, radius: float, zoom_level: float, projectio
 			continue
 		var point: Vector2 = voice["point"]
 		_position_voice(player, point)
+		if menu_only:
+			continue
 		var kind: String = voice["kind"]
 		var distance: float = point.distance_to(center)
 		var gain: float = weapon_spatial_gain(distance, radius, zoom_level) if kind in ["laser", "blaster", "missile"] else spatial_gain(distance, radius, zoom_level)
