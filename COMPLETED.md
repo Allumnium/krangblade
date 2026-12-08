@@ -1,11 +1,16 @@
 # Solarchy — completed work
 
+## Map generation
+
+- 2026-12-08 - v0.243.3: Traced large, optional nebulae from a seeded Perlin field and rejected clouds too close to stars, starts or gates. Verified generated outlines, native rendering, campaign behavior, saves, and two-peer regional replication.
+
 ## Stations
 
 - 2026-12-08 - v0.242.1: Trialed stations fixed over their stars while the hulls and ports still rotate. Verified colony deployment, mining and docking, native rendering and picking, and two-peer save restore. Kept the trial in its own change for easy reversion.
 
 ## Menu and saved games
 
+- 2026-12-08 - v0.243.3: Enlarged title lettering by about 30% and title navigation by 50%; reduced the yellow splash by about 30%. Verified both expanded menus at 1024×680 and 1440×900 and fixed the deferred highlight callback for buttons freed during menu transitions.
 - 2026-12-08 - v0.243.2: Removed generic click and menu-hover cues; kept panel and confirmation sounds. Verified `queueAdd` for actual Options changes in the title menu and paused match, once at the end of a slider drag, with Effects mute respected. Production queue cues are unchanged.
 - 2026-12-08 - v0.243.1: Made the shared red confirmation panel opaque while retaining its bevel and outer glow. Verified no bleed-through in native campaign deletion and solo exit dialogs, with Cancel, Back and Resume unchanged.
 - 2026-12-08 - v0.243.0: Varied title-screen flight paths and rosters and staged one skirmish per shuffled dozen events. Verified hulls clear the screen before the 4–20 second gap, native rendering and combat cue playback, and cleanup on navigation.

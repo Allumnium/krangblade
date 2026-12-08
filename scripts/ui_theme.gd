@@ -335,14 +335,15 @@ static func menu_feedback(node: Node, play_cue: Callable) -> void:
 			node.confirmed.connect(play_cue.bind("menu_accept"))
 	elif node is Button:
 		var button: Button = node
-		_install_button_light.call_deferred(button)
+		_install_button_light.call_deferred(button.get_instance_id())
 		if button.has_meta("menu_press_cue"):
 			button.pressed.connect(func() -> void:
 				var cue: String = button.get_meta("menu_press_cue", "")
 				if not cue.is_empty():
 					play_cue.call(cue))
 
-static func _install_button_light(button: Button) -> void:
+static func _install_button_light(button_id: int) -> void:
+	var button := instance_from_id(button_id) as Button
 	if not is_instance_valid(button) or not button.is_inside_tree():
 		return
 	var light := _menu_light(button, false)

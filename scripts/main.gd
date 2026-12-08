@@ -305,11 +305,11 @@ func _show_menu() -> void:
 	navigation.add_theme_constant_override("separation", 16)
 	center.add_child(navigation)
 	var actions := VBoxContainer.new()
-	actions.custom_minimum_size.x = 170
+	actions.custom_minimum_size.x = 255
 	actions.add_theme_constant_override("separation", 12)
 	navigation.add_child(actions)
 	var submenu_space := VBoxContainer.new()
-	submenu_space.custom_minimum_size.x = 205
+	submenu_space.custom_minimum_size.x = 308
 	navigation.add_child(submenu_space)
 	var submenu := _panel()
 	submenu.hide()
@@ -317,16 +317,16 @@ func _show_menu() -> void:
 	var choices := VBoxContainer.new()
 	choices.add_theme_constant_override("separation", 8)
 	submenu.add_child(choices)
-	var single := _button("SINGLE PLAYER", func() -> void: _expand_menu(submenu, choices, [
+	var single := _title_button("SINGLE PLAYER", func() -> void: _expand_menu(submenu, choices, [
 		["Campaign", _show_campaign_menu], ["Skirmish", _show_solo_setup],
 		["Tutorial", _start_tutorial], ["Load Game", _open_saved_games]]), "menu_panel_open")
 	actions.add_child(single)
-	actions.add_child(_button("MULTIPLAYER", func() -> void: _expand_menu(submenu, choices, [
+	actions.add_child(_title_button("MULTIPLAYER", func() -> void: _expand_menu(submenu, choices, [
 		["Host Game", _show_multiplayer.bind(true)], ["Join Game", _show_multiplayer],
 		["Host Saved Game", _show_multiplayer.bind(true, true)]]), "menu_panel_open"))
-	actions.add_child(_button("OPTIONS", _open_settings))
-	actions.add_child(_button("CODEX", _open_codex))
-	actions.add_child(_button("QUIT", func() -> void: get_tree().quit()))
+	actions.add_child(_title_button("OPTIONS", _open_settings))
+	actions.add_child(_title_button("CODEX", _open_codex))
+	actions.add_child(_title_button("QUIT", func() -> void: get_tree().quit()))
 	col.add_spacer(false)
 	var version_label := _text("v%s" % str(ProjectSettings.get_setting("application/config/version")), 12, MUTED)
 	version_label.name = "GameVersion"
@@ -334,12 +334,18 @@ func _show_menu() -> void:
 	col.add_child(version_label)
 	single.grab_focus()
 
+func _title_button(title: String, handler: Callable, cue: String = "") -> Button:
+	var button := _button(title, handler, cue)
+	button.custom_minimum_size *= 1.5
+	button.add_theme_font_size_override("font_size", roundi(HUD.MENU_BUTTON_FONT_SIZE * 1.5))
+	return button
+
 func _expand_menu(panel: PanelContainer, choices: VBoxContainer, entries: Array) -> void:
 	for child in choices.get_children():
 		choices.remove_child(child)
 		child.queue_free()
 	for entry in entries:
-		choices.add_child(_button(entry[0], entry[1]))
+		choices.add_child(_title_button(entry[0], entry[1]))
 	panel.show()
 	(choices.get_child(0) as Button).grab_focus()
 
@@ -348,25 +354,25 @@ func _build_menu_brand(parent: VBoxContainer) -> void:
 	brand.add_theme_constant_override("separation", 3)
 	parent.add_child(brand)
 	var name_parts: PackedStringArray = str(ProjectSettings.get_setting("application/config/name")).split(" - ", false, 1)
-	var title := _text(name_parts[0].to_upper(), 58, HUD.ACCENT)
+	var title := _text(name_parts[0].to_upper(), 75, HUD.ACCENT)
 	title.add_theme_font_override("font", HUD.DISPLAY_FONT)
 	title.name = "GameTitle"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	brand.add_child(title)
 	if name_parts.size() > 1:
-		var subtitle := _text(name_parts[1].to_upper(), 25, HUD.ACCENT)
+		var subtitle := _text(name_parts[1].to_upper(), 33, HUD.ACCENT)
 		subtitle.add_theme_font_override("font", HUD.DISPLAY_FONT)
 		subtitle.name = "GameSubtitle"
 		subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		subtitle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		brand.add_child(subtitle)
 	# Reserve fixed layout space; animate only the label's visual transform.
-	var splash := _text(MENU_SPLASHES.pick_random(), 38, Color("#ffdc62"))
+	var splash := _text(MENU_SPLASHES.pick_random(), 27, Color("#ffdc62"))
 	splash.name = "MenuSplash"
 	splash.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	splash.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	splash.custom_minimum_size.y = 116.0
+	splash.custom_minimum_size.y = 54.0
 	splash.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	splash.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	splash.add_theme_color_override("font_outline_color", Color("#37250d"))
