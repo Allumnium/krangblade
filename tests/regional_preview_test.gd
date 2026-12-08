@@ -280,6 +280,19 @@ func _test_nebula_effects() -> void:
 	assert(not E.vision_rows_has(cloud_rows, E.vision_cell(neighbor)))
 	assert(not E.vision_rows_has(cloud_rows, E.vision_cell(center - Vector2(1100, 0))))
 	assert(E.ship_visible_to_team(state, enemy, 1))
+	var combat_frame = E.COMBAT_FRAME.new()
+	combat_frame.positions[2] = enemy["position"]
+	combat_frame.team_by_id[2] = 2
+	combat_frame.by_id[2] = enemy
+	assert(E._stance_valid(state, combat_frame, 1, 2, scout["position"]))
+	enemy["cloaked"] = true
+	assert(not E._stance_valid(state, combat_frame, 1, 2, scout["position"]), "Cloud witness reuse must not cache cloak visibility.")
+	enemy.erase("cloaked")
+	var next_combat_frame = E.COMBAT_FRAME.new()
+	next_combat_frame.positions[2] = enemy["position"]
+	next_combat_frame.team_by_id[2] = 2
+	next_combat_frame.by_id[2] = enemy
+	assert(not E._stance_valid({"map": map_data, "teams": state["teams"], "ships": [enemy]}, next_combat_frame, 1, 2, scout["position"]), "A new combat pass cannot retain an absent witness.")
 	assert(not E.vision_rows_has(rows, E.vision_cell(neighbor)))
 	enemy["position"] = neighbor
 	assert(not E.ship_visible_to_team(state, enemy, 1))

@@ -44,6 +44,10 @@ var stance_cells: Dictionary = {}
 var stance_cells_ready: bool = false
 var stance_neighborhoods: Dictionary = {}
 var stance_neighborhood_entries: int = 0
+# Target and viewer team -> same-cloud witness result. Hull health is
+# unchanged until damage settlement; live cloak checks are not cached.
+var has_nebulae: bool = true
+var cloud_witnesses: Dictionary = {}
 
 # Simultaneous damage accumulation and lethal-hit attribution.
 var damage: Dictionary = {}
