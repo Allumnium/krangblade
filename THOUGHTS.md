@@ -3,6 +3,7 @@
 Observations and proposals are not approved work; agreed tasks belong in [TODO.md](TODO.md). [THOUGHTS_ARCHIVE.md](THOUGHTS_ARCHIVE.md) preserves resolved observations, superseded designs and consolidated version history. Older notes below can still contain useful open questions; their historical version and validation status do not describe current main.
 
 - Save timestamps use the viewing client's current offset. Historical daylight-saving offsets can differ; keep UTC on disk so a future date-aware formatter can correct that without migrating saves.
+- Existing validation failure: the v0.240.0 main run's peaceful-combat fixture reads a missing `guard_circle_contact` field. Investigate that fixture separately from the save and lobby work.
 - Imperial capital siege: Check whether the perimeter guns reward choosing an approach without subjecting ships to unavoidable fire as they exit the gateway. Placement and replication are verified; siege balance is not.
 - Constrained command card: At 1024x680 the last row can clip the bottom of the Disband caption. Check the deck's scroll affordance and reserved height before changing fixed command slots or icon meanings.
 - Chapter 1 first-play pacing: The gate evacuation through alternate-gate victory takes about 254 simulation seconds on the scripted route. In timed first plays, watch whether players assemble the escort before moving the transport, notice both Vesper escape routes, and follow the post-rescue bearing without a hint.

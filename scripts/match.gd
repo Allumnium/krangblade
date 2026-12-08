@@ -1079,9 +1079,11 @@ func _build_match_dialogs() -> void:
 	menu_actions.add_theme_constant_override("separation", 8)
 	match_menu.add_child(menu_actions)
 	menu_actions.add_child(_label("Game menu", 20))
-	if bool(session.get("is_solo")):
+	if bool(session.get("is_solo")) or multiplayer.is_server():
 		menu_save = _menu_button(menu_actions, "Save game", &"save")
+	if bool(session.get("is_solo")):
 		menu_load = _menu_button(menu_actions, "Load game", &"load")
+	if is_instance_valid(menu_save):
 		save_browser = preload("res://scripts/save_browser.gd").new()
 		save_browser.theme = theme
 		add_child(save_browser)
@@ -4228,7 +4230,7 @@ func _planet() -> Dictionary:
 	return fog_state.system_view(state, selected, _map_size())
 
 func _me() -> int:
-	return 1 if bool(session.get("is_solo")) else multiplayer.get_unique_id()
+	return session.call("local_faction_id")
 
 func _operation(kind: String, target: String = "") -> void:
 	if building_selection_kind == "station" and selected_buildings.size() > 1:
@@ -4767,6 +4769,7 @@ func _show_game_menu() -> void:
 	session.call("set_solo_menu_paused", true)
 	if is_instance_valid(menu_save):
 		menu_save.disabled = not session.call("can_save_game")
+	if is_instance_valid(menu_load):
 		menu_load.disabled = not session.call("can_load_game")
 	match_menu.popup_centered()
 	match_menu.get_ok_button().grab_focus()

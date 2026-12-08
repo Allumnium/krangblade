@@ -106,7 +106,7 @@ jobs:
                   same_config = without_version(base) == without_version(head)
                   eligible = eligible and same_config
                   fast = fast and same_config
-          cases = [{"count": 2, "mode": "normal"}, {"count": 2, "mode": "threaded"}, {"count": 2, "mode": "individual"}]
+          cases = [{"count": 2, "mode": "normal"}, {"count": 2, "mode": "threaded"}, {"count": 2, "mode": "individual"}, {"count": 2, "mode": "restore"}, {"count": 3, "mode": "restore"}]
           if not fast:
               cases += [{"count": 3, "mode": "normal"}, {"count": 3, "mode": "threaded"}, {"count": 3, "mode": "individual"}, {"count": 2, "mode": "regional"}, {"count": 3, "mode": "regional"}, {"count": 2, "mode": "regional-crown"}, {"count": 3, "mode": "regional-crown"}, {"count": 2, "mode": "drop-loading"}, {"count": 2, "mode": "host-leave"}]
           if os.environ["EVENT"] == "workflow_dispatch":
@@ -276,11 +276,13 @@ jobs:
             elif ((count >= 3)); then deadline="200s"
             elif [[ "$mode" == "regional-crown" ]]; then deadline="125s"
             fi
-            timeout "$deadline" godot --headless --max-fps 60 --path . --script res://tests/network_smoke.gd -- host "$count" "$mode" > "/tmp/host-$count-$mode.log" 2>&1 &
+            local script="res://tests/network_smoke.gd"
+            if [[ "$mode" == "restore" ]]; then script="res://tests/network_restore_test.gd"; fi
+            timeout "$deadline" godot --headless --max-fps 60 --path . --script "$script" -- host "$count" "$mode" > "/tmp/host-$count-$mode.log" 2>&1 &
             pids="$pids $!"
             sleep 1
             for ((n=1;n<count;n++)); do
-              timeout "$deadline" godot --headless --max-fps 60 --path . --script res://tests/network_smoke.gd -- client "$count" "$n" "$mode" > "/tmp/client-$count-$mode-$n.log" 2>&1 &
+              timeout "$deadline" godot --headless --max-fps 60 --path . --script "$script" -- client "$count" "$n" "$mode" > "/tmp/client-$count-$mode-$n.log" 2>&1 &
               pids="$pids $!"
             done
             for pid in $pids; do
@@ -290,6 +292,7 @@ jobs:
               echo "--- $log ---"
               cat "$log"
               grep -q "PASS: network" "$log" || failures=1
+              if [[ "$mode" == "restore" ]] && grep -q "SCRIPT ERROR:" "$log"; then failures=1; fi
             done
             test "$failures" -eq 0
           }

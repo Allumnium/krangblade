@@ -67,6 +67,14 @@ var campaign_preview_return: Dictionary = {}
 var restored_game: bool = false
 var _campaign_frontier: int = 0
 var campaign_run_id: String = SAVES.LEGACY_RUN
+var restore_title: String = ""
+var restore_occupants: Dictionary = {}
+var _restore_guests: Dictionary = {}
+var _restore_state: Dictionary = {}
+var _restore_seats: Dictionary = {}
+var _restore_connections: Dictionary = {}
+var _local_restore_seat: int = 0
+var _network_save_roster_complete: bool = true
 var _campaign_checkpoint_key: String = ""
 var _save_pending: bool = false
 var game_mode: String = RULES.MODE_RTS
@@ -196,7 +204,9 @@ func take_campaign_preview_return() -> Dictionary:
 	return result
 
 func can_save_game() -> bool:
-	return (is_solo and phase == "match" and game_mode in [RULES.MODE_RTS, RULES.MODE_CONQUEST]
+	var owns_match: bool = is_solo or (multiplayer.is_server() and _network_save_roster_complete
+		and not _connected_guests().is_empty())
+	return (owns_match and phase == "match" and game_mode in [RULES.MODE_RTS, RULES.MODE_CONQUEST]
 		and campaign_preview_chapter <= ECONOMY.CAMPAIGN_MISSION.PLAYABLE_CHAPTERS
 		and not economy.is_empty() and economy.get("match_result", {}).is_empty())
 
@@ -234,10 +244,14 @@ func request_save_game(slot: String, display_name: String) -> void:
 func _save_payload(state: Dictionary) -> Dictionary:
 	return {"state": state, "players": players, "mode": game_mode, "layout": map_layout,
 		"pirates": pirate_level, "settings": map_settings, "seed": lobby_map_seed,
-		"tutorial": tutorial_active, "chapter": campaign_preview_chapter, "run_id": campaign_run_id}
+		"tutorial": tutorial_active, "chapter": campaign_preview_chapter, "run_id": campaign_run_id,
+		"multiplayer": not is_solo}
 
 func _finish_save_game(slot: String, display_name: String, state: Dictionary) -> void:
 	_save_pending = false
+	if not is_solo and not _network_save_roster_complete:
+		save_finished.emit("Cannot save after a player disconnects.", false)
+		return
 	if not state.get("match_result", {}).is_empty():
 		save_finished.emit("Cannot save a finished match.", false)
 		return
@@ -285,6 +299,8 @@ func load_game(slot: String, expected_chapter: int = -1) -> String:
 		return str(saved["error"])
 	if not _valid_saved_game(saved):
 		return "Save is damaged or incompatible."
+	if saved.get("multiplayer", false):
+		return "Open this save from Multiplayer."
 	var chapter: int = saved["chapter"]
 	if expected_chapter >= 0 and chapter != expected_chapter:
 		return "Checkpoint belongs to another mission."
@@ -323,6 +339,8 @@ func _valid_saved_game(saved: Dictionary) -> bool:
 	if not saved.get("seed") is int or not saved.get("settings") is Dictionary or not saved.get("tutorial") is bool:
 		return false
 	if saved.has("run_id") and not saved["run_id"] is String:
+		return false
+	if saved.has("multiplayer") and not saved["multiplayer"] is bool:
 		return false
 	var map_data: Variant = state.get("map")
 	if not map_data is Dictionary or not state.get("planets") is Array or not state.get("ships") is Array or not state.get("teams") is Dictionary or not state["teams"].has(1):
@@ -427,10 +445,13 @@ func _return_from_solo(briefing_chapter: int = 0) -> void:
 	get_tree().call_deferred("change_scene_to_file", "res://scenes/main.tscn")
 
 func host_game(wanted_name: String) -> bool:
+	return _host_game(wanted_name, {}, "", RULES.MAX_PLAYERS - 1)
+
+func _host_game(wanted_name: String, saved: Dictionary, title: String, guest_capacity: int) -> bool:
 	if phase != "offline":
 		return false
 	var peer := ENetMultiplayerPeer.new()
-	var err: int = peer.create_server(PORT, RULES.MAX_PLAYERS - 1, 3)
+	var err: int = peer.create_server(PORT, guest_capacity, 3)
 	if err != OK:
 		_status("Could not host (error %d). Check UDP %d." % [err, PORT])
 		return false
@@ -443,6 +464,19 @@ func host_game(wanted_name: String) -> bool:
 	lobby_map_seed = int(randi())
 	display_name = _sanitize_name(wanted_name)
 	players = {1: {"name": display_name, "team": 1, "ready": true, "color": 1}}
+	if not saved.is_empty():
+		restore_title = title
+		_restore_state = saved["state"]
+		_restore_seats = saved["players"]
+		_restore_connections = {1: 1}
+		restore_occupants = {1: display_name}
+		players = _restore_seats.duplicate(true)
+		RULES.reset_guest_ready(players)
+		map_layout = saved["layout"]
+		game_mode = saved["mode"]
+		pirate_level = saved["pirates"]
+		map_settings = MAP.normalize_settings(saved["settings"])
+		lobby_map_seed = saved["seed"]
 	history.clear()
 	last_message.clear()
 	round_id = 0
@@ -452,10 +486,88 @@ func host_game(wanted_name: String) -> bool:
 	if discovery_host.bind(DISCOVERY_PORT, "0.0.0.0") != OK:
 		discovery_host = null
 	_set_phase("lobby")
-	_status("Waiting for players (2–8 required to start).")
+	_status("" if not saved.is_empty() else "Waiting for players (2–%d required to start)." % RULES.MAX_PLAYERS)
 	roster_changed.emit()
 	chat_changed.emit()
 	return true
+
+func host_saved_game(slot: String, wanted_name: String) -> String:
+	if phase != "offline" or not SAVES.valid_manual_slot(slot):
+		return "Cannot host this save now."
+	var saved := SAVES.load_match(slot)
+	if saved.is_empty():
+		return "Save not found."
+	if saved.has("error"):
+		return str(saved["error"])
+	if not _valid_saved_game(saved) or not saved.get("multiplayer", false) or saved["chapter"] != 0 or saved["tutorial"]:
+		return "Not a compatible multiplayer save."
+	var roster: Dictionary = saved["players"]
+	var humans: int = _restore_human_count(roster, saved["state"]["teams"])
+	if humans < 2:
+		return "Saved factions are incompatible."
+	var title: String = SAVES.display_title(slot, SAVES.match_info(slot))
+	if not _host_game(wanted_name, saved, title, humans - 1):
+		return status
+	return ""
+
+func _restore_human_count(roster: Dictionary, teams: Dictionary) -> int:
+	if roster.size() > RULES.MAX_PLAYERS:
+		return 0
+	var humans: int = 0
+	var colors: Dictionary = {}
+	for id in roster:
+		var entry: Variant = roster[id]
+		if not id is int or id < 1 or not entry is Dictionary or not entry.get("name") is String or not entry.get("color") is int or not entry.get("team") is int or not entry.get("ai", false) is bool:
+			return 0
+		var color: int = entry["color"]
+		if color < 1 or color > RULES.MAX_PLAYERS or colors.has(color) or not RULES.valid_team(entry["team"]) or teams.get(id) != entry["team"]:
+			return 0
+		colors[color] = true
+		if not bool(entry.get("ai", false)):
+			humans += 1
+	return 0 if bool(roster[1].get("ai", false)) else humans
+
+func local_faction_id() -> int:
+	if is_solo:
+		return 1
+	return _local_restore_seat if not restore_title.is_empty() and not multiplayer.is_server() else multiplayer.get_unique_id()
+
+func _sender_faction() -> int:
+	return _peer_faction(multiplayer.get_remote_sender_id())
+
+func _peer_faction(peer_id: int) -> int:
+	return peer_id if restore_title.is_empty() else int(_restore_connections.get(peer_id, 0))
+
+func restore_guest_options(faction: int) -> Dictionary:
+	var options: Dictionary = {}
+	for peer_id in _restore_guests:
+		if _peer_faction(peer_id) in [0, faction]:
+			options[peer_id] = _restore_guests[peer_id]
+	return options
+
+func restore_assigned_peer(faction: int) -> int:
+	var peer_id: Variant = _restore_connections.find_key(faction)
+	return 0 if peer_id == null else peer_id
+
+func assign_restore_faction(faction: int, peer_id: int) -> String:
+	if phase != "lobby" or not multiplayer.is_server() or restore_title.is_empty():
+		return "Faction assignment is not available."
+	if faction == 1 or not _restore_seats.has(faction) or bool(_restore_seats[faction].get("ai", false)):
+		return "This faction cannot be reassigned."
+	var prior: int = restore_assigned_peer(faction)
+	if prior == peer_id:
+		return ""
+	if peer_id != 0 and (not _restore_guests.has(peer_id) or _peer_faction(peer_id) != 0):
+		return "This player is unavailable or already assigned."
+	if prior != 0:
+		_restore_connections.erase(prior)
+		restore_occupants.erase(faction)
+	players[faction]["ready"] = false
+	if peer_id != 0:
+		_restore_connections[peer_id] = faction
+		restore_occupants[faction] = _restore_guests[peer_id]
+	_send_roster()
+	return ""
 
 func join_game(wanted_name: String, address: String) -> bool:
 	if phase != "offline":
@@ -506,6 +618,14 @@ func _reset_network() -> void:
 	campaign_run_id = SAVES.LEGACY_RUN
 	_campaign_checkpoint_key = ""
 	_save_pending = false
+	restore_title = ""
+	restore_occupants.clear()
+	_restore_guests.clear()
+	_restore_state.clear()
+	_restore_seats.clear()
+	_restore_connections.clear()
+	_local_restore_seat = 0
+	_network_save_roster_complete = true
 	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
 	players.clear()
 	history.clear()
@@ -551,19 +671,36 @@ func _server_disconnected() -> void:
 func _peer_connected(peer_id: int) -> void:
 	if not multiplayer.is_server():
 		return
-	if phase != "lobby" or players.size() >= RULES.MAX_PLAYERS:
+	if phase != "lobby" or (restore_title.is_empty() and players.size() >= RULES.MAX_PLAYERS):
 		var peer := multiplayer.multiplayer_peer as ENetMultiplayerPeer
 		if peer != null:
 			peer.disconnect_peer(peer_id)
 
 func _peer_disconnected(peer_id: int) -> void:
+	if multiplayer.is_server() and _restore_guests.has(peer_id):
+		var seat: int = _peer_faction(peer_id)
+		_restore_guests.erase(peer_id)
+		_restore_connections.erase(peer_id)
+		last_message.erase(peer_id)
+		if seat > 0:
+			restore_occupants.erase(seat)
+			players[seat]["ready"] = false
+		_clear_peer_replication(peer_id)
+		if phase == "loading":
+			loaded.erase(seat)
+			_abort_loading("A saved faction lost its player. Assign a replacement.")
+		elif phase == "match":
+			_network_save_roster_complete = false
+			_status("A player disconnected. Their faction remains on the map.")
+		else:
+			_status("A player disconnected.")
+		_send_roster()
+		return
 	if not multiplayer.is_server() or not players.has(peer_id):
 		return
 	var name: String = str((players[peer_id] as Dictionary).get("name", "Player"))
 	players.erase(peer_id)
-	snapshot_sent.erase(peer_id)
-	snapshot_pending.erase(peer_id)
-	snapshot_full_only.erase(peer_id)
+	_clear_peer_replication(peer_id)
 	loaded.erase(peer_id)
 	last_message.erase(peer_id)
 	_send_roster()
@@ -576,6 +713,7 @@ func _peer_disconnected(peer_id: int) -> void:
 	elif phase == "lobby":
 		_status("Waiting for players.")
 	elif phase == "match":
+		_network_save_roster_complete = false
 		if game_mode == RULES.MODE_ARENA:
 			ARENA.disconnect_marine(arena, peer_id)
 			arena_inputs.erase(peer_id)
@@ -584,12 +722,25 @@ func _peer_disconnected(peer_id: int) -> void:
 		else:
 			_status("%s disconnected; their territory remains on the map." % name)
 
+func _clear_peer_replication(peer_id: int) -> void:
+	snapshot_sent.erase(peer_id)
+	snapshot_pending.erase(peer_id)
+	snapshot_full_only.erase(peer_id)
+
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_register(wanted_name: String) -> void:
 	if not multiplayer.is_server():
 		return
 	var sender: int = multiplayer.get_remote_sender_id()
 	if phase != "lobby" or not multiplayer.get_peers().has(sender):
+		return
+	if not restore_title.is_empty():
+		if _restore_guests.has(sender):
+			return
+		_restore_guests[sender] = _sanitize_name(wanted_name)
+		_rpc_history.rpc_id(sender, history)
+		_send_roster()
+		_system_message("%s joined." % _restore_guests[sender])
 		return
 	if not players.has(sender) and players.size() >= RULES.MAX_PLAYERS:
 		return
@@ -614,7 +765,7 @@ func _connected_guests() -> Array[int]:
 	if peer == null:
 		return ids
 	for id in multiplayer.get_peers():
-		if not players.has(id):
+		if not (players.has(id) if restore_title.is_empty() else _restore_guests.has(id)):
 			continue
 		var connection: ENetPacketPeer = peer.get_peer(id)
 		if connection != null and connection.get_state() == ENetPacketPeer.STATE_CONNECTED:
@@ -626,11 +777,11 @@ func _send_roster() -> void:
 		return
 	var snapshot: Dictionary = players.duplicate(true)
 	for id in _connected_guests():
-		_rpc_roster.rpc_id(id, snapshot, map_layout, lobby_map_seed, game_mode, pirate_level, map_settings)
+		_rpc_roster.rpc_id(id, snapshot, map_layout, lobby_map_seed, game_mode, pirate_level, map_settings, restore_title, restore_occupants, _peer_faction(id))
 	roster_changed.emit()
 
 @rpc("authority", "call_remote", "reliable")
-func _rpc_roster(snapshot: Dictionary, layout: String, seed_value: int, mode: String, pirates: String, settings: Dictionary) -> void:
+func _rpc_roster(snapshot: Dictionary, layout: String, seed_value: int, mode: String, pirates: String, settings: Dictionary, saved_title: String, occupants: Dictionary, saved_seat: int) -> void:
 	if phase == "offline" or not MAP.valid_layout(layout) or not RULES.valid_mode(mode) or not MAP.PIRATE_LEVELS.has(pirates):
 		return
 	map_layout = layout
@@ -638,6 +789,9 @@ func _rpc_roster(snapshot: Dictionary, layout: String, seed_value: int, mode: St
 	pirate_level = pirates
 	map_settings = MAP.normalize_settings(settings)
 	lobby_map_seed = seed_value
+	restore_title = saved_title
+	restore_occupants = occupants
+	_local_restore_seat = saved_seat
 	players = snapshot.duplicate(true)
 	if phase == "connecting":
 		_set_phase("lobby")
@@ -645,7 +799,7 @@ func _rpc_roster(snapshot: Dictionary, layout: String, seed_value: int, mode: St
 	roster_changed.emit()
 
 func choose_game_mode(mode: String) -> void:
-	if phase != "lobby" or not multiplayer.is_server() or not RULES.valid_mode(mode) or mode == game_mode:
+	if phase != "lobby" or not restore_title.is_empty() or not multiplayer.is_server() or not RULES.valid_mode(mode) or mode == game_mode:
 		return
 	game_mode = mode
 	map_layout = MAP.default_layout_for_mode(mode)
@@ -657,7 +811,7 @@ func _match_scene_path() -> String:
 	return "res://scenes/arena.tscn" if game_mode == RULES.MODE_ARENA else "res://scenes/match.tscn"
 
 func choose_map_layout(layout: String) -> void:
-	if phase != "lobby" or not multiplayer.is_server() or MAP.layout_for_mode(layout, game_mode, players.size()) != layout or layout == map_layout:
+	if phase != "lobby" or not restore_title.is_empty() or not multiplayer.is_server() or MAP.layout_for_mode(layout, game_mode, players.size()) != layout or layout == map_layout:
 		return
 	map_layout = layout
 	RULES.reset_guest_ready(players)
@@ -665,7 +819,7 @@ func choose_map_layout(layout: String) -> void:
 	_status("Map layout changed; guests must ready up again.")
 
 func choose_map_setting(key: String, value: String) -> void:
-	if phase != "lobby" or not multiplayer.is_server() or not MAP.MAP_PRESETS.has(key) or not MAP.MAP_PRESETS[key].has(value) or map_settings.get(key) == value:
+	if phase != "lobby" or not restore_title.is_empty() or not multiplayer.is_server() or not MAP.MAP_PRESETS.has(key) or not MAP.MAP_PRESETS[key].has(value) or map_settings.get(key) == value:
 		return
 	map_settings[key] = value
 	RULES.reset_guest_ready(players)
@@ -673,7 +827,7 @@ func choose_map_setting(key: String, value: String) -> void:
 	_status("Game settings changed; guests must ready up again.")
 
 func choose_pirate_level(pirates: String) -> void:
-	if phase != "lobby" or not multiplayer.is_server() or not MAP.PIRATE_LEVELS.has(pirates) or pirates == pirate_level:
+	if phase != "lobby" or not restore_title.is_empty() or not multiplayer.is_server() or not MAP.PIRATE_LEVELS.has(pirates) or pirates == pirate_level:
 		return
 	pirate_level = pirates
 	RULES.reset_guest_ready(players)
@@ -681,7 +835,7 @@ func choose_pirate_level(pirates: String) -> void:
 	_status("Pirate intensity changed; guests must ready up again.")
 
 func choose_lobby_seed(seed_value: int) -> void:
-	if phase != "lobby" or not multiplayer.is_server() or seed_value == lobby_map_seed:
+	if phase != "lobby" or not restore_title.is_empty() or not multiplayer.is_server() or seed_value == lobby_map_seed:
 		return
 	lobby_map_seed = seed_value
 	RULES.reset_guest_ready(players)
@@ -689,7 +843,7 @@ func choose_lobby_seed(seed_value: int) -> void:
 	_status("Map seed changed; guests must ready up again.")
 
 func reroll_lobby_map() -> void:
-	if phase != "lobby" or not multiplayer.is_server():
+	if phase != "lobby" or not restore_title.is_empty() or not multiplayer.is_server():
 		return
 	var new_seed: int = int(randi())
 	if new_seed == lobby_map_seed:
@@ -725,9 +879,16 @@ func stop_lobby_browser() -> void:
 
 func _poll_discovery() -> void:
 	if discovery_host != null:
+		var connected: int = players.size() if restore_title.is_empty() else 1 + _restore_guests.size()
+		var capacity: int = RULES.MAX_PLAYERS
+		if not restore_title.is_empty():
+			capacity = 0
+			for entry: Dictionary in _restore_seats.values():
+				if not bool(entry.get("ai", false)):
+					capacity += 1
 		for i in range(mini(32, discovery_host.get_available_packet_count())):
 			var packet: PackedByteArray = discovery_host.get_packet()
-			if phase != "lobby" or players.size() >= RULES.MAX_PLAYERS or packet.size() > 64:
+			if phase != "lobby" or connected >= capacity or packet.size() > 64:
 				continue
 			var query: String = packet.get_string_from_utf8()
 			if not query.begins_with(DISCOVERY_QUERY):
@@ -735,7 +896,7 @@ func _poll_discovery() -> void:
 			var nonce: String = query.trim_prefix(DISCOVERY_QUERY)
 			if not nonce.is_valid_int():
 				continue
-			var response: Dictionary = {"nonce": nonce, "version": str(ProjectSettings.get_setting("application/config/version")), "name": str(players.get(1, {}).get("name", "Host")), "players": players.size(), "layout": map_layout, "game_mode": game_mode}
+			var response: Dictionary = {"nonce": nonce, "version": str(ProjectSettings.get_setting("application/config/version")), "name": display_name, "players": connected, "layout": map_layout, "game_mode": game_mode}
 			if discovery_host.set_dest_address(discovery_host.get_packet_ip(), discovery_host.get_packet_port()) == OK:
 				discovery_host.put_packet(JSON.stringify(response).to_utf8_buffer())
 	if discovery_browser == null or phase != "offline":
@@ -785,16 +946,16 @@ func _poll_discovery() -> void:
 func toggle_ready() -> void:
 	if phase != "lobby" or multiplayer.is_server():
 		return
-	var mine: Dictionary = players.get(multiplayer.get_unique_id(), {})
+	var mine: Dictionary = players.get(local_faction_id(), {})
 	if not mine.is_empty():
-		_rpc_ready.rpc_id(1, not bool(mine.get("ready", false)))
+		_rpc_ready.rpc_id(1, local_faction_id(), not bool(mine.get("ready", false)))
 
 @rpc("any_peer", "call_remote", "reliable")
-func _rpc_ready(value: bool) -> void:
+func _rpc_ready(expected_faction: int, value: bool) -> void:
 	if not multiplayer.is_server() or phase != "lobby":
 		return
-	var id: int = multiplayer.get_remote_sender_id()
-	if not players.has(id):
+	var id: int = _sender_faction()
+	if id != expected_faction or not players.has(id):
 		return
 	var entry: Dictionary = players[id]
 	entry["ready"] = value
@@ -837,6 +998,8 @@ func _rpc_color(choice: int) -> void:
 		_change_color(multiplayer.get_remote_sender_id(), choice)
 
 func _change_color(id: int, choice: int) -> void:
+	if not restore_title.is_empty():
+		return
 	if not players.has(id) or not RULES.color_available(players, id, choice):
 		_send_roster() # Restore the authoritative selection after a racing request.
 		return
@@ -855,11 +1018,16 @@ func send_chat(value: String) -> void:
 
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_chat_request(value: String) -> void:
-	if multiplayer.is_server() and phase in ["lobby", "match"]:
-		_accept_chat(multiplayer.get_remote_sender_id(), value)
+	if not multiplayer.is_server():
+		return
+	var peer_id: int = multiplayer.get_remote_sender_id()
+	if phase == "lobby" and _restore_guests.has(peer_id):
+		_accept_chat(peer_id, value, _restore_guests[peer_id])
+	elif phase in ["lobby", "match"]:
+		_accept_chat(_peer_faction(peer_id), value)
 
-func _accept_chat(sender: int, value: String) -> void:
-	if phase not in ["lobby", "match"] or not players.has(sender) or bool(players[sender].get("ai", false)) or (phase == "match" and not _connected_match_player(sender)):
+func _accept_chat(sender: int, value: String, lobby_guest_name: String = "") -> void:
+	if phase not in ["lobby", "match"] or (lobby_guest_name.is_empty() and (not players.has(sender) or bool(players[sender].get("ai", false)))) or (phase == "match" and not _connected_match_player(sender)):
 		return
 	var now: int = Time.get_ticks_msec()
 	if now - int(last_message.get(sender, -100000)) < 650:
@@ -868,7 +1036,7 @@ func _accept_chat(sender: int, value: String) -> void:
 	if message.is_empty():
 		return
 	last_message[sender] = now
-	var name: String = str((players[sender] as Dictionary).get("name", "Player"))
+	var name: String = lobby_guest_name if not lobby_guest_name.is_empty() else str(restore_occupants.get(sender, players[sender]["name"]))
 	if phase == "match":
 		if ECONOMY.pirate_aligned(economy, sender):
 			name += " (Pirate)"
@@ -924,6 +1092,8 @@ func _rpc_history(items: Array) -> void:
 
 # AI slots are host-owned roster entries, never ENet peer IDs.
 func add_lobby_ai() -> void:
+	if not restore_title.is_empty():
+		return
 	if not multiplayer.is_server() or phase != "lobby" or players.size() >= RULES.MAX_PLAYERS:
 		return
 	# ENet peer IDs are positive signed 32-bit integers. Allocate bots
@@ -941,6 +1111,8 @@ func add_lobby_ai() -> void:
 	_send_roster()
 
 func remove_lobby_ai(id: int) -> void:
+	if not restore_title.is_empty():
+		return
 	if not multiplayer.is_server() or phase != "lobby" or not players.has(id):
 		return
 	if not bool(players[id].get("ai", false)):
@@ -949,7 +1121,17 @@ func remove_lobby_ai(id: int) -> void:
 	_send_roster()
 
 func can_start() -> bool:
-	return phase == "lobby" and multiplayer.is_server() and RULES.can_start(players) and MAP.layout_for_mode(map_layout, game_mode, players.size()) == map_layout
+	if phase != "lobby" or not multiplayer.is_server() or not RULES.can_start(players):
+		return false
+	if restore_title.is_empty():
+		return MAP.layout_for_mode(map_layout, game_mode, players.size()) == map_layout
+	for peer_id in _restore_guests:
+		if _peer_faction(peer_id) == 0:
+			return false
+	for id in players:
+		if not bool(players[id].get("ai", false)) and not _restore_connections.values().has(id):
+			return false
+	return true
 
 func start_match() -> void:
 	if not can_start():
@@ -960,7 +1142,9 @@ func start_match() -> void:
 	_set_phase("loading")
 	_status("Loading match. Waiting for all players...")
 	load_timer.start()
-	_rpc_prepare.rpc(round_id, snapshot, game_mode)
+	for peer_id in _connected_guests():
+		if _peer_faction(peer_id) > 0:
+			_rpc_prepare.rpc_id(peer_id, round_id, snapshot, game_mode)
 	for id in snapshot:
 		if bool(snapshot[id].get("ai", false)):
 			loaded[id] = true
@@ -970,7 +1154,7 @@ func start_match() -> void:
 func _rpc_prepare(new_round: int, snapshot: Dictionary, mode: String) -> void:
 	if phase != "lobby" or new_round <= round_id or not RULES.valid_mode(mode):
 		return
-	if not snapshot.has(multiplayer.get_unique_id()):
+	if not snapshot.has(local_faction_id()):
 		return
 	if not RULES.can_start(snapshot):
 		return
@@ -1001,8 +1185,9 @@ func match_scene_loaded() -> void:
 func _rpc_loaded(ack_round: int) -> void:
 	if not multiplayer.is_server() or phase != "loading" or ack_round != round_id:
 		return
-	var id: int = multiplayer.get_remote_sender_id()
-	if not players.has(id) or not multiplayer.get_peers().has(id):
+	var peer_id: int = multiplayer.get_remote_sender_id()
+	var id: int = _peer_faction(peer_id)
+	if not players.has(id) or not multiplayer.get_peers().has(peer_id):
 		return
 	loaded[id] = true
 	_maybe_start_match()
@@ -1012,15 +1197,17 @@ func _maybe_start_match() -> void:
 		return
 	load_timer.stop()
 	var snapshot: Dictionary = players.duplicate(true)
+	for id in restore_occupants:
+		snapshot[id]["name"] = restore_occupants[id]
 	var map_seed: int = lobby_map_seed
 	_rpc_begin.rpc(round_id, snapshot, map_seed, map_layout, game_mode, pirate_level, map_settings)
-	_activate_match(snapshot, map_seed)
+	_activate_match(snapshot, map_seed, _restore_state.duplicate(true))
 
 @rpc("authority", "call_remote", "reliable")
 func _rpc_begin(begin_round: int, snapshot: Dictionary, map_seed: int, layout: String, mode: String, pirates: String, settings: Dictionary) -> void:
 	if phase != "loading" or begin_round != round_id or not MAP.valid_layout(layout) or mode != game_mode or not MAP.PIRATE_LEVELS.has(pirates):
 		return
-	if not snapshot.has(multiplayer.get_unique_id()):
+	if not snapshot.has(local_faction_id()):
 		return
 	map_layout = layout
 	pirate_level = pirates
@@ -1072,12 +1259,18 @@ func _activate_match(snapshot: Dictionary, map_seed: int, saved_state: Dictionar
 	diagnostic_sent_bytes = 0
 	diagnostic_received_bytes = 0
 	diagnostic_snapshot_bytes = 0
-	economy = _create_match_economy(map_seed, campaign_fleet) if saved_state.is_empty() else saved_state
+	var awaiting_restore: bool = not restore_title.is_empty() and not multiplayer.is_server()
+	economy = {} if awaiting_restore else (_create_match_economy(map_seed, campaign_fleet) if saved_state.is_empty() else saved_state)
+	restored_game = restored_game or not restore_title.is_empty()
+	_network_save_roster_complete = true
 	if not is_solo and multiplayer.is_server():
 		replication_map_template = (economy["map"] as Dictionary).duplicate(true)
 		replication_planet_template = _planet_template(economy["planets"])
 	_refresh_motion_roster()
-	owners = ECONOMY.planet_teams(economy)
+	if awaiting_restore:
+		owners.clear()
+	else:
+		owners = ECONOMY.planet_teams(economy)
 	if threaded_authority_requested and (is_solo or multiplayer.is_server()):
 		threaded_authority_active = _authority_worker.start(economy)
 		if not threaded_authority_active:
@@ -1167,6 +1360,8 @@ func return_to_lobby() -> void:
 	if not multiplayer.is_server() or phase != "match":
 		return
 	RULES.reset_guest_ready(players)
+	for id in _restore_seats:
+		players[id]["name"] = _restore_seats[id]["name"]
 	_rpc_return.rpc(round_id, players.duplicate(true))
 	_back_to_lobby(players.duplicate(true), "Returned to lobby. Ready up for another match.")
 
@@ -1207,7 +1402,7 @@ func request_colonize(ship_id: int, target: int) -> void:
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_colonize(ship_id: int, target: int) -> void:
 	if multiplayer.is_server():
-		_colonize_for(multiplayer.get_remote_sender_id(), ship_id, target)
+		_colonize_for(_sender_faction(), ship_id, target)
 
 func _colonize_for(id: int, ship_id: int, target: int) -> void:
 	if not _match_peer(id):
@@ -1228,7 +1423,7 @@ func request_fighter_move(ids: Array, target: int, move_only: bool = false) -> v
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_fighter_move(ids: Array, target: int, move_only: bool = false) -> void:
 	if multiplayer.is_server():
-		_fighter_move_for(multiplayer.get_remote_sender_id(), ids, target, move_only)
+		_fighter_move_for(_sender_faction(), ids, target, move_only)
 
 func _fighter_move_for(id: int, ids: Array, target: int, move_only: bool = false) -> void:
 	if not _match_peer(id):
@@ -1249,7 +1444,7 @@ func request_tactical_order(ids: Array, kind: String, target: int) -> void:
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_tactical_order(ids: Array, kind: String, target: int) -> void:
 	if multiplayer.is_server():
-		_tactical_order_for(multiplayer.get_remote_sender_id(), ids, kind, target)
+		_tactical_order_for(_sender_faction(), ids, kind, target)
 
 func _tactical_order_for(id: int, ids: Array, kind: String, target: int) -> void:
 	if not _match_peer(id):
@@ -1270,7 +1465,7 @@ func request_miner_assignment(ids: Array, field: int, chunk: int = -1) -> void:
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_miner_assignment(ids: Array, field: int, chunk: int) -> void:
 	if multiplayer.is_server():
-		_miner_assignment_for(multiplayer.get_remote_sender_id(), ids, field, chunk)
+		_miner_assignment_for(_sender_faction(), ids, field, chunk)
 
 func _miner_assignment_for(id: int, ids: Array, field: int, chunk: int) -> void:
 	if not _match_peer(id):
@@ -1291,7 +1486,7 @@ func request_fighter_hold(ids: Array) -> void:
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_fighter_hold(ids: Array) -> void:
 	if multiplayer.is_server():
-		_fighter_hold_for(multiplayer.get_remote_sender_id(), ids)
+		_fighter_hold_for(_sender_faction(), ids)
 
 func _fighter_hold_for(id: int, ids: Array) -> void:
 	if not _match_peer(id):
@@ -1312,7 +1507,7 @@ func request_local_position(ids: Array, node: int, point: Vector2, move_only: bo
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_local_position(ids: Array, node: int, point: Vector2, move_only: bool = false) -> void:
 	if multiplayer.is_server():
-		_local_position_for(multiplayer.get_remote_sender_id(), ids, node, point, move_only)
+		_local_position_for(_sender_faction(), ids, node, point, move_only)
 
 func _local_position_for(id: int, ids: Array, node: int, point: Vector2, move_only: bool = false) -> void:
 	if not _match_peer(id):
@@ -1333,7 +1528,7 @@ func request_salvage(ids: Array, target: int) -> void:
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_salvage(ids: Array, target: int) -> void:
 	if multiplayer.is_server():
-		_salvage_for(multiplayer.get_remote_sender_id(), ids, target)
+		_salvage_for(_sender_faction(), ids, target)
 
 func _salvage_for(id: int, ids: Array, target: int) -> void:
 	if not _match_peer(id):
@@ -1354,7 +1549,7 @@ func request_unload_cargo(ids: Array) -> void:
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_unload_cargo(ids: Array) -> void:
 	if multiplayer.is_server():
-		_unload_cargo_for(multiplayer.get_remote_sender_id(), ids)
+		_unload_cargo_for(_sender_faction(), ids)
 
 func _unload_cargo_for(id: int, ids: Array) -> void:
 	if not _match_peer(id):
@@ -1375,7 +1570,7 @@ func request_unit_hold(ids: Array, release: bool) -> void:
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_unit_hold(ids: Array, release: bool) -> void:
 	if multiplayer.is_server():
-		_unit_hold_for(multiplayer.get_remote_sender_id(), ids, release)
+		_unit_hold_for(_sender_faction(), ids, release)
 
 func _unit_hold_for(id: int, ids: Array, release: bool) -> void:
 	if not _match_peer(id):
@@ -1396,7 +1591,7 @@ func request_disband(ids: Array) -> void:
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_disband(ids: Array) -> void:
 	if multiplayer.is_server():
-		_disband_for(multiplayer.get_remote_sender_id(), ids)
+		_disband_for(_sender_faction(), ids)
 
 func _disband_for(id: int, ids: Array) -> void:
 	if not _match_peer(id):
@@ -1417,7 +1612,7 @@ func request_armada(ids: Array, dissolve: bool) -> void:
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_armada(ids: Array, dissolve: bool) -> void:
 	if multiplayer.is_server():
-		_armada_for(multiplayer.get_remote_sender_id(), ids, dissolve)
+		_armada_for(_sender_faction(), ids, dissolve)
 
 func _armada_for(id: int, ids: Array, dissolve: bool) -> void:
 	if not _match_peer(id):
@@ -1438,7 +1633,7 @@ func request_unit_orders(orders: Array, append: bool = false) -> void:
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_unit_orders(orders: Array, append: bool) -> void:
 	if multiplayer.is_server():
-		_unit_orders_for(multiplayer.get_remote_sender_id(), orders, append)
+		_unit_orders_for(_sender_faction(), orders, append)
 
 func _unit_orders_for(id: int, orders: Array, append: bool) -> void:
 	if not _match_peer(id):
@@ -1461,7 +1656,7 @@ func request_direct_input(ship_id: int, controls: Vector3, aim: Vector2, fire: b
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_direct_input(ship_id: int, controls: Vector3, aim: Vector2, fire: bool) -> void:
 	if multiplayer.is_server():
-		_direct_input_for(multiplayer.get_remote_sender_id(), ship_id, controls, aim, fire)
+		_direct_input_for(_sender_faction(), ship_id, controls, aim, fire)
 
 func _direct_input_for(id: int, ship_id: int, controls: Vector3, aim: Vector2, fire: bool) -> void:
 	if not _match_peer(id) or not controls.is_finite() or not aim.is_finite():
@@ -1498,7 +1693,7 @@ func request_diplomacy(action: String, other: int, enabled: bool = true) -> void
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_diplomacy(request_round: int, action: String, other: int, enabled: bool) -> void:
 	if multiplayer.is_server() and request_round == round_id:
-		_diplomacy_for(multiplayer.get_remote_sender_id(), action, other, enabled)
+		_diplomacy_for(_sender_faction(), action, other, enabled)
 
 func _diplomacy_for(id: int, action: String, other: int, enabled: bool) -> void:
 	if not _match_peer(id):
@@ -1519,7 +1714,7 @@ func request_research_project(project_id: String) -> void:
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_research_project(request_round: int, project_id: String) -> void:
 	if multiplayer.is_server() and request_round == round_id:
-		_research_project_for(multiplayer.get_remote_sender_id(), project_id)
+		_research_project_for(_sender_faction(), project_id)
 
 func _research_project_for(id: int, project_id: String) -> void:
 	if not _match_peer(id):
@@ -1540,7 +1735,7 @@ func request_confirmed_attack(other: int, ids: Array, target: int) -> void:
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_confirmed_attack(request_round: int, other: int, ids: Array, target: int) -> void:
 	if multiplayer.is_server() and request_round == round_id:
-		_confirmed_attack_for(multiplayer.get_remote_sender_id(), other, ids, target)
+		_confirmed_attack_for(_sender_faction(), other, ids, target)
 
 func _confirmed_attack_for(id: int, other: int, ids: Array, target: int) -> void:
 	if not _match_peer(id):
@@ -1561,7 +1756,7 @@ func request_autocast(ids: Array, mode: String, enabled: bool) -> void:
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_autocast(ids: Array, mode: String, enabled: bool) -> void:
 	if multiplayer.is_server():
-		_autocast_for(multiplayer.get_remote_sender_id(), ids, mode, enabled)
+		_autocast_for(_sender_faction(), ids, mode, enabled)
 
 func _autocast_for(id: int, ids: Array, mode: String, enabled: bool) -> void:
 	if not _match_peer(id):
@@ -1582,7 +1777,7 @@ func request_repair_auto(ids: Array, enabled: bool) -> void:
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_repair_auto(ids: Array, enabled: bool) -> void:
 	if multiplayer.is_server():
-		_repair_auto_for(multiplayer.get_remote_sender_id(), ids, enabled)
+		_repair_auto_for(_sender_faction(), ids, enabled)
 
 func _repair_auto_for(id: int, ids: Array, enabled: bool) -> void:
 	if not _match_peer(id):
@@ -1596,7 +1791,8 @@ func _active_player(id: int) -> bool:
 	return _match_peer(id) and economy.get("match_result", {}).is_empty() and not economy.get("eliminated", []).has(id)
 
 func _connected_match_player(id: int) -> bool:
-	return phase == "match" and players.has(id) and not bool(players[id].get("ai", false)) and (id == 1 or multiplayer.get_peers().has(id))
+	var peer: Variant = id if restore_title.is_empty() else _restore_connections.find_key(id)
+	return phase == "match" and players.has(id) and not bool(players[id].get("ai", false)) and (id == 1 or (peer != null and multiplayer.get_peers().has(peer)))
 
 func _match_peer(id: int) -> bool:
 	return game_mode != RULES.MODE_ARENA and _connected_match_player(id)
@@ -1622,7 +1818,7 @@ func request_arena_input(movement: Vector2, aim: Vector2, fire: bool, reload: bo
 @rpc("any_peer", "call_remote", "unreliable_ordered", 1)
 func _rpc_arena_input(input_round: int, sequence: int, movement: Vector2, aim: Vector2, fire: bool, reload: bool, dodge: bool, capture: bool) -> void:
 	if multiplayer.is_server():
-		_accept_arena_input(multiplayer.get_remote_sender_id(), input_round, sequence, movement, aim, fire, reload, dodge, capture)
+		_accept_arena_input(_sender_faction(), input_round, sequence, movement, aim, fire, reload, dodge, capture)
 
 func _accept_arena_input(id: int, input_round: int, sequence: int, movement: Vector2, aim: Vector2, fire: bool, reload: bool, dodge: bool, capture: bool) -> void:
 	if game_mode != RULES.MODE_ARENA or input_round != round_id or not _connected_match_player(id) or not movement.is_finite() or not aim.is_finite() or not arena.get("marines", {}).has(id):
@@ -1646,7 +1842,7 @@ func request_arena_trigger(held: bool, cancel: bool = false) -> void:
 @rpc("any_peer", "call_remote", "reliable", 0)
 func _rpc_arena_trigger(input_round: int, held: bool, cancel: bool) -> void:
 	if multiplayer.is_server():
-		_accept_arena_trigger(multiplayer.get_remote_sender_id(), input_round, held, cancel)
+		_accept_arena_trigger(_sender_faction(), input_round, held, cancel)
 
 func _accept_arena_trigger(id: int, input_round: int, held: bool, cancel: bool) -> void:
 	if game_mode != RULES.MODE_ARENA or input_round != round_id or not _connected_match_player(id) or arena.get("phase", "") != "playing" or not ARENA.active(arena.get("marines", {}).get(id, {})):
@@ -1709,7 +1905,7 @@ func _physics_process(delta: float) -> void:
 		arena_publish_elapsed = 0.0
 		if not is_solo:
 			for id in _connected_guests():
-				_rpc_arena_state.rpc_id(id, round_id, ARENA.snapshot_for(arena, id))
+				_rpc_arena_state.rpc_id(id, round_id, ARENA.snapshot_for(arena, _peer_faction(id)))
 	if str(arena.get("phase", "")) == "finished" and float(arena.get("result_time", 0.0)) >= ARENA.RESULT_SECONDS:
 		if council_tournament:
 			_finish_council_tournament()
@@ -1735,7 +1931,7 @@ func report_debug_music(level: int, playing: int) -> void:
 @rpc("any_peer", "call_remote", "unreliable")
 func _rpc_debug_music(match_round: int, level: int, playing: int) -> void:
 	if multiplayer.is_server():
-		_accept_debug_music(multiplayer.get_remote_sender_id(), match_round, level, playing)
+		_accept_debug_music(_sender_faction(), match_round, level, playing)
 
 func _accept_debug_music(sender: int, match_round: int, level: int, playing: int) -> void:
 	if not OS.is_debug_build() or match_round != round_id or not _match_peer(sender) or bool(players[sender].get("ai", false)) or level < 1 or level > 5 or playing < 0 or playing > 5:
@@ -1767,7 +1963,7 @@ func request_operation(index: int, kind: String, target: String = "") -> void:
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_operation(index: int, kind: String, target: String) -> void:
 	if multiplayer.is_server():
-		_operation_for(multiplayer.get_remote_sender_id(), index, kind, target)
+		_operation_for(_sender_faction(), index, kind, target)
 
 func _operation_for(id: int, index: int, kind: String, target: String) -> void:
 	if not _match_peer(id):
@@ -1788,7 +1984,7 @@ func request_shipyard_rally(index: int, slot: int, target: int, point: Vector2, 
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_shipyard_rally(index: int, slot: int, target: int, point: Vector2, entity: int = -1) -> void:
 	if multiplayer.is_server():
-		_shipyard_rally_for(multiplayer.get_remote_sender_id(), index, slot, target, point, entity)
+		_shipyard_rally_for(_sender_faction(), index, slot, target, point, entity)
 
 func _shipyard_rally_for(id: int, index: int, slot: int, target: int, point: Vector2, entity: int = -1) -> void:
 	if not _match_peer(id):
@@ -1809,7 +2005,7 @@ func request_maintain(index: int, kind: String, amount: int) -> void:
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_maintain(index: int, kind: String, amount: int) -> void:
 	if multiplayer.is_server():
-		_maintain_for(multiplayer.get_remote_sender_id(), index, kind, amount)
+		_maintain_for(_sender_faction(), index, kind, amount)
 
 func _maintain_for(id: int, index: int, kind: String, amount: int) -> void:
 	if not _match_peer(id):
@@ -1830,7 +2026,7 @@ func request_continuous(index: int, kind: String, enabled: bool) -> void:
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_continuous(index: int, kind: String, enabled: bool) -> void:
 	if multiplayer.is_server():
-		_continuous_for(multiplayer.get_remote_sender_id(), index, kind, enabled)
+		_continuous_for(_sender_faction(), index, kind, enabled)
 
 func _continuous_for(id: int, index: int, kind: String, enabled: bool) -> void:
 	if not _match_peer(id):
@@ -1851,7 +2047,7 @@ func request_cancel(index: int, job_id: int) -> void:
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_cancel(index: int, job_id: int) -> void:
 	if multiplayer.is_server():
-		_cancel_for(multiplayer.get_remote_sender_id(), index, job_id)
+		_cancel_for(_sender_faction(), index, job_id)
 
 func _cancel_for(id: int, index: int, job_id: int) -> void:
 	if not _match_peer(id):
@@ -1872,7 +2068,7 @@ func request_thresholds(index: int, resource: String, minimum: float, maximum: f
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_thresholds(index: int, resource: String, minimum: float, maximum: float, importing: bool = true, exporting: bool = true) -> void:
 	if multiplayer.is_server():
-		_thresholds_for(multiplayer.get_remote_sender_id(), index, resource, minimum, maximum, importing, exporting)
+		_thresholds_for(_sender_faction(), index, resource, minimum, maximum, importing, exporting)
 
 func _thresholds_for(id: int, index: int, resource: String, minimum: float, maximum: float, importing: bool = true, exporting: bool = true) -> void:
 	if not _match_peer(id):
@@ -1893,7 +2089,7 @@ func request_depot_policy(depot_id: int, resource: String, floor_percent: float,
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_depot_policy(depot_id: int, resource: String, floor_percent: float, ceiling_percent: float, receive: bool, dispatch: bool) -> void:
 	if multiplayer.is_server():
-		_depot_policy_for(multiplayer.get_remote_sender_id(), depot_id, resource, floor_percent, ceiling_percent, receive, dispatch)
+		_depot_policy_for(_sender_faction(), depot_id, resource, floor_percent, ceiling_percent, receive, dispatch)
 
 func _depot_policy_for(id: int, depot_id: int, resource: String, floor_percent: float, ceiling_percent: float, receive: bool, dispatch: bool) -> void:
 	if not _match_peer(id):
@@ -1914,7 +2110,7 @@ func request_mining_policy(index: int, enabled: bool, metals: bool, crystals: bo
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_mining_policy(index: int, enabled: bool, metals: bool, crystals: bool) -> void:
 	if multiplayer.is_server():
-		_mining_policy_for(multiplayer.get_remote_sender_id(), index, enabled, metals, crystals)
+		_mining_policy_for(_sender_faction(), index, enabled, metals, crystals)
 
 func _mining_policy_for(id: int, index: int, enabled: bool, metals: bool, crystals: bool) -> void:
 	if not _match_peer(id):
@@ -1935,7 +2131,7 @@ func request_time_speed(speed: int) -> void:
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_time_speed(speed: int) -> void:
 	if multiplayer.is_server():
-		_time_speed_for(multiplayer.get_remote_sender_id(), speed)
+		_time_speed_for(_sender_faction(), speed)
 
 func _time_speed_for(id: int, speed: int) -> void:
 	if not _match_peer(id):
@@ -2186,7 +2382,7 @@ func _flush_economy() -> void:
 		diagnostic_snapshot_bytes = payload.size()
 		# One reliable snapshot in flight; the initial ACK also confirms the
 		# map template arrived. Every later inventory update is independent.
-		if rpc_id(id, "_rpc_economy", round_id, snapshot_revision, motion_revision, payload, economy.get("objectives", {}).get(id, {}).get("offers", {})) == OK:
+		if rpc_id(id, "_rpc_economy", round_id, snapshot_revision, motion_revision, payload, economy.get("objectives", {}).get(_peer_faction(id), {}).get("offers", {})) == OK:
 			diagnostic_sent_bytes += payload.size()
 			snapshot_pending[id] = snapshot_revision
 			snapshot_sent[id] = snapshot_revision
@@ -2196,7 +2392,7 @@ func _rpc_snapshot_ack(ack_round: int, revision: int) -> void:
 	if not multiplayer.is_server() or phase != "match" or ack_round != round_id:
 		return
 	var id: int = multiplayer.get_remote_sender_id()
-	if _match_peer(id) and int(snapshot_pending.get(id, -1)) == revision:
+	if _match_peer(_peer_faction(id)) and int(snapshot_pending.get(id, -1)) == revision:
 		snapshot_pending.erase(id)
 
 func _public_reward_snapshot(state: Dictionary) -> Dictionary:
@@ -2227,7 +2423,7 @@ func _rpc_economy(update_round: int, revision: int, pose_revision: int, compress
 		_request_snapshot_recovery(revision)
 		return
 	var snapshot: Dictionary = decoded
-	if (snapshot.get("planets", []) as Array).size() != (economy.get("planets", []) as Array).size():
+	if (not economy.is_empty() and (snapshot.get("planets", []) as Array).size() != (economy.get("planets", []) as Array).size()) or not snapshot.get("planets") is Array:
 		_request_snapshot_recovery(revision)
 		return
 	var compact: bool = snapshot.has("_wire_ore")
@@ -2260,7 +2456,7 @@ func _rpc_economy(update_round: int, revision: int, pose_revision: int, compress
 	if compact and not has_template:
 		diagnostic_compact_received += 1
 	diagnostic_decode_ms = float(Time.get_ticks_usec() - decode_start) / 1000.0
-	var local_id: int = multiplayer.get_unique_id()
+	var local_id: int = local_faction_id()
 	if snapshot.get("objectives", {}).has(local_id):
 		snapshot["objectives"][local_id]["offers"] = own_offers
 	economy = snapshot
@@ -2386,7 +2582,7 @@ func _rpc_snapshot_recovery(recovery_round: int, revision: int) -> void:
 	if not multiplayer.is_server() or phase != "match" or recovery_round != round_id:
 		return
 	var id: int = multiplayer.get_remote_sender_id()
-	if _match_peer(id) and int(snapshot_pending.get(id, -1)) == revision:
+	if _match_peer(_peer_faction(id)) and int(snapshot_pending.get(id, -1)) == revision:
 		# A failed compact decode switches this peer back to self-contained
 		# reliable full states for the rest of the match.
 		snapshot_pending.erase(id)
@@ -2405,7 +2601,7 @@ func request_conquest_reward(key: String, generation: int, category: String) -> 
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_conquest_reward(key: String, generation: int, category: String) -> void:
 	if multiplayer.is_server():
-		_conquest_reward_for(multiplayer.get_remote_sender_id(), key, generation, category)
+		_conquest_reward_for(_sender_faction(), key, generation, category)
 
 func _conquest_reward_for(id: int, key: String, generation: int, category: String) -> void:
 	if not _match_peer(id):
@@ -2426,7 +2622,7 @@ func request_objective_refresh(category: String, expected: String) -> void:
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_objective_refresh(category: String, expected: String) -> void:
 	if multiplayer.is_server():
-		_objective_refresh_for(multiplayer.get_remote_sender_id(), category, expected)
+		_objective_refresh_for(_sender_faction(), category, expected)
 
 func _objective_refresh_for(id: int, category: String, expected: String) -> void:
 	if not _match_peer(id):
@@ -2447,7 +2643,7 @@ func request_empire_target(kind: String, amount: int) -> void:
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_empire_target(kind: String, amount: int) -> void:
 	if multiplayer.is_server():
-		_empire_target_for(multiplayer.get_remote_sender_id(), kind, amount)
+		_empire_target_for(_sender_faction(), kind, amount)
 
 func _empire_target_for(id: int, kind: String, amount: int) -> void:
 	if not _match_peer(id):
@@ -2466,7 +2662,7 @@ func request_shield_contest_vote(approve: bool) -> void:
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_shield_contest_vote(request_round: int, approve: bool) -> void:
 	if multiplayer.is_server() and request_round == round_id:
-		_shield_contest_vote_for(multiplayer.get_remote_sender_id(), approve)
+		_shield_contest_vote_for(_sender_faction(), approve)
 
 func _shield_contest_vote_for(id: int, approve: bool) -> void:
 	if not _match_peer(id):
@@ -2495,7 +2691,7 @@ func _start_council_tournament() -> void:
 	round_id += 1
 	if not is_solo:
 		for id in _connected_guests():
-			_rpc_council_arena.rpc_id(id, round_id, ARENA.snapshot_for(arena, id))
+			_rpc_council_arena.rpc_id(id, round_id, ARENA.snapshot_for(arena, _peer_faction(id)))
 	_enter_council_arena()
 
 @rpc("authority", "call_remote", "reliable")
@@ -2550,7 +2746,7 @@ func _resume_council_rts() -> void:
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_council_loaded(loaded_round: int) -> void:
 	if multiplayer.is_server() and council_tournament and council_loading and loaded_round == round_id:
-		var id: int = multiplayer.get_remote_sender_id()
+		var id: int = _sender_faction()
 		if _connected_match_player(id):
 			council_loaded[id] = true
 

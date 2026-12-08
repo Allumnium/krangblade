@@ -172,7 +172,7 @@ func _screen_to_world(point: Vector2) -> Vector2:
 	return camera_position + (point - _center()) / _scale_factor()
 
 func _local_id() -> int:
-	return 1 if session.is_solo else multiplayer.get_unique_id()
+	return session.local_faction_id()
 
 func _input(event: InputEvent) -> void:
 	if not is_instance_valid(session) or not event is InputEventMouseButton or event.button_index != MOUSE_BUTTON_LEFT:

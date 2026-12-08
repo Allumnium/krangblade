@@ -145,6 +145,8 @@ static func save_match(slot: String, data: Dictionary, display_name: String = ""
 	var now: float = Time.get_unix_time_from_system()
 	var header := {"chapter": data["chapter"], "tutorial": data["tutorial"], "elapsed": state["elapsed"],
 		"saved_at": int(now), "saved_at_ms": int(now * 1000.0), "layout": data.get("layout", "")}
+	if data.get("multiplayer", false):
+		header["multiplayer"] = true
 	if int(data["chapter"]) > 0:
 		header["run_id"] = data.get("run_id", LEGACY_RUN)
 		var fleet: Dictionary = {}
@@ -171,6 +173,8 @@ static func match_info(slot: String) -> Dictionary:
 		if info.has("name") and (not info["name"] is String or not valid_display_name(info["name"])):
 			return _error("Save is damaged.")
 		if info.has("saved_at_ms") and not info["saved_at_ms"] is int:
+			return _error("Save is damaged.")
+		if info.has("multiplayer") and not info["multiplayer"] is bool:
 			return _error("Save is damaged.")
 		if (info.has("objective") and not info["objective"] is String) or (info.has("fleet") and not info["fleet"] is Dictionary):
 			return _error("Save is damaged.")

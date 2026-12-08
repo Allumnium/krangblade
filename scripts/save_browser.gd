@@ -8,6 +8,8 @@ signal back_requested
 
 var _session: Node
 var _writing: bool
+var _hosting: bool
+var _host_name: String
 var _pending: bool
 var _confirming: bool
 var _heading: Label
@@ -81,11 +83,13 @@ func _ready() -> void:
 	confirmed.connect(_submit)
 	canceled.connect(func() -> void: back_requested.emit())
 
-func open(writing: bool) -> void:
+func open(writing: bool, hosting: bool = false, host_name: String = "") -> void:
 	_writing = writing
-	_heading.text = "Save game" if writing else "Load game"
+	_hosting = hosting
+	_host_name = host_name
+	_heading.text = "Save game" if writing else ("Host saved game" if hosting else "Load game")
 	_name_row.visible = writing
-	_filter.visible = not writing
+	_filter.visible = not writing and not hosting
 	_filter.select(0)
 	_delete.visible = not writing
 	_update_rows()
@@ -97,9 +101,14 @@ func _update_rows() -> void:
 	_rows.clear()
 	_save_name.clear()
 	var entries := SAVES.manual_matches() if _writing else SAVES.saved_games()
+	var multiplayer_saves: bool = _hosting or (_writing and not bool(_session.get("is_solo")))
 	for entry in entries:
 		var slot: String = entry["slot"]
 		var info: Dictionary = entry["info"]
+		if not info.has("error") and info.get("multiplayer", false) != multiplayer_saves:
+			continue
+		if _hosting and info.has("error"):
+			continue
 		var chapter: int = int(info.get("chapter", 0))
 		var is_campaign: bool = CAMPAIGN.valid_chapter(chapter)
 		var category: int = 1 if is_campaign else 3 if info.get("tutorial", false) else 2
@@ -110,7 +119,7 @@ func _update_rows() -> void:
 		if info.has("error"):
 			summary = str(info["error"])
 		else:
-			var name_text: String = "Campaign · " + CAMPAIGN.TITLES[chapter - 1] if is_campaign else ("Tutorial" if category == 3 else "Skirmish")
+			var name_text: String = "Multiplayer" if multiplayer_saves else ("Campaign · " + CAMPAIGN.TITLES[chapter - 1] if is_campaign else ("Tutorial" if category == 3 else "Skirmish"))
 			var layout: String = str(info.get("layout", ""))
 			if category == 2 and not layout.is_empty():
 				name_text += " · " + layout
@@ -136,11 +145,11 @@ func _select(index: int) -> void:
 func _reset_action() -> void:
 	_confirming = false
 	var selected: PackedInt32Array = _rows.get_selected_items()
-	ok_button_text = ("Save as New" if selected.is_empty() else "Overwrite") if _writing else "Load"
+	ok_button_text = ("Save as New" if selected.is_empty() else "Overwrite") if _writing else ("Host" if _hosting else "Load")
 	_new_save.visible = _writing and not selected.is_empty()
 	_delete.disabled = _pending or selected.is_empty() or not SAVES.valid_manual_slot(_rows.get_item_metadata(selected[0])["slot"])
 	get_ok_button().disabled = _pending or (not SAVES.valid_display_name(_save_name.text) if _writing else selected.is_empty())
-	_message.text = "No saved games." if not _writing and _rows.item_count == 0 else ""
+	_message.text = ("No multiplayer saves." if _hosting else "No saved games.") if not _writing and _rows.item_count == 0 else ""
 
 func _confirm_delete() -> void:
 	var selected: PackedInt32Array = _rows.get_selected_items()
@@ -181,7 +190,7 @@ func _submit() -> void:
 		_message.text = "Saving…"
 		_session.call("request_save_game", slot, _save_name.text)
 	else:
-		var error: String = _session.call("load_game", slot)
+		var error: String = _session.call("host_saved_game", slot, _host_name) if _hosting else _session.call("load_game", slot)
 		if error.is_empty():
 			hide()
 		else:
