@@ -333,7 +333,6 @@ func _initialize() -> void:
 	assert(ECON.ship_size("construction_ship") == 1)
 	assert(ECON.cargo_capacity("construction_ship") == 20.0)
 	assert(ECON.depot_capacity("Metals") == 200.0)
-	assert(ECON.depot_capacity("Food") == 400.0)
 	assert(ECON.depot_capacity("Crystals") == 50.0)
 	assert(ECON.depot_capacity(ECON.ANTIMATTER) == 0.0)
 	assert(ECON.ship_presence_weight({"kind": "resource_depot"}) == 0)

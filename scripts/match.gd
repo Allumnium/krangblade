@@ -131,7 +131,6 @@ const EVA_TUTORIAL = {
 	"Claim the frontier\nThe gold minimap objective marks the Frontier. Right-click the marked star on the minimap, or left-click to pan there and right-click the glowing neutral star.": "tutorial_frontier_minimap",
 	"Claim the frontier\nSelect the glowing Colony Ship. Then send it to the neutral star.": "tutorial_select_colony_ship",
 	"Build Industry\nHarvesters mine asteroids and deliver resources automatically. Select your station and choose Industry to produce Metals. Wait until construction finishes.": "tutorial_build_industry",
-	"Build a Farm\nFood supports population growth. Select your station and build a Farm.": "tutorial_build_farm",
 	"Build Housing\nMore residents provide tax income and ship crews. Build Housing at your station.": "tutorial_build_housing",
 	"Upgrade your shipyard\nSelect the shipyard beside your station. Choose Upgrade to Medium to unlock more ships.": "tutorial_upgrade_shipyard_medium",
 	"Construct a Fighter\nFighters defend your territory and engage hostile ships. Select your shipyard and queue a Fighter. Ships cost credits to maintain. Disband releases a ship with its crew and cargo, without a refund; it will become a pirate.": "tutorial_build_fighter",
@@ -2338,7 +2337,7 @@ func _refresh_station_build(primary: Dictionary, owned: bool) -> void:
 				preview["warehouse_level"] = level + 1
 				var previous: Dictionary = p.duplicate()
 				previous["warehouse_level"] = level
-				description = "+%s Metals · +%s Crystals\nFood capacity equals population" % [UI_TEXT.resource_amount(ECONOMY.storage_capacity(preview, "Metals") - ECONOMY.storage_capacity(previous, "Metals"), 0), UI_TEXT.resource_amount(ECONOMY.storage_capacity(preview, "Crystals") - ECONOMY.storage_capacity(previous, "Crystals"), 0)]
+				description = "+%s Metals · +%s Crystals" % [UI_TEXT.resource_amount(ECONOMY.storage_capacity(preview, "Metals") - ECONOMY.storage_capacity(previous, "Metals"), 0), UI_TEXT.resource_amount(ECONOMY.storage_capacity(preview, "Crystals") - ECONOMY.storage_capacity(previous, "Crystals"), 0)]
 				if level > current_level:
 					description += "\n%d queued" % (level - current_level)
 		elif key == "housing":
@@ -2356,7 +2355,7 @@ func _refresh_station_build(primary: Dictionary, owned: bool) -> void:
 				display_level = mini(next_level, ECONOMY.habitation_level_cap(p, _state()))
 				available = ECONOMY.habitation_available(p, _state())
 				recipe = ECONOMY.habitation_cost(p) if eligible else {}
-				description = UI_TEXT.habitation_effect(p) if eligible else ("Maximum Housing level built or queued\nGrowth: +%.2f Pop/s\n" % (float(level) * ECONOMY.habitation_growth_per_level(p) * ECONOMY.system_population_modifier(p)) + UI_TEXT.housing_tax_detail(p))
+				description = UI_TEXT.habitation_effect() if eligible else "Maximum Housing level built or queued"
 				if next_level > level + 1:
 					description += "\n%d queued" % (next_level - level - 1)
 			else:
@@ -2367,9 +2366,7 @@ func _refresh_station_build(primary: Dictionary, owned: bool) -> void:
 				name_text = "Orbital Eco-Housing"
 				recipe = ECONOMY.base_recipe_cost("orbital_housing", next_level)
 				available = ECONOMY.orbital_housing_available(p, _state())
-				var preview: Dictionary = p.duplicate()
-				preview["orbital_housing"] = current_level + 1
-				description = UI_TEXT.habitation_effect(p) + "\n+%.2f Food/s" % (ECONOMY.eco_food(preview) - ECONOMY.eco_food(p))
+				description = UI_TEXT.habitation_effect()
 				eligible = next_level <= ECONOMY.building_level_cap(p, state)
 				if not eligible:
 					recipe = {}
@@ -3154,7 +3151,7 @@ func _build_command_card(parent: VBoxContainer) -> void:
 	_command_slot("load", "Load Cargo", _arm_command.bind("load"))
 	unload_button = _command_slot("unload", "Drop Cargo", _arm_command.bind("unload"))
 	_command_slot("repair", "Repair target", _arm_command.bind("repair"))
-	_command_slot("deliver_farm", "Deliver Food to nearest station", _deliver_farm_selected)
+	_command_slot("deliver_farm", "Deliver cargo to nearest station", _deliver_farm_selected)
 	var stance: Button = _command_slot("stance", "Defensive stance", _toggle_autocast.bind("aggressive"), command_card.get_child(8))
 	stance.set_meta("stance_art", command_card_ui.set_face(stance, "Defensive", command_card_ui.icon("hold")))
 	stance.hide()
@@ -3996,7 +3993,7 @@ func _refresh_ship_panels(state: Dictionary, ship: Dictionary) -> void:
 	var status: String = ""
 	var statistics: PackedStringArray = []
 	if kind == "colony_ship":
-		status = "Food %.1f / %.0f" % [float(ship["cargo"].get("Food", 0.0)), ECONOMY.COLONY_CAPACITY]
+		status = "Cargo %.1f / %.0f" % [ECONOMY.cargo_total(ship), ECONOMY.COLONY_CAPACITY]
 	elif kind == "science_ship":
 		status = "Antimatter: 1 unit · Full hold" if float(ship["cargo"].get(ECONOMY.ANTIMATTER, 0.0)) > ECONOMY.EPS else "Crystals %.1f / %.0f" % [float(ship["cargo"].get("Crystals", 0.0)), ECONOMY.SCIENCE_CAPACITY]
 	if ECONOMY.is_static_structure(ship):
@@ -4447,7 +4444,10 @@ func _refresh() -> void:
 		var recipe: Dictionary = ECONOMY.attachment_recipe(kind, upgrade_level)
 		attachment_upgrade_button.disabled = int(p["owner"]) != _me() or upgrade_level == 0 or ECONOMY.station_queue_count(p) >= ECONOMY.STATION_QUEUE_LIMIT or not ECONOMY.construction_affordable(state, p, recipe)
 		attachment_dismantle_button.disabled = int(p["owner"]) != _me() or module.is_empty()
-		_set_cost_tooltip(attachment_upgrade_button, "Upgrade module", recipe, 0.0, _available_cost_resources(p))
+		var upgrade_hint: String = "Upgrade module"
+		if upgrade_level > 0 and kind in ["agriculture", "habitation"]:
+			upgrade_hint += "\n" + UI_TEXT.attachment_effect(state, p, kind, upgrade_level - level)
+		_set_cost_tooltip(attachment_upgrade_button, upgrade_hint, recipe, 0.0, _available_cost_resources(p))
 		return
 	if yard_selected:
 		_refresh_local_resources(p)

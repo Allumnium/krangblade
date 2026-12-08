@@ -24,7 +24,7 @@ static func base_cost(kind: String, level: int, _crystal_multiplier: float, upgr
 	# Explicit prototype values; the final costs/recipes are intentionally undefined.
 	match kind:
 		"ship": return {"Metals": 50.0}
-		"colony_ship": return {"Metals": 150.0, "Food": 10.0}
+		"colony_ship": return {"Metals": 150.0}
 		"fighter": return {"Metals": 50.0}
 		"miner": return {"Metals": 50.0}
 		"science_ship": return {"Metals": 100.0}

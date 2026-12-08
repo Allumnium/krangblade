@@ -79,10 +79,10 @@ static var _repair_index_state: Dictionary = {}
 static var _repair_index_roster: Array = []
 static var _repair_index = REPAIR_QUERIES.PersistentDamagedIndex.new()
 const SECTOR_GEOMETRY = preload("res://scripts/sector_geometry.gd")
-const RESOURCES = ["Metals", "Food", "Crystals"]
+const RESOURCES = ["Metals", "Crystals"]
 const EXTRACTED = ["Metals", "Crystals"]
 const ACTIVE_PRODUCTION = RESOURCES
-const STARTING_STOCK = {"Metals": 165.0, "Food": 30.0, "Crystals": 0.0}
+const STARTING_STOCK = {"Metals": 165.0, "Crystals": 0.0}
 const STARTING_GC: float = 500.0
 const TUTORIAL_STARTING_GC: float = 1500.0
 const BASE_GALACTIC_INCOME: float = 24.0
@@ -125,13 +125,13 @@ const PIRATE_DEFENSE_RANGE: float = 1600.0
 const SHIP_UPKEEP_GC = {"scout": 1.0, "miner": 2.0, "fighter": 3.0, "ship": 5.0, "colony_ship": 0.0, "science_ship": 6.0, "cruiser": 9.0, "destroyer": 20.0, "railgun_ship": 12.0, "construction_ship": 4.0}
 # Fixed labor fee, independent of future fluctuating market prices.
 const CONSTRUCTION_CREDIT_FRACTION: float = 0.5
-const CONSTRUCTION_REFERENCE_VALUES = {"Metals": 2.0, "Food": 1.0, "Crystals": 8.0}
+const CONSTRUCTION_REFERENCE_VALUES = {"Metals": 2.0, "Crystals": 8.0}
 const WARP_GATE_CREDIT_COST: float = 100.0
 const UPGRADE_COST_FACTOR: float = 3.0
 const ECONOMY_UPGRADE_CREDIT_COSTS = [300.0, 450.0, 600.0, 900.0, 1200.0, 1500.0, 1800.0, 2100.0]
 # Provisional repeatable local production infrastructure; no self-input recipes.
 const ECONOMY_BUILDINGS = {
-	"Metals": {"name": "Industry", "population": 300, "cost": {"Food": 10.0}},
+	"Metals": {"name": "Industry", "population": 300},
 	"Food": {"name": "Farms", "population": 300, "cost": {"Metals": 25.0}},
 	"Crystals": {"name": "Incubator", "population": 300, "cost": {"Metals": 25.0}}
 }
@@ -139,26 +139,18 @@ const ECONOMY_BUILDINGS = {
 # All material quantities are unitless; fractional quantities remain authoritative.
 const HOME_POPULATION: float = 400.0 # Scaling reference; opening stations start with 450 Pop.
 const ORBITAL_HOUSING_POPULATION: float = 50.0
-const ECO_HOUSING_FOOD: float = 0.10
 const ORBITAL_HOUSING_COST: Dictionary = {"Metals": 25.0}
 const COLONY_POPULATION: float = 250.0
 const COLONY_TRANSFORM_TIME: float = 30.0
 const COLONY_MIN_ORIGIN_POPULATION: float = 500.0
 const STATION_POPULATION_GROWTH: float = 1.0
-# Supports the opening 450 Pop (0.18 Food/s) before an Agriculture module.
-const STATION_BASE_FOOD: float = 0.25
-const HABITATION_POPULATION_GROWTH: float = 1.0
+const AGRICULTURE_POPULATION_GROWTH: float = 1.0
+const STATION_POPULATION_CAPACITY: float = 600.0
+const HABITATION_POPULATION_CAPACITY: float = 250.0
 const HABITABLE_GROWTH_BONUS: float = 0.25
-const FOOD_GROWTH_BONUS: float = 0.20
-const FOOD_GROWTH_THRESHOLD: float = 0.5
 const PRODUCTION_PER_LEVEL: float = 5.0
 const CRYSTALS_PER_LEVEL: float = 5.0
 const CRYSTAL_COST_MULTIPLIER: float = 40.0
-const FOOD_PER_LEVEL: float = 5.0
-# Every 2,500 resident Pop consume one Food per simulation second.
-const POPULATION_PER_FOOD_RATE: float = 2500.0
-const FARM_VARIATION: float = 0.05
-const FARM_CYCLE_SECONDS: float = 100.0
 const START_YEAR: int = 2850
 const SYSTEM_WORLD_RADIUS: float = 1800.0
 const STATION_ORBIT_RADIUS: float = MAP.STATION_ORBIT_RADIUS
@@ -436,8 +428,8 @@ static func initialize_imperial_core(state: Dictionary, opening_research_delay: 
 	for resource in EXTRACTED:
 		system["abundance"][resource] = maxf(1.0, float(system["abundance"][resource]))
 	system["bonuses"]["Food"] = maxf(1.5, float(system["bonuses"]["Food"]))
-	# Preserve the established Imperial population, including any overcapacity.
-	system["population"] = (attachment_production_rate(system, "Food") * POPULATION_PER_FOOD_RATE + 150.0) * 0.80
+	# The authored Imperial capital starts established, not at the growth cap.
+	system["population"] = 45000.0
 	for resource in RESOURCES:
 		system["stock"][resource] = storage_capacity(system, resource) * 0.75
 	system["habitable_growth"] = true
@@ -600,6 +592,7 @@ static func _generate_system(rng: RandomNumberGenerator, i: int, ordered: Array[
 			abundance[resource] = 1.0
 		for resource in RESOURCES:
 			bonuses[resource] = 0.5 if resource == "Crystals" else 1.0
+		bonuses["Food"] = 1.0
 		# Home stations start with one Small shipyard.
 		stock = STARTING_STOCK.duplicate()
 		yards.append(_starting_shipyard())
@@ -611,7 +604,7 @@ static func _generate_system(rng: RandomNumberGenerator, i: int, ordered: Array[
 	var advanced: float = rng.randf_range(1.1, 1.6) if rng.randf() < 0.3 else 1.0
 	if home:
 		advanced = 1.0
-	return {"size_factor": lerpf(0.86, 1.18, clampf(richness / 6.8, 0.0, 1.0)), "advanced_bonus": advanced, "owner": owner, "home": home, "population": HOME_POPULATION + ORBITAL_HOUSING_POPULATION if home else 0.0, "population_velocity": 0.0, "farm_phase": float(i) * 2.399963, "farm_factor": 1.0, "stock": stock, "levels": levels,
+	return {"size_factor": lerpf(0.86, 1.18, clampf(richness / 6.8, 0.0, 1.0)), "advanced_bonus": advanced, "owner": owner, "home": home, "population": HOME_POPULATION + ORBITAL_HOUSING_POPULATION if home else 0.0, "population_velocity": 0.0, "stock": stock, "levels": levels,
 		"abundance": abundance, "bonuses": bonuses, "thresholds": thresholds,
 		"station": {"hp": STATION_HP, "weapons": [_new_pds(), _new_pds()]} if home else {}, "yards": yards, "queue": [], "continuous": {}, "buildings": {}, "warehouse_level": 0, "pds": {}}
 
@@ -1605,11 +1598,9 @@ static func _mining_resources(state: Dictionary, player: int, index: int) -> Arr
 	return resources
 
 ## Read-only player-wide holdings: stock plus the player's own cargo in transit.
-static func storage_capacity(p: Dictionary, resource: String = "Food") -> float:
-	if resource == ANTIMATTER:
+static func storage_capacity(p: Dictionary, resource: String) -> float:
+	if resource not in RESOURCES:
 		return 0.0
-	if resource == "Food":
-		return maxf(0.0, float(p.get("population", 0.0)))
 	var level: int = clampi(int(p.get("warehouse_level", 0)), 0, WAREHOUSE_CAPACITIES.size() - 1)
 	var base: float = (BASE_METAL_CAPACITY if resource == "Metals" else float(WAREHOUSE_CAPACITIES[0])) + WAREHOUSE_CAPACITY_PER_LEVEL * (level + attachment_levels(p, "warehouse"))
 	return base * (1.0 + (0.20 if int(p["owner"]) != 0 and has_reward(p, "storage") else 0.0) + 0.08 * reward_rank(p.get("conquest_rewards", []), "rank_storage"))
@@ -2985,13 +2976,10 @@ static func current_year(state: Dictionary) -> int:
 	return START_YEAR + floori(float(state.get("elapsed", 0.0)) + EPS)
 
 static func production_level(planet: Dictionary, resource: String) -> int:
-	return int(planet["levels"][resource]) + int(planet.get("buildings", {}).get(resource, 0))
+	return int(planet.get("levels", {}).get(resource, 0)) + int(planet.get("buildings", {}).get(resource, 0))
 
 static func has_planets(system: Dictionary) -> bool:
 	return not bool(system.get("planetless", false))
-
-static func eco_food(p: Dictionary) -> float:
-	return ECO_HOUSING_FOOD * int(p.get("orbital_housing", 0)) * (_rank_factor(p, "rank_orbital", 0.05) + 0.15 * reward_rank(p.get("conquest_rewards", []), "rank_synthetic")) if int(p.get("owner", 0)) != 0 else 0.0
 
 static func next_orbital_housing_level(p: Dictionary) -> int:
 	var level: int = int(p.get("orbital_housing", 0)) + 1
@@ -3003,46 +2991,14 @@ static func next_orbital_housing_level(p: Dictionary) -> int:
 static func orbital_housing_available(p: Dictionary, state: Dictionary = {}) -> bool:
 	return not has_planets(p) and int(p.get("owner", 0)) != 0 and next_orbital_housing_level(p) <= building_level_cap(p, state) and affordable(p, _cost("orbital_housing", next_orbital_housing_level(p)), state)
 
-static func _farm_base(planet: Dictionary) -> float:
-	return FOOD_PER_LEVEL * production_level(planet, "Food") * production_modifier(planet, "Food")
-
-static func _farm_bonus(planet: Dictionary) -> float:
-	return _rank_factor(planet, "rank_food", 0.05) + (0.15 if has_reward(planet, "agriculture") else 0.0)
-
-static func farm_potential(planet: Dictionary, basis: Dictionary = {}) -> float:
-	if int(planet["owner"]) == 0 or not has_planets(planet):
-		return 0.0
-	var base: float = _farm_base(planet) if basis.is_empty() else float(basis["farm_base"])
-	var bonus: float = _farm_bonus(planet) if basis.is_empty() else float(basis["farm_bonus"])
-	return base * bonus
-
 static func population_multiplier(planet: Dictionary) -> float:
 	return float(planet["population"]) / HOME_POPULATION
 
 static func population_growth(planet: Dictionary) -> float:
 	return float(planet.get("population_velocity", 0.0))
 
-static func food_demand(planet: Dictionary) -> float:
-	return maxf(0.0, float(planet.get("population", 0.0))) / POPULATION_PER_FOOD_RATE
-
-static func consumption(planet: Dictionary, resource: String) -> float:
-	if resource != "Food" or int(planet["owner"]) == 0:
-		return 0.0
-	return food_demand(planet)
-
-static func civilian_stock_access(planet: Dictionary, resource: String) -> float:
-	# Stock above the import target is reserved for trade and construction.
-	var threshold: float = float(planet["thresholds"][resource]["min"])
-	var reserve: float = storage_capacity(planet, resource) * threshold / 100.0
-	return minf(maxf(0.0, float(planet["stock"][resource])), reserve)
-
 static func net_rate(planet: Dictionary, resource: String) -> float:
-	var net: float = rate(planet, resource) - consumption(planet, resource)
-	if net > 0.0 and storage_free(planet, resource) <= EPS:
-		return 0.0
-	if net < 0.0 and civilian_stock_access(planet, resource) <= EPS:
-		return 0.0
-	return net
+	return rate(planet, resource) if storage_free(planet, resource) > EPS else 0.0
 
 static func _industrial_base(planet: Dictionary, resource: String) -> float:
 	var base_rate: float = CRYSTALS_PER_LEVEL if resource == "Crystals" else PRODUCTION_PER_LEVEL
@@ -3061,8 +3017,6 @@ static func attachment_production_per_level(planet: Dictionary, resource: String
 	var modifier: float = production_modifier(planet, resource) if has_planets(planet) else 1.0
 	if resource == "Metals":
 		return PRODUCTION_PER_LEVEL * modifier * _industrial_bonus(planet, resource)
-	if resource == "Food":
-		return FOOD_PER_LEVEL * modifier * _farm_bonus(planet)
 	if resource == "Crystals" and production_available(planet, resource):
 		return CRYSTALS_PER_LEVEL * modifier * _industrial_bonus(planet, resource)
 	return 0.0
@@ -3088,23 +3042,14 @@ static func rate(planet: Dictionary, resource: String, basis: Dictionary = {}) -
 	if not has_station(planet) or int(planet["owner"]) == 0 or not ACTIVE_PRODUCTION.has(resource):
 		return 0.0
 	var module_rate: float = attachment_production_rate(planet, resource)
-	if resource == "Food":
-		return STATION_BASE_FOOD + farm_potential(planet, basis) + eco_food(planet) + module_rate
 	if not has_planets(planet):
 		return module_rate
 	var base: float = _industrial_base(planet, resource) if basis.is_empty() else float(basis["base"][resource])
 	var bonus: float = _industrial_bonus(planet, resource) if basis.is_empty() else float(basis["bonus"][resource])
 	return base * bonus + module_rate
 
-static func food_growth_modifier(stock: float, capacity: float) -> float:
-	var fraction: float = clampf(stock / capacity, 0.0, 1.0) if capacity > EPS else 0.0
-	return lerpf(-1.0, FOOD_GROWTH_BONUS, clampf(fraction / FOOD_GROWTH_THRESHOLD, 0.0, 1.0))
-
 static func _growth_bonus(planet: Dictionary) -> float:
 	return _rank_factor(planet, "rank_growth", 0.05) + (0.15 if has_reward(planet, "population") else 0.0)
-
-static func habitation_growth_per_level(planet: Dictionary) -> float:
-	return HABITATION_POPULATION_GROWTH * _rank_factor(planet, "rank_housing", 0.15)
 
 static func system_population_modifier(planet: Dictionary) -> float:
 	return 1.0 + HABITABLE_GROWTH_BONUS if has_planets(planet) and bool(planet.get("habitable_growth", false)) else 1.0
@@ -3112,27 +3057,25 @@ static func system_population_modifier(planet: Dictionary) -> float:
 static func _station_habitation_levels(station: Dictionary) -> int:
 	return int(station.get("habitation_level", 0)) + int(station.get("orbital_housing", 0)) + attachment_levels(station, "habitation")
 
-static func _station_growth_potential(station: Dictionary, levels: int, food_modifier: float) -> float:
-	var base: float = STATION_POPULATION_GROWTH + float(levels) * habitation_growth_per_level(station)
-	return base * system_population_modifier(station) * _growth_bonus(station) * (1.0 + clampf(food_modifier, -1.0, FOOD_GROWTH_BONUS))
-
-static func station_population_growth(station: Dictionary, food_modifier: float = 0.0) -> float:
+static func station_population_capacity(station: Dictionary) -> float:
 	if int(station.get("owner", 0)) <= 0 or not has_station(station):
 		return 0.0
-	return _station_growth_potential(station, _station_habitation_levels(station), food_modifier)
+	return STATION_POPULATION_CAPACITY + HABITATION_POPULATION_CAPACITY * _station_habitation_levels(station)
 
-static func _update_station_population(station: Dictionary, dt: float, food_modifier: float) -> void:
+static func station_population_growth(station: Dictionary) -> float:
+	if int(station.get("owner", 0)) <= 0 or not has_station(station):
+		return 0.0
+	var base: float = STATION_POPULATION_GROWTH * system_population_modifier(station) * _growth_bonus(station)
+	return base + AGRICULTURE_POPULATION_GROWTH * station_production_level(station, "Food")
+
+static func _update_population(station: Dictionary, dt: float) -> void:
 	var population: float = maxf(0.0, float(station["population"]))
-	var levels: int = _station_habitation_levels(station)
-	var added: float = _station_growth_potential(station, levels, food_modifier) * dt
+	var headroom: float = maxf(0.0, station_population_capacity(station) - population)
+	var added: float = minf(headroom, station_population_growth(station) * dt)
 	station["population"] = population + added
 	var growth: float = added / maxf(EPS, dt)
 	station["population_velocity"] = growth
 	station["demographic_rate"] = growth
-
-static func _update_population(planet: Dictionary, dt: float, _basis: Dictionary = {}) -> void:
-	var food_modifier: float = food_growth_modifier(float(planet["stock"].get("Food", 0.0)), storage_capacity(planet, "Food"))
-	_update_station_population(planet, dt, food_modifier)
 
 static func ship_size(kind: String) -> int:
 	return int(SHIP_SIZES.get(kind, 1))
@@ -3395,14 +3338,14 @@ static func _compact_shipyard_orders(state: Dictionary, p: Dictionary, removed_l
 		item["allocated"] = allocated
 
 # Gates apply to new local production orders, not completed infrastructure.
-# All three resources use the ordinary local population gate.
+# Planetary production uses the ordinary local population gate.
 static func production_population(_resource: String, level: int) -> int:
 	return maxi(10, 100 * (level - 1))
 
 static func production_available(p: Dictionary, resource: String) -> bool:
 	if not has_planets(p) and resource in ["Metals", "Crystals", "Food"]:
 		return false
-	return RESOURCES.has(resource) and (not MINED_RESOURCES.has(resource) or float(p["abundance"].get(resource, 0.0)) > 0.0 or (resource == "Metals" and bool(p.get("council_enriched", false))))
+	return resource == "Food" or (RESOURCES.has(resource) and (float(p["abundance"].get(resource, 0.0)) > 0.0 or (resource == "Metals" and bool(p.get("council_enriched", false)))))
 
 static func production_unlocked(p: Dictionary, resource: String) -> bool:
 	return production_available(p, resource)
@@ -4105,8 +4048,9 @@ static func _move_market_price(state: Dictionary, resource: String, quantity: fl
 static func _recover_market_prices(state: Dictionary, dt: float) -> void:
 	var prices: Dictionary = state.get("market_prices", {})
 	var weight: float = 1.0 - exp(-maxf(0.0, dt) / MARKET_RECOVERY_YEARS)
-	for resource in prices:
-		prices[resource] = lerpf(float(prices[resource]), float(CONSTRUCTION_REFERENCE_VALUES[resource]), weight)
+	for resource in RESOURCES:
+		if prices.has(resource):
+			prices[resource] = lerpf(float(prices[resource]), float(CONSTRUCTION_REFERENCE_VALUES[resource]), weight)
 
 static func market_trade_quantity(state: Dictionary, seller: int, buyer: int, resource: String) -> float:
 	if not RESOURCES.has(resource) or seller == buyer or not diplomacy_allows(state, seller, buyer, "trade") or state.get("eliminated", []).has(seller) or state.get("eliminated", []).has(buyer):
@@ -4581,11 +4525,7 @@ static func _record_flow(p: Dictionary, category: String, resource: String, amou
 
 static func local_flow(p: Dictionary, category: String, resource: String) -> float:
 	if not p.has("flows"):
-		if category == "Production":
-			return rate(p, resource)
-		if category == "Population":
-			return consumption(p, resource)
-		return 0.0
+		return rate(p, resource) if category == "Production" else 0.0
 	return float(p["flows"].get(category, {}).get(resource, 0.0)) / maxf(EPS, float(p.get("flow_dt", 1.0)))
 
 const PLANET_UPGRADE_DELIVERY_TIME: float = 3.0
@@ -4629,7 +4569,7 @@ static func planet_build_site_available(p: Dictionary, bodies: Array, slot: int,
 		return true
 	if key == "pds":
 		return not p.get("pds", {}).has(slot)
-	if not RESOURCES.has(key) or not production_available(p, key):
+	if not ECONOMY_BUILDINGS.has(key) or not production_available(p, key):
 		return false
 	if body_supports_resource(bodies[slot], key):
 		return true
@@ -4661,7 +4601,7 @@ static func _record_planet_building(p: Dictionary, item: Dictionary, key: String
 # Shared surface anchor for delivery and the persistent building.
 static func planetary_building_offset(body_radius: float, resource: String) -> Vector2:
 	# Stable distinct rim sites, shared by deliveries and the renderer.
-	var angle: float = -PI * 0.5 + float(RESOURCES.find(resource) - 1) * PI * 0.65
+	var angle: float = -PI * 0.5 + float(["Metals", "Food", "Crystals"].find(resource) - 1) * PI * 0.65
 	return Vector2.from_angle(angle) * body_radius
 
 # Client presentation samples the same delivery countdown at its smooth clock.
@@ -4708,7 +4648,7 @@ static func _work_station_queue(state: Dictionary, index: int, p: Dictionary, dt
 		else:
 			_finish(state, index, p, item)
 
-static func _work_planet(state: Dictionary, index: int, dt: float, basis: Dictionary = {}, census: Dictionary = {}, empire_demographics: bool = false) -> void:
+static func _work_planet(state: Dictionary, index: int, dt: float, basis: Dictionary = {}, census: Dictionary = {}, population_updated: bool = false) -> void:
 	var p: Dictionary = state["planets"][index]
 	# Launched pods finish even when the station has been destroyed.
 	if not p["queue"].is_empty():
@@ -4717,11 +4657,10 @@ static func _work_planet(state: Dictionary, index: int, dt: float, basis: Dictio
 		return
 	p["flows"] = {}
 	p["flow_dt"] = dt
-	if not empire_demographics:
+	if not population_updated:
 		p["crew_rate"] = 0.0
-		_update_population(p, dt, basis)
-	p["farm_factor"] = 1.0
-	_produce_planet_resources(state, p, dt, basis, empire_demographics)
+		_update_population(p, dt)
+	_produce_planet_resources(state, p, dt, basis)
 	_work_attachment_research(state, p, dt)
 	if not p["queue"].is_empty() or not p.get("station_sites", []).is_empty():
 		_work_station_queue(state, index, p, dt)
@@ -4757,27 +4696,16 @@ static func _work_planet(state: Dictionary, index: int, dt: float, basis: Dictio
 			_finish(state, index, p, chosen)
 			yard["job"] = -1
 
-static func _produce_planet_resources(state: Dictionary, p: Dictionary, dt: float, basis: Dictionary = {}, empire_demographics: bool = false) -> void:
-	# Only Food feed residents. Metals and Crystals accumulate up to
-	# storage capacity; food production can satisfy demand even at capacity.
+static func _produce_planet_resources(state: Dictionary, p: Dictionary, dt: float, basis: Dictionary = {}) -> void:
 	# Refunds may temporarily exceed capacity; never destroy returned materials.
 	for resource in ACTIVE_PRODUCTION:
-		var capacity: float = storage_capacity(p, resource)
-		var stored: float = float(p["stock"][resource])
 		var potential: float = rate(p, resource, basis) * dt
-		var demand: float = 0.0 if empire_demographics else consumption(p, resource) * dt
-		var reserve: float = capacity * float(p["thresholds"][resource]["min"]) / 100.0
-		var used: float = minf(demand, minf(maxf(0.0, stored), reserve) + potential)
-		var produced: float = minf(potential, used + empire_storage_free(state, p, resource))
+		var produced: float = deposit_station_stock(state, p, resource, potential)
 		_stat_add(state, int(p["owner"]), "produced", produced)
 		_record_flow(p, "Production", resource, produced)
-		# Presentation accounting only: actual accepted planetary output,
-		# excluding orbital food as in the planet inspector.
 		if int(p.get("buildings", {}).get(resource, 0)) > 0:
 			var planetary: float = produced
 			var orbital_output: float = attachment_production_rate(p, resource)
-			if resource == "Food":
-				orbital_output += STATION_BASE_FOOD + eco_food(p)
 			if orbital_output > EPS and potential > EPS:
 				planetary *= clampf(1.0 - orbital_output * dt / potential, 0.0, 1.0)
 			_record_planet_production_cycle(p, resource, planetary, dt, float(state["elapsed"]))
@@ -4785,11 +4713,6 @@ static func _produce_planet_resources(state: Dictionary, p: Dictionary, dt: floa
 			var progress: Dictionary = state["objectives"][int(p["owner"])]
 			var metric: String = "produced_" + resource.to_lower()
 			progress[metric] = float(progress.get(metric, 0.0)) + produced
-		_record_flow(p, "Population", resource, used)
-		if produced >= used:
-			deposit_station_stock(state, p, resource, produced - used)
-		else:
-			p["stock"][resource] = maxf(0.0, stored + produced - used)
 
 # Continuous economy is unchanged. Visual cycles use global elapsed time,
 # including blocked or newly completed buildings, rather than per-resource clocks.
@@ -17082,7 +17005,7 @@ static func _ai_turn(state: Dictionary, graph: Dictionary, player: int) -> void:
 	# Develop and defend each existing system before committing another colony.
 	var developed: bool = owned.all(func(node: int) -> bool:
 		var p: Dictionary = planets[node]
-		return operational_shipyards(p) > 0 and (rate(p, "Food") >= food_demand(p) or free_attachment_port(p) == 0))
+		return operational_shipyards(p) > 0)
 	var expansion_ready: bool = developed and counts["fighter"] >= maxi(3, owned.size() * 2) and reserved.is_empty()
 	if expansion_ready:
 		for ship in census["idle_colonies"]:
@@ -17095,8 +17018,6 @@ static func _ai_turn(state: Dictionary, graph: Dictionary, player: int) -> void:
 	for index in owned:
 		var p: Dictionary = planets[index]
 		if not (p["queue"] as Array).is_empty():
-			continue
-		if not has_planets(p) and float(p["population"]) < ORBITAL_HOUSING_POPULATION and _ai_queue_economy_attachment(state, player, index, "habitation"):
 			continue
 		var goal: Array = _ai_station_goal(state, player, home, index, census, expansion)
 		# Basic infrastructure remains a prerequisite.
@@ -17383,7 +17304,7 @@ static func _ai_census(state: Dictionary, player: int, home: int) -> Dictionary:
 	return {"owned": owned, "counts": counts, "reserved": reserved, "fighters": fighters, "idle_colonies": idle_colonies, "useful_fields": useful_fields}
 
 static func _ai_needs_agriculture(system: Dictionary) -> bool:
-	return station_production_level(system, "Food") == 0 and float(system["stock"]["Food"]) < storage_capacity(system, "Food") * FOOD_GROWTH_THRESHOLD
+	return station_production_level(system, "Food") == 0 and float(system["population"]) < station_population_capacity(system) * 0.75
 
 ## Selects the station's next goal before checking funding, returning
 ## [action, target]. The AI saves for that goal rather than continually
@@ -17467,9 +17388,12 @@ static func _ai_late_station_goal(p: Dictionary, home: int, index: int, census: 
 	elif abundance > 0.0 and level < 4 and _ai_economy_port(p, "industry", state) != 0:
 		action = "economy"
 		target = "Metals"
-	elif farm < 3 and _ai_economy_port(p, "agriculture", state) != 0 and (rate(p, "Food") < food_demand(p) or float(p["stock"]["Food"]) < storage_capacity(p, "Food") * FOOD_GROWTH_THRESHOLD):
+	elif farm < 3 and _ai_economy_port(p, "agriculture", state) != 0 and float(p["population"]) < station_population_capacity(p) * 0.75:
 		action = "economy"
 		target = "Food"
+	elif float(p["population"]) >= station_population_capacity(p) and _ai_economy_port(p, "habitation", state) != 0:
+		action = "economy"
+		target = "habitation"
 	elif (p["yards"] as Array).is_empty():
 		action = "yard"
 	elif counts["fighter"] < 32:
@@ -17547,16 +17471,13 @@ static func _ai_pursue_station_goal(state: Dictionary, player: int, index: int, 
 		return
 	if not affordable(p, price, state):
 		# Saving for an unaffordable hull must not leave mature systems
-		# waiting indefinitely for food or local extraction.
+		# waiting indefinitely for local extraction.
 		for resource in price:
 			if not ECONOMY_BUILDINGS.has(resource) or float(stock.get(resource, 0.0)) >= float(price[resource]):
 				continue
 			if resource == "Metals" and abundance <= EPS:
 				continue
-			var available_output: float = rate(p, resource)
-			if resource == "Food":
-				available_output -= food_demand(p)
-			if available_output >= 0.05:
+			if rate(p, resource) >= 0.05:
 				continue
 			if int(p.get("buildings", {}).get(resource, 0)) >= 2:
 				continue
@@ -21010,8 +20931,7 @@ static func _prepare_economy_rates(state: Dictionary, enabled: bool) -> Dictiona
 				base[resource] = _industrial_base(p, resource)
 				bonus[resource] = _industrial_bonus(p, resource)
 			entry = {"sampled": now, "due": now + ECONOMY_RATE_INTERVAL, "inputs": inputs.duplicate(true),
-				"basis": {"base": base, "bonus": bonus, "farm_base": _farm_base(p), "farm_bonus": _farm_bonus(p),
-					"tax": _rank_factor(p, "rank_tax", 0.05)}}
+				"basis": {"base": base, "bonus": bonus, "tax": _rank_factor(p, "rank_tax", 0.05)}}
 			_economy_rate_entries[index] = entry
 		bases[index] = entry["basis"]
 	# Remove retired slots (normally the map has a fixed system count).
@@ -21051,46 +20971,12 @@ static func _scheduled_wage_rate(state: Dictionary, ship: Dictionary, tables: Di
 		return hull_upkeep(state, ship)
 	return float(tables[owner].get(str(ship.get("kind", "")), 0.0))
 
-# Consume food from a single empire balance, including newly produced food.
-# All residents consume from one empire balance; food only modifies fixed growth.
-static func _empire_food_draw(stations: Array, amount: float) -> float:
-	var remaining: float = amount
-	for system in stations:
-		var used: float = minf(remaining, maxf(0.0, float(system["stock"]["Food"])))
-		system["stock"]["Food"] -= used
-		remaining -= used
-		if remaining <= EPS:
-			break
-	return amount - remaining
-
-static func _begin_empire_demographics(state: Dictionary, dt: float, _bases: Dictionary) -> Dictionary:
-	var owners: Dictionary = {}
+static func _grow_station_populations(state: Dictionary, dt: float) -> void:
 	for system in state["planets"]:
-		var owner: int = int(system["owner"])
-		if owner <= 0 or not has_station(system):
+		if int(system["owner"]) <= 0 or not has_station(system):
 			continue
-		if not owners.has(owner):
-			owners[owner] = {"stations": [], "population": 0.0, "food": 0.0, "food_capacity": 0.0}
-		var info: Dictionary = owners[owner]
-		info["stations"].append(system)
-		info["population"] += maxf(0.0, float(system["population"]))
-		info["food"] += float(system["stock"]["Food"])
-		info["food_capacity"] += storage_capacity(system, "Food")
 		system["crew_rate"] = 0.0
-	for owner in owners:
-		var info: Dictionary = owners[owner]
-		var food_modifier: float = food_growth_modifier(float(info["food"]), float(info["food_capacity"]))
-		var stations: Array = info["stations"]
-		for system in stations:
-			_update_station_population(system, dt, food_modifier)
-		var demand: float = float(info["population"]) / POPULATION_PER_FOOD_RATE * dt
-		info["remaining_food"] = demand - _empire_food_draw(stations, demand)
-	return owners
-
-static func _finish_empire_food(owners: Dictionary) -> void:
-	for owner in owners:
-		var info: Dictionary = owners[owner]
-		_empire_food_draw(info["stations"], float(info["remaining_food"]))
+		_update_population(system, dt)
 
 # The Imperial capital consumes materials for its off-map administration.
 # Keep real warehouse headroom available even after a long research lesson.
@@ -21137,11 +21023,10 @@ static func _step_economy(state: Dictionary, frame: STEP_FRAME, dt: float, econo
 	combat_graph.erase("travel_influence")
 	combat_graph.erase("travel_permissions")
 	_update_planet_blockades(state, combat_graph)
-	var demographics: Dictionary = _begin_empire_demographics(state, dt, bases)
+	_grow_station_populations(state, dt)
 	var census: Dictionary = {}
 	for i in range((state["planets"] as Array).size()):
 		_work_planet(state, i, dt, bases.get(i, {}), census, true)
-	_finish_empire_food(demographics)
 	_service_imperial_market(state, dt)
 	_refill_empire_fleets(state)
 	_begin_hull_index(state)
@@ -21557,7 +21442,7 @@ static func _step_hull(state: Dictionary, frame: STEP_FRAME, ship: Dictionary, d
 	else:
 		_step_hull_active(state, frame, ship, dt)
 	# Avoid reclassifying expensive civilian routines unless explicitly held
-	# or stopped. Colonies must still grow food; morphs must still progress.
+	# or stopped. Colonies must still grow; morphs must still progress.
 	if military_hull(str(ship.get("kind", ""))) or bool(ship.get("holding", false)) or ship.has("stop_until"):
 		var next_mode: MotionSleep = _motion_sleep_mode(state, frame, ship)
 		if next_mode != MotionSleep.AWAKE:
@@ -22329,12 +22214,10 @@ const CONQUEST_REWARDS = {
 	"rank_antimatter": ["Antimatter Engineering","Antimatter collection speed +15% of base","","tech","science_ship"],
 	"rank_robotics": ["Advanced Robotics","Shipyard staffing −10% initially (diminishing returns)","","tech","yard"],
 	"rank_delivery": ["Planetary Automation","Planetary upgrade delivery speed +10% of base","","tech","warehouse"],
-	"rank_synthetic": ["Synthetic Food","Orbital Food production +15% of base","","tech","Food"],
 	"rank_reactor": ["Advanced Reactors","Crystal construction costs −10% initially (diminishing returns)","","tech","Crystals"],
 	"rank_stellar": ["Stellar Engineering","Dyson Sphere construction costs −20% initially (diminishing returns)","","tech","dyson_sphere"],
 	"industry": ["Industrial Revolution", "Planet Metals production +15%", "", "economic", "Metals"],
 	"crystals": ["Crystalline Synthesis", "Planet Crystals production +25%", "", "economic", "Crystals"],
-	"agriculture": ["Agricultural Revolution", "Planet Food production +15%", "", "economic", "Food"],
 	"population": ["Population Boom", "Maximum planet population growth +15%", "", "general", "habitation"],
 	"storage": ["Megastructures", "Station Metals and Crystals storage +20%", "", "general", "warehouse"],
 	"shield_1": ["Shields 1", "Military ship shields: 30% of hull HP\nStation shields: 50% of station HP", "No extra construction materials", "military", "guard"],
@@ -22345,11 +22228,8 @@ const CONQUEST_REWARDS = {
 	"warp_gate": ["Warp Gates", "Turn a Science Ship into a Warp Gate\nTravel quickly between linked gates", "1 antimatter per gate", "tech", "transform"],
 	"cloak": ["Cloaking Field", "Scouts invisible beyond 250 range\nVisible for 5s after firing", "Replaces Scout shields and armor\nExtra Crystals: 600% of base Metals cost", "military", "auto_wander"],
 	"rank_metals": ["Precision Refining", "Planet Metals production +5% of base", "", "economic", "Metals"],
-	"rank_food": ["Cultivation", "Planet Food production +5% of base", "", "economic", "Food"],
 	"rank_growth": ["Medical Research", "Maximum planet population growth +5% of base", "", "economic", "habitation"],
-	"rank_orbital": ["Orbital Agriculture", "Orbital Food production +5% of base", "", "economic", "Food"],
 	"rank_storage": ["Expanded Warehouses", "Station Metals and Crystals storage +8% of base", "", "general", "warehouse"],
-	"rank_housing": ["Habitat Engineering", "Habitation growth +15% of base", "", "general", "habitation"],
 	"rank_crystals": ["Incubator Research", "Planet Crystals production +5% of base", "", "tech", "Crystals"],
 	"rank_science": ["Scientific Fabrication", "Science Ships cost less Metals", "", "tech", "science_ship"],
 	"rank_civilian": ["Civilian Fabrication", "Civilian ships cost less Metals", "", "tech", "ship"],
@@ -22832,7 +22712,6 @@ const OBJECTIVE_SPECS = {
 const REPEAT_OBJECTIVES = {
 	"colony_ships_built": ["economic", 4, 2, "Build %s colony ships", "colony_ships"],
 	"produced_metals": ["economic", 500, 300, "Produce %s Metals", ""],
-	"produced_food": ["economic", 500, 300, "Produce %s Food", ""],
 	"logistics_built": ["economic", 5, 4, "Build %s logistics ships", ""],
 	"military_built": ["military", 45, 15, "Build %s military ships", "military_built_3"],
 	"enemy_ships_destroyed": ["military", 45, 15, "Destroy %s enemy ships", "enemy_ships_3"],
@@ -22954,7 +22833,7 @@ static func _assign_category_objectives(state: Dictionary, player: int, progress
 		if category == "tech" and not objective_tech_unlocked(progress):
 			continue
 		var current: String = str(active.get(category, ""))
-		if reward_points(progress, category) > 0 or (not current.is_empty() and not completed.has(current)):
+		if reward_points(progress, category) > 0 or (not objective_spec(current).is_empty() and not completed.has(current)):
 			continue
 		active[category] = _draw_objective(state, player, progress, category, current)
 	progress["active_goals"] = active

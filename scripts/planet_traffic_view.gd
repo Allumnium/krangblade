@@ -47,10 +47,7 @@ func production_sources(bodies: Array, resource: String) -> Array:
 func production_rate(system: Dictionary, resource: String) -> float:
 	if not ECONOMY.has_station(system) or bool(system.get("planet_blockaded", false)):
 		return 0.0
-	var output: float = ECONOMY.local_flow(system, "Production", resource)
-	if resource == "Food":
-		output = maxf(0.0, output - ECONOMY.eco_food(system))
-	return output
+	return ECONOMY.local_flow(system, "Production", resource)
 
 func _draw_planet_cargo_pod(point: Vector2, axis: Vector2, size_factor: float, color: Color, alpha: float) -> void:
 	var forward: Vector2 = axis * size_factor
@@ -133,7 +130,7 @@ func draw_planet_buildings(system: Dictionary, bodies: Array, slot: int, point: 
 func _draw_planet_buildings(system: Dictionary, bodies: Array, slot: int, point: Vector2, radius: float, detail: float, elapsed: float, remembered: bool) -> void:
 	var colors: Array[Color] = []
 	var inactive: bool = remembered or not ECONOMY.has_station(system) or int(system.get("owner", 0)) <= 0
-	for resource in ECONOMY.RESOURCES:
+	for resource in ECONOMY.ECONOMY_BUILDINGS:
 		var level: int = ECONOMY.planet_building_level(system, bodies, slot, resource)
 		if level <= 0:
 			continue

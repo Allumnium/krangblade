@@ -1589,7 +1589,7 @@ func _check_economy_sync() -> void:
 					var pending: Array = craft.get("order_queue", [])
 					colony_order_verified = active.get("kind", "") == "colonize" and bool(active.get("automatic", false)) or pending.any(func(order: Dictionary) -> bool: return order.get("kind", "") == "colonize")
 				if int(craft["id"]) == 939000 + owner_home:
-					removed_farm_rejected = not ECON.supports_autocast(craft, "farm") and not bool(craft.get("farm_auto", false)) and not ECON.supports_autocast(craft, "salvage") and float(craft["cargo"]["Food"]) <= ECON.EPS
+					removed_farm_rejected = not ECON.supports_autocast(craft, "farm") and not bool(craft.get("farm_auto", false)) and not ECON.supports_autocast(craft, "salvage") and not craft["cargo"].has("Food")
 				if int(craft["id"]) == 930000 + owner_home:
 					drop_collected = int(craft.get("resource_pickup_count", 0)) > 0 and ECON._cargo_total(craft) <= ECON.EPS
 				if int(craft["id"]) == 989000 + owner_home:

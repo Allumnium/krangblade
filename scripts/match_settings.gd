@@ -467,7 +467,7 @@ func _preview_icon(command: String) -> Texture2D:
 	return command_card_ui.icon(str(overrides.get(command, icon)), 40)
 
 func _preview_caption(category: String, command: String) -> String:
-	var concise: Dictionary = {"fleet_guard": "Guard", "fleet_scan": "Hack", "fleet_armada": "Armada", "fleet_transform": "Transform", "fleet_deliver_farm": "Deliver Food", "fleet_upgrade_cannon": "Upgrade Laser", "fleet_cancel_site": "Cancel Site", "fleet_build": "Build", "fleet_build_depot": "Depot", "fleet_build_cannon": "Defense Laser", "fleet_build_wall": "Wall", "fleet_collect": "Collect", "yard_upgrade": "Upgrade: Medium", "yard_upgrade_large": "Upgrade: Large", "yard_construction_ship": "Constructor", "yard_station": "Station", "yard_clear": "Clear Rally", "station_port_1": "Shipyards", "station_dyson": "Dyson Sphere", "planet_build_pds": "PDS", "fleet_stance": "Stance", "fleet_auto_explore": "Explore"}
+	var concise: Dictionary = {"fleet_guard": "Guard", "fleet_scan": "Hack", "fleet_armada": "Armada", "fleet_transform": "Transform", "fleet_deliver_farm": "Deliver Cargo", "fleet_upgrade_cannon": "Upgrade Laser", "fleet_cancel_site": "Cancel Site", "fleet_build": "Build", "fleet_build_depot": "Depot", "fleet_build_cannon": "Defense Laser", "fleet_build_wall": "Wall", "fleet_collect": "Collect", "yard_upgrade": "Upgrade: Medium", "yard_upgrade_large": "Upgrade: Large", "yard_construction_ship": "Constructor", "yard_station": "Station", "yard_clear": "Clear Rally", "station_port_1": "Shipyards", "station_dyson": "Dyson Sphere", "planet_build_pds": "PDS", "fleet_stance": "Stance", "fleet_auto_explore": "Explore"}
 	if command == "fleet_transform":
 		if category == "Science Vessel":
 			return "Warp Gate"
