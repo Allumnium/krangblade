@@ -534,10 +534,16 @@ static func campaign_expedition(seed_value: int, settings: Dictionary = {}) -> D
 	gates.append({"id": 2, "region": 0, "destination": 3, "position": near + offset, "name": "Northern Gate", "offline": true})
 	gates.append({"id": 3, "region": 1, "destination": 2, "position": far + offset, "name": "Northern Gate", "offline": true})
 	var blockade: Vector2 = gates[0]["position"]
+	var closure: Vector2 = gates[2]["position"]
+	var evacuation_axis: Vector2 = closure.direction_to(meridian)
+	var evacuation_start: Vector2 = closure + evacuation_axis * 800.0
 	result["campaign_route"] = {"home_system": int(home[0]), "gate": 0, "primary_gate": 2, "destination_region": 1,
 		"blockade_posts": [blockade - forward * 300.0 - north * 950.0, blockade + north * 1100.0],
 		"beacon": meridian + axis * 2700.0 + side * 1500.0, "search_center": transport + side * 650.0,
-		"search_radius": 1350.0, "transport": transport, "transport_system": int(home[0])}
+		"search_radius": 1350.0, "transport": transport, "transport_system": int(home[0]),
+		"evacuation_start": evacuation_start, "evacuation_posts": [
+			evacuation_start + evacuation_axis * 2800.0 + evacuation_axis.orthogonal() * 950.0,
+			evacuation_start + evacuation_axis * 3700.0 - evacuation_axis.orthogonal() * 1200.0]}
 	return result
 
 static func campaign_narrows(seed_value: int, settings: Dictionary = {}) -> Dictionary:

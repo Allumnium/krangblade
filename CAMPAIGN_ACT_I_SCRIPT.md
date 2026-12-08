@@ -100,6 +100,10 @@ A poem by OpenAI GPT6.2, Earth year 2026
 
 ### In-game communications and discoveries
 
+- `act1_ch01_radio_evacuation` — start · live text · radio
+  - **Sable:** The gate just closed. Get the transport to Meridian. Use both escorts; raiders are moving in.
+- `act1_ch01_radio_evacuation_complete` — objective:evacuate_gate · live text · radio
+  - **Meridian control:** Transport safe. Our escorts will cover the other arrivals.
 - `act1_ch01_radio_arrival` — start · planned · radio
   - **Sable:** The Imperial investigation has no timetable. We have a station, a small fleet and an incomplete regional chart. Let's find another way out.
 - `act1_ch01_radio_arrival_reply` — after:arrival · planned · radio

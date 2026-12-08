@@ -30,6 +30,9 @@ const NAMED_UNITS = {
 	"scout_marcus": {"hull": "scout", "name": "Scout - Marcus", "voice": "marcus", "disbandable": false, "hp_multiplier": 1.0, "abilities": ["engine_boost"]},
 	"fighter_marcus": {"hull": "fighter", "name": "Fighter - Marcus", "voice": "marcus", "disbandable": false, "hp_multiplier": 1.5, "abilities": ["engine_boost", "relic_missile"]},
 	"rescue_transport": {"hull": "ship", "name": "Damaged Transport", "voice": "", "disbandable": false, "hp_multiplier": 1.0, "abilities": []},
+	"gate_evacuees": {"hull": "ship", "name": "Evacuation Transport", "voice": "", "disbandable": false, "hp_multiplier": 1.0, "abilities": []},
+	"gate_escort": {"hull": "fighter", "name": "Meridian Escort", "voice": "", "disbandable": false, "hp_multiplier": 1.0, "abilities": []},
+	"gate_raider": {"hull": "fighter", "name": "Gate Raider", "voice": "", "disbandable": false, "hp_multiplier": 1.0, "abilities": []},
 	"rescue_scavenger": {"hull": "fighter", "name": "Scavenger", "voice": "", "disbandable": false, "hp_multiplier": 1.0, "abilities": []},
 	"gate_sentry": {"hull": "fighter", "name": "Sentry", "voice": "", "disbandable": false, "hp_multiplier": 1.0, "abilities": []},
 	"narrows_raider": {"hull": "fighter", "name": "Wreck Raider", "voice": "", "disbandable": false, "hp_multiplier": 1.0, "abilities": []},
@@ -108,6 +111,14 @@ static func definition(chapter: int, beacon_search: bool = true, gate_blockade: 
 	return {"chapter": chapter, "seed": 8100 + chapter, "layout": "Hub", "opponents": [2],
 		"settings": {"size": "Compact", "ai_difficulty": "Easy"},
 		"objectives": [{"id": "preview", "text": "Preview transition (temporary)", "metric": "elapsed", "target": 5.0}]}
+
+static func add_gate_evacuation(spec: Dictionary) -> void:
+	spec["start_actions"] = [_radio("evacuation")]
+	spec["capabilities"]["combat"] = true
+	spec["objectives"][0]["requires"] = ["evacuate_gate"]
+	spec["objectives"].push_front({"id": "evacuate_gate", "text": "Escort the evacuation transport to Meridian",
+		"metric": "evacuation_safe", "target": 1.0,
+		"actions": [{"kind": "flag", "id": "evacuation_safe"}, _radio("evacuation_complete"), _radio("beacon_arrival")]})
 
 static func blocked_gates(state: Dictionary) -> Dictionary:
 	var map_data: Dictionary = state.get("map", {})

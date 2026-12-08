@@ -2019,7 +2019,7 @@ static func _pirate_faction_aggressive(state: Dictionary, faction: int) -> bool:
 	# Scripted Chapter 1 raider is hostile independently of the skirmish clock.
 	var mission: Dictionary = state.get("campaign_mission", {})
 	var radio: Dictionary = mission.get("radio_state", {})
-	if int(mission.get("chapter", 0)) == 1 and faction > 0 and (faction == int(radio.get("scavenger_id", -1)) or faction == int(radio.get("gate_sentry_id", -1))):
+	if int(mission.get("chapter", 0)) == 1 and faction > 0 and (faction == int(radio.get("scavenger_id", -1)) or faction == int(radio.get("gate_sentry_id", -1)) or faction in radio.get("evacuation_raiders", [])):
 		return true
 	if faction > 0 and (faction == int(radio.get("narrows_raider_id", -1)) or faction == int(radio.get("narrows_flanker_id", -1))):
 		return true
@@ -2041,7 +2041,7 @@ static func _pirate_decisions(state: Dictionary) -> void:
 	for craft in state["ships"]:
 		if craft.get("kind", "") == "pirate_base" and int(craft["owner"]) == PIRATE_OWNER and float(craft["hp"]) > EPS:
 			bases.append(craft)
-		elif bool(craft.get("rogue", false)) and not bool(craft.get("tutorial_target", false)) and craft.get("campaign_unit", "") not in ["rescue_scavenger", "gate_sentry", "narrows_raider", "narrows_flanker"]:
+		elif bool(craft.get("rogue", false)) and not bool(craft.get("tutorial_target", false)) and craft.get("campaign_unit", "") not in ["rescue_scavenger", "gate_sentry", "gate_raider", "narrows_raider", "narrows_flanker"]:
 			pirates.append(craft)
 	bases.append_array(_pirate_station_sources(state))
 	if pirates.is_empty():
@@ -19484,10 +19484,15 @@ static func initialize_campaign_mission(state: Dictionary, fleet: Array = []) ->
 	if chapter > 0:
 		var route: Dictionary = state["map"].get("campaign_route", {})
 		var narrows: Dictionary = state["map"].get("campaign_narrows", {})
-		state["campaign_mission"] = CAMPAIGN_MISSION.begin(CAMPAIGN_MISSION.definition(chapter, route.has("beacon"), route.has("primary_gate"), narrows.has("patrol_post"), narrows.has("flanker_post")))
+		var spec: Dictionary = CAMPAIGN_MISSION.definition(chapter, route.has("beacon"), route.has("primary_gate"), narrows.has("patrol_post"), narrows.has("flanker_post"))
+		if chapter == 1 and route.has("evacuation_start"):
+			CAMPAIGN_MISSION.add_gate_evacuation(spec)
+		state["campaign_mission"] = CAMPAIGN_MISSION.begin(spec)
 		if chapter == 1 and state.get("map", {}).has("campaign_route") and state.has("galactic_credits"):
 			state["galactic_credits"][1] = 1500.0
 			_campaign_civilian_opening(state)
+			if route.has("evacuation_start"):
+				_launch_gate_evacuation(state, route)
 		elif chapter == 2 and not narrows.is_empty():
 			var home: int = int(narrows["home_system"])
 			if narrows.has("patrol_post"):
@@ -19527,6 +19532,50 @@ static func _place_campaign_arrival(state: Dictionary, ship: Dictionary, point: 
 	ship["position"] = point
 	ship["navigation_target"] = point
 	command_hold_units(state, 1, [ship["id"]], false)
+
+static func _launch_gate_evacuation(state: Dictionary, route: Dictionary) -> void:
+	var start: Vector2 = route["evacuation_start"]
+	var home: int = route["home_system"]
+	var axis: Vector2 = start.direction_to(state["map"]["points"][home])
+	_place_campaign_arrival(state, state["ships"][0], start - axis * 170.0)
+	var transport: Dictionary = _launch_campaign_hull(state, home, "ship", "gate_evacuees", Vector2.ZERO, 1)
+	_place_campaign_arrival(state, transport, start)
+	var radio: Dictionary = state["campaign_mission"]["radio_state"]
+	radio["evacuation_transport"] = transport["id"]
+	radio["evacuation_loans"] = [transport["id"]]
+	for side: float in [-1.0, 1.0]:
+		var escort: Dictionary = _launch_campaign_hull(state, home, "fighter", "gate_escort", Vector2.ZERO, 1)
+		_place_campaign_arrival(state, escort, start + axis.orthogonal() * side * 160.0)
+		radio["evacuation_loans"].append(escort["id"])
+	update_exploration(state)
+
+static func _gate_evacuation_facts(state: Dictionary, mission: Dictionary, route: Dictionary, viable: bool) -> Dictionary:
+	var radio: Dictionary = mission["radio_state"]
+	var id: int = radio["evacuation_transport"]
+	var transport: Dictionary = service_targets(state, id).get(id, {}).get("entity", {})
+	var home: int = route["home_system"]
+	if transport.is_empty() or float(transport["hp"]) <= EPS or not has_station(state["planets"][home]):
+		return {"viable": false}
+	var point: Vector2 = transport["position"]
+	if not radio.has("evacuation_raiders") and point.distance_to(route["evacuation_start"]) >= 480.0:
+		radio["evacuation_raiders"] = []
+		state["pirate_provocations"] = {1: true}
+		for post: Vector2 in route["evacuation_posts"]:
+			var raider: Dictionary = _spawn_campaign_raider(state, home, post, "gate_raider")
+			raider["pirate_target"] = id
+			raider["pirate_phase"] = "hunt"
+			radio["evacuation_raiders"].append(raider["id"])
+	var dock: Vector2 = station_position(state, home, state["elapsed"])
+	if point.distance_to(dock) > CAMPAIGN_MISSION.RESCUE_SAFE_RADIUS or not viable:
+		return {"viable": viable}
+	for ship: Dictionary in state["ships"]:
+		if ship["id"] in radio["evacuation_loans"] and float(ship["hp"]) > EPS:
+			command_hold_units(state, 1, [ship["id"]], false)
+			ship["owner"] = 2
+		if ship["id"] in radio.get("evacuation_raiders", []):
+			ship["pirate_phase"] = "blockade"
+			ship["pirate_target"] = -1
+	return {"viable": true, "evacuation_safe": 1}
 
 static func _initialize_narrows_factions(state: Dictionary, home: int) -> void:
 	var merchant: int = CAMPAIGN_MISSION.NARROWS_NADI
@@ -19579,7 +19628,7 @@ static func _narrows_wreck_spawn(state: Dictionary, route: Dictionary, freighter
 		"born": state["elapsed"], "claim": -1, "recovery_ship": freighter["id"]}
 	return id
 
-static func _spawn_narrows_raider(state: Dictionary, home: int, post: Vector2, unit: String) -> Dictionary:
+static func _spawn_campaign_raider(state: Dictionary, home: int, post: Vector2, unit: String) -> Dictionary:
 	var base: Dictionary = {"id": state["next_id"], "origin": home, "at": home, "position": post - Vector2(120, 0)}
 	var raider: Dictionary = _spawn_pirate_hull(state, base, "fighter", 0)
 	raider["campaign_unit"] = unit
@@ -19615,7 +19664,7 @@ static func _campaign_narrows_facts(state: Dictionary, mission: Dictionary, rout
 			for offset in [Vector2(360, -210), Vector2(360, 210)]:
 				var escort: Dictionary = _launch_narrows_unit(state, home, "narrows_escort", offset)
 				command_hold_units(state, 1, [escort["id"]], false)
-		raider = _spawn_narrows_raider(state, home, route["raider_post"], "narrows_raider")
+		raider = _spawn_campaign_raider(state, home, route["raider_post"], "narrows_raider")
 		raider["pirate_phase"] = "blockade"
 		radio["narrows_raider_id"] = raider["id"]
 		state["pirate_provocations"] = {1: true}
@@ -19628,7 +19677,7 @@ static func _campaign_narrows_facts(state: Dictionary, mission: Dictionary, rout
 	if not radio.has("wreck_id"):
 		radio["wreck_id"] = _narrows_wreck_spawn(state, route, freighter)
 		if route.has("flanker_post"):
-			var flanker: Dictionary = _spawn_narrows_raider(state, home, route["flanker_post"], "narrows_flanker")
+			var flanker: Dictionary = _spawn_campaign_raider(state, home, route["flanker_post"], "narrows_flanker")
 			flanker["pirate_phase"] = "hunt"
 			flanker["pirate_target"] = freighter["id"]
 			radio["narrows_flanker_id"] = flanker["id"]
@@ -19944,6 +19993,8 @@ static func _advance_campaign_mission(state: Dictionary) -> bool:
 		facts.merge({"scouts": scouts,
 			"investigated_sites": investigated, "alternate_gate": 1 if gate_known else 0,
 			"scout_arrived": 1 if arrived else 0, "viable": viable})
+		if route.has("evacuation_start") and not mission["flags"].get("evacuation_safe", false):
+			facts.merge(_gate_evacuation_facts(state, mission, route, viable), true)
 		facts.merge(_campaign_rescue_facts(state, mission, route, marcus), true)
 		if route.has("primary_gate"):
 			facts.merge(_campaign_blockade_facts(state, mission, route, marcus), true)

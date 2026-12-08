@@ -314,6 +314,7 @@ func _overview() -> void:
 	_section("Conquest")
 	_body("Control 60% of star systems for 60 consecutive seconds or be the last surviving faction. No Empire or pirates. Scramble and Individual research are the defaults; other layouts and Shared research are optional.")
 	_section("Campaign")
+	_body("Chapter 1: use Meridian's fighters to screen the evacuation transport. The fighters stay with Meridian after it docks.")
 	_body("Chapter 1: investigate the escort beacon, find the transport and escort it to Meridian. Engine Boost speeds up the Scout and nearby transport for %.0f seconds." % E.CAMPAIGN_MISSION.BOOST_DURATION)
 	_body("The Northern Gate is offline. Survey the alternate route, then clear the gate with the relic fighter. Rearm at Meridian.")
 	_body("Chapter 2: clear the wreck and recover the recorder with Nadi's freighter. Escort it back to Ash Reach or use Move waypoints to divert it around the patrol.")

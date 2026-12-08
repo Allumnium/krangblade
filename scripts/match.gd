@@ -2750,6 +2750,9 @@ func _draw_narrows_objective(state: Dictionary, flags: Dictionary) -> void:
 		queued_order_overlay.draw_string(font, baseline, label, HORIZONTAL_ALIGNMENT_CENTER, 200, 12, tint)
 
 func _escort_search_marker(state: Dictionary, route: Dictionary, flags: Dictionary) -> Dictionary:
+	if route.has("evacuation_start") and not flags.get("evacuation_safe", false):
+		return {"point": ECONOMY.station_position(state, int(route["home_system"]), celestial_view.orbit_time(state)),
+			"label": "Meridian", "radius": ECONOMY.CAMPAIGN_MISSION.RESCUE_SAFE_RADIUS}
 	if flags.get("rescue_finished", false):
 		if ECONOMY.CAMPAIGN_MISSION.hides_alternate_gate(state, int(route["gate"])):
 			return {"point": ECONOMY.CAMPAIGN_MISSION.alternate_gate_bearing(state["map"]), "label": "Alternate route", "radius": ECONOMY.CAMPAIGN_MISSION.GATE_SURVEY_RADIUS * 0.6, "area": true}
@@ -7086,8 +7089,12 @@ func _frame_campaign_opening(id: int) -> void:
 	var target: Vector2
 	var radius: float
 	if route.has("beacon") and not flags.get("rescue_available", false):
-		target = route["beacon"]
-		radius = ECONOMY.CAMPAIGN_MISSION.INVESTIGATION_RADIUS
+		if route.has("evacuation_start") and not flags.get("evacuation_safe", false):
+			target = route["evacuation_start"]
+			radius = 420.0
+		else:
+			target = route["beacon"]
+			radius = ECONOMY.CAMPAIGN_MISSION.INVESTIGATION_RADIUS
 	elif state["map"].has("campaign_narrows") and not flags.get("passage_agreed", false):
 		var marker: Dictionary = _narrows_objective_marker(state, flags)
 		target = marker["point"]

@@ -65,7 +65,7 @@ func _initialize() -> void:
 	_test_dialogue()
 	_test_mission()
 	_test_neutral_follow()
-	_test_convoy_flight()
+	_test_convoy_flight(_test_gate_evacuation())
 	_test_narrows_sortie()
 	_test_historical_trail()
 	_test_runner()
@@ -211,10 +211,40 @@ func _flight_order(state: Dictionary, point: Vector2, append: bool = false) -> b
 	var anchor: int = ECON.patrol_node(state, ECON.military_graph(state), 1, point)
 	return anchor >= 0 and ECON.authority_unit_orders_for(state, 1, [{"ids": [state["ships"][0]["id"]], "order": {"kind": "position", "target": anchor, "point": point, "move_only": true}}], append)
 
-func _test_convoy_flight() -> void:
-	var scenario: Dictionary = ECON.CAMPAIGN_MISSION.definition(1)
-	var map_data: Dictionary = ECON.MAP.campaign_expedition(scenario["seed"], scenario["settings"])
-	var state: Dictionary = _create_expedition(map_data)
+func _test_gate_evacuation() -> Dictionary:
+	var spec: Dictionary = ECON.CAMPAIGN_MISSION.definition(1)
+	var state: Dictionary = _create_expedition(ECON.MAP.campaign_expedition(spec["seed"], spec["settings"]))
+	var mission: Dictionary = state["campaign_mission"]
+	var radio: Dictionary = mission["radio_state"]
+	var transport: Dictionary = state["ships"][1]
+	var home: int = state["map"]["campaign_route"]["home_system"]
+	var dock: Vector2 = ECON.station_position(state, home, state["elapsed"])
+	var depart := {"ids": [transport["id"]], "order": {"kind": "position", "target": home, "point": dock, "move_only": true}}
+	for tick in range(40):
+		ECON.advance_authority_substep(state, 0.1)
+	assert(not radio.has("evacuation_raiders") and mission["objectives"][1]["status"] == "locked")
+	var exposed: Dictionary = state.duplicate(true)
+	assert(ECON.authority_unit_orders_for(exposed, 1, [depart], false))
+	assert(_wait_for_flight(exposed, func() -> bool: return exposed["match_result"].get("reason") == "campaign_failed"),
+		"An unscreened transport escaped both gate raiders.")
+	var guard := {"ids": radio["evacuation_loans"].slice(1), "order": {"kind": "follow", "target": transport["id"], "guard": true}}
+	assert(ECON.authority_unit_orders_for(state, 1, [guard, depart], false))
+	assert(_wait_for_flight(state, func() -> bool: return mission["flags"].has("evacuation_safe")),
+		"The escort wing could not bring the transport in. HP: %s; result: %s" % [transport["hp"], state["match_result"]])
+	assert(transport["owner"] == 2 and mission["objectives"][1]["status"] == "active")
+	assert(ECON.campaign_survivors(state).size() == 1 and not ECON.authority_unit_orders_for(state, 1, [depart], false),
+		"Meridian's loaned hulls remained in the player's fleet.")
+	print("PASS: gate evacuation from live orders, exposed loss and return of the loaned wing (%.1f simulated seconds)" % state["elapsed"])
+	return state
+
+func _campaign_ship(state: Dictionary, unit: String) -> Dictionary:
+	for ship: Dictionary in state["ships"]:
+		if ship.get("campaign_unit") == unit:
+			return ship
+	return {}
+
+func _test_convoy_flight(state: Dictionary) -> void:
+	var map_data: Dictionary = state["map"]
 	var route: Dictionary = map_data["campaign_route"]
 	var scout: Dictionary = state["ships"][0]
 	var boost: Array = [{"ids": [scout["id"]], "order": {"kind": "engine_boost"}}]
@@ -222,9 +252,9 @@ func _test_convoy_flight() -> void:
 	assert(_flight_order(state, route["beacon"]))
 	for tick in range(600):
 		ECON.advance_authority_substep(state, 0.1)
-		if state["ships"].size() == 2:
+		if not _campaign_ship(state, "rescue_transport").is_empty():
 			break
-	assert(state["ships"].size() == 2)
+	assert(not _campaign_ship(state, "rescue_transport").is_empty())
 	assert(_flight_order(state, route["search_center"]))
 	for tick in range(600):
 		ECON.advance_authority_substep(state, 0.1)
@@ -236,14 +266,14 @@ func _test_convoy_flight() -> void:
 		ECON.advance_authority_substep(state, 0.1)
 		if int(state["time_speed"]) == 0:
 			break
-	assert(int(state["time_speed"]) == 0 and state["ships"].size() == 3, "Rescue did not pause before the encounter.")
+	assert(int(state["time_speed"]) == 0 and not _campaign_ship(state, "rescue_scavenger").is_empty(), "Rescue did not pause before the encounter.")
 	assert(ECON.engine_boost_available(state, scout))
 	assert(not ECON.authority_unit_orders_for(state, 1, boost, true))
 	for shortcut in [false, true]:
 		var flight: Dictionary = state.duplicate(true)
 		var pilot: Dictionary = flight["ships"][0]
-		var transport: Dictionary = flight["ships"][1]
-		var raider: Dictionary = flight["ships"][2]
+		var transport: Dictionary = _campaign_ship(flight, "rescue_transport")
+		var raider: Dictionary = _campaign_ship(flight, "rescue_scavenger")
 		var dock: Vector2 = ECON.station_position(flight, route["home_system"], flight["elapsed"])
 		var home: Vector2 = map_data["points"][route["home_system"]]
 		var axis: Vector2 = home.direction_to(route["transport"])
@@ -278,6 +308,7 @@ func _test_convoy_flight() -> void:
 		assert(lost_contact_in_cloud == shortcut, "Unexpected pursuit outcome on shortcut %s: %s." % [shortcut, disengaged_at])
 		if not shortcut:
 			_test_gateway_blockade(flight, pilot, transport, raider)
+			print("Chapter 1 scripted route: %.1f simulated seconds through victory." % flight["elapsed"])
 	print("PASS: beacon, distress search, pause, Engine Boost, and both escort routes with real flight orders")
 
 func _fly_until(state: Dictionary, point: Vector2, ready: Callable) -> bool:

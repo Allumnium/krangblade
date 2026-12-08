@@ -24,6 +24,8 @@ Crystal Incubation uses the shared station port queue. EconomyRules owns the opt
 
 Chapter 1 maps with `campaign_route.primary_gate` enable the blockade finale. `map.gates[].offline` is immutable; `campaign_mission.flags.blockade_cleared` releases the alternate pair only after both authored pirates are gone. EconomyRules converts Marcus's existing hull record at Meridian and owns its `relic_missiles`, pending `relic_missile_target`, and per-ability `*_ready_at` deadlines. They stay with the hull through save/load and disappear with it on loss or restart. Earlier campaign saves without the route marker keep their original finale.
 
+New Chapter 1 maps with `campaign_route.evacuation_start` open with a combat escort. EconomyRules owns the transport, escort wing, and one-shot raider identities in `campaign_mission.radio_state`. Delivering the transport returns the loaned hulls to Meridian and unlocks the beacon objective. The stage does not require killing the raiders. Older maps open at the beacon or historical trail as before.
+
 After a campaign loss, the results screen can retry the same chapter's checkpoint. `GameSession` checks the saved payload's chapter before replacing the failed match and reuses the normal restore path.
 
 After a victory that unlocks another playable mission, `GameSession` passes that chapter to the main scene's existing briefing on request. The handoff does not start a match or write a checkpoint; **Begin mission** uses the normal campaign launch path. Older replays and the last playable mission do not offer the action.
