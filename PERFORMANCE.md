@@ -1,5 +1,23 @@
 # Fleet performance baseline
 
+## v0.243.28 — exact nebula disk reuse (2026-12-08)
+
+Reuse cached disk row widths at exact cell centers and skip exterior rays that stay on the same side of every retained cloud edge. Keep complete clipped stamps reusable across updates. A rejected experiment skipped already-covered rows but discarded partial stamps, worsening native cloud-edge vision p95 from 50.29 to 165.00 ms.
+
+In a fixed input probe, all 24 coverage unions of 400 moving sight sources matched v0.243.27 exactly. Stamp union p95 improved from 40.60 to 35.72 ms. The probe measures vision stamps only, not rendering or simulation.
+
+Matched Windows Godot 4.7.2 live native captures, 400 Fighters, seed 827, 720 frames per run. The edge case started with 162 hulls inside the cloud; all 400 hulls moved over 80 units in each run.
+
+| Metric | v0.243.27 | v0.243.28 |
+| --- | ---: | ---: |
+| Edge vision p50 / p95 | 12.53 / 50.29 ms | 11.59 / 45.03 ms |
+| Edge all-frame p50 / p95 | 31.45 / 82.13 ms | 26.85 / 78.08 ms |
+| Edge publishing-frame p95 | 91.59 ms | 97.25 ms |
+| Edge authority batches/s | 9.83 | 9.78 |
+| Clear-space control vision p95 | 4.26 ms | 4.42 ms |
+
+This reduces exact sight preparation, not the whole publication spike. Neither render case reaches 16.7 ms frame p95. A separate instrumented edge run found that misses on 600-unit interior and especially 3,000-unit exterior stamps dominate the remaining fog bursts.
+
 ## v0.243.27 — less duplicate detail-camera preparation (2026-12-08)
 
 The live detail camera retains visible hull poses and offscreen effect endpoints without copying movement metadata. Hull preparation rejects offscreen bodies before resolving draw overrides and colors, and the portrait skips HUD computations it never displays. Idle mounts skip playback and impact-light setup.

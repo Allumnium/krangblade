@@ -818,15 +818,7 @@ static func _stamp_cell_sources(cells: Dictionary, sources: Dictionary, row_mode
 		group[source.y].append(source.x)
 	var rows: Dictionary = {}
 	for radius in source_rows:
-		var shape: PackedInt32Array
-		if shape_cache != null and shape_cache.has(radius):
-			shape = shape_cache[radius]
-		else:
-			shape = _vision_row_spans(float(radius))
-			if shape_cache != null:
-				if shape_cache.size() >= 64:
-					shape_cache.clear()
-				shape_cache[radius] = shape
+		var shape: PackedInt32Array = _vision_disk_shape(float(radius), shape_cache)
 		var reach: int = (shape.size() - 1) >> 1
 		for y in source_rows[radius]:
 			var xs: Array = source_rows[radius][y]
@@ -968,6 +960,16 @@ static func _vision_row_spans(radius: float) -> PackedInt32Array:
 		spans.append(half)
 	return spans
 
+static func _vision_disk_shape(radius: float, cache: Variant) -> PackedInt32Array:
+	if cache != null and cache.has(radius):
+		return cache[radius]
+	var shape: PackedInt32Array = _vision_row_spans(radius)
+	if cache != null:
+		if cache.size() >= 64:
+			cache.clear()
+		cache[radius] = shape
+	return shape
+
 # In bilateral mode, group IDs are empire IDs. Only direct consenting
 # allies contribute live sensor coverage, never an ally's ally.
 static func _shares_group_vision(state: Dictionary, viewer: int, source: int) -> bool:
@@ -1103,8 +1105,11 @@ static func _nebula_stamp_edges(point: Vector2, radius: float, clouds: Array) ->
 		result.append(edges)
 	return result
 
-static func _stamp_nebula_vision(rows: Dictionary, point: Vector2, radius: float, nearby: Array, source_cloud: Dictionary) -> void:
+static func _stamp_nebula_vision(rows: Dictionary, point: Vector2, radius: float, nearby: Array, source_cloud: Dictionary, shape_cache: Variant = null) -> void:
 	var local_edges: Array[PackedVector2Array] = _nebula_stamp_edges(point, radius, nearby)
+	var edge_low := Vector2(INF, INF)
+	var edge_high := Vector2(-INF, -INF)
+	var exterior: bool = source_cloud.is_empty()
 	if not source_cloud.is_empty() and nearby.size() == 1 and is_same(nearby[0], source_cloud):
 		var edges: PackedVector2Array = local_edges[0]
 		var radius_squared: float = radius * radius
@@ -1117,43 +1122,87 @@ static func _stamp_nebula_vision(rows: Dictionary, point: Vector2, radius: float
 		if not touches_edge:
 			_stamp_vision(rows, point, radius, true)
 			return
+	elif exterior:
+		var relevant: Array = []
+		var relevant_edges: Array[PackedVector2Array] = []
+		for i in range(nearby.size()):
+			var edges: PackedVector2Array = local_edges[i]
+			if edges.is_empty():
+				continue
+			relevant.append(nearby[i])
+			relevant_edges.append(edges)
+			for vertex in edges:
+				edge_low = edge_low.min(vertex)
+				edge_high = edge_high.max(vertex)
+		if relevant.is_empty():
+			_stamp_vision(rows, point, radius, true)
+			return
+		nearby = relevant
+		local_edges = relevant_edges
+		# Only sides the origin already lies beyond can exclude an
+		# entire ray. Expand slightly so grazing boundaries stay exact.
+		edge_low -= Vector2.ONE * EPS
+		edge_high += Vector2.ONE * EPS
+		edge_low = Vector2(edge_low.x if point.x < edge_low.x else -INF, edge_low.y if point.y < edge_low.y else -INF)
+		edge_high = Vector2(edge_high.x if point.x > edge_high.x else INF, edge_high.y if point.y > edge_high.y else INF)
 	var disk: Dictionary = {}
-	_stamp_vision(disk, point, radius, true)
-	for y in disk:
-		for span: Vector2i in disk[y]:
-			var scan: float = (float(y) + 0.5) * VISION_CELL
-			var offset_y: float = scan - point.y
-			var cuts: Array[int] = [span.x, span.y + 1]
-			# A ray can change its polygon crossings only when its endpoint
-			# crosses an edge or the ray sweeps past a vertex before that row.
-			for edges: PackedVector2Array in local_edges:
-				for i in range(0, edges.size(), 2):
-					var a: Vector2 = edges[i]
-					var b: Vector2 = edges[i + 1]
-					if (a.y >= scan and b.y <= scan) or (b.y >= scan and a.y <= scan):
-						if a.y == b.y:
-							_cut_nebula_span(cuts, span, a.x)
-							_cut_nebula_span(cuts, span, b.x)
-						else:
-							_cut_nebula_span(cuts, span, lerpf(a.x, b.x, (scan - a.y) / (b.y - a.y)))
-					var vertex_y: float = a.y - point.y
-					if is_zero_approx(offset_y):
-						if is_zero_approx(vertex_y):
-							_cut_nebula_span(cuts, span, a.x)
-					elif not is_zero_approx(vertex_y):
-						var stretch: float = offset_y / vertex_y
-						if stretch >= 1.0:
-							_cut_nebula_span(cuts, span, point.x + (a.x - point.x) * stretch)
-			cuts.sort()
-			var start: int = span.x
-			for end: int in cuts:
-				if end <= start:
-					continue
-				var sample: int = start + ((end - start - 1) >> 1)
-				var target := Vector2((float(sample) + 0.5) * VISION_CELL, scan)
-				if MAP.nebula_clear_line(nearby, point, target, source_cloud, local_edges):
-					_append_vision_span(rows, y, start, end - 1)
-				start = end
+	var cell: Vector2i = vision_cell(point)
+	var shape := PackedInt32Array()
+	# Integer cell centers are exact throughout the float32 integer range.
+	if shape_cache != null and point == (Vector2(cell) + Vector2.ONE * 0.5) * VISION_CELL and maxf(absf(point.x), absf(point.y)) + radius + VISION_CELL < 16777216.0:
+		shape = _vision_disk_shape(radius, shape_cache)
+	else:
+		_stamp_vision(disk, point, radius, true)
+	var reach: int = ceili(radius / VISION_CELL)
+	for y in range(cell.y - reach, cell.y + reach + 1):
+		var span: Vector2i
+		if not shape.is_empty():
+			var half: int = shape[y - cell.y + reach]
+			if half < 0:
+				continue
+			span = Vector2i(cell.x - half, cell.x + half)
+		else:
+			if not disk.has(y):
+				continue
+			span = disk[y][0]
+		var scan: float = (float(y) + 0.5) * VISION_CELL
+		var first_x: float = (float(span.x) + 0.5) * VISION_CELL
+		var last_x: float = (float(span.y) + 0.5) * VISION_CELL
+		if exterior and (scan < edge_low.y or scan > edge_high.y or last_x < edge_low.x or first_x > edge_high.x):
+			_append_vision_span(rows, y, span.x, span.y)
+			continue
+		var offset_y: float = scan - point.y
+		var cuts: Array[int] = [span.x, span.y + 1]
+		# A ray can change its polygon crossings only when its endpoint
+		# crosses an edge or the ray sweeps past a vertex before that row.
+		for edges: PackedVector2Array in local_edges:
+			for i in range(0, edges.size(), 2):
+				var a: Vector2 = edges[i]
+				var b: Vector2 = edges[i + 1]
+				if (a.y >= scan and b.y <= scan) or (b.y >= scan and a.y <= scan):
+					if a.y == b.y:
+						_cut_nebula_span(cuts, span, a.x)
+						_cut_nebula_span(cuts, span, b.x)
+					else:
+						_cut_nebula_span(cuts, span, lerpf(a.x, b.x, (scan - a.y) / (b.y - a.y)))
+				var vertex_y: float = a.y - point.y
+				if is_zero_approx(offset_y):
+					if is_zero_approx(vertex_y):
+						_cut_nebula_span(cuts, span, a.x)
+				elif not is_zero_approx(vertex_y):
+					var stretch: float = offset_y / vertex_y
+					if stretch >= 1.0:
+						_cut_nebula_span(cuts, span, point.x + (a.x - point.x) * stretch)
+		cuts.sort()
+		var start: int = span.x
+		for end: int in cuts:
+			if end <= start:
+				continue
+			var sample: int = start + ((end - start - 1) >> 1)
+			var target := Vector2((float(sample) + 0.5) * VISION_CELL, scan)
+			if (exterior and (target.x < edge_low.x or target.x > edge_high.x)) or MAP.nebula_clear_line(nearby, point, target, source_cloud, local_edges):
+				_append_vision_span(rows, y, start, end - 1)
+			start = end
 
 static func _cut_nebula_span(cuts: Array[int], span: Vector2i, world_x: float) -> void:
 	var cell: int = floori(world_x / VISION_CELL - 0.5)
@@ -1171,6 +1220,7 @@ static func _append_nebula_sources(rows: Dictionary, sources: Dictionary, map_da
 	var previous: Dictionary = {}
 	var next: Dictionary = {}
 	var clouds: Array = map_data.get("nebulae", [])
+	var shapes: Variant = cache.get("shapes") if cache != null else null
 	if cache != null and cache.get("nebula_geometry") == clouds:
 		previous = cache.get("nebula_stamps", {})
 	for point: Vector2 in sources:
@@ -1178,7 +1228,7 @@ static func _append_nebula_sources(rows: Dictionary, sources: Dictionary, map_da
 		var key := Vector3(point.x, point.y, source[0])
 		var stamp: Dictionary = previous.get(key, {})
 		if stamp.is_empty():
-			_stamp_nebula_vision(stamp, point, source[0], source[1], source[2])
+			_stamp_nebula_vision(stamp, point, source[0], source[1], source[2], shapes)
 		next[key] = stamp
 		for y in stamp:
 			if not rows.has(y):
