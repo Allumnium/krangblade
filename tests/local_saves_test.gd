@@ -35,7 +35,7 @@ func _run() -> void:
 	for slot in [SAVES.CHECKPOINT, "campaign"]:
 		DirAccess.remove_absolute(SAVES.directory.path_join(slot + ".solsave"))
 	DirAccess.remove_absolute(SAVES.directory)
-	print("PASS: named and legacy saves, overwrite, authority FIFO, restart, checkpoints, progression and corrupt-save rejection")
+	print("PASS: named and legacy saves, authority FIFO, restart, checkpoints, next-mission handoff and corrupt-save rejection")
 	quit()
 
 func _threaded_solo() -> bool:
@@ -118,8 +118,12 @@ func _campaign() -> bool:
 		return false
 	if not _check(not session.can_retry_campaign_checkpoint() and not session.retry_campaign_checkpoint().is_empty(), "A live mission allowed a result retry."):
 		return false
+	if not _check(session.next_campaign_briefing_chapter() == 0 and not session.open_next_campaign_briefing().is_empty() and session.phase == "match", "A live mission allowed a next-mission handoff."):
+		return false
 	var chapter_one_checkpoint: Dictionary = SAVES.load_match(SAVES.CHECKPOINT)
 	state["match_result"] = {"reason": "campaign_failed", "team": 0, "winner": 0}
+	if not _check(session.next_campaign_briefing_chapter() == 0, "A campaign loss offered the next mission."):
+		return false
 	if not _check(session.can_retry_campaign_checkpoint() and session.retry_campaign_checkpoint().is_empty(), "Could not retry from the checkpoint."):
 		return false
 	await scene_changed
@@ -130,11 +134,17 @@ func _campaign() -> bool:
 	state["match_result"] = {"reason": "campaign_complete", "team": 1, "winner": 1}
 	if not _check(await _wait_for(func() -> bool: return session.campaign_progress().get("chapter") == 2), "Victory did not persist the next chapter."):
 		return false
-	session.leave_solo()
+	if not _check(session.next_campaign_briefing_chapter() == 2 and session.open_next_campaign_briefing().is_empty(), "The unlock did not hand off to Chapter 2."):
+		return false
 	await scene_changed
+	if not _check(session.phase == "offline" and SAVES.load_match(SAVES.CHECKPOINT) == chapter_one_checkpoint, "Opening the briefing started a match or replaced the checkpoint."):
+		return false
 	if not _check(session.load_game(slot).is_empty() and session.campaign_progress()["chapter"] == 2, "An older manual save rewound the campaign frontier."):
 		return false
 	await scene_changed
+	session.economy["match_result"] = {"reason": "campaign_complete", "team": 1, "winner": 1}
+	if not _check(session.next_campaign_briefing_chapter() == 0, "Replaying an older mission offered to start the next mission."):
+		return false
 	session.leave_solo()
 	await scene_changed
 	session.threaded_authority_requested = true
@@ -188,6 +198,11 @@ func _campaign() -> bool:
 	damaged.close()
 	if not _check(session.can_retry_campaign_checkpoint() and session.retry_campaign_checkpoint() == "Save is damaged."
 			and session.economy["match_result"].get("reason") == "campaign_failed", "A corrupt retry replaced the failed match."):
+		return false
+	session.economy["match_result"] = {"reason": "campaign_complete", "team": 1, "winner": 1}
+	session._update_campaign_save()
+	if not _check(session.campaign_progress().get("chapter") == 3 and session.next_campaign_briefing_chapter() == 0,
+			"The last playable mission offered an unimplemented chapter."):
 		return false
 	session.set_process(true)
 	session.leave_solo()

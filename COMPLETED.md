@@ -2,6 +2,7 @@
 
 ## Campaign and saves
 
+- 2026-12-07 - v0.234.4: Added **Next mission** to Chapter 1 victory. It opens Chapter 2's briefing without starting a match or replacing a checkpoint. Removed the obsolete preview warning. Verified both scripted sorties, real handoff clicks from fresh profiles at 1024x680 and 1280x720 on private Xvfb, local saves, and two-peer regional ENet.
 - 2026-12-07 - v0.234.3: Added same-chapter checkpoint retry to the campaign failure screen. An unreadable checkpoint leaves the results open and shows the error. Verified real clicks on private Xvfb at 1024x680 and 1280x720, focused save compatibility and two-peer regional ENet.
 - 2026-12-07 - v0.234.2: Framed Marcus and Ash Reach together on arrival. Sable introduces right-click escort, the minimap names the wreck, and the freighter shows its automatic return to Ash Reach. Verified a scripted sortie using actual map clicks in isolated Xvfb at 1024x680 and 1280x720, plus local saves and two-peer regional ENet.
 - 2026-12-07 - v0.234.1: Framed Marcus with the opening beacon and marked the post-rescue search on the map and minimap. The alternate gateway no longer reveals its far endpoint or connection before local discovery. Verified on isolated Xvfb at 1024x680 and 1280x720, with campaign flight to the bearing, saved games, and two-peer regional ENet.

@@ -233,6 +233,22 @@ func retry_campaign_checkpoint() -> String:
 		return "Checkpoint retry is only available after mission failure."
 	return load_game(SAVES.CHECKPOINT, chapter)
 
+func next_campaign_briefing_chapter() -> int:
+	var next: int = campaign_preview_chapter + 1
+	if not is_solo or phase != "match" or _save_pending or campaign_preview_chapter <= 0 or next > ECONOMY.CAMPAIGN_MISSION.PLAYABLE_CHAPTERS:
+		return 0
+	# Only the victory that unlocked this chapter can offer to start it.
+	if economy.get("match_result", {}).get("reason") == "campaign_complete" and _campaign_checkpoint_key == "victory" and _campaign_frontier == next:
+		return next
+	return 0
+
+func open_next_campaign_briefing() -> String:
+	var next: int = next_campaign_briefing_chapter()
+	if next == 0:
+		return "Next mission is not available."
+	_return_from_solo(next)
+	return ""
+
 func load_game(slot: String, expected_chapter: int = -1) -> String:
 	if not can_load_game():
 		return "Cannot load now."
@@ -357,15 +373,19 @@ func leave_solo() -> void:
 		push_warning("Wait for the save to finish before leaving.")
 		return
 	var chapter: int = campaign_preview_chapter
-	var completed: bool = chapter > 0 and economy.get("match_result", {}).get("reason", "") in ["campaign_preview", "campaign_complete"]
 	if _campaign_frontier == chapter and _campaign_checkpoint_key == "victory":
 		_campaign_checkpoint_key = ""
 		_update_campaign_save()
 		if _campaign_frontier == chapter:
 			return
+	_return_from_solo()
+
+func _return_from_solo(briefing_chapter: int = 0) -> void:
+	var chapter: int = campaign_preview_chapter
+	var completed: bool = chapter > 0 and economy.get("match_result", {}).get("reason", "") in ["campaign_preview", "campaign_complete"]
 	_reset_network()
 	if chapter > 0:
-		campaign_preview_return = {"chapter": chapter, "victory": completed}
+		campaign_preview_return = {"chapter": chapter, "victory": completed, "briefing_chapter": briefing_chapter}
 	_status("")
 	get_tree().call_deferred("change_scene_to_file", "res://scenes/main.tscn")
 

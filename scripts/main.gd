@@ -143,7 +143,10 @@ func _ready() -> void:
 	network.connect("lobbies_changed", _refresh_browser)
 	_start_menu_music()
 	var campaign_return: Dictionary = network.call("take_campaign_preview_return")
-	if not campaign_return.is_empty():
+	var briefing_chapter: int = campaign_return.get("briefing_chapter", 0)
+	if briefing_chapter > 0:
+		_show_campaign_poem(briefing_chapter)
+	elif not campaign_return.is_empty():
 		_show_campaign_menu()
 	else:
 		_on_phase_changed()
@@ -766,7 +769,7 @@ func _show_campaign_poem(chapter: int) -> void:
 	briefing.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	briefing.add_theme_constant_override("outline_size", 4)
 	panel.add_child(briefing)
-	if chapter > 1:
+	if chapter > CAMPAIGN_MISSION.PLAYABLE_CHAPTERS:
 		var preview_note := _text("Mission preview — gameplay not yet implemented", 14, Color("#dedbd3"))
 		preview_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		panel.add_child(preview_note)
