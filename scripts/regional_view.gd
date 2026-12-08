@@ -35,10 +35,6 @@ static func _draw_nebulae(canvas: Control, map_data: Dictionary, project: Callab
 			for vertex in cloud["outline"]:
 				footprint.append(project.call(vertex))
 			canvas.draw_colored_polygon(footprint, Color(tint, (0.32 if detailed else 0.48) * (1.0 - gas_detail)))
-		if detailed and radius > 24.0 and bounds.has_point(center):
-			var title: String = cloud["name"]
-			var width: float = HUD.BODY_FONT.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
-			_draw_label(canvas, center - Vector2(width * 0.5, -4.0), title, 12, tint)
 
 static func draw(canvas: Control, map_data: Dictionary, project: Callable, scale: float, known: Callable, deadlines: Dictionary, elapsed: float, detailed: bool, status_known: Callable = Callable(), blocked: Dictionary = {}) -> void:
 	var bounds := Rect2(Vector2.ZERO, canvas.size)

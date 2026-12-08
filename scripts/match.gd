@@ -979,7 +979,6 @@ func _build_map_layers() -> void:
 	space_backdrop.name = "SpaceBackdrop"
 	add_child(space_backdrop)
 	space_backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(nebula_view)
 	_build_territory_layer()
 	map_canvas = Control.new()
 	add_child(map_canvas)
@@ -995,6 +994,9 @@ func _build_map_layers() -> void:
 	fog_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	fog_overlay.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	fog_overlay.draw.connect(_draw_fog)
+	# Gas is visible terrain; fog still covers everything behind it.
+	nebula_view.z_index = fog_overlay.z_index
+	add_child(nebula_view)
 	queued_order_overlay = Control.new()
 	map_canvas.add_child(queued_order_overlay)
 	queued_order_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)

@@ -61,7 +61,7 @@ const ASTEROID_ORBIT_STEP: float = 1.0
 const MAX_CRYSTAL_SHARE: float = 0.2
 const NEBULA_STAR_CLEARANCE: float = 0.30
 const NEBULA_HOME_CLEARANCE: float = 0.46
-const NEBULA_MIN_AREA: float = 0.24
+const NEBULA_MIN_AREA: float = 0.09
 
 static func valid_layout(layout: String) -> bool:
 	return LAYOUTS.has(layout)
@@ -309,7 +309,7 @@ static func generate(seed_value: int, player_count: int = 3, _layout: String = "
 	result["nebulae"] = _generated_nebulae(result, spacing * MAP_LINEAR_SCALE)
 	return result
 
-static func make_nebula(center: Vector2, axes: Vector2, angle: float, noise_seed: int, label: String = "Nebula") -> Dictionary:
+static func make_nebula(center: Vector2, axes: Vector2, angle: float, noise_seed: int) -> Dictionary:
 	var noise := FastNoiseLite.new()
 	noise.seed = noise_seed
 	noise.noise_type = FastNoiseLite.TYPE_PERLIN
@@ -325,20 +325,25 @@ static func make_nebula(center: Vector2, axes: Vector2, angle: float, noise_seed
 		var offset: Vector2 = (unit * axes * length).rotated(angle)
 		outline.append(center + offset)
 		bound = maxf(bound, offset.length())
-	return {"center": center, "radius": bound + 0.1, "outline": outline, "name": label}
+	return {"center": center, "radius": bound + 0.1, "outline": outline}
 
 static func in_nebula(map_data: Dictionary, point: Vector2) -> bool:
-	for nebula in map_data.get("nebulae", []):
+	return nebula_at(map_data, point) >= 0
+
+static func nebula_at(map_data: Dictionary, point: Vector2) -> int:
+	var clouds: Array = map_data.get("nebulae", [])
+	for index in range(clouds.size()):
+		var nebula: Dictionary = clouds[index]
 		var radius: float = nebula["radius"]
 		if point.distance_squared_to(nebula["center"]) <= radius * radius and Geometry2D.is_point_in_polygon(point, nebula["outline"]):
-			return true
-	return false
+			return index
+	return -1
 
 static func _generated_nebulae(map_data: Dictionary, spacing: float) -> Array:
 	var noise := FastNoiseLite.new()
 	noise.seed = int(map_data["seed"]) ^ 0x4e454255
 	noise.noise_type = FastNoiseLite.TYPE_PERLIN
-	noise.frequency = 1.0 / (spacing * 2.6)
+	noise.frequency = 1.0 / (spacing * 1.15)
 	noise.fractal_type = FastNoiseLite.FRACTAL_FBM
 	noise.fractal_octaves = 3
 	noise.fractal_gain = 0.30
@@ -367,6 +372,14 @@ static func _trace_nebulae(clouds: Array, noise: FastNoiseLite, bounds: Rect2, r
 			var point := origin + Vector2(x, y) * cell
 			if point.distance_squared_to(region_center) <= region_limit and noise.get_noise_2dv(point) > 0.15:
 				mask.set_bit(x, y, true)
+	# Carve clearance before tracing, so a lobe in a star lane survives
+	# even when its original noise contour extended toward a nearby system.
+	var points: Array = map_data["points"]
+	for index in range(points.size()):
+		var clearance := spacing * (NEBULA_HOME_CLEARANCE if index < int(map_data["player_count"]) else NEBULA_STAR_CLEARANCE)
+		_clear_nebula_disk(mask, origin, cell, points[index], clearance)
+	for gate: Dictionary in map_data.get("gates", []):
+		_clear_nebula_disk(mask, origin, cell, gate["position"], REGIONAL.ASSEMBLY_RADIUS)
 	for outline: PackedVector2Array in mask.opaque_to_polygons(Rect2i(Vector2i.ZERO, dimensions), 1.1):
 		for i in range(outline.size()):
 			outline[i] = origin + outline[i] * cell
@@ -390,9 +403,21 @@ static func _trace_nebulae(clouds: Array, noise: FastNoiseLite, bounds: Rect2, r
 		var radius: float = 0.0
 		for vertex in outline:
 			radius = maxf(radius, center.distance_to(vertex))
-		var cloud := {"center": center, "radius": radius + 0.1, "outline": outline, "name": "Nebula"}
+		var cloud := {"center": center, "radius": radius + 0.1, "outline": outline}
 		if _nebula_is_clear(cloud, map_data, spacing):
 			clouds.append(cloud)
+
+static func _clear_nebula_disk(mask: BitMap, origin: Vector2, cell: float, point: Vector2, clearance: float) -> void:
+	var center := (point - origin) / cell
+	# Leave room for the lattice edge and contour simplification.
+	var radius := clearance / cell + 2.5
+	var dimensions := mask.get_size()
+	for y in range(maxi(0, ceili(center.y - radius)), mini(dimensions.y, floori(center.y + radius) + 1)):
+		var half := sqrt(maxf(0.0, radius * radius - pow(float(y) - center.y, 2.0)))
+		var left := maxi(0, ceili(center.x - half))
+		var right := mini(dimensions.x, floori(center.x + half) + 1)
+		if left < right:
+			mask.set_bit_rect(Rect2i(left, y, right - left, 1), false)
 
 static func _nebula_is_clear(cloud: Dictionary, map_data: Dictionary, spacing: float) -> bool:
 	var points: Array = map_data["points"]
@@ -578,7 +603,7 @@ static func campaign_expedition(seed_value: int, settings: Dictionary = {}) -> D
 	var axis: Vector2 = meridian.direction_to(result["regions"][0]["center"])
 	var side: Vector2 = axis.orthogonal()
 	var transport: Vector2 = meridian + axis * 5700.0
-	result["nebulae"] = [make_nebula(transport - axis * 2100.0, Vector2(1000, 720), axis.angle(), 8101, "Vesper Nebula")]
+	result["nebulae"] = [make_nebula(transport - axis * 2100.0, Vector2(1000, 720), axis.angle(), 8101)]
 	var gates: Array = result["gates"]
 	var near: Vector2 = result["regions"][0]["center"]
 	var far: Vector2 = result["regions"][1]["center"]
@@ -623,7 +648,7 @@ static func campaign_narrows(seed_value: int, settings: Dictionary = {}) -> Dict
 	# Passage is the outcome of the mission, not a way to leave the escort.
 	result["gates"][0]["offline"] = true
 	result["gates"][1]["offline"] = true
-	result["nebulae"] = [make_nebula(wreck + inward.orthogonal() * 2050.0, Vector2(1200, 800), inward.angle(), seed_value, "Ash Veil")]
+	result["nebulae"] = [make_nebula(wreck + inward.orthogonal() * 2050.0, Vector2(1200, 800), inward.angle(), seed_value)]
 	result["campaign_narrows"] = {"home_system": home, "arrival": arrival, "wreck": wreck,
 		"raider_post": wreck - inward * 900.0 - inward.orthogonal() * 900.0,
 		"patrol_post": star.lerp(wreck, 0.5), "flanker_post": wreck + inward * 1900.0,

@@ -682,12 +682,19 @@ static func hull_in_nebula(state: Dictionary, ship: Dictionary) -> bool:
 
 static func _contact_in_range(map_data: Dictionary, from: Vector2, to: Vector2, sight: float, sensor: float) -> bool:
 	var distance: float = from.distance_squared_to(to)
-	return distance <= sight * sight or (distance <= sensor * sensor and not MAP.in_nebula(map_data, to))
+	if distance > maxf(sight, sensor) * maxf(sight, sensor):
+		return false
+	var cloud: int = MAP.nebula_at(map_data, to)
+	if cloud >= 0:
+		return distance <= sight * sight and MAP.nebula_at(map_data, from) == cloud
+	return distance <= sight * sight or distance <= sensor * sensor
 
 static func _nebula_blocks_contact(map_data: Dictionary, from: Vector2, to: Vector2, sight: float) -> bool:
-	if MAP.in_nebula(map_data, from):
-		return from.distance_squared_to(to) > pow(sight * NEBULA_VISION_FACTOR, 2.0)
-	return from.distance_squared_to(to) > sight * sight and MAP.in_nebula(map_data, to)
+	var source: int = MAP.nebula_at(map_data, from)
+	var target: int = MAP.nebula_at(map_data, to)
+	if target >= 0 and source != target:
+		return true
+	return source >= 0 and from.distance_squared_to(to) > pow(sight * NEBULA_VISION_FACTOR, 2.0)
 
 # Separate presentation query: sensor contacts never stamp fog or admit orders.
 # Bucket sources by maximum reach; each target checks at most nine buckets.
@@ -972,6 +979,14 @@ static func _shares_group_vision(state: Dictionary, viewer: int, source: int) ->
 # or live visibility decisions. Rebuild the exact source map every call so
 # movement, owner/sensor changes and removals cannot leave stale coverage.
 static func team_vision(state: Dictionary, team: int, ship_cache: Variant = null, row_mode: bool = false) -> Dictionary:
+	if not row_mode and not state["map"].get("nebulae", []).is_empty():
+		var rows: Dictionary = team_vision(state, team, ship_cache, true)
+		var cells: Dictionary = {}
+		for y in rows:
+			for span: Vector2i in rows[y]:
+				for x in range(span.x, span.y + 1):
+					cells[Vector2i(x, y)] = true
+		return cells
 	if state["map"].has("regions"):
 		return _regional_team_vision(state, team, ship_cache, row_mode)
 	return _team_vision_sources(state, team, ship_cache, row_mode)
@@ -1027,6 +1042,67 @@ static func _regional_team_vision(state: Dictionary, team: int, ship_cache: Vari
 						result[Vector2i(x, y)] = true
 	return _normalize_vision_rows(result) if row_mode else result
 
+# Client and authority share this one-entry cache. Readers keep an immutable
+# reference even if a query for another map replaces it.
+static var _nebula_mask_mutex := Mutex.new()
+static var _nebula_mask_outlines: Array = []
+static var _nebula_coverage: Array = []
+
+static func _nebula_masks(clouds: Array) -> Array:
+	_nebula_mask_mutex.lock()
+	if _nebula_mask_outlines == clouds:
+		var cached := _nebula_coverage
+		_nebula_mask_mutex.unlock()
+		return cached
+	_nebula_mask_mutex.unlock()
+	var masks: Array[Dictionary] = []
+	var union: Dictionary = {}
+	for cloud: Dictionary in clouds:
+		var outline: PackedVector2Array = cloud["outline"]
+		var center: Vector2 = cloud["center"]
+		var radius: float = cloud["radius"]
+		var rows: Dictionary = {}
+		for y in range(vision_cell(center - Vector2(0.0, radius)).y, vision_cell(center + Vector2(0.0, radius)).y + 1):
+			var scan: float = (float(y) + 0.5) * VISION_CELL
+			var intersections: Array[float] = []
+			for i in range(outline.size()):
+				var a := outline[i]
+				var b := outline[(i + 1) % outline.size()]
+				if (a.y > scan) != (b.y > scan):
+					intersections.append(lerpf(a.x, b.x, (scan - a.y) / (b.y - a.y)))
+			intersections.sort()
+			for i in range(0, intersections.size() - 1, 2):
+				var first := ceili(intersections[i] / VISION_CELL - 0.5)
+				var last := floori(intersections[i + 1] / VISION_CELL - 0.5)
+				if first <= last:
+					_append_vision_span(rows, y, first, last)
+					_append_vision_span(union, y, first, last)
+		masks.append(_normalize_vision_rows(rows))
+	var coverage: Array = [_normalize_vision_rows(union), masks]
+	_nebula_mask_mutex.lock()
+	_nebula_mask_outlines = clouds.duplicate(true)
+	_nebula_coverage = coverage
+	_nebula_mask_mutex.unlock()
+	return coverage
+
+static func _clip_nebula_vision(rows: Dictionary, clouds: Array, inside: Dictionary, shapes: Variant) -> Dictionary:
+	if clouds.is_empty():
+		return rows
+	var coverage := _nebula_masks(clouds)
+	var visible: Dictionary = vision_rows_difference(rows, coverage[0])
+	var masks: Array[Dictionary] = coverage[1]
+	for cloud in inside:
+		var stamps: Dictionary = {}
+		_stamp_cell_sources(stamps, inside[cloud], true, shapes)
+		for y in stamps:
+			for cover: Vector2i in masks[int(cloud)].get(y, []):
+				for span: Vector2i in stamps[y]:
+					var start := maxi(cover.x, span.x)
+					var end := mini(cover.y, span.y)
+					if start <= end:
+						_append_vision_span(visible, y, start, end)
+	return _normalize_vision_rows(visible) if not inside.is_empty() else visible
+
 static func _team_vision_sources(state: Dictionary, team: int, ship_cache: Variant = null, row_mode: bool = false, region_id: int = -1) -> Dictionary:
 	if ship_cache != null and ship_cache.get("row_mode", false) != row_mode:
 		ship_cache.clear()
@@ -1040,6 +1116,8 @@ static func _team_vision_sources(state: Dictionary, team: int, ship_cache: Varia
 			ship_cache["shapes"] = {}
 		shapes = ship_cache["shapes"]
 	var sources: Dictionary = {}
+	var inside: Dictionary = {}
+	var map_data: Dictionary = state["map"]
 	var static_sources: Dictionary = {}
 	var owner_shares: Dictionary = {}
 	var owner_sensor: Dictionary = {}
@@ -1059,8 +1137,15 @@ static func _team_vision_sources(state: Dictionary, team: int, ship_cache: Varia
 			factor = float(owner_sensor[owner])
 		var cell: Vector2i = vision_cell(ship["position"])
 		var radius: float = sight_radius(kind) * factor
-		if hull_in_nebula(state, ship):
+		var cloud: int = MAP.nebula_at(map_data, ship["position"])
+		if cloud >= 0:
+			if float(ship.get("hp", 1.0)) <= EPS:
+				continue
 			radius *= NEBULA_VISION_FACTOR
+			if not inside.has(cloud):
+				inside[cloud] = {}
+			var inner_sources: Dictionary = inside[cloud]
+			inner_sources[cell] = maxf(float(inner_sources.get(cell, 0.0)), radius)
 		# Stationary walls/sites share the fixed coverage cache below.
 		# Rebuild source eligibility and cell/radius keys on every call.
 		if ship_cache != null and is_static_structure(ship):
@@ -1154,7 +1239,9 @@ static func _team_vision_sources(state: Dictionary, team: int, ship_cache: Varia
 		# Orbiting sources still use the live exact positions each call.
 		for i in range(moving_sources.size()):
 			_stamp_vision(cells, moving_sources[i], moving_radii[i], row_mode)
-	return _normalize_vision_rows(cells) if row_mode else cells
+	if not row_mode:
+		return cells
+	return _clip_nebula_vision(_normalize_vision_rows(cells), map_data.get("nebulae", []), inside, shapes)
 
 static func team_vision_rows(state: Dictionary, team: int, ship_cache: Dictionary) -> Dictionary:
 	return team_vision(state, team, ship_cache, true)
@@ -1285,16 +1372,23 @@ static func _regional_observe(state: Dictionary, team: int, point: Vector2, radi
 	if not knowledge.has("gates"):
 		knowledge["gates"] = {}
 	var squared: float = radius * radius
+	var source_cloud: int = MAP.nebula_at(map_data, point)
 	for gate in map_data["gates"]:
-		if int(gate["region"]) == region_id and point.distance_squared_to(gate["position"]) <= squared:
+		if int(gate["region"]) == region_id and _regional_contact(map_data, point, gate["position"], squared, source_cloud):
 			knowledge["gates"][gate["id"]] = true
 	for index in map_data["regions"][region_id]["systems"]:
-		if point.distance_squared_to(map_data["points"][index]) <= squared:
+		if _regional_contact(map_data, point, map_data["points"][index], squared, source_cloud):
 			knowledge["planets"][index] = true
 	for index in range(map_data.get("fields", []).size()):
 		var field: Dictionary = map_data["fields"][index]
-		if int(field.get("region", -1)) == region_id and point.distance_squared_to(field["position"]) <= squared:
+		if int(field.get("region", -1)) == region_id and _regional_contact(map_data, point, field["position"], squared, source_cloud):
 			knowledge["fields"][index] = true
+
+static func _regional_contact(map_data: Dictionary, from: Vector2, to: Vector2, reach_squared: float, source_cloud: int) -> bool:
+	if from.distance_squared_to(to) > reach_squared:
+		return false
+	var cloud: int = MAP.nebula_at(map_data, to)
+	return cloud < 0 or cloud == source_cloud
 
 static func update_exploration(state: Dictionary) -> void:
 	for i in range((state["planets"] as Array).size()):
@@ -8313,7 +8407,7 @@ static func diplomacy_confirm_attack(state: Dictionary, player: int, expected_ow
 	var ref: Dictionary = service_targets(state, target_id).get(target_id, {})
 	if ref.is_empty() or int(ref.get("owner", 0)) != expected_owner or ref.get("kind", "") == "pds":
 		return false
-	if not ship_visible_to_team(state, ref.get("entity", ref), _combat_group(state, player)):
+	if not ship_visible_to_team(state, ref.get("entity", ref), _combat_group(state, player), ref["position"]):
 		return false
 	if bool(state.get("fog_of_war", DEFAULT_FOG_OF_WAR)) and not team_vision(state, _combat_group(state, player)).has(vision_cell(ref["position"])):
 		return false
@@ -8463,14 +8557,14 @@ static func _combat_groups_hostile(state: Dictionary, a: int, b: int) -> bool:
 	return a != b
 
 static func can_provoke_pirates(state: Dictionary, player: int, target: Dictionary) -> bool:
-	return state.has("diplomacy") and player > 0 and not pirate_aligned(state, player) and state["teams"].has(player) and int(target.get("owner", 0)) == PIRATE_OWNER and target.get("kind", "") != "pds" and ship_visible_to_team(state, target.get("entity", target), _combat_group(state, player)) and (not bool(state.get("fog_of_war", DEFAULT_FOG_OF_WAR)) or team_vision(state, _combat_group(state, player)).has(vision_cell(target["position"])))
+	return state.has("diplomacy") and player > 0 and not pirate_aligned(state, player) and state["teams"].has(player) and int(target.get("owner", 0)) == PIRATE_OWNER and target.get("kind", "") != "pds" and ship_visible_to_team(state, target.get("entity", target), _combat_group(state, player), target.get("position", Vector2.INF)) and (not bool(state.get("fog_of_war", DEFAULT_FOG_OF_WAR)) or team_vision(state, _combat_group(state, player)).has(vision_cell(target["position"])))
 
 static func _pirate_can_defend(state: Dictionary, faction: int) -> bool:
 	return _pirate_faction_aggressive(state, faction) or (float(state.get("elapsed", 0.0)) < PIRATE_GRACE_YEARS and not state.get("pirate_provocations", {}).is_empty())
 
 static func _hostile_hull(state: Dictionary, player: int, target: Dictionary) -> bool:
 	var owner: int = int(target.get("owner", 0))
-	return target.get("kind", "") != "pds" and empires_hostile(state, player, owner) and ship_visible_to_team(state, target.get("entity", target), _combat_group(state, player))
+	return target.get("kind", "") != "pds" and empires_hostile(state, player, owner) and ship_visible_to_team(state, target.get("entity", target), _combat_group(state, player), target.get("position", Vector2.INF))
 
 static func _attack_destination(graph: Dictionary, target: Dictionary) -> int:
 	var sector: int = local_sector(graph, target)
@@ -14482,7 +14576,15 @@ static func _same_playable_region(state: Dictionary, origin: Vector2, target: Ve
 	return region_id >= 0 and region_id == REGIONAL_TOPOLOGY.region_at(map_data, target)
 
 static func _stance_valid(state: Dictionary, frame: COMBAT_FRAME, team: int, target: int, origin: Vector2) -> bool:
-	return team > 0 and target != -1 and frame.positions.has(target) and _same_playable_region(state, origin, frame.positions[target]) and int(frame.team_by_id.get(target, 0)) > 0 and _combat_groups_hostile(state, team, int(frame.team_by_id[target])) and (not frame.by_id.has(target) or ship_visible_to_team(state, frame.by_id[target], team))
+	if team <= 0 or target == -1 or not frame.positions.has(target):
+		return false
+	var point: Vector2 = frame.positions[target]
+	var other_team: int = int(frame.team_by_id.get(target, 0))
+	if other_team <= 0 or not _same_playable_region(state, origin, point) or not _combat_groups_hostile(state, team, other_team):
+		return false
+	if frame.by_id.has(target):
+		return ship_visible_to_team(state, frame.by_id[target], team, point)
+	return _cloud_visible_to_team(state, point, team)
 
 static func _stance_candidates(frame: COMBAT_FRAME, pos: Vector2, radius: float) -> Array:
 	if not frame.stance_cells_ready:
@@ -22419,10 +22521,30 @@ static func _refresh_reward_defenses(state: Dictionary, dt: float) -> void:
 const CLOAK_DETECTION_RANGE: float = 250.0
 const CLOAK_REVEAL_TIME: float = 5.0
 
-static func ship_visible_to_team(state: Dictionary, ship: Dictionary, team: int) -> bool:
-	if team == PIRATE_COMBAT_GROUP:
+static func _cloud_visible_to_team(state: Dictionary, point: Vector2, team: int) -> bool:
+	var map_data: Dictionary = state.get("map", {})
+	var cloud: int = MAP.nebula_at(map_data, point)
+	if cloud < 0:
 		return true
-	if not bool(ship.get("cloaked", false)):
+	for source in state.get("ships", []):
+		if not source.has("position") or float(source.get("hp", 1.0)) <= EPS:
+			continue
+		var owner: int = int(source["owner"])
+		if not _shares_group_vision(state, team, _combat_group(state, owner)):
+			continue
+		var kind: String = str(source["kind"])
+		var factor: float = _player_factor(state, owner, "rank_sensor", 0.10) if military_hull(kind) else 1.0
+		var sight: float = sight_radius(kind) * factor * NEBULA_VISION_FACTOR
+		var origin: Vector2 = source["position"]
+		if origin.distance_squared_to(point) <= sight * sight and MAP.nebula_at(map_data, origin) == cloud:
+			return true
+	return false
+
+static func ship_visible_to_team(state: Dictionary, ship: Dictionary, team: int, point: Vector2 = Vector2.INF) -> bool:
+	var cloaked: bool = bool(ship.get("cloaked", false))
+	if not _cloud_visible_to_team(state, point if point.is_finite() else ship.get("position", Vector2.INF), team):
+		return _shares_group_vision(state, team, _combat_group(state, int(ship.get("owner", -1))))
+	if not cloaked or team == PIRATE_COMBAT_GROUP:
 		return true
 	if _shares_group_vision(state, team, _combat_group(state, int(ship.get("owner", -1)))):
 		return true

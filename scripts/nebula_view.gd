@@ -36,7 +36,7 @@ func _add_cloud(cloud: Dictionary) -> void:
 	var outline: PackedVector2Array = cloud["outline"]
 	var triangle_indices := Geometry2D.triangulate_polygon(outline)
 	if triangle_indices.is_empty():
-		push_warning("Could not triangulate nebula: %s" % cloud["name"])
+		push_warning("Could not triangulate nebula at %s" % str(cloud["center"]))
 		return
 	var vertices := PackedVector2Array()
 	var uv := PackedVector2Array()

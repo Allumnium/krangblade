@@ -82,22 +82,30 @@ func _run() -> void:
 
 func _test_generated_nebulae() -> void:
 	var cloud_count := 0
-	var empty_count := 0
+	var between_stars := 0
+	var maps_with_interstellar_clouds := 0
 	var has_concave_cloud := false
 	var spacing := M.RADIAL_STAR_SPACING * M.MAP_LINEAR_SCALE
 	for layout in ["Radial", "Grid", "Hub", "Ring"]:
 		for seed_value in [819, 827, 829, 831]:
 			var data := M.generate(seed_value, 4, layout, M.DEFAULT_PIRATES, {}, R.MODE_CONQUEST)
 			var clouds: Array = data["nebulae"]
+			var interstellar := false
 			cloud_count += clouds.size()
-			empty_count += int(clouds.is_empty())
 			for cloud: Dictionary in clouds:
 				var outline: PackedVector2Array = cloud["outline"]
 				var center: Vector2 = cloud["center"]
 				assert(M.in_nebula(data, center))
 				var area := _outline_area(outline)
-				assert(area >= spacing * spacing * 0.24, "Only galaxy-scale clouds should survive.")
+				assert(area >= spacing * spacing * M.NEBULA_MIN_AREA, "Tiny fragments should not survive.")
 				has_concave_cloud = has_concave_cloud or area < _outline_area(Geometry2D.convex_hull(outline)) * 0.93
+				var nearby_stars := PackedVector2Array()
+				for star: Vector2 in data["points"]:
+					if center.distance_to(star) < spacing * 1.65 and (not data.has("regions") or T.region_at(data, center) == T.region_at(data, star)):
+						nearby_stars.append(star)
+				if nearby_stars.size() >= 3 and Geometry2D.is_point_in_polygon(center, Geometry2D.convex_hull(nearby_stars)):
+					between_stars += 1
+					interstellar = true
 				for vertex in outline:
 					assert(Rect2(Vector2.ZERO, data["size"]).has_point(vertex))
 					assert(not data.has("regions") or T.region_at(data, vertex) == T.region_at(data, center))
@@ -108,7 +116,12 @@ func _test_generated_nebulae() -> void:
 					for i in range(outline.size()):
 						var nearest := Geometry2D.get_closest_point_to_segment(star, outline[i], outline[(i + 1) % outline.size()])
 						assert(nearest.distance_to(star) > clearance, "A generated cloud is too close to a star.")
-	assert(cloud_count >= 8 and empty_count > 0 and has_concave_cloud)
+				for gate: Dictionary in data.get("gates", []):
+					assert(not M._nebula_touches(cloud, gate["position"], T.ASSEMBLY_RADIUS))
+			if interstellar:
+				maps_with_interstellar_clouds += 1
+	print("Procedural clouds: %d total, %d between stars on %d of 16 maps" % [cloud_count, between_stars, maps_with_interstellar_clouds])
+	assert(between_stars >= cloud_count * 0.08 and maps_with_interstellar_clouds >= 8 and has_concave_cloud)
 	assert(M.generate(827, 4, "Hub")["nebulae"] != M.generate(828, 4, "Hub")["nebulae"])
 
 func _outline_area(outline: PackedVector2Array) -> float:
@@ -120,7 +133,7 @@ func _outline_area(outline: PackedVector2Array) -> float:
 func _test_nebula_effects() -> void:
 	var center := Vector2(10000, 10000)
 	var map_data: Dictionary = {"size": Vector2(24000, 24000), "points": [], "nebulae": [M.make_nebula(center, Vector2(800, 600), 0.0, 827)]}
-	var scout: Dictionary = {"id": 1, "owner": 1, "kind": "scout", "position": center, "hp": 5.0}
+	var scout: Dictionary = {"id": 1, "owner": 1, "kind": "scout", "position": center, "hp": 5.0, "at": -1}
 	var enemy: Dictionary = {"id": 2, "owner": 2, "kind": "fighter", "position": center + Vector2(4600, 0), "hp": 10.0}
 	var state: Dictionary = {"map": map_data, "teams": {1: 1, 2: 2}, "ships": [scout, enemy], "planets": [], "elapsed": 10.0}
 	var cache: Dictionary = {}
@@ -133,6 +146,37 @@ func _test_nebula_effects() -> void:
 	rows = E.team_vision_rows(state, 1, cache)
 	assert(E.vision_rows_has(rows, E.vision_cell(enemy["position"])))
 	map_data["nebulae"] = cloud
+	var cell: Vector2i = E.vision_cell(center)
+	var neighbor := center + Vector2(1850, 0)
+	map_data["nebulae"].append(M.make_nebula(neighbor, Vector2(550, 480), 0.0, 901))
+	enemy["position"] = center
+	scout["position"] = center - Vector2(1100, 0)
+	rows = E.team_vision_rows(state, 1, cache)
+	assert(not E.vision_rows_has(rows, cell) and not E.team_vision(state, 1).has(cell))
+	assert(E.vision_rows_has(rows, E.vision_cell(scout["position"])))
+	assert(not E.ship_visible_to_team(state, enemy, 1) and not E.team_sensor_contacts(state, 1, rows, true).has(2))
+	assert(not E._contact_in_range(map_data, scout["position"], center, E.sight_radius("scout"), E.sensor_radius("scout")))
+	scout["position"] = center - Vector2(120, 0)
+	rows = E.team_vision_rows(state, 1, cache)
+	assert(E.vision_rows_has(rows, cell) and E.team_vision(state, 1).has(cell))
+	assert(E.ship_visible_to_team(state, enemy, 1))
+	assert(not E.vision_rows_has(rows, E.vision_cell(neighbor)))
+	enemy["position"] = neighbor
+	assert(not E.ship_visible_to_team(state, enemy, 1))
+	scout["position"] = center - Vector2(1100, 0)
+	rows = E.team_vision_rows(state, 1, cache)
+	assert(not E.vision_rows_has(rows, cell), "Previously seen cloud cells must return to fog on exit.")
+	enemy["position"] = center
+	scout["kind"] = "fighter"
+	assert(not E.command_attack(state, 1, [1], 2))
+	scout["position"] = center - Vector2(120, 0)
+	assert(E.command_attack(state, 1, [1], 2))
+	scout["hp"] = 0.0
+	assert(not E.vision_rows_has(E.team_vision_rows(state, 1, cache), cell))
+	assert(not E.ship_visible_to_team(state, enemy, 1))
+	scout["hp"] = 5.0
+	scout["kind"] = "scout"
+	map_data["nebulae"].pop_back()
 	scout["position"] = center - Vector2(7800, 0)
 	enemy["position"] = center
 	assert(not E.team_sensor_contacts(state, 1, {}).has(2))
@@ -157,4 +201,4 @@ func _test_nebula_effects() -> void:
 	assert(is_zero_approx(float(cruiser["shield"])))
 	E._refresh_reward_defenses(state, 1.0)
 	assert(is_equal_approx(float(cruiser["shield"]), maximum * 0.05))
-	print("PASS: Perlin boundaries, cached visual range, two-way sensor blocking, Hack admission and shield drain/recharge")
+	print("PASS: Interstellar Perlin contours, outside/inside/exit fog, separate clouds, attack admission, sensors, Hack and shield effects")
