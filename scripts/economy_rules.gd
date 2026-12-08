@@ -13830,7 +13830,7 @@ static func _salvage_depot_route(state: Dictionary, _graph: Dictionary, ship: Di
 	var chosen: int = -1
 	for node in range(state["planets"].size()):
 		var system: Dictionary = state["planets"][node]
-		if int(system["owner"]) != owner or not has_station(system):
+		if not _salvage_can_use_depot(state, ship, node):
 			continue
 		var useful: bool = false
 		for resource in RESOURCES + [ANTIMATTER]:
@@ -13972,7 +13972,7 @@ static func _salvage_depot(state: Dictionary, graph: Dictionary, ship: Dictionar
 		if not _civilian_transit_allowed(state, team, waypoint_team):
 			depot = -1
 			break
-	if depot >= 0 and int(state["planets"][depot]["owner"]) == owner and has_station(state["planets"][depot]):
+	if depot >= 0 and depot < state["planets"].size() and _salvage_can_use_depot(state, ship, depot):
 		return depot
 	ship.erase("salvage_depot")
 	if float(state["elapsed"]) + EPS < float(ship.get("next_salvage_search", 0.0)):
@@ -13982,6 +13982,16 @@ static func _salvage_depot(state: Dictionary, graph: Dictionary, ship: Dictionar
 		if (ship.get("kind", "") not in ["ship", "colony_ship", "miner"] or (ship["kind"] == "miner" and ship.get("unit_order", {}).get("kind", "") != "unload")) or not _salvage_depot_route(state, graph, ship, true):
 			return -1
 	return int(ship["salvage_depot"])
+
+static func _salvage_can_use_depot(state: Dictionary, ship: Dictionary, depot: int) -> bool:
+	var system: Dictionary = state["planets"][depot]
+	if not has_station(system):
+		return false
+	if ship.get("campaign_unit", "") == "narrows_freighter" and int(ship["owner"]) == 1:
+		var route: Dictionary = state["map"].get("campaign_narrows", {})
+		if route.has("patrol_post"):
+			return depot == int(route["home_system"]) and int(system["owner"]) == CAMPAIGN_MISSION.NARROWS_NADI
+	return int(system["owner"]) == int(ship["owner"])
 
 static func _unload_salvage(state: Dictionary, ship: Dictionary, depot: int, dt: float) -> float:
 	if not freighter_transfer_ready(state, ship, false):
@@ -19433,27 +19443,60 @@ static func initialize_campaign_mission(state: Dictionary) -> void:
 	var chapter: int = int(state.get("map", {}).get("campaign_preview_chapter", 0))
 	if chapter > 0:
 		var route: Dictionary = state["map"].get("campaign_route", {})
-		state["campaign_mission"] = CAMPAIGN_MISSION.begin(CAMPAIGN_MISSION.definition(chapter, route.has("beacon"), route.has("primary_gate")))
+		var narrows: Dictionary = state["map"].get("campaign_narrows", {})
+		state["campaign_mission"] = CAMPAIGN_MISSION.begin(CAMPAIGN_MISSION.definition(chapter, route.has("beacon"), route.has("primary_gate"), narrows.has("patrol_post")))
 		if chapter == 1 and state.get("map", {}).has("campaign_route") and state.has("galactic_credits"):
 			state["galactic_credits"][1] = 1500.0
 			_campaign_civilian_opening(state)
-		elif chapter == 2 and state["map"].has("campaign_narrows"):
-			var narrows: Dictionary = state["map"]["campaign_narrows"]
-			var fighter: Dictionary = _launch_narrows_unit(state, int(narrows["home_system"]), "fighter_marcus")
+		elif chapter == 2 and not narrows.is_empty():
+			var home: int = int(narrows["home_system"])
+			if narrows.has("patrol_post"):
+				_initialize_narrows_factions(state, home)
+			var fighter: Dictionary = _launch_narrows_unit(state, home, "fighter_marcus")
 			fighter["position"] = narrows["arrival"]
 			fighter["navigation_target"] = narrows["arrival"]
 			fighter["relic_missiles"] = CAMPAIGN_MISSION.MISSILE_CAPACITY
 			command_hold_units(state, 1, [fighter["id"]], false)
 
-static func _launch_narrows_unit(state: Dictionary, home: int, unit: String) -> Dictionary:
+static func _initialize_narrows_factions(state: Dictionary, home: int) -> void:
+	var merchant: int = CAMPAIGN_MISSION.NARROWS_NADI
+	var patrol: int = CAMPAIGN_MISSION.NARROWS_IMPERIAL
+	state["planets"][home]["owner"] = merchant
+	state["planets"][home]["home"] = false
+	for faction in [merchant, patrol]:
+		state["teams"][faction] = faction
+		state["galactic_credits"][faction] = STARTING_GC
+		if state.has("individual_research"):
+			state["individual_research"][faction] = _new_individual_research(state)
+	state["diplomacy"][_diplomacy_pair(1, merchant)] = {"relation": DIPLO_ALLIED, "vision": {1: true, merchant: true}, "trade": {1: false, merchant: false}, "open_borders": {1: true, merchant: true}}
+	state["diplomacy"][_diplomacy_pair(1, patrol)] = {"relation": DIPLO_WAR}
+
+static func _launch_narrows_unit(state: Dictionary, home: int, unit: String, offset: Vector2 = Vector2(220, 0), owner: int = 1) -> Dictionary:
 	var id: int = int(state["next_id"])
 	state["next_id"] = id + 1
 	var spec: Dictionary = CAMPAIGN_MISSION.named_unit(unit)
-	_launch_finished_hull(state, home, state["planets"][home], {"id": id, "kind": spec["hull"], "population_allocated": 0.0, "spawn_offset": Vector2(220, 0)})
+	var launch_site: Dictionary = state["planets"][home].duplicate()
+	launch_site["owner"] = owner
+	_launch_finished_hull(state, home, launch_site, {"id": id, "kind": spec["hull"], "population_allocated": 0.0, "spawn_offset": offset})
 	var craft: Dictionary = state["ships"].back()
 	craft["campaign_unit"] = unit
 	craft["hp"] = hull_max_hp(craft)
 	return craft
+
+static func _launch_narrows_patrol(state: Dictionary, route: Dictionary, radio: Dictionary) -> void:
+	var home: int = int(route["home_system"])
+	var owner: int = CAMPAIGN_MISSION.NARROWS_IMPERIAL
+	var post: Vector2 = route["patrol_post"]
+	var flank: Vector2 = (route["wreck"] as Vector2).direction_to(post).orthogonal() * 260.0
+	var ids: Array[int] = []
+	for point in [post - flank, post + flank]:
+		var ship: Dictionary = _launch_narrows_unit(state, home, "narrows_patrol", Vector2.ZERO, owner)
+		ship["position"] = point
+		ship["navigation_target"] = point
+		var node: int = patrol_node(state, military_graph(state), owner, point)
+		_order_guard(state, owner, [ship["id"]], {"point": point}, node)
+		ids.append(int(ship["id"]))
+	radio["narrows_patrol_ids"] = ids
 
 static func _narrows_wreck_spawn(state: Dictionary, route: Dictionary, freighter: Dictionary) -> int:
 	var id: int = int(state["next_salvage_id"])
@@ -19489,6 +19532,10 @@ static func _campaign_narrows_facts(state: Dictionary, mission: Dictionary, rout
 	if not radio.has("narrows_raider_id"):
 		freighter = _launch_narrows_unit(state, home, "narrows_freighter")
 		command_hold_units(state, 1, [freighter["id"]], false)
+		if route.has("patrol_post"):
+			for offset in [Vector2(360, -210), Vector2(360, 210)]:
+				var escort: Dictionary = _launch_narrows_unit(state, home, "narrows_escort", offset)
+				command_hold_units(state, 1, [escort["id"]], false)
 		var post: Vector2 = route["raider_post"]
 		var base: Dictionary = {"id": state["next_id"], "origin": home, "at": home, "position": post - Vector2(120, 0)}
 		raider = _spawn_pirate_hull(state, base, "fighter", 0)
@@ -19506,6 +19553,12 @@ static func _campaign_narrows_facts(state: Dictionary, mission: Dictionary, rout
 		radio["wreck_id"] = _narrows_wreck_spawn(state, route, freighter)
 	# Only this freighter can load the persistent pile; only the home berth can unload it.
 	facts["wreck_loaded"] = int(not state["salvage"].has(radio["wreck_id"]))
+	if facts["wreck_loaded"] == 1 and route.has("patrol_post"):
+		if not radio.has("narrows_patrol_ids"):
+			_launch_narrows_patrol(state, route, radio)
+		# A Move detour interrupts salvage work. Resume after the last waypoint.
+		if _cargo_total(freighter) > EPS and not _unit_order_running(freighter) and freighter.get("order_queue", []).is_empty() and not bool(freighter.get("holding", false)) and not _stop_waiting(state, freighter) and not _salvage_active(freighter):
+			_execute_unit_order(state, 1, [freighter["id"]], {"kind": "unload"})
 	facts["records_delivered"] = int(facts["wreck_loaded"] == 1 and float(freighter.get("tons_dropped", 0.0)) >= CAMPAIGN_MISSION.NARROWS_RECOVERY_TONS - EPS and (freighter["position"] as Vector2).distance_to(dock) <= STATION_DOCK_RANGE + EPS)
 	return facts
 

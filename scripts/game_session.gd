@@ -1083,6 +1083,11 @@ func _create_match_economy(map_seed: int) -> Dictionary:
 		ECONOMY.initialize_campaign_mission(state)
 		if campaign_preview_chapter == 1:
 			players[2] = {"name": "Meridian", "team": 2, "ready": true, "color": 2}
+		elif campaign_preview_chapter == 2:
+			var merchant: int = ECONOMY.CAMPAIGN_MISSION.NARROWS_NADI
+			var patrol: int = ECONOMY.CAMPAIGN_MISSION.NARROWS_IMPERIAL
+			players[merchant] = {"name": "Nadi Serrin", "team": merchant, "ready": true, "color": 2}
+			players[patrol] = {"name": "Imperial Patrol", "team": patrol, "ready": true, "color": 3}
 	ECONOMY.initialize_match_statistics(state)
 	return state
 

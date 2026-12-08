@@ -196,7 +196,7 @@ Meridian is a young, poor frontier society whose scarcity encouraged autonomous 
 
 ## CAM-5d — Progressive campaign UI and civilian opening (approved v0.208.1)
 
-Chapters 1 and 2 are playable without faction selection. Chapter 3 and playable factions are on hold. CAM-5e supersedes the original low-combat opening and reset-fleet assumptions below without changing live missions.
+Chapters 1 and 2 are playable without faction selection. Chapter 3 and playable factions are on hold. CAM-5e supersedes the original low-combat opening and reset-fleet assumptions below.
 
 - [ ] Play Chapters 1 and 2 in sequence with a first-time player. Note escape-route discovery, relic rearming, and whether the escort and wreck cues arrive in time. Fix observed friction before expanding the campaign.
 
@@ -241,10 +241,10 @@ Every chapter needs combat that changes how the player completes its objective. 
 | 7 — The Girl in the Room | Load civilians at multiple threatened berths. Evelyn directs evacuation traffic while escorts intercept raids; shift combat cover or reroute the tugs. |
 | 8 — Leave a Light On | Fall back in stages through the largest fleet fight. Seal the gate after the last required transport clears; no enemy flagship kill required. |
 
-- [ ] Persist the flagship's level and chosen upgrades plus aggregate campaign-owned ship counts by hull type. Keep the campaign roster separate from live battle state, stations, cargo, and map resources. Deployment limits and reserves are the proposed way to make a larger roster useful without fielding all of it in every chapter.
-- [ ] Before fleet implementation, settle initial flagship/hull transitions, rewards and replacement balance. Proposed defaults: surviving permanent ships return to the pool; deployed losses matter; reserves are untouched and loans don't become permanent. Supply a viable scenario force if losses would otherwise block the next mission.
+- [ ] Persist the flagship's level and chosen upgrades and the ships available when the chapter ends. Start the next chapter with those same ships by default; track ship counts by hull type as a summary, not as a replacement roster. Only an authored story event (such as a time jump, a fleet split or the end of a loan) changes who continues. No deployment picker, reserve pool or automatic replacement fleet. Keep the campaign roster separate from live battle state, stations, cargo, and map resources.
+- [ ] Before fleet implementation, author the initial flagship and any story-driven hull transitions. Verify that permitted losses carry into the next chapter without making it unwinnable; use mission design or a specific story event, not automatic replacement, to preserve viability.
 - [ ] Extend the existing campaign-progress save rather than carrying forward a match snapshot. Proposed acceptance: commit flagship and roster results once with the successful chapter unlock; retry restores the attempt without charging losses twice, and older saves/replays cannot rewrite a later roster or duplicate rewards. Validate a two-chapter handoff and old-save defaults before relying on this for later missions.
-- [ ] Prototype Chapter 2's contested wreck with existing ships and orders first. Playtest a direct breakthrough and a screened retreat with no owned station; check that threats are readable and splitting the squadron matters. Then validate the minimal flagship/roster handoff across Chapters 1 and 2 and revisit the Chapter 1 opening. Chapters 3–8 above are design targets, not authorization to start Chapter 3.
+- [ ] Playtest Chapter 2's direct breakthrough and wide return without a player-owned station. Check that threats are readable and splitting the squadron matters. Revisit the Chapter 1 opening after validating the Chapter 1 to 2 fleet handoff. Chapters 3–8 above are design targets, not authorization to start Chapter 3.
 
 ### CAM-6 — Act II direction (approved premise, story to be developed)
 

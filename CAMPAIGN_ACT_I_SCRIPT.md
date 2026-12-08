@@ -175,8 +175,10 @@ A poem by OpenAI GPT6.2, Earth year 2026
   - **Marcus:** Show me the convoy's last known position.
 - `act1_ch02_radio_trade` — objective:access_agreement · live text · radio
   - **Nadi:** I keep the mining rights. You get the wreck's coordinates.
-- `act1_ch02_radio_escort` — after:trade · live text · radio
+- `act1_ch02_radio_escort` — after:trade · legacy saves · radio
   - **Sable:** With Marcus selected, right-click the freighter to escort it.
+- `act1_ch02_radio_loan` — after:trade · live text · radio
+  - **Nadi:** Two escorts are yours for this run. Keep one with the freighter.
 - `act1_ch02_radio_pirates` — first:pirate_contact · planned · radio
   - **Nadi:** Contacts off the mining field. They're after the cargo. If you can discourage them, I'd appreciate it.
 - `act1_ch02_radio_pirates_reply` — after:pirates · planned · radio
@@ -195,8 +197,10 @@ A poem by OpenAI GPT6.2, Earth year 2026
   - **Recovery lead:** We found a yellow bag marked Evelyn Vale. No sign of her.
 - `act1_ch02_radio_bag_reply` — after:bag · planned · radio
   - **Marcus:** Bring it aboard. Keep searching.
-- `act1_ch02_radio_recorder` — objective:recover_wreck · live text · radio
+- `act1_ch02_radio_recorder` — objective:recover_wreck · legacy saves · radio
   - **Sable:** The recorder is intact. The freighter is taking it back to Ash Reach.
+- `act1_ch02_radio_intercept` — objective:recover_wreck · live text · radio
+  - **Sable:** Imperial patrol on the direct route. Clear a path or send the freighter wide.
 - `act1_ch02_radio_optional` — optional:worker_beacon · planned · radio
   - **Nadi:** That's a mining crew distress beacon. Not your convoy, but they're still alive if we move quickly.
 - `act1_ch02_radio_optional_done` — optional:worker_rescued · planned · radio
