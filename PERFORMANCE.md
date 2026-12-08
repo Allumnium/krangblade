@@ -1,5 +1,18 @@
 # Fleet performance baseline
 
+## v0.243.25 — nebula sight edge culling (2026-12-08)
+
+Repeated the 400-hull native cloud-edge case below on the same Windows hardware, Godot, seed and 720-frame capture, with 162 ships initially inside the cloud. Both runs retained all 400 hulls and all moved over 80 world units. The only runtime change was rejecting polygon edges outside each sight stamp's padded bounds once, then reusing the retained edges for span cuts and exact intersection tests.
+
+| Metric | v0.243.24 | v0.243.25 |
+| --- | ---: | ---: |
+| Client vision p50 / p95 | 15.68 / 131.21 ms | 11.96 / 52.02 ms |
+| All frames p95 | 143.42 ms | 78.88 ms |
+| Publishing frames p95 | 179.14 ms | 94.37 ms |
+| Authority batches/s | 8.66 | 9.96 |
+
+Exact per-cell fog parity passed on concave and multiple clouds, with both inside and outside sight sources. Regional solo and both regional ENet peers passed. The dedicated fog cache suite still hits the same wall invalidation assertion on both versions; it is unrelated to the edge change. The performance numbers are from the native solo fixture, not 60 FPS acceptance or a multiplayer throughput claim. The remaining fog tail and dense combat targeting still need work.
+
 ## Current-main fleet scaling — v0.243.23 (2026-12-08)
 
 Measured clean main `f3c028e` with Godot 4.7.2 official, Windows, Ryzen 5 7600X and the default GDScript authority. Cases ran sequentially with isolated saves, seed 827. This is a workload baseline, not a ship limit or a controlled comparison against an older release.

@@ -134,14 +134,15 @@ func _test_nebula_stamp_spans() -> void:
 	E._stamp_vision(interior_disk, interior, 60.0, true)
 	assert(not interior_disk.is_empty() and interior_rows == interior_disk)
 	for origin: Vector2 in [Vector2(320, 760), Vector2(-120, 200), Vector2(120, 200), Vector2(440, 200), Vector2(600, 40), Vector2(122.1, 318.3)]:
-		var disk: Dictionary = {}
-		E._stamp_vision(disk, origin, 1150.0)
-		var rows: Dictionary = {}
-		var source := M.nebula_source(map_data, origin)
-		E._stamp_nebula_vision(rows, origin, 1150.0, clouds, source)
-		for cell: Vector2i in disk:
-			var point := (Vector2(cell) + Vector2.ONE * 0.5) * E.VISION_CELL
-			assert(E.vision_rows_has(rows, cell) == M.nebula_clear_line(clouds, origin, point, source), "Fog coverage differs at %s from %s" % [cell, origin])
+		for radius: float in [180.0, 350.0, 1150.0]:
+			var disk: Dictionary = {}
+			E._stamp_vision(disk, origin, radius)
+			var rows: Dictionary = {}
+			var source := M.nebula_source(map_data, origin)
+			E._stamp_nebula_vision(rows, origin, radius, clouds, source)
+			for cell: Vector2i in disk:
+				var point := (Vector2(cell) + Vector2.ONE * 0.5) * E.VISION_CELL
+				assert(E.vision_rows_has(rows, cell) == M.nebula_clear_line(clouds, origin, point, source), "Fog coverage differs at %s from %s (radius %s)" % [cell, origin, radius])
 	print("PASS: fog spans match per-cell line of sight at concave edges and vertices")
 
 func _test_combat_stance() -> void:

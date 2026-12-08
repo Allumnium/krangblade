@@ -1083,13 +1083,34 @@ static func _nebula_mask(clouds: Array) -> Dictionary:
 	_nebula_mask_mutex.unlock()
 	return coverage
 
+static func _nebula_stamp_edges(point: Vector2, radius: float, clouds: Array) -> Array[PackedVector2Array]:
+	# Every sampled ray stays in the disk bounds. Keep two extra cells for
+	# cuts just past a span's endpoints, and retain original polygon edge order.
+	var reach: float = radius + 2.0 * VISION_CELL
+	var low: Vector2 = point - Vector2.ONE * reach
+	var high: Vector2 = point + Vector2.ONE * reach
+	var result: Array[PackedVector2Array] = []
+	for cloud: Dictionary in clouds:
+		var outline: PackedVector2Array = cloud["outline"]
+		var edges := PackedVector2Array()
+		for i in range(outline.size()):
+			var a: Vector2 = outline[i]
+			var b: Vector2 = outline[(i + 1) % outline.size()]
+			if (a.x < low.x and b.x < low.x) or (a.x > high.x and b.x > high.x) or (a.y < low.y and b.y < low.y) or (a.y > high.y and b.y > high.y):
+				continue
+			edges.append(a)
+			edges.append(b)
+		result.append(edges)
+	return result
+
 static func _stamp_nebula_vision(rows: Dictionary, point: Vector2, radius: float, nearby: Array, source_cloud: Dictionary) -> void:
+	var local_edges: Array[PackedVector2Array] = _nebula_stamp_edges(point, radius, nearby)
 	if not source_cloud.is_empty() and nearby.size() == 1 and is_same(nearby[0], source_cloud):
-		var outline: PackedVector2Array = source_cloud["outline"]
+		var edges: PackedVector2Array = local_edges[0]
 		var radius_squared: float = radius * radius
 		var touches_edge: bool = false
-		for i in range(outline.size()):
-			var nearest := Geometry2D.get_closest_point_to_segment(point, outline[i], outline[(i + 1) % outline.size()])
+		for i in range(0, edges.size(), 2):
+			var nearest := Geometry2D.get_closest_point_to_segment(point, edges[i], edges[i + 1])
 			if point.distance_squared_to(nearest) <= radius_squared:
 				touches_edge = true
 				break
@@ -1105,11 +1126,10 @@ static func _stamp_nebula_vision(rows: Dictionary, point: Vector2, radius: float
 			var cuts: Array[int] = [span.x, span.y + 1]
 			# A ray can change its polygon crossings only when its endpoint
 			# crosses an edge or the ray sweeps past a vertex before that row.
-			for cloud: Dictionary in nearby:
-				var outline: PackedVector2Array = cloud["outline"]
-				for i in range(outline.size()):
-					var a: Vector2 = outline[i]
-					var b: Vector2 = outline[(i + 1) % outline.size()]
+			for edges: PackedVector2Array in local_edges:
+				for i in range(0, edges.size(), 2):
+					var a: Vector2 = edges[i]
+					var b: Vector2 = edges[i + 1]
 					if (a.y >= scan and b.y <= scan) or (b.y >= scan and a.y <= scan):
 						if a.y == b.y:
 							_cut_nebula_span(cuts, span, a.x)
@@ -1131,7 +1151,7 @@ static func _stamp_nebula_vision(rows: Dictionary, point: Vector2, radius: float
 					continue
 				var sample: int = start + ((end - start - 1) >> 1)
 				var target := Vector2((float(sample) + 0.5) * VISION_CELL, scan)
-				if MAP.nebula_clear_line(nearby, point, target, source_cloud):
+				if MAP.nebula_clear_line(nearby, point, target, source_cloud, local_edges):
 					_append_vision_span(rows, y, start, end - 1)
 				start = end
 

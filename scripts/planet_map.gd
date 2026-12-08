@@ -354,10 +354,12 @@ static func nebulae_near(map_data: Dictionary, point: Vector2, reach: float) -> 
 			nearby.append(cloud)
 	return nearby
 
-static func nebula_clear_line(clouds: Array, origin: Vector2, target: Vector2, source_cloud: Dictionary) -> bool:
+# Optional packed edge pairs are aligned to clouds and cover the whole ray.
+static func nebula_clear_line(clouds: Array, origin: Vector2, target: Vector2, source_cloud: Dictionary, local_edges: Array[PackedVector2Array] = []) -> bool:
 	if origin == target:
 		return true
-	for cloud: Dictionary in clouds:
+	for cloud_index in range(clouds.size()):
+		var cloud: Dictionary = clouds[cloud_index]
 		var center: Vector2 = cloud["center"]
 		var radius: float = cloud["radius"]
 		if Geometry2D.get_closest_point_to_segment(center, origin, target).distance_squared_to(center) > radius * radius:
@@ -371,8 +373,10 @@ static func nebula_clear_line(clouds: Array, origin: Vector2, target: Vector2, s
 		# cannot see across another lobe of a concave cloud.
 		var allowed_crossings: int = 1 if starts_inside and not ends_inside else 0
 		var exit: Vector2 = Vector2.INF
-		for i in range(outline.size()):
-			var crossing: Variant = Geometry2D.segment_intersects_segment(origin, target, outline[i], outline[(i + 1) % outline.size()])
+		var edges: PackedVector2Array = outline if local_edges.is_empty() else local_edges[cloud_index]
+		var stride: int = 1 if local_edges.is_empty() else 2
+		for i in range(0, edges.size(), stride):
+			var crossing: Variant = Geometry2D.segment_intersects_segment(origin, target, edges[i], edges[(i + 1) % edges.size()])
 			if crossing == null or (exit.is_finite() and exit.is_equal_approx(crossing)):
 				continue
 			if allowed_crossings == 0:
