@@ -580,6 +580,16 @@ func _begin_regional_network_check() -> void:
 		if imperial <= 0 or capital < 0 or int(state["planets"][capital]["owner"]) != imperial or ECON.diplomatic_relation(state, self_id, imperial) != ECON.DIPLO_NEUTRAL or not ECON.diplomacy_allows(state, self_id, imperial, "trade") or not ECON.diplomacy_allows(state, imperial, self_id, "trade"):
 			_fail("Regional Crown Imperial capital or neutral trade did not replicate.")
 			return
+		var walls: Array = state["ships"].filter(func(craft: Dictionary) -> bool: return craft["owner"] == imperial and craft["kind"] == "wall_segment")
+		var cannons: Array = state["ships"].filter(func(craft: Dictionary) -> bool: return craft["owner"] == imperial and craft["kind"] == "defense_cannon")
+		var expected_cannons: int = maxi(1, int(state["planets"][capital]["planet_count"]))
+		var mounted: int = 0
+		for cannon in cannons:
+			if walls.any(func(wall: Dictionary) -> bool: return (wall["position"] as Vector2).distance_to(cannon["position"]) < 80.0):
+				mounted += 1
+		if walls.size() != ECON.IMPERIAL_WALL_SEGMENTS or cannons.size() != expected_cannons or mounted != ceili(float(expected_cannons) * 0.5):
+			_fail("Regional Crown layered Imperial defenses did not replicate.")
+			return
 	elif int(state.get("imperial_owner", 0)) != 0:
 		_fail("Regional Conquest unexpectedly contains the Empire.")
 		return

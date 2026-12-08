@@ -7,6 +7,7 @@ const HUD = preload("res://scripts/ui_theme.gd")
 const HULL_ART = preload("res://scripts/hull_art.gd")
 const CELESTIAL_VIEW = preload("res://scripts/celestial_view.gd")
 const CAMERA_VIEW = preload("res://scripts/camera_view.gd")
+const STRUCTURE_VIEW = preload("res://scripts/structure_view.gd")
 const MIN_FORMATION_DRAG: float = 12.0
 
 var map_canvas: Control
@@ -58,7 +59,7 @@ func _draw_ghost_polygon(surface: CanvasItem, shape: PackedVector2Array, tint: C
 	surface.draw_polyline(shape, Color(tint, 0.60), 0.8, true)
 
 func draw_wall_preview(points: PackedVector2Array, canvas: CanvasItem) -> void:
-	var width: float = maxf(2.0, float(ship_scale.call(false)) * 5.0)
+	var width: float = STRUCTURE_VIEW.wall_field_width(float(ship_scale.call(false)))
 	for i in range(1, points.size()):
 		var a: Vector2 = screen_point.call(points[i - 1])
 		var b: Vector2 = screen_point.call(points[i])

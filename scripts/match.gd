@@ -2846,7 +2846,7 @@ func _draw_command_overlay_content(state: Dictionary) -> void:
 			continue
 		var point: Vector2 = _screen_point(site["position"])
 		var scale: float = _ship_scale() * HULL_ART.visual_scale(str(site["kind"]))
-		if viewport_bounds.grow(maxf(80.0, 80.0 * scale)).has_point(point):
+		if site["kind"] == "wall_segment" or viewport_bounds.grow(maxf(80.0, 80.0 * scale)).has_point(point):
 			structure_view.draw_static_construction(queued_order_overlay, site, point, scale, HUD.ACCENT)
 	for ref in _selected_yards(state, true):
 		var rally: Dictionary = state["planets"][ref.x]["yards"][ref.y].get("rally", {})
@@ -7980,7 +7980,8 @@ func _draw_map_content() -> void:
 		var pose: Dictionary = pose_overrides.get(ship_id, poses[ship_id])
 		var point: Vector2 = pose["point"]
 		var scale: float = ship_scale * HULL_ART.visual_scale(kind)
-		if not viewport_bounds.grow(maxf(32.0, 80.0 * scale)).has_point(point):
+		var midpoint_visible: bool = viewport_bounds.grow(maxf(32.0, 80.0 * scale)).has_point(point)
+		if not midpoint_visible and kind != "wall_segment":
 			continue
 		var direction: Vector2 = pose["direction"]
 		if preview_rendering and ship_id == selection_inspector.preview_id():
@@ -7991,6 +7992,13 @@ func _draw_map_content() -> void:
 		else:
 			empire = _empire_color(owner)
 			owner_color_cache[owner] = empire
+		if kind == "wall_segment":
+			if ECONOMY.static_complete(ship):
+				structure_view.draw_wall_field(map_canvas, _screen_point(ship["wall_a"]), _screen_point(ship["wall_b"]), scale, empire, visual_clock, 1.0, viewport_bounds)
+			elif owner != _me():
+				structure_view.draw_static_construction(map_canvas, ship, point, scale, empire)
+		if not midpoint_visible:
+			continue
 		var side: Vector2 = direction.orthogonal() * scale
 		direction *= scale
 		var cloaked: bool = bool(ship.get("cloaked", false))
@@ -8027,12 +8035,11 @@ func _draw_map_content() -> void:
 		if kind == "colony_ship" and ship.has("colony_transform_progress"):
 			structure_view.draw_colony_transform(ship, point, direction.normalized(), scale, empire, float(state["elapsed"]))
 			continue
+		if kind == "wall_segment":
+			continue
 		if ECONOMY.is_static_structure(ship) and not ECONOMY.static_complete(ship):
 			if owner != _me():
 				structure_view.draw_static_construction(map_canvas, ship, point, scale, empire)
-			continue
-		if kind == "wall_segment":
-			structure_view.draw_wall_field(map_canvas, _screen_point(ship["wall_a"]), _screen_point(ship["wall_b"]), scale, empire, visual_clock, 1.0, viewport_bounds)
 			continue
 		if kind == "warp_gate":
 			var gate_radius: float = 44.0 * scale

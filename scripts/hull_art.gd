@@ -103,7 +103,7 @@ static func attachment_half_size(variant: String) -> float:
 static func visual_scale(kind: String) -> float:
 	match kind:
 		"ship": return 0.5
-		"wall_node": return 0.50
+		"wall_node": return 1.10
 	return 1.0
 
 static func sprite_heading_offset(kind: String) -> float:

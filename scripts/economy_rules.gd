@@ -444,9 +444,10 @@ static func initialize_imperial_core(state: Dictionary, opening_research_delay: 
 	# The central market buys and sells all ordinary resources by default.
 	for resource in RESOURCES:
 		set_thresholds(state, owner, -1, resource, 0.0, 100.0, true, true)
-	_spawn_imperial_cannons(state, index, owner)
+	var perimeter: PackedVector2Array = _belt_perimeter_points(state, index)
+	_spawn_imperial_cannons(state, index, owner, perimeter)
 	_spawn_imperial_fleet(state, index, system)
-	_spawn_imperial_perimeter(state, index, owner)
+	_spawn_imperial_perimeter(state, index, owner, perimeter)
 	if individual_research_enabled(state):
 		return true
 	state["shared_research"]["revealed"] = []
@@ -469,33 +470,47 @@ static func _spawn_completed_structure(state: Dictionary, owner: int, origin: in
 	_register_indexed_hull(state, site)
 	return site
 
-# Replace each former planetary battery with a completed static cannon.
-static func _spawn_imperial_cannons(state: Dictionary, index: int, owner: int) -> void:
+static func _spawn_imperial_cannons(state: Dictionary, index: int, owner: int, perimeter: PackedVector2Array) -> void:
 	var count: int = maxi(1, int(state["planets"][index].get("planet_count", 0)))
 	var center: Vector2 = state["map"]["points"][index]
+	var perimeter_count: int = ceili(float(count) * 0.5)
 	_refresh_movement_fields(state["map"].get("fields", []))
 	for slot in range(count):
-		for attempt in range(24):
-			var angle: float = TAU * float(slot) / float(count) + float(attempt) * 0.261799
-			var point: Vector2 = center + Vector2.from_angle(angle) * (450.0 + 80.0 * float(attempt % 3))
-			if not station_site_position_valid(state, owner, index, point) or not _point_clear_of_rocks(point, 8.0):
+		var point: Vector2 = Vector2.INF
+		var heading: Vector2 = Vector2.UP
+		if slot < perimeter_count:
+			var edge: int = floori(float(slot * perimeter.size()) / float(perimeter_count))
+			var midpoint: Vector2 = perimeter[edge].lerp(perimeter[(edge + 1) % perimeter.size()], 0.5)
+			heading = center.direction_to(midpoint)
+			# The perimeter already clears the entire asteroid orbit envelope.
+			point = midpoint - heading * (IMPERIAL_WALL_CLEARANCE / 6.0)
+		else:
+			for attempt in range(24):
+				var angle: float = TAU * float(slot - perimeter_count) / float(count - perimeter_count) + float(attempt) * 0.261799
+				var candidate: Vector2 = center + Vector2.from_angle(angle) * (450.0 + 80.0 * float(attempt % 3))
+				if station_site_position_valid(state, owner, index, candidate):
+					point = candidate
+					break
+			if not point.is_finite():
 				continue
-			var cannon: Dictionary = _spawn_completed_structure(state, owner, index, point, "defense_cannon")
-			cannon["structure_level"] = 1
-			cannon["hp"] = hull_max_hp(cannon)
-			break
+		var cannon: Dictionary = _spawn_completed_structure(state, owner, index, point, "defense_cannon")
+		cannon["structure_level"] = 1
+		cannon["hp"] = hull_max_hp(cannon)
+		cannon["heading"] = heading
 
-static func _spawn_imperial_perimeter(state: Dictionary, index: int, owner: int) -> void:
+static func _belt_perimeter_points(state: Dictionary, index: int) -> PackedVector2Array:
 	var center: Vector2 = state["map"]["points"][index]
 	var belt: Dictionary = state["map"]["fields"][index]
 	var extent: float = float(belt["orbit_radius"]) * 1.13 + MAP.ASTEROID_MAX_RADIUS
-	# The polygon's apothem (not vertex radius) must clear all orbit phases.
-	# Longer prebuilt Imperial segments keep entity count bounded; ordinary
-	# player construction limits, recipes and wall collision rules stay intact.
 	var radius: float = (extent + IMPERIAL_WALL_CLEARANCE) / cos(PI / float(IMPERIAL_WALL_SEGMENTS))
-	var nodes: Array = []
+	var points := PackedVector2Array()
 	for slot in range(IMPERIAL_WALL_SEGMENTS):
-		var point: Vector2 = center + Vector2.from_angle(TAU * float(slot) / float(IMPERIAL_WALL_SEGMENTS)) * radius
+		points.append(center + Vector2.from_angle(TAU * float(slot) / float(IMPERIAL_WALL_SEGMENTS)) * radius)
+	return points
+
+static func _spawn_imperial_perimeter(state: Dictionary, index: int, owner: int, perimeter: PackedVector2Array) -> void:
+	var nodes: Array = []
+	for point in perimeter:
 		nodes.append(_spawn_completed_structure(state, owner, index, point, "wall_node"))
 	for slot in range(IMPERIAL_WALL_SEGMENTS):
 		var a: Dictionary = nodes[slot]
@@ -11144,20 +11159,16 @@ static func station_site_position_valid(state: Dictionary, owner: int, index: in
 	return _point_clear_of_rocks(point, 8.0)
 
 static func station_perimeter_points(state: Dictionary, index: int) -> PackedVector2Array:
-	var result := PackedVector2Array()
 	if index < 0 or index >= state["planets"].size() or index >= state["map"]["fields"].size():
-		return result
+		return PackedVector2Array()
 	var belt: Dictionary = state["map"]["fields"][index]
 	if float(belt.get("orbit_radius", 0.0)) <= 0.0:
-		return result
-	var center: Vector2 = state["map"]["points"][index]
-	var extent: float = float(belt["orbit_radius"]) * 1.13 + MAP.ASTEROID_MAX_RADIUS
-	var radius: float = (extent + IMPERIAL_WALL_CLEARANCE) / cos(PI / float(IMPERIAL_WALL_SEGMENTS))
-	for slot in range(IMPERIAL_WALL_SEGMENTS):
-		var point: Vector2 = center + Vector2.from_angle(TAU * float(slot) / float(IMPERIAL_WALL_SEGMENTS)) * radius
-		if not Rect2(Vector2.ZERO, state["map"]["size"]).has_point(point):
+		return PackedVector2Array()
+	var result: PackedVector2Array = _belt_perimeter_points(state, index)
+	var bounds := Rect2(Vector2.ZERO, state["map"]["size"])
+	for point in result:
+		if not bounds.has_point(point):
 			return PackedVector2Array()
-		result.append(point)
 	return result
 
 static func _queue_station_site(state: Dictionary, index: int, p: Dictionary, point: Vector2, kind: String) -> Dictionary:
