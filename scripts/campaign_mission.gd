@@ -84,12 +84,12 @@ static func definition(chapter: int, beacon_search: bool = true, gate_blockade: 
 			"failure_actions": [DIALOGUE.live_action(2, "failure")], "success_actions": [DIALOGUE.live_action(2, "success")],
 			"objectives": [
 				{"id": "access_agreement", "text": "Meet Nadi at Ash Reach", "metric": "nadi_contact", "target": 1.0,
-					"actions": [{"kind": "flag", "id": "passage_agreed"}, DIALOGUE.live_action(2, "trade")]},
+					"actions": [{"kind": "flag", "id": "passage_agreed"}, DIALOGUE.live_action(2, "trade"), DIALOGUE.live_action(2, "escort")]},
 				{"id": "secure_wreck", "text": "Escort Nadi's freighter and clear the wreck", "metric": "wreck_safe", "target": 1.0,
 					"requires": ["access_agreement"], "actions": [{"kind": "flag", "id": "wreck_secured"}, DIALOGUE.live_action(2, "wreck")]},
 				{"id": "recover_wreck", "text": "Recover the convoy records", "metric": "wreck_loaded", "target": 1.0,
 					"requires": ["secure_wreck"], "actions": [{"kind": "flag", "id": "records_loaded"}, DIALOGUE.live_action(2, "bag"), DIALOGUE.live_action(2, "recorder")]},
-				{"id": "return_records", "text": "Bring the freighter back to Ash Reach", "metric": "records_delivered", "target": 1.0,
+				{"id": "return_records", "text": "Return to Ash Reach", "metric": "records_delivered", "target": 1.0,
 					"requires": ["recover_wreck"]}
 			]}
 	return {"chapter": chapter, "seed": 8100 + chapter, "layout": "Hub", "opponents": [2],

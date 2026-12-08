@@ -1694,7 +1694,7 @@ func _draw_minimap() -> void:
 	var state: Dictionary = _state()
 	var mission: Dictionary = state.get("campaign_mission", {})
 	if state.get("map", {}).has("campaign_narrows") and mission.get("status") == "running":
-		zones = [{"point": _narrows_objective_point(state, mission["flags"]), "radius": ECONOMY.CAMPAIGN_MISSION.NARROWS_HAIL_RADIUS}]
+		zones = [_narrows_objective_marker(state, mission["flags"])]
 	elif mission.get("status") == "running":
 		var route: Dictionary = state.get("map", {}).get("campaign_route", {})
 		if route.has("beacon"):
@@ -2705,24 +2705,27 @@ func _draw_convoy_trail(state: Dictionary) -> void:
 		queued_order_overlay.draw_string_outline(font, marker + Vector2(-100, 40), label, HORIZONTAL_ALIGNMENT_CENTER, 200, 12, 4, Color.BLACK)
 		queued_order_overlay.draw_string(font, marker + Vector2(-100, 40), label, HORIZONTAL_ALIGNMENT_CENTER, 200, 12, tint)
 
-func _narrows_objective_point(state: Dictionary, flags: Dictionary) -> Vector2:
+func _narrows_objective_marker(state: Dictionary, flags: Dictionary) -> Dictionary:
 	var route: Dictionary = state["map"]["campaign_narrows"]
 	if flags.get("passage_agreed", false) and not flags.get("records_loaded", false):
-		return route["wreck"]
-	return ECONOMY.station_position(state, int(route["home_system"]), celestial_view.orbit_time(state))
+		return {"point": route["wreck"], "radius": ECONOMY.CAMPAIGN_MISSION.NARROWS_HAIL_RADIUS, "label": "Convoy wreck"}
+	var dock: Vector2 = ECONOMY.station_position(state, int(route["home_system"]), celestial_view.orbit_time(state))
+	var radius: float = ECONOMY.STATION_DOCK_RANGE if flags.get("records_loaded", false) else ECONOMY.CAMPAIGN_MISSION.NARROWS_HAIL_RADIUS
+	return {"point": dock, "radius": radius}
 
 func _draw_narrows_objective(state: Dictionary, flags: Dictionary) -> void:
-	var world: Vector2 = _narrows_objective_point(state, flags)
-	var point: Vector2 = _screen_point(world)
+	var marker: Dictionary = _narrows_objective_marker(state, flags)
+	var point: Vector2 = _screen_point(marker["point"])
 	if not Rect2(Vector2.ZERO, queued_order_overlay.size).grow(22.0).has_point(point):
 		return
 	var tint := Color("#e4c279")
 	queued_order_overlay.draw_arc(point, 19.0, 0.0, TAU, 40, tint, 1.5, true)
-	if flags.get("passage_agreed", false) and not flags.get("records_loaded", false):
+	if marker.has("label"):
+		var label: String = marker["label"]
 		var font: Font = get_theme_default_font()
 		var baseline: Vector2 = point + Vector2(-100, -26)
-		queued_order_overlay.draw_string_outline(font, baseline, "Convoy wreck", HORIZONTAL_ALIGNMENT_CENTER, 200, 12, 4, Color.BLACK)
-		queued_order_overlay.draw_string(font, baseline, "Convoy wreck", HORIZONTAL_ALIGNMENT_CENTER, 200, 12, tint)
+		queued_order_overlay.draw_string_outline(font, baseline, label, HORIZONTAL_ALIGNMENT_CENTER, 200, 12, 4, Color.BLACK)
+		queued_order_overlay.draw_string(font, baseline, label, HORIZONTAL_ALIGNMENT_CENTER, 200, 12, tint)
 
 func _escort_search_marker(state: Dictionary, route: Dictionary, flags: Dictionary) -> Dictionary:
 	if flags.get("rescue_finished", false):
@@ -3858,6 +3861,9 @@ func _ship_task_text(state: Dictionary, ship: Dictionary) -> String:
 		return "Holding position"
 	if int(ship.get("salvage_target", -1)) >= 0 or int(ship.get("auto_salvage_target", -1)) >= 0:
 		return "Collecting salvage"
+	if ship.get("campaign_unit", "") == "narrows_freighter" and ship.get("salvage_delivery", false):
+		var home: int = state["map"]["campaign_narrows"]["home_system"]
+		return "Returning to %s" % _system_name(home)
 	match task:
 		"attack": return "Attacking %s" % _task_target(state, target)
 		"follow": return ("Escorting %s" if bool(order.get("guard", false)) else "Following %s") % _task_target(state, target)
@@ -4255,7 +4261,7 @@ func _refresh() -> void:
 				selected_ship_id = int(craft["id"])
 				selected_units = [selected_ship_id]
 				_center_world(craft["position"])
-				if craft.get("campaign_unit", "") == "scout_marcus":
+				if craft.get("campaign_unit", "") in ["scout_marcus", "fighter_marcus"]:
 					call_deferred("_frame_campaign_opening", selected_ship_id)
 				break
 	if not initial_selection_done and not planets.is_empty():
@@ -7040,13 +7046,26 @@ func _frame_campaign_opening(id: int) -> void:
 	if selected_ship_id != id or camera.following:
 		return
 	var state: Dictionary = _state()
+	var pilot: Dictionary = _selected_ship(state)
+	if pilot.is_empty():
+		return
+	var mission: Dictionary = state.get("campaign_mission", {})
+	var flags: Dictionary = mission.get("flags", {})
+	if mission.get("status") != "running":
+		return
 	var route: Dictionary = state.get("map", {}).get("campaign_route", {})
-	if not route.has("beacon") or state.get("campaign_mission", {}).get("flags", {}).get("rescue_available", false):
+	var target: Vector2
+	var radius: float
+	if route.has("beacon") and not flags.get("rescue_available", false):
+		target = route["beacon"]
+		radius = ECONOMY.CAMPAIGN_MISSION.INVESTIGATION_RADIUS
+	elif state["map"].has("campaign_narrows") and not flags.get("passage_agreed", false):
+		var marker: Dictionary = _narrows_objective_marker(state, flags)
+		target = marker["point"]
+		radius = marker["radius"]
+	else:
 		return
-	var scout: Dictionary = _selected_ship(state)
-	if scout.is_empty():
-		return
-	var bounds: Rect2 = Rect2(scout["position"], Vector2.ZERO).expand(route["beacon"]).grow(ECONOMY.CAMPAIGN_MISSION.INVESTIGATION_RADIUS + 300.0)
+	var bounds: Rect2 = Rect2(pilot["position"], Vector2.ZERO).expand(target).grow(radius + 300.0)
 	camera.zoom = _bounds_zoom(bounds)
 	_center_world(bounds.get_center())
 	_position_territory()

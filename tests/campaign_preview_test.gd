@@ -308,6 +308,8 @@ func _test_narrows_sortie() -> void:
 	var dock: Vector2 = ECON.station_position(state, route["home_system"], state["elapsed"])
 	assert(_fly_until(state, dock, func() -> bool: return mission["flags"].has("passage_agreed")), "Could not reach Nadi.")
 	assert(state["ships"].size() == 3 and not mission["radio_state"].has("wreck_id"))
+	var messages: Array = mission["messages"]
+	assert(messages[-2]["line_id"] == "act1_ch02_radio_trade" and messages[-1]["line_id"] == "act1_ch02_radio_escort", "The loan must introduce the escort order.")
 	var freighter: Dictionary = state["ships"][1]
 	var raider: Dictionary = state["ships"][2]
 	assert(freighter["campaign_unit"] == "narrows_freighter" and ECON.empires_hostile(state, 1, raider["owner"]))

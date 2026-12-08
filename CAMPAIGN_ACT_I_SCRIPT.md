@@ -174,9 +174,9 @@ A poem by OpenAI GPT6.2, Earth year 2026
 - `act1_ch02_radio_arrival_reply` — after:arrival · planned · radio
   - **Marcus:** Show me the convoy's last known position.
 - `act1_ch02_radio_trade` — objective:access_agreement · live text · radio
-  - **Nadi:** Escort my freighter and leave the mining rights to me. In return, I'll show you where your convoy went down.
-- `act1_ch02_radio_escort` — objective:escort_assembled · planned · radio
-  - **Sable:** The merchant vessels are ready. Keep our combat ships between them and the pirate approaches.
+  - **Nadi:** I keep the mining rights. You get the wreck's coordinates.
+- `act1_ch02_radio_escort` — after:trade · live text · radio
+  - **Sable:** With Marcus selected, right-click the freighter to escort it.
 - `act1_ch02_radio_pirates` — first:pirate_contact · planned · radio
   - **Nadi:** Contacts off the mining field. They're after the cargo. If you can discourage them, I'd appreciate it.
 - `act1_ch02_radio_pirates_reply` — after:pirates · planned · radio
@@ -196,7 +196,7 @@ A poem by OpenAI GPT6.2, Earth year 2026
 - `act1_ch02_radio_bag_reply` — after:bag · planned · radio
   - **Marcus:** Bring it aboard. Keep searching.
 - `act1_ch02_radio_recorder` — objective:recover_wreck · live text · radio
-  - **Sable:** The recorder is intact. I'll check it back at Ash Reach.
+  - **Sable:** The recorder is intact. The freighter is taking it back to Ash Reach.
 - `act1_ch02_radio_optional` — optional:worker_beacon · planned · radio
   - **Nadi:** That's a mining crew distress beacon. Not your convoy, but they're still alive if we move quickly.
 - `act1_ch02_radio_optional_done` — optional:worker_rescued · planned · radio
