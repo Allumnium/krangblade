@@ -52,7 +52,6 @@ static func draw(canvas: Control, map_data: Dictionary, project: Callable, scale
 	if not map_data.has("regions"):
 		return
 	var gates: Array = map_data["gates"]
-	var label_obstacles: Array[Rect2] = []
 	for region in map_data["regions"]:
 		var center: Vector2 = project.call(region["center"])
 		var radius: float = float(region["radius"]) * scale
@@ -67,9 +66,6 @@ static func draw(canvas: Control, map_data: Dictionary, project: Callable, scale
 				var width: float = HUD.BODY_FONT.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
 				var baseline: Vector2 = label_point - Vector2(width * 0.5, 0.0)
 				_draw_label(canvas, baseline, label, font_size, TINT)
-				if detailed:
-					label_obstacles.append(Rect2(baseline - Vector2(0.0, font_size), Vector2(width, font_size + 3)))
-	var gate_labels: Array = []
 	for gate in gates:
 		var id: int = int(gate["id"])
 		var partner: Dictionary = gates[int(gate["destination"])]
@@ -104,51 +100,22 @@ static func draw(canvas: Control, map_data: Dictionary, project: Callable, scale
 			canvas.draw_line(point - cross.orthogonal(), point + cross.orthogonal(), tint, 1.3, true)
 		else:
 			canvas.draw_arc(point, radius * 0.55, 0.0, TAU, 24, Color(tint, 0.65), 1.0, true)
+			if detailed and blockaded:
+				var bar := Vector2(radius * 0.4, 0.0)
+				canvas.draw_line(point - bar, point + bar, tint, 1.5, true)
 		if detailed:
 			var assembly: float = TOPOLOGY.ASSEMBLY_RADIUS * scale
 			if assembly > radius + 4.0:
 				canvas.draw_arc(point, assembly, 0.0, TAU, 48, Color(tint, 0.26), 1.0, true)
-			var label: String = TOPOLOGY.gate_name(map_data, gate)
 			if charging:
 				var remaining: float = maxf(0.0, float(deadlines[id]) - elapsed)
 				var progress: float = clampf(1.0 - remaining / TOPOLOGY.CHARGE_SECONDS, 0.0, 1.0)
 				canvas.draw_arc(point, radius + 4.0, -PI * 0.5, -PI * 0.5 + TAU * progress, 32, tint, 3.0, true)
-				label += " · %ds" % ceili(remaining)
-			elif offline or blockaded:
-				label += " · Offline" if offline else " · Blockaded"
-			elif status_known.is_valid():
-				label += " · Ready" if live else " · Unknown"
-			var partner_point: Vector2 = project.call(gates[gate["destination"]]["position"])
-			gate_labels.append([point, radius, label, tint, partner_point.x >= point.x])
-			label_obstacles.append(Rect2(point - Vector2.ONE * radius, Vector2.ONE * radius * 2.0).grow(4.0))
-	for label in gate_labels:
-		_draw_gate_label(canvas, bounds, label[0], label[1], label[2], label[3], label[4], label_obstacles)
 
 static func _charted_link(gate: Dictionary, partner: Dictionary, known: Callable) -> bool:
 	var source_known: bool = known.call(int(gate["id"]))
 	var partner_known: bool = known.call(int(partner["id"]))
 	return (source_known and partner_known) if gate.get("uncharted", false) or partner.get("uncharted", false) else (source_known or partner_known)
-
-static func _draw_gate_label(canvas: Control, bounds: Rect2, point: Vector2, radius: float, text: String, tint: Color, toward_right: bool, obstacles: Array[Rect2]) -> void:
-	var width: float = HUD.BODY_FONT.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
-	var size := Vector2(width, 15.0)
-	var gap: float = radius + 6.0
-	var right: Vector2 = point + Vector2(gap, -size.y * 0.5)
-	var left: Vector2 = point - Vector2(gap + width, size.y * 0.5)
-	var origins: Array[Vector2] = [
-		right if toward_right else left,
-		point - Vector2(width * 0.5, gap + size.y),
-		point + Vector2(-width * 0.5, gap),
-		left if toward_right else right,
-	]
-	for origin in origins:
-		var rect := Rect2(origin, size)
-		var padded: Rect2 = rect.grow(2.0)
-		if not bounds.encloses(rect) or obstacles.any(func(other: Rect2) -> bool: return padded.intersects(other)):
-			continue
-		_draw_label(canvas, origin + Vector2(0.0, 12.0), text, 12, tint)
-		obstacles.append(rect)
-		return
 
 static func _draw_label(canvas: Control, point: Vector2, text: String, font_size: int, tint: Color) -> void:
 	var font: Font = HUD.BODY_FONT

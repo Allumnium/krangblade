@@ -369,7 +369,7 @@ func _ships() -> void:
 	_table(["Role", "Purpose"], [["Harvester", "Mine and repair"], ["Freighter", "Trade and logistics"], ["Scout", "Explore"], ["Disruptor", "Hack hostile ships (5 s cast, 60 s cooldown; right-click for auto)"], ["Colony Ship", "Found stations"], ["Warships", "Protect and attack"]])
 	_body("Explored maps show terrain, not enemy activity. Use Explore to scout; another order stops it. Click a ship or structure portrait to follow it; pan to stop.")
 	_body("Use Rally to set a launch destination or follow an allied visible target. Construction commands queue one build per eligible structure. Build replacements manually; ship work can be automated, not construction.")
-	_body("Hub and Ring maps have separate star clusters. Combat and vision stay within each cluster. Gate names show which clusters they connect. Live charge status is visible on links touching clusters where you have ships or structures. Right-click a known gate to jump. Ships can be attacked during the 20-second charge. The full map is revealed after the match.")
+	_body("Hub and Ring maps have separate star clusters. Combat and vision stay within each cluster. Select a gate for its route and status. Right-click a known gate to jump; ships can be attacked during the 20-second charge. The full map is revealed after the match.")
 	_body("At overview zoom, nearby visible ships of the same faction share a numbered icon. Click it to select those ships; they remain independent. Use control groups or drag a formation line to coordinate movement. Assigning ships or structures to a group removes them from their previous group. Selected owned ships show individual command lines.")
 	_related([3, 4, 5, 8, 9, 11])
 

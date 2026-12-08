@@ -301,7 +301,9 @@ func _add_title_nebula(background: Control) -> void:
 	var axes := Vector2(140.0, rng.randf_range(60.0, 100.0))
 	var gas := NEBULA_VIEW.new()
 	background.add_child(gas)
-	gas.set_clouds([MAP.make_nebula(center, axes, rng.randf_range(-PI, PI), rng.randi())])
+	var cloud: Dictionary = MAP.make_nebula(center, axes, rng.randf_range(-PI, PI), rng.randi())
+	gas.set_clouds([cloud])
+	gas.gas_material.set_shader_parameter("texture_radius", cloud["radius"])
 	var area: float = gas.gas_footprint()
 	if area <= 0.0:
 		return
