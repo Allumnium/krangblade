@@ -125,8 +125,17 @@ func _roster_changed() -> void:
 				color_requested = true
 				session.call("choose_game_mode", game_mode)
 				session.call("choose_map_layout", preset)
-				session.call("choose_lobby_seed", 827)
+				var prior_seed: int = int(session.get("lobby_map_seed"))
+				session.call("choose_map_setting", "map_knowledge", MAP.MAP_UNEXPLORED)
+				var unexplored_seed: int = int(session.get("lobby_map_seed"))
+				session.call("choose_map_setting", "map_knowledge", MAP.MAP_EXPLORED)
+				var explored_seed: int = int(session.get("lobby_map_seed"))
+				session.call("choose_map_setting", "map_knowledge", MAP.MAP_EXPLORED)
+				if unexplored_seed == prior_seed or explored_seed == unexplored_seed or int(session.get("lobby_map_seed")) != explored_seed:
+					_fail("Map knowledge changes must reroll once in either direction.")
+					return
 				session.call("choose_map_setting", "map_knowledge", knowledge)
+				session.call("choose_lobby_seed", 827)
 			if roster.size() == expected_players and not started and bool(session.call("can_start")):
 				started = true
 				session.call_deferred("start_match")

@@ -339,6 +339,18 @@ static func empty_stock() -> Dictionary:
 static func create_match(map_data: Dictionary, players: Dictionary, ordered: Array[int]) -> Dictionary:
 	return create(map_data, players, ordered, true, true)
 
+static func create_skirmish_opening(map_data: Dictionary, players: Dictionary, ordered: Array[int], mode: String) -> Dictionary:
+	var state: Dictionary = create_match(map_data, players, ordered)
+	if map_data.has("regions"):
+		state["fog_of_war"] = true
+	if mode == MAP.MODE_CONQUEST:
+		initialize_conquest(state)
+	else:
+		initialize_imperial_core(state)
+		initialize_frontier_pirates(state)
+	initialize_diplomacy(state)
+	return state
+
 static func create(map_data: Dictionary, players: Dictionary, ordered: Array[int], starting_fleet: bool = true, individual_projects: bool = false) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(map_data["seed"]) + 271

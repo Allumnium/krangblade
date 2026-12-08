@@ -37,6 +37,14 @@ static func draw_nebulae(canvas: Control, map_data: Dictionary, project: Callabl
 				footprint.append(project.call(vertex))
 			canvas.draw_colored_polygon(footprint, Color(NEBULA_TINT, (0.32 if detailed else 0.48) * (1.0 - gas_detail)))
 
+static func draw_visible_nebulae(canvas: Control, rows: Dictionary, area: Rect2, cell: Vector2) -> void:
+	for y in rows:
+		for span: Vector2i in rows[y]:
+			var band := Rect2(area.position + Vector2(span.x, y) * cell, Vector2(span.y - span.x + 1, 1.0) * cell)
+			band = band.intersection(area)
+			if band.has_area():
+				canvas.draw_rect(band, Color(NEBULA_TINT, 0.48))
+
 static func draw(canvas: Control, map_data: Dictionary, project: Callable, scale: float, known: Callable, deadlines: Dictionary, elapsed: float, detailed: bool, status_known: Callable = Callable(), blocked: Dictionary = {}, show_nebulae: bool = true) -> void:
 	var bounds := Rect2(Vector2.ZERO, canvas.size)
 	if show_nebulae:
