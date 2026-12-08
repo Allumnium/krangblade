@@ -1007,7 +1007,9 @@ static func _regional_team_vision(state: Dictionary, team: int, ship_cache: Vari
 				active[region_id] = true
 	for index in range(state["planets"].size()):
 		if _shares_group_vision(state, team, _combat_group(state, int(state["planets"][index]["owner"]))):
-			active[int(map_data["system_regions"][index])] = true
+			var region_id: int = _site_region(state, index)
+			if region_id >= 0:
+				active[region_id] = true
 	var caches: Dictionary = {}
 	if ship_cache != null:
 		if ship_cache.get("regional_geometry") != map_data["regions"] or not ship_cache.has("regional_caches"):
@@ -1327,9 +1329,9 @@ static func _team_vision_sources(state: Dictionary, team: int, ship_cache: Varia
 		var system: Dictionary = state["planets"][index]
 		if not _shares_group_vision(state, team, _combat_group(state, int(system["owner"]))):
 			continue
-		if region_id >= 0 and int(state["map"]["system_regions"][index]) != region_id:
+		if region_id >= 0 and _site_region(state, index) != region_id:
 			continue
-		var point: Vector2 = state["map"]["points"][index]
+		var point: Vector2 = station_position(state, index, elapsed)
 		var weight: int = system_presence_weight(system)
 		if weight > 0:
 			var radius: float = territory_kernel_reach(base_radius, weight) + TERRITORY_VISION_MARGIN
@@ -1493,7 +1495,9 @@ static func regional_gate_status_ids(state: Dictionary, player: int) -> Dictiona
 	for index in range(state.get("planets", []).size()):
 		var system: Dictionary = state["planets"][index]
 		if int(system.get("owner", 0)) == player and system_presence_weight(system) > 0:
-			occupied[int(map_data["system_regions"][index])] = true
+			var region: int = _site_region(state, index)
+			if region >= 0:
+				occupied[region] = true
 	for gate in gates:
 		if occupied.has(int(gate["region"])) or occupied.has(int(gates[int(gate["destination"])]["region"])):
 			result[gate["id"]] = true
@@ -2148,10 +2152,10 @@ static func _pirate_claims(state: Dictionary) -> Array:
 		if int(system["owner"]) <= 0 or pirate_aligned(state, int(system["owner"])) or not has_station(system):
 			continue
 		var radius: float = maxf(territory_kernel_reach(base, system_presence_weight(system)) * 1.15, MISSILE_RANGE + 180.0)
-		if is_imperial_owner(state, int(system["owner"])):
+		if is_imperial_owner(state, int(system["owner"])) and index < navigation_system_count(state["map"]):
 			var belt: Dictionary = state["map"]["fields"][index]
 			radius = maxf(radius, (float(belt.get("orbit_radius", 0.0)) * 1.13 + MAP.ASTEROID_MAX_RADIUS + IMPERIAL_WALL_CLEARANCE) / cos(PI / float(IMPERIAL_WALL_SEGMENTS)) + 100.0)
-		claims.append({"point": state["map"]["points"][index], "radius": radius})
+		claims.append({"point": station_position(state, index, 0.0), "radius": radius})
 	return claims
 
 static func _pirate_claim_depth(point: Vector2, claims: Array, extra: float = 0.0) -> float:
@@ -4141,6 +4145,11 @@ static func station_position(state: Dictionary, index: int, elapsed: float) -> V
 		return state["planets"][index]["deep_space_position"]
 	return colony_station_position(state, index, elapsed)
 
+static func _site_region(state: Dictionary, index: int) -> int:
+	var map_data: Dictionary = state["map"]
+	var generated: Array = map_data["system_regions"]
+	return int(generated[index]) if index < generated.size() else REGIONAL_TOPOLOGY.region_at(map_data, station_position(state, index, 0.0))
+
 # Star-centered trial: approach, assembly, stations and docking use the same
 # fixed point. Keep the time/phase contract for existing saves and callers.
 static func colony_station_position(state: Dictionary, index: int, _elapsed: float, _phase: float = INF) -> Vector2:
@@ -5642,7 +5651,7 @@ static func _build_civilian_threat_index(state: Dictionary) -> void:
 		var owner: int = int(system["owner"])
 		if owner == 0 or not has_station(system):
 			continue
-		var point: Vector2 = state["map"]["points"][index]
+		var point: Vector2 = station_position(state, index, 0.0)
 		var radius: float = maxf(CIVILIAN_THREAT_CLEARANCE, territory_kernel_reach(territory_base_radius(state["map"]), system_presence_weight(system)) + 350.0)
 		_spatial_insert(_civilian_threat_cells, point, CIVILIAN_THREAT_CELL, {"point": point, "radius": radius, "owner": owner})
 
@@ -18487,7 +18496,7 @@ static func _explore_update_coverage(state: Dictionary, force: bool = false) -> 
 		if not groups.has(group):
 			continue
 		var mask: PackedByteArray = groups[group]
-		var point: Vector2 = state["map"]["points"][index]
+		var point: Vector2 = station_position(state, index, now)
 		var weight: int = system_presence_weight(system)
 		if weight > 0:
 			mask = _explore_stamp(mask, dim, spacing, point, territory_kernel_reach(base_radius, weight) + TERRITORY_VISION_MARGIN, map_data)

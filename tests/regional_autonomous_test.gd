@@ -4,8 +4,47 @@ const G = preload("res://scripts/regional_transit.gd")
 const E = preload("res://scripts/economy_rules.gd")
 const M = preload("res://scripts/planet_map.gd")
 const FRAME = preload("res://scripts/step_frame.gd")
+const FOG = preload("res://scripts/fog_of_war.gd")
+
+func _test_runtime_station_tick() -> void:
+	var map_data: Dictionary = M.generate(827, 2, "", M.DEFAULT_PIRATES, {}, M.MODE_CONQUEST, "Hub")
+	var state: Dictionary = E.create(map_data, {1: {"team": 1}, 2: {"team": 2}}, [1, 2])
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 827
+	var index: int = state["planets"].size()
+	var site: Dictionary = E._generate_system(rng, index, [1, 2])
+	var region: Dictionary = map_data["regions"][0]
+	var center: Vector2 = region["center"]
+	var point: Vector2 = center + (map_data["points"][0] as Vector2).direction_to(center) * float(region["radius"]) * 0.9
+	assert(T.region_at(map_data, point) == 0)
+	assert(not E.territory_is_claimed(state, point))
+	assert(not E.team_vision(state, 1).has(E.vision_cell(point)))
+	site["deep_space_position"] = point
+	site["planetless"] = true
+	site["owner"] = 1
+	site["population"] = 30.0
+	site["station"] = {"hp": E.STATION_HP, "weapons": []}
+	state["planets"].append(site)
+	E.step(state, 0.1)
+	assert(state["elapsed"] > 0.0)
+	assert(site["population"] == 30.0)
+	assert(E.station_position(state, index, 0.0) == point)
+	assert(E.territory_is_claimed(state, point))
+	assert(E.team_vision(state, 1).has(E.vision_cell(point)))
+	var fog = FOG.new()
+	fog.update(state, 1, 1, map_data["size"])
+	assert(fog.station_visible(state, index, map_data["size"]))
+	assert(fog.system_view(state, index, map_data["size"])["owner"] == 1)
+	fog.update(state, 2, 2, map_data["size"])
+	assert(not fog.station_visible(state, index, map_data["size"]))
+	assert(fog.system_view(state, index, map_data["size"]).is_empty())
+	print("PASS: appended station survives a regional simulation tick with exact territory and sight")
 
 func _initialize() -> void:
+	if "--runtime-station-only" in OS.get_cmdline_user_args():
+		_test_runtime_station_tick()
+		quit()
+		return
 	if "--pickup-feedback-only" in OS.get_cmdline_user_args():
 		_test_pickup_feedback()
 		_test_asteroid_inventory()
