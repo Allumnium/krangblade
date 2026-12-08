@@ -1,5 +1,7 @@
 # Solarchy — completed work
 
+- v0.244.1: Added a randomized, title-only nebula backdrop capped at 30% including its feathered edge. Verified empty, low and near-cap layouts in native 1280x800 and 1024x680 windows, resize, return from setup and rendered solo startup.
+
 - v0.244.0: Enabled targeted Found Station in new Hub/Ring Conquest and Crown skirmishes, with one star per region and unchanged gates and resource fields. Placement uses the existing territory rule, including own claims; fog does not block placement, and a failed foundation leaves the ship intact. Stars provide four ports (six expanded) and +1 resident/sec; deep-space sites have two ports (four expanded) and no base growth. Agriculture and crew transfer apply to either type. Campaign, tutorial, legacy layouts and old saves retain their rules. Verified rendered solo founding, manual unloading, save/restore and AI rehoming after station loss.
 
 - v0.243.43: Verified fighter launch clearance, physical repair and station loss at a runtime site without treating its record ID as a navigation node. Capability-enabled matches reject the old Colonize controls and authority paths.

@@ -38,6 +38,18 @@ func project(origin: Vector2, world_scale: float) -> void:
 		if mesh.visible:
 			mesh.self_modulate = Color(1.0, 1.0, 1.0, strength)
 
+func gas_footprint() -> float:
+	var area: float = 0.0
+	for mesh: Polygon2D in get_children():
+		if foreground_material != null and mesh.material == foreground_material:
+			continue
+		var polygon: PackedVector2Array = mesh.polygon
+		var twice_area: float = 0.0
+		for i in range(polygon.size()):
+			twice_area += polygon[i].cross(polygon[(i + 1) % polygon.size()])
+		area += absf(twice_area) * 0.5 * mesh.scale.x * mesh.scale.y
+	return area
+
 func _add_cloud(cloud: Dictionary) -> void:
 	var center: Vector2 = cloud["center"]
 	var radius: float = cloud["radius"]
