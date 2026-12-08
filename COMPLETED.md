@@ -1,5 +1,7 @@
 # Solarchy — completed work
 
+- v0.244.4: Setup previews show neutral starting locations without faction assignments or territory colors. Unexplored shows only those locations; spawn assignment and Map Knowledge rerolls remain unchanged. Verified native setup, solo launch and two-peer ENet.
+
 - v0.244.3: Unexplored setup previews show opening fog for the local seat and hide full-map counts. Changing Map Knowledge rerolls the seed in either direction; the lobby host publishes seed and setting together. Verified rendered solo setup against opening match coverage and host/guest rules over two-peer ENet.
 
 - v0.244.2: Agriculture shows the added tax rate per second of growth and station tax at the resident cap. Habitation shows added capacity, its tax value, and full-cap tax. Module details and previews use resource icons. Verified native module inspection, ranked resident-tax math, and two-peer deep-space founding.

@@ -4,10 +4,7 @@ extends Control
 const RULES = preload("res://scripts/lobby_rules.gd")
 const MAP = preload("res://scripts/planet_map.gd")
 const REGIONAL_VIEW = preload("res://scripts/regional_view.gd")
-const ECONOMY = preload("res://scripts/economy_rules.gd")
-const FOG_OF_WAR = preload("res://scripts/fog_of_war.gd")
 const ARENA = preload("res://scripts/arena_rules.gd")
-const TERRITORY = preload("res://scripts/territory_view.gd")
 const CELESTIAL = preload("res://scripts/celestial_view.gd")
 const HUD = preload("res://scripts/ui_theme.gd")
 const BACKDROP = preload("res://scripts/space_background.gd")
@@ -73,24 +70,13 @@ const MENU_SPLASHES: Array[String] = [
 
 class MapPreview:
 	extends Control
-	var territory = TERRITORY.new()
-	var fog = FOG_OF_WAR.new()
-	var nebula_rows: Dictionary = {}
-	var presentation_signature: Array = []
+	const START_TINT := Color("#d5e0eb")
 
-	func refresh_presentation(entries: Dictionary, ordered: Array[int], colors: Array[Color], viewer: int) -> void:
-		var signature: Array = [get_meta("signature", []), ordered, colors, viewer]
-		if signature == presentation_signature:
-			return
-		presentation_signature = signature
-		var graph: Dictionary = get_meta("map", {})
-		territory.prepare_preview(graph, entries, ordered, colors)
-		fog.update({}, 0, 0, Vector2.ZERO)
-		nebula_rows.clear()
-		if not MAP.starts_explored(graph):
-			var opening: Dictionary = ECONOMY.create_skirmish_opening(graph, entries, ordered, graph["mode"])
-			fog.update(opening, viewer, 0, graph["size"])
-			nebula_rows = fog.live_nebula_rows(graph)
+	func _draw_starts(points: Array, count: int, offset: Vector2, scale_factor: float) -> void:
+		for index in range(count):
+			var position: Vector2 = offset + points[index] * scale_factor
+			draw_circle(position, 2.5, START_TINT)
+			draw_arc(position, 6.0, 0.0, TAU, 20, START_TINT, 1.0, true)
 
 	func _draw() -> void:
 		draw_rect(Rect2(Vector2.ZERO, size), Color("#091522"))
@@ -115,15 +101,14 @@ class MapPreview:
 		var available: Vector2 = (size - Vector2(24, 60)).max(Vector2.ONE)
 		var scale_factor: float = minf(available.x / bounds.x, available.y / bounds.y)
 		var offset: Vector2 = (size - bounds * scale_factor) * 0.5 + Vector2(0, 4)
-		var obscured: bool = fog.texture != null
-		territory.draw_claims(self, offset, bounds * scale_factor)
-		REGIONAL_VIEW.draw(self, graph, func(point: Vector2) -> Vector2: return offset + point * scale_factor, scale_factor, func(_id: int) -> bool: return true, {}, 0.0, false, Callable(), {}, not obscured)
-		if obscured:
-			REGIONAL_VIEW.draw_visible_nebulae(self, nebula_rows, Rect2(offset, bounds * scale_factor), Vector2.ONE * ECONOMY.VISION_CELL * scale_factor)
-		var colors: Array = get_meta("colors", [])
+		var home_count: int = int(graph["player_count"])
+		if not MAP.starts_explored(graph):
+			draw_rect(Rect2(Vector2.ZERO, size), Color("#04060a"))
+			_draw_starts(points, home_count, offset, scale_factor)
+			draw_string(HUD.BODY_FONT, Vector2(10, 17), "Starting locations", HORIZONTAL_ALIGNMENT_LEFT, size.x - 20, 12, START_TINT)
+			return
+		REGIONAL_VIEW.draw(self, graph, func(point: Vector2) -> Vector2: return offset + point * scale_factor, scale_factor, func(_id: int) -> bool: return true, {}, 0.0, false)
 		for asteroid in graph["fields"]:
-			if obscured and not fog.is_explored(asteroid["position"], bounds):
-				continue
 			var center: Vector2 = offset + asteroid["position"] * scale_factor
 			var special: bool = bool(asteroid.get("antimatter", false))
 			if special:
@@ -132,11 +117,8 @@ class MapPreview:
 				draw_circle(center, radius, tint)
 				draw_arc(center, radius + 2.0, 0.0, TAU, 24, tint, 1.0, true)
 
-		for index in range(points.size()):
-			if obscured and not fog.is_explored(points[index], bounds):
-				continue
+		for index in range(home_count, points.size()):
 			var position: Vector2 = offset + points[index] * scale_factor
-			var home: bool = index < colors.size()
 			var empty: bool = graph.get("planetless", []).has(index)
 			if index == int(graph.get("imperial_system", -1)):
 				var crown := PackedVector2Array([position + Vector2(-9, -6), position + Vector2(-4, -2), position + Vector2(0, -9), position + Vector2(4, -2), position + Vector2(9, -6), position + Vector2(6, 5), position + Vector2(-6, 5)])
@@ -145,14 +127,10 @@ class MapPreview:
 			elif empty:
 				draw_arc(position, 2.5, 0.0, TAU, 12, Color("#8197ac"), 1.0, true)
 			else:
-				var tint: Color = colors[index] if home else (Color("#80c7a0") if graph.get("neutral_habitable", []).has(index) else Color("#b0c1d2"))
-				draw_circle(position, 5.0 if home else 2.5, tint)
-			if home:
-				draw_arc(position, 6.0, 0.0, TAU, 20, colors[index], 1.0, true)
+				var tint: Color = Color("#80c7a0") if graph.get("neutral_habitable", []).has(index) else Color("#b0c1d2")
+				draw_circle(position, 2.5, tint)
+		_draw_starts(points, home_count, offset, scale_factor)
 		var font: Font = HUD.BODY_FONT
-		if obscured:
-			fog.draw(self, Rect2(Vector2.ZERO, size), Rect2(offset, bounds * scale_factor), bounds)
-			return
 		draw_string(font, Vector2(10, 17), "%d systems · %d planetless · %d habitable neutrals" % [points.size(), graph.get("planetless", []).size(), graph.get("neutral_habitable", []).size()], HORIZONTAL_ALIGNMENT_LEFT, size.x - 20, 12, Color("#d5e0eb"))
 		draw_string(font, Vector2(10, size.y - 9), "Cyan: gateways  |  Rings: regions" if graph.has("regions") else "Gold: Empire  |  Green: habitable  |  Hollow: planetless", HORIZONTAL_ALIGNMENT_LEFT, size.x - 20, 11, Color("#aebccd"))
 
@@ -1526,7 +1504,7 @@ func _new_map_preview(parent: Container) -> Control:
 	preview.resized.connect(preview.queue_redraw)
 	return preview
 
-func _update_map_preview(preview: Control, entries: Dictionary, seed_value: int, layout: String, pirates: String, settings: Dictionary, mode: String, viewer: int = 1) -> void:
+func _update_map_preview(preview: Control, entries: Dictionary, seed_value: int, layout: String, pirates: String, settings: Dictionary, mode: String) -> void:
 	settings = MAP.normalize_settings(settings)
 	if entries.is_empty():
 		preview.set_meta("map", {})
@@ -1537,13 +1515,6 @@ func _update_map_preview(preview: Control, entries: Dictionary, seed_value: int,
 	if preview.get_meta("signature", []) != signature:
 		preview.set_meta("map", MAP.generate_skirmish(seed_value, entries.size(), layout, pirates, settings, mode))
 		preview.set_meta("signature", signature)
-	var colors: Array[Color] = []
-	var ordered: Array[int] = []
-	ordered.assign(RULES.ordered_peers(entries))
-	for id in ordered:
-		colors.append(RULES.EMPIRE_COLORS[int(entries[id]["color"])])
-	preview.set_meta("colors", colors)
-	(preview as MapPreview).refresh_presentation(entries, ordered, colors, viewer)
 	preview.queue_redraw()
 
 func _map_layout_picker() -> OptionButton:
@@ -1593,7 +1564,7 @@ func _refresh_roster() -> void:
 	if is_arena:
 		lobby_preview.queue_redraw()
 	else:
-		_update_map_preview(lobby_preview, roster_data, seed_value, str(network.get("map_layout")), str(network.get("pirate_level")), settings, str(network.get("game_mode")), multiplayer.get_unique_id())
+		_update_map_preview(lobby_preview, roster_data, seed_value, str(network.get("map_layout")), str(network.get("pirate_level")), settings, str(network.get("game_mode")))
 	ready_button.visible = not is_host
 	ready_button.disabled = not is_lobby or not roster_data.has(multiplayer.get_unique_id())
 	var my_entry: Dictionary = roster_data.get(multiplayer.get_unique_id(), {})
