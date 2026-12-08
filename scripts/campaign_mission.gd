@@ -104,6 +104,17 @@ static func blocked_gates(state: Dictionary) -> Dictionary:
 	var id: int = int(route["gate"])
 	return {id: true, int(map_data["gates"][id]["destination"]): true}
 
+# The chart shows a bearing until Marcus has personally surveyed the blockade.
+static func hides_alternate_gate(state: Dictionary, gate: int) -> bool:
+	var route: Dictionary = state.get("map", {}).get("campaign_route", {})
+	return route.has("primary_gate") and gate == int(route["gate"]) and not state.get("campaign_mission", {}).get("flags", {}).get("blockade_surveyed", false)
+
+static func alternate_gate_bearing(map_data: Dictionary) -> Vector2:
+	var gate: Dictionary = map_data["gates"][int(map_data["campaign_route"]["gate"])]
+	var position: Vector2 = gate["position"]
+	var interior: Vector2 = map_data["regions"][int(gate["region"])]["center"]
+	return position.move_toward(interior, GATE_SURVEY_RADIUS * 0.4)
+
 static func begin(spec: Dictionary) -> Dictionary:
 	if spec.is_empty():
 		return {}

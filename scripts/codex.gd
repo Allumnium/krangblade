@@ -315,7 +315,7 @@ func _overview() -> void:
 	_body("Control 60% of star systems for 60 consecutive seconds or be the last surviving faction. No Empire or pirates. Scramble and Individual research are the defaults; other layouts and Shared research are optional.")
 	_section("Campaign")
 	_body("Chapter 1: investigate the escort beacon, find the transport and escort it to Meridian. Engine Boost speeds up the Scout and nearby transport for %.0f seconds." % E.CAMPAIGN_MISSION.BOOST_DURATION)
-	_body("The Northern Gate is offline. Clear the alternate gate with the relic fighter; return to Meridian to rearm its missiles.")
+	_body("The Northern Gate is offline. Survey the alternate route, then clear the gate with the relic fighter. Rearm at Meridian.")
 	_body("Chapter 2: meet Nadi at Ash Reach. Clear the wreck, then select her freighter and right-click the wreck to recover the cargo.")
 	_body("Nebulae block sensors, halve sight, suppress active abilities and drain %.0f shield points per second." % E.NEBULA_SHIELD_DRAIN)
 	_section("First steps")

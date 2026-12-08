@@ -3,7 +3,7 @@
 Observations and proposals are not approved work; agreed tasks belong in [TODO.md](TODO.md). [THOUGHTS_ARCHIVE.md](THOUGHTS_ARCHIVE.md) preserves resolved observations, superseded designs and consolidated version history. Older notes below can still contain useful open questions; their historical version and validation status do not describe current main.
 
 - Constrained command card: At 1024x680 the last row can clip the bottom of the Disband caption. Check the deck's scroll affordance and reserved height before changing fixed command slots or icon meanings.
-- Chapter 1 first-play pacing: The beacon and distress bearing replace numbered stops. Watch whether new players notice both escape options without extra waypoint text, and whether charted gate labels still distract before the transport is safe.
+- Chapter 1 first-play pacing: Watch whether new players notice both escape options without extra waypoint text and use the post-rescue bearing to find the alternate gateway without a hint.
 - Chapter 1 blockade pacing: The verified standoff route uses all three missiles before rearming at Meridian. In first-play testing, check whether mixing blasters and missiles feels more rewarding than waiting outside pirate range and whether the station run feels worthwhile.
 - Chapter 2 first-play pacing: Check whether players send Marcus ahead or guard-follow the recovery freighter, whether the wreck marker is easy to find from Ash Reach, and whether the automatic return needs any additional decisions.
 - Nebula presentation (v0.232.2): Both Vesper escape paths remain legible without the border. At full overview Vesper is only a few pixels on the minimap, so keep its flat silhouette rather than carrying over the gas texture.
