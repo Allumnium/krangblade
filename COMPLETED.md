@@ -2,6 +2,7 @@
 
 ## Campaign and saves
 
+- 2026-12-07 - v0.239.1: Added the opt-in campaign playtest runner with isolated saves, active wall time, and objective splits. Verified both inclusive pacing boundaries, pause and speed handling, and exclusion of a restored checkpoint. Human first-play timings remain open.
 - 2026-12-07 - v0.239.0: Nadi briefs both routes and stages her courier when the loan begins. Players can position an escort before clearing the wreck starts the run. Verified a live preassigned Guard order, a staged checkpoint restore, both return routes, and the briefing on private Xvfb.
 - 2026-12-07 - v0.238.0: Chapter 2 asks the player to split the loaned escorts between the recovery freighter and Nadi's autonomous courier. Both must reach Ash Reach; the freighter can still detour around the Imperial patrol. Verified courier loss without cover, a split-force victory on both return routes, and the concurrent objectives on a private display.
 - 2026-12-07 - v0.237.0: Chapter 1 starts with a combat evacuation from the closed Northern Gate. Two loaned fighters screen the transport against raiders from both sides; reaching Meridian returns the loan and opens the beacon search. Older saves keep their original opening. Verified unescorted loss, the full scripted chapter through victory, checkpoint/fleet compatibility, and the native opening on a private display.
