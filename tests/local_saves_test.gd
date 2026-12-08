@@ -174,7 +174,10 @@ func _campaign() -> bool:
 	await scene_changed
 	narrows = session.economy
 	var radio: Dictionary = narrows["campaign_mission"]["radio_state"]
-	if not _check(narrows["ships"].size() == 3 and narrows["ships"][1]["campaign_unit"] == "narrows_freighter" and radio["narrows_raider_id"] == narrows["ships"][2]["id"], "The restored agreement did not preserve the loan and its raider."):
+	var escorts: Array = narrows["ships"].filter(func(ship: Dictionary) -> bool: return ship.get("campaign_unit") == "narrows_escort")
+	if not _check(narrows["ships"].size() == 5 and escorts.size() == 2 and narrows["ships"][1]["campaign_unit"] == "narrows_freighter"
+			and radio["narrows_raider_id"] == narrows["ships"][-1]["id"] and not radio.has("narrows_patrol_ids"),
+			"The restored agreement duplicated or lost the loan, raider or patrol trigger."):
 		return false
 	session.request_time_speed(0)
 	if not _check(await _wait_for(func() -> bool: return session.economy["time_speed"] == 0), "Could not pause the restored mission."):

@@ -558,7 +558,8 @@ static func campaign_narrows(seed_value: int, settings: Dictionary = {}) -> Dict
 	result["gates"][1]["offline"] = true
 	result["nebulae"] = [make_nebula(wreck + inward.orthogonal() * 2050.0, Vector2(1200, 800), inward.angle(), seed_value, "Ash Veil")]
 	result["campaign_narrows"] = {"home_system": home, "arrival": arrival, "wreck": wreck,
-		"raider_post": wreck - inward * 900.0 - inward.orthogonal() * 900.0}
+		"raider_post": wreck - inward * 900.0 - inward.orthogonal() * 900.0,
+		"patrol_post": star.lerp(wreck, 0.5)}
 	return result
 
 static func tutorial_opening(seed_value: int) -> Dictionary:

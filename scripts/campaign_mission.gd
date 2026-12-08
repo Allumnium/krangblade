@@ -21,6 +21,8 @@ const MISSILE_COOLDOWN: float = 20.0
 const GATE_SURVEY_RADIUS: float = 2200.0
 const NARROWS_HAIL_RADIUS: float = 650.0
 const NARROWS_RECOVERY_TONS: float = 4.0
+const NARROWS_NADI: int = 2
+const NARROWS_IMPERIAL: int = 3
 
 # Distinct campaign unit identities deliberately reuse proven hull behavior.
 # Never add these IDs to the standard shipyard recipe roster.
@@ -31,7 +33,9 @@ const NAMED_UNITS = {
 	"rescue_scavenger": {"hull": "fighter", "name": "Scavenger", "voice": "", "disbandable": false, "hp_multiplier": 1.0, "abilities": []},
 	"gate_sentry": {"hull": "fighter", "name": "Sentry", "voice": "", "disbandable": false, "hp_multiplier": 1.0, "abilities": []},
 	"narrows_raider": {"hull": "fighter", "name": "Wreck Raider", "voice": "", "disbandable": false, "hp_multiplier": 1.0, "abilities": []},
-	"narrows_freighter": {"hull": "ship", "name": "Nadi's Recovery Freighter", "voice": "", "disbandable": false, "hp_multiplier": 1.0, "abilities": []}
+	"narrows_freighter": {"hull": "ship", "name": "Nadi's Recovery Freighter", "voice": "", "disbandable": false, "hp_multiplier": 1.0, "abilities": []},
+	"narrows_escort": {"hull": "fighter", "name": "Nadi's Escort", "voice": "", "disbandable": false, "hp_multiplier": 1.0, "abilities": []},
+	"narrows_patrol": {"hull": "fighter", "name": "Imperial Interceptor", "voice": "", "disbandable": false, "hp_multiplier": 1.0, "abilities": []}
 }
 
 static func named_unit(id: String) -> Dictionary:
@@ -50,7 +54,7 @@ static func rescue_point(map_data: Dictionary) -> Vector2:
 static func _radio(key: String) -> Dictionary:
 	return DIALOGUE.live_action(1, key)
 
-static func definition(chapter: int, beacon_search: bool = true, gate_blockade: bool = true) -> Dictionary:
+static func definition(chapter: int, beacon_search: bool = true, gate_blockade: bool = true, contested_wreck: bool = true) -> Dictionary:
 	if chapter < 1 or chapter > 8:
 		return {}
 	if chapter == 1:
@@ -77,7 +81,7 @@ static func definition(chapter: int, beacon_search: bool = true, gate_blockade: 
 				"requires": ["collect_relic"], "actions": [{"kind": "flag", "id": "blockade_cleared"}, _radio("blockade_cleared")]})
 		return spec
 	if chapter == 2:
-		return {"chapter": 2, "seed": 8102, "layout": "Hub", "opponents": [],
+		var spec: Dictionary = {"chapter": 2, "seed": 8102, "layout": "Hub", "opponents": [],
 			"settings": {"size": "Compact", "ai_difficulty": "Easy"},
 			"fail_on_no_base": true, "capabilities": {"economy": false, "construction": false, "diplomacy": false, "research": false},
 			"start_actions": [DIALOGUE.live_action(2, "arrival")],
@@ -92,6 +96,12 @@ static func definition(chapter: int, beacon_search: bool = true, gate_blockade: 
 				{"id": "return_records", "text": "Return to Ash Reach", "metric": "records_delivered", "target": 1.0,
 					"requires": ["recover_wreck"]}
 			]}
+		if contested_wreck:
+			spec["objectives"][0]["actions"][2] = DIALOGUE.live_action(2, "loan")
+			var recovery: Array = spec["objectives"][2]["actions"]
+			recovery.pop_back()
+			recovery.insert(1, DIALOGUE.live_action(2, "intercept"))
+		return spec
 	return {"chapter": chapter, "seed": 8100 + chapter, "layout": "Hub", "opponents": [2],
 		"settings": {"size": "Compact", "ai_difficulty": "Easy"},
 		"objectives": [{"id": "preview", "text": "Preview transition (temporary)", "metric": "elapsed", "target": 5.0}]}

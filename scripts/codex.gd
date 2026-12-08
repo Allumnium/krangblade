@@ -316,7 +316,7 @@ func _overview() -> void:
 	_section("Campaign")
 	_body("Chapter 1: investigate the escort beacon, find the transport and escort it to Meridian. Engine Boost speeds up the Scout and nearby transport for %.0f seconds." % E.CAMPAIGN_MISSION.BOOST_DURATION)
 	_body("The Northern Gate is offline. Survey the alternate route, then clear the gate with the relic fighter. Rearm at Meridian.")
-	_body("Chapter 2: right-click Nadi's freighter with Marcus selected to escort it. Once the wreck is clear, order the freighter to recover it. It returns to Ash Reach on its own.")
+	_body("Chapter 2: clear the wreck and recover the recorder with Nadi's freighter. Escort it back to Ash Reach or use Move waypoints to divert it around the patrol.")
 	_body("Nebulae block sensors, halve sight, suppress active abilities and drain %.0f shield points per second." % E.NEBULA_SHIELD_DRAIN)
 	_section("First steps")
 	_note("Choose Tutorial for guided exploration, construction, colonization, trade, fleet orders, research and Imperial favor. Follow glowing controls and objects.")
