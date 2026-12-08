@@ -21,9 +21,6 @@ var resource_hover_panel: PanelContainer
 var resource_hover_label: Label
 var hovered_resource: String = ""
 var global_population_label: Label
-var food_bonus_label: Label
-var food_bonus_icon: TextureRect
-var food_bonus_close: Label
 var population_rate_label: Label
 var global_credit_label: Label
 
@@ -149,19 +146,6 @@ func _global_stat(parent: Container, value: String, tint: Color, population: boo
 		tile.add_child(stack)
 		var population_row: HBoxContainer = make_population_row.call(stack)
 		population_row.add_child(label)
-		var food_bonus_row := HBoxContainer.new()
-		food_bonus_row.add_theme_constant_override("separation", 1)
-		population_row.add_child(food_bonus_row)
-		food_bonus_label = make_label.call("(+0%", 11)
-		food_bonus_label.autowrap_mode = TextServer.AUTOWRAP_OFF
-		food_bonus_label.add_theme_color_override("font_color", Color("#8ee2a9"))
-		food_bonus_row.add_child(food_bonus_label)
-		food_bonus_icon = TextureRect.new()
-		HUD.fixed_icon(food_bonus_icon, HUD.resource_icon("Food", 12), 12)
-		food_bonus_row.add_child(food_bonus_icon)
-		food_bonus_close = make_label.call(")", 11)
-		food_bonus_close.autowrap_mode = TextServer.AUTOWRAP_OFF
-		food_bonus_row.add_child(food_bonus_close)
 		population_rate_label = make_label.call("0/s", 11)
 		population_rate_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 		stack.add_child(population_rate_label)
@@ -172,7 +156,7 @@ func _global_stat(parent: Container, value: String, tint: Color, population: boo
 	return label
 
 static func resource_delta(p: Dictionary, resource: String) -> float:
-	return ECONOMY.rate(p, resource) - ECONOMY.consumption(p, resource)
+	return ECONOMY.rate(p, resource)
 
 static func set_resource_delta(label: Label, annual: float, parentheses: bool = false) -> void:
 	var displayed: float = roundf(annual * 10.0) / 10.0
@@ -216,8 +200,8 @@ static func set_population_delta(label: Label, rate: float) -> void:
 
 func _local_breakdown(p: Dictionary, resource: String, selected: int) -> String:
 	if resource == "population":
-		var parts: PackedStringArray = ["%s · Population %+.2f/s" % [system_name.call(selected), local_population_rate(p)],
-			"Growth: %+.2f/s before Food · %+.2f/s after Food" % [ECONOMY.station_population_growth(p), float(p.get("demographic_rate", 0.0))]]
+		var parts: PackedStringArray = ["%s · %.0f / %.0f residents" % [system_name.call(selected), float(p["population"]), ECONOMY.station_population_capacity(p)],
+			"Growth: %+.2f/sec" % float(p.get("demographic_rate", 0.0))]
 		var recruitment: float = float(p.get("crew_rate", 0.0))
 		if recruitment > 0.0:
 			parts.append("Crew recruitment: −%.2f/s" % recruitment)
@@ -317,11 +301,5 @@ func refresh(state: Dictionary) -> void:
 			population_net += local_population_rate(p)
 	global_population_label.text = UI_TEXT.compact_amount(population_total)
 	set_population_delta(population_rate_label, population_net)
-	var modifier: float = ECONOMY.food_growth_modifier(float(spendable["Food"]), float(totals["storage_reference"]["Food"]))
-	var percent: int = roundi(modifier * 100.0)
-	var tint: Color = Color("#8ee2a9") if percent > 0 else (Color("#f49a9a") if percent < 0 else HUD.MUTED)
-	food_bonus_label.text = "(%+d%%" % percent
-	food_bonus_label.add_theme_color_override("font_color", tint)
-	food_bonus_close.add_theme_color_override("font_color", tint)
 	global_population_label.tooltip_text = ""
 

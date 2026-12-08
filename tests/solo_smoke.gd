@@ -255,22 +255,8 @@ func _initialize() -> void:
 	assert(ECON.team_sensor_contacts(sensor_fixture, 1, sensor_live).is_empty())
 	assert(ECON.base_recipe_cost("yard", 1).get("Crystals", 0.0) == 0.0)
 	assert(ECON.base_recipe_cost("yard", 2)["Crystals"] == 100.0 and ECON.base_recipe_cost("yard", 3)["Crystals"] == 400.0)
-	assert(is_equal_approx(ECON.food_growth_modifier(0.0, 200.0), -1.0))
-	assert(is_equal_approx(ECON.food_growth_modifier(50.0, 200.0), -0.4))
-	assert(is_equal_approx(ECON.food_growth_modifier(100.0, 200.0), 0.2))
-	assert(is_equal_approx(ECON.food_growth_modifier(200.0, 200.0), 0.2))
 	assert(is_equal_approx(ECON.CRYSTALS_PER_LEVEL, 5.0))
 	assert(ECON.next_warehouse_level({"warehouse_level": 0, "queue": [{"kind": "warehouse"}]}) == 2)
-	var demographic_site: Dictionary = {"owner": 1, "station": {"hp": 100.0}, "population": 100.0, "habitation_level": 2, "habitable_growth": true, "stock": {"Food": 0.0}}
-	assert(is_equal_approx(ECON.station_population_growth(demographic_site), 3.75))
-	assert(is_equal_approx(ECON.station_population_growth(demographic_site, 0.2), 4.5))
-	demographic_site["population"] = 5000.0
-	assert(is_equal_approx(ECON.station_population_growth(demographic_site), 3.75))
-	assert(is_equal_approx(ECON.food_demand(demographic_site), 2.0))
-	var food_hud = preload("res://scripts/ui_theme.gd")
-	assert(food_hud.resource_name("Food") == "Food")
-	assert(food_hud.resource_name("Metals") == "Metals")
-	assert(ECON.RESOURCES == ["Metals", "Food", "Crystals"])
 	assert(not ECON.STATION_UPGRADES.has("reinforced_plating") and not ECON.STATION_UPGRADES.has("laser_matrix"))
 	assert(not ECON.supports_autocast({"kind": "colony_ship"}, "farm"))
 	for resource in ECON.RESOURCES:

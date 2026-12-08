@@ -21,7 +21,7 @@ const DEFINITIONS = {
 	"fleet_load": ["Fleet", KEY_L, "Load Cargo"],
 	"fleet_unload": ["Fleet", KEY_D, "Drop Cargo"],
 	"fleet_repair": ["Fleet", KEY_R, "Repair target"],
-	"fleet_deliver_farm": ["Fleet", KEY_E, "Deliver Food to nearest station"],
+	"fleet_deliver_farm": ["Fleet", KEY_E, "Deliver cargo to nearest station"],
 	"fleet_auto_trade": ["Fleet", KEY_T, "Auto-Trade"],
 	"fleet_auto_logistics": ["Fleet", KEY_F, "Auto-Logistics"],
 	"fleet_auto_repair": ["Fleet", KEY_K, "Auto-Repair"],
@@ -132,7 +132,7 @@ static func editor_title(category: String, id: String) -> String:
 	match id:
 		"fleet_guard": return "Guard"
 		"fleet_scan": return "Hack"
-		"fleet_deliver_farm": return "Deliver Food"
+		"fleet_deliver_farm": return "Deliver Cargo"
 	return str(DEFINITIONS[id][2])
 
 const GRID_KEYS = [KEY_Q, KEY_W, KEY_E, KEY_R, KEY_A, KEY_S, KEY_D, KEY_F, KEY_Z, KEY_X, KEY_C, KEY_V, KEY_MASK_ALT | KEY_Z, KEY_MASK_ALT | KEY_X, KEY_MASK_ALT | KEY_C, KEY_MASK_ALT | KEY_V]

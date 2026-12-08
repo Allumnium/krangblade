@@ -4,7 +4,7 @@ const E = preload("res://scripts/economy_rules.gd")
 const HUD = preload("res://scripts/ui_theme.gd")
 const TOPICS = [
 	["Getting started", "Overview", "opening start strategy time victory basics crown of the sun quick start multiplayer save load resume host"],
-	["Economy", "Resources", "metals food crystals antimatter mining stock production galactic credits currency taxes treasury gc"],
+	["Economy", "Resources", "metals crystals antimatter mining stock production galactic credits currency taxes treasury gc"],
 	["Economy", "Population", "growth doubling reserve farming starvation settlements habitat"],
 	["Economy", "Mining & resource drops", "miner asteroid crystals cargo repair debris"],
 	["Economy", "Trade & storage", "freighter logistics import export warehouse thresholds blockade"],
@@ -330,20 +330,19 @@ func _overview() -> void:
 
 func _resources() -> void:
 	_resource_card("Metals", "Construction. Mine asteroids or build Industry.")
-	_resource_card("Food", "Supports population growth and construction. Stations produce a little Food, and Agriculture adds more.")
 	_resource_card("Crystals", "Advanced construction and research. Mine frontier deposits or build researched Incubators at stations with crystal deposits.")
 	_resource_card("GC", "Galactic Credits pay for construction and fleet upkeep. Earn them through taxes and trade.", "Galactic Credits")
-	_note("The top bar shows spendable Metals and Crystals, not cargo. Food stock is in Trade; its growth effect is next to population. Unpaid ships may defect.")
+	_note("The top bar shows spendable Metals and Crystals, not cargo. Unpaid ships may defect.")
 	_related([2, 3, 4, 6])
 
 func _population() -> void:
-	_body("Residents pay taxes, crew ships and consume Food. Habitation speeds growth; dwindling Food supplies slow it down. With no Food in reserve, growth stops.")
+	_body("Residents pay taxes until they embark as crew. Agriculture speeds growth; habitation raises resident capacity.")
 	_body("Planetless systems use orbital housing.")
 	_related([1, 5, 6])
 
 func _mining() -> void:
 	_body("Harvesters automatically mine permitted ores when storage is available. Right-click an ore-bearing asteroid to target it. Barren rocks contain no ore, and mined-out rocks disappear. Freighters with Auto-Logistics support distant miners.")
-	_body("Fly any ship over dropped Metals, Food or Crystals to collect them directly into shared storage. Uncollected amounts remain if storage is full. Floating colored numbers show collected amounts.")
+	_body("Fly any ship over dropped Metals or Crystals to collect them directly into shared storage. Uncollected amounts remain if storage is full.")
 	_related([1, 4, 7])
 
 func _trade() -> void:
@@ -359,7 +358,7 @@ func _expansion() -> void:
 
 func _infrastructure() -> void:
 	_body("Select a station or planet to build. Hover commands for costs, requirements and output.")
-	_table(["Building", "Purpose"], [["Industry / Farm", "5 Metal / Food per second per level (base)"], ["Housing", "Population growth"], ["Warehouse", "More storage"], ["Incubator", "Industry module that produces Crystals"], ["Shipyard", "Ship production"], ["Defense Cannon", "Prebuilt static defense; not constructible"], ["Perimeter Wall", "Asteroid-belt barrier"], ["Depot", "Resource buffer"]])
+	_table(["Building", "Purpose"], [["Industry", "Metal production"], ["Agriculture", "Faster population growth"], ["Habitation", "More resident capacity"], ["Warehouse", "More storage"], ["Incubator", "Crystal production"], ["Shipyard", "Ship production"], ["Defense Cannon", "Prebuilt static defense; not constructible"], ["Perimeter Wall", "Asteroid-belt barrier"], ["Depot", "Resource buffer"]])
 	_body("Defense Cannons cannot be constructed or upgraded. Existing cannons remain operational. Stations can place depot blueprints within owned territory. Confirm a perimeter to queue missing wall sections. Sites wait for resources and share one construction lane with station upgrades. Right-click cancels placement; use Cancel Site to remove a queued ghost.")
 	_related([1, 5, 7, 8, 11])
 

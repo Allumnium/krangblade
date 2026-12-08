@@ -80,7 +80,7 @@ static func ship_stats(kind: String) -> String:
 
 static func system_bonus_text(p: Dictionary) -> String:
 	var lines: PackedStringArray = []
-	var names: Dictionary = {"Metals": "Metal production", "Crystals": "Crystal production", "Food": "Food production"}
+	var names: Dictionary = {"Metals": "Metal production", "Crystals": "Crystal production"}
 	for resource in ECONOMY.ACTIVE_PRODUCTION:
 		var percent: int = roundi(ECONOMY.production_modifier(p, resource) * 100.0)
 		if percent != 100:
@@ -102,13 +102,15 @@ static func signed_yield(value: float) -> String:
 
 static func attachment_effect(state: Dictionary, system: Dictionary, kind: String, level: int = 1) -> String:
 	match kind:
-		"industry", "agriculture", ECONOMY.INCUBATOR:
-			var resource: String = "Metals" if kind == "industry" else ("Food" if kind == "agriculture" else "Crystals")
+		"industry", ECONOMY.INCUBATOR:
+			var resource: String = "Metals" if kind == "industry" else "Crystals"
 			if kind == ECONOMY.INCUBATOR and not ECONOMY.production_available(system, resource):
 				return "Produces Crystals; requires a Crystal deposit."
 			return "Produces %s %s/s." % [resource_amount(ECONOMY.attachment_production_per_level(system, resource) * level, 2), resource]
+		"agriculture":
+			return agriculture_effect(level)
 		"habitation":
-			return "+%s Pop/s base growth" % resource_amount(ECONOMY.habitation_growth_per_level(system) * level, 2)
+			return habitation_effect(level)
 		"warehouse":
 			return "+%.0f base storage each for Metals and Crystals." % (ECONOMY.WAREHOUSE_CAPACITY_PER_LEVEL * level)
 		"laboratory":
@@ -127,17 +129,18 @@ static func permanent_station_blocker(p: Dictionary, key: String) -> String:
 			return "No planetary %s deposit" % key.to_lower()
 	return ""
 
-static func habitation_effect(p: Dictionary) -> String:
-	var increment: float = ECONOMY.habitation_growth_per_level(p) * ECONOMY.system_population_modifier(p) * ECONOMY._growth_bonus(p)
-	return "Population growth: +%.2f Pop/s\n" % increment + housing_tax_detail(p)
+static func habitation_effect(level: int = 1) -> String:
+	return "+%.0f resident capacity" % (ECONOMY.HABITATION_POPULATION_CAPACITY * level)
 
-static func housing_tax_detail(p: Dictionary) -> String:
-	var rate: float = ECONOMY.RESIDENT_TAX_RATE * ECONOMY._rank_factor(p, "rank_tax", 0.05)
-	return "Residents generate " + HUD.CREDIT_MARKER + " %.4f per Pop/s (%.2f/s now)" % [rate, float(p.get("population", 0.0)) * rate]
+static func agriculture_effect(level: int = 1) -> String:
+	var growth: float = ECONOMY.AGRICULTURE_POPULATION_GROWTH * level
+	return "+%s %s/sec" % [resource_amount(growth, 2), "resident" if growth == 1.0 else "residents"]
 
 static func economy_building_effect(p: Dictionary, resource: String) -> String:
 	if not ECONOMY.production_available(p, resource):
 		return permanent_station_blocker(p, resource)
+	if resource == "Food":
+		return agriculture_effect()
 	var baseline: Dictionary = p.duplicate()
 	var buildings: Dictionary = p.get("buildings", {}).duplicate()
 	buildings[resource] = ECONOMY.next_building_level(p, resource) - 1
@@ -147,7 +150,4 @@ static func economy_building_effect(p: Dictionary, resource: String) -> String:
 	upgraded[resource] = int(buildings[resource]) + 1
 	preview["buildings"] = upgraded
 	var actual: float = ECONOMY.rate(preview, resource) - ECONOMY.rate(baseline, resource)
-	var result: String = "%s: %s/s" % [HUD.resource_name(resource), signed_yield(actual)]
-	if resource == "Food":
-		result += "\nImproves Food growth modifier (−100% to +20%)"
-	return result
+	return "%s: %s/s" % [HUD.resource_name(resource), signed_yield(actual)]
