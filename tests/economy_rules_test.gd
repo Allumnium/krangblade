@@ -1841,12 +1841,11 @@ func _test_nearest_colony_and_queued_hold() -> void:
 	assert(ECON.send_colony(state, 1, 101, 2))
 	var star: Vector2 = map["points"][2]
 	var arrival: Vector2 = near["navigation_target"]
-	assert(arrival.x < star.x and is_equal_approx(arrival.y, star.y))
+	assert(arrival == star)
 	assert(arrival.is_equal_approx(ECON.unit_order_point(state, ECON.military_graph(state), near, near["unit_order"])))
 	for direction in [Vector2.RIGHT, Vector2.LEFT, Vector2.UP, Vector2.DOWN]:
 		var approach: Vector2 = ECON.colony_approach_position(state, 2, star + direction * 2000.0)
-		assert((approach - star).normalized().is_equal_approx(direction))
-		assert(approach.distance_to(star) <= ECON.STATION_ORBIT_RADIUS + ECON.EPS)
+		assert(approach == star)
 	assert(not near.get("retreating", false) and not near.has("repair_site"))
 	assert(ECON.nearest_idle_colony(state, 1, 2) == -1)
 	assert(ECON.nearest_idle_colony(state, 1, 1) == 100)
@@ -1875,7 +1874,7 @@ func _test_nearest_colony_and_queued_hold() -> void:
 	assert(far["unit_order"]["kind"] == "colonize" and far["unit_order"]["automatic"] and far["dest"] == 1 and far["route"] == [1])
 	assert(not ECON._work_colony(state, far, 1000.0))
 	var settlement: Vector2 = far["position"]
-	assert(settlement.x < float(map["points"][1].x) and ECON.colony_morphing(far))
+	assert(settlement == map["points"][1] and ECON.colony_morphing(far))
 	assert(ECON._work_colony(state, far, ECON.COLONY_TRANSFORM_TIME))
 	assert(ECON.station_position(state, 1, float(state["elapsed"])).is_equal_approx(settlement))
 	assert(int(state["planets"][1]["owner"]) == 1)
@@ -4724,19 +4723,16 @@ func _test_manual_mining_retarget() -> void:
 	second_claim["mining_mode"] = "return"
 	assert(not ECON._best_mining_chunk(state, full, ECON.planet_teams(state), {}, 0, 8).is_empty())
 	var star_center: Vector2 = state["map"]["points"][0]
-	var orbit_radius: float = ECON.station_position(state, 0, 0.0).distance_to(star_center)
-	assert(orbit_radius > 0.0 and orbit_radius <= ECON.STATION_ORBIT_RADIUS + 0.01)
-	var original_size: float = float(state["planets"][0].get("size_factor", 1.0))
-	state["planets"][0]["size_factor"] = original_size * 3.0
-	assert(is_equal_approx(ECON.station_position(state, 0, 0.0).distance_to(star_center), orbit_radius))
-	state["planets"][0]["size_factor"] = original_size
+	assert(ECON.station_position(state, 0, 0.0) == star_center)
+	var first_port := ECON.shipyard_port_position(state, 0, 1, 0.0)
 	for sample_time in [100.0, 200.0, 400.0, 600.0]:
 		var station_center: Vector2 = ECON.station_position(state, 0, sample_time)
-		assert(is_equal_approx(station_center.distance_to(star_center), orbit_radius))
-		assert(is_equal_approx(ECON.shipyard_port_position(state, 0, 1, sample_time).distance_to(station_center), ECON.SHIPYARD_PORT_RADIUS))
+		var port := ECON.shipyard_port_position(state, 0, 1, sample_time)
+		assert(station_center == star_center and port != first_port)
+		assert(is_equal_approx(port.distance_to(station_center), ECON.SHIPYARD_PORT_RADIUS))
 	var delivery: Dictionary = {"delivery_remaining": ECON.PLANET_UPGRADE_DELIVERY_TIME * 0.5}
 	assert(ECON.upgrade_delivery_fraction(state["planets"][0], delivery, 0.1) > ECON.upgrade_delivery_fraction(state["planets"][0], delivery))
-	print("PASS: explicit mining retargets preserve partial loads; full holds unload and resume ordered rock; claims, circular orbit and delivery interpolation")
+	print("PASS: mining retargets, unloading, star-centered docking, rotating ports and delivery interpolation")
 
 func _test_shared_formation_batches() -> void:
 	# Use an unsorted roster, mixed owners, roles and a 64-bit owner to
@@ -4938,6 +4934,12 @@ func _test_civilian_threat_navigation() -> void:
 	print("PASS: civilian threat segment detours, outward escape, explicit orders and retreat exclusion")
 
 func _initialize() -> void:
+	if "--station-center-only" in OS.get_cmdline_user_args():
+		_test_manual_conversion_and_stats()
+		_test_nearest_colony_and_queued_hold()
+		_test_manual_mining_retarget()
+		quit()
+		return
 	if "--sfx-only" in OS.get_cmdline_user_args():
 		_test_sfx_rules()
 		quit()
@@ -9275,11 +9277,9 @@ func _test_map_layouts() -> void:
 					var ring: Dictionary = galaxy["fields"][index]
 					assert(ring["orbit_center"] == points[index])
 					var star: Vector2 = points[index]
-					var expected_station_radius: float = float(ring["orbit_radius"]) * 0.5
 					for axis in [Vector2.RIGHT, Vector2.UP, Vector2.LEFT, Vector2.DOWN]:
 						var approach: Vector2 = ECON.colony_approach_position({"map": galaxy}, index, star + axis * 1000.0)
-						assert(absf(approach.distance_to(star) - expected_station_radius) < 0.02)
-						assert((approach - star).normalized().is_equal_approx(axis))
+						assert(approach == star)
 					assert(ring["chunks"].size() >= MAP.ORBIT_ROCK_MIN and ring["chunks"].size() <= MAP.ORBIT_ROCK_MAX)
 					max_belt_radius = maxf(max_belt_radius, float(ring["orbit_radius"]))
 					var nearest: float = INF
