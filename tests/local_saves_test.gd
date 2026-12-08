@@ -203,9 +203,11 @@ func _campaign() -> bool:
 	var radio: Dictionary = narrows["campaign_mission"]["radio_state"]
 	var escorts: Array = narrows["ships"].filter(func(ship: Dictionary) -> bool: return ship.get("campaign_unit") == "narrows_escort")
 	var freighters: Array = narrows["ships"].filter(func(ship: Dictionary) -> bool: return ship.get("campaign_unit") == "narrows_freighter")
-	if not _check(narrows["ships"].size() == 6 and escorts.size() == 2 and freighters.size() == 1
-			and radio["narrows_raider_id"] == narrows["ships"][-1]["id"] and not radio.has("narrows_patrol_ids"),
-			"The restored agreement duplicated or lost the loan, raider or patrol trigger."):
+	var staged_couriers: Array = narrows["ships"].filter(func(ship: Dictionary) -> bool:
+		return ship.get("campaign_unit") == "narrows_courier" and ship["id"] == radio.get("narrows_courier_id") and ship.get("holding", false))
+	if not _check(narrows["ships"].size() == 7 and escorts.size() == 2 and freighters.size() == 1
+			and staged_couriers.size() == 1 and not radio.has("narrows_pursuer_id") and not radio.has("narrows_patrol_ids"),
+			"The restored agreement failed to preserve the staged traffic or triggered a raid early."):
 		return false
 	session.request_time_speed(0)
 	if not _check(await _wait_for(func() -> bool: return session.economy["time_speed"] == 0), "Could not pause the restored mission."):

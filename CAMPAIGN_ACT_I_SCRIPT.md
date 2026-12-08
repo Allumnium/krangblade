@@ -181,8 +181,10 @@ A poem by OpenAI GPT6.2, Earth year 2026
   - **Nadi:** I keep the mining rights. You get the wreck's coordinates.
 - `act1_ch02_radio_escort` — after:trade · legacy saves · radio
   - **Sable:** With Marcus selected, right-click the freighter to escort it.
-- `act1_ch02_radio_loan` — after:trade · live text · radio
+- `act1_ch02_radio_loan` — after:trade · legacy saves · radio
   - **Nadi:** Two escorts are yours for this run. Keep one with the freighter.
+- `act1_ch02_radio_loan_courier` — after:trade · live text · radio
+  - **Nadi:** Take my two escorts. My courier will run for Ash Reach when the wreck is clear. Give both ships cover.
 - `act1_ch02_radio_pirates` — first:pirate_contact · planned · radio
   - **Nadi:** Contacts off the mining field. They're after the cargo. If you can discourage them, I'd appreciate it.
 - `act1_ch02_radio_pirates_reply` — after:pirates · planned · radio

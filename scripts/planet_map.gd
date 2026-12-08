@@ -567,7 +567,7 @@ static func campaign_narrows(seed_value: int, settings: Dictionary = {}) -> Dict
 	result["campaign_narrows"] = {"home_system": home, "arrival": arrival, "wreck": wreck,
 		"raider_post": wreck - inward * 900.0 - inward.orthogonal() * 900.0,
 		"patrol_post": star.lerp(wreck, 0.5), "flanker_post": wreck + inward * 1900.0,
-		"courier_start": courier_start, "courier_ambush": courier_start + inward * 750.0}
+		"courier_start": courier_start, "courier_ambush": courier_start + inward * 750.0, "stage_courier": true}
 	return result
 
 static func tutorial_opening(seed_value: int) -> Dictionary:
