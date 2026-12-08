@@ -7,6 +7,10 @@ const CREDIT_COLOR := Color("#e7c76b")
 const CONSOLE_BACKGROUND := Color("#080c12")
 const MENU_SURFACE = preload("res://assets/ui/menu_surface.gdshader")
 const DISPLAY_FONT = preload("res://assets/fonts/_73A5E77 - Copy.TTF")
+const BODY_FONT = preload("res://assets/fonts/Quantico/Quantico-Regular.ttf")
+const ITALIC_FONT = preload("res://assets/fonts/Quantico/Quantico-Italic.ttf")
+const MENU_BUTTON_FONT = preload("res://assets/fonts/Jersey_20/Jersey20-Regular.ttf")
+const MENU_BUTTON_FONT_SIZE: int = 16
 const BUTTON_FACE = preload("res://assets/ui/Btn_CharacterMenu_n.png")
 const BUTTON_ACTIVE = preload("res://assets/ui/Btn_CharacterMenu_p.png")
 const PANEL_FACE = preload("res://assets/ui/Panel_StoreItem.png")
@@ -27,13 +31,6 @@ const ICONS = {
 # Rasterize fixed-size resource icons once at their actual HUD dimensions.
 # World overlays and scalable portraits still use their original textures.
 static var pixel_icons: Dictionary = {}
-static var BODY_FONT: Font = _body_font()
-
-static func _body_font() -> FontVariation:
-	var font := FontVariation.new()
-	font.base_font = preload("res://assets/fonts/Starhull.fnt")
-	font.fallbacks = [ThemeDB.fallback_font]
-	return font
 
 # Keep stable simulation, network, hotkey and art IDs separate from captions.
 static func resource_name(resource: String) -> String:
@@ -131,10 +128,17 @@ static func shield_progress(bar: ProgressBar) -> void:
 	bar.add_theme_stylebox_override("background", _bar(preload("res://assets/ui/Progress_CharacterAttribute_bg.png"), Color("#34516b")))
 	bar.add_theme_stylebox_override("fill", _bar(preload("res://assets/ui/Progress_CharacterAttribute.png"), Color("#6fbaff")))
 
-static func create() -> Theme:
+static func create(menu_buttons: bool = false) -> Theme:
 	var result := Theme.new()
 	result.default_font = BODY_FONT
 	result.default_font_size = 13
+	result.set_font("bold_font", "RichTextLabel", preload("res://assets/fonts/Quantico/Quantico-Bold.ttf"))
+	result.set_font("italics_font", "RichTextLabel", ITALIC_FONT)
+	result.set_font("bold_italics_font", "RichTextLabel", preload("res://assets/fonts/Quantico/Quantico-BoldItalic.ttf"))
+	if menu_buttons:
+		for type in ["Button", "MenuButton", "OptionButton", "CheckBox", "CheckButton"]:
+			result.set_font("font", type, MENU_BUTTON_FONT)
+			result.set_font_size("font_size", type, MENU_BUTTON_FONT_SIZE)
 	result.set_color("font_color", "Label", TEXT)
 	result.set_stylebox("panel", "TooltipPanel", surface(Color("#101b29"), Color("#6385a4"), 7, 3))
 	result.set_color("font_color", "TooltipLabel", Color.WHITE)
@@ -224,8 +228,8 @@ static func create() -> Theme:
 	result.set_stylebox("hover", "PopupMenu", surface(Color("#1d3b51"), ACCENT, 4))
 	return result
 
-static func compact() -> Theme:
-	var result: Theme = create()
+static func compact(menu_buttons: bool = false) -> Theme:
+	var result: Theme = create(menu_buttons)
 	result.default_font_size = 12
 	result.set_stylebox("panel", "PanelContainer", panel_box(3))
 	result.set_stylebox("panel", "TabContainer", panel_box(3))

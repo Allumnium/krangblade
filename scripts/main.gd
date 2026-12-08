@@ -140,7 +140,7 @@ var lobby_reroll: Button
 var solo_random_seed: int = 0
 
 func _ready() -> void:
-	theme = HUD.create()
+	theme = HUD.create(true)
 	network = get_node("/root/GameSession")
 	network.connect("phase_changed", _on_phase_changed)
 	network.connect("roster_changed", _refresh_roster)
@@ -414,7 +414,6 @@ func _setup_header(col: VBoxContainer, title_text: String) -> void:
 	var header := HBoxContainer.new()
 	col.add_child(header)
 	var title := _text(title_text, 32)
-	title.add_theme_font_override("font", HUD.DISPLAY_FONT)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(title)
 	header.add_child(_button("BACK", _show_menu))
@@ -713,7 +712,6 @@ func _show_campaign_menu(error: String = "") -> void:
 	var heading := HBoxContainer.new()
 	col.add_child(heading)
 	var title := _text("Campaign", 26, HUD.ACCENT)
-	title.add_theme_font_override("font", HUD.DISPLAY_FONT)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	heading.add_child(title)
 	heading.add_child(_button("Back", _show_menu))
@@ -943,10 +941,7 @@ func _show_campaign_poem(chapter: int) -> void:
 	scroll.add_child(poetry)
 	poetry.add_spacer(false)
 	var verse := _text(CAMPAIGN.poem(chapter), 15 if final_chapter else 19, Color(0.89, 0.87, 0.83, 0.74))
-	var serif := SystemFont.new()
-	serif.font_names = PackedStringArray(["Georgia", "Liberation Serif", "DejaVu Serif", "Noto Serif"])
-	serif.font_italic = true
-	verse.add_theme_font_override("font", serif)
+	verse.add_theme_font_override("font", HUD.ITALIC_FONT)
 	verse.add_theme_constant_override("outline_size", 2)
 	verse.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	verse.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

@@ -28,7 +28,7 @@ var search_fragments: PackedStringArray = []
 
 func _ready() -> void:
 	title = "Solarchy Codex"
-	theme = HUD.create()
+	theme = HUD.create(true)
 	# Keep document minimum sizes from growing the modal beyond its viewport.
 	wrap_controls = false
 	borderless = true
@@ -48,7 +48,6 @@ func _ready() -> void:
 	heading.add_theme_constant_override("separation", 10)
 	root.add_child(heading)
 	var emblem := _label(heading, "SOLARCHY  /  CODEX", 24, HUD.ACCENT)
-	emblem.add_theme_font_override("font", HUD.DISPLAY_FONT)
 	emblem.autowrap_mode = TextServer.AUTOWRAP_OFF
 	emblem.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	emblem.size_flags_horizontal = Control.SIZE_EXPAND_FILL
