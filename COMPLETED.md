@@ -1,5 +1,7 @@
 # Solarchy — completed work
 
+- 2026-12-08 - v0.243.15: Showed "(Paused)" in the Game menu heading only while the match is paused. Checked native solo and host headings and two-peer regional ENet without changing pause rules.
+
 - 2026-12-08 - v0.243.13: Shared the menu explosion flash with in-match ship deaths. Native Godot confirmed the flash fades before the existing debris; explosion audio was unchanged.
 
 - 2026-12-08 - v0.243.10: Kept tactical asteroid lighting consistent across zoom and added faint surface emission. Verified native star response and shadow brightness at three scales, solo startup, and two-peer regional ENet.

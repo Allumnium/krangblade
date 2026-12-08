@@ -391,6 +391,7 @@ var neutral_system_details: VBoxContainer
 var neutral_system_values: Dictionary = {}
 var leave: Button
 var match_menu: AcceptDialog
+var match_menu_heading: Label
 var match_options: AcceptDialog
 var leave_confirmation: ConfirmationDialog
 var codex: Window
@@ -1098,7 +1099,8 @@ func _build_match_dialogs() -> void:
 	menu_actions.add_theme_constant_override("separation", 8)
 	match_menu.add_child(menu_actions)
 	HUD.menu_panel(menu_actions)
-	menu_actions.add_child(_label("Game menu", 20))
+	match_menu_heading = _label("Game menu", 20)
+	menu_actions.add_child(match_menu_heading)
 	if bool(session.get("is_solo")) or multiplayer.is_server():
 		menu_save = _menu_button(menu_actions, "Save game", &"save")
 	if bool(session.get("is_solo")):
@@ -4286,6 +4288,8 @@ func _refresh() -> void:
 		publication_profile["developer_speed"] = float(Time.get_ticks_usec() - speed_started) / 1000.0
 	var in_campaign: bool = int(session.get("campaign_preview_chapter")) > 0
 	match_menu.ok_button_text = "Resume Mission" if in_campaign else "Resume Game"
+	if match_menu.visible:
+		_refresh_game_menu_heading(state)
 	menu_exit.text = "Exit to Campaign Menu" if in_campaign else "Exit to Main Menu"
 	if not bool(session.get("is_solo")) and multiplayer.is_server():
 		menu_exit.text = "Return to lobby"
@@ -4761,12 +4765,17 @@ func _open_menu() -> void:
 func _show_game_menu() -> void:
 	_set_disband_confirmation([])
 	session.call("set_solo_menu_paused", true)
+	_refresh_game_menu_heading(_state())
 	if is_instance_valid(menu_save):
 		menu_save.disabled = not session.call("can_save_game")
 	if is_instance_valid(menu_load):
 		menu_load.disabled = not session.call("can_load_game")
 	match_menu.popup_centered()
 	match_menu.get_ok_button().grab_focus()
+
+func _refresh_game_menu_heading(state: Dictionary) -> void:
+	var paused: bool = session.call("solo_menu_paused") or int(state.get("time_speed", 1)) == 0
+	match_menu_heading.text = "Game menu (Paused)" if paused else "Game menu"
 
 func _return_to_game_menu() -> void:
 	_show_game_menu.call_deferred()
