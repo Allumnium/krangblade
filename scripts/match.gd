@@ -1720,7 +1720,7 @@ func _minimap_order(mouse: InputEventMouseButton) -> void:
 		return
 	var point: Vector2 = _screen_point(hint["world"])
 	var mode: String = pending_command
-	if mode in ["repair", "unload", "load", "collect", "guard", "scan"]:
+	if mode in ["repair", "unload", "load", "collect", "guard", "scan", "transform"]:
 		_execute_pending_command(point, mouse.shift_pressed, hint)
 	elif mode == "rally" or (mode.is_empty() and selected_yard >= 0):
 		_set_rally_at(point, hint, mouse.alt_pressed)
@@ -2973,13 +2973,17 @@ func _finish_guard_circle(point: Vector2, append: bool) -> void:
 		_refresh_command_mode()
 
 func _draw_construction_preview(state: Dictionary) -> void:
-	if pending_command not in ["build_depot", "build_cannon", "build_wall", "station_cannon", "station_depot", "station_perimeter"] or _match_menu_open() or (is_instance_valid(codex) and codex.visible):
+	if pending_command not in ["build_depot", "build_cannon", "build_wall", "station_cannon", "station_depot", "station_perimeter", "transform"] or _match_menu_open() or (is_instance_valid(codex) and codex.visible):
 		return
 	var mouse: Vector2 = map_canvas.get_local_mouse_position()
 	if not _in_visible_playfield(mouse) or (notice_ui.contains_point(map_canvas.get_global_mouse_position()) or conquest_ui.notifications_contain(map_canvas.get_global_mouse_position())):
 		return
 	var point: Vector2 = _world_point(mouse)
-	if pending_command == "station_perimeter":
+	if pending_command == "transform":
+		var site: Vector2 = ECONOMY.foundation_point(state, _star_hit(mouse, state), point)
+		if site.is_finite():
+			order_view.draw_destination_ghost("station", _screen_point(site), Vector2.UP, HUD.ACCENT, queued_order_overlay, true)
+	elif pending_command == "station_perimeter":
 		var perimeter: PackedVector2Array = ECONOMY.station_perimeter_points(state, selected)
 		if not perimeter.is_empty():
 			perimeter.append(perimeter[0])
@@ -3437,6 +3441,7 @@ func _active_command(ship: Dictionary) -> String:
 		"position", "sector", "sector_entry": return "move" if bool(order.get("move_only", false)) else "attack"
 		"attack": return "attack"
 		"patrol": return "patrol"
+		"found_station": return "transform"
 		"repair": return "repair"
 		"deposit", "drop", "unload": return "unload"
 		"salvage": return "load"
@@ -3620,7 +3625,19 @@ func _execute_pending_command(point: Vector2, append: bool = false, minimap_hint
 	var mode: String = pending_command
 	pending_command = ""
 	_refresh_command_mode()
-	if mode in ["station_cannon", "station_depot"]:
+	if mode == "transform":
+		var state: Dictionary = _state()
+		var anchor: int = _star_hit(point, state) if minimap_hint.is_empty() else int(minimap_hint.get("star", -1))
+		var site: Vector2 = ECONOMY.foundation_point(state, anchor, minimap_hint.get("world", _world_point(point)))
+		if not site.is_finite():
+			notice_ui.post_action_error("Cannot found station here.")
+			return
+		var ids: Array[int] = []
+		for craft in _selected_ship_entries(state):
+			if _can_target_foundation(craft):
+				ids.append(int(craft["id"]))
+		_issue_order(ids, {"kind": "found_station", "target": anchor, "point": site})
+	elif mode in ["station_cannon", "station_depot"]:
 		var world: Vector2 = minimap_hint.get("world", _world_point(point))
 		if ECONOMY.station_site_position_valid(_state(), _me(), selected, world):
 			session.call("request_operation", selected, mode, "%.6f:%.6f" % [world.x, world.y])
@@ -3929,6 +3946,7 @@ func _ship_task_text(state: Dictionary, ship: Dictionary) -> String:
 		"guard": return "Guarding area" if order.has("radius") else "Guarding position"
 		"patrol": return "Patrolling"
 		"colonize": return "Colonizing %s" % _system_name(dest)
+		"found_station": return "Founding station"
 		"collect": return "Collecting antimatter"
 		"deposit", "drop", "unload": return "Delivering %s" % cargo
 		"load": return "Loading cargo"
@@ -4111,6 +4129,9 @@ func _refresh_ship_panels(state: Dictionary, ship: Dictionary) -> void:
 	elif science:
 		transform.disabled = not _selected_ship_entries(state).any(func(craft: Dictionary) -> bool: return _command_entry(craft) and ECONOMY.can_build_warp_gate(state, graph, craft))
 		command_card_ui.set_hint(transform, "Deploy Warp Gate · 1 antimatter + {credit} %.0f; one gate per owned system" % ECONOMY.WARP_GATE_CREDIT_COST)
+	elif ECONOMY.station_founding_enabled(state):
+		transform.disabled = not _selected_ship_entries(state).any(_can_target_foundation)
+		command_card_ui.set_hint(transform, "Found Station")
 	else:
 		transform.disabled = not _selected_ship_entries(state).any(func(craft: Dictionary) -> bool: return _command_entry(craft) and ECONOMY.unit_order_valid(state, graph, craft, {"kind": "transform"}, true))
 		command_card_ui.set_hint(transform, "Transform into Space Station · construction fee prepaid with colony ship")
@@ -4364,7 +4385,7 @@ func _refresh() -> void:
 	# A star/sector selection is not a station selection.
 	var station_selected: bool = building_selection_kind == "station"
 	var attachment_selected: bool = building_selection_kind == "attachment" and selected_attachment_port > 0 and not p.is_empty()
-	var system_live: bool = not p.is_empty() and (fog_state.station_visible(state, selected, _map_size()) if station_selected else _building_valid(state, Vector2i(selected, selected_yard), "shipyard") if yard_selected else _fog_visible(state["map"]["points"][selected]))
+	var system_live: bool = not p.is_empty() and (fog_state.station_visible(state, selected, _map_size()) if station_selected or p.has("deep_space_position") else _building_valid(state, Vector2i(selected, selected_yard), "shipyard") if yard_selected else _fog_visible(state["map"]["points"][selected]))
 	inspector_panel.visible = true
 	overview_panel.visible = true
 	empty_selection.visible = false
@@ -4488,7 +4509,7 @@ func _refresh() -> void:
 		return
 	var owner: int = int(p["owner"])
 	var name_text: String = "Neutral" if owner == 0 else _empire_name(owner)
-	info.text = ("Space Station · " if building_selection_kind == "station" else "") + _system_name(selected)
+	info.text = ("Space Station · " if building_selection_kind == "station" and not p.has("deep_space_position") else "") + _system_name(selected)
 	info.tooltip_text = info.text + (" · Home" if bool(p["home"]) else "")
 	if station_selected and ECONOMY.has_station(p):
 		info.tooltip_text += "\nSpace Station · %.0f / %.0f HP" % [float(p["station"]["hp"]), ECONOMY.station_max_hp(p)]
@@ -4528,7 +4549,10 @@ func _refresh_local_resources(p: Dictionary) -> void:
 	MATCH_RESOURCE_HUD.set_population_delta(population_delta_label, MATCH_RESOURCE_HUD.local_population_rate(p))
 
 func _system_name(index: int) -> String:
-	var names: Array = _state().get("map", {}).get("names", [])
+	var state: Dictionary = _state()
+	var names: Array = state.get("map", {}).get("names", [])
+	if index >= names.size() and index < state.get("planets", []).size() and state["planets"][index].has("deep_space_position"):
+		return "Deep-Space Station"
 	return str(names[index]) if index >= 0 and index < names.size() else "Unknown"
 
 func _refresh_match_result(state: Dictionary) -> void:
@@ -5002,10 +5026,23 @@ func _empire_color(owner: int) -> Color:
 	return COLORS[_empire_color_index(owner)]
 
 
+func _star_hit(point: Vector2, state: Dictionary) -> int:
+	var hit: int = -1
+	var nearest: float = INF
+	var points: Array = state["map"]["points"]
+	for index in range(points.size()):
+		if not fog_state.discovered(state, _me(), "planets", index):
+			continue
+		var distance: float = point.distance_to(_screen_point(points[index]))
+		if distance <= maxf(9.0, celestial_view.star_draw_radius(_planet_radius(index, state))) and distance < nearest:
+			hit = index
+			nearest = distance
+	return hit
+
 func _body_hit(point: Vector2, state: Dictionary) -> Vector2i:
 	var hit := Vector2i(-1, -1)
 	var nearest: float = INF
-	for index in range(state["planets"].size()):
+	for index in range(ECONOMY.navigation_system_count(state["map"])):
 		if not fog_state.discovered(state, _me(), "planets", index) or not _fog_visible(state["map"]["points"][index]):
 			continue
 		var radius: float = _planet_radius(index, state)
@@ -5032,7 +5069,8 @@ func _yard_hit(point: Vector2, state: Dictionary) -> Vector2i:
 	var nearest: float = INF
 	var elapsed: float = celestial_view.orbit_time(state)
 	for index in range(state["planets"].size()):
-		if not fog_state.discovered(state, _me(), "planets", index):
+		var accessible: bool = fog_state.station_visible(state, index, _map_size()) if state["planets"][index].has("deep_space_position") else fog_state.discovered(state, _me(), "planets", index)
+		if not accessible:
 			continue
 		for slot in range(state["planets"][index]["yards"].size()):
 			var scale: float = _ship_scale(true) * pow(1.2, int(state["planets"][index]["yards"][slot]["level"]) - 1)
@@ -5268,10 +5306,11 @@ func _select_visible_buildings(state: Dictionary, first: Vector2i, kind: String)
 	building_selection_kind = kind
 	selected_buildings[first] = state["planets"][first.x]["yards"].size()
 	for index in range(state["planets"].size()):
-		if not fog_state.discovered(state, _me(), "planets", index):
-			continue
 		var system: Dictionary = state["planets"][index]
-		if kind == "pds" and celestial_view.planet_detail_opacity(index, _planet_radius(index, state)) < 0.3:
+		var deep_space: bool = system.has("deep_space_position")
+		if not (fog_state.station_visible(state, index, _map_size()) if deep_space else fog_state.discovered(state, _me(), "planets", index)):
+			continue
+		if kind == "pds" and (deep_space or celestial_view.planet_detail_opacity(index, _planet_radius(index, state)) < 0.3):
 			continue
 		var slots: Array = range(system["yards"].size()) if kind == "shipyard" else ([0] if ECONOMY.has_station(system) else []) if kind == "station" else system.get("pds", {}).keys()
 		for slot in slots:
@@ -5702,14 +5741,9 @@ func _select_at(point: Vector2, additive: bool = false, double_click: bool = fal
 			hit = -1
 	# Direct star hits remain selectable independently of old sector geometry.
 	if selected_ship_id < 0 and selected_field < 0:
-		var closest: float = INF
-		for index in range(int(graph["system_count"])):
-			if not fog_state.discovered(state, _me(), "planets", index):
-				continue
-			var distance: float = point.distance_to(_screen_point(state["map"]["points"][index]))
-			if distance <= maxf(9.0, celestial_view.star_draw_radius(_planet_radius(index, state))) and distance < closest:
-				closest = distance
-				hit = index
+		var star: int = _star_hit(point, state)
+		if star >= 0:
+			hit = star
 	selected = -1 if selected_ship_id >= 0 or selected_field >= 0 else hit
 	if not additive and not double_click and members.size() < 2:
 		_voice_selected_ship(state)
@@ -5887,18 +5921,8 @@ func _command_at(point: Vector2, force_position: bool = false, patrol: bool = fa
 	# Only a direct hit on a known neutral star is a settlement command.
 	# Empty space inside a legacy sector remains an ordinary move.
 	var colony_target: int = -1
-	if contextual and not force_position and not explicit_attack and ref.is_empty() and field < 0 and wreck < 0:
-		if not minimap_hint.is_empty():
-			colony_target = int(minimap_hint.get("star", -1))
-		else:
-			var closest: float = INF
-			for index in range(state["planets"].size()):
-				if not fog_state.discovered(state, _me(), "planets", index):
-					continue
-				var distance: float = point.distance_to(_screen_point(state["map"]["points"][index]))
-				if distance <= maxf(9.0, celestial_view.star_draw_radius(_planet_radius(index, state))) and distance < closest:
-					closest = distance
-					colony_target = index
+	if not ECONOMY.station_founding_enabled(state) and contextual and not force_position and not explicit_attack and ref.is_empty() and field < 0 and wreck < 0:
+		colony_target = _star_hit(point, state) if minimap_hint.is_empty() else int(minimap_hint.get("star", -1))
 		if colony_target >= 0:
 			var system: Dictionary = fog_state.system_view(state, colony_target, _map_size())
 			if system.is_empty() or int(system.get("owner", -1)) != 0 or ECONOMY.has_station(system):
@@ -6040,6 +6064,9 @@ func _hold_selected() -> void:
 			session.call("request_unit_hold", owned, _any_selected_holding())
 	_refresh_command_mode()
 
+func _can_target_foundation(craft: Dictionary) -> bool:
+	return _command_entry(craft) and craft["kind"] == "colony_ship" and not bool(craft.get("rogue", false))
+
 func _transform_selected() -> void:
 	var state: Dictionary = _state()
 	var graph: Dictionary = ECONOMY.military_graph(state)
@@ -6053,6 +6080,9 @@ func _transform_selected() -> void:
 		return
 	if command_kind == "science_ship":
 		_warp_build_selected()
+		return
+	if command_kind == "colony_ship" and ECONOMY.station_founding_enabled(state):
+		_arm_command("transform")
 		return
 	for ship in _selected_ship_entries(state):
 		if _command_entry(ship) and ECONOMY.unit_order_valid(state, graph, ship, {"kind": "transform"}, Input.is_key_pressed(KEY_SHIFT)):
@@ -6706,6 +6736,24 @@ func _sync_tactical_alerts(state: Dictionary) -> void:
 
 var publication_profile: Dictionary = {}
 var _profiling_publication: bool = false
+var _seen_foundation_failures: Dictionary = {}
+var _foundation_feedback_ready: bool = false
+
+func _sync_foundation_feedback(state: Dictionary) -> void:
+	if not ECONOMY.station_founding_enabled(state):
+		return
+	var failures: Dictionary = {}
+	var new_failure: bool = false
+	for craft in state["ships"]:
+		if int(craft["owner"]) == _me() and craft.has("foundation_failed_at"):
+			var id: int = craft["id"]
+			var failed_at: float = craft["foundation_failed_at"]
+			failures[id] = failed_at
+			new_failure = new_failure or _seen_foundation_failures.get(id, -1.0) != failed_at
+	if new_failure and _foundation_feedback_ready:
+		notice_ui.post_action_error("Cannot found station here.")
+	_seen_foundation_failures = failures
+	_foundation_feedback_ready = true
 
 func _on_economy_changed() -> void:
 	publication_profile.clear()
@@ -6728,6 +6776,7 @@ func _on_economy_changed() -> void:
 	publication_profile["audio"] = float(Time.get_ticks_usec() - started) / 1000.0
 	started = Time.get_ticks_usec()
 	_sync_tactical_alerts(state)
+	_sync_foundation_feedback(state)
 	notice_ui.sync_history(state, alert_tracker.alerts)
 	publication_profile["alerts_history"] = float(Time.get_ticks_usec() - started) / 1000.0
 	started = Time.get_ticks_usec()
@@ -7229,9 +7278,9 @@ func _follow_selection(state: Dictionary, poses: Dictionary, center_only: bool =
 		elif selected_rock < 0 and fog_state.discovered(state, _me(), "fields", selected_field):
 			_center_world(fields[selected_field]["position"])
 		return
-	if selected >= 0 and selected < state["planets"].size() and fog_state.discovered(state, _me(), "planets", selected):
+	if selected >= 0 and selected < state["planets"].size() and (fog_state.discovered(state, _me(), "planets", selected) or fog_state.station_visible(state, selected, _map_size())):
 		var system: Dictionary = state["planets"][selected]
-		var center: Vector2 = state["map"]["points"][selected]
+		var center: Vector2 = system["deep_space_position"] if system.has("deep_space_position") else state["map"]["points"][selected]
 		if selected_yard >= 0 and selected_yard < system["yards"].size():
 			_center_world(_building_world(state, Vector2i(selected, selected_yard), "shipyard"))
 		elif selected_body >= 0 and selected_body < int(system.get("planet_count", 0)):
@@ -7398,7 +7447,7 @@ func _preview_world_subject(state: Dictionary) -> Dictionary:
 			var field: Dictionary = state["map"]["fields"][selected_field]
 			return {"point": field["position"], "radius": maxf(1.0, float(field.get("rock_extent", field["radius"])))}
 		return {}
-	if selected < 0 or selected >= state.get("planets", []).size() or not fog_state.discovered(state, _me(), "planets", selected):
+	if selected < 0 or selected >= ECONOMY.navigation_system_count(state["map"]) or not fog_state.discovered(state, _me(), "planets", selected):
 		return {}
 	if selected_body >= 0 and building_selection_kind != "pds":
 		var bodies: Array = celestial_view.system_visual(selected, state)["bodies"]
@@ -7864,7 +7913,7 @@ func _draw_map_content() -> void:
 				map_canvas.draw_arc(pos, maxf(5.0, celestial_view.star_draw_radius(radius)) + 8.0, start, start + 1.15, 14, Color(HUD.ACCENT, phase), 2.0, true)
 	# Separate draw pass: stations are independent of star sight and position.
 	var show_port_markers: bool = not preview_rendering and _can_select_station_ports(state)
-	for i in range(points.size()):
+	for i in range(station_view["planets"].size()):
 		var system: Dictionary = station_view["planets"][i]
 		if not ECONOMY.has_station(system):
 			continue
@@ -7883,8 +7932,8 @@ func _draw_map_content() -> void:
 	var pose_overrides: Dictionary = {}
 	_draw_salvage(state, poses, viewport_bounds, font)
 	var service_refs: Dictionary = _frame_service_refs(state)
-	for index in range(points.size()):
-		var star_live: bool = fog_state.discovered(state, _me(), "planets", index) and _fog_visible(points[index])
+	for index in range(state["planets"].size()):
+		var star_live: bool = index < points.size() and fog_state.discovered(state, _me(), "planets", index) and _fog_visible(points[index])
 		var station_live: bool = fog_state.station_visible(state, index, _map_size())
 		if not star_live and not station_live:
 			continue

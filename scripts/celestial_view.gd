@@ -269,7 +269,7 @@ func update_planet_detail(state: Dictionary, delta: float, fit: float, zoom: flo
 	if planet_detail_seed != seed_value:
 		planet_detail_alpha.clear()
 		planet_detail_seed = seed_value
-	for index in range(state["planets"].size()):
+	for index in range(ECONOMY.navigation_system_count(state["map"])):
 		var target: float = _planet_detail_target(system_world_radius(index, state) * fit * zoom)
 		var previous: float = float(planet_detail_alpha.get(index, 0.0))
 		planet_detail_alpha[index] = move_toward(previous, target, delta / PLANET_FADE_SECONDS)

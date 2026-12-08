@@ -1,5 +1,7 @@
 # Solarchy — completed work
 
+- v0.243.41: Wired the capability-gated Found Station command and fog-safe placement ghost. Appended sites render and select as stations rather than stars. Verified authority command dispatch and rendered match lifecycle at 1280x800 and 1024x680.
+
 - v0.243.40: Implemented the targeted Colony Ship order behind a disabled map capability. Verified exact deep-space placement, star snapping, own-claim rejection, crew and cargo transfer, and survival of the losing ship when two orders compete.
 
 - 2026-12-08 - v0.243.39: Preserved existing station, shipyard and PDS target IDs when a deep-space site is added, and verified a Freighter docks at the new site's world position. Regional solo and two-peer regional ENet passed. The attachment selector reproduced the same AI assertion on unchanged main.

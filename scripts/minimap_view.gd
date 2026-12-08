@@ -131,7 +131,7 @@ func order_hint(mouse: InputEventMouseButton, state: Dictionary, pending_command
 						node_hit = node
 						hint["field"] = node - count
 						hint["entity"] = -1
-		if pending_command.is_empty() and node_hit < 0 and int(hint["entity"]) == -1:
+		if pending_command == "transform" or (pending_command.is_empty() and node_hit < 0 and int(hint["entity"]) == -1):
 			nearest = 4.0
 			for index in range(count):
 				if not fog_state.discovered(state, local_player.call(), "planets", index):

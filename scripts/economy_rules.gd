@@ -19313,7 +19313,15 @@ static func authority_unit_orders_for(state: Dictionary, id: int, orders: Array,
 	var changed: bool = false
 	for entry in _formation_position_orders(state, id, orders, append):
 		if entry is Dictionary and entry.get("ids") is Array and entry.get("order") is Dictionary:
-			changed = issue_unit_order(state, id, entry["ids"], entry["order"], append) or changed
+			var order: Dictionary = entry["order"]
+			if issue_unit_order(state, id, entry["ids"], order, append):
+				changed = true
+			elif station_founding_enabled(state) and not append and order.get("kind", "") == "found_station":
+				# Publish the rejection without modifying the ship's existing orders.
+				for ship in _owned_units(state, id, entry["ids"]):
+					if ship.get("kind", "") == "colony_ship":
+						ship["foundation_failed_at"] = float(state["elapsed"])
+						changed = true
 	if changed:
 		if id == 1 and int(state["map"].get("tutorial_active_systems", 0)) == 3:
 			for entry in orders:
