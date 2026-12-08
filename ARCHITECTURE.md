@@ -26,6 +26,8 @@ Chapter 1 maps with `campaign_route.primary_gate` enable the blockade finale. `m
 
 After a campaign loss, the results screen can retry the same chapter's checkpoint. `GameSession` checks the saved payload's chapter before replacing the failed match and reuses the normal restore path.
 
+After a victory that unlocks another playable mission, `GameSession` passes that chapter to the main scene's existing briefing on request. The handoff does not start a match or write a checkpoint; **Begin mission** uses the normal campaign launch path. Older replays and the last playable mission do not offer the action.
+
 `map.campaign_narrows` binds Chapter 2's arrival, Ash Reach berth, raider and wreck positions. The fighter starts with a fresh loadout; only progression carries between chapters. EconomyRules binds the persistent salvage pile to Nadi's ship via `recovery_ship`; `campaign_mission.radio_state` saves the raider and wreck IDs so restoring never duplicates them. Normal unit orders, combat and cargo transfer return the records to Ash Reach. Unlike previews, neither playable chapter has a timer-based win.
 
 EconomyRules owns the optional `station.station_expansion` flag. The station queue sets it on completion; station destruction discards it with the station record. The normal station snapshot and fog observations carry it. `station_port_count` drives construction, markers, and picking; the extra ports leave the original orbital positions unchanged.

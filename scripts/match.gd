@@ -383,7 +383,8 @@ var leave_confirmation: ConfirmationDialog
 var codex: Window
 var match_result_dialog: AcceptDialog
 var result_retry_checkpoint: Button
-var result_retry_error: Label
+var result_next_mission: Button
+var result_action_error: Label
 var match_result_shown: bool = false
 var result_statistics: ScrollContainer
 var result_content: VBoxContainer
@@ -1115,6 +1116,8 @@ func _build_match_dialogs() -> void:
 	if int(session.get("campaign_preview_chapter")) > 0:
 		result_retry_checkpoint = match_result_dialog.add_button("Retry checkpoint", true, "retry_checkpoint")
 		result_retry_checkpoint.hide()
+		result_next_mission = match_result_dialog.add_button("Next mission", true, "next_mission")
+		result_next_mission.hide()
 	match_result_dialog.add_button("Campaign" if int(session.get("campaign_preview_chapter")) > 0 else "Leave match", false, "leave")
 	result_statistics = ScrollContainer.new()
 	result_statistics.hide()
@@ -1126,13 +1129,20 @@ func _build_match_dialogs() -> void:
 		if action == &"leave":
 			match_result_dialog.hide()
 			_leave()
-		elif action == &"retry_checkpoint":
-			var error: String = session.retry_campaign_checkpoint()
-			if error.is_empty():
-				match_result_dialog.hide()
-			else:
-				result_retry_error.text = error
-				result_retry_error.show())
+			return
+		var error: String
+		match action:
+			&"retry_checkpoint":
+				error = session.retry_campaign_checkpoint()
+			&"next_mission":
+				error = session.open_next_campaign_briefing()
+			_:
+				return
+		if error.is_empty():
+			match_result_dialog.hide()
+		else:
+			result_action_error.text = error
+			result_action_error.show())
 
 func _setup_menu_dialog(dialog: AcceptDialog) -> AcceptDialog:
 	dialog.hide()
@@ -4545,6 +4555,8 @@ func _refresh_match_result(state: Dictionary) -> void:
 func _open_match_results() -> void:
 	if is_instance_valid(result_retry_checkpoint):
 		result_retry_checkpoint.visible = session.can_retry_campaign_checkpoint()
+	if is_instance_valid(result_next_mission):
+		result_next_mission.visible = session.next_campaign_briefing_chapter() > 0
 	var available: Vector2 = get_viewport_rect().size
 	var target := Vector2i(mini(900, int(available.x) - 32), mini(700, int(available.y) - 32))
 	result_statistics.custom_minimum_size = Vector2(maxi(200, target.x - 50), maxi(100, target.y - 110))
@@ -4566,9 +4578,9 @@ func _build_result_statistics(state: Dictionary, outcome: String, reason: String
 	banner.add_theme_font_size_override("font_size", 24)
 	banner.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_result_label(result_content, "%s  ·  %.1f minutes" % [reason, float(state.get("elapsed", 0.0)) / 60.0], HUD.MUTED)
-	if state["match_result"].get("reason") == "campaign_failed":
-		result_retry_error = _result_label(result_content, "", Color("#e9a276"))
-		result_retry_error.hide()
+	if state["match_result"].get("reason") in ["campaign_failed", "campaign_complete"]:
+		result_action_error = _result_label(result_content, "", Color("#e9a276"))
+		result_action_error.hide()
 	var rows: Dictionary = state.get("match_statistics", {})
 	if rows.is_empty():
 		return
