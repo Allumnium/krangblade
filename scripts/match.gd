@@ -7643,7 +7643,8 @@ func _cluster_flag_radius(count: int) -> float:
 func _overview_clusters(state: Dictionary, poses: Dictionary) -> Dictionary:
 	var markers: Dictionary = {}
 	var buckets: Dictionary = {}
-	var merge_radius: float = WORLD_RENDER_BATCHES.SHIP_FLAG_RADIUS * 2.0 + 4.0
+	var flag_radius: float = WORLD_RENDER_BATCHES.SHIP_FLAG_RADIUS
+	var merge_radius: float = flag_radius * lerpf(3.0, 8.0, WORLD_RENDER_BATCHES.ship_flag_opacity(_ship_scale()))
 	for ship in state["ships"]:
 		var id: int = int(ship["id"])
 		if not poses.has(id) or not _ship_has_flag(ship) or ECONOMY.colony_morphing(ship):
