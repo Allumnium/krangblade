@@ -645,6 +645,10 @@ static func territory_base_radius(_map_data: Dictionary) -> float:
 
 static func territory_kernel_reach(base_radius: float, _weight: int) -> float:
 	return base_radius
+
+static func territory_kernel_score(distance_squared: float, reach_squared: float) -> int:
+	var remaining: float = maxf(0.0, 1.0 - distance_squared / reach_squared)
+	return roundi(TERRITORY_SCORE_SCALE * remaining * remaining)
 const STATION_SIGHT: float = 3000.0
 const YARD_SIGHT: float = 1000.0
 const PDS_SIGHT: float = 1000.0
@@ -8702,9 +8706,9 @@ static func ship_max_hp(kind: String) -> float:
 static func friendly_regen_rate(maximum: float) -> float:
 	return ceilf(maximum * FRIENDLY_REGEN_FRACTION)
 
-# Same radial station kernel and threshold as the territory lens. A tie
-# with a non-allied claimant is not friendly territory.
-static func _regen_claims(state: Dictionary) -> Array:
+# The territory lens samples the same kernel into a texture. Authority
+# queries the exact world point and includes claims hidden by fog.
+static func _station_claim_sources(state: Dictionary) -> Array:
 	var claims: Array = []
 	for index in range(state["planets"].size()):
 		var system: Dictionary = state["planets"][index]
@@ -8712,16 +8716,27 @@ static func _regen_claims(state: Dictionary) -> Array:
 			claims.append([state["map"]["points"][index], int(system["owner"])])
 	return claims
 
+static func _station_claim_scores(state: Dictionary, claims: Array, point: Vector2) -> Dictionary:
+	var reach: float = territory_base_radius(state["map"])
+	var reach_squared: float = reach * reach
+	var scores: Dictionary = {}
+	for claim in claims:
+		var distance_squared: float = point.distance_squared_to(claim[0])
+		if distance_squared < reach_squared:
+			var claimant: int = int(claim[1])
+			scores[claimant] = mini(255, int(scores.get(claimant, 0)) + territory_kernel_score(distance_squared, reach_squared))
+	return scores
+
+static func territory_is_claimed(state: Dictionary, point: Vector2) -> bool:
+	for score in _station_claim_scores(state, _station_claim_sources(state), point).values():
+		if int(score) >= TERRITORY_CLAIM_THRESHOLD:
+			return true
+	return false
+
 static func _friendly_regen_at(state: Dictionary, claims: Array, owner: int, point: Vector2) -> bool:
 	if owner == 0:
 		return false
-	var reach: float = territory_base_radius(state["map"])
-	var scores: Dictionary = {}
-	for claim in claims:
-		var remaining: float = 1.0 - point.distance_squared_to(claim[0]) / (reach * reach)
-		if remaining > 0.0:
-			var claimant: int = int(claim[1])
-			scores[claimant] = mini(255, int(scores.get(claimant, 0)) + roundi(TERRITORY_SCORE_SCALE * remaining * remaining))
+	var scores: Dictionary = _station_claim_scores(state, claims, point)
 	var friendly: int = 0
 	var other: int = 0
 	for claimant in scores:
@@ -8765,7 +8780,7 @@ static func _regenerate_at(state: Dictionary, claims: Array, entity: Dictionary,
 	_regenerate_hull(entity, maximum, dt, friendly)
 
 static func _passive_regeneration(state: Dictionary, dt: float) -> void:
-	var claims: Array = _regen_claims(state)
+	var claims: Array = _station_claim_sources(state)
 	var graph: Dictionary = military_graph(state)
 	for ship in state["ships"]:
 		_regenerate_at(state, claims, ship, hull_max_hp(ship), dt, int(ship["owner"]), combat_position(state, graph, ship))
@@ -8773,7 +8788,7 @@ static func _passive_regeneration(state: Dictionary, dt: float) -> void:
 
 static func _regenerate_structures(state: Dictionary, dt: float, claims: Variant = null) -> void:
 	if claims == null:
-		claims = _regen_claims(state)
+		claims = _station_claim_sources(state)
 	for index in range(state["planets"].size()):
 		var system: Dictionary = state["planets"][index]
 		var owner: int = int(system["owner"])
@@ -11296,13 +11311,7 @@ static func station_site_position_valid(state: Dictionary, owner: int, index: in
 	var center: Vector2 = state["map"]["points"][index]
 	if center.distance_to(point) > TERRITORY_CLAIM_RADIUS:
 		return false
-	var reach: float = territory_base_radius(state["map"])
-	var scores: Dictionary = {}
-	for claim in _regen_claims(state):
-		var remaining: float = 1.0 - point.distance_squared_to(claim[0]) / (reach * reach)
-		if remaining > 0.0:
-			var claimant: int = int(claim[1])
-			scores[claimant] = mini(255, int(scores.get(claimant, 0)) + roundi(TERRITORY_SCORE_SCALE * remaining * remaining))
+	var scores: Dictionary = _station_claim_scores(state, _station_claim_sources(state), point)
 	var score: int = int(scores.get(owner, 0))
 	if score < TERRITORY_CLAIM_THRESHOLD:
 		return false
@@ -21076,7 +21085,7 @@ static func _step_ai(state: Dictionary, frame: STEP_FRAME, dt: float) -> void:
 # withdrawal and combat. Reward inputs cannot change during this pass.
 static func _prepare_combat_hulls(state: Dictionary, combat_graph: Dictionary, dt: float, claims: Variant = null) -> bool:
 	if claims == null:
-		claims = _regen_claims(state)
+		claims = _station_claim_sources(state)
 	var loading_by_owner: Dictionary = {}
 	var needs_threats: bool = false
 	var expired_probes: Array = []
@@ -21113,7 +21122,7 @@ static func _prepare_combat_hulls(state: Dictionary, combat_graph: Dictionary, d
 
 static func _step_combat(state: Dictionary, frame: STEP_FRAME, dt: float) -> void:
 	var combat_graph: Dictionary = frame.graph
-	var claims: Array = _regen_claims(state)
+	var claims: Array = _station_claim_sources(state)
 	var needs_threats: bool = _prepare_combat_hulls(state, combat_graph, dt, claims)
 	_regenerate_structures(state, dt, claims)
 	_refresh_reward_defenses(state, dt)

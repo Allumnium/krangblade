@@ -2,6 +2,8 @@
 
 Observations and proposals are not approved work; agreed tasks belong in [TODO.md](TODO.md). [THOUGHTS_ARCHIVE.md](THOUGHTS_ARCHIVE.md) preserves resolved observations, superseded designs and consolidated version history. Older notes below can still contain useful open questions; their historical version and validation status do not describe current main.
 
+- Runtime station sites: star and asteroid-field orders currently share a graph that numbers fields after generated systems. Adding a system must not shift existing destinations. Keep stable identities across founding, destruction, fog and snapshot templates. Terrain changes are deferred.
+
 - Terrain proposals (not approved): Solar trade winds could create one-way shortcuts without blocking movement. Consider exposed stellar coronae (shield recovery), ionized shelves (shield cover), or gravity shallows (slower heavy hulls) as distinct alternatives to nebula concealment. Prototype only one rule at a time and compare large-fleet costs against clear space.
 
 - Agriculture balance: playtest how quickly shipyards replace lost crew at one and two Agriculture levels. Raising growth changes recovery without raising mature tax income; tune it separately from habitation capacity.
