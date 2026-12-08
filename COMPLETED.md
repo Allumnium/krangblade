@@ -13,6 +13,7 @@
 
 ## Menu and saved games
 
+- 2026-12-08 - v0.243.9: Looped the title and subtitle edge glint with a one-second pause before each pass. Verified three synchronized sweeps in native Godot.
 - 2026-12-08 - v0.243.8: Limited the stance toggle to combat hulls and made Disband confirm on the same button. Verified Harvester authority rejection and legacy flags, native multi-ship confirmation with Escape and selection cancellation, and two-peer regional ENet.
 - 2026-12-08 - v0.243.7: Matched command-card highlights and cooldown shading to the button bevel, including the animated automation sweep. Verified a live right-click toggle and rendered highlights at 1024x680 and 1280x800.
 - 2026-12-08 - v0.243.5: Swept the title and subtitle glyph edges after one second, made menu focus outlines thinner and arrow-key-only, and replaced scripted flyby kills with hit-driven dogfights. Verified native title rendering at 1024×680 and 1440×900, menu input, combat and survivor departure, plus solo saves and two-peer restore.
