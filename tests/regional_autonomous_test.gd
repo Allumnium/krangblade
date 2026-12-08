@@ -4,6 +4,7 @@ const G = preload("res://scripts/regional_transit.gd")
 const E = preload("res://scripts/economy_rules.gd")
 const M = preload("res://scripts/planet_map.gd")
 const FRAME = preload("res://scripts/step_frame.gd")
+const COMBAT_FRAME = preload("res://scripts/combat_frame.gd")
 const FOG = preload("res://scripts/fog_of_war.gd")
 
 func _test_runtime_station_tick() -> void:
@@ -67,7 +68,38 @@ func _test_runtime_station_tick() -> void:
 			break
 	assert(docked and int(freighter["at"]) == index)
 	assert((freighter["position"] as Vector2).distance_to(point) <= E.STATION_DOCK_RANGE + E.EPS)
-	print("PASS: runtime station claims, stable target IDs and civilian docking")
+	var fighter_id: int = state["next_id"]
+	state["next_id"] = fighter_id + 1
+	site["yards"][0]["job"] = fighter_id
+	var yard_point: Vector2 = E.shipyard_position(state, index, 0, float(state["elapsed"]))
+	freighter["position"] = yard_point
+	E._finish(state, index, site, {"id": fighter_id, "kind": "fighter", "population_allocated": 1.0})
+	site["yards"][0]["job"] = -1
+	var fighter: Dictionary = state["ships"].back()
+	assert(fighter["origin"] == index and region["systems"].has(fighter["at"]))
+	assert((fighter["position"] as Vector2).distance_to(yard_point) >= E.SHIP_CLEARANCE)
+	var damage_point: Vector2 = point.move_toward(center, E.STATION_REPAIR_RANGE + 180.0)
+	fighter["position"] = damage_point
+	fighter["hp"] *= 0.5
+	var damaged_hp: float = fighter["hp"]
+	E.step(state, 0.1)
+	assert(fighter.get("repair_site", -1) == index)
+	for step in range(100):
+		E.step(state, 0.1)
+		if float(fighter["hp"]) > damaged_hp and (fighter["position"] as Vector2).distance_to(point) <= E.STATION_REPAIR_RANGE + 0.01:
+			break
+	assert((fighter["position"] as Vector2).distance_to(point) <= E.STATION_REPAIR_RANGE + 0.01)
+	assert(float(fighter["hp"]) > damaged_hp)
+	var combat_frame := COMBAT_FRAME.new()
+	combat_frame.station_targets[station_id] = index
+	combat_frame.damage[station_id] = E.STATION_HP
+	E._resolve_combat_damage(state, E.military_graph(state), combat_frame, state["ships"])
+	E.step(state, 0.1)
+	assert(not E.has_station(site) and site["owner"] == 0)
+	assert(state["planets"].size() == index + 1 and E.station_position(state, index, 0.0) == point)
+	assert(not E.territory_is_claimed(state, point) and not E.service_targets(state).has(station_id))
+	assert(fighter.get("repair_site", -1) != index)
+	print("PASS: runtime station claims, stable targets, docking, fighter launch, repair and loss")
 
 func _test_found_station_order() -> void:
 	var map_data: Dictionary = M.generate(827, 2, "", M.DEFAULT_PIRATES, {}, M.MODE_CONQUEST, "Hub")
@@ -111,6 +143,8 @@ func _test_found_station_order() -> void:
 	var survivor: Dictionary = surviving[0]
 	survivor["position"] = anchor_point.move_toward(center, 400.0)
 	survivor["cargo"]["Metals"] = 5.0
+	assert(not E.authority_colonize_for(state, 1, int(survivor["id"]), anchor))
+	assert(not E.authority_unit_orders_for(state, 1, [{"ids": [survivor["id"]], "order": {"kind": "colonize", "target": anchor}}], false))
 	assert(E.authority_unit_orders_for(state, 1, [{"ids": [survivor["id"]], "order": {"kind": "found_station", "target": anchor, "point": anchor_point + Vector2(120, 50)}}], false))
 	assert(E.unit_order_point(state, E.military_graph(state), survivor, survivor["unit_order"]) == anchor_point)
 	for tick in range(45):

@@ -1,5 +1,7 @@
 # Solarchy — completed work
 
+- v0.243.43: Verified fighter launch clearance, physical repair and station loss at a runtime site without treating its record ID as a navigation node. Capability-enabled matches reject the old Colonize controls and authority paths.
+
 - v0.243.42: Added an opt-in Hub/Ring generator variant with one star per region. Verified both skirmish modes keep the original gate topology, ore, and asteroid IDs and can start the simulation. Verified an AI Colony Ship completes a deep-space foundation when no star is available. No live game uses the variant yet.
 
 - v0.243.41: Wired the capability-gated Found Station command and fog-safe placement ghost. Appended sites render and select as stations rather than stars. Verified authority command dispatch and rendered match lifecycle at 1280x800 and 1024x680.

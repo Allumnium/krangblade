@@ -4396,16 +4396,22 @@ static func _launch_position_clear(state: Dictionary, point: Vector2) -> bool:
 
 static func _free_launch_position(state: Dictionary, node: int, origin: Vector2, preferred: Vector2, id: int) -> Vector2:
 	var graph: Dictionary = military_graph(state)
-	if sector_contains(graph, node, preferred) and _launch_position_clear(state, preferred):
+	var runtime_site: bool = node >= navigation_system_count(state["map"])
+	var region: int = _site_region(state, node) if runtime_site else -1
+	var allowed := func(point: Vector2) -> bool:
+		if runtime_site:
+			return region >= 0 and REGIONAL_TOPOLOGY.region_at(state["map"], point) == region
+		return sector_contains(graph, node, point)
+	if allowed.call(preferred) and _launch_position_clear(state, preferred):
 		return preferred
-	if sector_contains(graph, node, origin) and _launch_position_clear(state, origin):
+	if allowed.call(origin) and _launch_position_clear(state, origin):
 		return origin
 	for ring in range(1, 7):
 		var radius: float = float(ring) * SHIP_CLEARANCE * 1.1
 		for slot in range(12 * ring):
 			var angle: float = float(id) * 2.399963 + TAU * float(slot) / float(12 * ring)
 			var candidate: Vector2 = origin + Vector2.from_angle(angle) * radius
-			if sector_contains(graph, node, candidate) and _launch_position_clear(state, candidate):
+			if allowed.call(candidate) and _launch_position_clear(state, candidate):
 				return candidate
 	# Extremely crowded or narrow sectors use the regular collision pass.
 	return origin
@@ -4496,7 +4502,17 @@ static func _launch_finished_hull(state: Dictionary, index: int, p: Dictionary, 
 			rally = p["yards"][slot].get("rally", {})
 			break
 	launch = _free_launch_position(state, index, launch, launch + (item.get("spawn_offset", Vector2.ZERO) as Vector2), int(item["id"]))
-	state["ships"].append({"id": int(item["id"]), "kind": str(item["kind"]), "owner": int(p["owner"]), "origin": index, "at": index,
+	var at: int = index
+	if p.has("deep_space_position") and item["kind"] in MILITARY_KINDS:
+		var region: int = _site_region(state, index)
+		var candidates: Array = state["map"]["regions"][region]["systems"] if region >= 0 else range(navigation_system_count(state["map"]))
+		var nearest: float = INF
+		for node in candidates:
+			var distance: float = launch.distance_squared_to(state["map"]["points"][node])
+			if distance < nearest:
+				nearest = distance
+				at = int(node)
+	state["ships"].append({"id": int(item["id"]), "kind": str(item["kind"]), "owner": int(p["owner"]), "origin": index, "at": at,
 		"position": launch, "heading": Vector2.UP, "navigation_target": launch,
 		"route": [], "leg": 0.0, "source": -1, "dest": -1, "hp": ship_max_hp(str(item["kind"])), "crew": float(item.get("population_allocated", 0.0)), "cargo": empty_stock(), "field": -1, "mining_mode": "idle", "field_leg": 0.0})
 	if not bool(item.get("starting_fleet", false)):
@@ -11095,7 +11111,7 @@ static func _valid_targeted_unit_order(state: Dictionary, graph: Dictionary, shi
 		"salvage":
 			return not append and can_recover_campaign_wreck(ship, state.get("salvage", {}).get(target, {}))
 		"colonize":
-			return not colony_path(state, owner, ship, target).is_empty()
+			return not station_founding_enabled(state) and not colony_path(state, owner, ship, target).is_empty()
 		"collect":
 			return _science_target_valid(state, graph, ship, target)
 		"mine":
@@ -18281,9 +18297,14 @@ static func _nearest_repair_site(state: Dictionary, graph: Dictionary, ship: Dic
 			continue
 		if not _cached_repair_site_safe(state, graph, int(ship["owner"]), site, safety, threat_cells):
 			continue
-		if not paths.has(site):
-			paths[site] = _military_paths(graph, site)
-		var approach: float = float(_military_approach(graph, ship, paths[site])["distance"])
+		var approach: float
+		if state["planets"][site].has("deep_space_position"):
+			var speed: float = base_ship_speed(str(ship["kind"]))
+			approach = _civilian_known_cost(state, int(ship["owner"]), position, station_position(state, site, float(state["elapsed"])), speed) * speed
+		else:
+			if not paths.has(site):
+				paths[site] = _military_paths(graph, site)
+			approach = float(_military_approach(graph, ship, paths[site])["distance"])
 		if approach < distance:
 			best = site
 			distance = approach
@@ -18366,7 +18387,11 @@ static func _prepare_withdrawals(state: Dictionary, graph: Dictionary) -> void:
 			continue
 		ship.erase("repair_ship")
 		ship["repair_site"] = site
-		if int(ship.get("dest", -1)) != site or ((ship["route"] as Array).is_empty() and int(ship["at"]) != site):
+		if state["planets"][site].has("deep_space_position"):
+			ship["route"] = []
+			ship["leg"] = 0.0
+			ship["dest"] = -1
+		elif int(ship.get("dest", -1)) != site or ((ship["route"] as Array).is_empty() and int(ship["at"]) != site):
 			var nav: Dictionary = _manual_nav(state, graph, ship, site)
 			_redirect_fighter(nav["graph"], ship, site, _military_paths(nav["graph"], site))
 
@@ -18385,12 +18410,17 @@ static func _work_withdrawal(state: Dictionary, graph: Dictionary, ship: Diction
 		# Actual repair remains the provider's normal authoritative beam work.
 		return
 	var site: int = int(ship["repair_site"])
-	if not (ship["route"] as Array).is_empty():
-		_move({"map": graph}, ship, dt, station_position(state, site, float(state["elapsed"])), site, STATION_REPAIR_RANGE)
-		return
-	if int(ship["at"]) != site:
-		return
 	var dock: Vector2 = station_position(state, site, float(state["elapsed"]))
+	var runtime_site: bool = state["planets"][site].has("deep_space_position")
+	if runtime_site:
+		if _regional_travel(state["map"], ship, dock, dt):
+			return
+	else:
+		if not (ship["route"] as Array).is_empty():
+			_move({"map": graph}, ship, dt, dock, site, STATION_REPAIR_RANGE)
+			return
+		if int(ship["at"]) != site:
+			return
 	var distance: float = 0.0
 	if (ship["position"] as Vector2).distance_to(dock) > STATION_REPAIR_RANGE:
 		var berth: Vector2 = _waiting_berth(state, ship, dock, STATION_REPAIR_RANGE, dock.direction_to(ship["position"]))
@@ -18413,7 +18443,7 @@ static func _work_withdrawal(state: Dictionary, graph: Dictionary, ship: Diction
 		# Normal dispatch resumes the latest allocation or AI reserve order.
 		ship["dest"] = -1
 		if bool(ship.get("holding", false)):
-			ship["operation_target"] = int(ship.get("hold_sector", site))
+			ship["operation_target"] = int(ship.get("hold_sector", ship["at"] if runtime_site else site))
 
 static func _order_operation_ship(graph: Dictionary, ship: Dictionary, goal: int, paths: Dictionary) -> void:
 	if ship.get("unit_order", {}).get("kind", "") == "follow" or _salvage_active(ship) or ship.has("cargo_order") or ship.has("attack_order") or int(ship.get("dest", -1)) == goal:
@@ -19154,7 +19184,7 @@ static func _authority_active_player(state: Dictionary, id: int) -> bool:
 
 # The same command implementations serve synchronous and worker modes.
 static func authority_colonize_for(state: Dictionary, id: int, ship_id: int, target: int) -> bool:
-	if not campaign_allows(state, id, "construction"):
+	if station_founding_enabled(state) or not campaign_allows(state, id, "construction"):
 		return false
 	if not _authority_active_player(state, id):
 		return false

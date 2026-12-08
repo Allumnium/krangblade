@@ -2,7 +2,7 @@
 
 Observations and proposals are not approved work; agreed tasks belong in [TODO.md](TODO.md). [THOUGHTS_ARCHIVE.md](THOUGHTS_ARCHIVE.md) preserves resolved observations, superseded designs and consolidated version history. Older notes below can still contain useful open questions; their historical version and validation status do not describe current main.
 
-- Runtime station sites: field orders now retain their generated IDs, but the launch clearance and automatic repair paths still pass station record indices into the military graph. On a sparse map those indices can identify asteroid fields instead. Resolve a graph waypoint separately and verify launch, repair and loss before enabling Found Station. Terrain changes are deferred.
+- Runtime station sites: launch and automatic repair no longer use station record indices as military graph nodes. Audit remaining references in manual services and orders that use a fallback home after loss. Terrain changes are deferred.
 
 - Terrain proposals (not approved): Solar trade winds could create one-way shortcuts without blocking movement. Consider exposed stellar coronae (shield recovery), ionized shelves (shield cover), or gravity shallows (slower heavy hulls) as distinct alternatives to nebula concealment. Prototype only one rule at a time and compare large-fleet costs against clear space.
 
