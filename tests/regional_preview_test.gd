@@ -17,6 +17,7 @@ func _run() -> void:
 			assert(map_data == M.generate(827, 2, preset, M.DEFAULT_PIRATES, {}, mode))
 	assert(not M.generate(827, 2, M.DEFAULT_LAYOUT).has("regions"))
 	assert(not M.tutorial_opening(827).has("regions"))
+	_test_nebula_minimum_width()
 	_test_generated_nebulae()
 	_test_nebula_effects()
 	_test_combat_stance()
@@ -30,6 +31,8 @@ func _run() -> void:
 	assert(session.economy["map"]["regional_preset"] == "Hub")
 	assert(session.economy["fog_of_war"])
 	var state: Dictionary = session.economy
+	# Keep the opposing player out of the destination while testing unsurveyed orders.
+	state["ai_players"].erase(2)
 	var craft: Dictionary = state["ships"][3]
 	var gate: Dictionary = state["map"]["gates"][0]
 	craft["position"] = gate["position"]
@@ -134,6 +137,24 @@ func _test_generated_nebulae() -> void:
 	print("Procedural clouds: %d total, %d between stars on %d of 16 maps" % [cloud_count, between_stars, maps_with_interstellar_clouds])
 	assert(between_stars >= cloud_count * 0.08 and maps_with_interstellar_clouds >= 8 and has_concave_cloud)
 	assert(M.generate(827, 4, "Hub")["nebulae"] != M.generate(828, 4, "Hub")["nebulae"])
+
+func _test_nebula_minimum_width() -> void:
+	var mask := BitMap.new()
+	var dimensions := Vector2i(62, 38)
+	mask.create(dimensions)
+	mask.set_bit_rect(Rect2i(4, 9, 17, 17), true)
+	mask.set_bit_rect(Rect2i(36, 9, 17, 17), true)
+	mask.set_bit_rect(Rect2i(21, 15, 15, 5), true)
+	mask.set_bit_rect(Rect2i(48, 4, 3, 5), true)
+	mask.set_bit_rect(Rect2i(6, 28, 34, 5), true)
+	var opened := M._open_nebula_mask(mask)
+	assert(opened.get_bit(12, 17) and opened.get_bit(44, 17))
+	assert(not opened.get_bit(28, 17) and not opened.get_bit(49, 5) and not opened.get_bit(23, 30))
+	assert(opened.opaque_to_polygons(Rect2i(Vector2i.ZERO, dimensions), 1.1).size() == 2)
+	for y in range(dimensions.y):
+		for x in range(dimensions.x):
+			assert(not opened.get_bit(x, y) or mask.get_bit(x, y), "Opening cannot add gas back to carved clearances.")
+	print("PASS: minimum nebula width removes thin bands, bridges and tails without filling clearances")
 
 func _outline_area(outline: PackedVector2Array) -> float:
 	var area := 0.0

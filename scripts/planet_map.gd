@@ -62,6 +62,7 @@ const MAX_CRYSTAL_SHARE: float = 0.2
 const NEBULA_STAR_CLEARANCE: float = 0.30
 const NEBULA_HOME_CLEARANCE: float = 0.46
 const NEBULA_MIN_AREA: float = 0.09
+const NEBULA_WIDTH_RADIUS_CELLS: int = 3
 
 static func valid_layout(layout: String) -> bool:
 	return LAYOUTS.has(layout)
@@ -419,6 +420,7 @@ static func _trace_nebulae(clouds: Array, noise: FastNoiseLite, bounds: Rect2, r
 		_clear_nebula_disk(mask, origin, cell, points[index], clearance)
 	for gate: Dictionary in map_data.get("gates", []):
 		_clear_nebula_disk(mask, origin, cell, gate["position"], REGIONAL.ASSEMBLY_RADIUS)
+	mask = _open_nebula_mask(mask)
 	for outline: PackedVector2Array in mask.opaque_to_polygons(Rect2i(Vector2i.ZERO, dimensions), 1.1):
 		for i in range(outline.size()):
 			outline[i] = origin + outline[i] * cell
@@ -445,6 +447,34 @@ static func _trace_nebulae(clouds: Array, noise: FastNoiseLite, bounds: Rect2, r
 		var cloud := {"center": center, "radius": radius + 0.1, "outline": outline}
 		if _nebula_is_clear(cloud, map_data, spacing):
 			clouds.append(cloud)
+
+static func _open_nebula_mask(mask: BitMap) -> BitMap:
+	# Keep the union of disks that fit entirely in the carved mask.
+	var radius: int = NEBULA_WIDTH_RADIUS_CELLS
+	var dimensions := mask.get_size()
+	var opened := BitMap.new()
+	opened.create(dimensions)
+	var disk_rows := PackedInt32Array()
+	for dy in range(-radius, radius + 1):
+		disk_rows.append(floori(sqrt(float(radius * radius - dy * dy))))
+	for y in range(radius, dimensions.y - radius):
+		for x in range(radius, dimensions.x - radius):
+			if not mask.get_bit(x, y):
+				continue
+			var fits: bool = true
+			for row in range(disk_rows.size()):
+				var half: int = disk_rows[row]
+				for dx in range(-half, half + 1):
+					if not mask.get_bit(x + dx, y + row - radius):
+						fits = false
+						break
+				if not fits:
+					break
+			if fits:
+				for row in range(disk_rows.size()):
+					var half: int = disk_rows[row]
+					opened.set_bit_rect(Rect2i(x - half, y + row - radius, 2 * half + 1, 1), true)
+	return opened
 
 static func _clear_nebula_disk(mask: BitMap, origin: Vector2, cell: float, point: Vector2, clearance: float) -> void:
 	var center := (point - origin) / cell
