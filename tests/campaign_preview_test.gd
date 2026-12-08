@@ -339,8 +339,21 @@ func _test_narrows_sortie() -> void:
 		return mission["flags"].has("wreck_secured")
 	assert(_wait_for_flight(state, clear_wreck), "Escort could not secure the wreck; fighter=%s, freighter=%s, raider=%s" % [fighter["hp"], freighter["hp"], raider["hp"]])
 	var wreck_id: int = mission["radio_state"]["wreck_id"]
+	var flanker_id: int = mission["radio_state"]["narrows_flanker_id"]
+	var flanker: Dictionary = state["ships"].filter(func(ship: Dictionary) -> bool: return ship["id"] == flanker_id)[0]
+	assert(flanker["pirate_target"] == freighter["id"] and messages[-1]["line_id"] == "act1_ch02_radio_flank")
+	var loading := {"ids": [freighter["id"]], "order": {"kind": "salvage", "target": wreck_id}}
+	var exposed: Dictionary = state.duplicate(true)
+	var cargo_ship: Dictionary = exposed["ships"][1]
+	var cargo_hp: float = cargo_ship["hp"]
+	assert(_flight_order(exposed, dock) and ECON.authority_unit_orders_for(exposed, 1, [loading], false))
+	var attacked := func() -> bool:
+		return float(cargo_ship["hp"]) < cargo_hp - 0.1 and not exposed["campaign_mission"]["radio_state"].has("narrows_patrol_ids")
+	assert(_wait_for_flight(exposed, attacked), "The flanker did not threaten an exposed freighter before the Imperial patrol arrived.")
+	var flight_ids: Array = [fighter["id"], escorts[0]["id"], escorts[1]["id"]]
+	assert(ECON.authority_unit_orders_for(state, 1, [{"ids": flight_ids, "order": escort["order"]}], false))
 	assert(not ECON.authority_unit_orders_for(state, 1, [{"ids": [fighter["id"]], "order": {"kind": "salvage", "target": wreck_id}}], false))
-	assert(ECON.authority_unit_orders_for(state, 1, [{"ids": [freighter["id"]], "order": {"kind": "salvage", "target": wreck_id}}], false))
+	assert(ECON.authority_unit_orders_for(state, 1, [loading], false))
 	assert(not mission["radio_state"].has("narrows_patrol_ids"))
 	assert(_wait_for_flight(state, func() -> bool: return mission["flags"].has("records_loaded")), "Tractor did not recover the convoy cargo.")
 	assert(state["match_result"].is_empty() and ECON.cargo_total(freighter) > 0.0)
@@ -349,17 +362,15 @@ func _test_narrows_sortie() -> void:
 	assert(messages[-2]["line_id"] == "act1_ch02_radio_intercept")
 	var restored: Dictionary = bytes_to_var(var_to_bytes(state))
 	_test_narrows_wide_return(restored, route, freighter["id"], patrol_ids)
-	var flight_ids: Array = [fighter["id"], escorts[0]["id"], escorts[1]["id"]]
-	assert(ECON.authority_unit_orders_for(state, 1, [{"ids": flight_ids, "order": escort["order"]}], false))
 	var fought := func() -> bool:
-		if ECON.relic_missile_target(state, fighter) in patrol_ids:
+		if ECON.relic_missile_target(state, fighter) in patrol_ids + [flanker_id]:
 			ECON.authority_unit_orders_for(state, 1, [missile], false)
 		return state["match_result"].get("reason") == "campaign_complete"
 	assert(_wait_for_flight(state, fought), "The screened breakthrough didn't reach Ash Reach: %s" % [freighter])
 	assert(ECON.cargo_total(freighter) <= ECON.EPS and state["time_speed"] == 0)
 	assert(state["ships"].any(func(ship: Dictionary) -> bool: return ship["id"] in patrol_ids and ship["hp"] < ECON.hull_max_hp(ship)) or state["ships"].filter(func(ship: Dictionary) -> bool: return ship["id"] in patrol_ids).size() < 2,
 		"Direct return did not engage the patrol.")
-	print("PASS: contested Narrows, stationless loan, wreck recovery, breakthrough and wide return")
+	print("PASS: contested Narrows, stationless loan, recovery flanker, breakthrough and wide return (%.1f simulated seconds direct)" % state["elapsed"])
 
 func _test_narrows_wide_return(state: Dictionary, route: Dictionary, freighter_id: int, patrol_ids: Array) -> void:
 	var freighter: Dictionary = state["ships"].filter(func(ship: Dictionary) -> bool: return ship["id"] == freighter_id)[0]

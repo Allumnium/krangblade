@@ -156,5 +156,7 @@ static func campaign_progress() -> Dictionary:
 	var result := _read(_path("campaign"), false)
 	return {"chapter": 1} if result.is_empty() else result
 
-static func save_campaign_progress(chapter: int) -> bool:
-	return _write(_path("campaign"), {"kind": "campaign"}, {"chapter": chapter})
+static func advance_campaign_progress(completed_chapter: int, fleet: Array) -> bool:
+	if campaign_progress().get("chapter") != completed_chapter:
+		return false
+	return _write(_path("campaign"), {"kind": "campaign"}, {"chapter": completed_chapter + 1, "fleet": fleet})

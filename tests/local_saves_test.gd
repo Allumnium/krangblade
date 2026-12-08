@@ -131,8 +131,22 @@ func _campaign() -> bool:
 	mission = state["campaign_mission"]
 	if not _check(mission["flags"]["rescue_available"] and mission["objectives"][1]["status"] == "active" and state["match_result"].is_empty(), "Checkpoint lost mission progress or loaded the failure."):
 		return false
+	var flagship: Dictionary = state["ships"][0]
+	flagship.merge({"kind": "fighter", "campaign_unit": "fighter_marcus", "hp": 9.0, "relic_missiles": 1,
+		"flagship_level": 2, "flagship_upgrades": ["test_upgrade"]}, true)
+	var flagship_id: int = flagship["id"]
+	var wing: Dictionary = ECON._launch_campaign_hull(state, 0, "fighter", "", Vector2(500, 0), 1)
+	var lost: Dictionary = ECON._launch_campaign_hull(state, 0, "fighter", "", Vector2(650, 0), 1)
+	var neutral: Dictionary = ECON._launch_campaign_hull(state, 0, "ship", "rescue_transport", Vector2(800, 0), 2)
+	lost["hp"] = 0.0
+	var wing_id: int = wing["id"]
 	state["match_result"] = {"reason": "campaign_complete", "team": 1, "winner": 1}
 	if not _check(await _wait_for(func() -> bool: return session.campaign_progress().get("chapter") == 2), "Victory did not persist the next chapter."):
+		return false
+	var saved_fleet: Array = session.campaign_progress()["fleet"]
+	if not _check(saved_fleet.map(func(entry: Dictionary) -> int: return entry["id"]) == [flagship_id, wing_id]
+			and session.campaign_progress()["ship_counts"] == {"fighter": 2},
+			"Campaign progress did not keep exactly the surviving owned ships; lost %d and civilian %d must stay behind." % [lost["id"], neutral["id"]]):
 		return false
 	if not _check(session.next_campaign_briefing_chapter() == 2 and session.open_next_campaign_briefing().is_empty(), "The unlock did not hand off to Chapter 2."):
 		return false
@@ -143,7 +157,9 @@ func _campaign() -> bool:
 		return false
 	await scene_changed
 	session.economy["match_result"] = {"reason": "campaign_complete", "team": 1, "winner": 1}
-	if not _check(session.next_campaign_briefing_chapter() == 0, "Replaying an older mission offered to start the next mission."):
+	session._update_campaign_save()
+	if not _check(session.next_campaign_briefing_chapter() == 0 and session.campaign_progress()["fleet"] == saved_fleet
+			and not SAVES.advance_campaign_progress(1, []), "Replaying an older mission could advance or overwrite the fleet."):
 		return false
 	session.leave_solo()
 	await scene_changed
@@ -157,7 +173,13 @@ func _campaign() -> bool:
 		return false
 	await scene_changed
 	var narrows: Dictionary = session.economy
-	if not _check(narrows["map"].has("campaign_narrows") and narrows["ships"].size() == 1 and narrows["ships"][0]["campaign_unit"] == "fighter_marcus", "Restored Chapter 2 lost the authored map or starting fighter."):
+	var carried: Dictionary = narrows["ships"][0]
+	if not _check(narrows["map"].has("campaign_narrows") and narrows["ships"].size() == 2
+			and carried["campaign_unit"] == "fighter_marcus" and carried["campaign_hull_id"] == flagship_id
+			and absf(float(carried["hp"]) - float(saved_fleet[0]["hp"])) < 0.1
+			and carried["relic_missiles"] == 1 and carried["flagship_level"] == 2
+			and carried["flagship_upgrades"] == ["test_upgrade"] and narrows["ships"][1]["campaign_hull_id"] == wing_id
+			and not carried.has("regional_jump_sequence"), "Restored Chapter 2 did not preserve the fleet: %s" % [ECON.campaign_survivors(narrows)]):
 		return false
 	var home: int = narrows["map"]["campaign_narrows"]["home_system"]
 	var dock: Vector2 = ECON.station_position(narrows, home, narrows["elapsed"])
@@ -175,7 +197,8 @@ func _campaign() -> bool:
 	narrows = session.economy
 	var radio: Dictionary = narrows["campaign_mission"]["radio_state"]
 	var escorts: Array = narrows["ships"].filter(func(ship: Dictionary) -> bool: return ship.get("campaign_unit") == "narrows_escort")
-	if not _check(narrows["ships"].size() == 5 and escorts.size() == 2 and narrows["ships"][1]["campaign_unit"] == "narrows_freighter"
+	var freighters: Array = narrows["ships"].filter(func(ship: Dictionary) -> bool: return ship.get("campaign_unit") == "narrows_freighter")
+	if not _check(narrows["ships"].size() == 6 and escorts.size() == 2 and freighters.size() == 1
 			and radio["narrows_raider_id"] == narrows["ships"][-1]["id"] and not radio.has("narrows_patrol_ids"),
 			"The restored agreement duplicated or lost the loan, raider or patrol trigger."):
 		return false
@@ -210,4 +233,14 @@ func _campaign() -> bool:
 	session.set_process(true)
 	session.leave_solo()
 	await scene_changed
-	return true
+	if not _check(SAVES._write(SAVES.directory.path_join("campaign.solsave"), {"kind": "campaign"}, {"chapter": 2})
+			and session.start_campaign(2), "Chapter-only legacy progress did not launch Chapter 2."):
+		return false
+	await scene_changed
+	var legacy_fleet: Array = session.economy["ships"]
+	var legacy_ok: bool = _check(legacy_fleet.size() == 1 and legacy_fleet[0]["campaign_unit"] == "fighter_marcus"
+			and legacy_fleet[0]["relic_missiles"] == ECON.CAMPAIGN_MISSION.MISSILE_CAPACITY,
+			"Legacy progress lost the original Chapter 2 starting loadout.")
+	session.leave_solo()
+	await scene_changed
+	return legacy_ok

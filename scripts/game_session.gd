@@ -154,11 +154,11 @@ func _sanitize_name(value: String) -> String:
 func start_tutorial() -> bool:
 	return start_solo(1, [], [], 827, MAP.DEFAULT_LAYOUT, RULES.MODE_RTS, MAP.DEFAULT_PIRATES, {}, true)
 
-func start_campaign_preview(chapter: int) -> bool:
+func start_campaign_preview(chapter: int, fleet: Array = []) -> bool:
 	if chapter < 1 or chapter > 8 or phase != "offline":
 		return false
 	var spec: Dictionary = ECONOMY.CAMPAIGN_MISSION.definition(chapter)
-	return start_solo(1, spec["opponents"], [], spec["seed"], spec["layout"], RULES.MODE_CONQUEST, MAP.DEFAULT_PIRATES, spec["settings"], false, chapter)
+	return start_solo(1, spec["opponents"], [], spec["seed"], spec["layout"], RULES.MODE_CONQUEST, MAP.DEFAULT_PIRATES, spec["settings"], false, chapter, fleet)
 
 func campaign_progress() -> Dictionary:
 	var progress: Dictionary = SAVES.campaign_progress()
@@ -167,13 +167,22 @@ func campaign_progress() -> Dictionary:
 	var chapter: Variant = progress.get("chapter")
 	if not chapter is int or chapter < 1 or chapter > ECONOMY.CAMPAIGN_MISSION.PLAYABLE_CHAPTERS + 1:
 		return {"error": "Campaign progress is not supported."}
+	if progress.has("fleet") and (chapter == 1 or not ECONOMY.valid_campaign_fleet(progress["fleet"])):
+		return {"error": "Campaign fleet is damaged or incompatible."}
+	if progress.has("fleet"):
+		var counts: Dictionary = {}
+		for ship: Dictionary in progress["fleet"]:
+			counts[ship["kind"]] = int(counts.get(ship["kind"], 0)) + 1
+		progress["ship_counts"] = counts
 	return progress
 
 func start_campaign(chapter: int) -> bool:
 	var progress := campaign_progress()
 	if progress.has("error") or chapter != mini(int(progress["chapter"]), ECONOMY.CAMPAIGN_MISSION.PLAYABLE_CHAPTERS):
 		return false
-	if not start_campaign_preview(chapter):
+	# The final mission can be replayed, but its victory fleet starts the next chapter, not the replay.
+	var fleet: Array = progress.get("fleet", []) if chapter == progress["chapter"] else []
+	if not start_campaign_preview(chapter, fleet):
 		return false
 	_campaign_frontier = int(progress["chapter"])
 	return true
@@ -315,7 +324,8 @@ func _update_campaign_save() -> void:
 		var next: int = campaign_preview_chapter + 1
 		if _campaign_checkpoint_key != "victory":
 			_campaign_checkpoint_key = "victory"
-			var success: bool = SAVES.save_campaign_progress(next)
+			var fleet: Array = ECONOMY.campaign_survivors(economy)
+			var success: bool = ECONOMY.valid_campaign_fleet(fleet) and SAVES.advance_campaign_progress(campaign_preview_chapter, fleet)
 			if success:
 				_campaign_frontier = next
 			else:
@@ -328,7 +338,7 @@ func _update_campaign_save() -> void:
 				checkpoint_failed.emit("Could not write checkpoint.")
 
 ## Solo runs the same authoritative match simulation as a host, with no ENet peer.
-func start_solo(team: int = 1, opponent_teams: Array = [], colors: Array = [], map_seed: Variant = null, layout: String = "", mode: String = RULES.MODE_RTS, pirates: String = MAP.DEFAULT_PIRATES, settings: Dictionary = {}, tutorial: bool = false, preview_chapter: int = 0) -> bool:
+func start_solo(team: int = 1, opponent_teams: Array = [], colors: Array = [], map_seed: Variant = null, layout: String = "", mode: String = RULES.MODE_RTS, pirates: String = MAP.DEFAULT_PIRATES, settings: Dictionary = {}, tutorial: bool = false, preview_chapter: int = 0, campaign_fleet: Array = []) -> bool:
 	if preview_chapter < 0 or preview_chapter > 8 or (preview_chapter > 0 and (tutorial or mode != RULES.MODE_CONQUEST or opponent_teams.size() != (0 if preview_chapter <= ECONOMY.CAMPAIGN_MISSION.PLAYABLE_CHAPTERS else 1))):
 		return false
 	if tutorial and (not opponent_teams.is_empty() or mode != RULES.MODE_RTS):
@@ -362,7 +372,7 @@ func start_solo(team: int = 1, opponent_teams: Array = [], colors: Array = [], m
 	history.clear()
 	last_message.clear()
 	round_id = 1
-	_activate_match(players, int(randi()) if map_seed == null else int(map_seed))
+	_activate_match(players, int(randi()) if map_seed == null else int(map_seed), {}, campaign_fleet)
 	get_tree().call_deferred("change_scene_to_file", _match_scene_path())
 	return true
 
@@ -989,7 +999,7 @@ func _rpc_begin(begin_round: int, snapshot: Dictionary, map_seed: int, layout: S
 	map_settings = MAP.normalize_settings(settings)
 	_activate_match(snapshot, map_seed)
 
-func _activate_match(snapshot: Dictionary, map_seed: int, saved_state: Dictionary = {}) -> void:
+func _activate_match(snapshot: Dictionary, map_seed: int, saved_state: Dictionary = {}, campaign_fleet: Array = []) -> void:
 	_stop_authority_worker()
 	match_chat.clear()
 	last_message.clear()
@@ -1034,7 +1044,7 @@ func _activate_match(snapshot: Dictionary, map_seed: int, saved_state: Dictionar
 	diagnostic_sent_bytes = 0
 	diagnostic_received_bytes = 0
 	diagnostic_snapshot_bytes = 0
-	economy = _create_match_economy(map_seed) if saved_state.is_empty() else saved_state
+	economy = _create_match_economy(map_seed, campaign_fleet) if saved_state.is_empty() else saved_state
 	if not is_solo and multiplayer.is_server():
 		replication_map_template = (economy["map"] as Dictionary).duplicate(true)
 		replication_planet_template = _planet_template(economy["planets"])
@@ -1052,7 +1062,7 @@ func _activate_match(snapshot: Dictionary, map_seed: int, saved_state: Dictionar
 	owners_changed.emit()
 	economy_changed.emit()
 
-func _create_match_economy(map_seed: int) -> Dictionary:
+func _create_match_economy(map_seed: int, campaign_fleet: Array = []) -> Dictionary:
 	var map_data: Dictionary
 	if tutorial_active:
 		map_data = MAP.tutorial_opening(map_seed)
@@ -1080,7 +1090,7 @@ func _create_match_economy(map_seed: int) -> Dictionary:
 	state["eliminated"] = []
 	state["match_result"] = {}
 	if is_solo and campaign_preview_chapter > 0:
-		ECONOMY.initialize_campaign_mission(state)
+		ECONOMY.initialize_campaign_mission(state, campaign_fleet)
 		if campaign_preview_chapter == 1:
 			players[2] = {"name": "Meridian", "team": 2, "ready": true, "color": 2}
 		elif campaign_preview_chapter == 2:
