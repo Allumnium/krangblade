@@ -1,5 +1,7 @@
 # Solarchy — completed work
 
+- v0.244.6: Match nebulae use the same coarse world-space texture at every cloud size without changing their outlines or the title-menu effect. World gates use icons instead of labels; select one for its name and relevant status. Verified matching native gas detail, gate selection at 1024×680 and 1280×800, and two-peer ENet charge, transit and lobby return.
+
 - v0.244.5: Show available residents / owned station capacity in the top bar. Freighters prefer full market loads and require half a hold of one resource to start a sale; qualified unloads can finish below half. Verified station demographics, market batch boundaries and settlement, rendered solo at 1024×680 and 1280×800, and two-peer ENet founding.
 
 - v0.244.4: Setup previews show neutral starting locations without faction assignments or territory colors. Unexplored shows only those locations; spawn assignment and Map Knowledge rerolls remain unchanged. Verified native setup, solo launch and two-peer ENet.

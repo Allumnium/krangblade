@@ -331,6 +331,7 @@ var formation_mode: String = ""
 var formation_append: bool = false
 var formation_force_position: bool = false
 var selected_field: int = -1
+var selected_regional_gate: int = -1
 var selected_rock: int = -1
 var field_command_grid: GridContainer
 var field_commands: Dictionary = {}
@@ -3891,6 +3892,23 @@ func _refresh_field_panels(state: Dictionary) -> void:
 	if not special:
 		_refresh_field_commands(state, special)
 
+func _refresh_regional_gate_panel(state: Dictionary, gate: Dictionary) -> void:
+	var id: int = int(gate["id"])
+	ship_title.text = ECONOMY.REGIONAL_TOPOLOGY.gate_name(state["map"], gate)
+	ship_detail.text = ""
+	ship_detail.tooltip_text = ""
+	if bool(gate.get("offline", false)):
+		ship_detail.text = "Offline"
+	elif fog_state.discovered(state, _me(), "gates", id) and ECONOMY.CAMPAIGN_MISSION.blocked_gates(state).has(id):
+		ship_detail.text = "Blockaded"
+	elif not ECONOMY.regional_gate_status_ids(state, _me()).has(id) and not _fog_visible(gate["position"]):
+		ship_detail.text = "Status unknown"
+	else:
+		var deadlines: Dictionary = state.get("regional_gate_deadlines", {})
+		if deadlines.has(id):
+			ship_detail.text = "Charging · %ds" % ceili(maxf(0.0, float(deadlines[id]) - float(state["elapsed"])))
+	ship_detail.visible = not ship_detail.text.is_empty()
+
 func _task_target(state: Dictionary, target: int) -> String:
 	if target == -1:
 		return "target"
@@ -4365,12 +4383,14 @@ func _refresh() -> void:
 		selected_rock = -1
 	var field_selected: bool = selected_field >= 0 and (selected_rock >= 0 or fog_state.discovered(state, _me(), "fields", selected_field))
 	var ship_selected: bool = not ship.is_empty()
+	var gates: Array = state.get("map", {}).get("gates", [])
+	var gate_selected: bool = not ship_selected and not field_selected and selected_regional_gate >= 0 and selected_regional_gate < gates.size()
 	if not ship_selected:
 		constructor_build_open = false
 		constructor_build_grid.hide()
 	if not ship_selected and not field_selected and p.is_empty():
 		camera.following = false
-	var other_selected: bool = ship_selected or field_selected
+	var other_selected: bool = ship_selected or field_selected or gate_selected
 	var body_selected: bool = not other_selected and not p.is_empty() and selected_body >= 0 and selected_body < int(p.get("planet_count", 0))
 	if not body_selected:
 		selected_body = -1
@@ -4440,12 +4460,13 @@ func _refresh() -> void:
 	ship_detail.visible = other_selected
 	_sync_command_kind(state)
 	selection_inspector.refresh_tiles(state, selected_units, selected_ship_id, _select_tile, command_kind, _me())
+	selection_inspector.preview_slot.visible = not gate_selected
 	selection_inspector.refresh_preview(SELECTION_INSPECTOR.preview_target(state, selected_units, selected_ship_id, command_kind, _me()) if ship_selected else {})
 	if not ship_selected and not (yard_selected and not _selected_yards(state, true).is_empty() and pending_command == "rally"):
 		pending_command = ""
 		_refresh_command_mode()
-	fleet_scroll.visible = other_selected
-	fleet_overview.visible = other_selected
+	fleet_scroll.visible = ship_selected or field_selected
+	fleet_overview.visible = fleet_scroll.visible
 	field_command_grid.visible = field_selected and not civilian
 	_refresh_depot_controls(ship, phase)
 	fleet_title.visible = other_selected
@@ -4491,6 +4512,9 @@ func _refresh() -> void:
 		return
 	if field_selected:
 		_refresh_field_panels(state)
+		return
+	if gate_selected:
+		_refresh_regional_gate_panel(state, gates[selected_regional_gate])
 		return
 	if ship_selected:
 		_refresh_ship_panels(state, ship)
@@ -5116,6 +5140,7 @@ func _station_hit(point: Vector2, state: Dictionary) -> int:
 	return hit
 
 func _clear_building_selection() -> void:
+	selected_regional_gate = -1
 	global_army_selection = false
 	parked_building_types.clear()
 	selected_buildings = {}
@@ -5753,7 +5778,10 @@ func _select_at(point: Vector2, additive: bool = false, double_click: bool = fal
 		var star: int = _star_hit(point, state)
 		if star >= 0:
 			hit = star
-	selected = -1 if selected_ship_id >= 0 or selected_field >= 0 else hit
+		elif not additive:
+			var gates: Array = state["map"].get("gates", [])
+			selected_regional_gate = REGIONAL_VIEW.hit(state["map"], point, _screen_point, _fit() * camera.zoom, func(id: int) -> bool: return not bool(gates[id].get("uncharted", false)) or fog_state.discovered(state, _me(), "gates", id))
+	selected = -1 if selected_ship_id >= 0 or selected_field >= 0 or selected_regional_gate >= 0 else hit
 	if not additive and not double_click and members.size() < 2:
 		_voice_selected_ship(state)
 	camera.following = false

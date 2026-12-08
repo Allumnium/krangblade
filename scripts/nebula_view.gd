@@ -33,7 +33,7 @@ func project(origin: Vector2, world_scale: float) -> void:
 	position = origin
 	scale = Vector2.ONE * world_scale
 	for mesh: Polygon2D in get_children():
-		var strength: float = detail(mesh.scale.x * world_scale)
+		var strength: float = detail(float(mesh.get_meta("cloud_radius")) * world_scale)
 		mesh.visible = strength > 0.0
 		if mesh.visible:
 			mesh.self_modulate = Color(1.0, 1.0, 1.0, strength)
@@ -47,7 +47,7 @@ func gas_footprint() -> float:
 		var twice_area: float = 0.0
 		for i in range(polygon.size()):
 			twice_area += polygon[i].cross(polygon[(i + 1) % polygon.size()])
-		area += absf(twice_area) * 0.5 * mesh.scale.x * mesh.scale.y
+		area += absf(twice_area) * 0.5
 	return area
 
 func _add_cloud(cloud: Dictionary) -> void:
@@ -75,7 +75,7 @@ func _add_cloud(cloud: Dictionary) -> void:
 	var resolution := Vector2i((bounds.size / maxf(bounds.size.x, bounds.size.y) * 96.0).ceil()).max(Vector2i(2, 2))
 	var pixel: Vector2 = bounds.size / Vector2(resolution - Vector2i.ONE)
 	for point in outline:
-		vertices.append((point - center) / radius)
+		vertices.append(point - center)
 		uv.append((point - bounds.position) / pixel + Vector2(0.5, 0.5))
 	for i in range(0, triangle_indices.size(), 3):
 		triangles.append(PackedInt32Array([triangle_indices[i], triangle_indices[i + 1], triangle_indices[i + 2]]))
@@ -87,7 +87,7 @@ func _add_cloud(cloud: Dictionary) -> void:
 	mesh.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	mesh.color = Color(1.0, fposmod(center.x * 0.00387, 1.0), fposmod(center.y * 0.00473, 1.0))
 	mesh.position = center
-	mesh.scale = Vector2.ONE * radius
+	mesh.set_meta("cloud_radius", radius)
 	mesh.material = gas_material
 	add_child(mesh)
 	if foreground_material != null:
