@@ -140,6 +140,8 @@
 
 ## Performance
 
+- 2026-12-08 — v0.243.27: Cut redundant detail-camera and idle weapon-effect preparation without removing the live portrait. [Matched native 400-hull captures](PERFORMANCE.md#v024327--less-duplicate-detail-camera-preparation-2026-12-08) improved stopped frame median from 23.16 to 20.87 ms; live p95 was 87.25 → 72.98 ms with varying fog cost. Native portrait click-to-follow at 1280x720 and 1024x680, import, regional solo and two-peer regional ENet passed.
+
 - 2026-12-08 — v0.243.26: Reuse ordered hostile mount neighborhoods and reject off-arc targets before visibility checks. [Dense battle batch p95](PERFORMANCE.md#v024326--dense-battle-mount-targeting-2026-12-08) fell from 533 to 264 ms at 400 starting hulls. Exact replay, focused combat, regional solo and both regional ENet peers verified; fleet-scale acceptance remains open.
 
 - 2026-12-08 — v0.243.25: Cull irrelevant polygon edges once per nebula sight stamp and retain exact line-of-sight coverage. In the 400-hull native edge capture, vision p95 fell from 131.21 to 52.02 ms and frame p95 from 143.42 to 78.88 ms. See [the matched comparison](PERFORMANCE.md#v024325--nebula-sight-edge-culling-2026-12-08).

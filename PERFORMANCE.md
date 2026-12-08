@@ -1,5 +1,18 @@
 # Fleet performance baseline
 
+## v0.243.27 — less duplicate detail-camera preparation (2026-12-08)
+
+The live detail camera retains visible hull poses and offscreen effect endpoints without copying movement metadata. Hull preparation rejects offscreen bodies before resolving draw overrides and colors, and the portrait skips HUD computations it never displays. Idle mounts skip playback and impact-light setup.
+
+Matched native Godot 4.7.2 captures against v0.243.26 on the Windows hardware below: 400 same-owner Fighters, fog on, 1280x720, seed 827, zoom 5, 720 measured frames per capture. The station portrait stayed enabled.
+
+| Workload | Frame p50 / p95 before (ms) | Frame p50 / p95 after (ms) | Frames >16.67 ms before → after |
+| --- | ---: | ---: | ---: |
+| Simulation stopped | 23.16 / 31.36 | 20.87 / 30.72 | 612 → 516 |
+| Live threaded 1x | 31.23 / 87.25 | 27.28 / 72.98 | 717 → 673 |
+
+The live runs maintained 400 hulls. Simulation batch p95 was essentially unchanged (65.45 / 65.42 ms), and throughput was 9.66 / 9.95 batches/s. Fog vision p95 also varied (55.46 / 49.83 ms) despite no fog change, so the live frame difference is not an isolated portrait speedup. Neither capture meets the 16.7 ms frame target; client sight remains a priority.
+
 ## v0.243.26 — dense battle mount targeting (2026-12-08)
 
 Reused ordered hostile fallback neighborhoods within each combat pass and rejected out-of-arc candidates before checking region and visibility. Mounts still use exact angles and ranges, prefer valid focus, and break distance ties by lower target ID. Manual aim is unchanged.
