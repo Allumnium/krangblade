@@ -1,5 +1,7 @@
 # Solarchy — completed work
 
+- 2026-12-08 - v0.243.32: Aligned wall-node artwork and ghosts to their segments and drew fleet counts over station markers, below the HUD. Native straight, bend, endpoint and overlap checks passed at 1280x720 and 1024x680; regional solo and two-peer ENet passed.
+
 - 2026-12-08 - v0.243.31: Scaled overview icon grouping by nearby same-faction ship count. Verified small, medium and dense formations and click/double-click selection at 1280x720 and 1024x680; regional solo and two-peer ENet passed.
 
 - 2026-12-08 - v0.243.30: Reused same-cloud sight checks within each combat pass. Verified identical battle replays, regional solo and two-peer ENet; 400-hull cloud-edge batch p95 improved in dense and spread formations. See [fleet benchmarks](PERFORMANCE.md).

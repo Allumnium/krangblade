@@ -3,7 +3,7 @@
 Observations and proposals are not approved work; agreed tasks belong in [TODO.md](TODO.md). [THOUGHTS_ARCHIVE.md](THOUGHTS_ARCHIVE.md) preserves resolved observations, superseded designs and consolidated version history. Older notes below can still contain useful open questions; their historical version and validation status do not describe current main.
 
 - Skirmish diagnostics: Godot's local debugger reproduced 110 warnings in the regional fixture, dropping to 97 after the screenshot fixes. Remaining diagnostics include name shadowing and incompatible ternary branches; review those in focused batches rather than disabling warnings globally.
-- Overview fleet icons: Small groups keep the tighter radius; larger groups widen it progressively. In live battles, watch for count labels jumping as moving groups cross the merge boundary or the camera zooms.
+- Overview fleet icons: Small groups keep the tighter radius; larger groups widen it progressively. Counts stay legible over station markers in the native overlap check. In live battles, watch for count labels jumping as moving groups cross the merge boundary or the camera zooms.
 
 - Save timestamps use the viewing client's current offset. Historical daylight-saving offsets can differ; keep UTC on disk so a future date-aware formatter can correct that without migrating saves.
 - Audio mix: reserve `queueAdd` for confirmed changes, not pointer activity. Evaluate other uses case by case. Compare title flyby engines and rare skirmish cues against the menu score and listen for launch chatter during dense battles before changing levels or cadence.

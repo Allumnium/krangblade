@@ -45,6 +45,8 @@ var sensor_flag_batch: MultiMeshInstance2D
 var sensor_flag_entries: Array = []
 var station_name_overlay: Control
 var structure_icon_overlay: Control
+var fleet_count_overlay: Control
+var fleet_count_entries: Array = []
 var structure_icons: Array = []
 var station_name_entries: Array = []
 var health_batch: MultiMeshInstance2D
@@ -416,6 +418,25 @@ void fragment() {
 	station_name_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	station_name_overlay.z_index = 3
 	station_name_overlay.draw.connect(_draw_station_names)
+	# Counts draw last on the world layer, under the HUD (z=4).
+	fleet_count_overlay = Control.new()
+	fleet_count_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	fleet_count_overlay.z_index = 3
+	map_canvas.add_child(fleet_count_overlay)
+	fleet_count_overlay.draw.connect(_draw_fleet_counts)
+
+func queue_fleet_count(point: Vector2, count: int, tint: Color) -> void:
+	fleet_count_entries.append([point, str(count), tint])
+
+func _draw_fleet_counts() -> void:
+	var font: Font = HUD.BODY_FONT
+	for entry in fleet_count_entries:
+		var text: String = entry[1]
+		var tint: Color = entry[2]
+		var width: float = font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
+		var point: Vector2 = (entry[0] as Vector2) - Vector2(width * 0.5, 0.0)
+		fleet_count_overlay.draw_string_outline(font, point, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, 3, Color(0.02, 0.03, 0.05, tint.a))
+		fleet_count_overlay.draw_string(font, point, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, tint)
 
 func queue_station_name(point: Vector2, name_text: String, tint: Color) -> void:
 	station_name_entries.append([point, name_text, tint])
@@ -438,6 +459,8 @@ func _draw_station_names() -> void:
 		station_name_overlay.draw_string(font, point, name_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, tint)
 
 func begin_frame() -> void:
+	fleet_count_entries.clear()
+	fleet_count_overlay.queue_redraw()
 	structure_icons.clear()
 	structure_icon_overlay.queue_redraw()
 	station_connector_segments.clear()
