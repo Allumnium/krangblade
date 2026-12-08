@@ -9015,7 +9015,7 @@ static func supports_autocast(ship: Dictionary, mode: String) -> bool:
 	if colony_morphing(ship):
 		return false
 	match mode:
-		"aggressive": return not is_static_structure(ship) and armed(ship)
+		"aggressive": return military_hull(str(ship.get("kind", ""))) and armed(ship)
 		"explore": return ship.get("kind", "") == "scout"
 		"wander": return SHIP_KINDS.has(ship.get("kind", "")) and armada_id(ship) <= 0
 		"mine", "mine_metal", "mine_crystal": return ship.get("kind", "") == "miner"
@@ -14546,7 +14546,7 @@ static func _combat_window_may_have_hostile(state: Dictionary, frame: COMBAT_FRA
 # Orders explicitly authorizing combat override the stance, but ordinary
 # move/follow/explore orders do not. AI empires keep their strategic combat.
 static func _allows_initiative(state: Dictionary, ship: Dictionary) -> bool:
-	return bool(ship.get("aggressive_auto", false)) or _explicit_combat_initiative(state, ship)
+	return autocast_enabled(ship, "aggressive") or _explicit_combat_initiative(state, ship)
 
 static func _explicit_combat_initiative(state: Dictionary, ship: Dictionary) -> bool:
 	if state.get("ai_players", []).has(int(ship["owner"])):
@@ -14663,7 +14663,7 @@ static func _stance_rescue_target(state: Dictionary, frame: COMBAT_FRAME, ship: 
 
 static func _stance_select_target(state: Dictionary, frame: COMBAT_FRAME, ship: Dictionary, pos: Vector2, team: int, chase: bool, exploring: bool) -> int:
 	var radius: float = _stance_weapon_range(ship)
-	var aggressive: bool = bool(ship.get("aggressive_auto", false))
+	var aggressive: bool = autocast_enabled(ship, "aggressive")
 	var factor: float = _player_factor(state, int(ship["owner"]), "rank_sensor", 0.10) if military_hull(str(ship["kind"])) else 1.0
 	var vision: float = sight_radius(str(ship["kind"])) * factor
 	var sensor: float = sensor_radius(str(ship["kind"])) * factor
@@ -15053,7 +15053,7 @@ static func _combat_hull(state: Dictionary, frame: COMBAT_FRAME, ship: Dictionar
 	var exploring: bool = ship.get("kind", "") == "scout" and autocast_enabled(ship, "explore") and (bool(ship.get("unit_order", {}).get("exploration", false)) or not _unit_order_running(ship))
 	if exploring or not _explicit_combat_initiative(state, ship):
 		var chase: bool = not exploring and not moving_only and _stance_can_chase(state, ship)
-		var target: int = _stance_select_target(state, frame, ship, pos, team, chase, exploring or (miner and not bool(ship.get("aggressive_auto", false))))
+		var target: int = _stance_select_target(state, frame, ship, pos, team, chase, exploring or miner)
 		_fire_stance_weapons(state, frame, ship, pos, team, hull_slot, weapon_damage, dt, target)
 		return
 	_clear_stance(ship)

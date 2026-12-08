@@ -369,6 +369,8 @@ var yard_queue_rows: Dictionary = {}
 var command_card: GridContainer
 var command_buttons: Dictionary = {}
 var pending_command: String = ""
+var _disband_confirmation: Array[int] = []
+var _disband_icon: TextureRect
 var wall_drag_start: Vector2 = Vector2.INF
 var wall_drag_end: Vector2 = Vector2.INF
 var fleet_cargo: HBoxContainer
@@ -1685,19 +1687,7 @@ func _layout_command_grids() -> void:
 				face = slot.get_child(0)
 			if not face is Button or not face.has_meta("caption"):
 				continue
-			var caption: Label = face.get_meta("caption")
-			var lines := caption.text.split("\n")
-			var font_size := 11
-			while font_size > 8:
-				var fits := true
-				for line in lines:
-					if HUD.BODY_FONT.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x > slot_width - 4.0:
-						fits = false
-						break
-				if fits:
-					break
-				font_size -= 1
-			caption.add_theme_font_size_override("font_size", font_size)
+			_fit_command_caption(face.get_meta("caption"), slot_width)
 	if is_instance_valid(station_trade_back):
 		station_trade_back.custom_minimum_size = Vector2(slot_width, 36.0)
 	selection_inspector.layout(console_center, building_group_grid)
@@ -3210,7 +3200,7 @@ func _build_command_card(parent: VBoxContainer) -> void:
 	warp.hide()
 	warp.get_parent().hide()
 	var disband: Button = _command_slot("disband", "Disband selected owned ships · they leave with their cargo and crew and become pirates. No refund.", _disband_selected, command_card.get_child(13))
-	command_card_ui.set_face(disband, "Disband", command_card_ui.icon("disband"))
+	_disband_icon = command_card_ui.set_face(disband, "Disband", command_card_ui.icon("disband"))
 	command_card_ui.set_hint(disband, "Disband selected owned ships · they leave with their cargo and crew and become pirates. No refund.")
 	disband.toggle_mode = false
 	disband.hide()
@@ -3465,6 +3455,9 @@ func _refresh_command_mode() -> void:
 	var explore: Button = command_buttons["auto_explore"]
 	explore.disabled = _autocast_units(_state(), "explore").is_empty()
 	_layout_fleet_card(_state())
+	var disband: Button = command_buttons["disband"]
+	if not _disband_confirmation.is_empty() and (not disband.is_visible_in_tree() or not pending_command.is_empty() or _disband_confirmation != _selected_owned_units(_state(), true)):
+		_set_disband_confirmation([])
 	if hotkeys.mode == "Grid":
 		hotkeys.sync_bindings(command_card_ui)
 	if direct_control_id >= 0:
@@ -3557,14 +3550,49 @@ func _disband_selected() -> void:
 	var owned: Array[int] = _selected_owned_units(_state(), true)
 	for craft in _state().get("ships", []):
 		if owned.has(int(craft["id"])) and not ECONOMY.campaign_unit_disbandable(craft):
+			_set_disband_confirmation([])
 			return
 	if owned.is_empty():
+		_set_disband_confirmation([])
 		return
 	pending_command = ""
+	if _disband_confirmation != owned:
+		_set_disband_confirmation(owned)
+		_refresh_command_mode()
+		return
+	_set_disband_confirmation([])
 	sound_mixer.play_cue("order")
 	_voice_disband(owned)
 	session.call("request_disband", owned)
 	_refresh_command_mode()
+
+func _set_disband_confirmation(ids: Array[int]) -> void:
+	if _disband_confirmation == ids:
+		return
+	_disband_confirmation = ids
+	var button: Button = command_buttons["disband"]
+	var caption: Label = button.get_meta("caption")
+	var confirming: bool = not ids.is_empty()
+	caption.text = "Confirm\nDisband" if confirming else "Disband"
+	_disband_icon.visible = not confirming
+	caption.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	caption.size_flags_vertical = Control.SIZE_EXPAND_FILL if confirming else Control.SIZE_FILL
+	caption.add_theme_constant_override("line_spacing", -3 if confirming else 0)
+	_fit_command_caption(caption, button.size.x)
+
+func _fit_command_caption(caption: Label, slot_width: float) -> void:
+	var lines := caption.text.split("\n")
+	var font_size := 11
+	while font_size > 8:
+		var fits := true
+		for line in lines:
+			if HUD.BODY_FONT.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x > slot_width - 4.0:
+				fits = false
+				break
+		if fits:
+			break
+		font_size -= 1
+	caption.add_theme_font_size_override("font_size", font_size)
 
 func _stop_selected() -> void:
 	pending_command = ""
@@ -4729,6 +4757,7 @@ func _open_menu() -> void:
 	_show_game_menu()
 
 func _show_game_menu() -> void:
+	_set_disband_confirmation([])
 	session.call("set_solo_menu_paused", true)
 	if is_instance_valid(menu_save):
 		menu_save.disabled = not session.call("can_save_game")
@@ -6774,6 +6803,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if key == KEY_ESCAPE:
 		if match_menu.visible:
 			match_menu.hide()
+		elif not _disband_confirmation.is_empty():
+			_set_disband_confirmation([])
 		elif not pending_command.is_empty() or formation_button != 0 or selecting_units:
 			formation_button = 0
 			selecting_units = false
@@ -7795,7 +7826,7 @@ func _draw_map_content() -> void:
 			if alpha > 0.0 and viewport_bounds.grow(100.0).has_point(at):
 				var flag_tint: Color = _overview_flag_color(int(system["owner"]))
 				world_batches.queue_ship_flag(at, WORLD_RENDER_BATCHES.STATION_FLAG_RADIUS, Color(flag_tint, alpha), WORLD_RENDER_BATCHES.FLAG_STATION)
-				world_batches.queue_station_name(at, _system_name(i), Color(flag_tint, alpha))
+				world_batches.queue_station_name(at - Vector2(0, structure_view.station_name_lift()), _system_name(i), Color(flag_tint, alpha))
 		structure_view.draw_shipyards(station_view, i, tint, structure_time, selected, selected_yard, building_selection_kind, selected_buildings)
 		structure_view.draw_attachments(station_view, i, tint, structure_time, selected_buildings if building_selection_kind == "attachment" else {}, show_port_markers and i == selected)
 	var pose_overrides: Dictionary = {}

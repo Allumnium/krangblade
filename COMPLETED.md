@@ -8,10 +8,12 @@
 
 ## Stations
 
+- 2026-12-08 - v0.243.8: Kept overview markers on the rotating port bearings, clear of station names. Verified native drawing and overview/detail picking at 1024x680 and 1280x800.
 - 2026-12-08 - v0.242.1: Trialed stations fixed over their stars while the hulls and ports still rotate. Verified colony deployment, mining and docking, native rendering and picking, and two-peer save restore. Kept the trial in its own change for easy reversion.
 
 ## Menu and saved games
 
+- 2026-12-08 - v0.243.8: Limited the stance toggle to combat hulls and made Disband confirm on the same button. Verified Harvester authority rejection and legacy flags, native multi-ship confirmation with Escape and selection cancellation, and two-peer regional ENet.
 - 2026-12-08 - v0.243.7: Matched command-card highlights and cooldown shading to the button bevel, including the animated automation sweep. Verified a live right-click toggle and rendered highlights at 1024x680 and 1280x800.
 - 2026-12-08 - v0.243.5: Swept the title and subtitle glyph edges after one second, made menu focus outlines thinner and arrow-key-only, and replaced scripted flyby kills with hit-driven dogfights. Verified native title rendering at 1024×680 and 1440×900, menu input, combat and survivor departure, plus solo saves and two-peer restore.
 - 2026-12-08 - v0.243.4: Added all 30 supplied title splashes verbatim, keeping the original 30. Verified the widest of the 60 unique lines at peak pulse in native Godot at 1024×680 and 1440×900.

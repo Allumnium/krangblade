@@ -19,6 +19,7 @@ func _run() -> void:
 	assert(not M.tutorial_opening(827).has("regions"))
 	_test_generated_nebulae()
 	_test_nebula_effects()
+	_test_combat_stance()
 	var session: Node = root.get_node("GameSession")
 	session.set("threaded_authority_requested", false)
 	assert(session.start_solo(1, [2], [], 827, "Hub", R.MODE_CONQUEST))
@@ -79,6 +80,16 @@ func _run() -> void:
 	await process_frame
 	await process_frame
 	quit()
+
+func _test_combat_stance() -> void:
+	var miner := {"id": 1, "kind": "miner", "owner": 1, "aggressive_auto": true}
+	var fighter := {"id": 2, "kind": "fighter", "owner": 1}
+	var state := {"ships": [miner, fighter], "elapsed": 0.0}
+	assert(not E.set_autocast(state, 1, [1], "aggressive", true))
+	assert(not E._allows_initiative(state, miner), "A saved aggressive Harvester must remain defensive.")
+	assert(E.set_autocast(state, 1, [2], "aggressive", true))
+	assert(E._allows_initiative(state, fighter))
+	print("PASS: combat stance admission and defensive Harvesters from older saves")
 
 func _test_generated_nebulae() -> void:
 	var cloud_count := 0
