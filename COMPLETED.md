@@ -1,5 +1,7 @@
 # Solarchy — completed work
 
+- v0.244.14: Verified focused core fixtures for active repair, hull regeneration, music hysteresis, interruptible movement dispatch and sector-entry orders. Gameplay rules unchanged.
+
 - v0.244.13: Verified focused fixtures for railgun reach, attack-triggered cloak reveal, armor pricing, and the economic milestones required for tech access. Gameplay rules unchanged.
 
 - v0.244.12: Verified targeted economy fixture corrections for tutorial rewards, favor decay, retired objectives, freighter cooldown, Conquest costs, crystal recipes, motion sleep, laser targeting and dock clearance. The three-peer Crown transit fixture passed after separating completed transit checks from lobby-return acknowledgment.
