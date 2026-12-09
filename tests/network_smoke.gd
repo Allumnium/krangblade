@@ -909,16 +909,21 @@ func _check_individual_network() -> void:
 		elif individual_stage == 2 and own_project == "planetary_engineering":
 			individual_stage = 3
 			session.call("request_operation", index, "attachment_dismantle", "2:%d" % int(lab["id"]))
-	if individual_yard_observed and _check_expansion_network(state, ordered, index):
+	if _check_expansion_network(state, ordered, index):
 		return
 	create_timer(0.1).timeout.connect(_check_individual_network)
 
 func _check_expansion_network(state: Dictionary, ordered: Array[int], index: int) -> bool:
 	var system: Dictionary = state["planets"][index]
 	if individual_expansion_stage == 2:
-		if not individual_port_six_requested and ECON.attachment_port_available(system, 6) and ECON.construction_affordable(state, system, ECON.attachment_recipe("industry")):
+		# Port six and the replacement shipyard can build in parallel. Keep
+		# the receipt gated on observing both completed jobs on this peer.
+		var replacement_accepted: bool = individual_yard_observed or (individual_yard_requested and not ECON.shipyard_port_job(system, 1).is_empty())
+		if replacement_accepted and not individual_port_six_requested and ECON.attachment_port_available(system, 6) and ECON.construction_affordable(state, system, ECON.attachment_recipe("industry")):
 			individual_port_six_requested = true
 			session.call("request_operation", index, "attachment", "industry:6")
+		if not individual_yard_observed:
+			return false
 		for peer in ordered:
 			var other: Dictionary = state["planets"][ECON.military_home(state, peer)]
 			var industry: Dictionary = ECON.attachment_at_port(other, 6)
@@ -1056,9 +1061,13 @@ func _network_timeout() -> void:
 		if mode == "individual":
 			var peers: Array[int] = RULES.ordered_peers(session.get("players"))
 			var projects: Dictionary = {}
+			var receipts: Array = []
 			for peer in peers:
 				projects[peer] = ECON.research_state_for(state, peer).get("active", "")
-			print("DEBUG: individual stage=", individual_stage, " expansion=", individual_expansion_stage, " research_requested=", individual_started_project, " yard_replaced=", individual_yard_observed, " port_six_requested=", individual_port_six_requested, " projects=", projects)
+			for item in session.get("match_chat"):
+				if item.get("message", "") == "station expansion replicated":
+					receipts.append(item.get("sender"))
+			print("DEBUG: individual stage=", individual_stage, " expansion=", individual_expansion_stage, " research_requested=", individual_started_project, " yard_replaced=", individual_yard_observed, " port_six_requested=", individual_port_six_requested, " projects=", projects, " receipts=", receipts)
 		print("DEBUG: timeout role=", role, " mode=", mode, " players=", expected_players, " game_years=", state.get("elapsed"), " verified=", economy_verified, " stage=", speed_stage, " threaded_active=", session.get("threaded_authority_active"), " threaded_client_stage=", threaded_client_stage, " threaded_host_stage=", threaded_host_stage, " threaded_guest_ids=", threaded_guest_ids)
 		var graph: Dictionary = ECON.military_graph(state)
 		var threats: Dictionary = ECON._salvage_threats(state, graph)

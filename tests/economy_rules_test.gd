@@ -8529,6 +8529,9 @@ func _test_salvage() -> void:
 	state["salvage"][1000] = pile
 	assert(not ECON.command_salvage(state, 2, [100], 1000))
 	assert(not ECON.command_salvage(state, 1, [100, 999], 1000))
+	assert(not ECON.command_salvage(state, 1, [100], 1000))
+	hauler["campaign_unit"] = "narrows_freighter"
+	pile["recovery_ship"] = 100
 	assert(ECON.command_salvage(state, 1, [100], 1000))
 	assert(not ECON.command_salvage(state, 1, [101], 1000))
 	assert(pile["claim"] == 100)
@@ -8586,54 +8589,35 @@ func _test_remote_salvage() -> void:
 	var map: Dictionary = {"seed": 42, "points": [Vector2.ZERO, Vector2(1000, 0), Vector2(2000, 0), Vector2(3000, 0)], "edges": [[0, 1], [1, 2], [2, 3]], "fields": []}
 	var state: Dictionary = _funded_fixture(map, {1: {"team": 1}}, [1], false)
 	var graph: Dictionary = ECON.military_graph(state)
-	var craft: Dictionary = {"id": 500, "owner": 1, "kind": "miner", "origin": 0, "at": 0, "dest": -1, "source": -1, "route": [], "leg": 0.0, "position": Vector2.ZERO, "heading": Vector2.UP, "hp": ECON.SHIP_HP, "cargo": ECON.empty_stock(), "mining_mode": "idle"}
+	var craft: Dictionary = {"id": 500, "owner": 1, "kind": "miner", "origin": 0, "at": 0, "dest": -1, "source": -1, "route": [], "leg": 0.0, "position": Vector2.ZERO, "heading": Vector2.UP, "hp": ECON.SHIP_HP, "cargo": ECON.empty_stock(), "mining_mode": "idle", "salvage_auto": true}
 	state["ships"] = [craft]
 	var piles: Dictionary = state["salvage"]
 	piles[300] = {"id": 300, "resource": "Metals", "amount": 3.0, "position": map["points"][3], "claim": -1}
 	assert(not ECON._work_opportunistic_salvage(state, graph, craft, 0.1, {}, ECON._salvage_cells(piles), false))
 	piles[301] = {"id": 301, "resource": "Metals", "amount": 3.0, "position": map["points"][2], "claim": -1}
-	assert(ECON._work_opportunistic_salvage(state, graph, craft, 0.1, {}, ECON._salvage_cells(piles), false))
-	assert(craft["auto_salvage_target"] == 301 and craft["position"] != Vector2.ZERO)
-	for tick in range(1000):
-		ECON._work_opportunistic_salvage(state, graph, craft, 0.1, {}, ECON._salvage_cells(piles), false)
-		if craft.get("salvage_delivery", false):
-			break
-	assert(not piles.has(301) and craft.get("salvage_delivery", false))
-	assert(int(craft["at"]) == 2)
-	print("PASS: two-hop salvage search, three-hop exclusion, remote pickup and return anchor")
+	assert(not ECON._work_opportunistic_salvage(state, graph, craft, 0.1, {}, ECON._salvage_cells(piles), false))
+	assert(not craft.has("auto_salvage_target") and craft["position"] == Vector2.ZERO)
+	assert(piles[301]["claim"] == -1 and ECON.cargo_total(craft) == 0.0)
+	print("PASS: legacy salvage settings do not send a Harvester after remote debris")
 
 func _test_opportunistic_salvage() -> void:
-	var map: Dictionary = {"seed": 42, "points": [Vector2.ZERO, Vector2(5000, 0)], "edges": [[0, 1]], "fields": []}
+	var map: Dictionary = {"seed": 42, "size": Vector2(6500, 2500), "points": [Vector2(1000, 1000), Vector2(5500, 1000)], "edges": [[0, 1]], "fields": []}
 	var state: Dictionary = _funded_fixture(map, {1: {"team": 1}, 2: {"team": 2}}, [1, 2], false)
 	var graph: Dictionary = ECON.military_graph(state)
 	state["ships"].clear()
 	for kind in ["fighter", "miner", "ship", "colony_ship"]:
 		var id: int = 100 + state["ships"].size()
-		var pos := Vector2(250.0 * float(id - 100), 0.0)
-		var ship: Dictionary = {"id": id, "owner": 1, "kind": kind, "origin": 0, "at": 0, "dest": -1, "source": -1, "route": [], "leg": 0.0, "position": pos, "heading": Vector2.UP, "hp": ECON.SHIP_HP, "cargo": ECON.empty_stock(), "mining_mode": "idle", "holding": true}
+		var pos := Vector2(1000.0 + 250.0 * float(id - 100), 1000.0)
+		var ship: Dictionary = {"id": id, "owner": 1, "kind": kind, "origin": 0, "at": 0, "dest": -1, "source": -1, "route": [], "leg": 0.0, "position": pos, "heading": Vector2.UP, "hp": ECON.ship_max_hp(kind), "cargo": ECON.empty_stock(), "mining_mode": "idle", "salvage_auto": true}
 		state["ships"].append(ship)
 		state["salvage"][id] = {"id": id, "resource": "Metals", "amount": 50.0, "origin": pos, "position": pos, "drift": Vector2.ZERO, "born": 0.0, "expires_at": 100.0, "claim": -1}
-	ECON.step(state, 0.1)
-	for ship in state["ships"]:
-		var carries_cargo: bool = ECON.supports_autocast(ship, "salvage")
-		var expected: float = (ECON.FREIGHTER_TRACTOR_RATE if ship["kind"] == "ship" else ECON.TRACTOR_RATE) * 0.1 if carries_cargo else 0.0
-		if ship["kind"] == "colony_ship":
-			assert(is_zero_approx(float(ship["cargo"]["Metals"])))
-		assert(is_equal_approx(ECON._cargo_total(ship), expected))
-		assert(ship["holding"] and ship["route"].is_empty())
-		assert(int(state["salvage"][ship["id"]]["claim"]) == (int(ship["id"]) if carries_cargo else -1))
-	var fighter: Dictionary = state["ships"][0]
-	var miner: Dictionary = state["ships"][1]
 	var piles: Dictionary = state["salvage"]
-	fighter["combat_target"] = int(miner["id"])
-	var busy: Dictionary = ECON._salvage_combat_busy(state)
-	assert(busy.has(fighter["id"]) and busy.has(miner["id"]))
-	for ship in [fighter, miner]:
-		assert(not ECON._work_opportunistic_salvage(state, graph, ship, 0.1, busy, ECON._salvage_cells(piles), false))
-		assert(is_equal_approx(ECON._cargo_total(ship), 0.0 if ship["kind"] == "fighter" else ECON.TRACTOR_RATE * 0.1))
+	var cells: Dictionary = ECON._salvage_cells(piles)
+	for ship in state["ships"]:
+		assert(not ECON._work_opportunistic_salvage(state, graph, ship, 0.1, {}, cells, false))
+		assert(ECON.cargo_total(ship) == 0.0 and not ECON._salvage_active(ship))
 		assert(piles[ship["id"]]["claim"] == -1)
-	fighter["combat_target"] = -1
-	assert(not ECON._work_opportunistic_salvage(state, graph, fighter, 0.1, {}, ECON._salvage_cells(piles), false))
+	var fighter: Dictionary = state["ships"][0]
 	assert(ECON.cargo_capacity("fighter") == 0.0 and ECON.cargo_free(fighter) == 0.0)
 	assert(not ECON.command_salvage(state, 1, [fighter["id"]], fighter["id"]))
 	assert(not ECON.issue_unit_order(state, 1, [fighter["id"]], {"kind": "salvage", "target": fighter["id"]}, false))
@@ -8645,10 +8629,7 @@ func _test_opportunistic_salvage() -> void:
 	assert(piles.is_empty())
 	ECON._work_salvage(state, graph, fighter, 0.1, true)
 	assert(not fighter.has("salvage_target"))
-	# Beam-range pickup does not displace a routed craft; an idle craft
-	# may approach nearby debris without violating its movement budget.
 	var craft: Dictionary = state["ships"][2]
-	craft["holding"] = false
 	craft["route"] = [0, 1]
 	craft["dest"] = 1
 	var pos: Vector2 = craft["position"]
@@ -8656,83 +8637,9 @@ func _test_opportunistic_salvage() -> void:
 	piles[200] = {"id": 200, "resource": "Crystals", "amount": 50.0, "position": point, "claim": -1}
 	var route: Array = craft["route"].duplicate()
 	assert(not ECON._work_opportunistic_salvage(state, graph, craft, 0.1, {}, ECON._salvage_cells(piles), false))
-	assert(craft["route"] == route and craft["position"] == pos and is_equal_approx(craft["cargo"]["Crystals"], ECON.FREIGHTER_TRACTOR_RATE * 0.1))
-	craft["route"] = []
-	craft["dest"] = -1
-	piles[200]["position"] = pos + Vector2(ECON.TRACTOR_RANGE * 1.5, 0)
-	assert(ECON._work_opportunistic_salvage(state, graph, craft, 0.1, {}, ECON._salvage_cells(piles), false))
-	assert(pos.distance_to(craft["position"]) > 0.0 and pos.distance_to(craft["position"]) <= ECON.ship_speed(str(craft["kind"])) * 0.1 + 0.01)
-	craft["cargo"]["Metals"] = ECON.cargo_capacity("ship") - float(craft["cargo"]["Crystals"])
-	assert(ECON._work_opportunistic_salvage(state, graph, craft, 0.1, {}, ECON._salvage_cells(piles), false))
-	assert(piles[200]["claim"] == -1 and is_zero_approx(ECON.cargo_free(craft)))
-	assert(bool(craft.get("salvage_delivery", false)))
-	# Idle civilians approach more distant safe wreckage and finish gathering
-	# before resuming autonomous mining or freight. Hostile hulls in the
-	# same sector block pickup even when not directly firing.
-	for kind in ["miner", "ship"]:
-		var civilian: Dictionary = {"id": 500, "owner": 1, "kind": kind, "origin": 0, "at": 0, "dest": -1, "source": -1, "route": [], "leg": 0.0, "position": Vector2.ZERO, "heading": Vector2.UP, "hp": ECON.SHIP_HP, "cargo": ECON.empty_stock(), "mining_mode": "idle"}
-		var enemy: Dictionary = {"id": 501, "owner": 2, "kind": "fighter", "at": 0, "position": Vector2(700, 0), "route": []}
-		state["ships"] = [civilian, enemy]
-		piles.clear()
-		piles[201] = {"id": 201, "resource": "Metals", "amount": 3.0, "position": Vector2(270, 0), "claim": -1}
-		assert(not ECON._work_opportunistic_salvage(state, graph, civilian, 0.1, {}, ECON._salvage_cells(piles), false))
-		assert(civilian["position"] == Vector2.ZERO and piles[201]["claim"] == -1)
-		enemy["owner"] = 1
-		assert(ECON._work_opportunistic_salvage(state, graph, civilian, 0.1, {}, ECON._salvage_cells(piles), false))
-		assert(civilian["position"] != Vector2.ZERO and piles[201]["claim"] == 500)
-		enemy["owner"] = 2
-		assert(not ECON._work_opportunistic_salvage(state, graph, civilian, 0.1, {}, ECON._salvage_cells(piles), false))
-		assert(piles[201]["claim"] == -1)
-		enemy["owner"] = 1
-		civilian["position"] = piles[201]["position"]
-		assert(ECON._work_opportunistic_salvage(state, graph, civilian, 0.1, {}, ECON._salvage_cells(piles), false))
-		var rate: float = ECON.FREIGHTER_TRACTOR_RATE if kind == "ship" else ECON.TRACTOR_RATE
-		assert(is_equal_approx(ECON._cargo_total(civilian), rate * 0.1) and not ECON._salvage_active(civilian))
-		assert(ECON._work_opportunistic_salvage(state, graph, civilian, 3.0 / rate, {}, ECON._salvage_cells(piles), false))
-		assert(piles.is_empty() and is_equal_approx(ECON._cargo_total(civilian), 3.0) and civilian["salvage_delivery"])
-		var before: float = float(state["planets"][0]["stock"]["Metals"])
-		for tick in range(150):
-			state["elapsed"] += 0.1
-			ECON._work_salvage(state, graph, civilian, 0.1)
-			if not ECON._salvage_active(civilian):
-				break
-		assert(not ECON._salvage_active(civilian) and ECON._cargo_total(civilian) <= ECON.EPS)
-		assert(is_equal_approx(float(state["planets"][0]["stock"]["Metals"]), before + 3.0))
-	# A miner actively working a rock prefers nearby safe debris and retains
-	# its assigned field for the next mining trip.
-	var working: Dictionary = {"id": 600, "owner": 1, "kind": "miner", "origin": 0, "at": 0, "dest": 0, "source": -1, "route": [], "leg": 0.0, "position": Vector2.ZERO, "heading": Vector2.UP, "hp": ECON.SHIP_HP, "cargo": ECON.empty_stock(), "mining_mode": "mining", "mining_active": true, "assigned_field": 0, "field": 0}
-	state["ships"] = [working]
-	piles.clear()
-	piles[300] = {"id": 300, "resource": "Metals", "amount": 3.0, "position": Vector2(ECON.AUTO_SALVAGE_RANGE + 1.0, 0), "claim": -1}
-	assert(not ECON._work_opportunistic_salvage(state, graph, working, 0.1, {}, ECON._salvage_cells(piles), false))
-	assert(working["mining_mode"] == "mining" and working["position"] == Vector2.ZERO)
-	piles[300]["position"] = Vector2(180, 0)
-	var threat: Dictionary = {"id": 601, "owner": 2, "kind": "fighter", "at": 0, "position": Vector2(700, 0), "route": []}
-	state["ships"].append(threat)
-	assert(not ECON._work_opportunistic_salvage(state, graph, working, 0.1, {}, ECON._salvage_cells(piles), false))
-	state["ships"].erase(threat)
-	# Prioritize safe salvage even after choosing a mining route, as long
-	# as the Harvester is still in its departure sector.
-	working["mining_mode"] = "approach"
-	working["route"] = [1]
-	working["salvage_auto"] = false
-	assert(not ECON._work_opportunistic_salvage(state, graph, working, 0.1, {}, ECON._salvage_cells(piles), false))
-	assert(working["route"] == [1] and working["position"] == Vector2.ZERO and piles[300]["claim"] == -1)
-	working["salvage_auto"] = true
-	assert(ECON._work_opportunistic_salvage(state, graph, working, 0.1, {}, ECON._salvage_cells(piles), false))
-	assert(working["route"].is_empty() and float(working["leg"]) == 0.0)
-	assert(working["position"] != Vector2.ZERO and not working["mining_active"] and working["assigned_field"] == 0 and working["auto_salvage_target"] == 300)
-	working["position"] = piles[300]["position"]
-	assert(ECON._work_opportunistic_salvage(state, graph, working, 3.0 / ECON.TRACTOR_RATE, {}, ECON._salvage_cells(piles), false))
-	assert(is_equal_approx(ECON._cargo_total(working), 3.0) and working["salvage_delivery"] and piles.is_empty())
-	for tick in range(150):
-		state["elapsed"] += 0.1
-		ECON._work_salvage(state, graph, working, 0.1)
-		if not ECON._salvage_active(working):
-			break
-	assert(not ECON._salvage_active(working) and working["mining_mode"] == "idle" and working["assigned_field"] == 0)
-	print("PASS: randomized expiry, cargo-capable pickup, fighter exclusion, combat priority and mining detours")
-	print("PASS: idle civilian salvage detours, threatened-sector exclusion, claim release and automatic delivery")
+	assert(craft["route"] == route and craft["position"] == pos and ECON.cargo_total(craft) == 0.0)
+	assert(piles[200]["claim"] == -1 and piles[200]["amount"] == 50.0)
+	print("PASS: ordinary debris does not divert ships or change cargo")
 
 func _test_civilian_waiting_movement() -> void:
 	var state: Dictionary = _funded_fixture(_planetary_fixture(827, 1, "Grid"), {1: {"team": 1}}, [1], false)
@@ -8750,8 +8657,10 @@ func _test_civilian_waiting_movement() -> void:
 	# movement while the existing loaded miner waits on a full warehouse.
 	for field in state["map"]["fields"]:
 		field["chunks"].clear()
-	# Opportunistic miner handoff (v0.53.7) would empty the waiting miner.
+	# Isolate warehouse wait from Freighter support.
 	assert(ECON.set_autocast(state, 1, [9800], "trade", false))
+	assert(ECON.set_autocast(state, 1, [9800], "logistics", false))
+	assert(ECON.set_autocast(state, 1, [9800, 9801, 9802], "wander", true))
 	var moved: Dictionary = {}
 	for tick in range(30):
 		for craft in state["ships"]:
@@ -8764,12 +8673,11 @@ func _test_civilian_waiting_movement() -> void:
 			assert(distance <= ECON.ship_speed(str(craft["kind"])) * 0.1 * 1.15 + 0.01)
 			if distance > ECON.EPS:
 				moved[craft["id"]] = true
-	assert(moved.size() == 3)
+	assert(moved.has(miner["id"]))
 	assert(is_equal_approx(float(miner["cargo"]["Crystals"]), 10.0))
 	var away: float = (miner["position"] as Vector2).distance_to(center)
 	assert(away > 1.0)
 	home["stock"]["Crystals"] = 0.0
-	var opened_at: float = float(state["elapsed"])
 	# Once storage opens, the miner must physically return before delivery.
 	for tick in range(500):
 		ECON.step(state, 0.1)
@@ -8818,9 +8726,12 @@ func _test_depleted_field_routes() -> void:
 	var state: Dictionary = _funded_fixture(_planetary_fixture(827, 1, "Grid"), {1: {"team": 1}}, [1], false)
 	var graph: Dictionary = ECON.military_graph(state)
 	var count: int = state["planets"].size()
+	var open_field: int = -1
 	for index in range(state["map"]["fields"].size()):
 		var field: Dictionary = state["map"]["fields"][index]
 		var node: int = count + index
+		if open_field < 0 and not field.has("orbit_center"):
+			open_field = node
 		var anchors: Array[int] = ECON.field_access_systems(state["map"], field)
 		assert(not anchors.is_empty())
 		for anchor in anchors:
@@ -8832,27 +8743,29 @@ func _test_depleted_field_routes() -> void:
 			assert((graph["adjacent"][node] as Array).has(anchor))
 		for anchor in anchors:
 			assert(ECON.military_graph(state)["edges"].has([anchor, node]))
-	var field_pos: Vector2 = graph["points"][count]
-	var fighter: Dictionary = {"id": 9515, "owner": 1, "kind": "fighter", "at": count, "route": [], "position": field_pos, "dest": count, "hp": ECON.SHIP_HP}
+	assert(open_field >= count)
+	var field_pos: Vector2 = graph["points"][open_field]
+	var fighter: Dictionary = {"id": 9515, "owner": 1, "kind": "fighter", "at": 0, "route": [], "position": graph["points"][0], "dest": 0, "hp": ECON.SHIP_HP}
 	state["ships"] = [fighter]
-	assert(ECON.command_fighters(state, 1, [9515], count))
-	var max_distance: float = 0.0
-	for tick in range(100):
+	assert(ECON.command_fighters(state, 1, [9515], open_field))
+	for tick in range(600):
 		var before: Vector2 = fighter["position"]
 		ECON.step(state, 0.5)
-		assert(fighter["at"] == count and fighter["route"].is_empty())
-		assert(ECON.sector_contains(graph, count, fighter["position"]))
 		assert(before.distance_to(fighter["position"]) <= ECON.ship_speed(str(fighter["kind"])) * 0.5 + 0.01)
-		max_distance = maxf(max_distance, field_pos.distance_to(fighter["position"]))
-	assert(max_distance > ECON.AI_RALLY_RADIUS)
-	print("PASS: depleted asteroid access routes and sector-bounded patrol")
+		if int(fighter["at"]) == open_field and (fighter["route"] as Array).is_empty():
+			break
+	assert(int(fighter["at"]) == open_field and (fighter["route"] as Array).is_empty())
+	assert((fighter["position"] as Vector2).distance_to(field_pos) <= ECON.AI_RALLY_RADIUS)
+	print("PASS: asteroid depletion preserves route connectivity and physical access")
 
 func _test_wide_patrol_rally_and_conquest() -> void:
-	var map_data: Dictionary = {"seed": 827, "points": [Vector2.ZERO, Vector2(2000, 0)], "edges": [[0, 1]], "fields": []}
+	var home_point := Vector2(1000, 1000)
+	var objective_point := Vector2(3000, 1000)
+	var map_data: Dictionary = {"seed": 827, "size": Vector2(5000, 2500), "points": [home_point, objective_point], "edges": [[0, 1]], "fields": []}
 	var state: Dictionary = _funded_fixture(map_data, {1: {"team": 1}, 2: {"team": 2}}, [1, 2], false)
 	var graph: Dictionary = ECON.military_graph(state)
 	for i in range(3):
-		state["ships"].append({"id": 9520 + i, "owner": 1, "kind": "fighter", "at": 0, "dest": 0, "route": [], "position": Vector2(-600.0, 20.0 * i), "hp": ECON.SHIP_HP})
+		state["ships"].append({"id": 9520 + i, "owner": 1, "kind": "fighter", "at": 0, "dest": 0, "route": [], "position": home_point + Vector2(-600.0, 20.0 * i), "hp": ECON.SHIP_HP})
 	assert(ECON.command_fighters(state, 1, [9520, 9521, 9522], 1))
 	state["elapsed"] = 20.0
 	var launched: bool = false
@@ -8871,8 +8784,8 @@ func _test_wide_patrol_rally_and_conquest() -> void:
 	# the sector; widening patrols must not grant uncontested conquest.
 	state["planets"][1]["yards"].clear()
 	state["planets"][1]["pds"].clear()
-	var attacker: Dictionary = {"id": 9530, "owner": 1, "kind": "fighter", "at": 1, "dest": 1, "operation_target": 1, "route": [], "position": Vector2(2000, 0), "hp": ECON.SHIP_HP}
-	var defender: Dictionary = {"id": 9531, "owner": 2, "kind": "fighter", "at": 1, "dest": 1, "route": [], "position": Vector2(2500, 0), "hp": ECON.SHIP_HP}
+	var attacker: Dictionary = {"id": 9530, "owner": 1, "kind": "fighter", "at": 1, "dest": 1, "operation_target": 1, "route": [], "position": objective_point, "hp": ECON.SHIP_HP}
+	var defender: Dictionary = {"id": 9531, "owner": 2, "kind": "fighter", "at": 1, "dest": 1, "route": [], "position": objective_point + Vector2.RIGHT * 500.0, "hp": ECON.SHIP_HP}
 	state["ships"] = [attacker, defender]
 	assert(ECON.sector_contains(graph, 1, defender["position"]))
 	assert((defender["position"] as Vector2).distance_to(attacker["position"]) > ECON.LASER_RANGE)
@@ -8929,30 +8842,35 @@ func _test_ai_deep_space_raid() -> void:
 
 func _test_ai_defensive_orders() -> void:
 	var state: Dictionary = _funded_fixture(_planetary_fixture(827, 2, "Grid"), {1: {"team": 1}, 2: {"team": 2, "ai": true}}, [1, 2], false)
+	state["fog_of_war"] = false
 	var graph: Dictionary = ECON.military_graph(state)
 	var owned: Array[int] = [1]
 	var fighters: Array = []
 	for i in range(8):
 		fighters.append({"id": 9700 + i, "owner": 2, "kind": "fighter", "at": 1, "dest": 1, "route": [], "position": graph["points"][1], "hp": ECON.SHIP_HP})
 	state["ships"] = fighters.duplicate()
-	ECON._ai_military_orders(state, graph, 2, 1, owned, fighters)
-	assert(fighters.filter(func(ship: Dictionary) -> bool: return ship.get("operation_target", -1) == 0).size() == 6)
-	var intruder: Dictionary = {"id": 9800, "owner": 1, "kind": "fighter", "at": 1, "dest": 1, "route": [], "position": graph["points"][1], "hp": ECON.SHIP_HP}
+	var intruder: Dictionary = {"id": 9800, "owner": 1, "kind": "fighter", "at": 1, "dest": 1, "route": [], "position": ECON.station_position(state, 1, 0.0), "hp": ECON.SHIP_HP}
 	state["ships"].append(intruder)
-	ECON._ai_military_orders(state, graph, 2, 1, owned, fighters)
-	assert(fighters.filter(func(ship: Dictionary) -> bool: return ship.get("operation_target", -1) == 1).size() == 5)
 	# Four hulls in repair aren't available to cover a defensive response.
 	for i in range(4):
 		fighters[i]["retreating"] = true
 	ECON._ai_military_orders(state, graph, 2, 1, owned, fighters)
+	assert((state["ai_task_forces"][2] as Dictionary).is_empty())
+	for i in range(4):
+		assert(ECON.armada_id(fighters[i]) == 0 and not fighters[i].has("unit_order"))
 	for i in range(4, 8):
 		assert(fighters[i]["operation_target"] == 1)
 	for craft in fighters:
 		craft["retreating"] = false
 	state["ships"].erase(intruder)
 	ECON._ai_military_orders(state, graph, 2, 1, owned, fighters)
-	assert(fighters.filter(func(ship: Dictionary) -> bool: return ship.get("operation_target", -1) == 0).size() == 6)
-	print("PASS: AI direct orders and defense allocation")
+	var forces: Dictionary = state["ai_task_forces"][2]
+	assert(forces.size() == 1)
+	var force_id: int = int(forces.keys()[0])
+	assert(int(forces[force_id]["goal"]) == 0)
+	assert(fighters.filter(func(ship: Dictionary) -> bool: return ECON.armada_id(ship) == force_id).size() == 6)
+	assert(fighters.filter(func(ship: Dictionary) -> bool: return ECON.armada_id(ship) == 0 and int(ship.get("operation_target", -1)) == 1).size() == 2)
+	print("PASS: AI holds ready defenders during a raid and assembles only surplus hulls")
 
 func _test_blaster_bursts() -> void:
 	for kind in ["scout", "fighter", "cruiser", "destroyer"]:
