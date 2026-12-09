@@ -1,5 +1,7 @@
 # Solarchy — completed work
 
+- v0.244.18: Limit nebula edge-distance work to the feather band. Six generated masks matched the original byte for byte; restored host activation fell from about 10.7 to 1.1 seconds in the three-peer trace. Headless two- and three-peer restore passed with the original assertions and deadlines.
+
 - v0.244.17: Verified the focused bilateral diplomacy and Conquest fixtures against current border, trade consent, and elimination rules. No gameplay rules changed.
 
 - v0.244.16: Verified the full lobby rules suite with a forced shield pickup. The fixture resets shield strength after replacing the pickup with a different equipment loadout, so the defeat and drop checks no longer depend on the random pickup.

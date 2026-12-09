@@ -97,18 +97,32 @@ func _add_cloud(cloud: Dictionary) -> void:
 		add_child(wisps)
 
 func _edge_mask(outline: PackedVector2Array, core: PackedVector2Array, origin: Vector2, pixel: Vector2, resolution: Vector2i, feather: float) -> ImageTexture:
+	var outer_distance := _edge_distance_field(outline, origin, pixel, resolution, feather)
+	var core_distance := _edge_distance_field(core, origin, pixel, resolution, feather)
 	var mask := Image.create_empty(resolution.x, resolution.y, false, Image.FORMAT_RG8)
 	for y in range(resolution.y):
 		for x in range(resolution.x):
-			var point := origin + Vector2(x, y) * pixel
-			var fade: float = _edge_distance(point, outline, feather) / feather
-			var seam: float = 1.0 - _edge_distance(point, core, feather) / feather
+			var index: int = y * resolution.x + x
+			var fade: float = sqrt(outer_distance[index]) / feather
+			var seam: float = 1.0 - sqrt(core_distance[index]) / feather
 			mask.set_pixel(x, y, Color(fade, seam, 0.0))
 	return ImageTexture.create_from_image(mask)
 
-func _edge_distance(point: Vector2, outline: PackedVector2Array, limit: float) -> float:
-	var distance: float = limit * limit
+func _edge_distance_field(outline: PackedVector2Array, origin: Vector2, pixel: Vector2, resolution: Vector2i, limit: float) -> PackedFloat64Array:
+	var distances := PackedFloat64Array()
+	distances.resize(resolution.x * resolution.y)
+	distances.fill(limit * limit)
+	# Clamping saturates the mask outside the feather band. Only sample each
+	# segment's expanded bounds, rounded out to preserve boundary samples.
 	for i in range(outline.size()):
-		var nearest := Geometry2D.get_closest_point_to_segment(point, outline[i], outline[(i + 1) % outline.size()])
-		distance = minf(distance, point.distance_squared_to(nearest))
-	return sqrt(distance)
+		var start: Vector2 = outline[i]
+		var finish: Vector2 = outline[(i + 1) % outline.size()]
+		var lower := Vector2i(((start.min(finish) - Vector2.ONE * limit - origin) / pixel).floor()).max(Vector2i.ZERO)
+		var upper := Vector2i(((start.max(finish) + Vector2.ONE * limit - origin) / pixel).ceil()).min(resolution - Vector2i.ONE)
+		for y in range(lower.y, upper.y + 1):
+			for x in range(lower.x, upper.x + 1):
+				var point := origin + Vector2(x, y) * pixel
+				var nearest := Geometry2D.get_closest_point_to_segment(point, start, finish)
+				var index: int = y * resolution.x + x
+				distances[index] = minf(distances[index], point.distance_squared_to(nearest))
+	return distances
