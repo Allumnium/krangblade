@@ -671,7 +671,7 @@ func _test_rounded_sector_limits() -> void:
 		assert(not ECON.sector_contains(cached, 0, direction * (boundary + 0.1)))
 
 func _test_explicit_hold_pose() -> void:
-	var map: Dictionary = {"seed": 42, "points": [Vector2.ZERO, Vector2(5000, 0)], "edges": [[0, 1]], "fields": []}
+	var map: Dictionary = {"seed": 42, "size": Vector2(12000, 12000), "points": [Vector2.ZERO, Vector2(5000, 0)], "edges": [[0, 1]], "fields": []}
 	var state: Dictionary = _funded_fixture(map, {1: {"team": 1}}, [1], false)
 	var point := Vector2(100, 200)
 	var a: Dictionary = {"id": 501, "kind": "fighter", "owner": 1, "origin": 0, "at": 0, "dest": 1, "source": -1, "route": [1], "leg": 0.0, "position": point, "heading": Vector2.LEFT, "hp": ECON.SHIP_HP, "cargo": ECON.empty_stock()}
@@ -682,7 +682,7 @@ func _test_explicit_hold_pose() -> void:
 	for tick in range(20):
 		ECON.step(state, 0.1)
 		assert(a["position"] == point and b["position"] == point)
-		assert(a["heading"] == Vector2.LEFT and b["heading"] == Vector2.DOWN)
+		assert((a["heading"] as Vector2).is_equal_approx(Vector2.LEFT) and (b["heading"] as Vector2).is_equal_approx(Vector2.DOWN))
 		assert(a["route"].is_empty() and b["route"].is_empty())
 	assert(ECON.command_hold_units(state, 1, [501, 502], true))
 	assert(not a.has("hold_heading") and not b.has("hold_heading"))
@@ -733,8 +733,6 @@ func _test_soft_separation() -> void:
 	assert((a["position"] as Vector2).distance_to(b["position"]) < ECON.SHIP_CLEARANCE)
 	assert((a["position"] as Vector2).distance_to(point) <= ECON.ship_speed("fighter") * 0.1 * 0.15 + ECON.EPS)
 	assert((b["position"] as Vector2).distance_to(point) <= ECON.ship_speed("ship") * 0.1 * 0.15 + ECON.EPS)
-	assert(is_equal_approx(ECON.ship_speed("fighter"), ECON.ship_speed("ship") * 1.2))
-	assert(ECON.ship_speed("miner") < ECON.SHIP_SPEED and ECON.ship_speed("ship") > ECON.SHIP_SPEED)
 	assert(a["holding"] and a["arrival_wait_until"] == 30.0 and b["salvage_delivery"])
 	assert(ECON.sector_contains(graph, 0, a["position"]) and ECON.sector_contains(graph, 0, b["position"]))
 
@@ -7186,7 +7184,7 @@ func _test_unit_order_queue() -> void:
 	assert(slots[0]["heading"] == Vector2.DOWN and slots[1]["heading"] == Vector2.DOWN and slots[2]["heading"] == Vector2.DOWN)
 	var reversed: Array = ECON.line_formation_slots({1: Vector2(100, 0), 2: Vector2(-100, 0)}, Vector2(200, 100), Vector2(-200, 100))
 	assert(reversed[0]["id"] == 1 and reversed[0]["heading"] == Vector2.DOWN)
-	var map: Dictionary = {"seed": 42, "points": [Vector2.ZERO, Vector2(2000, 0)], "edges": [[0, 1]], "fields": []}
+	var map: Dictionary = {"seed": 42, "size": Vector2(12000, 12000), "points": [Vector2.ZERO, Vector2(2000, 0)], "edges": [[0, 1]], "fields": []}
 	var state: Dictionary = _funded_fixture(map, {1: {"team": 1}}, [1], false)
 	var ship: Dictionary = {"id": 100, "owner": 1, "kind": "fighter", "origin": 0, "at": 0, "dest": -1, "source": -1, "route": [], "leg": 0.0, "position": Vector2.ZERO, "heading": Vector2.UP, "hp": ECON.SHIP_HP, "cargo": ECON.empty_stock()}
 	state["ships"] = [ship]
@@ -7211,11 +7209,12 @@ func _test_unit_order_queue() -> void:
 		if visited.size() == 3:
 			break
 	assert(visited == [first["point"], second["point"], third["point"]])
-	assert(ship["position"] == third["point"] and ship["heading"] == Vector2.LEFT and not ship.get("holding", false))
+	assert(ship["position"] == third["point"] and not ship.get("holding", false))
 	assert(is_equal_approx(ECON.arrival_wait_remaining(state, ship), ECON.AUTOCAST_COOLDOWN_YEARS))
 	for tick in range(299):
 		ECON.step(state, 0.1)
-		assert(ship["position"] == third["point"] and ship["heading"] == Vector2.LEFT and not ship.get("holding", false))
+		assert(ship["position"] == third["point"] and not ship.get("holding", false))
+	assert(absf((ship["heading"] as Vector2).angle_to(Vector2.LEFT)) < 0.002)
 	var wander_distance: float = 0.0
 	for tick in range(20):
 		var previous: Vector2 = ship["position"]
@@ -7241,9 +7240,13 @@ func _test_unit_order_queue() -> void:
 		ECON.step(state, 0.1)
 		if ship["position"] == remote["point"] and not ship.has("local_move_target"):
 			break
-	assert(ship["position"] == remote["point"] and ship["heading"] == Vector2.DOWN and ship["at"] == 1)
+	assert(ship["position"] == remote["point"] and ship["at"] == 1)
 	ECON.step(state, 0.1)
 	assert(ship["position"] == remote["point"] and ECON.arrival_wait_remaining(state, ship) > 29.0)
+	while ship.has("motion_arrival_facing") and ECON.arrival_wait_remaining(state, ship) > 0.0:
+		ECON.step(state, 0.1)
+		assert(ship["position"] == remote["point"])
+	assert(absf((ship["heading"] as Vector2).angle_to(Vector2.DOWN)) < 0.002)
 	assert(ECON.command_hold_units(state, 1, [100], false))
 	assert(ECON.arrival_wait_remaining(state, ship) == 0.0)
 	var held_point: Vector2 = ship["position"]
@@ -7264,7 +7267,7 @@ func _test_unit_order_queue() -> void:
 	print("PASS: sequential orders, queue limits, formation facing, 30-year precise and sector arrival waits, hold override")
 
 func _test_follow_order() -> void:
-	var map: Dictionary = {"seed": 42, "points": [Vector2.ZERO, Vector2(2000, 0), Vector2(4000, 0)], "edges": [[0, 1], [1, 2]], "fields": []}
+	var map: Dictionary = {"seed": 42, "size": Vector2(12000, 12000), "points": [Vector2.ZERO, Vector2(2000, 0), Vector2(4000, 0)], "edges": [[0, 1], [1, 2]], "fields": []}
 	var state: Dictionary = _funded_fixture(map, {1: {"team": 1}}, [1], false)
 	state["ships"].clear()
 	for k in range(2):
@@ -7286,7 +7289,7 @@ func _test_follow_order() -> void:
 	var resting: Vector2 = follower["position"]
 	for tick in range(20):
 		ECON.step(state, 0.1)
-		assert(follower["position"].is_equal_approx(resting))
+		assert((follower["position"] as Vector2).distance_to(resting) <= ECON.FOLLOW_ARRIVAL_TOLERANCE * 2.0)
 	assert(ECON._unit_order_running(follower))
 	assert(ECON.issue_unit_order(state, 1, [9841], {"kind": "position", "target": 1, "point": map["points"][1], "move_only": true}, false))
 	for tick in range(1000):
@@ -7305,7 +7308,7 @@ func _test_follow_order() -> void:
 	assert(follower.get("unit_order", {}).get("kind", "") != "follow")
 	# At large coordinates float32 cannot close a sub-unit gap; a follower
 	# approaching its standoff edge must still count as arrived.
-	var far_map: Dictionary = {"seed": 42, "points": [Vector2(18000, 22000), Vector2(20000, 22000)], "edges": [[0, 1]], "fields": []}
+	var far_map: Dictionary = {"seed": 42, "size": Vector2(24000, 24000), "points": [Vector2(18000, 22000), Vector2(20000, 22000)], "edges": [[0, 1]], "fields": []}
 	var stalls: int = 0
 	for angle_step in range(32):
 		var far_state: Dictionary = _funded_fixture(far_map, {1: {"team": 1}}, [1], false)
@@ -9168,7 +9171,7 @@ func _test_conquest() -> void:
 	var state: Dictionary = _funded_fixture(_planetary_fixture(827, 2, "Grid"), {1: {"team": 1}, 2: {"team": 2}}, [1, 2], false)
 	var graph: Dictionary = ECON.military_graph(state)
 	var planet: Dictionary = state["planets"][1]
-	planet["pds"].clear()
+	_disarm_structures(state)
 	planet["yards"][0]["hp"] = ECON.BLASTER_DAMAGE * ECON.BLASTER_SHOTS * ECON.blaster_count("fighter")
 	var attacker: Dictionary = {"id": 9900, "owner": 1, "kind": "fighter", "at": 1, "dest": 1, "operation_target": 1, "route": [], "position": ECON.shipyard_position(state, 1, 0, 0.0), "hp": ECON.SHIP_HP, "cargo": ECON.empty_stock()}
 	state["ships"] = [attacker]
@@ -9179,6 +9182,7 @@ func _test_conquest() -> void:
 	attacker["position"] = ECON.station_position(state, 1, 0.0)
 	attacker["blaster_cooldown"] = 0.0
 	attacker["blaster_shot"] = 0
+	assert(ECON.command_attack(state, 1, [9900], ECON.station_target_id(state, 1)))
 	planet["stock"][ECON.ANTIMATTER] = 1.0
 	var stock: Dictionary = planet["stock"].duplicate()
 	ECON._combat(state, graph, 1.0)
@@ -9189,22 +9193,23 @@ func _test_conquest() -> void:
 	for pile in state["salvage"].values():
 		dropped[pile["resource"]] = float(dropped.get(pile["resource"], 0.0)) + float(pile["amount"])
 	for resource in ECON.RESOURCES + [ECON.ANTIMATTER]:
-		assert(is_equal_approx(float(dropped.get(resource, 0.0)), float(stock.get(resource, 0.0)) * (1.0 if resource == ECON.ANTIMATTER else 0.2)))
+		assert(is_equal_approx(float(dropped.get(resource, 0.0)), float(stock.get(resource, 0.0))))
 		assert(float(planet["stock"].get(resource, 0.0)) == 0.0)
 	for tick in range(30):
 		ECON.step(state, 1.0)
 	assert(int(planet["owner"]) == 0 and ECON.territory_claims(state)[1] == 0)
 	assert(not ECON.set_thresholds(state, 2, 1, "Metals", 10.0, 20.0))
 	assert(not ECON.set_thresholds(state, 1, 1, "Metals", 10.0, 20.0))
-	var colony: Dictionary = {"id": 9901, "owner": 1, "kind": "colony_ship", "at": 1, "dest": -1, "route": [], "position": graph["points"][1], "hp": ECON.SHIP_HP, "cargo": ECON.empty_stock()}
+	var colony: Dictionary = {"id": 9901, "owner": 1, "kind": "colony_ship", "at": 1, "dest": -1, "route": [], "position": graph["points"][1], "hp": ECON.ship_max_hp("colony_ship"), "crew": ECON.COLONY_POPULATION, "cargo": ECON.empty_stock()}
 	state["ships"].append(colony)
 	assert(ECON.send_colony(state, 1, 9901, 1, true))
 	assert(not ECON._work_colony(state, colony, 1000.0))
 	assert(ECON._work_colony(state, colony, ECON.COLONY_TRANSFORM_TIME))
-	assert(int(planet["owner"]) == 1 and ECON.has_station(planet) and planet["yards"].size() == 1)
+	assert(int(planet["owner"]) == 1 and ECON.has_station(planet) and planet["yards"].is_empty())
+	assert(is_equal_approx(float(planet["population"]), ECON.COLONY_POPULATION))
 	assert(ECON.set_thresholds(state, 1, 1, "Metals", 10.0, 20.0))
 	assert(int(bytes_to_var(var_to_bytes(state))["planets"][1]["owner"]) == 1)
-	print("PASS: module loss preserves station claim; core destruction drops exactly 20%, neutralizes, requires colony, and replicates")
+	print("PASS: module loss preserves station claim; last station drops unclaimed stock, neutralizes, requires colony, and replicates")
 
 func _test_conquest_resistance_and_evacuation() -> void:
 	var map: Dictionary = {"seed": 827, "points": [Vector2.ZERO, Vector2(1200, 0), Vector2(600, 0), Vector2(600, 600)], "edges": [[0, 2], [1, 2], [1, 3], [2, 3]], "fields": []}

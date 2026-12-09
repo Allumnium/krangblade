@@ -1,5 +1,7 @@
 # Solarchy — completed work
 
+- v0.244.22: Verified explicit Hold, contact separation, queued movement and escort following, and last-station loss and resettlement against current simulation rules. No gameplay rules changed.
+
 - v0.244.21: Verified Miner defensive fire, repair targeting and cooldown, and cargo orders headlessly. The fixtures now exercise current rules without changing gameplay.
 
 - v0.244.20: Verified AI Habitation, capital-fleet construction and crew reservation fixtures against current prerequisites and recipes. No gameplay rules changed.
