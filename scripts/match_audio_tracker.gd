@@ -16,9 +16,10 @@ var sound_structures: Dictionary = {}
 var known_queue_jobs: Dictionary = {}
 var upgrade_audio_initialized: bool = false
 var known_research_completed: Array = []
+var known_construction_completions: Dictionary = {}
 var last_upgrade_elapsed: float = -1.0
 
-func sync_upgrade_audio(state: Dictionary, local_player: int, sound_mixer: Node, introduce_ship: Callable = Callable()) -> void:
+func sync_upgrade_audio(state: Dictionary, local_player: int, sound_mixer: Node, introduce_ship: Callable = Callable(), announce_completion: Callable = Callable()) -> void:
 	var active: Dictionary = {}
 	var structures: Dictionary = {}
 	var added: bool = false
@@ -56,6 +57,7 @@ func sync_upgrade_audio(state: Dictionary, local_player: int, sound_mixer: Node,
 					if float(ship.get("commissioned_at", -INF)) + ECONOMY.EPS >= last_upgrade_elapsed:
 						commissioned.append(ship)
 	var completed: Array = ECONOMY.research_state_for(state, local_player).get("completed", [])
+	var construction: Dictionary = state.get("construction_completions", {}).get(local_player, {})
 	if upgrade_audio_initialized:
 		for id in active:
 			if not known_queue_jobs.has(id):
@@ -73,9 +75,17 @@ func sync_upgrade_audio(state: Dictionary, local_player: int, sound_mixer: Node,
 			sound_mixer.play_cue("complete")
 		if ship_ready:
 			sound_mixer.play_cue("ship_ready")
+		if announce_completion.is_valid():
+			var cues: Array[String] = []
+			for cue in construction:
+				if int(construction[cue]) > int(known_construction_completions.get(cue, 0)):
+					cues.append(cue)
+			if not cues.is_empty():
+				announce_completion.call(cues)
 		if not commissioned.is_empty() and introduce_ship.is_valid():
 			introduce_ship.call(commissioned)
 	known_research_completed = completed.duplicate()
+	known_construction_completions = construction.duplicate()
 	known_queue_jobs = active
 	sound_hulls = hulls
 	sound_structures = structures

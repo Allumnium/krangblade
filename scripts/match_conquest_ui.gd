@@ -171,12 +171,10 @@ func draw(state: Dictionary) -> void:
 		_draw_heading(font, "OBJECTIVES", y)
 	if objectives_expanded and not bool(session.get("tutorial_active")):
 		_draw_victory_objectives(font, x + 8.0, edge, y + 9.0, state)
+	if ECONOMY.conquest_enabled(state):
+		return
 	y = _favor_heading_y(state)
 	x = maxf(HUD_INSET + 8.0, edge - FAVOR_WIDTH)
-	if ECONOMY.conquest_enabled(state):
-		_draw_heading(font, "TERRITORY CONTROL", y)
-		_draw_conquest_standings(state, font, x, edge, _favor_content_top(state) + 18.0)
-		return
 	_draw_heading(font, COUNCIL_HEADING, y)
 	if bool(state.get("imperial_collapsed", false)):
 		objectives_overlay.draw_string(font, Vector2(x, y - 21.0), "Empire collapsed", HORIZONTAL_ALIGNMENT_LEFT, edge - x, 12, HEADER_TINT)
@@ -202,31 +200,10 @@ func _draw_campaign_objectives(mission: Dictionary, font: Font, x: float, edge: 
 
 func _draw_victory_objectives(font: Font, x: float, edge: float, y: float, _state: Dictionary) -> void:
 	if ECONOMY.conquest_enabled(_state):
-		objectives_overlay.draw_string(font, Vector2(x, y + 15.0), "- Hold 60% of systems for 60s", HORIZONTAL_ALIGNMENT_RIGHT, edge - x, 12, HEADER_TINT)
-		objectives_overlay.draw_string(font, Vector2(x, y + 31.0), "or be the last surviving faction", HORIZONTAL_ALIGNMENT_RIGHT, edge - x, 12, HEADER_TINT)
+		objectives_overlay.draw_string(font, Vector2(x, y + 15.0), "Destroy all rival stations", HORIZONTAL_ALIGNMENT_RIGHT, edge - x, 12, HEADER_TINT)
 		return
 	objectives_overlay.draw_string(font, Vector2(x, y + 15.0), "- Defeat Empire or earn 100 favor", HORIZONTAL_ALIGNMENT_RIGHT, edge - x, 12, HEADER_TINT)
 
-
-func _draw_conquest_standings(state: Dictionary, font: Font, x: float, edge: float, y: float) -> void:
-	var scores: Dictionary = ECONOMY.conquest_control(state)
-	var players: Array = scores.keys()
-	players.sort_custom(func(a, b) -> bool: return int(a) < int(b) if scores[a] == scores[b] else float(scores[a]) > float(scores[b]))
-	var roster: Dictionary = session.get("players")
-	for player in players:
-		if state.get("eliminated", []).has(player):
-			continue
-		var value: float = float(scores[player])
-		var caption: String = str(roster.get(player, {}).get("name", "Player %d" % int(player)))
-		var amount: String = "%.1f%%" % value
-		if state.get("conquest_since", {}).has(player):
-			amount += " · %ds" % ceili(ECONOMY.conquest_hold_remaining(state, int(player)))
-		objectives_overlay.draw_string_outline(font, Vector2(x, y), caption, HORIZONTAL_ALIGNMENT_LEFT, edge - x - 100.0, 12, 4, OUTLINE)
-		objectives_overlay.draw_string(font, Vector2(x, y), caption, HORIZONTAL_ALIGNMENT_LEFT, edge - x - 100.0, 12, empire_color.call(int(player)))
-		objectives_overlay.draw_string(font, Vector2(edge - 100.0, y), amount, HORIZONTAL_ALIGNMENT_RIGHT, 100.0, 12, HEADER_TINT)
-		y += 18.0
-		if not favor_expanded:
-			break
 
 func _draw_standings(state: Dictionary, font: Font, x: float, edge: float, y: float, leader_only: bool = false) -> void:
 	if is_instance_valid(favor_escort_button):
@@ -437,8 +414,8 @@ func layout() -> void:
 	objectives_toggle.visible = active and not bool(session.get("tutorial_active"))
 	objectives_toggle.position = Vector2(_heading_left(font, "OBJECTIVES") - height - 4.0, roundf(header_height + 24.0 - font.get_ascent(13)))
 	objectives_toggle.size = Vector2(height, height)
-	favor_toggle.visible = active and not state.has("campaign_mission") and not bool(state.get("imperial_collapsed", false))
-	favor_toggle.position = Vector2(_heading_left(font, "TERRITORY CONTROL" if ECONOMY.conquest_enabled(state) else COUNCIL_HEADING) - height - 4.0, roundf(_favor_heading_y(state) - font.get_ascent(13)))
+	favor_toggle.visible = active and not ECONOMY.conquest_enabled(state) and not state.has("campaign_mission") and not bool(state.get("imperial_collapsed", false))
+	favor_toggle.position = Vector2(_heading_left(font, COUNCIL_HEADING) - height - 4.0, roundf(_favor_heading_y(state) - font.get_ascent(13)))
 	favor_toggle.size = Vector2(height, height)
 	_layout_notifications()
 	_layout_choice_panel()

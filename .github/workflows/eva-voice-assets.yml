@@ -3,50 +3,28 @@ on:
   push:
     branches: [main]
     paths: ['.github/workflows/eva-voice-assets.yml']
-  workflow_dispatch:
 permissions:
-  contents: write
-concurrency:
-  group: eva-voice-assets
-  cancel-in-progress: false
+  contents: read
 jobs:
   generate:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - name: Generate EVA recordings
+      - name: Generate three EVA construction recordings
         env:
           ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
         run: |
-          python3 tools/audio/generate_eva.py --replace research_vote --replace tutorial_select_scout --replace tutorial_explore_scout --replace tutorial_build_scout --replace tutorial_build_industry --replace tutorial_build_fighter --replace tutorial_build_colony_ship --replace tutorial_build_freighter --replace tutorial_build_science_vessel
+          python3 tools/audio/generate_eva.py \
+            --replace shipyard_upgrade_complete \
+            --replace station_upgrade_complete \
+            --replace station_module_complete
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: eva-voice-assets
-          path: assets/audio/eva/*.mp3
-          if-no-files-found: warn
-      - uses: chickensoft-games/setup-godot@v2
-        with:
-          version: 4.7.2
-          use-dotnet: false
-          include-templates: false
-      - name: Commit generated audio and import metadata
-        run: |
-          godot --headless --path . --import
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add assets/audio/eva/research_vote.mp3 assets/audio/eva/research_vote.mp3.import assets/audio/eva/tutorial_select_scout.mp3 assets/audio/eva/tutorial_select_scout.mp3.import assets/audio/eva/tutorial_explore_scout.mp3 assets/audio/eva/tutorial_explore_scout.mp3.import assets/audio/eva/tutorial_build_scout.mp3 assets/audio/eva/tutorial_build_scout.mp3.import assets/audio/eva/tutorial_build_industry.mp3 assets/audio/eva/tutorial_build_industry.mp3.import assets/audio/eva/tutorial_build_fighter.mp3 assets/audio/eva/tutorial_build_fighter.mp3.import assets/audio/eva/tutorial_build_colony_ship.mp3 assets/audio/eva/tutorial_build_colony_ship.mp3.import assets/audio/eva/tutorial_build_freighter.mp3 assets/audio/eva/tutorial_build_freighter.mp3.import assets/audio/eva/tutorial_build_science_vessel.mp3 assets/audio/eva/tutorial_build_science_vessel.mp3.import
-          if git diff --cached --quiet; then exit 0; fi
-          python3 - <<'PY'
-          import pathlib
-          p = pathlib.Path("project.godot")
-          s = p.read_text()
-          if 'config/version="0.197.3"' not in s:
-              raise SystemExit("Main version changed; retain artifact for review")
-          p.write_text(s.replace('config/version="0.197.3"', 'config/version="0.197.4"'))
-          PY
-          git add project.godot
-          git commit -m "v0.197.4: Publish EVA ship introductions"
-          git pull --rebase origin main
-          git push origin HEAD:main
+          name: eva-construction-recordings
+          if-no-files-found: error
+          path: |
+            assets/audio/eva/shipyard_upgrade_complete.mp3
+            assets/audio/eva/station_upgrade_complete.mp3
+            assets/audio/eva/station_module_complete.mp3

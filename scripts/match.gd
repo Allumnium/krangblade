@@ -115,6 +115,7 @@ var eva_player: AudioStreamPlayer
 var eva_last: Dictionary = {}
 var eva_tutorial_text: String = ""
 var eva_pending_tutorial: String = ""
+var eva_pending_construction: Array[String] = []
 var eva_priority: int = 0
 var eva_research: String = ""
 var eva_completed: Array = []
@@ -4616,6 +4617,8 @@ func _refresh_match_result(state: Dictionary) -> void:
 			reason = "%.0f Imperial favor" % ECONOMY.IMPERIAL_FAVOR_MAX
 		elif result.get("reason", "") == "territory":
 			reason = "Held 60% of star systems for 60 seconds"
+		elif result.get("reason", "") == "conquest" and ECONOMY.conquest_enabled(state):
+			reason = "Last faction with stations"
 		elif result.get("reason", "") == "imperial_capital":
 			reason = "Imperial capital destroyed"
 		if team == 0 and result.get("reason", "") != "campaign_failed":
@@ -6407,14 +6410,14 @@ func _sound_button_added(node: Node) -> void:
 			return
 		scope = scope.get_parent()
 
-func _eva_play(line: String, priority: int = 1, force: bool = false) -> bool:
+func _eva_play(line: String, priority: int = 1, force: bool = false, cooldown_ms: int = 12000) -> bool:
 	# Do not reveal the familiar EVA voice before the Act I conclusion.
 	if int(session.get("campaign_preview_chapter")) > 0:
 		return false
 	if not is_instance_valid(eva_player) or match_settings.voices_muted or match_settings.voices_volume <= 0.0 or match_settings.master_muted:
 		return false
 	var now: int = Time.get_ticks_msec()
-	if not force and now - int(eva_last.get(line, -60000)) < 12000:
+	if not force and now - int(eva_last.get(line, -60000)) < cooldown_ms:
 		return false
 	if eva_player.playing and not force and priority <= eva_priority:
 		return false
@@ -6450,8 +6453,26 @@ func _eva_tutorial(hint: String) -> void:
 func _eva_finish() -> void:
 	var line: String = eva_pending_tutorial
 	eva_pending_tutorial = ""
-	if not line.is_empty():
-		_eva_play(line, 4, true)
+	if not line.is_empty() and _eva_play(line, 4, true):
+		return
+	_eva_play_pending_construction()
+
+func _eva_construction(cues: Array[String]) -> void:
+	for cue in cues:
+		if not eva_pending_construction.has(cue):
+			eva_pending_construction.append(cue)
+	_eva_play_pending_construction()
+
+func _eva_play_pending_construction() -> void:
+	if int(session.get("campaign_preview_chapter")) > 0 or match_settings.voices_muted or match_settings.voices_volume <= 0.0 or match_settings.master_muted:
+		eva_pending_construction.clear()
+		return
+	while is_instance_valid(eva_player) and not eva_player.playing and not eva_pending_construction.is_empty():
+		var cue: String = eva_pending_construction.pop_front()
+		if not ResourceLoader.exists("res://assets/audio/eva/%s.mp3" % cue):
+			push_warning("Missing EVA construction recording: " + cue)
+			continue
+		_eva_play(cue, 1, false, 0)
 
 func _eva_replay() -> void:
 	if tutorial_transition_until_ms > 0:
@@ -6658,7 +6679,7 @@ func _sound_chat() -> void:
 func _sync_upgrade_audio(state: Dictionary) -> void:
 	if state.is_empty() or str(session.get("phase")) != "match":
 		return
-	audio_tracker.sync_upgrade_audio(state, _me(), sound_mixer, _voice_commissioned_ships)
+	audio_tracker.sync_upgrade_audio(state, _me(), sound_mixer, _voice_commissioned_ships, _eva_construction)
 
 func _sync_world_audio(state: Dictionary) -> void:
 	if state.is_empty() or str(session.get("phase")) != "match":

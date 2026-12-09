@@ -125,7 +125,8 @@ Campaign/gateway follow-up: REG-1P and CAM-1/2 in TODO.md capture the agreed dir
 
 - v0.201.1: Conquest playtest reported a duplicate Housing queue blocker, verified in authoritative habitation availability. Queue counts now include paid and delivering tiers; existing faction cap and cancellation pricing apply. Scramble selected by default when entering Conquest. Manual playtest and real ENet pending.
 
-- v0.201.0: Conquest rules approved and implemented in the first pass. Score denominator includes all colonizable stars (including planetless); control requires an owned station. Equal voting weight without Imperial favor. Ribbon splits four-way junction to preserve three-port cap. Rectangular bounds still encompass the T/plus topology; nonrectangular playable clipping and AI balance remain open. Verify real solo and ENet before completion.
+- Conquest playtest: with station elimination replacing the territory timer in v0.244.8, watch whether remote deep-space stations prolong an already decided match. Fog behavior is unchanged; no opponent station counts are exposed in the HUD.
+- v0.201.0: Conquest research uses equal voting weight without Imperial favor. Ribbon splits the four-way junction to preserve the three-port cap. Rectangular bounds still encompass the T/plus topology; nonrectangular playable clipping and AI balance remain open.
 
 - v0.200.1: Individual research network smoke checks run as separate CI scenarios for two and three peers; existing Shared checks are not weakened. Local completion audio reads the local faction's research record. CI and visual verification pending.
 

@@ -4458,6 +4458,7 @@ static func _finish(state: Dictionary, index: int, p: Dictionary, item: Dictiona
 	match str(item["kind"]):
 		"attachment":
 			_add_station_attachment(p, int(item["id"]), str(item["target"]), int(item["station_slot"]), 1)
+			_record_construction_completion(state, p, "station_module_complete")
 		"attachment_upgrade":
 			var module: Dictionary = attachment_at_port(p, int(item["station_slot"]))
 			if not module.is_empty():
@@ -4491,16 +4492,20 @@ static func _finish(state: Dictionary, index: int, p: Dictionary, item: Dictiona
 		"reinforced_plating":
 			p["station"]["reinforced_plating"] = true
 			p["station"]["hp"] = minf(REINFORCED_STATION_HP, float(p["station"]["hp"]) + REINFORCED_STATION_HP - STATION_HP)
+			_record_construction_completion(state, p, "station_upgrade_complete")
 		"dyson_sphere", "station_expansion":
 			p["station"][item["kind"]] = true
+			_record_construction_completion(state, p, "station_upgrade_complete")
 		"laser_matrix":
 			p["station"]["laser_matrix"] = true
 			p["station"]["weapons"] = p["station"].get("weapons", []) + [_new_pds(), _new_pds()]
+			_record_construction_completion(state, p, "station_upgrade_complete")
 		"yard_upgrade":
 			var yard: Dictionary = p["yards"][int(item["target"])]
 			yard["level"] = int(item["level"])
 			yard["hp"] = YARD_HP * int(item["level"])
 			_record_shipyard_investment(yard, item)
+			_record_construction_completion(state, p, "shipyard_upgrade_complete")
 			if int(item["level"]) >= MAX_SHIPYARD_LEVEL:
 				p["continuous"]["yard_upgrade:" + str(item["target"])] = false
 		"ship", "colony_ship", "fighter", "miner", "science_ship", "scout", "cruiser", "destroyer", "railgun_ship", "construction_ship":
@@ -4517,6 +4522,16 @@ static func _finish(state: Dictionary, index: int, p: Dictionary, item: Dictiona
 		if item["kind"] == "yard_upgrade" and int(item["level"]) == 2:
 			progress["medium_shipyards_completed"] = int(progress.get("medium_shipyards_completed", 0)) + 1
 	p["queue"].erase(item)
+
+static func _record_construction_completion(state: Dictionary, system: Dictionary, cue: String) -> void:
+	if not state.has("construction_completions"):
+		state["construction_completions"] = {}
+	var owners: Dictionary = state["construction_completions"]
+	var owner: int = int(system["owner"])
+	if not owners.has(owner):
+		owners[owner] = {}
+	var completions: Dictionary = owners[owner]
+	completions[cue] = int(completions.get(cue, 0)) + 1
 
 static func _launch_finished_hull(state: Dictionary, index: int, p: Dictionary, item: Dictionary) -> void:
 	var launch: Vector2 = station_position(state, index, float(state["elapsed"]))
@@ -19893,9 +19908,6 @@ static func _tutorial_activate_neighbor(state: Dictionary) -> void:
 	_survey(state, 2, 2)
 	_survey(state, 2, 1)
 
-const CONQUEST_THRESHOLD: float = 60.0
-const CONQUEST_HOLD_SECONDS: float = 60.0
-
 static func conquest_enabled(state: Dictionary) -> bool:
 	return str(state.get("map", {}).get("mode", "")) == MAP.MODE_CONQUEST
 
@@ -19907,27 +19919,9 @@ static func shared_research_enabled(state: Dictionary) -> bool:
 	return state.has("shared_research") and (conquest_enabled(state) or int(state.get("imperial_owner", 0)) > 0)
 
 static func initialize_conquest(state: Dictionary) -> void:
-	state["conquest_since"] = {}
 	if not individual_research_enabled(state):
 		state["shared_research"]["revealed"] = []
 		state["shared_research"]["next_proposal_at"] = float(state["elapsed"]) + RESEARCH_OPENING_DELAY
-
-# Every star can be colonized, including planetless systems. Fields are not stars.
-static func conquest_control(state: Dictionary) -> Dictionary:
-	var control: Dictionary = {}
-	for player in state.get("starting_empires", []):
-		control[player] = 0.0
-	var planets: Array = state.get("planets", [])
-	var share: float = 100.0 / float(maxi(1, planets.size()))
-	for system in planets:
-		var owner: int = int(system["owner"])
-		if control.has(owner) and has_station(system):
-			control[owner] += share
-	return control
-
-static func conquest_hold_remaining(state: Dictionary, player: int) -> float:
-	var since: Dictionary = state.get("conquest_since", {})
-	return maxf(0.0, CONQUEST_HOLD_SECONDS - (float(state["elapsed"]) - float(since[player]))) if since.has(player) else CONQUEST_HOLD_SECONDS
 
 static func _conquest_outcome(state: Dictionary, viable: Dictionary, eliminated: Array, changed: bool) -> bool:
 	var remaining: Array = []
@@ -19939,19 +19933,6 @@ static func _conquest_outcome(state: Dictionary, viable: Dictionary, eliminated:
 		state["match_result"] = {"team": survivor, "winner": survivor, "reason": "conquest", "elapsed": float(state["elapsed"])}
 		state["time_speed"] = 0
 		return true
-	var control: Dictionary = conquest_control(state)
-	var since: Dictionary = state.get("conquest_since", {})
-	for player in control:
-		if not remaining.has(player) or float(control[player]) + EPS < CONQUEST_THRESHOLD:
-			since.erase(player)
-			continue
-		if not since.has(player):
-			since[player] = float(state["elapsed"])
-		if conquest_hold_remaining(state, int(player)) <= EPS:
-			state["match_result"] = {"team": player, "winner": player, "reason": "territory", "elapsed": float(state["elapsed"])}
-			state["time_speed"] = 0
-			return true
-	state["conquest_since"] = since
 	return changed
 
 # Campaign-only feature policy. An absent capability is unrestricted in ordinary matches.
@@ -20613,8 +20594,9 @@ static func update_match_outcome(state: Dictionary) -> bool:
 		var owner: int = int(planet["owner"])
 		if owner > 0 and has_station(planet):
 			viable[owner] = true
-	# Preserve the colony-recovery exception, not indefinite survival by ordinary hulls.
-	var colonizable: bool = state["planets"].any(func(system: Dictionary) -> bool: return int(system["owner"]) == 0 and (conquest_enabled(state) or has_planets(system)) and not has_station(system))
+	# Modes other than Conquest keep the colony-recovery exception.
+	var conquest: bool = conquest_enabled(state)
+	var colonizable: bool = not conquest and state["planets"].any(func(system: Dictionary) -> bool: return int(system["owner"]) == 0 and has_planets(system) and not has_station(system))
 	if colonizable:
 		for ship in state["ships"]:
 			var owner: int = int(ship["owner"])
@@ -20639,7 +20621,7 @@ static func update_match_outcome(state: Dictionary) -> bool:
 				ship.erase("operation_slot")
 				ship["navigation_target"] = ship.get("position", Vector2.ZERO)
 	state["eliminated"] = eliminated
-	if conquest_enabled(state):
+	if conquest:
 		return _conquest_outcome(state, viable, eliminated, changed)
 	# Capital loss is settled by combat before this census. Favor is an individual victory; ordinary conquest remains a fallback.
 	if not bool(state.get("imperial_collapsed", false)):
