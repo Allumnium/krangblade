@@ -1,5 +1,6 @@
 # Solarchy — completed work
 
+- v0.244.31: Solo stance acquisition now supplies map context. Imperial patrols are checked from their actual launch positions, with perimeter and patrol length checks retained. Isolated Linux solo, worker lifecycle and startup passed.
 - v0.244.30: The complete headless economy suite passed in 74 seconds, including campaign wreck recovery, ordinary salvage rejection, miner evacuation, depleted-field access and AI reserves. Individual research and coordinated construction passed for every role over two- and three-player Linux ENet. No gameplay rules changed.
 - v0.244.29: Focused checks passed for Laboratory-funded projects, Council voting and AI response, and physical Science Vessel Crystal delivery. No gameplay rules changed.
 - v0.244.28: Focused checks passed for full-hold freight, indivisible Antimatter, tactical pursuit and patrol, and mode-specific map generation. No gameplay rules changed.

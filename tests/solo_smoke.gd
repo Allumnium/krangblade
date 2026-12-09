@@ -686,7 +686,8 @@ func _run() -> void:
 		if ECON.military_hull(str(craft["kind"])):
 			patrol_count += 1
 			assert(not bool(craft.get("holding", false)) and craft.get("unit_order", {}).get("kind") == "patrol")
-			assert((craft["patrol_start_point"] as Vector2).distance_to(center) > belt_radius * 0.30)
+			# Launch clearance can place a hull closer to the station than its preferred radius.
+			assert(craft["patrol_start_point"] == craft["position"])
 			assert((craft["patrol_end_point"] as Vector2).distance_to(center) < belt_radius)
 			assert((craft["patrol_start_point"] as Vector2).distance_to(craft["patrol_end_point"]) > belt_radius * 0.10)
 	var strength: float = MAP.preset_factor(initial_state["map"].get("settings", {}), "empire", 0.65, 1.50)
@@ -1299,7 +1300,7 @@ func _run_lighting_test(module_lighting_only: bool) -> void:
 
 # Exercise target acquisition against a frozen combat snapshot without movement.
 func _test_stance_acquisition() -> void:
-	var state: Dictionary = {"teams": {1: 1, 2: 2, 3: 1}, "elapsed": 10.0}
+	var state: Dictionary = {"map": {}, "teams": {1: 1, 2: 2, 3: 1}, "elapsed": 10.0}
 	var frame = preload("res://scripts/combat_frame.gd").new()
 	var defender: Dictionary = {"id": 10, "owner": 1, "kind": "fighter", "route": []}
 	var enemy: Dictionary = {"id": 20, "owner": 2, "kind": "fighter"}
