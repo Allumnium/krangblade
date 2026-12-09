@@ -2,7 +2,7 @@
 
 Observations and proposals are not approved work; agreed tasks belong in [TODO.md](TODO.md). [THOUGHTS_ARCHIVE.md](THOUGHTS_ARCHIVE.md) preserves resolved observations, superseded designs and consolidated version history. Older notes below can still contain useful open questions; their historical version and validation status do not describe current main.
 
-- ENet validation: [v0.244.19 CI](https://github.com/Allumnium/krangblade/actions/runs/48232156446) verified two-player individual research and expansion on the host, but the guest timed out in the match during lobby return. The unchanged scenario passed locally; the cause is not established.
+- ENet validation: Two-player individual research passed in [v0.244.21 CI](https://github.com/Allumnium/krangblade/actions/runs/48233495787) and locally on Linux after guest lobby-return timeouts in the prior two CI runs. The cause is not established.
 
 - Market playtest: watch whether small empires regularly accumulate enough surplus and demand to use the new half-hold minimum, and whether full-load preference sends Freighters farther than expected.
 
