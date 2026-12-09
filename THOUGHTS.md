@@ -2,9 +2,7 @@
 
 Observations and proposals are not approved work; agreed tasks belong in [TODO.md](TODO.md). [THOUGHTS_ARCHIVE.md](THOUGHTS_ARCHIVE.md) preserves resolved observations, superseded designs and consolidated version history. Older notes below can still contain useful open questions; their historical version and validation status do not describe current main.
 
-- ENet validation: [v0.244.29 CI](https://github.com/Allumnium/krangblade/actions/runs/48238971738) reached both completed construction milestones on the individual host but timed out waiting for all-peer confirmation. The fixture now queues port-six Industry as soon as the replacement shipyard is accepted and still requires every peer to observe both jobs before lobby return. Watch main CI for recurrence.
-
-- Core validation: Isolated economy, solo, worker lifecycle and startup now pass. Solo still logs Godot resource leaks on exit; track separately from the assertion failures. Verify aggregate validation on main.
+- Solo teardown: isolated Linux solo smoke still logs Godot resource leaks on exit despite passing its gameplay assertions. Investigate separately from the resolved CI failures.
 
 - Market playtest: watch whether small empires regularly accumulate enough surplus and demand to use the new half-hold minimum, and whether full-load preference sends Freighters farther than expected.
 
@@ -32,7 +30,6 @@ Observations and proposals are not approved work; agreed tasks belong in [TODO.m
 - Station portrait: leaner render preparation helped median frames, but the stopped 400-hull p95 barely moved. Investigate client fog spikes next rather than reducing portrait refresh or visual quality.
 - Pause menu at 1024×680: the panel leaves a large gap between its action list and Resume Game. Consider sizing the panel to its contents in a separate layout pass.
 - Menu glint: the sweep still uses the control rectangle rather than the artwork silhouette. Check for spill across the bevels if the sweep gets brighter or wider in a later pass.
-- CI triage: all 16 ENet jobs, including both restore cases, passed on v0.244.18. Local saves also passed on that revision. The full economy step still has independent stale fixtures; the local reproduction reached its 90-second deadline following multiple assertion and fixture-data errors. Keep the aggregate gate open.
 - Imperial capital siege: Check whether the perimeter guns reward choosing an approach without subjecting ships to unavoidable fire as they exit the gateway. Placement and replication are verified; siege balance is not.
 - Constrained command card: The text-only Confirm Disband face fits at 1024x680. The normal icon-and-caption face can still clip when assigned to the last row; check the deck's reserved height before changing slots.
 - Chapter 1 first-play pacing: The gate evacuation through alternate-gate victory takes about 254 simulation seconds on the scripted route. In timed first plays, watch whether players assemble the escort before moving the transport, notice both Vesper escape routes, and follow the post-rescue bearing without a hint.
