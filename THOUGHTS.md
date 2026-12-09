@@ -6,7 +6,7 @@ Observations and proposals are not approved work; agreed tasks belong in [TODO.m
 
 - Fog fixture diagnostics: unchanged v0.244.2 also fails the wall relocation assertion in `tests/fog_coverage_cache_test.gd`. The opening-terrain case passes; investigate the wall fixture separately from setup preview fog.
 
-- Found Station playtest: check whether the single home star and unchanged belts make deep-space Agriculture and logistics good opening tradeoffs. Watch AI site choices near gates and nebulae before adjusting placement heuristics. Terrain changes are deferred.
+- Found Station playtest: check whether the single home star and unchanged belts make deep-space Agriculture and logistics good opening tradeoffs. Watch AI site choices near gates and nebulae, and whether the existing station threat radius gives enough warning around isolated sites. Terrain changes are deferred.
 
 - Found Station discoverability: Crown defaults to Radial and Conquest to Scramble; both still use star-only colonization. New Hub and Ring skirmishes enable the targeted command. Consider making the layout distinction clearer in setup before changing the defaults.
 

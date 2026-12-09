@@ -47,6 +47,8 @@ EconomyRules owns the optional `station.station_expansion` flag. The station que
 
 The star-centered station trial uses the system's star position for colony approach, assembly, stations and docking in both new and restored matches. Ports and the hull still rotate. Legacy orbital phase fields remain readable so removing the trial does not require a save migration.
 
+AI local raid response uses sector containment for generated systems and the station threat radius around the actual position for deep-space stations. Deep-space station IDs are roster indexes, not navigation nodes, even when they overlap asteroid field node IDs.
+
 For circle guards, EconomyRules assigns each hull a `unit_order.rally_point` when accepting the order. It persists through interception and travels with the existing order snapshot; replacing the order discards it. The shared `point` and `radius` still define the defended area.
 
 ## Simulation phase order
