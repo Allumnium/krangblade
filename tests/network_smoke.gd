@@ -95,6 +95,8 @@ func _begin() -> void:
 	if role == "host":
 		if not bool(session.call("host_game", "TestHost")):
 			_fail("Could not host.")
+		elif mode == "normal":
+			session.call("choose_lobby_seed", 827)
 	elif role == "client":
 		var index: int = int(args[2]) if args.size() >= 3 else 1
 		if mode == "normal":
@@ -397,7 +399,7 @@ func _phase_changed() -> void:
 				var combat_point: Vector2 = state["map"]["points"][combat_site]
 				for slot in range(2):
 					var kind: String = "miner" if slot == 0 else "ship"
-					var hull: Dictionary = {"id": 970000 + slot, "kind": kind, "aggressive_auto": slot == 0, "owner": ordered[slot], "origin": slot, "at": combat_site, "dest": -1, "source": -1, "route": [], "leg": 0.0, "position": combat_point + Vector2.RIGHT * 100.0 * slot, "heading": Vector2.UP, "hp": ECON.SHIP_HP, "holding": true, "cargo": ECON.empty_stock()}
+					var hull: Dictionary = {"id": 970000 + slot, "kind": kind, "owner": ordered[slot], "origin": slot, "at": combat_site, "dest": -1, "source": -1, "route": [], "leg": 0.0, "position": combat_point + Vector2.RIGHT * 100.0 * slot, "heading": Vector2.RIGHT, "hp": ECON.ship_max_hp(kind), "holding": true, "cargo": ECON.empty_stock()}
 					hull["cargo"]["Metals"] = ECON.cargo_capacity(kind)
 					state["ships"].append(hull)
 				for system in state["planets"]:
@@ -1496,6 +1498,11 @@ func _check_economy_sync() -> void:
 		for i in range(fixture_peers.size()):
 			for j in range(i + 1, fixture_peers.size()):
 				assert(ECON.diplomacy_declare_war(state, fixture_peers[i], fixture_peers[j]))
+		# Seed the damage-response window so the target can remain unarmed.
+		for hull in state["ships"]:
+			if int(hull["id"]) == 970000:
+				hull["defend_until"] = float(state["elapsed"]) + 18.0
+				break
 		set_meta("fixture_wars_declared", true)
 		session.call("_publish_economy")
 	for hull in state["ships"]:
@@ -1506,7 +1513,7 @@ func _check_economy_sync() -> void:
 		elif int(hull["id"]) == 970001:
 			test_victim = hull
 	if not test_miner.is_empty() and not test_victim.is_empty():
-		miner_weapon_verified = miner_weapon_verified or (int(test_miner.get("combat_target", -1)) == 970001 and int(test_miner.get("pursuit_target", -1)) == -1 and float(test_victim["hp"]) < ECON.SHIP_HP and not bool(test_miner.get("mining_active", false)))
+		miner_weapon_verified = miner_weapon_verified or (int(test_miner.get("combat_target", -1)) == 970001 and int(test_miner.get("pursuit_target", -1)) == -1 and int(test_victim.get("stance_hit_source", -1)) == 970000 and not bool(test_miner.get("mining_active", false)))
 	if home_index < 0 or not _check_time_controls(state):
 		if role == "host" and int(Time.get_ticks_msec() / 5000) > int(get_meta("speed_debug", -1)):
 			set_meta("speed_debug", int(Time.get_ticks_msec() / 5000))
