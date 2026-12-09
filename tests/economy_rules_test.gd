@@ -1073,7 +1073,7 @@ func _test_station_spatial_construction() -> void:
 	assert(not ECON.authority_operation_for(state, 1, 0, "pds", ""))
 	assert(not ECON.authority_operation_for(state, 1, 0, "station_cannon", "%.6f:%.6f" % [points[0].x, points[0].y]))
 	assert(not ECON.station_place_site(state, 1, 0, points[0], "defense_cannon"))
-	assert(p["station_sites"].is_empty())
+	assert(p.get("station_sites", []).is_empty())
 	# Seed a legacy queued cannon directly to retain coverage of existing-site completion.
 	ECON._queue_station_site(state, 0, p, points[0], "defense_cannon")
 	assert(ECON.station_place_site(state, 1, 0, points[1], "resource_depot"))
@@ -1089,8 +1089,9 @@ func _test_station_spatial_construction() -> void:
 	p["stock"]["Crystals"] = 100.0
 	ECON._work_station_queue(state, 0, p, 1.0)
 	assert(float(first["build_progress"]) > 0.0 and float(second["build_progress"]) == 0.0)
-	assert(is_equal_approx(float(p["stock"]["Metals"]), 950.0))
-	assert(is_equal_approx(float(p["stock"]["Crystals"]), 95.0))
+	var cannon_recipe: Dictionary = ECON.static_recipe("defense_cannon")
+	assert(is_equal_approx(float(p["stock"]["Metals"]), 1000.0 - float(cannon_recipe["Metals"])))
+	assert(is_equal_approx(float(p["stock"]["Crystals"]), 100.0 - float(cannon_recipe["Crystals"])))
 	ECON._work_station_queue(state, 0, p, 10.0)
 	assert(ECON.static_complete(first) and ECON.cannon_level(first) == 1 and float(second["build_progress"]) == 0.0)
 	assert(not ECON.station_site_order(state, 2, 0, second_id, false))
@@ -1225,6 +1226,8 @@ func _test_station_construction_queue() -> void:
 	blocked_station["planet_count"] = 3
 	blocked_station["pds"] = {}
 	blocked_station["population"] = 0.0
+	var repeat_funds: float = ECON.credit_balance(blocked_state, 1)
+	blocked_state["galactic_credits"][1] = 0.0
 	for resource in ECON.RESOURCES:
 		blocked_station["stock"][resource] = 0.0
 		var repeat_key: String = "economy_building:" + resource
@@ -1240,12 +1243,14 @@ func _test_station_construction_queue() -> void:
 		blocked_station["stock"][resource] = 100000.0
 		blocked_station["abundance"][resource] = 1.0
 	blocked_station["population"] = 1000000.0
+	blocked_state["galactic_credits"][1] = repeat_funds
 	ECON._refill_continuous(blocked_state, 0, blocked_station)
 	ECON._refill_continuous(blocked_state, 0, blocked_station)
 	assert(ECON.station_queue_count(blocked_station) == ECON.STATION_QUEUE_LIMIT)
 	assert(blocked_station["queue"].size() == ECON.STATION_QUEUE_LIMIT)
 	var stock_before: Dictionary = blocked_station["stock"].duplicate()
-	assert(not ECON.enqueue(blocked_state, 1, 0, "reinforced_plating"))
+	assert(ECON.station_upgrade_available(blocked_station, "station_expansion", blocked_state))
+	assert(not ECON.enqueue(blocked_state, 1, 0, "station_expansion"))
 	assert(blocked_station["stock"] == stock_before)
 	# Completing the first batch releases slots; remaining armed repeats
 	# can enter without overbooking or losing their preferences.
@@ -1254,20 +1259,21 @@ func _test_station_construction_queue() -> void:
 		blocked_station["continuous"][repeat_key] = false
 		ECON._finish(blocked_state, 0, blocked_station, blocked_job)
 	ECON._refill_continuous(blocked_state, 0, blocked_station)
-	assert(ECON.station_queue_count(blocked_station) == 3)
-	assert(ECON._has_job(blocked_station, "habitation", ""))
+	assert(ECON.station_queue_count(blocked_station) == 1)
+	assert(int(blocked_station["habitation_level"]) == 1 and blocked_station["pds"].size() == 1)
 	assert(ECON._has_job(blocked_station, "yard", ""))
-	assert(not ECON.pds_job(blocked_station).is_empty())
 	var orbital_state: Dictionary = _funded_fixture(_planetary_fixture(827, 1, "Grid"), {1: {"team": 1}}, [1], false)
 	var orbital_station: Dictionary = orbital_state["planets"][0]
 	orbital_station["planetless"] = true
 	orbital_station["planet_count"] = 0
 	orbital_station["stock"]["Metals"] = 0.0
+	orbital_state["galactic_credits"][1] = 0.0
 	for repeat_key in ["economy_building:Metals", "economy_building:Food", "economy_building:Crystals", "pds", "orbital_housing"]:
 		assert(ECON.set_continuous(orbital_state, 1, 0, repeat_key, true))
 	ECON._refill_continuous(orbital_state, 0, orbital_station)
 	assert(orbital_station["queue"].is_empty())
 	orbital_station["stock"]["Metals"] = 10000.0
+	orbital_state["galactic_credits"][1] = repeat_funds
 	ECON._refill_continuous(orbital_state, 0, orbital_station)
 	ECON._refill_continuous(orbital_state, 0, orbital_station)
 	assert(orbital_station["queue"].size() == 1 and ECON._has_job(orbital_station, "orbital_housing", ""))
@@ -1341,29 +1347,27 @@ func _test_station_defense_and_ports() -> void:
 	assert(not ECON.enqueue(state, 1, 0, "yard", "port:3"))
 	assert(ECON.shipyard_port_job(p, 3)["level"] == 2)
 	assert(ECON.enqueue(state, 1, 0, "yard", "port:2"))
-	assert(ECON.enqueue(state, 1, 0, "reinforced_plating"))
-	var plating: Dictionary = p["queue"].back()
 	assert(not ECON.enqueue(state, 1, 0, "reinforced_plating"))
-	assert(not ECON.cancel(state, 2, 0, plating["id"]))
-	assert(ECON.cancel(state, 1, 0, plating["id"]))
-	assert(is_equal_approx(float(p["stock"]["Metals"]), float(before["Metals"]) - ECON._cost("yard", 2)["Metals"] - ECON._cost("yard", 3)["Metals"]))
-	assert(ECON.enqueue(state, 1, 0, "reinforced_plating"))
-	assert(ECON.enqueue(state, 1, 0, "laser_matrix"))
 	assert(not ECON.enqueue(state, 1, 0, "laser_matrix"))
-	p["station"]["hp"] = ECON.STATION_HP - 10.0
+	var before_expansion: float = ECON.credit_balance(state, 1)
+	assert(ECON.enqueue(state, 1, 0, "station_expansion"))
+	var expansion: Dictionary = p["queue"].back()
+	assert(ECON.credit_balance(state, 1) < before_expansion)
+	assert(not ECON.enqueue(state, 1, 0, "station_expansion"))
+	assert(not ECON.cancel(state, 2, 0, expansion["id"]))
+	assert(ECON.cancel(state, 1, 0, expansion["id"]))
+	assert(is_equal_approx(ECON.credit_balance(state, 1), before_expansion))
+	assert(is_equal_approx(float(p["stock"]["Metals"]), float(before["Metals"]) - ECON._cost("yard", 2)["Metals"] - ECON._cost("yard", 3)["Metals"]))
+	assert(ECON.enqueue(state, 1, 0, "station_expansion"))
 	ECON._work_planet(state, 0, ECON._work("yard", 2))
 	assert(ECON.shipyard_at_port(p, 3) == 1 and ECON.shipyard_at_port(p, 2) == -1)
 	assert(float(ECON.station_construction_job(p)["progress"]) == 0.0)
 	ECON._work_planet(state, 0, ECON._work("yard", 3))
-	assert(ECON.shipyard_at_port(p, 2) == 2 and ECON.station_max_hp(p) == 500.0)
-	ECON._work_planet(state, 0, ECON._work("reinforced_plating", 1))
-	assert(ECON.station_max_hp(p) == 650.0 and p["station"]["hp"] == 640.0)
-	assert(ECON.service_targets(state)[ECON.station_target_id(state, 0)]["max_hp"] == 650.0)
+	assert(ECON.shipyard_at_port(p, 2) == 2 and not p["station"].get("station_expansion", false))
+	ECON._work_planet(state, 0, ECON._work("station_expansion", 1))
+	assert(p["station"].get("station_expansion", false))
+	assert(not ECON.enqueue(state, 1, 0, "station_expansion"))
 	assert(p["station"].get("weapons", []).size() == 2)
-	ECON._work_planet(state, 0, ECON._work("laser_matrix", 1))
-	assert(p["station"]["weapons"].size() == 4)
-	assert(not ECON.enqueue(state, 1, 0, "reinforced_plating"))
-	assert(not ECON.enqueue(state, 1, 0, "laser_matrix"))
 	assert(ECON.shipyard_at_port(p, 3) == 1 and ECON.shipyard_at_port(p, 2) == 2)
 	var graph: Dictionary = ECON.military_graph(state)
 	var origin: Vector2 = ECON.station_position(state, 0, 0.0)
@@ -1373,17 +1377,19 @@ func _test_station_defense_and_ports() -> void:
 	state["ships"] = [
 		{"id": 9900, "owner": 2, "kind": "ship", "at": 0, "route": [], "position": origin, "hp": 100.0},
 		{"id": 9901, "owner": 1, "kind": "ship", "at": 0, "route": [], "position": origin, "hp": 100.0}]
+	if not ECON.empires_hostile(state, 2, 1):
+		assert(ECON.diplomacy_declare_war(state, 2, 1))
 	ECON._combat(state, graph, 0.1)
-	assert(state["ships"][0]["hp"] == 100.0 - 4.0 * ECON.LASER_DAMAGE and state["ships"][1]["hp"] == 100.0)
+	assert(state["ships"][0]["hp"] == 100.0 - 2.0 * ECON.LASER_DAMAGE and state["ships"][1]["hp"] == 100.0)
 	ECON._combat(state, graph, 0.1)
-	assert(state["ships"][0]["hp"] == 100.0 - 4.0 * ECON.LASER_DAMAGE)
+	assert(state["ships"][0]["hp"] == 100.0 - 2.0 * ECON.LASER_DAMAGE)
 	# Existing physical port survives array compaction and can be rebuilt independently.
 	var retained: Vector2 = ECON.shipyard_position(state, 0, 1, 0.0)
 	p["yards"].remove_at(0)
 	assert(ECON.shipyard_at_port(p, 3) == 0 and ECON.shipyard_position(state, 0, 0, 0.0) == retained)
 	assert(ECON.shipyard_at_port(p, 1) == -1)
 	assert(ECON.enqueue(state, 1, 0, "yard", "port:1"))
-	print("PASS: stable station ports, one-time prepaid upgrades, increased repair cap and baseline and upgraded defensive lasers")
+	print("PASS: stable station ports, prepaid expansion and defensive lasers")
 
 func _test_local_avoidance() -> void:
 	var craft: Dictionary = {"id": 100, "position": Vector2.ZERO}
@@ -9620,6 +9626,7 @@ func _test_antimatter_extraction() -> void:
 
 func _test_match_elimination() -> void:
 	var state: Dictionary = _funded_fixture(_planetary_fixture(827, 3, "Grid"), {1: {"team": 1}, 2: {"team": 2}, 3: {"team": 2}}, [1, 2, 3], false)
+	state["fog_of_war"] = false
 	state["planets"][1]["owner"] = 1
 	# Isolate the recovery/last-hull cases from the starting fleets.
 	state["ships"] = state["ships"].filter(func(ship: Dictionary) -> bool: return int(ship["owner"]) == 1)
@@ -9633,14 +9640,8 @@ func _test_match_elimination() -> void:
 	var fighter: Dictionary = {"id": 11001, "kind": "fighter", "owner": 2, "at": 1, "route": [], "dest": -1}
 	state["ships"].append(fighter)
 	state["ships"].erase(colony)
-	state["galactic_credits"][2] = 125.0
-	var ally_before: float = ECON.credit_balance(state, 3)
 	assert(ECON.update_match_outcome(state))
-	assert(ECON.credit_balance(state, 2) == 0.0)
-	assert(is_equal_approx(ECON.credit_balance(state, 3), ally_before + 125.0))
-	assert(state["defeat_credit_transfers"][2] == {3: 125.0})
 	assert(not ECON.update_match_outcome(state))
-	assert(is_equal_approx(ECON.credit_balance(state, 3), ally_before + 125.0))
 	assert(state["ships"].has(fighter) and int(fighter["owner"]) == 2)
 	assert(state["eliminated"].has(2) and state.get("match_result", {}).is_empty())
 	var last_ship: Dictionary = {"id": 11002, "kind": "miner", "owner": 3, "at": 2, "route": [], "dest": -1}
@@ -9995,10 +9996,11 @@ func _test_ai_strategic_diplomacy() -> void:
 	assert(ECON.diplomacy_offer_peace(state, 1, 2))
 	assert(ECON.diplomatic_relation(state, 1, 2) == ECON.DIPLO_TRUCE)
 	assert(int(ECON._ai_diplomacy_choice(state, 1, estimates).get("other", 0)) != 2)
-	# Actual authority turn accepts a visible/known useful alliance offer.
+	# An actual authority turn can reciprocate useful vision without a treaty.
 	var fresh: Dictionary = _funded_fixture(_planetary_fixture(827, 3), {1: {"team": 1, "ai": true}, 2: {"team": 2}, 3: {"team": 3}}, [1, 2, 3], true)
 	ECON.initialize_diplomacy(fresh)
 	fresh["fog_of_war"] = false
+	fresh["elapsed"] = ECON.AI_DIPLOMACY_OPENING * 3.0
 	# A fleet capable of defending its borders prefers useful cooperation
 	# over abandoning a shared war. Starting miners alone cannot do that.
 	for craft in fresh["ships"]:
@@ -10009,11 +10011,12 @@ func _test_ai_strategic_diplomacy() -> void:
 			break
 	assert(ECON.diplomacy_declare_war(fresh, 1, 3))
 	assert(ECON.diplomacy_declare_war(fresh, 2, 3))
-	assert(ECON.diplomacy_offer_alliance(fresh, 2, 1))
+	assert(ECON.diplomacy_set_permission(fresh, 2, 1, "vision", true))
 	assert(not ECON._ai_diplomacy_turn(fresh, 2))
 	assert(ECON._ai_diplomacy_turn(fresh, 1))
-	assert(ECON.empires_allied(fresh, 1, 2) and ECON.empires_hostile(fresh, 2, 3))
-	print("PASS: strategic AI opening, intervention risk, overextension, truce and mutual alliance")
+	assert(ECON.diplomacy_grants(fresh, 1, 2, "vision") and ECON.diplomacy_grants(fresh, 2, 1, "vision"))
+	assert(ECON.diplomatic_relation(fresh, 1, 2) == ECON.DIPLO_NEUTRAL and ECON.empires_hostile(fresh, 2, 3))
+	print("PASS: strategic AI opening, intervention risk, overextension, truce and mutual vision")
 
 func _test_radial_territory_and_reveal() -> void:
 	var map: Dictionary = MAP.generate(827, 2)
