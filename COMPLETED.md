@@ -1,5 +1,7 @@
 # Solarchy — completed work
 
+- v0.244.16: Verified the full lobby rules suite with a forced shield pickup. The fixture resets shield strength after replacing the pickup with a different equipment loadout, so the defeat and drop checks no longer depend on the random pickup.
+
 - v0.244.15: Verified the normal two- and three-peer ENet scenarios with a fixed map seed and replicated Miner defensive fire against a hostile Freighter. Command, handoff and match completion checks remain in place.
 
 - v0.244.14: Verified focused core fixtures for active repair, hull regeneration, music hysteresis, interruptible movement dispatch and sector-entry orders. Gameplay rules unchanged.

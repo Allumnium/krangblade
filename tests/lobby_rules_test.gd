@@ -553,11 +553,13 @@ func _test_facility_equipment() -> void:
 	ARENA._step_equipment(state)
 	assert(state["equipment"].size() == 8)
 	var pickup: Dictionary = state["equipment"][0]
+	pickup["kind"] = "shield"
 	var marine: Dictionary = state["marines"][1]
 	marine["position"] = pickup["position"]
 	ARENA._step_equipment(state)
 	assert(marine["upgrades"].size() == 1 and state["equipment"].size() == 7)
 	marine["upgrades"] = ["damage", "damage", "speed"]
+	marine["shield"] = ARENA.max_shield(marine)
 	assert(is_equal_approx(ARENA.equipment_multiplier(marine, "damage"), 1.2))
 	ARENA.apply_hit(state, 2, 1, ARENA.MAX_SHIELD)
 	assert(marine["status"] == "downed" and marine["upgrades"].size() == 2)
