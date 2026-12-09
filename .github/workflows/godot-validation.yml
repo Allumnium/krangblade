@@ -211,7 +211,15 @@ jobs:
       - name: Economy and logistics rules
         run: |
           set -o pipefail
-          timeout 90s godot --headless --path . --script res://tests/economy_rules_test.gd 2>&1 | awk '{ print; fflush(); if ($0 ~ /SCRIPT ERROR:|Assertion failed/) { failed=1; remaining=8 } else if (failed && --remaining <= 0) exit 1 } END { if (failed) exit 1 }'
+          # The suite runs synchronously in _initialize; an assertion there can bypass quit().
+          timeout 90s godot --headless --path . --quit-after 1 --script res://tests/economy_rules_test.gd 2>&1 | awk '
+            { print; fflush() }
+            /SCRIPT ERROR:|Assertion failed/ { failed=1 }
+            /^PASS: neutral mining delivery and population-gated shipyards$/ { finished=1 }
+            END {
+              if (!finished) print "Economy suite did not reach its completion marker" > "/dev/stderr"
+              if (failed || !finished) exit 1
+            }'
       - name: Check deterministic replay in independent Godot processes
         run: python3 tools/check_determinism.py
       - name: Solo match smoke test

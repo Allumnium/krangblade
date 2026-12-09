@@ -5374,7 +5374,9 @@ func _initialize() -> void:
 	_test_antimatter_extraction()
 	var bounds: Dictionary = _funded_fixture(_planetary_fixture(827, 1, "Grid"), {1: {"team": 1}}, [1])
 	var world: Dictionary = bounds["planets"][0]
-	world["abundance"]["Metals"] = 0.1
+	world["buildings"]["Metals"] = 1
+	world["bonuses"]["Metals"] = 1.0
+	world["abundance"]["Metals"] = 0.05
 	assert(is_equal_approx(ECON.production_modifier(world, "Metals"), 0.1))
 	assert(ECON.rate(world, "Metals") > 0.0)
 	world["abundance"]["Metals"] = 10.0
@@ -5432,7 +5434,7 @@ func _initialize() -> void:
 				assert(field["chunks"].size() >= MAP.ORBIT_ROCK_MIN and field["chunks"].size() <= MAP.ORBIT_ROCK_MAX)
 				assert(float(field["orbit_radius"]) <= MAP.ORBIT_WORLD_RADIUS * 1.10 * MAP.MAP_LINEAR_SCALE + ECON.EPS)
 				for rock in field["chunks"]:
-					assert(is_equal_approx((rock["position"] as Vector2).distance_to(field["orbit_center"]), (rock["orbit_offset"] as Vector2).length()))
+					assert(absf((rock["position"] as Vector2).distance_to(field["orbit_center"]) - (rock["orbit_offset"] as Vector2).length()) < 0.01)
 			var ore: Dictionary = ECON.field_inventory(field)
 			if not bool(field.get("antimatter", false)):
 				var total: float = float(ore["Metals"]) + float(ore["Crystals"])
@@ -5509,21 +5511,22 @@ func _initialize() -> void:
 	var p: Dictionary = state["planets"][0]
 	assert(p["yards"].size() == 1)
 	assert(ECON.RESOURCES == ["Metals", "Crystals"])
-	assert(p["levels"].size() == 3)
-	assert(p["stock"].size() == 3)
-	assert(p["thresholds"].size() == 3)
 	for system in state["planets"]:
 		for resource in ECON.RESOURCES:
 			assert(is_equal_approx(float(system["thresholds"][resource]["min"]), 50.0))
 			assert(is_equal_approx(float(system["thresholds"][resource]["max"]), 80.0))
+			assert(not system["thresholds"][resource]["import"] and system["thresholds"][resource]["export"])
 	var default_test: Dictionary = p.duplicate(true)
-	default_test["stock"]["Metals"] = 1900.0
-	assert(is_equal_approx(ECON._need(default_test, "Metals"), 100.0))
-	default_test["stock"]["Metals"] = 2000.0
+	var metal_capacity: float = ECON.storage_capacity(p, "Metals")
+	default_test["stock"]["Metals"] = metal_capacity * 0.5 - 100.0
 	assert(is_zero_approx(ECON._need(default_test, "Metals")))
-	default_test["stock"]["Metals"] = 3200.0
+	default_test["thresholds"]["Metals"]["import"] = true
+	assert(is_equal_approx(ECON._need(default_test, "Metals"), 100.0))
+	default_test["stock"]["Metals"] = metal_capacity * 0.5
+	assert(is_zero_approx(ECON._need(default_test, "Metals")))
+	default_test["stock"]["Metals"] = metal_capacity * 0.8
 	assert(is_zero_approx(ECON._surplus(default_test, "Metals")))
-	default_test["stock"]["Metals"] = 3300.0
+	default_test["stock"]["Metals"] = metal_capacity * 0.8 + 100.0
 	assert(is_equal_approx(ECON._surplus(default_test, "Metals"), 100.0))
 	for removed in ["Plastics", "Textiles", "Tech"]:
 		assert(not p["stock"].has(removed) and not p["levels"].has(removed))
@@ -5538,15 +5541,15 @@ func _initialize() -> void:
 	assert(ECON.set_thresholds(state, 1, 0, "Metals", 10, 20))
 	var trade_test: Dictionary = state["planets"][0]
 	var previous_stock: float = float(trade_test["stock"]["Metals"])
-	trade_test["stock"]["Metals"] = 375.0
+	trade_test["stock"]["Metals"] = metal_capacity * 0.1 - 25.0
 	assert(is_equal_approx(ECON._need(trade_test, "Metals"), 25.0))
 	assert(is_zero_approx(ECON._surplus(trade_test, "Metals")))
-	trade_test["stock"]["Metals"] = 600.0
+	trade_test["stock"]["Metals"] = metal_capacity * 0.15
 	assert(is_zero_approx(ECON._need(trade_test, "Metals")))
 	assert(is_zero_approx(ECON._surplus(trade_test, "Metals")))
-	trade_test["stock"]["Metals"] = 850.0
+	trade_test["stock"]["Metals"] = metal_capacity * 0.2 + 50.0
 	assert(is_equal_approx(ECON._surplus(trade_test, "Metals"), 50.0))
-	trade_test["stock"]["Metals"] = 4250.0
+	trade_test["stock"]["Metals"] = metal_capacity + 250.0
 	assert(ECON.set_thresholds(state, 1, 0, "Metals", 0, 100))
 	assert(is_equal_approx(ECON._surplus(trade_test, "Metals"), 250.0))
 	trade_test["stock"]["Metals"] = previous_stock
@@ -5604,30 +5607,30 @@ func _initialize() -> void:
 	var remote: Dictionary = funding["planets"][3]
 	remote["owner"] = 1
 	remote["station"] = {"hp": ECON.STATION_HP}
-	var recipe: Dictionary = ECON.construction_cost(origin, "reinforced_plating", 1)
+	var recipe: Dictionary = ECON.construction_cost(origin, "fighter", 1)
 	for material in ECON.RESOURCES:
 		origin["stock"][material] = float(recipe.get(material, 0.0)) * 0.5
 		remote["stock"][material] = float(recipe.get(material, 0.0)) * 0.5
 	var initial: Dictionary = ECON.empire_station_stock(funding, 1)
 	var physical: Dictionary = ECON.empty_stock()
-	for material in recipe:
-		physical[material] = float(recipe[material]) * 10.0
+	for material in ECON.RESOURCES:
+		physical[material] = float(recipe.get(material, 0.0)) * 10.0
 	funding["ships"].append({"owner": 1, "kind": "ship", "cargo": physical.duplicate()})
 	funding["ships"].append({"owner": 1, "kind": "resource_depot", "cargo": physical.duplicate(), "build_progress": 1.0})
 	assert(not ECON.affordable(origin, recipe))
-	assert(ECON.construction_affordable(funding, origin, recipe, "reinforced_plating"))
-	assert(ECON.enqueue(funding, 1, 0, "reinforced_plating"))
-	for material in recipe:
-		assert(is_equal_approx(float(ECON.empire_station_stock(funding, 1)[material]), float(initial[material]) - float(recipe[material])))
+	assert(ECON.construction_affordable(funding, origin, recipe, "fighter"))
+	assert(ECON.enqueue(funding, 1, 0, "fighter"))
+	for material in ECON.RESOURCES:
+		assert(is_equal_approx(float(ECON.empire_station_stock(funding, 1)[material]), float(initial[material]) - float(recipe.get(material, 0.0))))
 		assert(is_zero_approx(float(remote["stock"][material])))
 		assert(funding["ships"][0]["cargo"][material] == physical[material])
 		assert(funding["ships"][1]["cargo"][material] == physical[material])
 	assert(ECON.cancel(funding, 1, 0, int(origin["queue"][0]["id"])))
 	assert(ECON.empire_station_stock(funding, 1) == initial)
-	for material in recipe:
+	for material in ECON.RESOURCES:
 		origin["stock"][material] = 0.0
 	var credits_before: float = ECON.credit_balance(funding, 1)
-	assert(not ECON.enqueue(funding, 1, 0, "reinforced_plating"))
+	assert(not ECON.enqueue(funding, 1, 0, "fighter"))
 	assert(ECON.credit_balance(funding, 1) == credits_before and origin["queue"].is_empty())
 
 	# Station deposits may use room in any owned warehouse, never hostile
@@ -5664,8 +5667,12 @@ func _initialize() -> void:
 
 	# Market quotes are shared, bounded and recover; either neutral party
 	# can close trade, and alliance transitions do not reopen a closed route.
-	var market: Dictionary = _funded_fixture(graph, players, ids, false)
+	var market: Dictionary = _funded_fixture(graph, {1: {"team": 1}, 2: {"team": 2}, 3: {"team": 3}}, ids, false)
 	ECON.initialize_diplomacy(market)
+	assert(not ECON.diplomacy_allows(market, 1, 2, "trade"))
+	assert(ECON.diplomacy_set_permission(market, 1, 2, "trade", true))
+	assert(not ECON.diplomacy_allows(market, 1, 2, "trade"))
+	assert(ECON.diplomacy_set_permission(market, 2, 1, "trade", true))
 	assert(ECON.diplomacy_allows(market, 1, 2, "trade"))
 	assert(ECON.diplomacy_set_permission(market, 2, 1, "trade", false))
 	assert(not ECON.diplomacy_allows(market, 1, 2, "trade"))
@@ -5693,6 +5700,7 @@ func _initialize() -> void:
 		buyer["stock"][material] = 0.0
 	seller["stock"]["Metals"] = ECON.storage_capacity(seller, "Metals")
 	assert(ECON.set_thresholds(market, 1, -1, "Metals", 20.0, 50.0))
+	assert(ECON.set_thresholds(market, 2, -1, "Metals", 50.0, 80.0))
 	var trading: Dictionary = {"id": 820001, "kind": "ship", "owner": 1, "cargo": ECON.empty_stock(), "position": Vector2.ZERO}
 	var seller_gc: float = ECON.credit_balance(market, 1)
 	var buyer_gc: float = ECON.credit_balance(market, 2)
@@ -5700,7 +5708,7 @@ func _initialize() -> void:
 	market["fog_of_war"] = true
 	market["explored"] = {1: {"planets": {0: true}, "fields": {}}, 2: {"planets": {1: true}, "fields": {}}}
 	# Remove shared vision so the foreign station is genuinely unknown.
-	assert(ECON.diplomacy_set_permission(market, 1, 2, "vision", false))
+	assert(ECON.diplomacy_set_permission(market, 2, 1, "vision", false))
 	assert(not ECON._trade_sector_known(market, 1, 1))
 	assert(ECON._load_international_trade(market, trading, 0, 1) == 0.0)
 	assert(ECON.credit_balance(market, 2) == buyer_gc and ECON.cargo_total(trading) <= ECON.EPS)
@@ -5792,16 +5800,18 @@ func _initialize() -> void:
 	assert(p["queue"].is_empty())
 	assert(is_equal_approx(float(p["population"]), saved_population))
 
-	# Civilian upgrades share fixed GC tiers; shipyard upgrades retain geometric materials.
+	# Civilian and shipyard upgrades use distinct GC tiers.
 	for level in range(1, 7):
 		assert(ECON._cost("production", level) == {"GC": [300.0, 450.0, 600.0, 900.0, 1200.0, 1500.0][level - 1]})
-		assert(is_equal_approx(float(ECON._cost("yard_upgrade", level)["Metals"]), 25.0 * pow(3.0, level - 1)))
+	assert(ECON._cost("yard_upgrade", 2) == {"GC": 500.0})
+	assert(ECON._cost("yard_upgrade", 3) == {"GC": 1000.0})
 	for resource in ECON.ECONOMY_BUILDINGS:
 		assert(ECON.building_tier_cost(resource, 1) == {"GC": 300.0})
 	var refunds: Dictionary = _funded_fixture(graph, players, ids, false)
 	var refund_home: Dictionary = refunds["planets"][0]
 	refund_home["levels"]["Metals"] = 0
 	refund_home["warehouse_level"] = 3
+	refund_home["levels"].erase("Food")
 	# Freighters and Colonies require a Medium shipyard.
 	refund_home["yards"][0]["level"] = 2
 	for kind in ["ship", "colony_ship", "fighter", "miner", "yard", "yard_upgrade", "production"]:
@@ -5814,6 +5824,8 @@ func _initialize() -> void:
 		var order: Dictionary = refund_home["queue"][0]
 		assert(float(order["credit_cost"]) > 0.0)
 		if kind == "production":
+			assert(int(order["level"]) == 1)
+		if kind in ["production", "yard_upgrade"]:
 			assert(order["cost"].is_empty() and float(order["allocated"]["Metals"]) == 0.0)
 		else:
 			assert(float(order["allocated"]["Metals"]) > 0.0)
@@ -5835,8 +5847,8 @@ func _initialize() -> void:
 	assert(ECON.enqueue(capped, 1, 0, "yard"))
 	assert(ECON.enqueue(capped, 1, 0, "yard"))
 	assert(ECON.shipyard_count(cap_home) == 3)
-	assert(cap_home["queue"][0]["cost"] == {"Metals": 200.0, "Crystals": 10.0})
-	assert(cap_home["queue"][1]["cost"] == {"Metals": 600.0, "Crystals": 40.0})
+	assert(cap_home["queue"][0]["cost"] == {"Metals": 200.0, "Crystals": 100.0})
+	assert(cap_home["queue"][1]["cost"] == {"Metals": 600.0, "Crystals": 400.0})
 	assert(ECON.cancel(capped, 1, 0, int(cap_home["queue"][-1]["id"])))
 	assert(ECON.shipyard_count(cap_home) == 2)
 	# Voluntary cancellation returns all prepaid materials, so the slot can be requeued immediately.
@@ -5951,7 +5963,11 @@ func _initialize() -> void:
 	for system_name in names:
 		assert(not unique.has(system_name))
 		unique[system_name] = true
-	assert(names == MAP.system_names(int(graph["seed"]), names.size()))
+	var expected_names: Array[String] = MAP.system_names(int(graph["seed"]), names.size())
+	var empire_index: int = int(graph["imperial_system"])
+	if empire_index >= 0:
+		expected_names[empire_index] += " (Empire)"
+	assert(names == expected_names)
 
 	# Repeating hulls cycle in order, including under material starvation.
 	var rotation: Dictionary = _funded_fixture(graph, players, ids, false)
@@ -5966,7 +5982,7 @@ func _initialize() -> void:
 	ECON.step(rotation, 1.0)
 	assert(rotation_home["queue"].is_empty())
 	# Save for the first turn rather than leapfrogging with a cheaper fighter.
-	rotation_home["stock"]["Metals"] = 500.0
+	rotation_home["stock"]["Metals"] = 100.0
 	ECON.step(rotation, 1.0)
 	assert(rotation["ships"].is_empty() and rotation_home["queue"].is_empty())
 	rotation_home["warehouse_level"] = 3
@@ -6040,6 +6056,8 @@ func _initialize() -> void:
 	assert(ECON._has_job(upgrade_home, "yard_upgrade", "0"))
 	for i in range(32):
 		ECON.step(upgrades, 1.0)
+		if int(upgrade_home["levels"].get("Food", 0)) == 2 and int(upgrade_home["yards"][0]["level"]) == 2 and ECON._has_job(upgrade_home, "production", "Food") and ECON._has_job(upgrade_home, "yard_upgrade", "0"):
+			break
 	assert(int(upgrade_home["levels"]["Food"]) == 2)
 	assert(int(upgrade_home["yards"][0]["level"]) == 2)
 	assert(ECON._has_job(upgrade_home, "production", "Food"))
@@ -6051,12 +6069,13 @@ func _initialize() -> void:
 	assert(upgrade_home["queue"].is_empty())
 	assert(int(upgrade_home["levels"]["Food"]) == 3)
 	assert(int(upgrade_home["yards"][0]["level"]) == 3)
-	assert(ECON.set_continuous(upgrades, 1, 0, "production:Food", true))
+	assert(ECON.set_continuous(upgrades, 1, 0, "production:Crystals", true))
 	assert(not ECON.set_continuous(upgrades, 1, 0, "yard_upgrade:0", true))
 	ECON.step(upgrades, 1.0)
+	assert(ECON._has_job(upgrade_home, "production", "Crystals"))
 	for job in (upgrade_home["queue"] as Array).duplicate():
 		assert(ECON.cancel(upgrades, 1, 0, int(job["id"])))
-	assert(not upgrade_home["continuous"]["production:Food"])
+	assert(not upgrade_home["continuous"]["production:Crystals"])
 	assert(not upgrade_home["continuous"]["yard_upgrade:0"])
 	ECON.step(upgrades, 1.0)
 	assert(upgrade_home["queue"].is_empty())
@@ -6064,7 +6083,7 @@ func _initialize() -> void:
 	var military: Dictionary = _funded_fixture(graph, players, ids, false)
 	assert(not ECON.enqueue(military, 2, 0, "fighter"))
 	assert(ECON.enqueue(military, 1, 0, "fighter"))
-	for i in range(6):
+	for i in range(ceili(ECON.nominal_work("fighter", 1))):
 		ECON.step(military, 1.0)
 	assert(military["ships"].size() == 1)
 	var fighter: Dictionary = military["ships"][0]

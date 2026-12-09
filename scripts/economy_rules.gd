@@ -3734,7 +3734,7 @@ static func _resolve_enqueue(p: Dictionary, kind: String, target: String, planet
 		"production":
 			if not council_building_available(state, int(p["owner"]), target) or not production_unlocked(p, target) or _has_job(p, kind, target) or next_production_upgrade_level(p, target) > building_level_cap(p, state):
 				return {}
-			level = int(p["levels"][target]) + 1
+			level = int(p["levels"].get(target, 0)) + 1
 		_: return {}
 	return {"kind": kind, "target": target, "level": level, "station_slot": station_slot}
 
