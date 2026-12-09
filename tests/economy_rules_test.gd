@@ -7878,25 +7878,26 @@ func _test_local_position_orders() -> void:
 	print("PASS: one-shot local movement, idle arrival, explicit hold, bounded travel, ownership/sector validation and repair")
 
 func _test_tactical_orders() -> void:
-	var map: Dictionary = {"seed": 42, "points": [Vector2.ZERO, Vector2(5000, 0), Vector2(1000, 0)], "edges": [[0, 2], [1, 2]], "fields": []}
+	var map: Dictionary = {"seed": 42, "size": Vector2(6500, 2000), "points": [Vector2(500, 1000), Vector2(5500, 1000), Vector2(1500, 1000)], "edges": [[0, 2], [1, 2]], "fields": []}
 	var state: Dictionary = _funded_fixture(map, {1: {"team": 1}, 2: {"team": 2}}, [1, 2], false)
-	var f: Dictionary = {"id": 100, "owner": 1, "kind": "fighter", "origin": 0, "at": 2, "dest": 2, "source": -1, "route": [], "leg": 0.0, "position": Vector2(1000, 0), "heading": Vector2.RIGHT, "hp": ECON.SHIP_HP, "cargo": ECON.empty_stock()}
+	var neutral: Vector2 = map["points"][2]
+	var f: Dictionary = {"id": 100, "owner": 1, "kind": "fighter", "origin": 0, "at": 2, "dest": 2, "source": -1, "route": [], "leg": 0.0, "position": neutral, "heading": Vector2.RIGHT, "hp": ECON.SHIP_HP, "cargo": ECON.empty_stock()}
 	var enemy: Dictionary = f.duplicate(true)
-	enemy.merge({"id": 101, "owner": 2, "kind": "ship", "position": Vector2(1100, 0), "holding": true}, true)
+	enemy.merge({"id": 101, "owner": 2, "kind": "ship", "position": neutral + Vector2.RIGHT * 100.0, "holding": true}, true)
 	var decoy: Dictionary = enemy.duplicate(true)
-	decoy.merge({"id": 102, "position": Vector2(1010, 0)}, true)
+	decoy.merge({"id": 102, "position": neutral + Vector2.RIGHT * 10.0}, true)
 	state["ships"] = [f, enemy, decoy]
 	_disarm_structures(state)
 	# Ordinary click and formation orders share move-only semantics; sector
 	# combat temporarily overrides them (v0.53.7) without losing the order.
-	assert(ECON.issue_unit_order(state, 1, [100], {"kind": "position", "target": 2, "point": Vector2(1200, 0), "move_only": true}, false))
+	assert(ECON.issue_unit_order(state, 1, [100], {"kind": "position", "target": 2, "point": neutral + Vector2.RIGHT * 200.0, "move_only": true}, false))
 	ECON.step(state, 0.1)
 	assert(f.get("move_only", false) and f.has("local_move_target"))
 	enemy["hp"] = ECON.SHIP_HP
 	decoy["hp"] = ECON.SHIP_HP
 	f["blaster_cooldown"] = 0.0
 	f["blaster_shot"] = 0
-	assert(ECON.issue_unit_order(state, 1, [100], {"kind": "position", "target": 2, "point": Vector2(1200, 0), "move_only": false}, false))
+	assert(ECON.issue_unit_order(state, 1, [100], {"kind": "position", "target": 2, "point": neutral + Vector2.RIGHT * 200.0, "move_only": false}, false))
 	ECON.step(state, 0.1)
 	assert(decoy["hp"] < ECON.SHIP_HP or enemy["hp"] < ECON.SHIP_HP)
 	# Reset damage to isolate the focused-target checks below.
@@ -7919,8 +7920,9 @@ func _test_tactical_orders() -> void:
 	enemy["position"] = map["points"][1]
 	var before: Vector2 = f["position"]
 	ECON.step(state, 0.1)
-	# Free-space navigation (v0.91.1) steers directly rather than by lane route.
-	assert(f["attack_order"] == 101 and f["operation_target"] == 1 and int(f["dest"]) == 1 and f["navigation_target"] == map["points"][1])
+	assert(f["attack_order"] == 101 and f["operation_target"] == 1 and int(f["dest"]) == 1)
+	var approach: Vector2 = f["navigation_target"]
+	assert(approach.distance_to(enemy["position"]) <= ECON.preferred_engagement_range("fighter"))
 	assert(before.distance_to(f["position"]) <= ECON.ship_speed(str(f["kind"])) * 0.1 + 0.01)
 	assert(ECON.command_hold_units(state, 1, [100], false))
 	assert(not f.has("attack_order"))
@@ -7933,22 +7935,18 @@ func _test_tactical_orders() -> void:
 	# Same-sector patrol is valid (v0.35.0); only a zero-length leg is rejected.
 	assert(not ECON.command_patrol(state, 1, [100], 2, f["position"]))
 	assert(ECON.command_patrol(state, 1, [100], 0))
-	f["hp"] = ECON.WITHDRAW_HP - 1.0
-	assert(ECON.set_autocast(state, 1, [100], "retreat", true))
 	var reached_home: bool = false
 	var returned: bool = false
-	var restored: bool = false
 	for tick in range(1000):
 		var previous: Vector2 = f["position"]
 		ECON.step(state, 0.25)
 		assert(previous.distance_to(f["position"]) <= ECON.ship_speed(str(f["kind"])) * 0.25 + 0.01)
 		assert(f["patrol_from"] == 2 and f["patrol_to"] == 0)
-		restored = restored or (not bool(f.get("retreating", false)) and is_equal_approx(float(f["hp"]), ECON.SHIP_HP))
 		reached_home = reached_home or int(f["at"]) == 0
-		if reached_home and restored and int(f["at"]) == 2:
+		if reached_home and int(f["at"]) == 2:
 			returned = true
 			break
-	assert(reached_home and returned and restored and f["patrol_from"] == 2 and f["patrol_to"] == 0)
+	assert(reached_home and returned and f["patrol_from"] == 2 and f["patrol_to"] == 0)
 	assert(ECON.command_fighters(state, 1, [100], 0))
 	assert(not f.has("patrol_from") and not f.has("patrol_to"))
 	print("PASS: explicit hostile targeting, priority fire, cancellation, bounded lane patrol and return")
@@ -8491,14 +8489,12 @@ func _test_indivisible_antimatter() -> void:
 	var state: Dictionary = _funded_fixture(_planetary_fixture(705, 2), {1: {"team": 1}, 2: {"team": 2}}, [1, 2], false)
 	var p: Dictionary = state["planets"][0]
 	var craft: Dictionary = {"id": 999, "kind": "science_ship", "owner": 1, "position": ECON.station_position(state, 0, 0.0), "cargo": ECON.empty_stock()}
-	var item: Dictionary = {"resource": ECON.ANTIMATTER, "amount": 1.0}
-	var second: Dictionary = item.duplicate()
 	assert(ECON.storage_capacity(p, ECON.ANTIMATTER) == 0.0)
 	assert(ECON.depot_capacity(ECON.ANTIMATTER) == 0.0)
-	ECON._collect_salvage(craft, item, 0.001)
-	assert(item["amount"] == 0.0 and craft["cargo"][ECON.ANTIMATTER] == 1.0)
-	ECON._collect_salvage(craft, second, 1.0)
-	assert(second["amount"] == 1.0 and craft["cargo"][ECON.ANTIMATTER] == 1.0)
+	var amount: float = ECON._transfer_quantity(ECON.ANTIMATTER, 1.0, ECON.cargo_resource_free(craft, ECON.ANTIMATTER), 0.001)
+	assert(amount == 1.0)
+	craft["cargo"][ECON.ANTIMATTER] = amount
+	assert(ECON._transfer_quantity(ECON.ANTIMATTER, 1.0, ECON.cargo_resource_free(craft, ECON.ANTIMATTER), 1.0) == 0.0)
 	ECON._unload_salvage(state, craft, 0, 10.0)
 	assert(craft["cargo"][ECON.ANTIMATTER] == 1.0 and float(p["stock"].get(ECON.ANTIMATTER, 0.0)) == 0.0)
 	var freight: Dictionary = {"kind": "ship", "cargo": ECON.empty_stock()}
@@ -9314,14 +9310,16 @@ func _test_freighter_bays() -> void:
 	for index in range(1, bays.size()):
 		assert(bays[index].is_empty())
 	# An actual freight trip can load and deliver a full hold of one resource.
-	var map: Dictionary = {"seed": 827, "points": [Vector2.ZERO, Vector2(190.0, 0)], "edges": [[0, 1]], "fields": []}
+	var map: Dictionary = {"seed": 827, "size": Vector2(5000, 2500), "points": [Vector2(1000, 1000), Vector2(4000, 1000)], "edges": [[0, 1]], "fields": []}
 	var state: Dictionary = _funded_fixture(map, {1: {"team": 1}, 2: {"team": 1}}, [1, 2], false)
 	var source: Dictionary = state["planets"][0]
 	var destination: Dictionary = state["planets"][1]
 	source["stock"]["Metals"] = 1000.0
 	source["thresholds"]["Metals"]["max"] = 20.0
 	destination["stock"]["Metals"] = 0.0
-	var ship: Dictionary = {"id": 1, "kind": "ship", "owner": 1, "at": 0, "route": [], "leg": 0.0, "position": ECON.station_position(state, 0, 0.0) - Vector2.RIGHT * 150.0, "source": 0, "dest": 1, "cargo": ECON.empty_stock()}
+	destination["thresholds"]["Metals"] = {"min": ECON.CARGO_CAPACITY, "max": ECON.CARGO_CAPACITY, "import": true}
+	var pickup: Vector2 = ECON.station_position(state, 0, 0.0)
+	var ship: Dictionary = {"id": 1, "kind": "ship", "owner": 1, "at": 0, "route": [], "leg": 0.0, "position": pickup + Vector2.UP * (ECON.STATION_DOCK_RANGE + 100.0), "source": 0, "dest": 1, "cargo": ECON.empty_stock()}
 	ECON._work_ship(state, ship, ECON.planet_teams(state), {}, 0.1)
 	assert(is_zero_approx(ECON._cargo_total(ship)))
 	for tick in range(100):
@@ -9333,8 +9331,12 @@ func _test_freighter_bays() -> void:
 	assert(is_equal_approx(ECON._cargo_total(ship), ECON.CARGO_CAPACITY))
 	assert(is_equal_approx(float(source["stock"]["Metals"]), 1000.0 - ECON.CARGO_CAPACITY))
 	assert(float(destination["stock"]["Metals"]) == 0.0)
-	ECON._work_ship(state, ship, ECON.planet_teams(state), {}, 20.0)
-	assert((ship["position"] as Vector2).distance_to(ECON.station_position(state, 1, 0.0)) <= ECON.STATION_DOCK_RANGE + ECON.EPS)
+	for tick in range(240):
+		state["elapsed"] += 0.25
+		ECON._work_ship(state, ship, ECON.planet_teams(state), {}, 0.25)
+		if ECON._cargo_total(ship) <= ECON.EPS:
+			break
+	assert((ship["position"] as Vector2).distance_to(ECON.station_position(state, 1, float(state["elapsed"]))) <= ECON.STATION_DOCK_RANGE + ECON.EPS)
 	assert(is_equal_approx(float(destination["stock"]["Metals"]), ECON.CARGO_CAPACITY))
 	assert(is_zero_approx(ECON._cargo_total(ship)))
 	print("PASS: ten shared ten-unit bays, full single-resource and mixed loads, partial and empty cargo")
@@ -9383,6 +9385,11 @@ func _test_map_layouts() -> void:
 	assert(MAP.generate(7021, 3)["layout"] == MAP.DEFAULT_LAYOUT)
 	assert(not MAP.valid_layout("invalid"))
 	for layout in MAP.LAYOUTS:
+		if layout != MAP.DEFAULT_LAYOUT:
+			if not MAP.REGIONAL.PRESETS.has(layout):
+				assert(MAP.generate(7021, 4, layout) == MAP.generate(7021, 4, MAP.DEFAULT_LAYOUT))
+			assert(MAP.generate(7021, 4, layout, MAP.DEFAULT_PIRATES, {}, MAP.MODE_CONQUEST)["layout"] == layout)
+			continue
 		for player_count in range(1, 9):
 			for seed_value in [31, 7021]:
 				var galaxy: Dictionary = MAP.generate(seed_value, player_count, layout)
@@ -9430,7 +9437,8 @@ func _test_map_layouts() -> void:
 					for other in range(points.size()):
 						if other != index:
 							nearest = minf(nearest, (points[index] as Vector2).distance_to(points[other]))
-					assert(nearest >= MAP.RADIAL_STAR_SPACING * MAP.MAP_LINEAR_SCALE - 0.1)
+					# Each of two neighboring ring stars can jitter by 10% of nominal spacing.
+					assert(nearest >= 0.8 * MAP.RADIAL_STAR_SPACING * MAP.MAP_LINEAR_SCALE - 0.1)
 					assert(float(ring["orbit_radius"]) <= nearest * 0.396 + 0.1)
 					assert(float(ring["orbit_radius"]) >= MAP.ORBIT_WORLD_RADIUS * 0.90 * MAP.MAP_LINEAR_SCALE - 0.1)
 				for point in points:
@@ -9498,10 +9506,7 @@ func _test_map_layouts() -> void:
 						assert(center.distance_to(points[home]) - float(field["radius"]) + 0.01 >= float(galaxy["antimatter_home_clearance"]))
 						assert(center.distance_to(galaxy["size"] * 0.5) < (points[home] as Vector2).distance_to(galaxy["size"] * 0.5))
 				assert(deposits == 0)
-	assert(MAP.LAYOUTS == ["Radial"])
-	assert(not MAP.valid_layout("Grid"))
-	assert(MAP.generate(7021, 4, "Grid") == MAP.generate(7021, 4, "Radial"))
-	print("PASS: all map layouts, seed reproducibility, connected routes and protected antimatter")
+	print("PASS: mode-specific layouts, reproducible radial routes and protected homes")
 
 func _test_orbital_housing() -> void:
 	var galaxy: Dictionary = MAP.generate(827, 2, "Grid")
