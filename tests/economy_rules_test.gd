@@ -1922,7 +1922,7 @@ func _test_nearest_colony_and_queued_hold() -> void:
 	print("PASS: nearest available colony, queued hold and automatic settlement")
 
 func _motion_sleep_trace(enabled: bool, schedule_enabled: bool = true, persistent_avoidance: bool = true, persistent_combat: bool = true) -> Array:
-	var map: Dictionary = {"seed": 42, "points": [Vector2.ZERO, Vector2(5000, 0)], "edges": [[0, 1]], "fields": []}
+	var map: Dictionary = {"seed": 42, "size": Vector2(5500, 1500), "points": [Vector2.ZERO, Vector2(5000, 0)], "edges": [[0, 1]], "fields": []}
 	var state: Dictionary = _funded_fixture(map, {1: {"team": 1}}, [1], false)
 	var craft: Dictionary = {"id": 55001, "kind": "fighter", "owner": 1, "origin": 0, "at": 0, "dest": 0, "source": -1, "route": [], "leg": 0.0, "position": Vector2(100, 200), "heading": Vector2.LEFT, "hp": ECON.ship_max_hp("fighter"), "cargo": ECON.empty_stock(), "wander_auto": false}
 	state["ships"] = [craft]
@@ -2966,7 +2966,7 @@ func _test_combat_search_due() -> void:
 
 func _test_reusable_laser_target() -> void:
 	var state: Dictionary = {"teams": {1: 1, 2: 2}}
-	var ship: Dictionary = {"owner": 1, "combat_target": 8, "_next_laser_refresh": 1.2}
+	var ship: Dictionary = {"owner": 1, "kind": "fighter", "combat_target": 8, "_next_laser_refresh": 1.2}
 	var by_id: Dictionary = {8: {"owner": 2}}
 	var positions: Dictionary = {8: Vector2(10, 0)}
 	assert(ECON._reusable_laser_target(state, ship, by_id, positions, Vector2.ZERO, 1.1) == 8)
@@ -3340,7 +3340,7 @@ func _test_imperial_combat_favor() -> void:
 
 func _test_freighter_reverse_cooldown() -> void:
 	var state: Dictionary = {"elapsed": 0.0}
-	var ship: Dictionary = {"kind": "ship", "cargo": ECON.empty_stock()}
+	var ship: Dictionary = {"id": 1, "kind": "ship", "campaign_unit": "narrows_freighter", "cargo": ECON.empty_stock()}
 	assert(ECON.freighter_transfer_ready(state, ship, true) and ECON.freighter_transfer_ready(state, ship, false))
 	ECON._mark_freighter_transfer(state, ship, true)
 	assert(ECON.freighter_transfer_ready(state, ship, true) and not ECON.freighter_transfer_ready(state, ship, false))
@@ -3351,13 +3351,15 @@ func _test_freighter_reverse_cooldown() -> void:
 	state["elapsed"] = 4.0
 	assert(ECON.freighter_transfer_ready(state, ship, false))
 	ECON._mark_freighter_transfer(state, ship, false)
-	var pile: Dictionary = {"resource": "Crystals", "amount": 5.0}
+	var pile: Dictionary = {"resource": "Metals", "amount": 5.0, "recovery_ship": ship["id"]}
+	assert(ECON.can_recover_campaign_wreck(ship, pile))
 	ECON._collect_salvage(ship, pile, 1.0, state)
-	assert(pile["amount"] == 5.0)
+	assert(pile["amount"] == 5.0 and ship["cargo"]["Metals"] == 0.0)
 	state["elapsed"] = 7.0
 	ECON._collect_salvage(ship, pile, 1.0, state)
-	assert(pile["amount"] < 5.0 and not ECON.freighter_transfer_ready(state, ship, false))
-	print("PASS: freighter direction cooldown, continuous loading and blocked salvage reversal")
+	assert(pile["amount"] < 5.0 and is_equal_approx(float(ship["cargo"]["Metals"]), 5.0 - float(pile["amount"])))
+	assert(not ECON.freighter_transfer_ready(state, ship, false))
+	print("PASS: freighter direction cooldown, continuous loading and blocked campaign wreck recovery")
 
 func _test_imperial_trade_favor() -> void:
 	var state: Dictionary = _funded_fixture(_planetary_fixture(426), {1: {"team": 1}, 2: {"team": 2}, 3: {"team": 3}}, [1, 2, 3], false)
@@ -3492,7 +3494,12 @@ func _test_favor_victory() -> void:
 	assert(state["match_result"]["winner"] == 2 and state["match_result"]["reason"] == "favor")
 	assert(state["time_speed"] == 0 and not ECON.update_match_outcome(state))
 	var totals: Dictionary = ECON.imperial_favor_breakdown(state, 1)
-	assert(totals == {"Imperial trade": 80.0, "Rival asset destruction": -5.0, "Decay toward zero": -1.0, "Research": 26.0})
+	# Decay shrinks each signed source proportionally without adding a source.
+	assert(totals.size() == 3)
+	assert(is_equal_approx(float(totals["Imperial trade"]), 80.0 * 74.0 / 75.0))
+	assert(is_equal_approx(float(totals["Rival asset destruction"]), -5.0 * 74.0 / 75.0))
+	assert(is_equal_approx(float(totals["Research"]), 26.0))
+	assert(is_equal_approx(float(totals["Imperial trade"]) + float(totals["Rival asset destruction"]) + float(totals["Research"]), ECON.imperial_favor(state, 1)))
 	assert(ECON.imperial_favor_breakdown(state, 2)["Pirate destruction"] == 100.0)
 	print("PASS: favor victory, first crossing, applied deltas and terminal result")
 
@@ -3500,7 +3507,7 @@ func _test_retired_conquest_and_favor() -> void:
 	var state: Dictionary = _funded_fixture(_planetary_fixture(426), {1: {"team": 1}, 2: {"team": 2}}, [1, 2], false)
 	assert(state["imperial_favor"] == {1: 0.0, 2: 0.0})
 	assert(ECON.imperial_favor(state, 1) == 0.0)
-	assert(ECON.MISSION_CATEGORIES == ["Discovery", "Empire", "Other"])
+	assert(ECON.MISSION_CATEGORIES == ["Empire"])
 	assert(not ECON.authority_conquest_reward_for(state, 1, "shield_1", 0, "military"))
 	assert(not ECON.authority_objective_refresh_for(state, 1, "economic", "medium_shipyard"))
 	assert(state.get("objectives", {}).is_empty())
@@ -3519,8 +3526,7 @@ func _test_getting_started() -> void:
 	var before: Dictionary = ECON.getting_started_status(state, 1)
 	assert(before["building_count"] == 0 and not before["shipyard"] and not before["colonized"])
 	assert(ECON.getting_started_status(state, 99).is_empty())
-	ECON._record_getting_started_upgrade(state, 1, {"kind": "yard_upgrade", "level": 2})
-	ECON._record_getting_started_colony(state, 1)
+	ECON._record_getting_started_upgrade(state, 1, {"kind": "yard_upgrade", "level": 1})
 	assert(ECON.getting_started_status(state, 1) == before)
 	assert(ECON.enqueue(state, 1, 0, "economy", "Metals"))
 	var cancelled: Dictionary = p["queue"].back()
@@ -3538,21 +3544,21 @@ func _test_getting_started() -> void:
 		count += 1
 		var status: Dictionary = ECON.getting_started_status(state, 1)
 		assert(status["building_count"] == count and status["buildings"][key])
-	ECON._record_getting_started_colony(state, 1)
 	assert(not ECON.getting_started_status(state, 1)["colonized"])
 	assert(ECON.enqueue(state, 1, 0, "yard_upgrade", "0"))
 	assert(not ECON.getting_started_status(state, 1)["shipyard"])
 	ECON._finish(state, 0, p, p["queue"].back())
 	assert(ECON.getting_started_status(state, 1)["shipyard"])
 	assert(ECON.getting_started_status(state, 2) == before)
-	assert(state["getting_started"][1]["rewarded_buildings"] and state["getting_started"][1]["rewarded_shipyard"])
 	var credits: float = ECON.credit_balance(state, 1)
 	ECON._record_getting_started_colony(state, 1)
 	assert(ECON.getting_started_status(state, 1)["colonized"])
-	assert(ECON.credit_balance(state, 1) == credits + float(ECON.DISCOVERY_REWARDS["colonized"]))
+	assert(ECON.credit_balance(state, 1) == credits)
 	ECON._record_getting_started_colony(state, 1)
 	ECON._record_getting_started_upgrade(state, 1, {"kind": "yard_upgrade", "level": 2})
-	assert(ECON.credit_balance(state, 1) == credits + float(ECON.DISCOVERY_REWARDS["colonized"]))
+	assert(ECON.credit_balance(state, 1) == credits)
+	for milestone in ECON.DISCOVERY_REWARDS:
+		assert(not state["getting_started"][1].get("rewarded_" + milestone, false))
 	assert(state.get("objectives", {}).is_empty() and state.get("objective_events", []).is_empty())
 	# Later loss or capture does not undo the construction achievements or
 	# give them to another faction. Returned views cannot mutate progress.
@@ -3564,7 +3570,31 @@ func _test_getting_started() -> void:
 	assert(ECON.getting_started_status(state, 1)["shipyard"])
 	assert(ECON.getting_started_status(state, 2) == before)
 	assert(ECON.getting_started_status(bytes_to_var(var_to_bytes(state)), 1)["building_count"] == ECON.GETTING_STARTED_BUILDINGS.size())
-	print("PASS: Getting Started construction, delivery, shipyard, isolation and permanent completion")
+
+	var tutorial: Dictionary = _funded_fixture(MAP.tutorial_opening(827), {1: {"team": 1}}, [1], false)
+	var home: Dictionary = tutorial["planets"][0]
+	assert(ECON.authority_operation_for(tutorial, 1, 0, "attachment", "industry"))
+	credits = ECON.credit_balance(tutorial, 1)
+	ECON._work_station_queue(tutorial, 0, home, 60.0)
+	assert(ECON.credit_balance(tutorial, 1) == credits)
+	assert(ECON.authority_operation_for(tutorial, 1, 0, "attachment", "agriculture"))
+	credits = ECON.credit_balance(tutorial, 1)
+	ECON._work_station_queue(tutorial, 0, home, 60.0)
+	assert(ECON.getting_started_status(tutorial, 1)["building_count"] == 2)
+	assert(ECON.credit_balance(tutorial, 1) == credits + float(ECON.DISCOVERY_REWARDS["buildings"]))
+	assert(ECON.authority_operation_for(tutorial, 1, 0, "yard_upgrade", "0"))
+	credits = ECON.credit_balance(tutorial, 1)
+	ECON._work_planet(tutorial, 0, 60.0)
+	assert(ECON.getting_started_status(tutorial, 1)["shipyard"])
+	assert(ECON.credit_balance(tutorial, 1) == credits + float(ECON.DISCOVERY_REWARDS["shipyard"]))
+	credits = ECON.credit_balance(tutorial, 1)
+	ECON._record_getting_started_colony(tutorial, 1)
+	assert(ECON.getting_started_status(tutorial, 1)["colonized"])
+	assert(ECON.credit_balance(tutorial, 1) == credits + float(ECON.DISCOVERY_REWARDS["colonized"]))
+	ECON._record_getting_started_colony(tutorial, 1)
+	ECON._record_getting_started_upgrade(tutorial, 1, {"kind": "yard_upgrade", "level": 2})
+	assert(ECON.credit_balance(tutorial, 1) == credits + float(ECON.DISCOVERY_REWARDS["colonized"]))
+	print("PASS: Getting Started delivery, shipyard, isolation, permanent completion and tutorial-only rewards")
 
 func _test_objective_holdings() -> void:
 	var state: Dictionary = _funded_fixture(_planetary_fixture(426), {1: {"team": 1}, 2: {"team": 2}}, [1, 2], false)
@@ -3856,8 +3886,8 @@ func _test_station_crystals() -> void:
 	home["station"] = {}
 	home["owner"] = 0
 	assert(ECON.rate(home, "Crystals") == 0.0)
-	assert(ECON._cost("cruiser", 1)["Crystals"] == 25.0)
-	assert(ECON._cost("laser_matrix", 1)["Crystals"] == 300.0)
+	assert(ECON._cost("cruiser", 1)["Crystals"] == 100.0)
+	assert(ECON._cost("laser_matrix", 1) == {"GC": 36750.0})
 	assert(not ECON.reward_eligible([], "dyson_sphere", "tech"))
 	assert(ECON.reward_eligible(["warp_gate"], "dyson_sphere", "tech"))
 	for kind in ECON.SHIP_KINDS:
@@ -3865,8 +3895,10 @@ func _test_station_crystals() -> void:
 		var discounted: Dictionary = ECON.construction_cost({"station": {"dyson_sphere": true}}, kind, 1)
 		for resource in full:
 			assert(discounted[resource] == ECON.rounded_price(full[resource] * 0.5))
-	assert(ECON.construction_cost({"conquest_rewards": ["cloak"]}, "scout", 1)["Crystals"] == 5.0)
-	print("PASS: no station baseline, planetary crystal rate, blockade and increased construction costs")
+	var scout_cost: Dictionary = ECON.construction_cost({}, "scout", 1)
+	var cloaked_cost: Dictionary = ECON.construction_cost({"conquest_rewards": ["cloak"]}, "scout", 1)
+	assert(cloaked_cost["Crystals"] == ECON.rounded_price(float(scout_cost["Metals"]) * 6.0))
+	print("PASS: no station baseline, planetary crystal rate, blockade and construction recipes")
 
 class SnapshotSoundProbe extends Node:
 	var heard: Array[String] = []
@@ -4093,7 +4125,7 @@ func _test_endless_conquest() -> void:
 	assert(is_equal_approx(ECON.station_max_hp(depot), ECON.STATION_HP * 1.10))
 	assert(ECON.yard_staff_required(depot, 0) == ceilf(float(ECON.SHIPYARD_POPULATION[0]) * 0.9))
 	var price: Dictionary = ECON.construction_cost({"conquest_rewards": ["rank_military_metal", "rank_military_metal"]}, "fighter", 1)
-	assert(float(price["Metals"]) == ECON.rounded_price(25.0 / 1.06))
+	assert(float(price["Metals"]) == ECON.rounded_price(float(ECON._cost("fighter", 1)["Metals"]) / 1.06))
 	var damage: Dictionary = {}
 	ECON._ship_hit(damage, {}, {}, 1, {"reward_damage_multiplier": 1.04}, 100.0)
 	assert(is_equal_approx(float(damage[1]), 104.0))
@@ -9199,7 +9231,7 @@ func _test_crowded_dock_delivery() -> void:
 	var graph: Dictionary = ECON.military_graph(state)
 	var dock: Vector2 = ECON.station_position(state, 0, float(state["elapsed"]))
 	var a: Dictionary = {"id": 52101, "position": dock + Vector2.RIGHT * ECON.STATION_DOCK_RANGE * 0.9}
-	var b: Dictionary = {"id": 52102, "position": dock}
+	var b: Dictionary = {"id": 52102, "kind": "ship", "position": dock}
 	var berth: Vector2 = ECON._waiting_berth({"ships": [a, b]}, b, dock, ECON.STATION_DOCK_RANGE, Vector2.RIGHT)
 	assert(berth.distance_to(dock) < ECON.STATION_DOCK_RANGE and berth.distance_to(a["position"]) >= ECON.SHIP_CLEARANCE)
 	var guard: Dictionary = {"id": 52103, "kind": "fighter", "owner": 1, "at": 0, "dest": -1, "route": [], "leg": 0.0, "position": Vector2.ZERO, "hp": ECON.SHIP_HP, "cargo": ECON.empty_stock()}
