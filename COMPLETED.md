@@ -1,5 +1,6 @@
 # Solarchy — completed work
 
+- v0.244.23: Individual research, shipyard replacement, exact port-six Industry, and lobby return passed for every role in isolated Linux two- and three-peer ENet runs.
 - v0.244.22: Verified explicit Hold, contact separation, queued movement and escort following, and last-station loss and resettlement against current simulation rules. No gameplay rules changed.
 
 - v0.244.21: Verified Miner defensive fire, repair targeting and cooldown, and cargo orders headlessly. The fixtures now exercise current rules without changing gameplay.

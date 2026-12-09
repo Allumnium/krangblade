@@ -50,6 +50,7 @@ var individual_started_project: bool = false
 var individual_yard_requested: bool = false
 var individual_yard_observed: bool = false
 var individual_expansion_stage: int = 0
+var individual_port_six_requested: bool = false
 const REGIONAL = preload("res://scripts/regional_topology.gd")
 const FOG = preload("res://scripts/fog_of_war.gd")
 var regional_stage: int = 0
@@ -156,6 +157,7 @@ func _roster_changed() -> void:
 		if role == "host":
 			if not color_requested:
 				color_requested = true
+				session.call("choose_lobby_seed", 827)
 				session.call("choose_map_setting", "research_mode", "Shared")
 				if session.get("map_settings").has("research_mode"):
 					_fail("Host restored retired research setting.")
@@ -873,7 +875,6 @@ func _check_individual_network() -> void:
 		session.call("request_operation", index, "yard", "port:1")
 	if individual_yard_requested and not individual_yard_observed and _individual_yard_replaced(state, self_id):
 		individual_yard_observed = true
-		session.call("send_chat", "station module replacement verified")
 	var host_project: String = str(ECON.research_state_for(state, 1).get("active", ""))
 	if not str(state.get("shared_research", {}).get("active", "")).is_empty():
 		_fail("Individual requests modified shared research.")
@@ -891,11 +892,7 @@ func _check_individual_network() -> void:
 			individual_stage = 3
 			session.call("request_operation", index, "attachment_dismantle", "2:%d" % int(lab["id"]))
 		elif individual_stage == 3:
-			var verified: Dictionary = {}
-			for item in session.get("match_chat"):
-				if item.get("message", "") == "station module replacement verified":
-					verified[int(item.get("sender", 0))] = true
-			if ordered.all(func(peer: int) -> bool: return verified.has(peer) and _individual_yard_replaced(state, peer)):
+			if ordered.all(func(peer: int) -> bool: return _individual_yard_replaced(state, peer)):
 				individual_stage = 4
 				print("PASS: Laboratory construction, individual research, dismantling and shipyard replacement over ENet")
 	else:
@@ -916,15 +913,17 @@ func _check_individual_network() -> void:
 func _check_expansion_network(state: Dictionary, ordered: Array[int], index: int) -> bool:
 	var system: Dictionary = state["planets"][index]
 	if individual_expansion_stage == 2:
-		if ECON.attachment_port_available(system, 6) and ECON.construction_affordable(state, system, ECON.attachment_recipe("industry")):
+		if not individual_port_six_requested and ECON.attachment_port_available(system, 6) and ECON.construction_affordable(state, system, ECON.attachment_recipe("industry")):
+			individual_port_six_requested = true
 			session.call("request_operation", index, "attachment", "industry:6")
 		for peer in ordered:
 			var other: Dictionary = state["planets"][ECON.military_home(state, peer)]
-			if ECON.station_port_count(other) != 6 or not ECON.attachment_live(ECON.attachment_at_port(other, 6)):
+			var industry: Dictionary = ECON.attachment_at_port(other, 6)
+			if ECON.station_port_count(other) != 6 or industry.get("kind", "") != "industry" or not ECON.attachment_live(industry):
 				return false
 		individual_expansion_stage = 3
 		session.call("send_chat", "station expansion replicated")
-	if role == "host" and individual_expansion_stage == 3:
+	if role == "host" and individual_stage == 4 and individual_expansion_stage == 3:
 		var verified: Dictionary = {}
 		for item in session.get("match_chat"):
 			if item.get("message", "") == "station expansion replicated":
