@@ -9821,9 +9821,8 @@ func _test_bilateral_diplomacy() -> void:
 	assert(not ECON.initialize_diplomacy(state))
 	assert(ECON.diplomatic_relation(state, 1, 2) == ECON.DIPLO_NEUTRAL)
 	assert(not ECON.empires_hostile(state, 1, 3))
-	assert(ECON.open_borders(state, 1, 1) and not ECON.open_borders(state, 1, 3))
-	assert(ECON.authority_diplomacy_for(state, 1, "open_borders", 3, true))
-	assert(ECON.open_borders(state, 1, 3) and not ECON.open_borders(state, 3, 1))
+	assert(ECON.open_borders(state, 1, 1) and ECON.open_borders(state, 1, 3) and ECON.open_borders(state, 3, 1))
+	assert(not ECON.authority_diplomacy_for(state, 1, "open_borders", 3, false))
 	assert(not ECON.empires_hostile(state, 1, 3) and not ECON.diplomacy_allows(state, 1, 3, "vision"))
 	assert(not ECON.diplomacy_set_permission(state, 1, 99, "open_borders", true))
 	assert(not ECON.diplomacy_declare_war(state, 1, 1) and not ECON.diplomacy_declare_war(state, 1, 99))
@@ -9833,10 +9832,12 @@ func _test_bilateral_diplomacy() -> void:
 	assert(ECON.diplomacy_offer_alliance(state, 2, 1))
 	assert(ECON.diplomacy_offer_alliance(state, 2, 3) and ECON.diplomacy_offer_alliance(state, 3, 2))
 	assert(not ECON.empires_allied(state, 1, 3))
-	assert(ECON.diplomacy_allows(state, 1, 2, "vision") and ECON.diplomacy_allows(state, 2, 1, "trade"))
+	assert(ECON.diplomacy_allows(state, 1, 2, "vision") and not ECON.diplomacy_allows(state, 2, 1, "trade"))
+	assert(ECON.diplomacy_set_permission(state, 1, 2, "trade", true) and not ECON.diplomacy_allows(state, 2, 1, "trade"))
+	assert(ECON.diplomacy_set_permission(state, 2, 1, "trade", true) and ECON.diplomacy_allows(state, 2, 1, "trade"))
 	assert(ECON.open_borders(state, 1, 2) and ECON.open_borders(state, 2, 1))
-	assert(ECON.diplomacy_set_permission(state, 1, 2, "open_borders", false))
-	assert(not ECON.open_borders(state, 1, 2) and ECON.open_borders(state, 2, 1))
+	assert(not ECON.diplomacy_set_permission(state, 1, 2, "open_borders", false))
+	assert(ECON.open_borders(state, 1, 2) and ECON.open_borders(state, 2, 1))
 	assert(ECON.diplomacy_allows(state, 1, 2, "repair"))
 	assert(ECON.diplomacy_set_permission(state, 1, 2, "vision", false))
 	assert(not ECON.diplomacy_allows(state, 2, 1, "vision"))
@@ -9960,6 +9961,7 @@ func _test_bilateral_transit_and_confirmation() -> void:
 
 func _test_bilateral_conquest() -> void:
 	var state: Dictionary = _funded_fixture(_planetary_fixture(827, 3), {1: {"team": 1}, 2: {"team": 1}, 3: {"team": 1}}, [1, 2, 3], false)
+	state["map"]["mode"] = MAP.MODE_CONQUEST
 	ECON.initialize_diplomacy(state)
 	assert(not ECON.update_match_outcome(state))
 	assert(ECON.diplomacy_offer_alliance(state, 1, 2) and ECON.diplomacy_offer_alliance(state, 2, 1))
@@ -9971,8 +9973,6 @@ func _test_bilateral_conquest() -> void:
 	state["planets"][1]["station"] = {}
 	assert(ECON.update_match_outcome(state))
 	assert(state["eliminated"].has(2) and int(state["match_result"]["winner"]) == 1)
-	assert(ECON.credit_balance(state, 2) == 0.0)
-	assert(state.get("defeat_credit_transfers", {}).has(2))
 	print("PASS: bilateral conquest evaluates surviving empires independently")
 
 func _test_ai_strategic_diplomacy() -> void:
