@@ -2,9 +2,9 @@
 
 Observations and proposals are not approved work; agreed tasks belong in [TODO.md](TODO.md). [THOUGHTS_ARCHIVE.md](THOUGHTS_ARCHIVE.md) preserves resolved observations, superseded designs and consolidated version history. Older notes below can still contain useful open questions; their historical version and validation status do not describe current main.
 
-- ENet validation: On [v0.244.26 CI](https://github.com/Allumnium/krangblade/actions/runs/48237466497), the two-player individual guest timed out while the host reported success. The fixture now rejects a shrinking roster before verification and prints research and expansion stages on timeout. The cause of the guest stall is not yet verified.
+- ENet validation: [v0.244.29 CI](https://github.com/Allumnium/krangblade/actions/runs/48238971738) reached both completed construction milestones on the individual host but timed out waiting for all-peer confirmation. The fixture now queues port-six Industry as soon as the replacement shipyard is accepted and still requires every peer to observe both jobs before lobby return. Watch main CI for recurrence.
 
-- Core validation: The isolated inline economy tail now reaches the final marker. Named fixtures still need triage against current rules; the CI gate still rejects script errors and missing completion.
+- Core validation: The complete isolated economy suite now passes with its final marker and no script errors. Verify the same step and downstream core checks on main.
 
 - Market playtest: watch whether small empires regularly accumulate enough surplus and demand to use the new half-hold minimum, and whether full-load preference sends Freighters farther than expected.
 

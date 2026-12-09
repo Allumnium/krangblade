@@ -1,5 +1,6 @@
 # Solarchy — completed work
 
+- v0.244.30: The complete headless economy suite passed in 74 seconds, including campaign wreck recovery, ordinary salvage rejection, miner evacuation, depleted-field access and AI reserves. Individual research and coordinated construction passed for every role over two- and three-player Linux ENet. No gameplay rules changed.
 - v0.244.29: Focused checks passed for Laboratory-funded projects, Council voting and AI response, and physical Science Vessel Crystal delivery. No gameplay rules changed.
 - v0.244.28: Focused checks passed for full-hold freight, indivisible Antimatter, tactical pursuit and patrol, and mode-specific map generation. No gameplay rules changed.
 - v0.244.27: The focused inline economy checks reached the final marker after correcting defensive stance, hull affordability, withdrawal, crew and planetary defense fixtures. Both roles passed the isolated Linux two-peer individual research check with the roster guard in place.
