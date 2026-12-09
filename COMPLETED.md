@@ -1,5 +1,7 @@
 # Solarchy — completed work
 
+- v0.244.20: Verified AI Habitation, capital-fleet construction and crew reservation fixtures against current prerequisites and recipes. No gameplay rules changed.
+
 - v0.244.19: Verified five focused economy fixtures for AI vision grants, station expansion, construction escrow, repeat queues and colony recovery. No gameplay rules changed.
 
 - v0.244.18: Limit nebula edge-distance work to the feather band. Six generated masks matched the original byte for byte; restored host activation fell from about 10.7 to 1.1 seconds in the three-peer trace. Headless two- and three-peer restore passed with the original assertions and deadlines.
