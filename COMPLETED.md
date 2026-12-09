@@ -1,5 +1,6 @@
 # Solarchy — completed work
 
+- v0.244.28: Focused checks passed for full-hold freight, indivisible Antimatter, tactical pursuit and patrol, and mode-specific map generation. No gameplay rules changed.
 - v0.244.27: The focused inline economy checks reached the final marker after correcting defensive stance, hull affordability, withdrawal, crew and planetary defense fixtures. Both roles passed the isolated Linux two-peer individual research check with the roster guard in place.
 - v0.244.26: Focused checks passed for mining handoff and full storage, repair detours, shipyard rally, AI module progression, and legacy construction recovery. No gameplay rules changed.
 - v0.244.25: Focused checks passed for allied freight, fighter allocation and simultaneous combat, AI expansion, independent autocast, and orbital ore replication. No gameplay rules changed.
