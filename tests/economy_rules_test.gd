@@ -2873,7 +2873,7 @@ func _test_peaceful_combat_phase() -> void:
 		assert(state == reference and var_to_str(state) == var_to_str(reference), "peaceful combat changed state at %d" % tick)
 		assert(threats.is_empty() and reference_threats.is_empty())
 		if tick == 0:
-			assert(int(guard["guard_circle_contact"]) == -1 and not guard.has("mounted_shots"))
+			assert(int(guard.get("guard_circle_contact", -1)) == -1 and not guard.has("mounted_shots"))
 	# Civilian safety receives the same ordered threat geometry, including
 	# negative cell coordinates, when no combat interaction is possible.
 	var peaceful_state: Dictionary = _funded_fixture(map_data, {1: {"team": 1}, 2: {"team": 1}}, [1, 2], false)
@@ -5047,6 +5047,10 @@ func _initialize() -> void:
 		_test_ai_deep_space_raid()
 		quit()
 		return
+	if "--deep-space-convoys-only" in OS.get_cmdline_user_args():
+		_test_ai_deep_space_convoy()
+		quit()
+		return
 	if "--station-center-only" in OS.get_cmdline_user_args():
 		_test_manual_conversion_and_stats()
 		_test_nearest_colony_and_queued_hold()
@@ -5307,6 +5311,7 @@ func _initialize() -> void:
 	_test_wide_patrol_rally_and_conquest()
 	_test_ai_defensive_orders()
 	_test_ai_deep_space_raid()
+	_test_ai_deep_space_convoy()
 	_test_match_elimination()
 	_test_radial_nearest_ports()
 	_test_map_layouts()
@@ -8850,6 +8855,25 @@ func _test_wide_patrol_rally_and_conquest() -> void:
 	state["ships"].erase(defender)
 	assert(state["planets"][1]["owner"] == 2 and ECON.has_station(state["planets"][1]))
 	print("PASS: wide patrol returns to physical rally and defenders contest their sector")
+
+func _test_ai_deep_space_convoy() -> void:
+	var state: Dictionary = _funded_fixture({"seed": 42, "points": [Vector2.ZERO, Vector2(5000, 0)], "edges": [[0, 1]], "fields": []}, {1: {"team": 1, "ai": true}, 2: {"team": 2}}, [1, 2], false)
+	var site_index: int = state["planets"].size()
+	var site: Dictionary = state["planets"][0].duplicate(true)
+	site["deep_space_position"] = Vector2(1400, 800)
+	state["planets"].append(site)
+	var route: Array[int] = ECON._rally_path(state, 0, site_index)
+	var leader: Dictionary = {"id": 9678, "owner": 1, "kind": "ship", "at": 0, "dest": site_index, "position": Vector2(1000, 800)}
+	var follower: Dictionary = {"id": 9679, "owner": 1, "kind": "ship", "at": 0, "dest": site_index, "position": Vector2(600, 800)}
+	ECON._set_route(leader, route)
+	ECON._set_route(follower, route)
+	state["ships"] = [leader, follower]
+	ECON._locomotion_speed_caps.clear()
+	ECON._ai_convoy_prepare(state, 0.1)
+	assert(is_equal_approx(ECON._locomotion_speed_caps[leader["id"]], ECON.base_ship_speed("ship")))
+	assert(is_equal_approx(ECON._locomotion_speed_caps[follower["id"]], ECON.base_ship_speed("ship")))
+	ECON._locomotion_speed_caps.clear()
+	print("PASS: AI convoy matches pace toward a deep-space station")
 
 func _test_ai_deep_space_raid() -> void:
 	var field_point := Vector2(2500, 0)
