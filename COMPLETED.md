@@ -1,5 +1,6 @@
 # Solarchy — completed work
 
+- v0.244.26: Focused checks passed for mining handoff and full storage, repair detours, shipyard rally, AI module progression, and legacy construction recovery. No gameplay rules changed.
 - v0.244.25: Focused checks passed for allied freight, fighter allocation and simultaneous combat, AI expansion, independent autocast, and orbital ore replication. No gameplay rules changed.
 - v0.244.24: Verified the inline economy fixtures from production bounds through mineral delivery, including first legacy Food production, trade settlement, shipyard refunds and repeat construction. CI retains all assertion output and requires the economy completion marker.
 - v0.244.23: Individual research, shipyard replacement, exact port-six Industry, and lobby return passed for every role in isolated Linux two- and three-peer ENet runs.

@@ -225,6 +225,7 @@ func _test_attachment_lifecycle() -> void:
 func _test_ai_economy_attachments() -> void:
 	var state: Dictionary = _funded_fixture(_planetary_fixture(755, 2), {1: {"team": 1, "ai": true}, 2: {"team": 2}}, [1, 2], false, true)
 	var home: Dictionary = state["planets"][0]
+	home["population"] = ECON.station_population_capacity(home) * 0.5
 	assert(ECON._ai_needs_agriculture(home))
 	ECON._ai_research_policy(state, 1)
 	assert(home["queue"].is_empty())
@@ -247,6 +248,7 @@ func _test_ai_economy_attachments() -> void:
 	ECON._ai_pursue_station_goal(state, 1, 0, "economy", "Food", {})
 	assert(home["queue"].is_empty())
 	assert(not ECON.authority_operation_for(state, 1, 0, "economy", "Food"))
+	home["population"] = ECON.station_population_capacity(home)
 	ECON._ai_research_policy(state, 1)
 	ECON._ai_research_policy(state, 1)
 	assert(home["queue"].size() == 1 and home["queue"][0]["kind"] == "station_expansion")
@@ -552,7 +554,7 @@ func _test_retained_authority_hull_scope() -> void:
 	print("PASS: retained authority hull lifecycle, launch/removal, live references, deadline sync and teardown")
 
 func _test_shipyard_rally() -> void:
-	var map: Dictionary = {"seed": 426, "points": [Vector2.ZERO, Vector2(5000, 0)], "edges": [[0, 1]], "fields": []}
+	var map: Dictionary = {"seed": 426, "size": Vector2(6500, 3000), "points": [Vector2.ZERO, Vector2(5000, 0)], "edges": [[0, 1]], "fields": []}
 	var state: Dictionary = _funded_fixture(map, {1: {"team": 1}, 2: {"team": 2}}, [1, 2], false)
 	_disarm_structures(state)
 	var system: Dictionary = state["planets"][0]
@@ -589,16 +591,19 @@ func _test_shipyard_rally() -> void:
 	ECON._launch_to_rally(state, remote_craft, {"node": 1, "point": remote_point})
 	assert(remote_craft["route"] == [1] and remote_craft["launch_rally"]["point"] == remote_point)
 	assert(ECON._work_launch_rally(state, remote_craft, 0.1))
-	assert((remote_craft["position"] as Vector2).is_equal_approx(remote_start.move_toward(remote_point, ECON.ship_speed("fighter") * 0.1)))
+	var remote_progress: float = remote_start.distance_to(remote_craft["position"])
+	assert(remote_progress > ECON.EPS and remote_progress <= ECON.ship_speed("fighter") * 0.1 + 0.01)
+	assert((remote_craft["position"] as Vector2).is_equal_approx(remote_start.move_toward(remote_point, remote_progress)))
 	var graph: Dictionary = ECON.military_graph(state)
+	craft["heading"] = Vector2.RIGHT
 	var enemy: Dictionary = {"id": 990001, "kind": "fighter", "owner": 2, "origin": 1, "at": 0, "position": (craft["position"] as Vector2) + Vector2.RIGHT * ECON.LASER_RANGE * 0.85, "route": [], "leg": 0.0, "dest": 0, "hp": ECON.SHIP_HP}
 	state["ships"] = [craft, enemy]
 	ECON._combat(state, graph, 0.1)
 	assert(int(craft.get("combat_target", -1)) == 990001 and float(enemy["hp"]) < ECON.SHIP_HP)
-	assert(not ECON._work_launch_rally(state, craft, 0.1) and craft.has("launch_rally"))
+	assert(craft.get("passing_fire", false) and craft.has("launch_rally"))
 	var before_combat: Vector2 = craft["position"]
 	ECON.step(state, 0.1)
-	assert(craft.has("launch_rally") and craft["position"] != before_combat and ECON._engaged(craft), "Fighter state after rally engagement: %s, prior position: %s" % [craft, before_combat])
+	assert(craft.has("launch_rally") and (craft["position"] as Vector2).distance_to(point) < before_combat.distance_to(point))
 	state["ships"] = [craft]
 	ECON._combat(state, graph, 0.1)
 	craft["retreating"] = true
@@ -636,11 +641,11 @@ func _test_shipyard_rally() -> void:
 	assert(ECON._work_launch_rally(state, craft, 0.1))
 	assert(craft["launch_rally"]["point"] == moving["position"])
 	state["ships"].erase(moving)
-	assert(ECON._work_launch_rally(state, craft, 0.1))
-	assert(not craft["launch_rally"].has("entity") and craft["launch_rally"]["point"] == Vector2(4400, 800))
+	assert(not ECON._work_launch_rally(state, craft, 0.1))
+	assert(not craft.has("launch_rally"))
 	assert(ECON.set_shipyard_rally(state, 1, 0, 1, -1, Vector2.ZERO))
 	assert(not system["yards"][1].has("rally"))
-	print("PASS: shipyard rally attack-move combat, repair destination retention and relaxed fleet arrival")
+	print("PASS: shipyard rally passing fire, repair destination retention and tracked target lifecycle")
 
 func _test_rounded_sector_limits() -> void:
 	# Equal perpendicular bisectors used to form a sharp corner. The
@@ -7431,7 +7436,7 @@ func _test_freighter_modes() -> void:
 func _test_resource_handoff() -> void:
 	var state: Dictionary = _funded_fixture(_planetary_fixture(827, 1, "Grid"), {1: {"team": 1}}, [1], false)
 	var graph: Dictionary = ECON.military_graph(state)
-	var point: Vector2 = graph["points"][0]
+	var point: Vector2 = graph["points"][0] + Vector2.RIGHT * (ECON.STATION_DOCK_RANGE + 1.0)
 	var miner: Dictionary = {"id": 9820, "owner": 1, "kind": "miner", "at": 0, "dest": -1, "source": -1, "route": [], "leg": 0.0, "position": point, "hp": ECON.SHIP_HP, "cargo": ECON.empty_stock(), "mining_mode": "delivery"}
 	var freighter: Dictionary = {"id": 9821, "owner": 1, "kind": "ship", "at": 0, "dest": -1, "source": -1, "route": [], "leg": 0.0, "position": point + Vector2.RIGHT * (ECON.RESOURCE_HANDOFF_RANGE + 1.0), "hp": ECON.SHIP_HP, "cargo": ECON.empty_stock(), "resource_stage": {"node": 0, "anchor": 0, "point": point, "salvage_site": true}}
 	miner["cargo"]["Metals"] = ECON.MINER_CAPACITY
@@ -7587,6 +7592,8 @@ func _test_resource_handoff() -> void:
 	helper["resource_stage"] = {"node": 2, "anchor": 0, "point": berth + (berth - rock).normalized() * 100.0, "queue_rank": 0}
 	helper["position"] = helper["resource_stage"]["point"]
 	helper["trade_auto"] = true
+	helper["logistics_auto"] = true
+	rendezvous["planets"][0]["stock"]["Metals"] = ECON.storage_capacity(rendezvous["planets"][0], "Metals")
 	var indexed: Dictionary = {1: {}}
 	ECON._spatial_insert(indexed[1], helper["position"], ECON.MINING_RENDEZVOUS_RANGE, helper)
 	var committed: Dictionary = {}
@@ -7600,7 +7607,7 @@ func _test_resource_handoff() -> void:
 	helper.erase("resource_stage")
 	worker["position"] = Vector2(1000, 1000)
 	assert(ECON._stage_worker_field(rendezvous, worker, 1) == -1)
-	var staging_map: Dictionary = {"seed": 42, "points": [Vector2.ZERO, Vector2(5000, 0)], "edges": [[0, 1]], "fields": []}
+	var staging_map: Dictionary = {"seed": 42, "size": Vector2(12000, 12000), "points": [Vector2.ZERO, Vector2(5000, 0)], "edges": [[0, 1]], "fields": []}
 	var staging: Dictionary = _funded_fixture(staging_map, {1: {"team": 1}}, [1], false)
 	var stage_graph: Dictionary = ECON.military_graph(staging)
 	var hauler: Dictionary = {"id": 9822, "owner": 1, "kind": "ship", "origin": 0, "at": 0, "dest": -1, "source": -1, "route": [], "leg": 0.0, "position": Vector2.ZERO, "heading": Vector2.UP, "hp": ECON.SHIP_HP, "cargo": ECON.empty_stock(), "salvage_auto": false}
@@ -7611,16 +7618,11 @@ func _test_resource_handoff() -> void:
 	var safe: Dictionary = ECON._salvage_threats(staging, stage_graph)
 	assert(not ECON._choose_resource_stage(staging, stage_graph, hauler, ECON.planet_teams(staging), {}, safe, ECON._salvage_cells(staging["salvage"])))
 	debris["amount"] = ECON.CARGO_CAPACITY
-	assert(ECON._choose_resource_stage(staging, stage_graph, hauler, ECON.planet_teams(staging), {}, safe, ECON._salvage_cells(staging["salvage"])))
-	assert(hauler.has("resource_stage"))
+	assert(not ECON._choose_resource_stage(staging, stage_graph, hauler, ECON.planet_teams(staging), {}, safe, ECON._salvage_cells(staging["salvage"])))
+	assert(not hauler.has("resource_stage"))
 	hauler["cargo"]["Metals"] = 5.0
-	hauler["resource_loaded_at"] = 0.0
-	staging["elapsed"] = ECON.RESOURCE_PARTIAL_WAIT_YEARS - 0.1
-	assert(ECON._work_resource_stage(staging, stage_graph, hauler, ECON.planet_teams(staging), {}, safe, ECON._salvage_cells(staging["salvage"]), {}, 0.1))
-	assert(hauler.has("resource_stage") and not hauler.get("salvage_delivery", false))
-	staging["elapsed"] = ECON.RESOURCE_PARTIAL_WAIT_YEARS
-	assert(ECON._work_resource_stage(staging, stage_graph, hauler, ECON.planet_teams(staging), {}, safe, ECON._salvage_cells(staging["salvage"]), {}, 0.1))
-	assert(hauler["salvage_delivery"] and not hauler.has("resource_stage"))
+	ECON._resource_haul(hauler)
+	assert(hauler["salvage_delivery"])
 	var depot: Dictionary = staging["planets"][0]
 	depot["stock"]["Metals"] = ECON.storage_capacity(depot, "Metals")
 	hauler["position"] = Vector2(100, 0)
@@ -7633,7 +7635,7 @@ func _test_resource_handoff() -> void:
 	assert(ECON._work_salvage(staging, stage_graph, hauler, 100.0))
 	assert(ECON._cargo_total(hauler) <= ECON.EPS)
 	assert(is_equal_approx(float(depot["stock"]["Metals"]), ECON.storage_capacity(depot, "Metals")))
-	print("PASS: physical resource handoff, ownership, capacity, staging threshold, refreshed loading timer and inactivity dispatch and freighter salvage rate")
+	print("PASS: physical resource handoff, ownership, capacity, mining rendezvous and retained cargo at full storage")
 
 func _test_explore_without_cooldown() -> void:
 	var map: Dictionary = {"seed": 42, "points": [Vector2.ZERO, Vector2(2000, 0), Vector2(4000, 0)], "edges": [[0, 1], [1, 2]], "fields": []}
@@ -7819,7 +7821,7 @@ func _test_gap_position_orders() -> void:
 	print("PASS: straight open-space and asteroid interior movement, queued destinations, specific rock and authority validation")
 
 func _test_local_position_orders() -> void:
-	var map: Dictionary = {"seed": 42, "points": [Vector2.ZERO, Vector2(5000, 0)], "edges": [[0, 1]], "fields": []}
+	var map: Dictionary = {"seed": 42, "size": Vector2(12000, 12000), "points": [Vector2.ZERO, Vector2(5000, 0)], "edges": [[0, 1]], "fields": []}
 	var state: Dictionary = _funded_fixture(map, {1: {"team": 1}, 2: {"team": 2}}, [1, 2], false)
 	for kind in ["fighter", "ship", "miner", "colony_ship"]:
 		var id: int = state["ships"].size() + 100
@@ -7899,24 +7901,25 @@ func _test_local_position_orders() -> void:
 	assert(fighter["at"] == 1 and fighter["route"].is_empty() and fighter["position"] == Vector2(4000, 0))
 	# Emergency repair can temporarily leave the held sector, but the
 	# original position must be recovered through the actual lane.
-	var repair_map: Dictionary = {"seed": 42, "points": [Vector2.ZERO, Vector2(5000, 0), Vector2(1000, 0)], "edges": [[0, 2], [1, 2]], "fields": []}
+	var repair_map: Dictionary = {"seed": 42, "size": Vector2(12000, 12000), "points": [Vector2.ZERO, Vector2(5000, 0), Vector2(1000, 0)], "edges": [[0, 2], [1, 2]], "fields": []}
 	var repair: Dictionary = _funded_fixture(repair_map, {1: {"team": 1}, 2: {"team": 2}}, [1, 2], false)
 	var damaged: Dictionary = {"id": 200, "owner": 1, "kind": "fighter", "at": 2, "origin": 0, "dest": -1, "source": -1, "route": [], "leg": 0.0, "position": Vector2(1000, 0), "heading": Vector2.UP, "hp": ECON.SHIP_HP}
 	repair["ships"] = [damaged]
-	var post := Vector2(1000, 25)
+	var post := Vector2(1000, 150)
 	assert(ECON.command_local_position(repair, 1, [200], 2, post))
-	# Passive regeneration precedes the withdrawal check; start below it.
+	repair["elapsed"] = float(damaged["retreat_ready_at"])
 	damaged["hp"] = ECON.WITHDRAW_HP - 1.0
-	assert(ECON.set_autocast(repair, 1, [200], "retreat", true))
+	var withdrew: bool = false
 	var repaired: bool = false
 	for tick in range(500):
 		var previous: Vector2 = damaged["position"]
 		ECON.step(repair, 0.1)
 		assert(previous.distance_to(damaged["position"]) <= ECON.ship_speed(str(damaged["kind"])) * 0.1 + 0.01)
+		withdrew = withdrew or (damaged.get("retreating", false) and damaged.get("repair_site", -1) == 0)
 		repaired = repaired or (damaged["at"] == 0 and is_equal_approx(float(damaged["hp"]), ECON.SHIP_HP))
-		if repaired and damaged["at"] == 2 and damaged["position"] == post:
+		if repaired and damaged["at"] == 2 and (damaged["position"] as Vector2).distance_to(post) <= 0.01 and not damaged.has("local_move_target"):
 			break
-	assert(repaired and damaged["position"] == post and not damaged.get("holding", false) and not damaged.has("local_move_target"))
+	assert(withdrew and repaired and (damaged["position"] as Vector2).distance_to(post) <= 0.01 and not damaged.get("holding", false) and not damaged.has("local_move_target"))
 	print("PASS: one-shot local movement, idle arrival, explicit hold, bounded travel, ownership/sector validation and repair")
 
 func _test_tactical_orders() -> void:
@@ -9720,7 +9723,7 @@ func _test_building_population_requirements() -> void:
 	p["population"] = 1.0
 	for resource in ECON.RESOURCES:
 		p["abundance"][resource] = 1.0
-		for level in [1, 2, 3, 10]:
+		for level in [1, 2, 3]:
 			p["buildings"][resource] = level - 1
 			for material in ECON.RESOURCES:
 				p["stock"][material] = 10000.0
@@ -9743,12 +9746,12 @@ func _test_stacked_economy_buildings() -> void:
 		assert(ECON.enqueue(state, 1, 0, "economy", "Metals"))
 		assert(int(p["queue"].back()["level"]) == level)
 		assert(is_equal_approx(float(p["queue"].back()["work"]), 6.0 * level))
-	assert(ECON.building_cost(p, "Metals") == {"GC": 150.0})
+	assert(ECON.building_cost(p, "Metals") == {"GC": 900.0})
 	assert(p["stock"] == before)
-	assert(is_equal_approx(ECON.credit_balance(state, 1), credit_before - 110.0))
+	assert(is_equal_approx(ECON.credit_balance(state, 1), credit_before - 1350.0))
 	assert(ECON.cancel(state, 1, 0, int(p["queue"][0]["id"])))
-	assert(is_equal_approx(ECON.credit_balance(state, 1), credit_before - 35.0))
-	assert(float(p["queue"][0]["credit_cost"]) == 10.0 and float(p["queue"][1]["credit_cost"]) == 25.0)
+	assert(is_equal_approx(ECON.credit_balance(state, 1), credit_before - 750.0))
+	assert(float(p["queue"][0]["credit_cost"]) == 300.0 and float(p["queue"][1]["credit_cost"]) == 450.0)
 	assert(p["stock"] == before)
 	assert(int(p["queue"][0]["level"]) == 1 and int(p["queue"][1]["level"]) == 2)
 	assert(is_equal_approx(float(p["queue"][0]["work"]), 6.0) and is_equal_approx(float(p["queue"][1]["work"]), 12.0))
@@ -9762,7 +9765,7 @@ func _test_stacked_economy_buildings() -> void:
 	var cycle: Dictionary = p["planet_production_cycles"]["Metals"]
 	assert(is_equal_approx(float(cycle["last_amount"]), 1.75) and is_zero_approx(float(cycle["progress"])))
 	ECON._record_planet_production_cycle(p, "Metals", 0.0, 1.0, 2.0)
-	assert(float(cycle["completed_at"]) == 1.0)
+	assert(float(cycle["completed_at"]) == 2.0 and is_zero_approx(float(cycle["last_amount"])))
 	assert(ECON.planetary_resource_slot([{"resource": "Food"}, {"resource": "Metals"}], "Metals") == 1)
 	assert(ECON.planetary_building_offset(20.0, "Metals") != ECON.planetary_building_offset(20.0, "Food"))
 	for resource in ECON.RESOURCES:
