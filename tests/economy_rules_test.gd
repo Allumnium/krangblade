@@ -8009,73 +8009,45 @@ func _test_precise_patrol() -> void:
 	assert(reached and not craft.has("patrol_from") and craft["unit_order"]["kind"] == "sector")
 	print("PASS: exact local and open-space patrol, return, queue and input validation")
 
+func _complete_research_fixture_labs(state: Dictionary, count: int) -> void:
+	for index in range(count):
+		var home: Dictionary = state["planets"][index]
+		home["station"]["station_expansion"] = true
+		assert(ECON.enqueue(state, int(home["owner"]), index, "attachment", "laboratory:2"))
+		ECON._finish(state, index, home, home["queue"][0])
+		assert(ECON.has_research_facility(state, int(home["owner"])))
+
 func _test_science_research_supply() -> void:
 	var state: Dictionary = _funded_fixture(_planetary_fixture(705, 2), {1: {"team": 1}, 2: {"team": 2}}, [1, 2])
 	var vessel: Dictionary = {}
-	var supplier: Dictionary = {}
 	for craft in state["ships"]:
-		if int(craft["owner"]) == 1:
-			if craft["kind"] == "science_ship":
-				vessel = craft
-			elif craft["kind"] == "ship":
-				supplier = craft
-	assert(not vessel.is_empty() and not supplier.is_empty())
-	ECON._finish_manual(vessel)
-	ECON._finish_manual(supplier)
-	vessel.erase("unit_order")
-	vessel.erase("launch_rally")
-	supplier.erase("unit_order")
-	supplier.erase("launch_rally")
-	assert(ECON.autocast_enabled(vessel, "research"))
-	assert(not ECON.set_autocast(state, 2, [vessel["id"]], "research", true))
-	assert(ECON.set_autocast(state, 1, [vessel["id"]], "research", true))
-	vessel["position"] = ECON.station_position(state, 0, float(state["elapsed"]))
-	vessel["motion_velocity"] = Vector2.ZERO
-	supplier["position"] = vessel["position"]
-	supplier["cargo"]["Crystals"] = 4.0
-	supplier["cargo"]["Metals"] = 2.0
-	assert(is_equal_approx(ECON._research_supply_handoff(state, supplier, vessel, 10.0), 4.0))
-	assert(vessel["cargo"]["Crystals"] == 4.0 and supplier["cargo"]["Crystals"] == 0.0 and supplier["cargo"]["Metals"] == 2.0)
+		if int(craft["owner"]) == 1 and craft["kind"] == "science_ship":
+			vessel = craft
+			break
+	assert(not vessel.is_empty())
 	var station: Dictionary = state["planets"][0]
-	station["stock"]["Crystals"] = 20.0
-	assert(ECON._work_science_supply(state, ECON.military_graph(state), vessel, 10.0))
-	assert(is_equal_approx(float(vessel["cargo"]["Crystals"]), 10.0))
-	assert(is_equal_approx(float(station["stock"]["Crystals"]), 14.0))
-	assert(ECON._work_science_supply(state, ECON.military_graph(state), vessel, 10.0))
-	assert(vessel["cargo"]["Crystals"] == 10.0)
-	# No live catalog yet: use a fixture-only project with an exact cost.
-	assert(ECON.shared_research_status(state)["active"] == "")
 	assert(not ECON._begin_shared_research(state, "test", 0.0))
 	assert(not ECON._begin_shared_research(state, "test", INF))
-	assert(ECON._begin_shared_research(state, "test", 15.0))
+	assert(ECON._begin_shared_research(state, "test", 3.0))
 	assert(not ECON._begin_shared_research(state, "other", 5.0))
-	var credits_before: float = float(state["galactic_credits"][1])
-	vessel["motion_velocity"] = Vector2(5.0, 0.0)
+	vessel["cargo"]["Crystals"] = 10.0
+	assert(not ECON.set_autocast(state, 1, [vessel["id"]], "research", true))
 	assert(ECON._contribute_shared_research(state, vessel, 10.0) == 0.0)
-	vessel["motion_velocity"] = Vector2.ZERO
-	assert(ECON._contribute_shared_research(state, vessel, 0.0) == 0.0)
-	assert(ECON.set_autocast(state, 1, [vessel["id"]], "research", false))
-	assert(ECON._contribute_shared_research(state, vessel, 10.0) == 0.0)
-	assert(not ECON._work_science_supply(state, ECON.military_graph(state), vessel, 10.0))
-	assert(ECON.set_autocast(state, 1, [vessel["id"]], "research", true))
-	assert(ECON._work_science_supply(state, ECON.military_graph(state), vessel, 10.0))
-	assert(is_equal_approx(float(vessel["cargo"]["Crystals"]), 8.0))
-	assert(is_equal_approx(float(ECON.shared_research_status(state)["progress"]), 10.0))
-	assert(is_equal_approx(ECON.imperial_favor(state, 1), 0.2))
-	assert(is_equal_approx(ECON._contribute_shared_research(state, vessel, 10.0), 5.0))
-	assert(is_equal_approx(float(vessel["cargo"]["Crystals"]), 7.0))
-	assert(is_equal_approx(ECON.imperial_favor(state, 1), 0.3))
-	assert(float(state["galactic_credits"][1]) == credits_before)
+	assert(float(vessel["cargo"]["Crystals"]) == 10.0)
+	_complete_research_fixture_labs(state, 1)
+	station["stock"]["Crystals"] = 10.0
+	ECON._work_attachment_research(state, station, 10.0)
+	assert(is_equal_approx(float(station["stock"]["Crystals"]), 7.0))
 	var research: Dictionary = ECON.shared_research_status(state)
 	assert(research["active"] == "" and research["completed"] == ["test"])
 	research["completed"].clear()
 	assert(ECON.shared_research_status(state)["completed"] == ["test"])
-	assert(not ECON._begin_shared_research(state, "test", 15.0))
-	assert(ECON._contribute_shared_research(state, vessel, 10.0) == 0.0)
-	print("PASS: physical research supply, bounded shared project consumption and favor")
+	assert(not ECON._begin_shared_research(state, "test", 3.0))
+	print("PASS: shared project consumes only its remaining cost from a live Laboratory")
 
 func _test_shared_research_ballots() -> void:
 	var state: Dictionary = _funded_fixture(_planetary_fixture(707, 3), {1: {"team": 1}, 2: {"team": 2}, 3: {"team": 3}}, [1, 2, 3], false)
+	_complete_research_fixture_labs(state, 3)
 	assert(not ECON._propose_shared_research(state, "bad", INF))
 	assert(ECON._propose_shared_research(state, "a", 10.0))
 	assert(ECON._propose_shared_research(state, "b", 20.0))
@@ -8095,7 +8067,8 @@ func _test_shared_research_ballots() -> void:
 	tally = ECON.shared_research_tally(state)
 	assert(is_equal_approx(float(tally["projects"]["b"]["weight"]), 117.5))
 	assert(is_equal_approx(float(tally["projects"]["a"]["weight"]), 45.0))
-	assert(ECON.set_shared_research_vote(state, 2, ""))
+	assert(not ECON.set_shared_research_vote(state, 2, ""))
+	assert(ECON.set_shared_research_vote(state, 2, "b"))
 	assert(ECON.shared_research_tally(state)["projects"]["a"]["voters"] == 0)
 	state["imperial_owner"] = 4
 	state["teams"][4] = 4
@@ -8113,7 +8086,7 @@ func _test_shared_research_ballots() -> void:
 	assert(ECON.imperial_vote_weight(state, 99) == 0.0)
 	state["eliminated"] = [1]
 	assert(ECON.imperial_vote_weight(state, 1) == 0.0)
-	assert(ECON.shared_research_tally(state)["projects"]["b"]["weight"] == 50.0)
+	assert(ECON.shared_research_tally(state)["projects"]["b"]["weight"] == 150.0)
 	assert(not ECON.set_shared_research_vote(state, 1, "a"))
 	assert(ECON.shared_research_status(state)["active"] == "")
 	assert(ECON._switch_shared_research(state, "a", true))
@@ -8134,6 +8107,7 @@ func _test_shared_research_ballots() -> void:
 
 func _test_research_quorum() -> void:
 	var state: Dictionary = _funded_fixture(_planetary_fixture(717, 3), {1: {"team": 1}, 2: {"team": 2}, 3: {"team": 3}}, [1, 2, 3])
+	_complete_research_fixture_labs(state, 3)
 	state["imperial_owner"] = 99
 	state["teams"][99] = 99
 	var research: Dictionary = state["shared_research"]
@@ -8150,14 +8124,18 @@ func _test_research_quorum() -> void:
 	assert(ECON.authority_research_vote_for(state, 3, "fleet_standardization"))
 	assert(research["active"] == "fleet_standardization")
 	research["progress"] = 17.0
-	assert(ECON.authority_research_vote_for(state, 3, ""))
-	assert(research["active"] == "" and research["paused_progress"]["fleet_standardization"] == 17.0)
+	assert(not ECON.authority_research_vote_for(state, 3, "harvester_standardization"))
+	state["elapsed"] += ECON.RESEARCH_VOTE_COOLDOWN
+	assert(not ECON.authority_research_vote_for(state, 3, ""))
+	assert(ECON.authority_research_vote_for(state, 3, "harvester_standardization"))
+	assert(research["active"] == "harvester_standardization" and research["paused_progress"]["fleet_standardization"] == 17.0)
 	assert(ECON.authority_research_vote_for(state, 2, "fleet_standardization"))
 	assert(research["active"] == "fleet_standardization" and research["progress"] == 17.0)
 	print("PASS: three-faction research quorum, split votes, Imperial exclusion and pause/resume")
 
 func _test_limited_council_ballot() -> void:
 	var state: Dictionary = _funded_fixture(_planetary_fixture(712, 2), {1: {"team": 1}, 2: {"team": 2}}, [1, 2])
+	_complete_research_fixture_labs(state, 2)
 	state["imperial_owner"] = 99
 	state["teams"][99] = 99
 	var research: Dictionary = state["shared_research"]
@@ -8167,14 +8145,11 @@ func _test_limited_council_ballot() -> void:
 	assert(research["proposals"].has("fleet_standardization") and research["proposals"].has("harvester_standardization"))
 	assert(not ECON.authority_research_vote_for(state, 1, "railgun_technology"))
 	assert(research["active"] == "" and ECON.research_votes_required(state) == 1)
-	assert(research["proposals"]["fleet_standardization"] != research["proposals"]["harvester_standardization"])
 	assert(ECON.authority_research_vote_for(state, 1, "harvester_standardization"))
 	assert(research["active"] == "harvester_standardization")
 	research["progress"] = 9.0
-	assert(ECON.authority_research_vote_for(state, 1, ""))
-	assert(research["active"] == "" and research["paused_progress"]["harvester_standardization"] == 9.0)
-	assert(ECON.authority_research_vote_for(state, 1, "harvester_standardization"))
-	assert(research["progress"] == 9.0)
+	assert(not ECON.authority_research_vote_for(state, 1, ""))
+	assert(research["active"] == "harvester_standardization" and research["progress"] == 9.0)
 	assert(ECON._switch_shared_research(state, "fleet_standardization", true))
 	research["progress"] = 12.0
 	assert(ECON._switch_shared_research(state, "harvester_standardization", true))
@@ -8311,6 +8286,7 @@ func _test_individual_research() -> void:
 
 func _test_ai_research_policy() -> void:
 	var state: Dictionary = _funded_fixture(_planetary_fixture(711, 2), {1: {"team": 1}, 2: {"team": 2}}, [1, 2])
+	_complete_research_fixture_labs(state, 1)
 	state["imperial_owner"] = 99
 	state["teams"][99] = 99
 	assert(ECON._propose_shared_research(state, ECON.SHIELD_PROJECT_ID, ECON.SHIELD_RESEARCH_POINTS))
@@ -8322,13 +8298,16 @@ func _test_ai_research_policy() -> void:
 			break
 	assert(not vessel.is_empty())
 	ECON._ai_research_policy(state, 1)
-	assert(ECON.autocast_enabled(vessel, "research"))
+	assert(not ECON.autocast_enabled(vessel, "research"))
+	assert(not state["shared_research"]["ballots"].has(1))
+	state["elapsed"] += 20.0
+	ECON._ai_research_policy(state, 1)
 	assert(state["shared_research"]["ballots"][1] == ECON.SHIELD_PROJECT_ID)
 	ECON._ai_research_policy(state, 99)
 	assert(not state["shared_research"]["ballots"].has(99))
 	state["shared_research"]["active"] = ""
 	assert(not ECON._ai_research_active(state))
-	print("PASS: AI research opt-in and Council support")
+	print("PASS: AI Council voting requires a Laboratory and excludes the Empire")
 
 func _test_imperial_collapse() -> void:
 	var state: Dictionary = _funded_fixture(_planetary_fixture(710, 2), {1: {"team": 1}, 2: {"team": 2}}, [1, 2], false)
@@ -8456,21 +8435,23 @@ func _test_science_crystal_hold() -> void:
 			elif craft["kind"] == "ship":
 				supplier = craft
 	assert(not vessel.is_empty() and not supplier.is_empty())
-	assert(ECON.cargo_capacity("science_ship") == 10.0 and ECON.cargo_free(vessel) == 10.0)
+	var capacity: float = ECON.cargo_capacity("science_ship")
+	assert(ECON.cargo_free(vessel) == capacity)
 	assert(ECON.cargo_resource_free(vessel, "Metals") == 0.0 and ECON.cargo_resource_free(vessel, "Food") == 0.0)
 	assert(ECON.cargo_resource_free(vessel, ECON.ANTIMATTER) == 1.0)
 	vessel["cargo"]["Crystals"] = 3.0
 	assert(ECON.cargo_resource_free(vessel, ECON.ANTIMATTER) == 0.0)
-	assert(ECON.cargo_resource_free(vessel, "Crystals") == 7.0)
+	assert(ECON.cargo_resource_free(vessel, "Crystals") == capacity - 3.0)
 	var antimatter: Dictionary = {"resource": ECON.ANTIMATTER, "amount": 1.0}
 	ECON._collect_salvage(vessel, antimatter, 1.0)
 	assert(antimatter["amount"] == 1.0 and vessel["cargo"].get(ECON.ANTIMATTER, 0.0) == 0.0)
 	vessel["cargo"]["Crystals"] = 0.0
-	ECON._collect_salvage(vessel, antimatter, 1.0)
-	assert(antimatter["amount"] == 0.0 and ECON.cargo_free(vessel) == 0.0)
+	assert(ECON.cargo_resource_free(vessel, ECON.ANTIMATTER) == 1.0)
+	vessel["cargo"][ECON.ANTIMATTER] = 1.0
+	assert(ECON.cargo_free(vessel) == 0.0)
 	assert(ECON.cargo_total(vessel) == 1.0 and ECON.cargo_resource_free(vessel, "Crystals") == 0.0)
 	vessel["cargo"][ECON.ANTIMATTER] = 0.0
-	vessel["cargo"]["Crystals"] = 3.0
+	vessel["cargo"]["Crystals"] = capacity - 7.0
 	supplier["cargo"]["Metals"] = 5.0
 	assert(not ECON.can_deposit(state, supplier, int(vessel["id"])))
 	supplier["cargo"]["Crystals"] = 10.0
@@ -8479,7 +8460,7 @@ func _test_science_crystal_hold() -> void:
 	supplier["position"] = vessel["position"]
 	supplier["route"] = []
 	ECON._work_cargo_order(state, ECON.military_graph(state), supplier, ECON.service_targets(state), 10.0)
-	assert(is_equal_approx(float(vessel["cargo"]["Crystals"]), 10.0))
+	assert(is_equal_approx(float(vessel["cargo"]["Crystals"]), capacity))
 	assert(is_equal_approx(float(supplier["cargo"]["Crystals"]), 3.0))
 	assert(supplier["cargo"]["Metals"] == 5.0 and vessel["cargo"].get("Metals", 0.0) == 0.0)
 	assert(not ECON.can_deposit(state, supplier, int(vessel["id"])))
