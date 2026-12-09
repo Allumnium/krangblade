@@ -14,6 +14,8 @@
 
 ## Resolved validation observations
 
+- 2026-12-09 - v0.244.31: [Main CI passed](https://github.com/Allumnium/krangblade/actions/runs/48240225787), closing the core economy and individual ENet triage. v0.244.18 first cleared both restore scenarios after the nebula bake fix. The individual fixture now overlaps replacement and port-six construction while retaining independent completion checks on every peer and the lobby return. Both individual cases passed on v0.244.30 and v0.244.31.
+
 - 2026-12-09 - v0.244.31: Fixed the solo smoke failures initially reproduced on v0.244.0. Stance targeting needs map context; Imperial patrol origins follow launch clearance rather than a minimum radius. The original standard two-peer cargo-handoff failure also no longer reproduces in [v0.244.30 CI](https://github.com/Allumnium/krangblade/actions/runs/48239648110).
 
 - 2026-12-08 - v0.243.22: Fixed stale `assistant_muted` access reported in the [v0.231.1 validation run](https://github.com/Allumnium/krangblade/actions/runs/47862298272), Tutorial startup, and skirmish research. EVA now respects the consolidated Voices settings. The separate `guard_circle_contact` fixture is still tracked in active thoughts.

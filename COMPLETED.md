@@ -1,5 +1,6 @@
 # Solarchy — completed work
 
+- 2026-12-09: Restored [main-branch Godot validation on v0.244.31](https://github.com/Allumnium/krangblade/actions/runs/48240225787) (`bf569b9`). Core (including economy, deterministic replay, solo, worker lifecycle and startup), all 16 ENet jobs, and required `validate` passed.
 - v0.244.31: Solo stance acquisition now supplies map context. Imperial patrols are checked from their actual launch positions, with perimeter and patrol length checks retained. Isolated Linux solo, worker lifecycle and startup passed.
 - v0.244.30: The complete headless economy suite passed in 74 seconds, including campaign wreck recovery, ordinary salvage rejection, miner evacuation, depleted-field access and AI reserves. Individual research and coordinated construction passed for every role over two- and three-player Linux ENet. No gameplay rules changed.
 - v0.244.29: Focused checks passed for Laboratory-funded projects, Council voting and AI response, and physical Science Vessel Crystal delivery. No gameplay rules changed.
