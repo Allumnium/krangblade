@@ -1,5 +1,7 @@
 # Solarchy — completed work
 
+- v0.244.13: Verified focused fixtures for railgun reach, attack-triggered cloak reveal, armor pricing, and the economic milestones required for tech access. Gameplay rules unchanged.
+
 - v0.244.12: Verified targeted economy fixture corrections for tutorial rewards, favor decay, retired objectives, freighter cooldown, Conquest costs, crystal recipes, motion sleep, laser targeting and dock clearance. The three-peer Crown transit fixture passed after separating completed transit checks from lobby-return acknowledgment.
 
 - v0.244.11: Fixed AI convoy pacing on deep-space station routes and corrected the peaceful-combat fixture's handling of a cleared guard contact. Both focused Godot checks passed.
