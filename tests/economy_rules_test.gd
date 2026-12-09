@@ -3196,7 +3196,7 @@ func _test_shared_missile_groups() -> void:
 func _test_destroyer_railgun() -> void:
 	var state: Dictionary = {"teams": {1: 1, 2: 2, 3: 1}, "elapsed": 10.0}
 	var frame = ECON.COMBAT_FRAME.new()
-	var records: Array = [[10, 2, Vector2(1800, 0)], [20, 2, Vector2(1810, 0)], [-2, 2, Vector2(2400, 0)], [30, 3, Vector2(100, 0)], [40, 2, Vector2(2401, 0)]]
+	var records: Array = [[10, 2, Vector2(1800, 0)], [20, 2, Vector2(1810, 0)], [-2, 2, Vector2(ECON.RAILGUN_RANGE, 0)], [30, 3, Vector2(100, 0)], [40, 2, Vector2(ECON.RAILGUN_RANGE + 1.0, 0)]]
 	for record in records:
 		var id: int = record[0]
 		var owner: int = record[1]
@@ -3669,10 +3669,10 @@ func _test_objective_holdings() -> void:
 	assert(progress["completed"].has("population"))
 	assert(ECON.OBJECTIVE_SPECS["population_2"][2] == 2000)
 	progress["points"]["economic"] = 0 # Isolate the next metric fixture.
-	progress["active_goals"]["economic"] = "colony_food"
-	progress["colony_food"] = 100.0
+	progress["active_goals"]["economic"] = "population_2"
+	home["population"] = float(ECON.OBJECTIVE_SPECS["population_2"][2])
 	ECON._update_objectives(state)
-	assert(progress["completed"].has("colony_food"))
+	assert(progress["completed"].has("population_2"))
 	assert(ECON.objective_tech_unlocked(progress))
 	print("PASS: fixed opening objectives, completed medium yard, randomized successors, holdings, separate rerolls and cooldowns")
 
@@ -3743,7 +3743,8 @@ func _test_reward_redraft() -> void:
 	ECON._apply_reward_damage(hull, 100.0, 16.0, 6.0)
 	assert(is_equal_approx(float(hull["hp"]), 77.675))
 	var price: Dictionary = ECON.construction_cost({"conquest_rewards": ["shield_1", "shield_2", "armor"]}, "fighter", 1)
-	assert(not price.has("Crystals") and price["Metals"] == 30.0)
+	var base_price: Dictionary = ECON.construction_cost({}, "fighter", 1)
+	assert(not price.has("Crystals") and price["Metals"] == ECON.rounded_price(float(base_price["Metals"]) * 1.15))
 	print("PASS: categorized conquest rewards, stale drafts, hidden zero-balance offers, shield absorption/recharge and armor costs")
 
 func _test_unique_rewards() -> void:
@@ -3860,6 +3861,7 @@ func _test_cloaking() -> void:
 	ECON._spatial_insert(cells, enemy["position"], ECON.LASER_RANGE, enemy)
 	ECON._detect_cloaked(state, state["ships"], cells, positions, teams)
 	assert(not ECON.ship_visible_to_team(state, scout, 2))
+	positions[enemy["id"]] = Vector2(ECON.BLASTER_RANGE - 1.0, 0.0)
 	ECON._fire_blaster(state, scout, int(enemy["id"]), positions, {}, {}, {enemy["id"]: 100.0}, 0.1)
 	assert(float(scout["cloak_reveal_until"]) > float(state["elapsed"]))
 	ECON._refresh_reward_defenses(state, 0.0)
