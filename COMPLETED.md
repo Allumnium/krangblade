@@ -1,5 +1,7 @@
 # Solarchy — completed work
 
+- v0.244.15: Verified the normal two- and three-peer ENet scenarios with a fixed map seed and replicated Miner defensive fire against a hostile Freighter. Command, handoff and match completion checks remain in place.
+
 - v0.244.14: Verified focused core fixtures for active repair, hull regeneration, music hysteresis, interruptible movement dispatch and sector-entry orders. Gameplay rules unchanged.
 
 - v0.244.13: Verified focused fixtures for railgun reach, attack-triggered cloak reveal, armor pricing, and the economic milestones required for tech access. Gameplay rules unchanged.
