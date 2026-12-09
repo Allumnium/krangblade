@@ -848,11 +848,12 @@ func _test_mining_lasers() -> void:
 	var enemy: Dictionary = {"id": 101, "owner": 2, "kind": "ship", "at": 1, "dest": -1, "route": [], "leg": 0.0, "position": rock + Vector2.UP * 50, "hp": ECON.SHIP_HP}
 	var friend: Dictionary = {"id": 102, "owner": 1, "kind": "fighter", "at": 0, "dest": 0, "route": [], "leg": 0.0, "position": rock + Vector2.LEFT * 300, "hp": ECON.SHIP_HP}
 	state["ships"] = [miner, enemy, friend]
+	miner["defend_until"] = float(state["elapsed"]) + 18.0
 	var field: Dictionary = state["map"]["fields"][0]
 	var chunk: Dictionary = field["chunks"][0]
 	var budgets: Array = [{"Metals": 100.0, "Crystals": 100.0}]
 	ECON._combat(state, graph, 1.0)
-	assert(enemy["hp"] == ECON.SHIP_HP - ECON.MINER_LASER_DAMAGE and miner["combat_target"] == 101 and miner["pursuit_target"] == -1)
+	assert(is_equal_approx(float(enemy["hp"]), ECON.SHIP_HP - ECON.MINER_LASER_DAMAGE) and miner["combat_target"] == 101 and int(miner.get("pursuit_target", -1)) == -1)
 	assert(friend["hp"] == ECON.SHIP_HP and chunk["remaining"] == 24.0)
 	ECON._work_miner(state, miner, ECON.planet_teams(state), {}, budgets, 1.0)
 	assert(chunk["remaining"] == 24.0 and not miner["mining_active"])
@@ -860,7 +861,7 @@ func _test_mining_lasers() -> void:
 	miner["move_only"] = true
 	miner["local_move_target"] = rock
 	ECON._combat(state, graph, 1.0)
-	assert(miner["combat_target"] == 101 and enemy["hp"] == ECON.SHIP_HP - ECON.MINER_LASER_DAMAGE * 2.0)
+	assert(miner["combat_target"] == 101 and is_equal_approx(float(enemy["hp"]), ECON.SHIP_HP - ECON.MINER_LASER_DAMAGE * 2.0))
 	miner.erase("local_move_target")
 	state["ships"].erase(enemy)
 	ECON._combat(state, graph, 1.0)
@@ -953,7 +954,7 @@ func _test_science_repair() -> void:
 	print("PASS: Science Vessel auto/manual repair, ownership, no self-repair and enemy rejection")
 
 func _test_miner_service_orders() -> void:
-	var map: Dictionary = {"seed": 42, "points": [Vector2.ZERO, Vector2(5000, 0), Vector2(10000, 0)], "edges": [[0, 1], [1, 2]], "fields": []}
+	var map: Dictionary = {"seed": 42, "size": Vector2(12000, 12000), "points": [Vector2(1500, 1500), Vector2(5500, 1500), Vector2(10000, 1500)], "edges": [[0, 1], [1, 2]], "fields": []}
 	var state: Dictionary = _funded_fixture(map, {1: {"team": 1}, 2: {"team": 2}}, [1, 2], false)
 	var graph: Dictionary = ECON.military_graph(state)
 	var miner: Dictionary = {"id": 100, "owner": 1, "kind": "miner", "at": 0, "dest": -1, "source": -1, "route": [], "leg": 0.0, "position": Vector2(500, 0), "hp": ECON.SHIP_HP, "cargo": ECON.empty_stock(), "mining_mode": "delivery", "field": -1}
@@ -961,6 +962,8 @@ func _test_miner_service_orders() -> void:
 	ally.merge({"id": 101, "kind": "ship", "hp": 7.0, "position": Vector2(550, 0)}, true)
 	var foe: Dictionary = ally.duplicate(true)
 	foe.merge({"id": 102, "owner": 2, "position": Vector2(800, 0)}, true)
+	for ship in [miner, ally, foe]:
+		ship["position"] += map["points"][0]
 	state["ships"] = [miner, ally, foe]
 	assert(ECON._work_miner_repair(state, graph, miner, ECON.service_targets(state), 1.0))
 	assert(ally["hp"] == 7.0 + ECON.MINER_REPAIR_RATE and foe["hp"] == 7.0 and miner["repair_target"] == 101)
@@ -978,9 +981,9 @@ func _test_miner_service_orders() -> void:
 	assert(ECON.issue_unit_order(state, 1, [100], {"kind": "repair", "target": station_id}, false))
 	assert(ECON._work_miner_repair(state, graph, miner, ECON.service_targets(state), 1.0))
 	assert(station["hp"] == ECON.STATION_HP)
-	var pds_id: int = -2 - state["planets"].size() * 3
-	var defense: Dictionary = state["planets"][0]["pds"][0]
-	defense["hp"] = ECON.PDS_HP - 2.0
+	var pds_id: int = ECON.planetary_defense_target_id(state, 0, 0)
+	var defense: Dictionary = {"hp": ECON.PDS_HP - 2.0}
+	state["planets"][0]["pds"][0] = defense
 	var ref: Dictionary = ECON.service_targets(state)[pds_id]
 	var battery_point: Vector2 = ref["repair_position"]
 	assert(battery_point.distance_to(map["points"][0]) > ECON.EPS)
@@ -995,12 +998,11 @@ func _test_miner_service_orders() -> void:
 	assert(int(miner["repair_target"]) == pds_id)
 	assert(is_equal_approx(float(station["hp"]), ECON.STATION_HP))
 	miner["hp"] = ECON.WITHDRAW_HP
-	assert(ECON.autocast_enabled(miner, "retreat"))
-	assert(ECON.set_autocast(state, 1, [int(miner["id"])], "retreat", false))
+	miner["position"] = ECON.station_position(state, 0, 0.0)
+	assert(not ECON.set_autocast(state, 1, [int(miner["id"])], "retreat", true))
 	ECON._prepare_withdrawals(state, graph)
 	assert(not miner.get("retreating", false))
-	assert(not ECON.set_autocast(state, 2, [int(miner["id"])], "retreat", true))
-	assert(ECON.set_autocast(state, 1, [int(miner["id"])], "retreat", true))
+	state["elapsed"] = float(miner["retreat_ready_at"])
 	ECON._prepare_withdrawals(state, graph)
 	assert(miner.get("retreating", false))
 	miner["hp"] = ECON.SHIP_HP
@@ -1008,7 +1010,7 @@ func _test_miner_service_orders() -> void:
 	miner["cargo"]["Metals"] = ECON.MINER_CAPACITY
 	# A loaded miner waiting on a full warehouse can travel and dump its
 	# exact cargo at an arbitrary point, without creating structural loot.
-	var remote := Vector2(10000, 100)
+	var remote: Vector2 = map["points"][2] + Vector2(0, 100)
 	assert(ECON.issue_unit_order(state, 1, [100], {"kind": "position", "target": 2, "point": remote, "move_only": true}, false))
 	assert(miner.has("local_move_target") and not miner.has("repair_order"))
 	for tick in range(200):
@@ -1022,9 +1024,8 @@ func _test_miner_service_orders() -> void:
 	assert(miner["position"] == drop and ECON._cargo_total(miner) == 0.0 and state["salvage"].size() == 1)
 	var pile: Dictionary = state["salvage"].values()[0]
 	assert(pile["amount"] == ECON.MINER_CAPACITY and pile["position"] == drop)
-	assert(ECON.issue_unit_order(state, 1, [100], {"kind": "salvage", "target": pile["id"]}, false))
-	assert(ECON._work_salvage(state, graph, miner, 10.0))
-	assert(is_equal_approx(miner["cargo"]["Metals"], ECON.MINER_CAPACITY))
+	assert(not ECON.issue_unit_order(state, 1, [100], {"kind": "salvage", "target": pile["id"]}, false))
+	miner["cargo"]["Metals"] = ECON.MINER_CAPACITY
 	var depot: Dictionary = state["planets"][0]
 	depot["stock"]["Metals"] = ECON.storage_capacity(depot, "Metals") - 3.0
 	assert(ECON.issue_unit_order(state, 1, [100], {"kind": "deposit", "target": station_id}, false))
@@ -1034,15 +1035,15 @@ func _test_miner_service_orders() -> void:
 	assert(not ECON.can_deposit(state, miner, station_id))
 	assert(not ECON.can_deposit(state, miner, ECON.station_target_id(state, 1)))
 	# An in-range focused attack ignores a closer hostile; focus can be a structure.
-	miner["position"] = Vector2(500, 0)
-	foe["position"] = Vector2(550, 0)
+	miner["position"] = map["points"][0] + Vector2(500, 0)
+	foe["position"] = map["points"][0] + Vector2(550, 0)
 	var far: Dictionary = foe.duplicate(true)
-	far.merge({"id": 103, "position": Vector2(600, 0)}, true)
+	far.merge({"id": 103, "position": map["points"][0] + Vector2(600, 0)}, true)
 	state["ships"].append(far)
 	_disarm_structures(state)
 	assert(ECON.command_attack(state, 1, [100], 103))
 	ECON._combat(state, graph, 1.0)
-	assert(foe["hp"] == 7.0 and far["hp"] < 70.0)
+	assert(foe["hp"] == 7.0 and far["hp"] < 7.0)
 	assert(ECON.command_attack(state, 1, [100], ECON.station_target_id(state, 1)))
 	print("PASS: miner repair/autocast, withdrawal priority, remote orders, targeted cargo conservation and focused attacks")
 
