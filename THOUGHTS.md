@@ -4,7 +4,7 @@ Observations and proposals are not approved work; agreed tasks belong in [TODO.m
 
 - ENet validation: [v0.244.22 CI](https://github.com/Allumnium/krangblade/actions/runs/48234556093) timed out before the host verified port six. Earlier guest lobby-return timeouts may be separate. The fixed-seed fixture now sends one expansion receipt per peer so overlapping milestones cannot hit the chat cooldown; watch main CI for recurrence.
 
-- Core validation: The economy suite runs in `_initialize()`. An inline assertion can prevent `quit()`; the CI command now exits after the synchronous work and fails on script errors or a missing final marker. This exposes failures that the former log cutoff hid.
+- Core validation: The economy suite runs in `_initialize()`. An inline assertion can prevent `quit()`; the CI command now exits after the synchronous work and fails on script errors or a missing final marker. [v0.244.24 CI](https://github.com/Allumnium/krangblade/actions/runs/48235972479) passed all ENet jobs, but core exposed remaining legacy fixtures and stopped in the allied freight check. Keep aggregate validation open.
 
 - Market playtest: watch whether small empires regularly accumulate enough surplus and demand to use the new half-hold minimum, and whether full-load preference sends Freighters farther than expected.
 

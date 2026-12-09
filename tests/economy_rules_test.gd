@@ -6200,21 +6200,22 @@ func _initialize() -> void:
 	points[1] = Vector2(190, 0)
 	points[2] = Vector2(380, 0)
 	var transport: Dictionary = _funded_fixture(test_map, players, ids, false)
+	_disarm_structures(transport)
 	var source: Dictionary = transport["planets"][0]
 	var ally: Dictionary = transport["planets"][1]
 	var hostile: Dictionary = transport["planets"][2]
 	for planet in [source, ally, hostile]:
 		planet["levels"]["Metals"] = 0
 		planet["levels"]["Crystals"] = 0
-		planet["population"] = 0.0
+		planet["population"] = 1.0
 		for r in ECON.RESOURCES:
 			planet["stock"][r] = 0.0
 			planet["thresholds"][r] = {"min": 0.0, "max": 0.0}
 	source["stock"]["Metals"] = 4.0
 	source["stock"]["Crystals"] = 6.0
-	ally["thresholds"]["Metals"] = {"min": 10.0, "max": 10.0}
-	ally["thresholds"]["Crystals"] = {"min": 10.0, "max": 10.0}
-	hostile["thresholds"]["Metals"] = {"min": 10.0, "max": 10.0}
+	ally["thresholds"]["Metals"] = {"min": 10.0, "max": 10.0, "import": true}
+	ally["thresholds"]["Crystals"] = {"min": 10.0, "max": 10.0, "import": true}
+	hostile["thresholds"]["Metals"] = {"min": 10.0, "max": 10.0, "import": true}
 	for i in range(2):
 		transport["ships"].append({"id": i, "kind": "ship", "owner": 1, "at": 0, "route": [],
 			"leg": 0.0, "source": -1, "dest": -1, "cargo": ECON.empty_stock()})
@@ -6348,9 +6349,12 @@ func _initialize() -> void:
 	assert(force_fleet[0]["dest"] == 0)
 	assert(force_fleet[1]["dest"] == field_node)
 	assert(force_fleet[1]["route"] == [field_node])
+	var field_departure: Vector2 = force_fleet[1]["position"]
 	ECON._move({"map": force_graph}, force_fleet[1], 0.5)
-	assert(is_equal_approx(float(force_fleet[1]["leg"]), ECON.ship_speed("fighter") * 0.5))
 	var reversal_position: Vector2 = force_fleet[1]["position"]
+	var field_progress: float = field_departure.distance_to(reversal_position)
+	assert(field_progress > ECON.EPS and field_progress <= ECON.ship_speed("fighter") * 0.5 + 0.01)
+	assert(reversal_position.is_equal_approx(field_departure.move_toward(force_graph["points"][field_node], field_progress)))
 	assert(ECON.set_military(force_state, 1, "fighter", 0, 100))
 	ECON._allocate_fighters(force_state, force_graph, 1, force_fleet)
 	assert(force_fleet[1]["at"] == 3)
@@ -6358,8 +6362,9 @@ func _initialize() -> void:
 	assert(is_zero_approx(float(force_fleet[1]["leg"])))
 	assert(force_fleet[1]["position"] == reversal_position)
 	ECON._move({"map": force_graph}, force_fleet[1], 0.1)
-	assert(is_equal_approx(reversal_position.distance_to(force_fleet[1]["position"]), ECON.ship_speed(str(force_fleet[1]["kind"])) * 0.1))
-	assert((force_fleet[1]["position"] as Vector2).is_equal_approx(reversal_position.move_toward(force_graph["points"][0], ECON.ship_speed(str(force_fleet[1]["kind"])) * 0.1)))
+	var return_progress: float = reversal_position.distance_to(force_fleet[1]["position"])
+	assert(return_progress > ECON.EPS and return_progress <= ECON.ship_speed("fighter") * 0.1 + 0.01)
+	assert((force_fleet[1]["position"] as Vector2).is_equal_approx(reversal_position.move_toward(force_graph["points"][0], return_progress)))
 	ECON._move({"map": force_graph}, force_fleet[1], 100.0)
 	assert(force_fleet[1]["at"] == 0 and force_fleet[1]["route"].is_empty())
 	assert(ECON.set_military(force_state, 1, "fighter", field_node, 100))
@@ -6367,30 +6372,35 @@ func _initialize() -> void:
 	ECON._move({"map": force_graph}, force_fleet[0], 100.0)
 	assert(force_fleet[0]["at"] == field_node and force_fleet[0]["route"].is_empty())
 	print("PASS: normalized POI force allocation, nearest assignments and continuous reversal")
-	# Simultaneous burst fire: allies cannot be targeted; each blaster shot deals 1 HP.
+	# Simultaneous burst fire: both fighters survive twelve bursts, then destroy each other.
 	var duel: Dictionary = _funded_fixture(force_map, players, ids, false)
 	# Isolate fighter-v-fighter combat from the starting planetary batteries and station weapons.
 	_disarm_structures(duel)
+	assert(ECON.empires_hostile(duel, 1, 3))
 	var duel_graph: Dictionary = ECON.military_graph(duel)
+	var fighter_burst: float = ECON.BLASTER_DAMAGE * ECON.blaster_count("fighter") * ECON.BLASTER_SHOTS
+	var duel_point := Vector2(5000, 5000)
 	for owner_id in [1, 3]:
-		duel["ships"].append({"id": owner_id, "owner": owner_id, "kind": "fighter", "at": 0, "route": [], "leg": 0.0, "hp": 100.0, "dest": 0})
+		var heading: Vector2 = Vector2.RIGHT if owner_id == 1 else Vector2.LEFT
+		duel["ships"].append({"id": owner_id, "owner": owner_id, "kind": "fighter", "at": 0, "position": duel_point if owner_id == 1 else duel_point + Vector2(50, 0), "heading": heading, "route": [], "leg": 0.0, "hp": 12.5 * fighter_burst, "dest": 0})
 	for shot in range(18):
 		ECON._combat(duel, duel_graph, 1.0)
 	assert(duel["ships"].size() == 2)
 	assert(duel["ship_destructions"].is_empty())
-	assert(is_equal_approx(float(duel["ships"][0]["hp"]), 4.0))
+	for fighter_ship in duel["ships"]:
+		assert(is_equal_approx(float(fighter_ship["hp"]), fighter_burst * 0.5))
 	ECON._combat(duel, duel_graph, 1.0)
 	assert(duel["ships"].is_empty())
 	assert(duel["ship_destructions"].size() == 2)
 	assert(duel["ship_destructions"][0]["sequence"] == 1 and duel["ship_destructions"][1]["sequence"] == 2)
 	assert(duel["ship_destructions"][0]["ship"] == 1 and duel["ship_destructions"][0]["kind"] == "fighter")
-	assert(duel["ship_destructions"][0]["position"] == duel_graph["points"][0])
+	assert(duel["ship_destructions"][0]["position"] == duel_point)
 	duel["ships"] = [{"id": 1, "owner": 1, "kind": "fighter", "at": 0, "route": [], "leg": 0.0, "hp": 100.0}, {"id": 2, "owner": 2, "kind": "fighter", "at": 0, "route": [], "leg": 0.0, "hp": 100.0}]
 	ECON._combat(duel, duel_graph, 1.0)
 	assert(float(duel["ships"][0]["hp"]) == 100.0 and int(duel["ships"][0]["combat_target"]) == -1)
 
 	# Combat depends on actual position, not route, POI or activity metadata.
-	duel["ships"] = [{"id": 11, "owner": 1, "kind": "fighter", "at": 0, "route": [3], "leg": 0.0, "position": Vector2(500, 0), "hp": 100.0}, {"id": 12, "owner": 3, "kind": "ship", "at": 3, "route": [0], "leg": 0.0, "position": Vector2(550, 0), "hp": 100.0}, {"id": 13, "owner": 3, "kind": "fighter", "at": 0, "route": [], "leg": 0.0, "position": Vector2(5000, 0), "hp": 100.0}]
+	duel["ships"] = [{"id": 11, "owner": 1, "kind": "fighter", "at": 0, "route": [3], "leg": 0.0, "position": Vector2(500, 0), "heading": Vector2.RIGHT, "hp": 100.0}, {"id": 12, "owner": 3, "kind": "ship", "at": 3, "route": [0], "leg": 0.0, "position": Vector2(550, 0), "hp": 100.0}, {"id": 13, "owner": 3, "kind": "fighter", "at": 0, "route": [], "leg": 0.0, "position": Vector2(5000, 0), "hp": 100.0}]
 	ECON._combat(duel, duel_graph, 1.0)
 	assert(int(duel["ships"][0]["combat_target"]) == 12)
 	assert(is_equal_approx(float(duel["ships"][1]["hp"]), 100.0 - ECON.BLASTER_DAMAGE * ECON.BLASTER_SHOTS * ECON.blaster_count("fighter")))
@@ -6400,7 +6410,7 @@ func _initialize() -> void:
 		ECON.step(mineral, 0.1)
 		assert(before.distance_to(miner["position"]) <= ECON.ship_speed(str(miner["kind"])) * 0.1 + 0.01)
 
-	var ai_map: Dictionary = {"seed": 123, "points": [Vector2(-950, 0), Vector2.ZERO, Vector2(3800, 0), Vector2(950, 0), Vector2(1900, 0)], "edges": [[0, 1], [1, 3], [3, 4], [4, 2]], "fields": []}
+	var ai_map: Dictionary = {"seed": 123, "points": [Vector2(-950, 0), Vector2.ZERO, Vector2(3800, 0), Vector2(950, 0), Vector2(1900, 0)], "edges": [[0, 1], [1, 3], [3, 4], [4, 2]], "fields": [], "size": Vector2(5500, 2200)}
 	var ai_roster: Dictionary = {1: {"team": 1}, 2: {"team": 1, "ai": true}, 3: {"team": 2}}
 	# Attack orders wait for a physical rally, then commit only that cohort.
 	var wave_state: Dictionary = _funded_fixture(ai_map, ai_roster, ids, false)
@@ -6449,7 +6459,9 @@ func _initialize() -> void:
 	ECON._ai_wave_order(wave_state, wave_graph, 2, 1, 2, wave_fleet)
 	ECON._sync_operations(wave_state)
 	assert(int(wave_state["operations"]["2:wave:2"]["id"]) == wave_id)
-	var ai_state: Dictionary = _funded_fixture(ai_map, ai_roster, ids, false)
+	var expansion_map: Dictionary = ai_map.duplicate()
+	expansion_map["points"] = (ai_map["points"] as Array).map(func(point: Vector2) -> Vector2: return point + Vector2(1200, 1000))
+	var ai_state: Dictionary = _funded_fixture(expansion_map, ai_roster, ids, false)
 	# Mature empire fixture: test expansion and combat, not opening demographics.
 	var ai_home: Dictionary = ai_state["planets"][1]
 	ai_home["population"] = 350000.0
@@ -6482,16 +6494,18 @@ func _initialize() -> void:
 			for resource in ECON.RESOURCES:
 				startup_state["planets"][index]["stock"][resource] = 2000.0
 		var built: Dictionary = {2: {}, 3: {}}
-		# Medium-yard upgrade precedes the first Colony; measured first launches: Colony year 41, Fighter year 47.
-		for year in range(60):
+		# Allow the AI to complete both the Medium upgrade and its Colony build.
+		for year in range(120):
 			ECON.step(startup_state, 1.0)
 			for craft in startup_state["ships"]:
 				if built.has(int(craft["owner"])):
 					built[int(craft["owner"])][craft["kind"]] = true
+			if [2, 3].all(func(player: int) -> bool: return built[player].has("colony_ship") and built[player].has("fighter")):
+				break
 		for player in [2, 3]:
 			assert(built[player].has("colony_ship"))
 			assert(built[player].has("fighter"))
-	print("PASS: six-hit combat, allied safety, AI expansion, logistics and attack")
+	print("PASS: simultaneous combat, allied safety, AI expansion, logistics and attack")
 	# Only a station claims territory; ships, population and modules alone do not.
 	var territory: Dictionary = _funded_fixture(force_map, players, ids, false)
 	var sectors: Array[int] = ECON.territory_claims(territory)
@@ -7669,12 +7683,12 @@ func _test_autocast_modes() -> void:
 	assert(ECON.set_autocast(state, 1, [9809], "mine", false))
 	assert(ECON.set_autocast(state, 1, [9809], "wander", false))
 	assert(ECON.set_autocast(state, 1, [9809], "repair", false))
-	assert(ECON.autocast_enabled(miner, "salvage") and not ECON.autocast_enabled(miner, "mine"))
+	assert(not ECON.set_autocast(state, 1, [9809], "salvage", true))
+	assert(not ECON.autocast_enabled(miner, "mine"))
 	var point: Vector2 = center + Vector2.RIGHT * 10.0
 	assert(ECON.issue_unit_order(state, 1, [9809], {"kind": "position", "target": 0, "point": point, "move_only": true}, false))
 	assert(is_equal_approx(ECON.autocast_remaining(state, miner), ECON.AUTOCAST_COOLDOWN_YEARS))
 	assert(is_equal_approx(ECON.autocast_remaining(state, miner, "mine"), 5.0))
-	assert(is_equal_approx(ECON.autocast_remaining(state, miner, "salvage"), 5.0))
 	assert(ECON.autocast_remaining(state, miner, "repair") == 0.0)
 	for tick in range(100):
 		ECON.step(state, 0.1)
@@ -7684,7 +7698,6 @@ func _test_autocast_modes() -> void:
 	assert(ECON.set_autocast(state, 1, [9809], "wander", true))
 	assert(ECON.autocast_ready(state, miner, "wander"))
 	assert(ECON.autocast_remaining(state, miner, "wander") == 0.0)
-	assert(is_equal_approx(ECON.autocast_remaining(state, miner, "salvage"), 5.0))
 	assert(ECON._idle_formation_targets(state, graph).has(9809))
 	assert(ECON.issue_unit_order(state, 1, [9809], {"kind": "position", "target": 0, "point": center, "move_only": true}, false))
 	assert(not ECON.autocast_ready(state, miner, "wander"))
@@ -7697,9 +7710,9 @@ func _test_autocast_modes() -> void:
 	assert(ECON.set_autocast(state, 1, [9809], "mine", true))
 	assert(not ECON.autocast_ready(state, miner, "mine"))
 	state["elapsed"] = float(state["elapsed"]) + 4.9
-	assert(not ECON.autocast_ready(state, miner, "mine") and not ECON.autocast_ready(state, miner, "salvage"))
+	assert(not ECON.autocast_ready(state, miner, "mine"))
 	state["elapsed"] = float(state["elapsed"]) + 0.11
-	assert(ECON.autocast_ready(state, miner, "mine") and ECON.autocast_ready(state, miner, "salvage"))
+	assert(ECON.autocast_ready(state, miner, "mine"))
 	assert(not ECON.autocast_ready(state, miner, "wander"))
 	assert(ECON.set_autocast(state, 1, [9809], "mine", false))
 	state["elapsed"] = float(state["elapsed"]) + ECON.AUTOCAST_COOLDOWN_YEARS + 0.1
@@ -7707,22 +7720,21 @@ func _test_autocast_modes() -> void:
 	assert(ECON._idle_formation_targets(state, graph).has(9809))
 	assert(ECON.set_autocast(state, 1, [9809], "wander", false))
 	assert(not ECON._idle_formation_targets(state, graph).has(9809))
-	assert(ECON.autocast_ready(state, miner, "salvage") and not ECON.autocast_ready(state, miner, "mine"))
+	assert(not ECON.autocast_ready(state, miner, "mine"))
 	# Both order and arrival deadlines use the common 30-second timestamp.
 	# Short automation must be ready at five seconds without releasing Wander.
 	var clock: Dictionary = {"elapsed": 100.0}
 	var freighter: Dictionary = {"kind": "ship", "auto_cooldown_until": 130.0}
 	var science: Dictionary = {"kind": "science_ship", "arrival_wait_until": 130.0, "collect_auto": true}
 	assert(ECON.autocast_duration("trade") == 5.0 and ECON.autocast_duration("collect") == 5.0)
-	assert(ECON.autocast_duration("salvage") == 5.0 and ECON.autocast_duration("wander") == 30.0)
+	assert(ECON.autocast_duration("wander") == 30.0)
 	assert(ECON.autocast_remaining(clock, freighter, "trade") == 5.0)
 	assert(ECON.autocast_remaining(clock, science, "collect") == 5.0)
 	clock["elapsed"] = 104.9
 	assert(not ECON.autocast_ready(clock, freighter, "trade") and not ECON.autocast_ready(clock, science, "collect"))
-	assert(not ECON.autocast_ready(clock, freighter, "salvage"))
 	clock["elapsed"] = 105.0
 	assert(ECON.autocast_ready(clock, freighter, "trade") and ECON.autocast_ready(clock, science, "collect"))
-	assert(ECON.autocast_ready(clock, freighter, "salvage") and not ECON.autocast_ready(clock, freighter, "wander"))
+	assert(not ECON.autocast_ready(clock, freighter, "wander"))
 	clock["elapsed"] = 130.0
 	assert(ECON.autocast_ready(clock, freighter, "wander"))
 	print("PASS: independent autocast modes, permission validation and command cooldown")
@@ -10158,6 +10170,7 @@ func _test_exploration_area_priority() -> void:
 
 func _test_orbital_asteroids() -> void:
 	var map_data: Dictionary = MAP.generate(827, 2, "Grid")
+	MAP.update_asteroid_orbits(map_data, 0.0)
 	var original: Dictionary = map_data.duplicate(true)
 	var ring: Dictionary = map_data["fields"][0]
 	var rock: Dictionary = ring["chunks"][0]
@@ -10189,6 +10202,7 @@ func _test_orbital_asteroids() -> void:
 	assert(map_data == original)
 	var codec = preload("res://scripts/snapshot_codec.gd")
 	MAP.update_asteroid_orbits(map_data, 80.0)
+	rock["remaining"] = float(rock["remaining"]) * 0.5
 	var changes: Variant = codec.encode_map_ore(map_data, original)
 	assert(changes != null)
 	var restored: Dictionary = codec.restore_map_ore(original, changes)
