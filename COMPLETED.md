@@ -1,5 +1,7 @@
 # Solarchy — completed work
 
+- v0.244.12: Verified targeted economy fixture corrections for tutorial rewards, favor decay, retired objectives, freighter cooldown, Conquest costs, crystal recipes, motion sleep, laser targeting and dock clearance. The three-peer Crown transit fixture passed after separating completed transit checks from lobby-return acknowledgment.
+
 - v0.244.11: Fixed AI convoy pacing on deep-space station routes and corrected the peaceful-combat fixture's handling of a cleared guard contact. Both focused Godot checks passed.
 
 - v0.244.10: Fixed AI raid detection at deep-space stations. Verified that defenders attack near the actual station, ignore unrelated asteroid fields sharing its ID, and handle station IDs beyond the navigation graph.

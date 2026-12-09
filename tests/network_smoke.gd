@@ -796,15 +796,21 @@ func _check_regional_network() -> void:
 			regional_stage = 4
 			print("PASS: regional gateway charge, transit, terminal hold and post-transit commands over ENet")
 			session.call("send_chat", "regional travel verified")
-	if regional_stage == 4 and role == "host":
-		var acknowledgments: Dictionary = {}
-		for item in session.get("match_chat"):
-			if item.get("message", "") == "regional travel verified":
-				acknowledgments[int(item.get("sender", 0))] = true
-		if acknowledgments.size() == expected_players:
-			session.call("return_to_lobby")
+			_finish_regional_network_check()
 			return
 	create_timer(0.1).timeout.connect(_check_regional_network)
+
+func _finish_regional_network_check() -> void:
+	if role != "host" or str(session.get("phase")) != "match":
+		return
+	var acknowledgments: Dictionary = {}
+	for item in session.get("match_chat"):
+		if item.get("message", "") == "regional travel verified":
+			acknowledgments[int(item.get("sender", 0))] = true
+	if acknowledgments.size() == expected_players:
+		session.call("return_to_lobby")
+	else:
+		create_timer(0.1).timeout.connect(_finish_regional_network_check)
 
 # Dedicated real ENet scenario: distinct project requests, authenticated guest
 # selection, invalid IDs, and multiple detached worker/snapshot round trips.
