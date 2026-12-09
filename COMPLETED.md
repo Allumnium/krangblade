@@ -1,5 +1,7 @@
 # Solarchy — completed work
 
+- v0.244.9: EVA announces local shipyard upgrades, station upgrades, and new station modules. Generated all three recordings with the existing EVA voice, imported them, and verified queued playback in a headless solo Conquest match.
+
 - v0.244.8: Conquest ends when only one faction has stations. Focused Godot checks verified that territorial control does not win and a surviving Colony Ship does not prevent elimination.
 
 - v0.244.7: The in-game Escape menu fits its content on every open. Keep the heading on one line and reset the popup size before centering it. Verified native Escape, oversized reopen, Options → Back and Resume at 1024×680 and 1280×800.
