@@ -7343,6 +7343,7 @@ static func _ai_convoy_prepare(state: Dictionary, dt: float) -> void:
 	var groups: Dictionary = {}
 	var loading: Dictionary = {}
 	var now: float = float(state["elapsed"])
+	var points: Array = _civilian_route_points(state)
 	for ship in state["ships"]:
 		if ship["kind"] != "ship" or not _ai_convoy_owner(state, int(ship["owner"])):
 			continue
@@ -7378,7 +7379,7 @@ static func _ai_convoy_prepare(state: Dictionary, dt: float) -> void:
 		for ship in group:
 			var pace: float = float(_locomotion_speed_caps.get(int(ship["id"]), INF))
 			var position: Vector2 = ship["position"]
-			var target: Vector2 = state["map"]["points"][int(ship["route"][0])]
+			var target: Vector2 = points[int(ship["route"][0])]
 			var own_distance: float = position.distance_to(target)
 			for other in group:
 				if int(other["id"]) == int(ship["id"]) or int(other["route"][0]) != int(ship["route"][0]) or position.distance_squared_to(other["position"]) > 1200.0 * 1200.0:

@@ -49,6 +49,8 @@ The star-centered station trial uses the system's star position for colony appro
 
 AI local raid response uses sector containment for generated systems and the station threat radius around the actual position for deep-space stations. Deep-space station IDs are roster indexes, not navigation nodes, even when they overlap asteroid field node IDs.
 
+Civilian routes and AI convoy pacing use station-roster coordinates, including the deep-space suffix, rather than the star-only map points.
+
 For circle guards, EconomyRules assigns each hull a `unit_order.rally_point` when accepting the order. It persists through interception and travels with the existing order snapshot; replacing the order discards it. The shared `point` and `radius` still define the defended area.
 
 ## Simulation phase order
