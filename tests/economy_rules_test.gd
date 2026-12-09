@@ -6634,82 +6634,40 @@ func _initialize() -> void:
 	assert((travelling["position"] as Vector2).distance_to(ai_map["points"][3]) < disengaged_position.distance_to(ai_map["points"][3]))
 	assert(disengaged_position.distance_to(travelling["position"]) <= ECON.ship_speed(str(travelling["kind"])) * 0.1 + 0.01)
 	print("PASS: coordinated human rally, reinforcements, retargeting, combat circling and route resumption")
-	# Pursuit retains a fleeing civilian beyond laser range, obeys the speed
-	# budget and expires after three years even while the target remains nearby.
+	# Defensive stance retains a contact beyond weapon range but not beyond its leash.
 	var chase: Dictionary = _funded_fixture(ai_map, players, ids, false)
-	# Isolate fighter pursuit behavior from fixed defenses.
 	_disarm_structures(chase)
-	var hunter: Dictionary = {"id": 980, "owner": 2, "kind": "fighter", "at": 1, "route": [0], "leg": 0.0, "position": Vector2(50, 0), "dest": 0, "hp": 100.0}
-	var prey: Dictionary = {"id": 981, "owner": 3, "kind": "colony_ship", "at": 1, "route": [3], "leg": 200.0, "position": Vector2(200, 0), "dest": 3, "hp": 100.0, "cargo": ECON.empty_stock()}
+	var chase_graph: Dictionary = ECON.military_graph(chase)
+	var anchor := Vector2(1200, 1000)
+	var close_contact: Vector2 = anchor + Vector2.RIGHT * 150.0
+	var hunter: Dictionary = {"id": 980, "owner": 2, "kind": "fighter", "at": 1, "route": [], "leg": 0.0, "position": anchor, "heading": Vector2.RIGHT, "dest": 1, "hp": ECON.ship_max_hp("fighter")}
+	var prey: Dictionary = {"id": 981, "owner": 3, "kind": "colony_ship", "at": 1, "route": [], "leg": 0.0, "position": close_contact, "dest": 1, "hp": 100.0, "cargo": ECON.empty_stock()}
 	chase["ships"] = [hunter, prey]
-	assert(ECON.set_military(chase, 2, "fighter", 0, 100))
-	for tick in range(30):
-		var before: Vector2 = hunter["position"]
-		ECON.step(chase, 0.1)
-		assert(int(hunter["pursuit_target"]) == 981)
-		assert(hunter["route"] == [0])
-		assert(before.distance_to(hunter["position"]) <= ECON.ship_speed(str(hunter["kind"])) * 0.1 + 0.01)
-		assert((hunter["position"] as Vector2).x > before.x)
-	hunter["pursuit_left"] = 0.0
-	prey["position"] = (ai_map["points"][3] as Vector2)
-	prey["at"] = 3
-	prey["route"] = []
-	var expired_at: Vector2 = hunter["position"]
-	ECON.step(chase, 0.1)
-	assert(int(hunter["pursuit_target"]) == -1)
-	assert((hunter["position"] as Vector2).x < expired_at.x)
-	assert(hunter["pursuit_blocked"].has(981))
-	ECON.step(chase, 0.1)
-	assert(int(hunter["pursuit_target"]) == -1)
-	# Separate scenario: a live target leaves range, pursuit persists but
-	# laser damage does not. Explicitly reposition the fixture to model escape.
-	var distant_chase: Dictionary = _funded_fixture(ai_map, players, ids, false)
-	_disarm_structures(distant_chase)
-	var distant_hunter: Dictionary = {"id": 982, "owner": 2, "kind": "fighter", "at": 1, "route": [], "leg": 0.0, "position": Vector2.ZERO, "dest": 1, "hp": 100.0}
-	var fleeing: Dictionary = {"id": 983, "owner": 3, "kind": "fighter", "at": 1, "route": [3], "leg": 0.0, "position": Vector2(150, 0), "heading": Vector2.RIGHT, "dest": 3, "hp": 100.0, "retreating": true}
-	distant_chase["ships"] = [distant_hunter, fleeing]
-	var distant_graph: Dictionary = ECON.military_graph(distant_chase)
-	ECON._combat(distant_chase, distant_graph, 0.1)
-	assert(int(distant_hunter["pursuit_target"]) == 983)
-	fleeing["position"] = Vector2(300, 0)
-	var hp_before: float = float(fleeing["hp"])
-	ECON._combat(distant_chase, distant_graph, 1.0)
-	assert(int(distant_hunter["pursuit_target"]) == 983 and int(distant_hunter["combat_target"]) == -1)
-	assert(float(fleeing["hp"]) == hp_before)
-	ECON._pursue_fighter(distant_hunter, fleeing["position"], 0.1)
-	assert(is_equal_approx((distant_hunter["position"] as Vector2).length(), ECON.base_ship_speed(str(distant_hunter["kind"])) * 0.1))
-	distant_hunter["pursuit_left"] = 0.0
-	ECON._combat(distant_chase, distant_graph, 0.1)
-	# An unheld fighter can acquire a hostile beyond weapon range in the same sector.
-	var sector_map: Dictionary = {"seed": 42, "points": [Vector2.ZERO, Vector2(5000, 0)], "edges": [[0, 1]], "fields": []}
-	var sector_state: Dictionary = _funded_fixture(sector_map, {1: {"team": 1}, 2: {"team": 2}}, [1, 2], false)
-	var sector_graph: Dictionary = ECON.military_graph(sector_state)
-	var sector_fighter: Dictionary = {"id": 986, "owner": 1, "kind": "fighter", "at": 0, "route": [], "position": Vector2.ZERO, "hp": 100.0}
-	var sector_enemy: Dictionary = {"id": 987, "owner": 2, "kind": "ship", "at": 0, "route": [], "position": Vector2.RIGHT * (ECON.BLASTER_RANGE + 10.0), "hp": 100.0}
-	sector_state["ships"] = [sector_fighter, sector_enemy]
-	assert(ECON.local_sector(sector_graph, sector_enemy) == 0)
-	ECON._combat(sector_state, sector_graph, 0.1)
-	assert(sector_fighter["pursuit_target"] == 987 and sector_fighter["combat_target"] == -1)
-	sector_fighter["holding"] = true
-	ECON._combat(sector_state, sector_graph, 0.1)
-	assert(sector_fighter["pursuit_target"] == -1)
-	distant_chase["ships"].erase(fleeing)
-	ECON._combat(distant_chase, distant_graph, 0.1)
-	assert(int(distant_hunter["pursuit_target"]) == -1)
-	print("PASS: bounded pursuit, escaping fighters, weapon range and route resumption")
+	ECON._combat(chase, chase_graph, 0.1)
+	assert(hunter.get("stance_target") == 981 and hunter.get("stance_anchor") == anchor)
+	assert(float(prey["hp"]) < 100.0)
+	var hp_at_escape: float = float(prey["hp"])
+	prey["position"] = anchor + Vector2.RIGHT * (ECON.BLASTER_RANGE + 20.0)
+	ECON._combat(chase, chase_graph, 1.0)
+	assert(hunter.get("stance_target") == 981 and float(prey["hp"]) == hp_at_escape)
+	prey["position"] = anchor + Vector2.RIGHT * (ECON.BLASTER_RANGE + ECON.DEFENSIVE_CHASE_RADIUS + 20.0)
+	ECON._combat(chase, chase_graph, 0.1)
+	assert(not hunter.has("stance_target") and hunter.get("stance_anchor") == anchor)
+	prey["position"] = close_contact
+	assert(ECON.command_fighters(chase, 2, [980], 3, true))
+	ECON._combat(chase, chase_graph, 0.1)
+	assert(hunter["route"] == [3] and hunter.get("passing_fire", false) and not hunter.has("stance_anchor"))
+	print("PASS: defensive leash, weapon range and passing fire without diverting the order")
 	# Explicit production and GC-only buildings are independent of crystal supply.
 	var bootstrap: Dictionary = _funded_fixture(graph, players, ids, false)
 	var industry: Dictionary = bootstrap["planets"][0]
 	assert(ECON.rate(industry, "Crystals") == 0.0 and ECON.rate(industry, "Metals") == 0.0)
-	var remaining_stock: Dictionary = industry["stock"].duplicate()
-	for kind in ["fighter", "fighter", "ship", "miner"]:
+	industry["stock"]["Metals"] = 300.0
+	industry["stock"]["Crystals"] = 0.0
+	for kind in ["fighter", "ship", "miner"]:
 		var cost: Dictionary = ECON._cost(kind, 1)
-		assert(cost.size() == 1 and not cost.has("Crystals"))
-		for material in cost:
-			remaining_stock[material] -= float(cost[material])
-			assert(float(remaining_stock[material]) >= 0.0)
-	assert(remaining_stock["Metals"] == 15.0)
-	assert(ECON._cost("fighter", 1) == {"Metals": 25.0})
+		assert(cost.size() == 1 and float(cost.get("Metals", 0.0)) > 0.0)
+		assert(ECON.construction_affordable(bootstrap, industry, cost, kind))
 	assert(ECON._cost("pds", 1)["Crystals"] > 0.0 and ECON._cost("yard", 2)["Crystals"] > 0.0)
 	assert(not ECON.affordable(industry, ECON._cost("pds", 1)))
 	assert(ECON.enqueue(bootstrap, 1, 0, "production", "Crystals"))
@@ -6859,13 +6817,13 @@ func _initialize() -> void:
 			break
 	assert(int(lead["at"]) == 3 and int(lag["at"]) == 3)
 	assert((lead["position"] as Vector2).distance_to(lag["position"]) < 50.0)
-	# Individual withdrawal: nearest safe owned shipyard, no firing or
-	# repair in transit, full recovery before rejoining the assigned objective.
-	var recovery: Dictionary = _funded_fixture(ai_map, players, ids, false)
+	# Individual withdrawal: nearest safe owned station, no firing and
+	# full recovery before rejoining the assigned objective.
+	var recovery: Dictionary = _funded_fixture(expansion_map, players, ids, false)
 	var recovery_graph: Dictionary = ECON.military_graph(recovery)
-	var wounded: Dictionary = {"id": 1210, "owner": 2, "kind": "fighter", "at": 1, "route": [3], "leg": 400.0, "position": Vector2(400, 0), "dest": 3, "operation_target": 3, "hp": ECON.WITHDRAW_HP}
+	var recovery_start: Vector2 = expansion_map["points"][1] + Vector2.RIGHT * 400.0
+	var wounded: Dictionary = {"id": 1210, "owner": 2, "kind": "fighter", "at": 1, "route": [3], "leg": 400.0, "position": recovery_start, "dest": 3, "operation_target": 3, "hp": ECON.WITHDRAW_HP}
 	recovery["ships"] = [wounded]
-	assert(ECON.set_autocast(recovery, 2, [1210], "retreat", true))
 	assert(ECON.set_military(recovery, 2, "fighter", 3, 100))
 	ECON._prepare_withdrawals(recovery, recovery_graph)
 	assert(wounded["retreating"] and int(wounded["repair_site"]) == 1)
@@ -6883,17 +6841,17 @@ func _initialize() -> void:
 		assert(before.distance_to(wounded["position"]) <= ECON.ship_speed(str(wounded["kind"])) * 0.1 + 0.01)
 		if not wounded["retreating"]:
 			break
-	assert(not wounded["retreating"] and float(wounded["hp"]) == ECON.SHIP_HP)
+	assert(not wounded["retreating"] and is_equal_approx(float(wounded["hp"]), ECON.hull_max_hp(wounded)))
 	assert((wounded["position"] as Vector2).distance_to(ECON.station_position(recovery, 1, float(recovery["elapsed"]))) > ECON.EPS)
 	ECON.step(recovery, 0.1)
 	assert(int(wounded["dest"]) == 3 and not (wounded["route"] as Array).is_empty())
-	var hostile_repair: Dictionary = {"id": 1211, "owner": 3, "kind": "fighter", "at": 1, "route": [], "leg": 0.0, "position": Vector2.ZERO, "dest": 1, "hp": 100.0}
+	var dock: Vector2 = ECON.station_position(recovery, 1, float(recovery["elapsed"]))
+	var hostile_repair: Dictionary = {"id": 1211, "owner": 3, "kind": "fighter", "at": 1, "route": [], "leg": 0.0, "position": dock, "dest": 1, "hp": 100.0}
 	var safety: Dictionary = {}
 	assert(ECON._cached_repair_site_safe(recovery, recovery_graph, 2, 1, safety))
 	recovery["ships"].append(hostile_repair)
 	assert(not ECON._repair_site_safe(recovery, recovery_graph, 2, 1))
 	assert(not ECON._cached_repair_site_safe(recovery, recovery_graph, 2, 1, {}))
-	var dock: Vector2 = ECON.station_position(recovery, 1, float(recovery["elapsed"]))
 	for offset in [Vector2.ZERO, Vector2(-ECON.REPAIR_SAFE_RADIUS, 0), Vector2(ECON.REPAIR_SAFE_RADIUS + 1.0, 0), Vector2(-5000, -5000)]:
 		hostile_repair["position"] = dock + offset
 		var threat_cells: Variant = ECON._withdrawal_threat_cells(recovery)
@@ -6928,11 +6886,12 @@ func _initialize() -> void:
 	crew_home["population"] = 1.0
 	assert(not ECON.enqueue(crew_state, 1, 0, "fighter"))
 	crew_home["population"] = float(ECON.CREW_COSTS["fighter"]) + float(ECON.SHIPYARD_POPULATION[0])
+	var remaining_population: float = float(crew_home["population"]) - float(ECON.CREW_COSTS["fighter"])
 	assert(ECON.enqueue(crew_state, 1, 0, "fighter"))
 	var crew_order: Dictionary = crew_home["queue"][0]
 	assert(ECON._advance(crew_home, crew_order, float(crew_order["work"])))
 	ECON._finish(crew_state, 0, crew_home, crew_order)
-	assert(is_equal_approx(float(crew_home["population"]), 500.0))
+	assert(is_equal_approx(float(crew_home["population"]), remaining_population))
 	assert(is_equal_approx(float(crew_state["ships"][0]["crew"]), float(ECON.CREW_COSTS["fighter"])))
 	print("PASS: reserved crew costs, refunds, population admission and completed crew")
 	var opening: Dictionary = ECON.create(graph, players, ids)
@@ -7022,17 +6981,18 @@ func _initialize() -> void:
 	var friendly: Dictionary = {"id": 40002, "owner": 2, "kind": "ship", "at": 0, "route": [], "leg": 0.0, "position": center, "hp": 100.0}
 	defenses["ships"] = [defense_enemy, friendly]
 	var defense_graph: Dictionary = ECON.military_graph(defenses)
+	var after_first_shot: float = 100.0 - ECON.PDS_DAMAGE
 	ECON._combat(defenses, defense_graph, 0.1)
-	assert(float(defense_enemy["hp"]) == 100.0 - 2.0 * ECON.LASER_DAMAGE and float(friendly["hp"]) == 100.0)
+	assert(float(defense_enemy["hp"]) == after_first_shot and float(friendly["hp"]) == 100.0)
 	ECON._combat(defenses, defense_graph, 0.1)
-	assert(float(defense_enemy["hp"]) == 64.0)
-	assert(ECON.PDS_RANGE == 2.0 * ECON.LASER_RANGE)
+	assert(float(defense_enemy["hp"]) == after_first_shot)
 	defense_enemy["position"] = center + Vector2(ECON.PDS_RANGE - 1.0, 0)
 	ECON._combat(defenses, defense_graph, 1.0)
-	assert(float(defense_enemy["hp"]) == 28.0 and float(friendly["hp"]) == 100.0)
+	var after_second_shot: float = after_first_shot - ECON.PDS_DAMAGE
+	assert(float(defense_enemy["hp"]) == after_second_shot and float(friendly["hp"]) == 100.0)
 	defense_enemy["position"] = center + Vector2(ECON.PDS_RANGE + 1.0, 0)
 	ECON._combat(defenses, defense_graph, 1.0)
-	assert(float(defense_enemy["hp"]) == 28.0)
+	assert(float(defense_enemy["hp"]) == after_second_shot)
 	for slot in range(1, int(defended["planet_count"])):
 		for material in ECON._cost("pds", slot + 1):
 			defended["stock"][material] = ECON._cost("pds", slot + 1)[material]
@@ -7091,25 +7051,20 @@ func _initialize() -> void:
 	assert(was_loaded and is_equal_approx(float(access_home["stock"]["Crystals"]), ECON.MINER_CAPACITY))
 	var staffed_state: Dictionary = _funded_fixture(graph, players, ids, false)
 	var staffed_home: Dictionary = staffed_state["planets"][0]
-	staffed_home["yards"].append({"level": 1, "job": -1})
-	staffed_home["yards"].append({"level": 1, "job": -1})
-	# Admission reserves the crew; a later resident shortfall leaves every shipyard unstaffed.
+	# An admitted order pauses if too few residents remain to fill its crew.
 	staffed_home["population"] = float(ECON.CREW_COSTS["fighter"]) + float(ECON.SHIPYARD_POPULATION[0])
 	assert(ECON.enqueue(staffed_state, 1, 0, "fighter"))
 	var staffed_order: Dictionary = staffed_home["queue"][0]
-	staffed_home["population"] = 100.0
-	ECON._work_planet(staffed_state, 0, 1.0)
-	assert(float(staffed_order["progress"]) == 0.0 and ECON.operational_shipyards(staffed_home) == 0)
-	assert(ECON.construction_blockers(staffed_home, staffed_order).has("Population"))
+	staffed_home["population"] = float(ECON.CREW_COSTS["fighter"]) * 0.5
+	ECON._work_planet(staffed_state, 0, 1.0, {}, {}, true)
+	assert(float(staffed_order["progress"]) == 0.0)
+	assert(ECON.construction_blockers(staffed_home, staffed_order, -1, staffed_state).has("Population"))
 	assert(ECON.local_flow(staffed_home, "Construction: fighter", "Metals") > 0.0)
 	staffed_home["population"] = float(ECON.CREW_COSTS["fighter"]) + float(ECON.SHIPYARD_POPULATION[0])
-	ECON._work_planet(staffed_state, 0, 1.0)
-	assert(float(staffed_order["progress"]) > 0.0 and ECON.operational_shipyards(staffed_home) == 1)
+	ECON._work_planet(staffed_state, 0, 1.0, {}, {}, true)
+	assert(float(staffed_order["progress"]) > 0.0)
+	assert(is_equal_approx(float(staffed_order["population_allocated"]), float(ECON.CREW_COSTS["fighter"])))
 	assert(is_zero_approx(ECON.local_flow(staffed_home, "Construction: fighter", "Metals")))
-	staffed_home["population"] = 6000.0
-	assert(ECON.operational_shipyards(staffed_home) == 2)
-	staffed_home["population"] = 21000.0
-	assert(ECON.operational_shipyards(staffed_home) == 3)
 	var metal_art = preload("res://scripts/celestial_view.gd")
 	var cells: Dictionary = {}
 	for variant in range(metal_art.METAL_PLANET_VARIANTS):

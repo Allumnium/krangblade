@@ -848,6 +848,9 @@ func _check_individual_network() -> void:
 		return
 	var state: Dictionary = session.get("economy")
 	var ordered: Array[int] = RULES.ordered_peers(session.get("players"))
+	if ordered.size() != expected_players:
+		_fail("Lost a peer before completing the individual research checks.")
+		return
 	var self_id: int = session.multiplayer.get_unique_id()
 	var index: int = ECON.military_home(state, self_id)
 	var system: Dictionary = state["planets"][index]
@@ -1050,6 +1053,12 @@ func _threaded_thresholds_match(state: Dictionary, guest_id: int, minimum: float
 func _network_timeout() -> void:
 	if session != null and str(session.get("phase")) == "match":
 		var state: Dictionary = session.get("economy")
+		if mode == "individual":
+			var peers: Array[int] = RULES.ordered_peers(session.get("players"))
+			var projects: Dictionary = {}
+			for peer in peers:
+				projects[peer] = ECON.research_state_for(state, peer).get("active", "")
+			print("DEBUG: individual stage=", individual_stage, " expansion=", individual_expansion_stage, " research_requested=", individual_started_project, " yard_replaced=", individual_yard_observed, " port_six_requested=", individual_port_six_requested, " projects=", projects)
 		print("DEBUG: timeout role=", role, " mode=", mode, " players=", expected_players, " game_years=", state.get("elapsed"), " verified=", economy_verified, " stage=", speed_stage, " threaded_active=", session.get("threaded_authority_active"), " threaded_client_stage=", threaded_client_stage, " threaded_host_stage=", threaded_host_stage, " threaded_guest_ids=", threaded_guest_ids)
 		var graph: Dictionary = ECON.military_graph(state)
 		var threats: Dictionary = ECON._salvage_threats(state, graph)
