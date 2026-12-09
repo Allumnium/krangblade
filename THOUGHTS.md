@@ -2,6 +2,8 @@
 
 Observations and proposals are not approved work; agreed tasks belong in [TODO.md](TODO.md). [THOUGHTS_ARCHIVE.md](THOUGHTS_ARCHIVE.md) preserves resolved observations, superseded designs and consolidated version history. Older notes below can still contain useful open questions; their historical version and validation status do not describe current main.
 
+- ENet validation: [v0.244.19 CI](https://github.com/Allumnium/krangblade/actions/runs/48232156446) verified two-player individual research and expansion on the host, but the guest timed out in the match during lobby return. The unchanged scenario passed locally; the cause is not established.
+
 - Market playtest: watch whether small empires regularly accumulate enough surplus and demand to use the new half-hold minimum, and whether full-load preference sends Freighters farther than expected.
 
 - Fog fixture diagnostics: unchanged v0.244.2 also fails the wall relocation assertion in `tests/fog_coverage_cache_test.gd`. The opening-terrain case passes; investigate the wall fixture separately from setup preview fog.

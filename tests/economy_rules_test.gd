@@ -812,14 +812,15 @@ func _test_population_queue_priority() -> void:
 	assert(p["population"] == ECON.COLONY_MIN_ORIGIN_POPULATION and colony["progress"] == 0.0)
 	assert(is_equal_approx(ECON.resident_tax_income(state, 1), tax))
 	assert(is_equal_approx(ECON.rate(p, "Metals"), production))
+	# A new job cannot claim an existing reservation after population loss.
+	p["population"] = ECON.COLONY_POPULATION
 	var stock: Dictionary = p["stock"].duplicate()
 	var credits: float = ECON.credit_balance(state, 1)
 	var next_id: int = int(state["next_id"])
 	assert(not ECON.enqueue(state, 1, 0, "colony_ship", "", 0))
-	assert(p["stock"] == stock and ECON.credit_balance(state, 1) == credits and int(state["next_id"]) == next_id and p["queue"].size() == 1)
-	# A new job cannot claim an existing reservation even after population loss.
-	p["population"] = 100.0
 	assert(not ECON.enqueue(state, 1, 0, "fighter", "", 0))
+	assert(p["stock"] == stock and ECON.credit_balance(state, 1) == credits and int(state["next_id"]) == next_id and p["queue"].size() == 1)
+	p["population"] = 100.0
 	assert(ECON._possible(p, colony, 0) == 0.0)
 	p["population"] = ECON.COLONY_MIN_ORIGIN_POPULATION
 	assert(ECON.cancel(state, 1, 0, int(colony["id"])))
@@ -1282,7 +1283,7 @@ func _test_station_construction_queue() -> void:
 	print("PASS: sequential station FIFO, independent shipyards, carryover time, refunds and repeat")
 
 func _test_ai_capital_fleets() -> void:
-	var map: Dictionary = {"seed": 42, "points": [Vector2.ZERO, Vector2(5000, 0)], "edges": [[0, 1]], "fields": []}
+	var map: Dictionary = {"seed": 42, "size": Vector2(6000, 2000), "points": [Vector2.ZERO, Vector2(5000, 0)], "edges": [[0, 1]], "fields": []}
 	var state: Dictionary = _funded_fixture(map, {1: {"team": 1, "ai": true}, 2: {"team": 2}}, [1, 2], false)
 	var p: Dictionary = state["planets"][0]
 	p["population"] = 1000.0
@@ -1303,35 +1304,45 @@ func _test_ai_capital_fleets() -> void:
 	for resource in ECON.RESOURCES:
 		p["stock"][resource] = 200.0
 	ECON._ai_turn(state, graph, 1)
-	# Base Metals storage fits a Destroyer, so the AI saves rather than adding a warehouse.
-	assert(p["queue"].is_empty())
+	# The destroyer recipe requires more storage than the starting station has.
+	assert(p["queue"].size() == 1 and p["queue"][0]["kind"] == "attachment" and p["queue"][0]["target"] == "warehouse")
 	assert(capital.get("direct_order", false))
-	p["queue"].clear()
-	p["warehouse_level"] = 1
+	ECON._work_station_queue(state, 0, p, float(p["queue"][0]["work"]))
+	var destroyer_cost: Dictionary = ECON.construction_cost(p, "destroyer", 1)
+	p["stock"]["Crystals"] = float(destroyer_cost["Crystals"])
+	ECON._ai_turn(state, graph, 1)
+	assert(p["queue"].is_empty())
 	for resource in ECON.RESOURCES:
-		p["stock"][resource] = 500.0
+		p["stock"][resource] = float(destroyer_cost.get(resource, 0.0))
 	ECON._ai_turn(state, graph, 1)
 	assert(p["queue"].size() == 1 and p["queue"][0]["kind"] == "destroyer")
 	print("PASS: AI cruiser construction, capital deployment, capital savings and destroyer construction")
 
-func _test_ai_timed_orbital_housing() -> void:
+func _test_ai_timed_habitation() -> void:
 	var galaxy: Dictionary = MAP.generate(827, 2, "Grid")
 	var state: Dictionary = _funded_fixture(galaxy, {1: {"team": 1}, 2: {"team": 2, "ai": true}}, [1, 2], false)
 	var index: int = galaxy["planetless"][0]
 	var outpost: Dictionary = state["planets"][index]
 	outpost["owner"] = 2
 	outpost["station"] = {"hp": ECON.STATION_HP}
-	for resource in ECON.ORBITAL_HOUSING_COST:
-		outpost["stock"][resource] = ECON.ORBITAL_HOUSING_COST[resource]
-	ECON._ai_turn(state, ECON.military_graph(state), 2)
-	assert(float(outpost["population"]) == 0.0 and int(outpost["orbital_housing"]) == 0)
-	assert(outpost["queue"].size() == 1 and outpost["queue"][0]["kind"] == "orbital_housing")
-	var work: float = float(outpost["queue"][0]["work"])
-	ECON._work_planet(state, index, work * 0.5)
-	assert(float(outpost["queue"][0]["progress"]) > 0.0 and int(outpost["orbital_housing"]) == 0)
-	ECON._work_planet(state, index, work * 0.5)
-	assert(int(outpost["orbital_housing"]) == 1 and float(outpost["population"]) == ECON.ORBITAL_HOUSING_POPULATION)
-	print("PASS: AI orbital housing uses the same timed station construction queue")
+	outpost["yards"] = (state["planets"][1]["yards"] as Array).duplicate(true)
+	var recipe: Dictionary = ECON.attachment_recipe("habitation")
+	for resource in ECON.RESOURCES:
+		outpost["stock"][resource] = float(recipe.get(resource, 0.0))
+	var capacity: float = ECON.station_population_capacity(outpost)
+	ECON._ai_pursue_station_goal(state, 2, index, "economy", "habitation", {})
+	assert(outpost["queue"].is_empty())
+	outpost["station"]["station_expansion"] = true
+	ECON._ai_pursue_station_goal(state, 2, index, "economy", "habitation", {})
+	assert(outpost["queue"].size() == 1)
+	var job: Dictionary = outpost["queue"][0]
+	assert(job["kind"] == "attachment" and job["target"] == "habitation")
+	var work: float = float(job["work"])
+	ECON._work_station_queue(state, index, outpost, work * 0.5)
+	assert(float(job["progress"]) > 0.0 and ECON.station_population_capacity(outpost) == capacity)
+	ECON._work_station_queue(state, index, outpost, work * 0.5)
+	assert(outpost["queue"].is_empty() and ECON.station_population_capacity(outpost) == capacity + ECON.HABITATION_POPULATION_CAPACITY)
+	print("PASS: AI habitation requires expansion and adds capacity only after queued work")
 
 func _test_station_defense_and_ports() -> void:
 	var state: Dictionary = _funded_fixture(_planetary_fixture(827, 2), {1: {"team": 1}, 2: {"team": 2}}, [1, 2], false)
@@ -5285,7 +5296,7 @@ func _initialize() -> void:
 	_test_station_defense_and_ports()
 	_test_station_spatial_construction()
 	_test_station_construction_queue()
-	_test_ai_timed_orbital_housing()
+	_test_ai_timed_habitation()
 	_test_ai_capital_fleets()
 	_test_miner_service_orders()
 	_test_science_repair()
