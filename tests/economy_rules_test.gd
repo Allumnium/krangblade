@@ -3940,9 +3940,41 @@ func _test_queue_and_commission_audio() -> void:
 	probe.free()
 	print("PASS: accepted local queue additions and new local ship commissions")
 
+func _test_construction_completion_audio() -> void:
+	var tracker = preload("res://scripts/match_audio_tracker.gd").new()
+	var probe := SnapshotSoundProbe.new()
+	var state: Dictionary = ECON.create(MAP.generate(827, 2), {1: {"team": 1}, 2: {"team": 2}}, [1, 2], false, true)
+	var home: Dictionary = state["planets"][0]
+	var enemy: Dictionary = state["planets"][1]
+	var module_job := {"id": 1200, "kind": "attachment", "target": "industry", "station_slot": -2}
+	ECON._finish(state, 0, home, module_job)
+	var heard: Array[String] = []
+	var record := func(cues: Array[String]) -> void: heard.append_array(cues)
+	var sample := func() -> void: tracker.sync_upgrade_audio(state, 1, probe, Callable(), record)
+	sample.call()
+	assert(heard.is_empty(), "Do not replay completed construction on entry.")
+	var upgrade := {"id": 1201, "kind": "station_expansion"}
+	home["queue"].append(upgrade)
+	ECON._finish(state, 1, enemy, module_job)
+	sample.call()
+	assert(heard.is_empty(), "Queued work and rival completions are not local completions.")
+	home["queue"].erase(upgrade)
+	sample.call()
+	assert(heard.is_empty(), "Cancelling a queue item is silent.")
+	ECON._finish(state, 0, home, upgrade)
+	ECON._finish(state, 0, home, {"id": 1202, "kind": "yard_upgrade", "target": "0", "level": 2})
+	ECON._finish(state, 0, home, {"id": 1203, "kind": "attachment", "target": "warehouse", "station_slot": -3})
+	sample.call()
+	sample.call()
+	heard.sort()
+	assert(heard == ["shipyard_upgrade_complete", "station_module_complete", "station_upgrade_complete"])
+	probe.free()
+	print("PASS: EVA construction completion categories, owner filtering and snapshot deduplication")
+
 func _test_sfx_rules() -> void:
 	_test_snapshot_sfx()
 	_test_queue_and_commission_audio()
+	_test_construction_completion_audio()
 	var mixer = preload("res://scripts/match_sfx.gd")
 	assert(mixer.spatial_gain(0.0, 1000.0, 8.0) > mixer.spatial_gain(800.0, 1000.0, 8.0))
 	assert(mixer.spatial_gain(0.0, 1000.0, 8.0) > mixer.spatial_gain(0.0, 1000.0, 1.0))
@@ -10106,27 +10138,16 @@ func _test_conquest_mode() -> void:
 		state["planets"][index]["owner"] = 1
 		state["planets"][index]["station"] = home["station"].duplicate(true)
 	assert(not ECON.update_match_outcome(state))
-	state["elapsed"] = 59.0
-	assert(not ECON.update_match_outcome(state))
-	for index in range(2, state["planets"].size()):
-		state["planets"][index]["owner"] = 0
-		state["planets"][index]["station"] = {}
-	assert(not ECON.update_match_outcome(state))
-	assert(state["conquest_since"].is_empty())
-	for index in range(2, state["planets"].size()):
-		state["planets"][index]["owner"] = 1
-		state["planets"][index]["station"] = home["station"].duplicate(true)
-	assert(not ECON.update_match_outcome(state))
-	state["elapsed"] = 119.0
-	assert(ECON.update_match_outcome(state))
-	assert(state["match_result"]["winner"] == 1 and state["match_result"]["reason"] == "territory")
+	state["elapsed"] = 120.0
+	assert(not ECON.update_match_outcome(state) and state.get("match_result", {}).is_empty(), "Territory cannot win Conquest.")
 	var elimination_map: Dictionary = MAP.generate(827, 2, "Grid", MAP.DEFAULT_PIRATES, {"research_mode": "Shared"}, MAP.MODE_CONQUEST)
 	var elimination: Dictionary = ECON.create_match(elimination_map, roster, [1, 2])
 	ECON.initialize_conquest(elimination)
 	ECON.initialize_diplomacy(elimination)
 	assert(not elimination_map["settings"].has("research_mode") and not elimination.has("shared_research"))
-	elimination["ships"].clear()
-	elimination["planets"][1]["owner"] = 0
-	elimination["planets"][1]["station"] = {}
-	assert(ECON.update_match_outcome(elimination) and elimination["match_result"]["winner"] == 1)
-	print("PASS: Conquest mode research, neutral diplomacy, hold reset and elimination")
+	elimination["ships"].append({"id": 999, "owner": 2, "kind": "colony_ship", "position": Vector2.ZERO})
+	ECON._destroy_station(elimination, ECON.military_graph(elimination), 1)
+	assert(ECON.update_match_outcome(elimination))
+	assert(elimination["match_result"]["winner"] == 1 and elimination["match_result"]["reason"] == "conquest")
+	assert(elimination["eliminated"].has(2) and elimination["ships"].any(func(ship: Dictionary) -> bool: return ship["id"] == 999))
+	print("PASS: Conquest research, neutral diplomacy, no territory victory and elimination despite surviving colony ship")

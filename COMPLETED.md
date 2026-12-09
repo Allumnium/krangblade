@@ -1,5 +1,7 @@
 # Solarchy — completed work
 
+- v0.244.8: Conquest ends when only one faction has stations. Focused Godot checks verified that territorial control does not win and a surviving Colony Ship does not prevent elimination.
+
 - v0.244.7: The in-game Escape menu fits its content on every open. Keep the heading on one line and reset the popup size before centering it. Verified native Escape, oversized reopen, Options → Back and Resume at 1024×680 and 1280×800.
 
 - v0.244.6: Match nebulae use the same coarse world-space texture at every cloud size without changing their outlines or the title-menu effect. World gates use icons instead of labels; select one for its name and relevant status. Verified matching native gas detail, gate selection at 1024×680 and 1280×800, and two-peer ENet charge, transit and lobby return.

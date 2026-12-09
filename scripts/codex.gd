@@ -312,7 +312,7 @@ func _overview() -> void:
 	_body("The Empire is initially friendly to everyone. Trade with it and fight pirates to earn favor; aggression can cost it.")
 	_table(["Victory", "How to win"], [["Favor", "Reach %.0f Imperial favor." % E.IMPERIAL_FAVOR_MAX], ["Conquest", "Destroy the Imperial capital or become the last surviving side."]])
 	_section("Conquest")
-	_body("Control 60% of star systems for 60 consecutive seconds or be the last surviving faction. No Empire or pirates. Scramble and Individual research are the defaults; other layouts and Shared research are optional.")
+	_body("Destroy all rival stations. Ships alone do not keep a faction in the match. No Empire or pirates.")
 	_section("Campaign")
 	_body("Chapter 1: use Meridian's fighters to screen the evacuation transport. The fighters stay with Meridian after it docks.")
 	_body("Chapter 1: investigate the escort beacon, find the transport and escort it to Meridian. Engine Boost speeds up the Scout and nearby transport for %.0f seconds." % E.CAMPAIGN_MISSION.BOOST_DURATION)
