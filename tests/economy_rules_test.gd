@@ -873,7 +873,7 @@ func _test_mining_lasers() -> void:
 func _test_repair_pauses_wander() -> void:
 	assert(ECON.MINER_REPAIR_RATE == 1.0 and ECON.REPAIR_PER_YEAR == 2.0)
 	for reverse in [false, true]:
-		var map: Dictionary = {"seed": 42, "points": [Vector2.ZERO, Vector2(5000, 0)], "edges": [[0, 1]], "fields": []}
+		var map: Dictionary = {"seed": 42, "size": Vector2(12000, 12000), "points": [Vector2.ZERO, Vector2(5000, 0)], "edges": [[0, 1]], "fields": []}
 		var state: Dictionary = _funded_fixture(map, {1: {"team": 1}}, [1], false)
 		var miner: Dictionary = {"id": 100, "owner": 1, "kind": "miner", "origin": 0, "at": 0, "dest": -1, "source": -1, "route": [], "leg": 0.0, "position": Vector2(500, 0), "heading": Vector2.UP, "hp": ECON.ship_max_hp("miner"), "cargo": ECON.empty_stock(), "mining_mode": "idle", "mine_auto": false, "salvage_auto": false, "wander_auto": false}
 		var patient: Dictionary = {"id": 101, "owner": 1, "kind": "scout", "origin": 0, "at": 0, "dest": 0, "source": -1, "route": [], "leg": 0.0, "position": Vector2(550, 0), "heading": Vector2.UP, "hp": 2.0, "cargo": ECON.empty_stock(), "wander_auto": true}
@@ -1781,10 +1781,10 @@ func _test_ship_size_classes() -> void:
 	print("PASS: ship classes, non-home Freighter construction, yard authority and cargo transfer metadata")
 
 func _test_passive_health() -> void:
-	assert(ECON.ship_max_hp("scout") == 10.0 and ECON.ship_max_hp("fighter") == 20.0)
-	assert(ECON.ship_max_hp("miner") == 20.0 and ECON.ship_max_hp("colony_ship") == 20.0 and ECON.ship_max_hp("science_ship") == 20.0)
-	assert(ECON.ship_max_hp("cruiser") == 160.0 and ECON.ship_max_hp("destroyer") == 320.0)
-	assert(ECON.YARD_HP == 150.0 and ECON.PDS_HP == 30.0)
+	assert(ECON.ship_max_hp("scout") == 5.0 and ECON.ship_max_hp("fighter") == 10.0)
+	assert(ECON.ship_max_hp("miner") == 10.0 and ECON.ship_max_hp("colony_ship") == 10.0 and ECON.ship_max_hp("science_ship") == 10.0)
+	assert(ECON.ship_max_hp("cruiser") == 35.0 and ECON.ship_max_hp("destroyer") == 160.0)
+	assert(ECON.YARD_HP == 75.0 and ECON.PDS_HP == 15.0)
 	var state: Dictionary = _funded_fixture(_planetary_fixture(827, 1), {1: {"team": 1}}, [1])
 	var freighter: Dictionary = {}
 	for ship in state["ships"]:
@@ -1792,12 +1792,16 @@ func _test_passive_health() -> void:
 			freighter = ship
 	assert(not freighter.is_empty() and freighter["hp"] == 40.0)
 	freighter["hp"] = 18.0
-	var station: Dictionary = state["planets"][0]["station"]
+	freighter["position"] = state["map"]["size"]
+	var home: Dictionary = state["planets"][0]
+	var station: Dictionary = home["station"]
+	var station_max: float = ECON.station_max_hp(home)
 	station["hp"] = 90.0
 	ECON._passive_regeneration(state, 3.0)
-	assert(is_equal_approx(float(freighter["hp"]), 18.1) and is_equal_approx(float(station["hp"]), 90.1))
+	assert(is_equal_approx(float(freighter["hp"]), 18.1))
+	assert(is_equal_approx(float(station["hp"]), minf(station_max, 90.0 + ECON.friendly_regen_rate(station_max) * 3.0)))
 	ECON._passive_regeneration(state, 30000.0)
-	assert(freighter["hp"] == 40.0 and station["hp"] == ECON.STATION_HP)
+	assert(freighter["hp"] == 40.0 and station["hp"] == station_max)
 	print("PASS: freighter hull and capped passive regeneration")
 
 func _test_manual_conversion_and_stats() -> void:
@@ -2065,12 +2069,12 @@ func _test_music_policy() -> void:
 	assert(level_five_count >= 3)
 	assert(director.should_switch(1, 2) and director.should_switch(4, 3))
 	assert(not director.should_switch(3, 3))
-	director.observe_level(3, 0.5)
+	director.observe_level(1, director.RISE_SECONDS)
+	director.observe_level(3, director.RISE_SECONDS - 0.5)
 	assert(director.intensity == 1)
 	director.observe_level(3, 0.5)
 	assert(director.intensity == 3)
-	for i in range(59):
-		director.observe_level(1, 1.0)
+	director.observe_level(1, director.FALL_SECONDS - 1.0)
 	assert(director.intensity == 3)
 	director.observe_level(1, 1.0)
 	assert(director.intensity == 1)
@@ -2341,7 +2345,7 @@ func _test_direct_order_dispatch() -> void:
 	assert((craft["position"] as Vector2).distance_to(goal) <= ECON.EPS)
 	# A live higher-priority event must take the full dispatcher. Test
 	# eligibility without executing invalid synthetic cargo/attack orders.
-	assert(ECON.issue_unit_order(state, 1, [55002], {"kind": "position", "target": 0, "point": Vector2(100, 200), "move_only": true}, false))
+	assert(ECON.issue_unit_order(state, 1, [55002], {"kind": "position", "target": 0, "point": Vector2(100, 200), "move_only": false}, false))
 	for key in ["rogue", "retreating", "_handoff_delivery", "holding", "stop_until", "attack_order", "cargo_order", "launch_rally"]:
 		var present: bool = craft.has(key)
 		var old: Variant = craft.get(key)
@@ -7684,7 +7688,7 @@ func _test_autocast_modes() -> void:
 	print("PASS: independent autocast modes, permission validation and command cooldown")
 
 func _test_sector_entry_orders() -> void:
-	var map: Dictionary = {"seed": 42, "points": [Vector2.ZERO, Vector2(2000, 0), Vector2(4000, 0)], "edges": [[0, 1], [1, 2]], "fields": []}
+	var map: Dictionary = {"seed": 42, "size": Vector2(12000, 12000), "points": [Vector2.ZERO, Vector2(2000, 0), Vector2(4000, 0)], "edges": [[0, 1], [1, 2]], "fields": []}
 	var state: Dictionary = _funded_fixture(map, {1: {"team": 1}}, [1], false)
 	var graph: Dictionary = ECON.military_graph(state)
 	for i in range(2):
