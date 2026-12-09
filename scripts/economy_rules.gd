@@ -17829,6 +17829,7 @@ static func _ai_respond_to_local_raid(state: Dictionary, graph: Dictionary, play
 	var team: int = _combat_group(state, player)
 	var fog: bool = bool(state.get("fog_of_war", DEFAULT_FOG_OF_WAR))
 	var vision: Dictionary = team_vision(state, team) if fog else {}
+	var system_count: int = navigation_system_count(state["map"])
 	var targets: Array = []
 	for enemy in state["ships"]:
 		if not enemy.get("kind", "") in MILITARY_KINDS or not empires_hostile(state, player, int(enemy["owner"])) or bool(enemy.get("retreating", false)):
@@ -17836,8 +17837,14 @@ static func _ai_respond_to_local_raid(state: Dictionary, graph: Dictionary, play
 		var point: Vector2 = enemy["position"]
 		if (fog and not vision.has(vision_cell(point))) or not ship_visible_to_team(state, enemy, team):
 			continue
-		for node in owned:
-			if sector_contains(graph, node, point):
+		for site in owned:
+			var nearby: bool
+			if site < system_count:
+				nearby = sector_contains(graph, site, point)
+			else:
+				var center: Vector2 = station_position(state, site, float(state["elapsed"]))
+				nearby = point.distance_squared_to(center) <= REPAIR_SAFE_RADIUS * REPAIR_SAFE_RADIUS
+			if nearby:
 				targets.append(enemy)
 				break
 	if targets.is_empty():

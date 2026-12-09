@@ -1,5 +1,7 @@
 # Solarchy — completed work
 
+- v0.244.10: Fixed AI raid detection at deep-space stations. Verified that defenders attack near the actual station, ignore unrelated asteroid fields sharing its ID, and handle station IDs beyond the navigation graph.
+
 - v0.244.9: EVA announces local shipyard upgrades, station upgrades, and new station modules. Generated all three recordings with the existing EVA voice, imported them, and verified queued playback in a headless solo Conquest match.
 
 - v0.244.8: Conquest ends when only one faction has stations. Focused Godot checks verified that territorial control does not win and a surviving Colony Ship does not prevent elimination.

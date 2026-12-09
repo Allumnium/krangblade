@@ -5043,6 +5043,10 @@ func _initialize() -> void:
 		_test_radial_territory_and_reveal()
 		quit()
 		return
+	if "--deep-space-raids-only" in OS.get_cmdline_user_args():
+		_test_ai_deep_space_raid()
+		quit()
+		return
 	if "--station-center-only" in OS.get_cmdline_user_args():
 		_test_manual_conversion_and_stats()
 		_test_nearest_colony_and_queued_hold()
@@ -5302,6 +5306,7 @@ func _initialize() -> void:
 	_test_depleted_field_routes()
 	_test_wide_patrol_rally_and_conquest()
 	_test_ai_defensive_orders()
+	_test_ai_deep_space_raid()
 	_test_match_elimination()
 	_test_radial_nearest_ports()
 	_test_map_layouts()
@@ -8845,6 +8850,33 @@ func _test_wide_patrol_rally_and_conquest() -> void:
 	state["ships"].erase(defender)
 	assert(state["planets"][1]["owner"] == 2 and ECON.has_station(state["planets"][1]))
 	print("PASS: wide patrol returns to physical rally and defenders contest their sector")
+
+func _test_ai_deep_space_raid() -> void:
+	var field_point := Vector2(2500, 0)
+	var site_point := Vector2(2500, 2200)
+	for with_field in [true, false]:
+		var fields: Array = [{"position": field_point, "radius": 40.0, "anchor": 0, "chunks": []}] if with_field else []
+		var map_data: Dictionary = {"seed": 42, "points": [Vector2.ZERO, Vector2(5000, 0)], "edges": [[0, 1]], "fields": fields}
+		var state: Dictionary = _funded_fixture(map_data, {1: {"team": 1, "ai": true}, 2: {"team": 2}}, [1, 2], false)
+		state["fog_of_war"] = false
+		var site_index: int = state["planets"].size()
+		var site: Dictionary = state["planets"][0].duplicate(true)
+		site["deep_space_position"] = site_point
+		site["planetless"] = true
+		site["home"] = false
+		state["planets"].append(site)
+		var defender: Dictionary = {"id": 9680, "owner": 1, "kind": "fighter", "at": 0, "route": [], "position": site_point, "hp": ECON.SHIP_HP}
+		var raider: Dictionary = {"id": 9681, "owner": 2, "kind": "fighter", "at": 1, "route": [], "position": field_point, "hp": ECON.SHIP_HP}
+		state["ships"] = [defender, raider]
+		var graph: Dictionary = ECON.military_graph(state)
+		var owned: Array[int] = [0, site_index]
+		if with_field:
+			assert(graph["points"][site_index] == field_point)
+			assert(not ECON._ai_respond_to_local_raid(state, graph, 1, owned, [defender]), "An asteroid field must not inherit the station's defense")
+		raider["position"] = site_point + Vector2.RIGHT * ECON.REPAIR_SAFE_RADIUS
+		assert(ECON._ai_respond_to_local_raid(state, graph, 1, owned, [defender]), "AI must respond at the actual station")
+		assert(defender.get("attack_order", -1) == raider["id"])
+	print("PASS: AI defends deep-space stations with and without overlapping asteroid field IDs")
 
 func _test_ai_defensive_orders() -> void:
 	var state: Dictionary = _funded_fixture(_planetary_fixture(827, 2, "Grid"), {1: {"team": 1}, 2: {"team": 2, "ai": true}}, [1, 2], false)
