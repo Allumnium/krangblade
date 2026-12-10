@@ -413,6 +413,19 @@ func _run() -> void:
 	assert(is_equal_approx(director.ending_crossfade(180.0, 3.0, 4.0), 3.0))
 	assert(is_equal_approx(director.ending_crossfade(2.0, 0.5, 4.0), 0.5))
 	assert(director.ending_crossfade(2.0, 1.0, 4.0) == 0.0)
+	# Alignment uses proportional fallback and reversible measured landmarks.
+	var alignment_entry: Dictionary = {"confidence": 0.9, "durations": [180.0, 182.0], "anchors": [[10.0, 11.0], [70.0, 73.0], [130.0, 132.0]]}
+	assert(is_equal_approx(float(director.aligned_seek(72.0, 180.0, 182.0, {})["position"]), 72.8))
+	assert(is_equal_approx(float(director.aligned_seek(40.0, 180.0, 182.0, alignment_entry)["position"]), 42.0))
+	assert(is_equal_approx(float(director.aligned_seek(42.0, 182.0, 180.0, alignment_entry, true)["position"]), 40.0))
+	assert(director.aligned_seek(40.0, 180.0, 190.0, alignment_entry)["mode"] == "proportional")
+	assert(director.aligned_seek(5.0, 180.0, 182.0, alignment_entry)["mode"] == "proportional")
+	var bad_alignment: Dictionary = alignment_entry.duplicate(true)
+	bad_alignment["confidence"] = 0.2
+	assert(director.aligned_seek(40.0, 180.0, 182.0, bad_alignment)["mode"] == "proportional")
+	bad_alignment = alignment_entry.duplicate(true)
+	bad_alignment["anchors"] = [[10.0, 11.0], [70.0, 9.0]]
+	assert(director.aligned_seek(40.0, 180.0, 182.0, bad_alignment)["mode"] == "proportional")
 	# Preserve multi-family policy coverage with a synthetic roster.
 	var policy_families: Array[String] = ["A", "B", "C"]
 	director.family_names = policy_families.duplicate()
@@ -455,6 +468,7 @@ func _run() -> void:
 	director.intensity = 2
 	director._advance_playback(director.MIN_TRACK_SECONDS)
 	assert(director.playing_level == 2 and director._fade >= 0.0)
+	assert(director._last_alignment_mode in ["proportional", "measured"])
 	director._advance_playback(director.FADE_SECONDS)
 	assert(director._last_track == director.family_path(first_family, 2))
 	director.intensity = 5
@@ -467,6 +481,7 @@ func _run() -> void:
 		director.set_debug_family(other_family)
 		director._advance_playback(0.0)
 		assert(director.playing_level == 3 and director.current_family == other_family)
+		assert(director._last_start_position == 0.0 and director._last_alignment_mode == "start")
 		director._advance_playback(director.FADE_SECONDS)
 		assert(director._last_track == director.family_path(other_family, 3))
 		first_family = other_family
@@ -476,6 +491,7 @@ func _run() -> void:
 	director._players[director._current].stop()
 	director._advance_playback(0.0)
 	assert(director.current_family == first_family)
+	assert(director._last_start_position == 0.0 and director._last_alignment_mode == "start")
 	director._advance_playback(director.ENDING_FADE_SECONDS)
 	# At peace, rotate only if a second complete family is installed.
 	director._peaceful_goal = 2
