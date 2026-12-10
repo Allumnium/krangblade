@@ -1,0 +1,30 @@
+name: Adaptive music alignment
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'assets/music/**'
+      - 'tools/audio/analyze_music_alignment.py'
+      - '.github/workflows/music-alignment.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  analyze:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install analysis dependencies
+        run: |
+          python -m pip install numpy==2.2.6 scipy==1.15.3
+          ffmpeg -version
+      - name: Measure cover timing
+        run: python tools/audio/analyze_music_alignment.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: music-alignment-report
+          path: music-alignment-report.json
