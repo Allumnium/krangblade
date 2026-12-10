@@ -1,0 +1,19 @@
+[remap]
+
+importer="mp3"
+type="AudioStreamMP3"
+uid="uid://dv3pf385rrf67"
+path="res://.godot/imported/Interstellar Civilisation — Combat.mp3-e1523957cc4e1d921de4cdea2211c7bb.mp3str"
+
+[deps]
+
+source_file="res://assets/music/Interstellar Civilisation — Combat.mp3"
+dest_files=["res://.godot/imported/Interstellar Civilisation — Combat.mp3-e1523957cc4e1d921de4cdea2211c7bb.mp3str"]
+
+[params]
+
+loop=false
+loop_offset=0
+bpm=0
+beat_count=0
+bar_beats=4

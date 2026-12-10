@@ -1,0 +1,19 @@
+[remap]
+
+importer="mp3"
+type="AudioStreamMP3"
+uid="uid://damn5684jbgdj"
+path="res://.godot/imported/Interstellar Civilisation — Mobilization.mp3-a1833d1b9b5d99fb906c099ffa0acc95.mp3str"
+
+[deps]
+
+source_file="res://assets/music/Interstellar Civilisation — Mobilization.mp3"
+dest_files=["res://.godot/imported/Interstellar Civilisation — Mobilization.mp3-a1833d1b9b5d99fb906c099ffa0acc95.mp3str"]
+
+[params]
+
+loop=false
+loop_offset=0
+bpm=0
+beat_count=0
+bar_beats=4

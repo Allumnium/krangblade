@@ -1,0 +1,19 @@
+[remap]
+
+importer="mp3"
+type="AudioStreamMP3"
+uid="uid://b1v5h8bqkdmh6"
+path="res://.godot/imported/Fleet Command March.mp3-76f7394eaf2e3f27b9107baba08c7c0e.mp3str"
+
+[deps]
+
+source_file="res://assets/music/Fleet Command March.mp3"
+dest_files=["res://.godot/imported/Fleet Command March.mp3-76f7394eaf2e3f27b9107baba08c7c0e.mp3str"]
+
+[params]
+
+loop=false
+loop_offset=0
+bpm=0
+beat_count=0
+bar_beats=4

@@ -1,0 +1,19 @@
+[remap]
+
+importer="mp3"
+type="AudioStreamMP3"
+uid="uid://cpf6m2ib3l1se"
+path="res://.godot/imported/Celestial Cartography — Mobilization.mp3-bd4f705dba9ea762b29d3b101df4fe47.mp3str"
+
+[deps]
+
+source_file="res://assets/music/Celestial Cartography — Mobilization.mp3"
+dest_files=["res://.godot/imported/Celestial Cartography — Mobilization.mp3-bd4f705dba9ea762b29d3b101df4fe47.mp3str"]
+
+[params]
+
+loop=false
+loop_offset=0
+bpm=0
+beat_count=0
+bar_beats=4
