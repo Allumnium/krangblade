@@ -478,6 +478,7 @@ func _run() -> void:
 	assert(director.current_family == first_family)
 	director._advance_playback(director.ENDING_FADE_SECONDS)
 	# At peace, rotate only if a second complete family is installed.
+	director._peaceful_goal = 2
 	director.intensity = 0
 	director._advance_playback(director.MIN_TRACK_SECONDS)
 	director._advance_playback(director.FADE_SECONDS)
@@ -487,7 +488,42 @@ func _run() -> void:
 	assert(director.playing_level == 1)
 	assert((director.current_family != first_family) == (shipped_families.size() > 1))
 	assert(director._last_track == director.family_path(director.current_family, 1))
+	director._advance_playback(director.ENDING_FADE_SECONDS)
+	# A full peaceful composition can schedule a bounded silent interval.
+	director._peaceful_goal = 1
+	director._peaceful_endings = 0
+	director._players[director._current].stop()
+	director._advance_playback(0.0)
+	assert(director._silence_phase == 1)
+	assert(director._silence_remaining >= 30.0 and director._silence_remaining <= 90.0)
+	director._advance_playback(director.SILENCE_MAX_FADE)
+	assert(director._silence_phase == 2 and director._silence_gain == 0.0)
+	assert(director._players[director._current].volume_db <= director.SILENT_DB)
+	var silent_family: String = director.current_family
+	director._advance_playback(1.0)
+	assert(director._silence_phase == 2 and director.current_family == silent_family)
+	# Visible threats interrupt silence without waiting for normal rise/dwell.
+	director.last_raw = 2
+	director._advance_playback(0.0)
+	assert(director.intensity == 2 and director.playing_level == 2)
+	director._advance_playback(director.SILENCE_THREAT_RETURN)
+	assert(director._silence_gain == 1.0 and director._silence_phase == 0)
+	assert(director.current_family == silent_family)
+	# Normal expiry restores music, while stop clears all scheduling state.
+	director.intensity = 0
+	director.last_raw = 0
+	director._advance_playback(director.MIN_TRACK_SECONDS)
+	director._advance_playback(director.FADE_SECONDS)
+	director._peaceful_goal = 1
+	director._note_peaceful_ending()
+	director._advance_silence(director.SILENCE_MAX_FADE)
+	assert(director._silence_phase == 2)
+	director._advance_silence(director.SILENCE_MAX_SECONDS)
+	assert(director._silence_phase == 3)
+	director._advance_silence(director.SILENCE_PEACE_RETURN)
+	assert(director._silence_phase == 0 and director._silence_gain == 1.0)
 	director.stop()
+	assert(director._silence_phase == 0 and director._silence_gain == 1.0)
 	# The legacy fallback policy is still exercised independently.
 	director.family_ready = false
 	assert(director.family_level(0) == 1 and director.family_level(1) == 1)
