@@ -3335,8 +3335,8 @@ func _refresh_autocast_cards() -> void:
 		border.queue_redraw()
 		var mask: Control = button.get_meta("cooldown_mask")
 		var duration: float = ECONOMY.autocast_duration(mode)
-		mask.set_meta("fraction", remaining / duration if duration > 0.0 else 0.0)
-		mask.queue_redraw()
+		mask.set_meta("cooldown_end", float(state.get("elapsed", 0.0)) + remaining if remaining > 0.0 else -1.0)
+		mask.set_meta("cooldown_duration", duration)
 		var title_text: String = _autocast_title(mode)
 		var status: String = "Off" if enabled_count == 0 else ("On" if enabled_count == units.size() else "%d/%d on" % [enabled_count, units.size()])
 		var speed: float = maxf(1.0, float(state.get("time_speed", 1)))
@@ -4026,6 +4026,7 @@ func _refresh_ship_panels(state: Dictionary, ship: Dictionary) -> void:
 	field_command_grid.hide()
 	var kind: String = ship.get("kind", "ship")
 	var owner: int = int(ship["owner"])
+	var ship_capacity: float = ECONOMY.cargo_capacity(kind)
 	ship_title.text = ("Pirate " if int(ship["owner"]) == ECONOMY.PIRATE_OWNER else ("Independent " if bool(ship.get("rogue", false)) else "")) + str(ECONOMY.campaign_unit_definition(ship).get("name", UI_TEXT.ship_kind_name(kind)))
 	# Hull statistics remain separate from the live task line.
 	var status: String = ""
@@ -4051,7 +4052,7 @@ func _refresh_ship_panels(state: Dictionary, ship: Dictionary) -> void:
 		statistics.append("Kills: %d" % kills)
 	var picked: float = float(ship.get("tons_picked", 0.0))
 	var dropped: float = float(ship.get("tons_dropped", 0.0))
-	if picked + dropped > 0.0:
+	if ship_capacity > ECONOMY.EPS and picked + dropped > 0.0:
 		statistics.append("Cargo handled: %.1f (↑ %.1f / ↓ %.1f)" % [picked + dropped, picked, dropped])
 	if kind == "warp_gate":
 		var destination: Dictionary = ECONOMY.warp_gate(state, owner, int(ship.get("warp_destination", -1)))
@@ -4078,13 +4079,16 @@ func _refresh_ship_panels(state: Dictionary, ship: Dictionary) -> void:
 	fleet_title.text = "Fleet"
 	fleet_detail.visible = true
 	var owned_count: int = 0
-	var loaded_owned: bool = false
+	var capacity: float = 0.0
 	var cargo: Dictionary = ECONOMY.empty_stock()
 	for craft in state["ships"]:
 		if not selected_units.has(int(craft["id"])):
 			continue
 		owned_count += int(int(craft["owner"]) == _me())
-		loaded_owned = loaded_owned or (int(craft["owner"]) == _me() and ECONOMY.cargo_total(craft) > ECONOMY.EPS)
+		var craft_capacity: float = ECONOMY.cargo_capacity(str(craft["kind"]))
+		if craft_capacity <= ECONOMY.EPS:
+			continue
+		capacity += craft_capacity
 		for resource in ECONOMY.RESOURCES + [ECONOMY.ANTIMATTER]:
 			cargo[resource] = float(cargo.get(resource, 0.0)) + float(craft.get("cargo", {}).get(resource, 0.0))
 	var crew: float = float(ship.get("crew", 0.0))
@@ -4106,7 +4110,7 @@ func _refresh_ship_panels(state: Dictionary, ship: Dictionary) -> void:
 	_sync_command_kind(state)
 	command_card.visible = not command_kind.is_empty() and not constructor_build_open
 	constructor_build_grid.visible = constructor_build_open
-	loaded_owned = false
+	var loaded_owned: bool = false
 	var combat_owned: bool = false
 	var can_load: bool = false
 	var has_cargo_hold: bool = false
@@ -4164,9 +4168,10 @@ func _refresh_ship_panels(state: Dictionary, ship: Dictionary) -> void:
 	var multiple_hulls: bool = selected_units.size() > 1
 	fleet_title.hide()
 	fleet_detail.visible = multiple_hulls
+	var cargo_amount: float = ECONOMY.cargo_total({"cargo": cargo})
 	if multiple_hulls:
-		_refresh_cluster_details(state, cargo)
-	fleet_cargo_footer.visible = ECONOMY.cargo_total({"cargo": cargo}) > ECONOMY.EPS
+		_refresh_cluster_details(state, cargo_amount, capacity)
+	fleet_cargo_footer.visible = cargo_amount > ECONOMY.EPS
 	if fleet_cargo_footer.visible:
 		for resource in ECONOMY.RESOURCES + [ECONOMY.ANTIMATTER]:
 			var amount: float = float(cargo.get(resource, 0.0))
@@ -4175,9 +4180,8 @@ func _refresh_ship_panels(state: Dictionary, ship: Dictionary) -> void:
 			fleet_cargo_labels[resource].get_parent().visible = amount > ECONOMY.EPS
 
 # Aggregate the current selection, never a persistent formation.
-func _refresh_cluster_details(state: Dictionary, cargo: Dictionary) -> void:
+func _refresh_cluster_details(state: Dictionary, cargo_amount: float, capacity: float) -> void:
 	var speed: float = 0.0
-	var capacity: float = 0.0
 	var owners: Dictionary = {}
 	var count: int = 0
 	for craft in _selected_ship_entries(state):
@@ -4186,13 +4190,14 @@ func _refresh_cluster_details(state: Dictionary, cargo: Dictionary) -> void:
 		owners[int(craft["owner"])] = true
 		var velocity: Vector2 = craft.get("motion_velocity", Vector2.ZERO)
 		speed += velocity.length() if int(state.get("time_speed", 1)) > 0 else 0.0
-		capacity += ECONOMY.cargo_capacity(str(craft["kind"]))
 		count += 1
 	var owner_name: String = _empire_name(int(owners.keys()[0])) if owners.size() == 1 else "Mixed selection"
 	ship_owner_label.text = owner_name
 	ship_owner_label.tooltip_text = owner_name
 	ship_owner_label.add_theme_color_override("font_color", _empire_color(int(owners.keys()[0])).lerp(HUD.MUTED, 0.28) if owners.size() == 1 else HUD.MUTED)
-	fleet_detail.text = "Average speed: %.0f u/s · Cargo: %.1f / %.0f" % [speed / float(maxi(1, count)), ECONOMY.cargo_total({"cargo": cargo}), capacity]
+	fleet_detail.text = "Average speed: %.0f u/s" % (speed / float(maxi(1, count)))
+	if capacity > ECONOMY.EPS:
+		fleet_detail.text += " · Cargo: %.1f / %.0f" % [cargo_amount, capacity]
 	fleet_detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
 func _build_territory_layer() -> void:
@@ -7153,11 +7158,6 @@ func _process(delta: float) -> void:
 	command_card_ui.refresh_info(get_viewport())
 	developer_tools.update_perf(delta)
 	visual_clock += delta
-	for id in AUTOCAST_SLOTS:
-		if command_buttons.has(id):
-			var border: Control = command_buttons[id].get_meta("auto_border")
-			if is_instance_valid(border) and border.is_visible_in_tree():
-				border.queue_redraw()
 	game_visual_clock += delta * float(_state().get("time_speed", 1))
 	ship_motion.advance(delta)
 	var state: Dictionary = _state()
@@ -7166,6 +7166,7 @@ func _process(delta: float) -> void:
 		developer_tools.update_info(delta, state, _me(), music_director.intensity, music_director.playing_level)
 	if not state.is_empty():
 		celestial_view.update_orbit_clock(state, delta)
+		_update_autocast_overlays(celestial_view.orbit_time(state))
 		celestial_view.update_planet_detail(state, delta, _fit(), camera.zoom)
 		var poses: Dictionary = _ship_poses(state, delta)
 		_update_unit_camera(state, poses, delta)
@@ -7193,6 +7194,24 @@ func _process(delta: float) -> void:
 		map_canvas.queue_redraw()
 	if is_instance_valid(minimap):
 		minimap.queue_redraw()
+
+func _update_autocast_overlays(render_time: float) -> void:
+	for id in AUTOCAST_SLOTS:
+		if not command_buttons.has(id):
+			continue
+		var button: Button = command_buttons[id]
+		var border: Control = button.get_meta("auto_border")
+		if border.is_visible_in_tree():
+			border.queue_redraw()
+		var mask: Control = button.get_meta("cooldown_mask")
+		if not mask.is_visible_in_tree():
+			continue
+		var duration: float = float(mask.get_meta("cooldown_duration", 0.0))
+		var remaining: float = float(mask.get_meta("cooldown_end", -1.0)) - render_time
+		var fraction: float = clampf(remaining / duration, 0.0, 1.0) if duration > 0.0 else 0.0
+		if fraction != float(mask.get_meta("fraction", 0.0)):
+			mask.set_meta("fraction", fraction)
+			mask.queue_redraw()
 
 func _orbit_offset(slot: int, radius: float, time: float) -> Vector2:
 	var ring: int = floori(float(slot) / 8.0)
