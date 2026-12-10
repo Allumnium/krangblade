@@ -723,7 +723,7 @@ func _run() -> void:
 		push_error("Leaving the solo match did not reset the session.")
 		quit(1)
 		return
-	if not (bool(session.call("start_solo"))):
+	if not (bool(session.call("start_solo", 1, [], [], null, "Radial"))):
 		push_error("Solo smoke assertion failed at original line " + str(get_stack()[0]["line"]))
 		quit(1)
 		return
@@ -741,7 +741,7 @@ func _run() -> void:
 		quit(1)
 		return
 	if state["map"].get("layout") != MAP.DEFAULT_LAYOUT:
-		push_error("Default solo layout is not Radial")
+		push_error("Explicit legacy solo layout is not Radial")
 		quit(1)
 		return
 	if not (int(state["time_speed"]) == 1):

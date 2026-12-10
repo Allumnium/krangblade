@@ -79,13 +79,15 @@ static func valid_layout(layout: String) -> bool:
 	return LAYOUTS.has(layout)
 
 static func default_layout_for_mode(mode: String) -> String:
+	if mode == "Crown of the Sun":
+		return "Hub"
 	return "Scramble" if mode == MODE_CONQUEST else DEFAULT_LAYOUT
 
 static func layout_for_mode(layout: String, mode: String, player_count: int) -> String:
 	if REGIONAL.PRESETS.has(layout):
 		return layout
 	if mode != MODE_CONQUEST or not valid_layout(layout) or (layout == "Ribbon" and player_count > 4):
-		return default_layout_for_mode(mode)
+		return "Scramble" if mode == MODE_CONQUEST else DEFAULT_LAYOUT
 	return layout
 
 const SYSTEMS_PER_PLAYER: int = 8 # Historical approximate star budget.
@@ -134,6 +136,8 @@ static func neutral_habitability(seed_value: int, count: int, edges: Array, home
 	return habitable
 
 static func generate_skirmish(seed_value: int, player_count: int, layout: String, pirates: String, settings: Dictionary, mode: String) -> Dictionary:
+	if layout.is_empty():
+		layout = default_layout_for_mode(mode)
 	return generate(seed_value, player_count, layout, pirates, settings, mode, "", mode in [MODE_CONQUEST, "Crown of the Sun"])
 
 static func generate(base_seed: int, player_count: int = 3, _layout: String = "", pirates: String = DEFAULT_PIRATES, settings: Dictionary = {}, mode: String = "Crown of the Sun", regional_preset: String = "", sparse_skirmish: bool = false) -> Dictionary:

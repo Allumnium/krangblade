@@ -9,8 +9,12 @@ func _initialize() -> void:
 	_run.call_deferred()
 
 func _run() -> void:
+	if "--crown-default-only" in OS.get_cmdline_user_args():
+		await _test_runtime_station_startup("", R.MODE_RTS)
+		quit()
+		return
 	if "--runtime-station-startup" in OS.get_cmdline_user_args():
-		await _test_runtime_station_startup()
+		await _test_runtime_station_startup("Hub", R.MODE_CONQUEST)
 		quit()
 		return
 	for mode in [R.MODE_RTS, R.MODE_CONQUEST]:
@@ -92,16 +96,21 @@ func _run() -> void:
 	await process_frame
 	quit()
 
-func _test_runtime_station_startup() -> void:
+func _test_runtime_station_startup(layout: String, mode: String) -> void:
 	var session: Node = root.get_node("GameSession")
 	session.set("threaded_authority_requested", false)
-	assert(session.start_solo(1, [2], [], 827, "Hub", R.MODE_CONQUEST))
+	assert(session.start_solo(1, [2], [], 827, layout, mode))
 	await process_frame
 	await process_frame
 	var state: Dictionary = session.economy
 	current_scene.match_settings.voices_muted = true
 	state["ai_players"].clear()
+	assert(state["map"] == M.generate_skirmish(827, 2, layout, M.DEFAULT_PIRATES, {}, mode))
+	assert(state["map"]["layout"] == "Hub" and state["map"]["points"].size() == 3)
 	assert(E.station_founding_enabled(state) and state["map"]["points"].size() == state["map"]["regions"].size())
+	if mode == R.MODE_RTS:
+		var radial := M.generate_skirmish(827, 2, "Radial", M.DEFAULT_PIRATES, {}, mode)
+		assert(radial["points"].size() > 3 and not E.station_founding_enabled({"map": radial}))
 	var region: Dictionary = state["map"]["regions"][0]
 	var center: Vector2 = region["center"]
 	var home: Vector2 = state["map"]["points"][0]
@@ -151,7 +160,7 @@ func _test_runtime_station_startup() -> void:
 	assert(SAVES.delete_manual_match(slot))
 	session.leave_solo()
 	await process_frame
-	print("PASS: match lifecycle with an authority-founded deep-space station, manual unloading and save/restore")
+	print("PASS: ", mode, " match lifecycle with an authority-founded deep-space station, manual unloading and save/restore")
 
 func _test_nebula_speed_cap() -> void:
 	var players: Dictionary = {1: {"team": 1}, 2: {"team": 2}}

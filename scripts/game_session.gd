@@ -86,7 +86,7 @@ var arena_inputs: Dictionary = {}
 var arena_triggers: Dictionary = {}
 var arena_publish_elapsed: float = 0.0
 var arena_input_sequence: int = 0
-var map_layout: String = MAP.DEFAULT_LAYOUT
+var map_layout: String = MAP.default_layout_for_mode(RULES.MODE_RTS)
 var pirate_level: String = MAP.DEFAULT_PIRATES
 var map_settings: Dictionary = MAP.normalize_settings()
 var lobby_map_seed: int = 0
@@ -407,6 +407,8 @@ func start_solo(team: int = 1, opponent_teams: Array = [], colors: Array = [], m
 	campaign_preview_return = {}
 	tutorial_active = tutorial
 	game_mode = mode
+	if layout.is_empty() and not tutorial and preview_chapter == 0:
+		layout = MAP.default_layout_for_mode(mode)
 	map_layout = MAP.layout_for_mode(layout, mode, opponent_teams.size() + 1)
 	pirate_level = pirates
 	map_settings = MAP.normalize_settings(settings)
@@ -458,7 +460,7 @@ func _host_game(wanted_name: String, saved: Dictionary, title: String, guest_cap
 	multiplayer.multiplayer_peer = peer
 	is_solo = false
 	game_mode = RULES.MODE_RTS
-	map_layout = MAP.DEFAULT_LAYOUT
+	map_layout = MAP.default_layout_for_mode(game_mode)
 	pirate_level = MAP.DEFAULT_PIRATES
 	map_settings = MAP.normalize_settings()
 	lobby_map_seed = int(randi())
@@ -640,7 +642,7 @@ func _reset_network() -> void:
 	last_sent_motion.clear()
 	motion_samples.clear()
 	motion_ship_ids.clear()
-	map_layout = MAP.DEFAULT_LAYOUT
+	map_layout = MAP.default_layout_for_mode(game_mode)
 	pirate_level = MAP.DEFAULT_PIRATES
 	map_settings = MAP.normalize_settings()
 	lobby_map_seed = 0

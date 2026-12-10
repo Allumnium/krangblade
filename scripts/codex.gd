@@ -352,7 +352,7 @@ func _trade() -> void:
 	_related([1, 3, 6, 10, 11])
 
 func _expansion() -> void:
-	_body("In Hub and Ring skirmishes, select a Colony Ship, choose Found Station, then click a star or open space outside all claims, including your own. Fog does not prevent founding. On legacy maps, right-click a neutral star to colonize it.")
+	_body("On Hub (the Crown default) and Ring, choose Found Station on a Colony Ship, then click a star or open space outside all claims, including your own. On legacy maps, right-click a neutral star to colonize it.")
 	_body("Star stations have four ports, six when expanded, and base population growth. Deep-space stations have two ports, four when expanded, and need Agriculture to grow.")
 	_note("Stations claim territory until destroyed.")
 	_related([2, 6, 7, 8])

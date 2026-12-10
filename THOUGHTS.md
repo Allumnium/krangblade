@@ -12,8 +12,6 @@ Observations and proposals are not approved work; agreed tasks belong in [TODO.m
 
 - Found Station playtest: check whether the single home star and unchanged belts make deep-space Agriculture and logistics good opening tradeoffs. Watch AI site choices near gates and nebulae, and whether the existing station threat radius gives enough warning around isolated sites. Terrain changes are deferred.
 
-- Found Station discoverability: Crown defaults to Radial and Conquest to Scramble; both still use star-only colonization. New Hub and Ring skirmishes enable the targeted command. Consider making the layout distinction clearer in setup before changing the defaults.
-
 - Terrain proposals (not approved): Solar trade winds could create one-way shortcuts without blocking movement. Consider exposed stellar coronae (shield recovery), ionized shelves (shield cover), or gravity shallows (slower heavy hulls) as distinct alternatives to nebula concealment. Prototype only one rule at a time and compare large-fleet costs against clear space.
 
 - Agriculture balance: playtest how quickly shipyards replace lost crew at one and two Agriculture levels. Raising growth changes recovery without raising mature tax income; tune it separately from habitation capacity.
