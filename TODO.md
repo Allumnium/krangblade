@@ -1955,3 +1955,5 @@ See THOUGHTS.md for active observations and THOUGHTS_ARCHIVE.md for resolved or 
 - [ ] v0.251.3: Playtest reduced camera maximum (fighter framing 30% width), middle double-click cursor-centered close-up / map-centered overview, ordinary drag and scroll, resize, follow cancellation and Codex controls.
 
 - [ ] v0.251.4: Verify seeded crystal-rich fields (10–35% ore, guaranteed regional belt 20%), local-cluster automatic Harvester targeting, explicit cross-gate mining orders, idle warning count/cycling, and live economy/ENet pacing.
+
+- [ ] v0.251.5: Validate pirate expansion with destroyed deep-space stations retained in the roster, stable generated field search offset, core and ENet. User stack trace reached colony_station_position via pirate expansion.

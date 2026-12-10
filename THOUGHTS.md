@@ -1676,3 +1676,5 @@ A running log of potential issues, UX improvements and gameplay ideas noticed du
 - v0.251.3: User reports excessive max zoom; halve close-up scale (60%→30% viewport width). Middle double-click toggles endpoints using logarithmic midpoint, centers clicked world point on zoom-in and whole map on zoom-out; normal middle drag and wheel preserved. Direct piloting input unchanged. Visual playtest pending.
 
 - v0.251.4: Increase crystal-bearing field share from 3–20% to 10–35%, guaranteed regional belts from 8% to 20%; preserve total ore and ordinary metal-only orbital belts. Restrict unassigned mining searches to current physical region; explicit assignments and delivery routing unchanged. Idle warning derives from owned idle mining-enabled hulls, not a new replicated field. Playtest pending.
+
+- v0.251.5: Pirate expansion crash: generated star coordinate lookup used live station roster indices, including neutral destroyed deep-space records. Bound colony candidates and all three pirate patch scans by immutable generated system count; preserve deep-space records and normal pirate claims. Added focused regression. Runtime pending.
