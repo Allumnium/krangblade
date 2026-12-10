@@ -24,6 +24,7 @@ func _run() -> void:
 	assert(not M.tutorial_opening(827).has("regions"))
 	_test_nebula_minimum_width()
 	_test_generated_nebulae()
+	_test_nebula_density()
 	_test_nebula_effects()
 	_test_nebula_stamp_spans()
 	_test_combat_stance()
@@ -265,6 +266,25 @@ func _test_generated_nebulae() -> void:
 	print("Procedural clouds: %d total, %d between stars on %d of 16 maps" % [cloud_count, between_stars, maps_with_interstellar_clouds])
 	assert(between_stars >= cloud_count * 0.08 and maps_with_interstellar_clouds >= 8 and has_concave_cloud)
 	assert(M.generate(827, 4, "Hub")["nebulae"] != M.generate(828, 4, "Hub")["nebulae"])
+
+func _test_nebula_density() -> void:
+	for layout in ["Radial", "Hub"]:
+		var lots := M.generate_skirmish(827, 4, layout, M.DEFAULT_PIRATES, {"nebula_density": "Lots"}, R.MODE_RTS)
+		assert(lots == M.generate_skirmish(827, 4, layout, M.DEFAULT_PIRATES, {}, R.MODE_RTS))
+		assert(lots == M.generate_skirmish(827, 4, layout, M.DEFAULT_PIRATES, {"nebula_density": "invalid"}, R.MODE_RTS))
+		var some_settings := {"nebula_density": "Some"}
+		var some := M.generate_skirmish(827, 4, layout, M.DEFAULT_PIRATES, some_settings, R.MODE_RTS)
+		assert(some == M.generate_skirmish(827, 4, layout, M.DEFAULT_PIRATES, some_settings, R.MODE_RTS))
+		var none := M.generate_skirmish(827, 4, layout, M.DEFAULT_PIRATES, {"nebula_density": "None"}, R.MODE_RTS)
+		assert(none["nebulae"].is_empty())
+		assert(lots["points"] != some["points"] and lots["points"] != none["points"] and some["points"] != none["points"])
+		assert(lots["antimatter_home_clearance"] == some["antimatter_home_clearance"] and lots["antimatter_home_clearance"] == none["antimatter_home_clearance"])
+		assert(some["seed"] == 827 and none["seed"] == 827)
+		var full := M.generate_skirmish(827 ^ int(M.NEBULA_SEED_SALTS["Some"]), 4, layout, M.DEFAULT_PIRATES, {}, R.MODE_RTS)
+		assert(full["nebulae"].size() > 1 and some["nebulae"].size() == ceili(full["nebulae"].size() * 0.5))
+		for cloud: Dictionary in some["nebulae"]:
+			assert(full["nebulae"].has(cloud), "Thinning must not reshape surviving clouds.")
+	print("PASS: seeded nebula density changes the layout and thins whole clouds without rescaling")
 
 func _test_nebula_minimum_width() -> void:
 	var mask := BitMap.new()

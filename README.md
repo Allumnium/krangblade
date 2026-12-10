@@ -6,6 +6,8 @@ A real-time space strategy game of civilization, trade, diplomacy and conquest.
 
 Open `project.godot` in Godot 4.7.2 and run the project (Compatibility renderer). **Single Player** opens Campaign, Skirmish, Tutorial, and Load Game. **Multiplayer** offers Host Game, Join Game, and Host Saved Game. Direct IP uses ENet on UDP 24567; LAN discovery uses UDP 24568. Steam is not required.
 
+In skirmish setup, **Nebula density** defaults to **Lots**. **Some** keeps about half the generated clouds without resizing them, and **None** removes them. The same map seed and density reproduce the same layout.
+
 - **Crown of the Sun:** Compete for Imperial favor, destroy the walled Imperial capital, or outlast the other factions. The capital has cannons at its perimeter and in its interior.
 - **Conquest:** Destroy all rival stations. Surviving ships do not prevent elimination. No Empire or pirates.
 - **Campaign:** Create or select a named run. Each run keeps its own fleet, chapter progress, and checkpoint, also available from **Load Game**. Earlier campaign saves appear as **Original campaign**. Finish Chapter 1 to unlock Chapter 2 at Ash Reach.
