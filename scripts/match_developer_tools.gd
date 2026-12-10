@@ -12,7 +12,8 @@ var reveal_requested: Callable
 var mining_audio_requested: Callable
 var music_host: Control
 var music_director: RefCounted
-var music_dialog: AcceptDialog
+var music_dialog: Control
+var music_panel: PanelContainer
 var music_status: Label
 var music_sliders: Dictionary = {}
 var music_simulation: CheckButton
@@ -182,7 +183,9 @@ func update_info(delta: float, state: Dictionary, player: int, intensity: int, p
 	if not OS.is_debug_build():
 		return
 	if music_dialog_open() and is_instance_valid(music_status):
-		music_status.text = str(music_director.call("debug_summary"))
+		var summary: String = str(music_director.call("debug_summary"))
+		if music_status.text != summary:
+			music_status.text = summary
 	info_elapsed += delta
 	if info_elapsed < 1.0:
 		return
@@ -294,36 +297,70 @@ func _show_music() -> void:
 	if not is_instance_valid(music_dialog):
 		_build_music_dialog()
 	_refresh_music_controls()
-	music_dialog.popup_centered_clamped(Vector2i(530, 570), 0.9)
+	_layout_music_panel()
+	music_dialog.show()
+
+func close_music_dialog() -> void:
+	if music_dialog_open():
+		music_dialog.hide()
+
+func _layout_music_panel() -> void:
+	if not is_instance_valid(music_panel):
+		return
+	var bounds: Vector2 = music_dialog.size
+	var panel_width: float = minf(560.0, maxf(0.0, bounds.x - 32.0))
+	var panel_height: float = minf(640.0, maxf(0.0, bounds.y - 32.0))
+	music_panel.offset_left = -panel_width * 0.5
+	music_panel.offset_right = panel_width * 0.5
+	music_panel.offset_top = -panel_height * 0.5
+	music_panel.offset_bottom = panel_height * 0.5
 
 func _build_music_dialog() -> void:
-	music_dialog = AcceptDialog.new()
+	# Same-viewport modal: the match owns Escape and all command gating.
+	# A fixed header and footer remain outside the scrolling controls.
+	music_dialog = Control.new()
 	music_dialog.hide()
-	music_dialog.borderless = true
-	music_dialog.transient = true
-	music_dialog.exclusive = true
-	music_dialog.unresizable = true
+	music_dialog.mouse_filter = Control.MOUSE_FILTER_STOP
+	music_dialog.z_index = 100
 	music_dialog.theme = HUD.create(true)
-	music_dialog.ok_button_text = "Close"
 	music_host.add_child(music_dialog)
-	HUD.action(music_dialog.get_ok_button())
+	music_dialog.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var shade := ColorRect.new()
+	shade.color = Color(0.0, 0.0, 0.0, 0.35)
+	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	music_dialog.add_child(shade)
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	music_panel = PanelContainer.new()
+	music_dialog.add_child(music_panel)
+	music_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	music_dialog.resized.connect(_layout_music_panel)
 	var content := VBoxContainer.new()
-	content.add_theme_constant_override("separation", 6)
-	music_dialog.add_child(content)
+	content.add_theme_constant_override("separation", 8)
+	music_panel.add_child(content)
+	var header := HBoxContainer.new()
+	content.add_child(header)
 	var heading := Label.new()
-	heading.text = "Adaptive music · developer controls"
+	heading.text = "Adaptive music"
 	heading.add_theme_font_size_override("font_size", 18)
-	content.add_child(heading)
+	heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	header.add_child(heading)
+	var close := Button.new()
+	close.text = "Close (Esc)"
+	header.add_child(close)
+	HUD.action(close)
+	close.pressed.connect(close_music_dialog)
 	music_status = Label.new()
 	music_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	content.add_child(music_status)
 	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(430, 300)
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_ALWAYS
+	scroll.follow_focus = true
 	content.add_child(scroll)
 	var rows := VBoxContainer.new()
 	rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rows.add_theme_constant_override("separation", 5)
 	scroll.add_child(rows)
 	_music_slider(rows, "Manual intensity (-1 = auto)", "override", "level", -1, 5, 1)
 	music_simulation = CheckButton.new()
@@ -384,7 +421,7 @@ func _music_slider(parent: Container, title: String, group: String, key: String,
 	row.add_child(amount)
 	music_sliders[group + ":" + key] = {"slider": slider, "label": amount, "group": group, "key": key}
 	slider.value_changed.connect(func(value: float) -> void:
-		amount.text = "%g" % value
+		amount.text = _music_value_text(group, value)
 		match group:
 			"override": music_director.set("debug_override", int(value))
 			"signals":
@@ -407,4 +444,11 @@ func _refresh_music_controls() -> void:
 		elif group == "tuning":
 			value = float(music_director.get("tuning")[key])
 		entry["slider"].set_value_no_signal(value)
-		entry["label"].text = "%g" % value
+		entry["label"].text = _music_value_text(group, value)
+
+func _music_value_text(group: String, value: float) -> String:
+	if group == "override" and value < 0.0:
+		return "Auto"
+	if is_equal_approx(value, roundf(value)):
+		return str(roundi(value))
+	return String.num(value, 2)

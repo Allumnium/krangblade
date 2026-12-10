@@ -6856,6 +6856,9 @@ func _on_economy_changed() -> void:
 
 func _input(event: InputEvent) -> void:
 	if developer_tools.music_dialog_open():
+		if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
+			developer_tools.close_music_dialog()
+			get_viewport().set_input_as_handled()
 		return
 	# Reserve Tab before GUI controls can consume it; no station fallback.
 	if event is InputEventKey and event.physical_keycode in [KEY_TAB, KEY_BACKTAB]:
@@ -6895,8 +6898,11 @@ func _input(event: InputEvent) -> void:
 					developer_tools.submit_command(message)
 				else:
 					notice_ui.local_console_notice("Unknown command.")
-				notice_ui.layout()
-				notice_ui.match_chat_edit.grab_focus()
+				if OS.is_debug_build() and message.get_slice(" ", 0).to_lower() == "/music":
+					notice_ui.close()
+				else:
+					notice_ui.layout()
+					notice_ui.match_chat_edit.grab_focus()
 			else:
 				if enter and not message.is_empty():
 					session.call("send_chat", message)
