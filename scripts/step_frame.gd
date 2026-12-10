@@ -57,6 +57,74 @@ var repaired_hulls: Dictionary = {}
 var repair_parked: Dictionary = {}
 var wander_candidates: Dictionary = {}
 
+# Ordered mining queries share this scratch for one hull pass or one command.
+class MiningDispatch:
+	const NO_CLAIM := Vector2i(-1, -1)
+	var fields_by_owner: Dictionary = {}
+	var counts: Dictionary = {}
+	var claims_by_hull: Dictionary = {}
+	var claims_ready: bool = false
+
+	static func claim_for(ship: Dictionary) -> Vector2i:
+		if ship.get("kind", "") == "miner" and ship.get("mining_mode", "") in ["approach", "outbound", "mining"]:
+			var field: int = int(ship.get("field", -1))
+			var chunk: int = int(ship.get("chunk", -1))
+			if field >= 0 and chunk >= 0:
+				return Vector2i(field, chunk)
+		return NO_CLAIM
+
+	func begin_claims(ships: Array) -> void:
+		if claims_ready:
+			return
+		claims_ready = true
+		for ship in ships:
+			if ship.get("kind", "") == "miner":
+				refresh_claim(ship)
+
+	func refresh_claim(ship: Dictionary) -> void:
+		var id: int = int(ship.get("id", -1))
+		var previous: Vector2i = claims_by_hull.get(id, NO_CLAIM)
+		var current: Vector2i = claim_for(ship)
+		if previous == current:
+			return
+		if previous != NO_CLAIM:
+			var remaining: int = int(counts[previous]) - 1
+			if remaining == 0:
+				counts.erase(previous)
+			else:
+				counts[previous] = remaining
+		if current == NO_CLAIM:
+			claims_by_hull.erase(id)
+		else:
+			claims_by_hull[id] = current
+			counts[current] = int(counts.get(current, 0)) + 1
+
+# Field policy and geometry are shared by an owner's miners. Rock references
+# stay live so the next hull sees depletion, and stock is read on each search.
+class MiningField:
+	var ore_by_resource: Dictionary = {}
+	var entrances: Array[int] = []
+	var anchors_by_origin: Dictionary = {}
+	var depot_checked: bool = false
+	var depot_position: Vector2 = Vector2.INF
+
+class MiningOre:
+	var chunks: Array[Dictionary] = []
+	var claim_keys: Array[Vector2i] = []
+	var points := PackedVector2Array()
+	var lower := Vector2.INF
+	var upper := -Vector2.INF
+	var return_depot: Vector2 = Vector2.INF
+	var return_costs := PackedFloat64Array()
+
+	func add(chunk: Dictionary, field: int) -> void:
+		var point: Vector2 = chunk["position"]
+		chunks.append(chunk)
+		claim_keys.append(Vector2i(field, int(chunk["id"])))
+		points.append(point)
+		lower = lower.min(point)
+		upper = upper.max(point)
+
 # Retain ordered bucket arrays while rebuilding the exact key-order view.
 # The returned view is valid only until the next begin on this index.
 class OrderedHullBuckets:

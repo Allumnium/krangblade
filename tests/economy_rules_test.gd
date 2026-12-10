@@ -4824,6 +4824,7 @@ func _test_mining_selection() -> void:
 	teams[1] = 1
 	best = ECON._best_mining_chunk(state, ship, teams, cache, -1, -1)
 	assert(int(best.get("anchor", -1)) == 1 and int(best["chunk"]["id"]) == 7)
+	cache["mining_dispatch"] = ECON.STEP_FRAME.MiningDispatch.new()
 	best = ECON._best_mining_chunk(state, ship, teams, cache, 0, 8)
 	assert(int(best["chunk"]["id"]) == 8)
 	state["map"]["fields"][0]["chunks"][0]["remaining"] = 0.0
@@ -4944,6 +4945,49 @@ func _test_manual_mining_retarget() -> void:
 	var delivery: Dictionary = {"delivery_remaining": ECON.PLANET_UPGRADE_DELIVERY_TIME * 0.5}
 	assert(ECON.upgrade_delivery_fraction(state["planets"][0], delivery, 0.1) > ECON.upgrade_delivery_fraction(state["planets"][0], delivery))
 	print("PASS: mining retargets, unloading, star-centered docking, rotating ports and delivery interpolation")
+
+func _test_ordered_mining_dispatch() -> void:
+	var map: Dictionary = _planetary_fixture(42, 1, "Grid")
+	var home: Vector2 = map["points"][0]
+	var rock: Vector2 = home + Vector2.RIGHT * 800
+	map["fields"] = [{"anchor": 0, "access": [0], "position": rock, "radius": 40.0, "Metals": 1.0, "Crystals": 0.0, "chunks": [
+		{"id": 7, "position": rock, "resource": "Metals", "remaining": 30.0, "initial": 30.0, "radius": 10.0},
+		{"id": 8, "position": rock + Vector2.DOWN * 25, "resource": "Metals", "remaining": 30.0, "initial": 30.0, "radius": 10.0},
+	]}]
+	var state: Dictionary = _funded_fixture(map, {1: {"team": 1}}, [1], false)
+	state["fog_of_war"] = false
+	var roster: Array = []
+	for id in [103, 101, 102]:
+		roster.append({"id": id, "kind": "miner", "owner": 1, "origin": 0, "at": 0,
+			"position": home + Vector2.RIGHT * 100, "heading": Vector2.RIGHT, "route": [],
+			"leg": 0.0, "source": -1, "dest": -1, "hp": ECON.ship_max_hp("miner"),
+			"cargo": ECON.empty_stock(), "field": -1, "mining_mode": "idle"})
+	state["ships"] = roster
+	var station: Dictionary = state["planets"][0]
+	station["stock"]["Metals"] = 0.0
+	ECON.step(state, 0.0)
+	assert(roster.map(func(miner: Dictionary) -> int: return int(miner["chunk"])) == [7, 7, 8])
+	# The first hull releases rock 7 due to its loaded hold. A later hull
+	# retries an explicit order during the same pass and claims the slot.
+	station["stock"]["Metals"] = ECON.storage_capacity(station, "Metals") - 3.0
+	roster[0]["cargo"]["Metals"] = 4.0
+	roster[2]["mining_mode"] = "idle"
+	roster[2]["manual_mine"] = true
+	roster[2]["assigned_field"] = 0
+	roster[2]["assigned_chunk"] = 7
+	roster[2]["next_mining_search"] = 0.0
+	ECON.step(state, 0.0)
+	assert(roster[0]["mining_mode"] == "return")
+	assert(roster[1]["chunk"] == 7 and roster[2]["chunk"] == 7 and roster[2]["mining_mode"] == "outbound")
+	# Reissue as a group with IDs out of order to exercise command-side claims.
+	for miner in roster:
+		miner["mining_mode"] = "idle"
+		miner["field"] = -1
+		miner["cargo"]["Metals"] = 0.0
+	assert(ECON.command_miners(state, 1, [102, 101, 103], 0, 8))
+	assert(roster[0]["chunk"] == 8 and roster[1]["chunk"] == 8)
+	assert(roster[2]["mining_mode"] == "idle" and roster[2]["assigned_chunk"] == 8)
+	print("PASS: same-tick miner claims and releases, explicit saturation and roster order")
 
 func _test_shared_formation_batches() -> void:
 	# Use an unsorted roster, mixed owners, roles and a 64-bit owner to
@@ -5260,6 +5304,7 @@ func _initialize() -> void:
 	_test_mining_selection()
 	_test_mining_storage_and_mixed_cargo()
 	_test_manual_mining_retarget()
+	_test_ordered_mining_dispatch()
 	if OS.get_cmdline_user_args().has("--mining-selection-only"):
 		quit()
 		return

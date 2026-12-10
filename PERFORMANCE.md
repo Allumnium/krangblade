@@ -1,5 +1,19 @@
 # Fleet performance baseline
 
+## v0.246.2 — ordered miner dispatch (2026-12-09)
+
+One reservation ledger follows roster order through the hull pass and through group mining commands. The search considers Metals before Crystals, reuses each owner's access and depot geometry, and calculates rock-to-depot costs on demand. Clear-space bounds skip fields that cannot beat the current choice. Warehouse headroom and rock depletion are checked at use.
+
+Matched headless Windows runs used Godot 4.7.2, a Ryzen 5 7600X, the seeded Radial logistics scenario (seed 827), and 40 batches at 1×. The steady p95 excludes the opening tick.
+
+| Hulls (miners) | First tick before → after | Steady p95 before → after | Batches over 100 ms |
+| --- | ---: | ---: | ---: |
+| 200 (50) | 1,120 → 95 ms | 46 → 39 ms | 1 → 0 |
+| 400 (100), run 1 | 2,262 → 181 ms | 77 → 82 ms | 1 → 1 |
+| 400 (100), run 2 | 2,232 → 176 ms | 80 → 84 ms | 1 → 1 |
+
+All miners dispatched on the opening tick in both versions. Every roster-ordered field, rock and access anchor and all 120 full-state replay hashes matched. A separate 400-hull detailed run put first-tick field selection at 2,045 → 48 ms. The remaining 400-hull miss is the opening batch.
+
 ## v0.246.1 — fine combat target cells (2026-12-09)
 
 Stance acquisition and automatic mount fallback share a lazy 128-unit grid of frozen hull and structure positions. They traverse occupied cells by minimum distance and keep checking cells whose bounds tie the best eligible target. Mounts check focus before querying the grid. A cloud-witness cache miss uses the same grid spacing to find live sight sources by cloud and vision group.

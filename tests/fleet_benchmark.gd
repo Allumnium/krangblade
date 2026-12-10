@@ -130,7 +130,24 @@ func _run_case(count: int, scenario: String, ticks: int, seed_value: int, speed:
 		minimum = mini(minimum, state["ships"].size())
 		if replay:
 			print("FLEET_REPLAY ", tick + 1, " ", var_to_str(state).sha256_text())
+			if scenario == "logistics":
+				var assignments: Array = []
+				for miner in state["ships"]:
+					if miner["kind"] == "miner":
+						assignments.append([miner["id"], miner.get("field", -1), miner.get("chunk", -1), miner.get("mining_anchor", -1)])
+				print("FLEET_MINING ", tick + 1, " ", JSON.stringify(assignments))
 	var phases: Dictionary = {}
 	for key in phase_samples:
 		phases[key] = _stats(phase_samples[key])
-	print("FLEET_BENCH " + JSON.stringify({"version": ProjectSettings.get_setting("application/config/version"), "engine": Engine.get_version_info()["string"], "cpu": OS.get_processor_name(), "cpu_threads": OS.get_processor_count(), "os": OS.get_name(), "mode": "headless_simulation", "seed": seed_value, "scenario": scenario, "players": 8, "speed": speed, "ticks": ticks, "initial_ships": count, "minimum_ships": minimum, "peak_ships": peak, "final_ships": state["ships"].size(), "deadline_misses": misses, "tick_ms": _stats(samples), "phases_ms": phases, "slowest_tick": slowest_tick, "static_memory_start_bytes": memory_start, "static_memory_end_bytes": OS.get_static_memory_usage()}))
+	print("FLEET_BENCH " + JSON.stringify({
+		"version": ProjectSettings.get_setting("application/config/version"),
+		"engine": Engine.get_version_info()["string"], "cpu": OS.get_processor_name(),
+		"cpu_threads": OS.get_processor_count(), "os": OS.get_name(),
+		"mode": "headless_simulation", "seed": seed_value, "scenario": scenario,
+		"players": 8, "speed": speed, "ticks": ticks, "initial_ships": count,
+		"minimum_ships": minimum, "peak_ships": peak, "final_ships": state["ships"].size(),
+		"deadline_misses": misses, "first_tick_ms": samples[0],
+		"steady_tick_ms": _stats(samples.slice(1)) if ticks > 1 else {},
+		"tick_ms": _stats(samples), "phases_ms": phases, "slowest_tick": slowest_tick,
+		"static_memory_start_bytes": memory_start, "static_memory_end_bytes": OS.get_static_memory_usage(),
+	}))

@@ -39,6 +39,7 @@ func _initialize() -> void:
 	state["explored"][1]["gates"][1] = true
 	assert(E._evacuate_civilian(state, freighter, teams))
 	assert(freighter["route"] == [0])
+	_test_mining_gate_knowledge(state.duplicate(true), teams)
 	var ring: Dictionary = T.generate(827, 3, 10000.0, "Ring")
 	var short: Array[int] = T.gate_route(ring, 0, 1)
 	assert(short.size() == 2)
@@ -92,6 +93,26 @@ func _initialize() -> void:
 	if OS.get_cmdline_user_args().has("--profile"):
 		_profile_routes()
 	quit()
+
+func _test_mining_gate_knowledge(state: Dictionary, teams: Array[int]) -> void:
+	var points: Array = state["map"]["points"]
+	var rock: Vector2 = points[2]
+	state["map"]["fields"] = [{"anchor": 2, "access": [2], "position": rock,
+		"chunks": [{"id": 23, "position": rock, "resource": "Metals", "remaining": 30.0}]}]
+	state["explored"][1]["fields"] = {0: true}
+	state["planets"][0]["stock"]["Metals"] = 0.0
+	var miner: Dictionary = {"id": 8001, "kind": "miner", "owner": 1, "at": 0, "position": points[0]}
+	state["explored"][1]["gates"] = {}
+	assert(E._best_mining_chunk(state, miner, teams, {}, 0, -1).is_empty())
+	state["explored"][1]["gates"] = {0: true}
+	assert(E._best_mining_chunk(state, miner, teams, {}, 0, -1).is_empty())
+	state["explored"][1]["gates"][1] = true
+	var cache: Dictionary = {"mining_dispatch": E.STEP_FRAME.MiningDispatch.new()}
+	for origin in [points[0], points[0] + Vector2.RIGHT * 10.0]:
+		miner["position"] = origin
+		var best: Dictionary = E._best_mining_chunk(state, miner, teams, cache, 0, -1)
+		assert(best["field"] == 0 and best["chunk"]["id"] == 23 and best["anchor"] == 2)
+	print("PASS: miner dispatch requires known outbound and return gates")
 
 func _check_gate_knowledge(state: Dictionary, players: Array) -> void:
 	for owner in players:

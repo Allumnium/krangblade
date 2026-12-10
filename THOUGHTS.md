@@ -425,7 +425,7 @@ Status: user approved implementation in four independently versioned stages; v0.
 
 - v0.97.80: A real match-scene render capture measures 100 ships at 9.166 ms p95 and 2,000 ships at 92.407 ms p95 (300 frames, zoom 5, simulation stopped). At 2,000 ships, lowering zoom to 0.1 still measured 86.553 ms p95, so detailed hull rendering/overdraw alone does not explain the cost; the remaining per-ship render path needs profiling. These are isolated graphics samples, not combined gameplay acceptance.
 
-- v0.97.80: Miner field selection caused the synthetic 1,000-ship logistics cold-start spike. Candidate-list and station-position reuse lowered the 1x tick-0 time from about 5.2 s to 1.852 s; miner field selection still uses 1.539 s (653 ms candidate scoring, 372 ms depot search). Later 1x batches remain above 100 ms, and the 5x logistics p95 is 1,056.529 ms. A per-rock depot-distance cache was slower and was discarded. Profile further before selecting the next optimization.
+- 2026-12-09 — The 400-hull logistics opening batch still takes 176–181 ms after miner field selection fell to 48 ms in a separate detailed run. Steady batches stayed below 100 ms in both repeats. See [fleet benchmarks](PERFORMANCE.md#v02462--ordered-miner-dispatch-2026-12-09).
 
 - v0.97.75: The project-level 120 FPS cap and VSync-off settings are present; actual display FPS still requires a combined live-render measurement. The isolated 2,000-ship capture remains far below the 60 FPS target.
 
