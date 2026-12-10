@@ -317,7 +317,7 @@ const DEFAULT_TUNING: Dictionary = {
 	"sample": SAMPLE_SECONDS, "rise": RISE_SECONDS, "fall": FALL_SECONDS,
 	"combat_hold": COMBAT_HOLD_SECONDS, "crisis_hold": CRISIS_HOLD_SECONDS,
 	"fade": FADE_SECONDS, "dwell": MIN_TRACK_SECONDS, "radius": STATION_THREAT_RADIUS,
-	"crisis_engagements": 3.0, "crisis_losses": 2.0,
+	"combat_engagements": 3.0, "crisis_engagements": 5.0, "crisis_losses": 2.0,
 	"family_dwell": FAMILY_DWELL_SECONDS, "ending_fade": ENDING_FADE_SECONDS,
 	"rotate_families": 1.0, "rotate_in_combat": 0.0,
 }
@@ -1174,15 +1174,18 @@ func evaluate_signals(signals: Dictionary, seconds: float) -> int:
 	_crisis_hold = maxf(0.0, _crisis_hold - seconds)
 	var engagements: int = int(signals.get("engagements", 0))
 	var losses: int = int(signals.get("losses", 0))
-	if engagements > 0 or losses > 0:
+	if engagements >= int(tuning["combat_engagements"]):
 		_combat_hold = float(tuning["combat_hold"])
 	if bool(signals.get("station_hit", false)) or engagements >= int(tuning["crisis_engagements"]) or losses >= int(tuning["crisis_losses"]):
 		_crisis_hold = float(tuning["crisis_hold"])
 	var raw: int = 0
-	if int(signals.get("threats", 0)) > 0:
+	if int(signals.get("threats", 0)) > 0 or engagements > 0 or losses > 0 or bool(signals.get("station_threat", false)):
 		raw = 2
 	if _combat_hold > 0.0:
 		raw = 3
-	if _crisis_hold > 0.0 or bool(signals.get("station_threat", false)):
+	if _crisis_hold > 0.0:
 		raw = 4
-	return clampi(maxi(raw + int(signals.get("war", 0)), int(signals.get("scenario", 0))), 0, 5)
+	var war: int = int(signals.get("war", 0))
+	# War can raise tension, but cannot promote a skirmish to Combat.
+	var contextual: int = mini(2, raw + war) if raw < 3 else raw + war
+	return clampi(maxi(contextual, int(signals.get("scenario", 0))), 0, 5)

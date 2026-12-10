@@ -401,6 +401,7 @@ func _build_music_dialog() -> void:
 		["Crossfade (s)", "fade", 0.25, 15, 0.25],
 		["Minimum track dwell (s)", "dwell", 0, 180, 1],
 		["Station threat radius", "radius", 100, 5000, 100],
+		["Combat engagements", "combat_engagements", 1, 20, 1],
 		["Crisis engagements", "crisis_engagements", 1, 20, 1],
 		["Crisis losses", "crisis_losses", 1, 10, 1],
 		["Rotate families (0 = off)", "rotate_families", 0, 1, 1],
