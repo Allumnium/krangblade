@@ -37,6 +37,7 @@ func _initialize() -> void:
 	assert(not E.authority_operation_for(state, 1, 0, "economy", "Food"))
 	assert(p["stock"] == before_stock and p["queue"].is_empty())
 	assert(E.authority_operation_for(state, 1, 0, "attachment", "agriculture:2"))
+	assert(E.PRODUCTION_PER_LEVEL == 1.0)
 	var starting_growth: float = E.station_population_growth(p)
 	for year in range(20):
 		E.step(state, 1.0)

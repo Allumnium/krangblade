@@ -587,7 +587,10 @@ func _run() -> void:
 	assert(director._available_level(0) == 1 and director._available_level(5) == 3)
 	director.family_ready = false
 	assert(director.evaluate_signals({"threats": 1}, 1.0) == 2)
-	assert(director.evaluate_signals({"engagements": 1}, 1.0) == 3)
+	assert(director.evaluate_signals({"engagements": 1}, 1.0) == 2)
+	assert(director.evaluate_signals({"engagements": 2, "war": 2}, 1.0) == 2)
+	assert(director.evaluate_signals({"station_threat": 1, "war": 2}, 1.0) == 2)
+	assert(director.evaluate_signals({"engagements": 3}, 1.0) == 3)
 	assert(director.evaluate_signals({"losses": 2, "war": 1}, 1.0) == 5)
 	assert(director.evaluate_signals({}, 120.0) == 0)
 	assert(director.evaluate_signals({"scenario": 4}, 1.0) == 4)
