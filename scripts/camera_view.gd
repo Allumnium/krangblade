@@ -5,7 +5,7 @@ const KEYBOARD_PAN_SPEED: float = 420.0
 const MIN_ZOOM: float = 1.0 / 1.10
 const MAP_EDGE_MARGIN: float = 0.05
 const FIGHTER_HULL_LENGTH: float = 22.0
-const CLOSEUP_SCREEN_FRACTION: float = 0.6
+const CLOSEUP_SCREEN_FRACTION: float = 0.3
 const SHIP_WORLD_SCALE: float = 1.5
 
 var zoom: float = 1.0
@@ -54,7 +54,7 @@ static func ship_art_scale(projection_fit: float, camera_zoom: float) -> float:
 	return SHIP_WORLD_SCALE * projection_fit * camera_zoom
 
 func max_zoom(viewport_width: float, projection_size: Vector2, map_size: Vector2) -> float:
-	# Keep the fighter close-up framing with the same linear art projection.
+	# Limit the fighter close-up to 30% of the viewport width.
 	var target_scale: float = viewport_width * CLOSEUP_SCREEN_FRACTION / FIGHTER_HULL_LENGTH
 	return maxf(MIN_ZOOM * 1.01, target_scale / ship_art_scale(fit(projection_size, map_size), 1.0))
 
@@ -70,6 +70,18 @@ func zoom_at(point: Vector2, direction: float, viewport_width: float, projection
 	var next_log: float = limit - (limit - log_zoom) * exp(-rate * direction)
 	zoom = clampf(MIN_ZOOM * exp(next_log), MIN_ZOOM, maximum)
 	set_world_center(anchored_world - (anchor - projection_size * 0.5) / (fit(projection_size, map_size) * zoom), projection_size, map_size)
+
+func toggle_quick_zoom(point: Vector2, viewport_width: float, projection_size: Vector2, map_size: Vector2) -> void:
+	var maximum: float = max_zoom(viewport_width, projection_size, map_size)
+	# Split the logarithmic zoom range at its geometric midpoint.
+	if zoom >= sqrt(MIN_ZOOM * maximum):
+		zoom = MIN_ZOOM
+		set_world_center(map_size * 0.5, projection_size, map_size)
+	else:
+		var target: Vector2 = world_point(point, projection_size, map_size)
+		zoom = maximum
+		set_world_center(target, projection_size, map_size)
+	following = false
 
 func pan(direction: Vector2, delta: float, projection_size: Vector2, map_size: Vector2) -> void:
 	following = false

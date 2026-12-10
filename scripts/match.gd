@@ -6322,9 +6322,14 @@ func _map_input(event: InputEvent) -> void:
 				return
 		match mouse.button_index:
 			MOUSE_BUTTON_MIDDLE:
-				if mouse.pressed:
+				if mouse.pressed and mouse.double_click:
+					drag_button = 0
+					camera.toggle_quick_zoom(mouse.position, size.x, _projection_size(), _map_size())
+				elif mouse.pressed:
 					camera.following = false
-				drag_button = MOUSE_BUTTON_MIDDLE if mouse.pressed else 0
+					drag_button = MOUSE_BUTTON_MIDDLE
+				else:
+					drag_button = 0
 			MOUSE_BUTTON_RIGHT:
 				if mouse.pressed:
 					if pending_command in ["repair", "unload", "load", "rally", "collect", "guard", "scan", "build_depot", "cancel_site", "build_cannon", "upgrade_cannon"]:

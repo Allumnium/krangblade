@@ -1672,3 +1672,5 @@ A running log of potential issues, UX improvements and gameplay ideas noticed du
 - v0.64.0: Direct tactical point and manual service flight no longer require intermediate sector waypoints; destination discovery/bounds remain. Autonomous economic and sector-target strategic routes retain graph semantics pending separate migration. Check arrival anchors, transit combat, off-region stops and route previews; runtime and peer verification pending.
 
 - v0.251.2: Industry base yield reduced 5→1; legacy Industry shares the rate. Music minor skirmishes and station proximity no longer trigger Combat via war bonuses; station damage and multiple losses remain crisis exceptions. Predictive alignment unchanged. Playtest tuning pending.
+
+- v0.251.3: User reports excessive max zoom; halve close-up scale (60%→30% viewport width). Middle double-click toggles endpoints using logarithmic midpoint, centers clicked world point on zoom-in and whole map on zoom-out; normal middle drag and wheel preserved. Direct piloting input unchanged. Visual playtest pending.
