@@ -33,7 +33,7 @@ const MENU_SPLASHES: Array[String] = [
 	"I Brake for Asteroids", "Powered by Tiny Stars", "Caution: Hot Star",
 	"My Other Ship Is a Sun", "The Void Says Hi", "More Minerals, Less Broccoli",
 	"Our Pylons Have Pylons", "Still Rotating the Block", "The Cake Went to Orbit",
-	"Nice Planet. We Rolled a 1", "Save Before the Lava", "You Died of Space",
+	"Save Before the Lava", "You Died of Space",
 	"I Brought a Space Ladder", "Boss Music at the Mall", "No Loot in This Sun",
 	"Final Boss: The Sun", "Prestige the Toaster", "Try a Barrel-ish Roll",
 	"Press F for Pluto",

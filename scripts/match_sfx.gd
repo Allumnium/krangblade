@@ -18,8 +18,8 @@ const RECORDED_CUES: Dictionary = {
 	"menu_accept": preload("res://assets/sfx/accept.wav"),
 	"menu_panel_open": preload("res://assets/sfx/panel-open.mp3"),
 	"notice": preload("res://assets/sfx/notification.mp3"),
-	"place": preload("res://assets/sfx/place.wav"),
-	"complete": preload("res://assets/sfx/upgrade.wav"),
+	"place": preload("res://assets/sfx/queueAdd.mp3"),
+	"complete": preload("res://assets/sfx/queueAdd.mp3"),
 }
 # Arena PA and crowd use independent non-spatial SFX voices. These assets
 # are only played in response to explicit arena events, never RTS damage.
