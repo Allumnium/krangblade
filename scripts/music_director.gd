@@ -35,6 +35,12 @@ const FAMILY_SUFFIXES: Dictionary = {
 }
 const FAMILY_DWELL_SECONDS: float = 180.0
 const ENDING_FADE_SECONDS: float = 4.0
+const SILENCE_MIN_SECONDS: float = 30.0
+const SILENCE_MAX_SECONDS: float = 90.0
+const SILENCE_MIN_FADE: float = 8.0
+const SILENCE_MAX_FADE: float = 15.0
+const SILENCE_PEACE_RETURN: float = 7.0
+const SILENCE_THREAT_RETURN: float = 2.0
 const DEFAULT_TUNING: Dictionary = {
 	"sample": SAMPLE_SECONDS, "rise": RISE_SECONDS, "fall": FALL_SECONDS,
 	"combat_hold": COMBAT_HOLD_SECONDS, "crisis_hold": CRISIS_HOLD_SECONDS,
@@ -82,6 +88,14 @@ var debug_simulate: bool = false
 var debug_signals: Dictionary = DEFAULT_SIGNALS.duplicate()
 var last_signals: Dictionary = DEFAULT_SIGNALS.duplicate()
 var last_raw: int = 0
+# Independent envelope applied to the two local music players only.
+var _silence_gain: float = 1.0
+var _silence_remaining: float = 0.0
+var _silence_fade_seconds: float = SILENCE_MIN_FADE
+var _peaceful_endings: int = 0
+var _peaceful_goal: int = 1
+var _silence_phase: int = 0 # 0 audible, 1 fade out, 2 silent, 3 return
+var _silence_rng := RandomNumberGenerator.new()
 
 static func family_level(wanted: int) -> int:
 	return clampi(wanted, 1, 3)
@@ -166,10 +180,11 @@ func debug_summary() -> String:
 	if not _players.is_empty() and is_instance_valid(_players[_current]) and _players[_current].stream != null:
 		position = _players[_current].get_playback_position()
 		duration = _players[_current].stream.get_length()
-	return "%s | raw %d / target %d / playing %d\n%s\nTrack %.0f / %.0fs · family %.0fs\nCombat hold %.1fs · crisis hold %.1fs\nVisible threats %d · engagements %d · losses %d · war %d" % [
+	return "%s | raw %d / target %d / playing %d\n%s\nTrack %.0f / %.0fs · family %.0fs\nCombat hold %.1fs · crisis hold %.1fs\nVisible threats %d · engagements %d · losses %d · war %d\nSilence: %s · %.0fs · gain %.0f%%" % [
 		current_family if family_ready else "Legacy playlist", last_raw, intensity, playing_level,
 		_last_track.get_file(), position, duration, _family_seconds, _combat_hold, _crisis_hold,
 		int(last_signals["threats"]), int(last_signals["engagements"]), int(last_signals["losses"]), int(last_signals["war"]),
+		["audible", "fading out", "silent", "returning"][_silence_phase], _silence_remaining, _silence_gain * 100.0,
 	]
 
 static func track_level(filename: String) -> int:
@@ -193,6 +208,7 @@ func configure(parent: Node, first: AudioStreamPlayer, arena_mode: bool = false)
 		parent.add_child(second)
 		_players.append(second)
 	_rng.randomize()
+	_silence_rng.randomize()
 	_arena_mode = arena_mode
 	var filenames: PackedStringArray = ResourceLoader.list_directory(MUSIC_DIR)
 	_discover_families(filenames)
@@ -226,6 +242,7 @@ func start() -> void:
 		_play_level(intensity, false)
 	elif family_ready:
 		_family_bag.clear()
+		_reset_silence()
 		_activate_family(_next_family())
 
 func stop() -> void:
@@ -254,6 +271,7 @@ func stop() -> void:
 	current_family = ""
 	_family_bag.clear()
 	last_raw = 0
+	_reset_silence()
 	last_signals = DEFAULT_SIGNALS.duplicate()
 	reset_debug_tuning()
 
@@ -261,6 +279,7 @@ func play_result() -> void:
 	if _result_played or _players.is_empty():
 		return
 	_result_played = true
+	_reset_silence()
 	_active = true
 	_fade = -1.0
 	playing_level = 0
@@ -356,7 +375,7 @@ func _play_level(wanted: int, crossfade: bool, ending_fade: float = 0.0) -> void
 	var player: AudioStreamPlayer = _players[next]
 	player.stop()
 	player.bus = "Music"
-	player.volume_db = SILENT_DB if crossfade else 0.0
+	player.volume_db = SILENT_DB if crossfade else linear_to_db(maxf(0.0001, _silence_gain))
 	player.stream = track
 	player.play()
 	_current = next
@@ -371,7 +390,7 @@ func _play_level(wanted: int, crossfade: bool, ending_fade: float = 0.0) -> void
 		print("Arena music: %s | level %d | %.1fs | %s" % [path.get_file(), level, track.get_length(), bus_status])
 
 func _set_gain(player: AudioStreamPlayer, gain: float) -> void:
-	player.volume_db = linear_to_db(maxf(0.0001, gain))
+	player.volume_db = linear_to_db(maxf(0.0001, gain * _silence_gain))
 
 func advance(delta: float, state: Dictionary, player: int, fog: RefCounted) -> void:
 	if _arena_mode or _result_played:
@@ -394,7 +413,71 @@ func advance(delta: float, state: Dictionary, player: int, fog: RefCounted) -> v
 		_pending_seconds = 0.0
 	_advance_playback(delta)
 
+func _reset_silence() -> void:
+	_silence_gain = 1.0
+	_silence_remaining = 0.0
+	_silence_phase = 0
+	_peaceful_endings = 0
+	_peaceful_goal = _silence_rng.randi_range(1, 2)
+
+func _can_schedule_silence() -> bool:
+	return family_ready and intensity == 0 and last_raw == 0 and not (OS.is_debug_build() and debug_override >= 0)
+
+func _note_peaceful_ending() -> void:
+	if not _can_schedule_silence() or _silence_phase != 0 or playing_level != 1:
+		return
+	_peaceful_endings += 1
+	if _peaceful_endings >= _peaceful_goal:
+		_silence_phase = 1
+		_silence_remaining = _silence_rng.randf_range(SILENCE_MIN_SECONDS, SILENCE_MAX_SECONDS)
+		_silence_fade_seconds = _silence_rng.randf_range(SILENCE_MIN_FADE, SILENCE_MAX_FADE)
+
+func _advance_silence(delta: float) -> void:
+	if not family_ready:
+		_reset_silence()
+		return
+	var calm: bool = _can_schedule_silence()
+	if not calm:
+		_peaceful_endings = 0
+		if _silence_phase != 0:
+			# A fresh visible threat interrupts silence before normal rise/dwell.
+			# Manual previews remain authoritative.
+			if not (OS.is_debug_build() and debug_override >= 0):
+				intensity = maxi(intensity, last_raw)
+			_track_seconds = maxf(_track_seconds, float(tuning["dwell"]))
+			if _silence_phase != 3 or _silence_fade_seconds != SILENCE_THREAT_RETURN:
+				_silence_phase = 3
+				_silence_remaining = 0.0
+				_silence_fade_seconds = SILENCE_THREAT_RETURN
+			# Shorten an in-progress crossfade without a gain discontinuity.
+			if _fade >= 0.0:
+				var old_duration: float = _ending_fade_seconds if _ending_fade_seconds > 0.0 else float(tuning["fade"])
+				if old_duration > SILENCE_THREAT_RETURN:
+					_fade = _fade / old_duration * SILENCE_THREAT_RETURN
+					_ending_fade_seconds = SILENCE_THREAT_RETURN
+	match _silence_phase:
+		1:
+			_silence_gain = move_toward(_silence_gain, 0.0, delta / _silence_fade_seconds)
+			if _silence_gain <= 0.0:
+				_silence_phase = 2
+		2:
+			_silence_remaining = maxf(0.0, _silence_remaining - delta)
+			if _silence_remaining <= 0.0:
+				_silence_phase = 3
+				_silence_fade_seconds = SILENCE_PEACE_RETURN
+		3:
+			_silence_gain = move_toward(_silence_gain, 1.0, delta / _silence_fade_seconds)
+			if _silence_gain >= 1.0:
+				_reset_silence()
+
 func _advance_playback(delta: float) -> void:
+	_advance_silence(delta)
+	_advance_music_tracks(delta)
+	# Keep the timeline running beneath silence; never change the shared bus.
+	if family_ready and _fade < 0.0 and _players[_current].playing:
+		_set_gain(_players[_current], 1.0)
+
+func _advance_music_tracks(delta: float) -> void:
 	_track_seconds += delta
 	if family_ready:
 		_family_seconds += delta
@@ -429,10 +512,12 @@ func _advance_playback(delta: float) -> void:
 		# Natural ending may already have passed (e.g. after a long frame).
 		# Do not rotate at initial startup or on an intensity transition.
 		if family_ready and playing_level > 0:
-			_rotate_at_ending()
+			_note_peaceful_ending()
+			if _silence_phase == 0:
+				_rotate_at_ending()
 		_play_level(intensity, playing_level == 0 or family_ready, float(tuning["ending_fade"]) if family_ready and playing_level > 0 else 0.0)
 	elif can_switch and should_switch(playing_level, _available_level(intensity)) and _available_level(intensity) != 0:
-		_play_level(intensity, true)
+		_play_level(intensity, true, SILENCE_THREAT_RETURN if _silence_phase == 3 and not _can_schedule_silence() else 0.0)
 	elif family_ready:
 		# Use the actual remaining audio time, not a shared duration or
 		# normalized percentage. Each cover can have its own length.
@@ -441,7 +526,9 @@ func _advance_playback(delta: float) -> void:
 		var remaining: float = duration - player.get_playback_position()
 		var fade_window: float = ending_crossfade(duration, remaining, float(tuning["ending_fade"]))
 		if fade_window > 0.0:
-			_rotate_at_ending()
+			_note_peaceful_ending()
+			if _silence_phase == 0:
+				_rotate_at_ending()
 			_play_level(intensity, true, fade_window)
 
 # Return zero until the ending window. Short tracks must not begin their
