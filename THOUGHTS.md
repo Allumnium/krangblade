@@ -6,7 +6,7 @@ Observations and proposals are not approved work; agreed tasks belong in [TODO.m
 
 - Solo teardown: isolated Linux solo smoke still logs Godot resource leaks on exit despite passing its gameplay assertions. Investigate separately from the resolved CI failures.
 
-- Market playtest: watch whether small empires regularly accumulate enough surplus and demand to use the new half-hold minimum, and whether full-load preference sends Freighters farther than expected.
+- Market playtest (current implementation only): half-hold minimum and full-load preference remain live until the [commanded trade routes](TODO.md#commanded-trade-routes-agreed-2026-12-09) replacement ships. For the replacement, watch whether several empires favor the same safe partner and whether longer routes remain viable after travel time and risk.
 
 - Fog fixture diagnostics: unchanged v0.244.2 also fails the wall relocation assertion in `tests/fog_coverage_cache_test.gd`. The opening-terrain case passes; investigate the wall fixture separately from setup preview fog.
 
