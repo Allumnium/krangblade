@@ -61,6 +61,7 @@ func _initialize() -> void:
 	_test_authority()
 	_test_regional_defenses()
 	_test_weapon_ranges()
+	_test_indexed_targeting()
 	quit()
 
 func _test_authority() -> void:
@@ -204,6 +205,8 @@ func _test_weapon_ranges() -> void:
 		{"id": 8106, "owner": 2, "position": origin + Vector2.RIGHT * 250.0},
 	]:
 		_add_defense_contact(fallback_frame, contact)
+	assert(E._mount_target(state, fallback_frame, E.weapon_mounts("fighter")[0], origin, Vector2.RIGHT, 1, 8106, true) == 8106)
+	assert(not fallback_frame.target_cells_ready)
 	E._fire_mounted_weapons(state, fallback_frame, shooter, origin, 1, 0.1, 8102, true)
 	assert(fallback_frame.damage.has(8104) and fallback_frame.damage.size() == 1)
 	fallback_frame.damage.clear()
@@ -211,3 +214,37 @@ func _test_weapon_ranges() -> void:
 	E._fire_mounted_weapons(state, fallback_frame, shooter, origin, 1, 0.1, 8106, true)
 	assert(fallback_frame.damage.has(8106) and fallback_frame.damage.size() == 1)
 	print("PASS: mount fallback skips friendly and off-arc hulls, keeps lower-ID ties and honors valid focus")
+
+func _test_indexed_targeting() -> void:
+	var origin := Vector2(128, 64)
+	var state := {"map": {}, "teams": {1: 1, 2: 2}, "ships": []}
+	var frame = preload("res://scripts/combat_frame.gd").new()
+	frame.positions = {8: Vector2(0, 64), -2: Vector2(256, 64)}
+	frame.team_by_id = {8: 2, -2: 2}
+	var mount: Dictionary = E.weapon_mounts("pirate_base")[0]
+	# The first cell contains a valid hull. The structure's later cell has a
+	# minimum distance equal to that hull's distance and must still be visited.
+	assert(E._stance_nearest(state, frame, origin, 1, 128.0) == -2)
+	assert(E._mount_target(state, frame, mount, origin, Vector2.RIGHT, 1, -1, true) == -2)
+	state["map"]["regions"] = [{"id": 0, "center": Vector2(64, 64), "radius": 90.0}, {"id": 1, "center": Vector2(256, 64), "radius": 40.0}]
+	assert(E._stance_nearest(state, frame, origin, 1, 128.0) == 8)
+	assert(E._mount_target(state, frame, mount, origin, Vector2.RIGHT, 1, -2, true) == 8)
+	state["map"].erase("regions")
+	var cloud := {"center": Vector2(512, 0), "radius": 920.0, "outline": PackedVector2Array([Vector2(240, -800), Vector2(784, -800), Vector2(784, 800), Vector2(240, 800)])}
+	state["map"]["nebulae"] = [cloud]
+	frame = preload("res://scripts/combat_frame.gd").new()
+	frame.positions = {-2: Vector2(256, 64), 7: Vector2(250, 64)}
+	frame.team_by_id = {-2: 2, 7: 2}
+	frame.by_id = {7: {"owner": 2, "cloaked": true}}
+	state["ships"] = [{"owner": 1, "kind": "fighter", "position": Vector2(256, 66), "hp": 0.0}, {"owner": 1, "kind": "fighter", "position": Vector2(256, 700)}]
+	assert(E._mount_target(state, frame, mount, origin, Vector2.RIGHT, 1, -1, true) == -1)
+	state["ships"].append({"owner": 1, "kind": "fighter", "position": Vector2(256, 80)})
+	var next_frame = preload("res://scripts/combat_frame.gd").new()
+	next_frame.positions = frame.positions
+	next_frame.team_by_id = frame.team_by_id
+	next_frame.by_id = frame.by_id
+	assert(E._mount_target(state, next_frame, mount, origin, Vector2.RIGHT, 1, -1, true) == -2)
+	assert(E._stance_nearest(state, next_frame, origin, 1, 540.0) == -1)
+	next_frame.by_id[7]["cloak_detected"] = [1]
+	assert(E._mount_target(state, next_frame, mount, origin, Vector2.RIGHT, 1, -1, true) == 7)
+	print("PASS: indexed targeting preserves cross-cell structure ties, regions, cloud witnesses and live cloaking")

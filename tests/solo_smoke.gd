@@ -1331,25 +1331,29 @@ func _test_stance_acquisition() -> void:
 	assert(defender["stance_rescue"] == 30)
 	ECON._clear_stance(defender)
 	ally["stance_hit_time"] = 0.0
-	frame.positions[20] = Vector2(100, 0)
+	frame = _stance_frame_at(frame, 20, Vector2(100, 0))
 	assert(ECON._stance_select_target(state, frame, defender, Vector2.ZERO, 1, true, false) == 20)
 	assert(defender["stance_leash"] == ECON.DEFENSIVE_CHASE_RADIUS)
-	frame.positions[20] = Vector2(300, 0)
+	frame = _stance_frame_at(frame, 20, Vector2(300, 0))
 	assert(ECON._stance_select_target(state, frame, defender, Vector2.ZERO, 1, true, false) == 20)
-	frame.positions[20] = Vector2(ECON.DEFENSIVE_CHASE_RADIUS + ECON._stance_weapon_range(defender) + 100.0, 0)
+	frame = _stance_frame_at(frame, 20, Vector2(ECON.DEFENSIVE_CHASE_RADIUS + ECON._stance_weapon_range(defender) + 100.0, 0))
 	assert(ECON._stance_select_target(state, frame, defender, Vector2.ZERO, 1, true, false) == -1)
 	assert(defender.has("stance_anchor"))
 	ECON._clear_stance(defender)
 	defender["aggressive_auto"] = true
-	frame.positions[20] = Vector2(5000, 0)
-	frame.stance_cells.clear()
-	frame.stance_cells_ready = false
+	frame = _stance_frame_at(frame, 20, Vector2(5000, 0))
 	assert(ECON._stance_select_target(state, frame, defender, Vector2.ZERO, 1, true, false) == 20)
 	ECON._clear_stance(defender)
-	frame.positions[20] = Vector2(9000, 0)
-	frame.stance_cells.clear()
-	frame.stance_cells_ready = false
+	frame = _stance_frame_at(frame, 20, Vector2(9000, 0))
 	assert(ECON._stance_select_target(state, frame, defender, Vector2.ZERO, 1, true, false) == -1)
+
+func _stance_frame_at(previous: RefCounted, target: int, point: Vector2) -> RefCounted:
+	var frame = preload("res://scripts/combat_frame.gd").new()
+	frame.by_id = previous.by_id
+	frame.team_by_id = previous.team_by_id
+	frame.positions = previous.positions.duplicate()
+	frame.positions[target] = point
+	return frame
 
 func _test_guard_ring_slots() -> void:
 	var target: Dictionary = {"id": 100, "heading": Vector2.RIGHT}

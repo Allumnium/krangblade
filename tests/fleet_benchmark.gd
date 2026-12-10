@@ -14,6 +14,7 @@ func _initialize() -> void:
 	var seed_value: int = 827
 	var speed: int = 1
 	var detailed_profile: bool = false
+	var replay: bool = false
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--ships="):
 			counts = [int(arg.get_slice("=", 1))]
@@ -27,20 +28,22 @@ func _initialize() -> void:
 			speed = int(arg.get_slice("=", 1))
 		elif arg == "--profile-detail":
 			detailed_profile = true
+		elif arg == "--replay":
+			replay = true
 	if ticks < 1 or speed not in [1, 5] or int(counts[0]) < 1:
 		push_error("Invalid benchmark options")
 		quit(2)
 		return
 	for scenario in scenarios:
-		if scenario not in ["dispersed", "battle", "swarm", "logistics", "peaceful_mixed", "formation"]:
+		if scenario not in ["dispersed", "battle", "battle_clear", "battle_cloud_edge", "swarm", "logistics", "peaceful_mixed", "formation"]:
 			push_error("Unknown scenario")
 			quit(2)
 			return
 		for count in counts:
-			_run_case(int(count), str(scenario), ticks, seed_value, speed, detailed_profile)
+			_run_case(int(count), str(scenario), ticks, seed_value, speed, detailed_profile, replay)
 	quit()
 
-func _run_case(count: int, scenario: String, ticks: int, seed_value: int, speed: int, detailed_profile: bool) -> void:
+func _run_case(count: int, scenario: String, ticks: int, seed_value: int, speed: int, detailed_profile: bool, replay: bool) -> void:
 	var roster: Dictionary = {}
 	var players: Array[int] = []
 	for owner in range(1, 9):
@@ -53,17 +56,24 @@ func _run_case(count: int, scenario: String, ticks: int, seed_value: int, speed:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
 	var points: Array = state["map"]["points"]
+	if scenario == "battle_clear":
+		state["map"]["nebulae"] = []
+	elif scenario == "battle_cloud_edge":
+		var center: Vector2 = points[0]
+		var outline := PackedVector2Array([center + Vector2(-1200, -1200), center + Vector2(0, -1200), center + Vector2(0, 1200), center + Vector2(-1200, 1200)])
+		state["map"]["nebulae"] = [{"outline": outline, "center": center - Vector2(600, 0), "radius": 1400.0}]
+	var dense: bool = scenario.begins_with("battle") or scenario == "swarm"
 	var graph: Dictionary = ECON.military_graph(state) if scenario == "formation" else {}
 	for i in range(count):
 		var owner: int = i % 8 + 1
 		var node: int = owner - 1 if scenario == "logistics" else i % points.size()
-		if scenario in ["battle", "swarm"]:
+		if dense:
 			node = 0
 		var kind: String = ["miner", "ship", "fighter", "colony_ship"][i % 4] if scenario == "logistics" else "fighter"
 		if scenario == "peaceful_mixed" and (i >> 3) % 20 < 2:
 			kind = "miner" if (i >> 3) % 20 == 0 else "ship"
 			node = owner - 1
-		var radius: float = 300.0 if scenario in ["battle", "swarm"] else 800.0
+		var radius: float = 300.0 if dense else 800.0
 		var position: Vector2 = points[node] + Vector2.from_angle(rng.randf_range(0.0, TAU)) * sqrt(rng.randf()) * radius
 		state["ships"].append({"id": i + 1, "kind": kind, "owner": owner, "origin": owner - 1, "at": node, "position": position, "heading": Vector2.UP, "navigation_target": position, "route": [], "leg": 0.0, "source": -1, "dest": -1, "hp": ECON.ship_max_hp(kind), "crew": 0.0, "cargo": ECON.empty_stock(), "field": -1, "mining_mode": "idle", "field_leg": 0.0})
 	state["next_id"] = count + 1
@@ -118,6 +128,8 @@ func _run_case(count: int, scenario: String, ticks: int, seed_value: int, speed:
 			phase_samples[key].append(float(profile[key]) / 1000.0)
 		peak = maxi(peak, state["ships"].size())
 		minimum = mini(minimum, state["ships"].size())
+		if replay:
+			print("FLEET_REPLAY ", tick + 1, " ", var_to_str(state).sha256_text())
 	var phases: Dictionary = {}
 	for key in phase_samples:
 		phases[key] = _stats(phase_samples[key])

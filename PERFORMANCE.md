@@ -1,5 +1,20 @@
 # Fleet performance baseline
 
+## v0.246.1 — fine combat target cells (2026-12-09)
+
+Stance acquisition and automatic mount fallback share a lazy 128-unit grid of frozen hull and structure positions. They traverse occupied cells by minimum distance and keep checking cells whose bounds tie the best eligible target. Mounts check focus before querying the grid. A cloud-witness cache miss uses the same grid spacing to find live sight sources by cloud and vision group.
+
+Matched headless Windows runs used Godot 4.7.2, a Ryzen 5 7600X, seed 827, eight hostile factions and 40 batches at 1×. The `battle_clear` and `battle_cloud_edge` scenarios share the same initial fleet positions. The edge scenario adds one cloud with its boundary through the fleet center.
+
+| Workload | Stance and fallback candidate visits | Combat p95 (ms) | Batch p95 (ms) | Batches over 100 ms |
+| --- | ---: | ---: | ---: | ---: |
+| 200, clear | 1,623,228 → 231,862 | 73.8 → 70.2 | 102.1 → 98.2 | 4 → 1 |
+| 400, clear | 6,678,727 → 775,332 | 181.9 → 112.2 | 236.6 → 160.3 | 35 → 29 |
+| 200, cloud edge | 1,668,980 → 244,450 | 82.5 → 68.0 | 110.7 → 87.4 | 4 → 0 |
+| 400, cloud edge | 6,581,804 → 756,793 | 223.2 → 135.0 | 277.1 → 184.3 | 37 → 30 |
+
+Separate instrumented runs counted candidates and matched ordered stance and mount target IDs, accumulated damage and lethal-hit attribution on all 160 batches. Cloud-edge witness visits on cache misses fell from 62,432 to 5,286 at 200 hulls and from 203,887 to 10,946 at 400 hulls, excluding the one-time per-frame source indexing pass. All 160 full-state replay hashes (`--replay`) and 12 checkpoints from the 400-hull mixed battle matched. Both 400-hull cases still miss the 100 ms budget on most batches.
+
 ## v0.243.30 — reuse nebula sight witnesses during combat (2026-12-08)
 
 Stance and mount checks reuse the same cloud-visibility result for a target and viewing team within one combat pass. Cloak visibility remains live; the cache is discarded before the next pass. Maps without clouds skip the cache.

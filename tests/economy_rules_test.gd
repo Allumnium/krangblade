@@ -2317,7 +2317,7 @@ func _test_direct_control() -> void:
 	# actual query is cached only within this frozen combat frame.
 	craft["laser_cooldown"] = 1.0
 	ECON._fire_mounted_weapons(state, frame, craft, origin, ECON._combat_group(state, 1), 0.1, -1, true)
-	assert(not frame.stance_cells_ready and frame.damage.is_empty())
+	assert(not frame.stance_cells_ready and not frame.target_cells_ready and frame.damage.is_empty())
 	var candidates: Array = ECON._stance_candidates(frame, origin, ECON.LASER_RANGE)
 	assert(candidates.has(target) and is_same(candidates, ECON._stance_candidates(frame, origin, ECON.LASER_RANGE)))
 	assert(not ECON.COMBAT_FRAME.new().stance_cells_ready)
