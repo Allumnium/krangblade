@@ -10,6 +10,7 @@ const SHIPPED_TRACKS: Array[String] = [
 	"Dust and Stars-2.mp3", "Proxima Frontier-2.mp3",
 	"Dust and Stardust-3.mp3", "Outpost Alpha-4.mp3",
 	"Frontier Echoes-5.mp3", "frontier standoff-5.mp3", "frontier standoff-round-two-5.mp3",
+	"Fleet Command March.mp3",
 ]
 const ARENA_LEVEL: int = 5
 const SAMPLE_SECONDS: float = 1.0
@@ -21,18 +22,27 @@ const FADE_SECONDS: float = 6.0
 const MIN_TRACK_SECONDS: float = 60.0
 const SILENT_DB: float = -80.0
 const STATION_THREAT_RADIUS: float = 1800.0
-# Keep this family separate from legacy numeric-suffix playlists. Activate
-# only as a complete set; arena and result cues are never redirected.
-const FAMILY_TRACKS: Dictionary = {
-	1: "Automated Warships — Peace.mp3",
-	2: "Automated Warships — Mobilization.mp3",
-	3: "Automated Warships — Combat.mp3",
+# Complete families are independent of the legacy numeric-suffix playlist.
+# Explicit names cover exported builds; directory discovery supports future sets.
+const FAMILY_NAMES: Array[String] = [
+	"Automated Warships", "Interstellar Civilisation", "The Weight of Command",
+	"Frontier Echoes", "Crown of Suns", "Xenogenesis", "Celestial Cartography",
+	"After the Last Sun", "The Stellar Exchange",
+]
+const FAMILY_SUFFIXES: Dictionary = {
+	1: " — Peace.mp3",
+	2: " — Mobilization.mp3",
+	3: " — Combat.mp3",
 }
+const FAMILY_DWELL_SECONDS: float = 180.0
+const ENDING_FADE_SECONDS: float = 4.0
 const DEFAULT_TUNING: Dictionary = {
 	"sample": SAMPLE_SECONDS, "rise": RISE_SECONDS, "fall": FALL_SECONDS,
 	"combat_hold": COMBAT_HOLD_SECONDS, "crisis_hold": CRISIS_HOLD_SECONDS,
 	"fade": FADE_SECONDS, "dwell": MIN_TRACK_SECONDS, "radius": STATION_THREAT_RADIUS,
 	"crisis_engagements": 3.0, "crisis_losses": 2.0,
+	"family_dwell": FAMILY_DWELL_SECONDS, "ending_fade": ENDING_FADE_SECONDS,
+	"rotate_families": 1.0, "rotate_in_combat": 0.0,
 }
 const DEFAULT_SIGNALS: Dictionary = {
 	"threats": 0, "engagements": 0, "losses": 0,
@@ -61,6 +71,12 @@ var _combat_hold: float = 0.0
 var _crisis_hold: float = 0.0
 var _track_seconds: float = 0.0
 var family_ready: bool = false
+var family_names: Array[String] = []
+var current_family: String = ""
+var debug_family: String = ""
+var _family_seconds: float = 0.0
+var _ending_fade_seconds: float = 0.0
+var _family_bag: Array[String] = []
 var tuning: Dictionary = DEFAULT_TUNING.duplicate()
 var debug_override: int = -1
 var debug_simulate: bool = false
@@ -71,21 +87,94 @@ var last_raw: int = 0
 static func family_level(wanted: int) -> int:
 	return clampi(wanted, 1, 3)
 
+static func family_path(family: String, level: int) -> String:
+	return MUSIC_DIR + family + str(FAMILY_SUFFIXES[family_level(level)])
+
+func available_families() -> Array[String]:
+	return family_names.duplicate()
+
+func set_debug_family(family: String) -> void:
+	if OS.is_debug_build() and (family.is_empty() or family_names.has(family)):
+		debug_family = family
+
+func _discover_families(filenames: PackedStringArray) -> void:
+	family_names.clear()
+	_family_bag.clear()
+	current_family = ""
+	family_ready = false
+	if _arena_mode:
+		return
+	var candidates: Array[String] = FAMILY_NAMES.duplicate()
+	for filename in filenames:
+		if filename.ends_with(str(FAMILY_SUFFIXES[1])):
+			var candidate: String = filename.trim_suffix(str(FAMILY_SUFFIXES[1]))
+			if not candidate.is_empty() and not candidates.has(candidate):
+				candidates.append(candidate)
+	for candidate in candidates:
+		var complete: bool = true
+		for level in [1, 2, 3]:
+			if not ResourceLoader.exists(family_path(candidate, level), "AudioStream"):
+				complete = false
+				break
+		if complete:
+			family_names.append(candidate)
+	family_ready = not family_names.is_empty()
+
+func _next_family() -> String:
+	if OS.is_debug_build() and family_names.has(debug_family):
+		return debug_family
+	if family_names.is_empty():
+		return ""
+	if _family_bag.is_empty():
+		_family_bag = family_names.duplicate()
+		# At the boundary of a shuffle cycle, avoid repeating the current family.
+		if _family_bag.size() > 1:
+			_family_bag.erase(current_family)
+	var index: int = _rng.randi_range(0, _family_bag.size() - 1)
+	var next: String = _family_bag[index]
+	_family_bag.remove_at(index)
+	return next
+
+func _activate_family(family: String) -> void:
+	if current_family != family:
+		current_family = family
+		_family_seconds = 0.0
+	_family_bag.erase(family)
+
+func _rotate_at_ending() -> void:
+	if not family_ready or family_names.size() < 2 or not bool(tuning["rotate_families"]):
+		return
+	if OS.is_debug_build() and not debug_family.is_empty():
+		return
+	if _family_seconds < float(tuning["family_dwell"]):
+		return
+	if not bool(tuning["rotate_in_combat"]) and (intensity >= 3 or last_raw >= 3 or playing_level >= 3):
+		return
+	_activate_family(_next_family())
+
 func reset_debug_tuning() -> void:
 	tuning = DEFAULT_TUNING.duplicate()
 	debug_override = -1
+	debug_family = ""
 	debug_simulate = false
 	debug_signals = DEFAULT_SIGNALS.duplicate()
 	_pending_seconds = 0.0
 
 func debug_summary() -> String:
-	return "%s | raw %d / target %d / playing %d\n%s\nCombat hold %.1fs · crisis hold %.1fs\nVisible threats %d · engagements %d · losses %d · war %d" % [
-		"Automated Warships" if family_ready else "Legacy playlist", last_raw, intensity, playing_level,
-		_last_track.get_file(), _combat_hold, _crisis_hold,
+	var position: float = 0.0
+	var duration: float = 0.0
+	if not _players.is_empty() and is_instance_valid(_players[_current]) and _players[_current].stream != null:
+		position = _players[_current].get_playback_position()
+		duration = _players[_current].stream.get_length()
+	return "%s | raw %d / target %d / playing %d\n%s\nTrack %.0f / %.0fs · family %.0fs\nCombat hold %.1fs · crisis hold %.1fs\nVisible threats %d · engagements %d · losses %d · war %d" % [
+		current_family if family_ready else "Legacy playlist", last_raw, intensity, playing_level,
+		_last_track.get_file(), position, duration, _family_seconds, _combat_hold, _crisis_hold,
 		int(last_signals["threats"]), int(last_signals["engagements"]), int(last_signals["losses"]), int(last_signals["war"]),
 	]
 
 static func track_level(filename: String) -> int:
+	if filename == "Fleet Command March.mp3":
+		return 5 # Standalone military cue, not an adaptive family.
 	if filename.get_extension().to_lower() != "mp3":
 		return 0
 	var suffix: String = filename.get_basename().get_slice("-", filename.get_basename().get_slice_count("-") - 1)
@@ -105,14 +194,12 @@ func configure(parent: Node, first: AudioStreamPlayer, arena_mode: bool = false)
 		_players.append(second)
 	_rng.randomize()
 	_arena_mode = arena_mode
-	family_ready = not arena_mode
-	for filename in FAMILY_TRACKS.values():
-		if not ResourceLoader.exists(MUSIC_DIR + str(filename), "AudioStream"):
-			family_ready = false
+	var filenames: PackedStringArray = ResourceLoader.list_directory(MUSIC_DIR)
+	_discover_families(filenames)
 	_reported_empty = false
 	_tracks.clear()
 	# Merge auto-discovery with the verified shipped filenames.
-	for filename in ResourceLoader.list_directory(MUSIC_DIR):
+	for filename in filenames:
 		_register_track(filename)
 	for filename in SHIPPED_TRACKS:
 		_register_track(filename)
@@ -137,6 +224,9 @@ func start() -> void:
 	if _arena_mode:
 		intensity = ARENA_LEVEL
 		_play_level(intensity, false)
+	elif family_ready:
+		_family_bag.clear()
+		_activate_family(_next_family())
 
 func stop() -> void:
 	_result_played = false
@@ -159,6 +249,10 @@ func stop() -> void:
 	_crisis_hold = 0.0
 	_last_track = ""
 	_track_seconds = 0.0
+	_family_seconds = 0.0
+	_ending_fade_seconds = 0.0
+	current_family = ""
+	_family_bag.clear()
 	last_raw = 0
 	last_signals = DEFAULT_SIGNALS.duplicate()
 	reset_debug_tuning()
@@ -215,19 +309,26 @@ func _available_level(wanted: int) -> int:
 				return level
 	return 0
 
-func _play_level(wanted: int, crossfade: bool) -> void:
+func _play_level(wanted: int, crossfade: bool, ending_fade: float = 0.0) -> void:
 	if wanted <= 0 and not _arena_mode and not family_ready:
 		return
 	var level: int = _available_level(wanted)
 	var path: String = ""
 	var stream: AudioStreamMP3
 	if family_ready:
-		path = MUSIC_DIR + str(FAMILY_TRACKS[level])
+		if not family_names.has(current_family):
+			_activate_family(_next_family())
+		path = family_path(current_family, level)
 		stream = load(path) as AudioStreamMP3
 		if stream == null or stream.get_length() <= 0.0:
 			push_warning("Adaptive family unavailable: " + path)
-			family_ready = false
-			_play_level(wanted, crossfade)
+			family_names.erase(current_family)
+			_family_bag.erase(current_family)
+			if debug_family == current_family:
+				debug_family = ""
+			family_ready = not family_names.is_empty()
+			_activate_family(_next_family())
+			_play_level(wanted, crossfade, ending_fade)
 			return
 	# Retry invalid imports immediately instead of leaving a silent round.
 	while not family_ready and level != 0:
@@ -263,6 +364,7 @@ func _play_level(wanted: int, crossfade: bool) -> void:
 	_track_seconds = 0.0
 	_last_track = path
 	_fade = 0.0 if crossfade else -1.0
+	_ending_fade_seconds = ending_fade if crossfade else 0.0
 	if _arena_mode:
 		var bus: int = AudioServer.get_bus_index("Music")
 		var bus_status: String = "missing Music bus" if bus < 0 else "bus %.1f dB, muted=%s" % [AudioServer.get_bus_volume_db(bus), str(AudioServer.is_bus_mute(bus))]
@@ -294,14 +396,23 @@ func advance(delta: float, state: Dictionary, player: int, fog: RefCounted) -> v
 
 func _advance_playback(delta: float) -> void:
 	_track_seconds += delta
+	if family_ready:
+		_family_seconds += delta
 	if _fade >= 0.0:
 		_fade += delta
-		var fraction: float = clampf(_fade / maxf(0.1, float(tuning["fade"])), 0.0, 1.0)
+		var fade_duration: float = _ending_fade_seconds if _ending_fade_seconds > 0.0 else float(tuning["fade"])
+		var fraction: float = clampf(_fade / maxf(0.1, fade_duration), 0.0, 1.0)
 		_set_gain(_players[_current], sin(fraction * PI * 0.5))
 		_set_gain(_players[1 - _current], cos(fraction * PI * 0.5))
 		if fraction >= 1.0:
 			_players[1 - _current].stop()
 			_fade = -1.0
+			_ending_fade_seconds = 0.0
+		return
+	# A manual family selection can switch at the same intensity immediately.
+	if family_ready and OS.is_debug_build() and family_names.has(debug_family) and current_family != debug_family:
+		_activate_family(debug_family)
+		_play_level(intensity, true)
 		return
 	var can_switch: bool = _track_seconds >= float(tuning["dwell"]) or (OS.is_debug_build() and debug_override >= 0)
 	if intensity == 0 and not family_ready:
@@ -315,10 +426,23 @@ func _advance_playback(delta: float) -> void:
 			_fade = 0.0
 		return
 	if not _players[_current].playing:
-		# From intentional silence, fade in without waiting for track dwell.
-		_play_level(intensity, playing_level == 0)
+		# Natural ending may already have passed (e.g. after a long frame).
+		# Do not rotate at initial startup or on an intensity transition.
+		if family_ready and playing_level > 0:
+			_rotate_at_ending()
+		_play_level(intensity, playing_level == 0 or family_ready, float(tuning["ending_fade"]) if family_ready and playing_level > 0 else 0.0)
 	elif can_switch and should_switch(playing_level, _available_level(intensity)) and _available_level(intensity) != 0:
 		_play_level(intensity, true)
+	elif family_ready:
+		# Use the actual remaining audio time, not a shared duration or
+		# normalized percentage. Each cover can have its own length.
+		var player: AudioStreamPlayer = _players[_current]
+		var duration: float = player.stream.get_length() if player.stream != null else 0.0
+		var remaining: float = duration - player.get_playback_position()
+		var lead: float = minf(float(tuning["ending_fade"]), duration * 0.25)
+		if duration > 0.0 and remaining <= lead:
+			_rotate_at_ending()
+			_play_level(intensity, true, maxf(0.1, minf(lead, remaining)))
 
 # Pirates are always hostile, but do not constitute a declared war.
 # The central Empire can raise tension, but is not a competing player.

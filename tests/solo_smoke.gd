@@ -395,26 +395,57 @@ func _run() -> void:
 	music_host.add_child(music_player)
 	var director = preload("res://scripts/music_director.gd").new()
 	director.configure(music_host, music_player)
-	# Shipped family must load and start all three actual audio resources.
+	# All uploaded complete families must load their actual audio resources.
 	assert(director.family_ready)
-	for filename in director.FAMILY_TRACKS.values():
-		var arrangement := load(director.MUSIC_DIR + str(filename)) as AudioStreamMP3
-		assert(arrangement != null and arrangement.get_length() > 0.0)
+	var shipped_families: Array[String] = [
+		"Automated Warships", "Interstellar Civilisation", "The Weight of Command",
+		"Crown of Suns", "Xenogenesis", "Celestial Cartography",
+		"After the Last Sun", "The Stellar Exchange",
+	]
+	for family in shipped_families:
+		assert(director.available_families().has(family))
+		for level in [1, 2, 3]:
+			var arrangement := load(director.family_path(family, level)) as AudioStreamMP3
+			assert(arrangement != null and arrangement.get_length() > 0.0)
+	assert(director.track_level("Fleet Command March.mp3") == 5)
+	director.set_debug_family("Automated Warships")
 	director.start()
 	director._advance_playback(0.0)
 	assert(director.playing_level == 1)
 	director._advance_playback(director.FADE_SECONDS)
-	assert(director._last_track.ends_with(str(director.FAMILY_TRACKS[1])))
+	assert(director._last_track == director.family_path("Automated Warships", 1))
 	director.intensity = 2
 	director._advance_playback(director.MIN_TRACK_SECONDS)
 	assert(director.playing_level == 2 and director._fade >= 0.0)
 	director._advance_playback(director.FADE_SECONDS)
-	assert(director._last_track.ends_with(str(director.FAMILY_TRACKS[2])))
+	assert(director._last_track == director.family_path("Automated Warships", 2))
 	director.intensity = 5
 	director._advance_playback(director.MIN_TRACK_SECONDS)
 	assert(director.playing_level == 3 and director._fade >= 0.0)
 	director._advance_playback(director.FADE_SECONDS)
-	assert(director._last_track.ends_with(str(director.FAMILY_TRACKS[3])))
+	assert(director._last_track == director.family_path("Automated Warships", 3))
+	# A manual family change works even at the same intensity.
+	director.set_debug_family("Xenogenesis")
+	director._advance_playback(0.0)
+	assert(director.playing_level == 3 and director.current_family == "Xenogenesis")
+	director._advance_playback(director.FADE_SECONDS)
+	assert(director._last_track == director.family_path("Xenogenesis", 3))
+	# A natural ending during combat stays in the same family.
+	director.set_debug_family("")
+	director._family_seconds = director.FAMILY_DWELL_SECONDS
+	director._players[director._current].stop()
+	director._advance_playback(0.0)
+	assert(director.current_family == "Xenogenesis")
+	director._advance_playback(director.ENDING_FADE_SECONDS)
+	# At peace, a natural ending after the minimum family time rotates.
+	director.intensity = 0
+	director._advance_playback(director.MIN_TRACK_SECONDS)
+	director._advance_playback(director.FADE_SECONDS)
+	assert(director.playing_level == 1 and director.current_family == "Xenogenesis")
+	director._players[director._current].stop()
+	director._advance_playback(0.0)
+	assert(director.current_family != "Xenogenesis" and director.playing_level == 1)
+	assert(director._last_track == director.family_path(director.current_family, 1))
 	director.stop()
 	# The legacy fallback policy is still exercised independently.
 	director.family_ready = false
