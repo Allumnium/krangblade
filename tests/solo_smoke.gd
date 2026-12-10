@@ -433,6 +433,20 @@ func _run() -> void:
 	assert(director.affine_seek(0.0, 191.92, 191.6, sleeping_foundry, true, affine_fallback) == affine_fallback)
 	assert(director.affine_seek(60.0, 191.6, 191.92, {}, false, affine_fallback) == affine_fallback)
 	# Alignment uses proportional fallback and reversible measured landmarks.
+	assert(director.PREDICTIVE_MAPS.size() == 7)
+	for family in director.PREDICTIVE_MAPS:
+		var measured_pairs: Dictionary = director.PREDICTIVE_MAPS[family]
+		assert(measured_pairs.size() == 3)
+		for pair in measured_pairs:
+			var measured: Dictionary = measured_pairs[pair]
+			var lengths: Array = measured["durations"]
+			assert(lengths.size() == 2 and not measured["landmarks"].is_empty())
+			for reverse in [false, true]:
+				var axis: int = int(reverse)
+				var point: Array = measured["landmarks"][0]
+				var before: float = float(point[axis]) - 0.5
+				var seek: Dictionary = director.predictive_seek(before, float(lengths[axis]), float(lengths[1-axis]), measured, reverse, 2.0, 6.0)
+				assert(not seek.is_empty() and seek["mode"] == "predictive")
 	var local_entry: Dictionary = {"durations": [180.0, 182.0], "landmarks": [[42.0, 43.0, 0.8, 0.1]]}
 	var local_seek: Dictionary = director.predictive_seek(40.0, 180.0, 182.0, local_entry, false, 2.0, 6.0)
 	assert(local_seek["mode"] == "predictive" and is_equal_approx(float(local_seek["position"]), 41.0) and is_equal_approx(float(local_seek["fade"]), 4.0))

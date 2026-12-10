@@ -30,6 +30,7 @@ jobs:
           key: music-local-v1-${{ runner.os }}-${{ hashFiles('tools/audio/analyze_music_alignment.py') }}-${{ github.sha }}
           restore-keys: |
             music-local-v1-${{ runner.os }}-${{ hashFiles('tools/audio/analyze_music_alignment.py') }}-
+      # Preserve cache namespace across profile-only integration commits.
       - name: Measure cover timing
         run: python tools/audio/analyze_music_alignment.py
       - uses: actions/upload-artifact@v4
