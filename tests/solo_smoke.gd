@@ -395,6 +395,18 @@ func _run() -> void:
 	music_host.add_child(music_player)
 	var director = preload("res://scripts/music_director.gd").new()
 	director.configure(music_host, music_player)
+	# The legacy policy is still exercised when the optional family is installed.
+	director.family_ready = false
+	assert(director.family_level(0) == 1 and director.family_level(1) == 1)
+	assert(director.family_level(2) == 2 and director.family_level(3) == 3 and director.family_level(5) == 3)
+	director.family_ready = true
+	assert(director._available_level(0) == 1 and director._available_level(5) == 3)
+	director.family_ready = false
+	assert(director.evaluate_signals({"threats": 1}, 1.0) == 2)
+	assert(director.evaluate_signals({"engagements": 1}, 1.0) == 3)
+	assert(director.evaluate_signals({"losses": 2, "war": 1}, 1.0) == 5)
+	assert(director.evaluate_signals({}, 120.0) == 0)
+	assert(director.evaluate_signals({"scenario": 4}, 1.0) == 4)
 	director.start()
 	assert(director.intensity == 0 and director.playing_level == 0)
 	assert(director._available_level(0) == 0)
