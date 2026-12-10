@@ -127,12 +127,13 @@ func _next_family() -> String:
 		return ""
 	if _family_bag.is_empty():
 		_family_bag = family_names.duplicate()
-		# At the boundary of a shuffle cycle, avoid repeating the current family.
-		if _family_bag.size() > 1:
-			_family_bag.erase(current_family)
-	var index: int = _rng.randi_range(0, _family_bag.size() - 1)
-	var next: String = _family_bag[index]
-	_family_bag.remove_at(index)
+	# Avoid an immediate repeat at a cycle boundary, but keep that family
+	# eligible later in this cycle so no family is skipped.
+	var choices: Array[String] = _family_bag.duplicate()
+	if choices.size() > 1:
+		choices.erase(current_family)
+	var next: String = choices[_rng.randi_range(0, choices.size() - 1)]
+	_family_bag.erase(next)
 	return next
 
 func _activate_family(family: String) -> void:
@@ -439,10 +440,20 @@ func _advance_playback(delta: float) -> void:
 		var player: AudioStreamPlayer = _players[_current]
 		var duration: float = player.stream.get_length() if player.stream != null else 0.0
 		var remaining: float = duration - player.get_playback_position()
-		var lead: float = minf(float(tuning["ending_fade"]), duration * 0.25)
-		if duration > 0.0 and remaining <= lead:
+		var fade_window: float = ending_crossfade(duration, remaining, float(tuning["ending_fade"]))
+		if fade_window > 0.0:
 			_rotate_at_ending()
-			_play_level(intensity, true, maxf(0.1, minf(lead, remaining)))
+			_play_level(intensity, true, fade_window)
+
+# Return zero until the ending window. Short tracks must not begin their
+# replacement immediately, and late frames only fade for the time left.
+static func ending_crossfade(duration: float, remaining: float, configured: float) -> float:
+	if duration <= 0.0:
+		return 0.0
+	var lead: float = minf(maxf(0.1, configured), duration * 0.25)
+	if remaining > lead:
+		return 0.0
+	return maxf(0.1, minf(lead, remaining))
 
 # Pirates are always hostile, but do not constitute a declared war.
 # The central Empire can raise tension, but is not a competing player.

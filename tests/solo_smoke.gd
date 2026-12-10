@@ -408,6 +408,31 @@ func _run() -> void:
 			var arrangement := load(director.family_path(family, level)) as AudioStreamMP3
 			assert(arrangement != null and arrangement.get_length() > 0.0)
 	assert(director.track_level("Fleet Command March.mp3") == 5)
+	assert(director.ending_crossfade(180.0, 5.0, 4.0) == 0.0)
+	assert(is_equal_approx(director.ending_crossfade(180.0, 3.0, 4.0), 3.0))
+	assert(is_equal_approx(director.ending_crossfade(2.0, 0.5, 4.0), 0.5))
+	assert(director.ending_crossfade(2.0, 1.0, 4.0) == 0.0)
+	# A shuffle cycle visits every available family, without an immediate repeat.
+	director._family_bag.clear()
+	director.current_family = "Automated Warships"
+	var seen_families: Array[String] = []
+	for index in range(director.available_families().size()):
+		var next_family: String = director._next_family()
+		assert(not seen_families.has(next_family))
+		assert(next_family != director.current_family)
+		seen_families.append(next_family)
+		director._activate_family(next_family)
+	director.current_family = ""
+	director._family_bag.clear()
+	# Exercise real playback for every uploaded arrangement, not just loading.
+	for family in shipped_families:
+		director.set_debug_family(family)
+		director.start()
+		for level in [1, 2, 3]:
+			director._play_level(level, false)
+			assert(director._last_track == director.family_path(family, level))
+			assert(director._players[director._current].playing)
+		director.stop()
 	director.set_debug_family("Automated Warships")
 	director.start()
 	director._advance_playback(0.0)
@@ -509,6 +534,9 @@ func _run() -> void:
 	assert(not ECON.mining_in_range(Vector2(47, 0), Vector2.ZERO, 10.0))
 	assert(ECON.mining_in_range(Vector2(28, 0), Vector2.ZERO, 10.0, true))
 	var sfx = preload("res://scripts/match_sfx.gd")
+	# User replaced the removed construction recordings with queueAdd.
+	assert(sfx.RECORDED_CUES["place"] == sfx.RECORDED_CUES["queueAdd"])
+	assert(sfx.RECORDED_CUES["complete"] == sfx.RECORDED_CUES["queueAdd"])
 	assert(sfx.thrust_size_gain(1) < sfx.thrust_size_gain(2))
 	assert(sfx.thrust_size_gain(2) < sfx.thrust_size_gain(3))
 	assert(is_equal_approx(sfx.thrust_size_gain(2), 1.0))
