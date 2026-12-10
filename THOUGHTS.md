@@ -2,6 +2,8 @@
 
 Observations and proposals are not approved work; agreed tasks belong in [TODO.md](TODO.md). [THOUGHTS_ARCHIVE.md](THOUGHTS_ARCHIVE.md) preserves resolved observations, superseded designs and consolidated version history. Older notes below can still contain useful open questions; their historical version and validation status do not describe current main.
 
+- Nebula density: Some retains half of the clouds generated for its own layout. Small regional maps may still have clear regions; watch whether the preset provides enough terrain for flanking in play.
+
 - Solo teardown: isolated Linux solo smoke still logs Godot resource leaks on exit despite passing its gameplay assertions. Investigate separately from the resolved CI failures.
 
 - Market playtest: watch whether small empires regularly accumulate enough surplus and demand to use the new half-hold minimum, and whether full-load preference sends Freighters farther than expected.

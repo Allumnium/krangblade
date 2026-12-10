@@ -23,13 +23,14 @@ const PIRATE_LEVELS: Array[String] = ["Mild", "Aggressive", "Hordes"]
 const DEFAULT_PIRATES: String = "Aggressive"
 const MAP_EXPLORED := "Explored"
 const MAP_UNEXPLORED := "Unexplored"
-const MAP_PRESETS = {"size": ["Compact", "Standard", "Vast"], "resources": ["Scarce", "Standard", "Abundant"], "habitability": ["Sparse", "Standard", "Rich"], "empire": ["Weak", "Standard", "Strong"], "economy": ["Modest", "Standard", "Advanced"], "ai_difficulty": ["Easy", "Normal", "Hard"], "map_knowledge": [MAP_EXPLORED, MAP_UNEXPLORED]}
-const PRESET_LABELS = {"size": "Galaxy size", "resources": "Resources", "habitability": "Habitability", "empire": "Empire strength", "economy": "Starting economy", "ai_difficulty": "AI difficulty", "map_knowledge": "Map knowledge"}
+const NEBULA_SEED_SALTS := {"Lots": 0, "Some": 0x4e42534d, "None": 0x4e424e4e}
+const MAP_PRESETS = {"size": ["Compact", "Standard", "Vast"], "resources": ["Scarce", "Standard", "Abundant"], "habitability": ["Sparse", "Standard", "Rich"], "empire": ["Weak", "Standard", "Strong"], "economy": ["Modest", "Standard", "Advanced"], "ai_difficulty": ["Easy", "Normal", "Hard"], "map_knowledge": [MAP_EXPLORED, MAP_UNEXPLORED], "nebula_density": ["Lots", "Some", "None"]}
+const PRESET_LABELS = {"size": "Galaxy size", "resources": "Resources", "habitability": "Habitability", "empire": "Empire strength", "economy": "Starting economy", "ai_difficulty": "AI difficulty", "map_knowledge": "Map knowledge", "nebula_density": "Nebula density"}
 
 static func normalize_settings(settings: Dictionary = {}) -> Dictionary:
 	var result: Dictionary = {}
 	for key in MAP_PRESETS:
-		var default_value: String = MAP_EXPLORED if key == "map_knowledge" else str(MAP_PRESETS[key][1])
+		var default_value: String = str(MAP_PRESETS[key][0 if key in ["map_knowledge", "nebula_density"] else 1])
 		var value: String = str(settings.get(key, default_value))
 		result[key] = value if MAP_PRESETS[key].has(value) else default_value
 	return result
@@ -135,8 +136,11 @@ static func neutral_habitability(seed_value: int, count: int, edges: Array, home
 static func generate_skirmish(seed_value: int, player_count: int, layout: String, pirates: String, settings: Dictionary, mode: String) -> Dictionary:
 	return generate(seed_value, player_count, layout, pirates, settings, mode, "", mode in [MODE_CONQUEST, "Crown of the Sun"])
 
-static func generate(seed_value: int, player_count: int = 3, _layout: String = "", pirates: String = DEFAULT_PIRATES, settings: Dictionary = {}, mode: String = "Crown of the Sun", regional_preset: String = "", sparse_skirmish: bool = false) -> Dictionary:
+static func generate(base_seed: int, player_count: int = 3, _layout: String = "", pirates: String = DEFAULT_PIRATES, settings: Dictionary = {}, mode: String = "Crown of the Sun", regional_preset: String = "", sparse_skirmish: bool = false) -> Dictionary:
 	settings = normalize_settings(settings)
+	var density: String = settings["nebula_density"]
+	# Keep the displayed seed reusable; Lots uses the original generation seed.
+	var seed_value: int = base_seed ^ int(NEBULA_SEED_SALTS[density])
 	var spacing_factor: float = preset_factor(settings, "size", 0.85, 1.30)
 	var spacing: float = RADIAL_STAR_SPACING * spacing_factor
 	var ore_factor: float = preset_factor(settings, "resources", 0.65, 1.50)
@@ -331,13 +335,14 @@ static func generate(seed_value: int, player_count: int = 3, _layout: String = "
 	if mode != MODE_CONQUEST:
 		names[imperial_system] += " (Empire)"
 	var empty: Array[int] = planetless_systems(seed_value, points.size(), edges, player_count)
-	var result: Dictionary = {"seed": seed_value, "layout": layout, "mode": mode, "settings": settings, "pirates": "Disabled" if mode == MODE_CONQUEST else (pirates if PIRATE_LEVELS.has(pirates) else DEFAULT_PIRATES), "planetless": empty, "neutral_habitable": neutral_habitability(seed_value, points.size(), edges, player_count, empty, habitable_chance), "antimatter_home_clearance": spacing * MAP_LINEAR_SCALE, "names": names, "points": points, "edges": edges, "clusters": clusters, "fields": fields, "field_edges": field_edges, "size": bounds * MAP_LINEAR_SCALE, "cluster_sizes": [], "player_count": player_count, "max_junctions": points.size(), "imperial_system": -1 if mode == MODE_CONQUEST else imperial_system}
+	var result: Dictionary = {"seed": base_seed, "layout": layout, "mode": mode, "settings": settings, "pirates": "Disabled" if mode == MODE_CONQUEST else (pirates if PIRATE_LEVELS.has(pirates) else DEFAULT_PIRATES), "planetless": empty, "neutral_habitable": neutral_habitability(seed_value, points.size(), edges, player_count, empty, habitable_chance), "antimatter_home_clearance": spacing * MAP_LINEAR_SCALE, "names": names, "points": points, "edges": edges, "clusters": clusters, "fields": fields, "field_edges": field_edges, "size": bounds * MAP_LINEAR_SCALE, "cluster_sizes": [], "player_count": player_count, "max_junctions": points.size(), "imperial_system": -1 if mode == MODE_CONQUEST else imperial_system}
 	if not regional.is_empty():
 		result.merge({"regional_preset": regional["preset"], "regions": regional["regions"], "system_regions": regional["system_regions"], "gates": regional["gates"]})
 		if sparse_skirmish:
 			result["sparse_skirmish"] = true
 			result["targeted_station_founding"] = true
-	result["nebulae"] = _generated_nebulae(result, spacing * MAP_LINEAR_SCALE)
+	var clouds: Array = [] if density == "None" else _generated_nebulae(result, spacing * MAP_LINEAR_SCALE, seed_value)
+	result["nebulae"] = _thin_nebulae(clouds, seed_value) if density == "Some" else clouds
 	return result
 
 static func make_nebula(center: Vector2, axes: Vector2, angle: float, noise_seed: int) -> Dictionary:
@@ -413,9 +418,9 @@ static func nebula_source(map_data: Dictionary, origin: Vector2) -> Dictionary:
 	var index: int = nebula_at(map_data, origin)
 	return map_data["nebulae"][index] if index >= 0 else {}
 
-static func _generated_nebulae(map_data: Dictionary, spacing: float) -> Array:
+static func _generated_nebulae(map_data: Dictionary, spacing: float, seed_value: int) -> Array:
 	var noise := FastNoiseLite.new()
-	noise.seed = int(map_data["seed"]) ^ 0x4e454255
+	noise.seed = seed_value ^ 0x4e454255
 	noise.noise_type = FastNoiseLite.TYPE_PERLIN
 	noise.frequency = 1.0 / (spacing * 1.15)
 	noise.fractal_type = FastNoiseLite.FRACTAL_FBM
@@ -433,6 +438,19 @@ static func _generated_nebulae(map_data: Dictionary, spacing: float) -> Array:
 			var reach: Vector2 = Vector2.ONE * float(region["radius"])
 			_trace_nebulae(clouds, noise, Rect2(region["center"] - reach, reach * 2.0).intersection(bounds), region, cell, spacing, map_data)
 	return clouds
+
+static func _thin_nebulae(clouds: Array, seed_value: int) -> Array:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value ^ 0x4e425448
+	var remaining: int = ceili(clouds.size() * 0.5)
+	var kept: Array = []
+	for index in range(clouds.size()):
+		if remaining == 0:
+			break
+		if rng.randi_range(0, clouds.size() - index - 1) < remaining:
+			kept.append(clouds[index])
+			remaining -= 1
+	return kept
 
 static func _trace_nebulae(clouds: Array, noise: FastNoiseLite, bounds: Rect2, region: Dictionary, cell: float, spacing: float, map_data: Dictionary) -> void:
 	var origin: Vector2 = (bounds.position / cell).ceil() * cell

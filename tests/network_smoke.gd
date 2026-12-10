@@ -123,6 +123,7 @@ func _roster_changed() -> void:
 		var preset: String = "Hub" if expected_players == 2 else "Ring"
 		var game_mode: String = RULES.MODE_RTS if mode == "regional-crown" else RULES.MODE_CONQUEST
 		var knowledge: String = MAP.MAP_EXPLORED if mode == "regional-crown" else MAP.MAP_UNEXPLORED
+		var density: String = "Some" if mode == "regional" else "Lots"
 		if role == "host":
 			if not color_requested:
 				color_requested = true
@@ -139,12 +140,14 @@ func _roster_changed() -> void:
 					return
 				session.call("choose_map_setting", "map_knowledge", knowledge)
 				session.call("choose_lobby_seed", 827)
+				session.call("choose_map_setting", "nebula_density", density)
 			if roster.size() == expected_players and not started and bool(session.call("can_start")):
 				started = true
 				session.call_deferred("start_match")
 		else:
 			var peer_id: int = session.multiplayer.get_unique_id()
-			if roster.has(peer_id) and session.get("game_mode") == game_mode and session.get("map_layout") == preset and int(session.get("lobby_map_seed")) == 827 and session.get("map_settings").get("map_knowledge") == knowledge and not ready_sent:
+			var settings: Dictionary = session.get("map_settings")
+			if roster.has(peer_id) and session.get("game_mode") == game_mode and session.get("map_layout") == preset and int(session.get("lobby_map_seed")) == 827 and settings.get("map_knowledge") == knowledge and settings.get("nebula_density") == density and not ready_sent:
 				session.call("choose_map_layout", "Radial")
 				session.call("choose_map_setting", "map_knowledge", MAP.MAP_EXPLORED if knowledge == MAP.MAP_UNEXPLORED else MAP.MAP_UNEXPLORED)
 				if session.get("map_layout") != preset or session.get("map_settings").get("map_knowledge") != knowledge:
@@ -688,8 +691,11 @@ func _begin_regional_network_check() -> void:
 	if MAP.starts_explored(map_data) != (mode == "regional-crown"):
 		_fail("Starting map knowledge did not replicate.")
 		return
+	if map_data["settings"].get("nebula_density") != ("Some" if mode == "regional" else "Lots"):
+		_fail("Lobby nebula density did not carry into the regional match.")
+		return
 	var expected: Dictionary = MAP.generate_skirmish(827, expected_players, preset, map_data["pirates"], map_data["settings"], map_data["mode"])
-	if not map_data.has("nebulae") or map_data["nebulae"] != expected["nebulae"]:
+	if map_data["points"] != expected["points"] or not map_data.has("nebulae") or map_data["nebulae"] != expected["nebulae"]:
 		_fail("Seeded nebula outlines did not survive the regional snapshot.")
 		return
 	if bool(session.get("threaded_authority_active")) != (role == "host"):
