@@ -446,6 +446,8 @@ func _ready() -> void:
 	session.connect("save_finished", _on_save_finished)
 	session.connect("checkpoint_failed", notice_ui.post_save_error)
 	if OS.is_debug_build():
+		developer_tools.music_host = self
+		developer_tools.music_director = music_director
 		developer_tools.build_chat_controls(notice_ui.match_chat_content, _button, notice_ui.local_console_notice, notice_ui.clear_history)
 	hotkeys.load_overrides(match_settings.settings, command_card_ui)
 	resource_hud.build_hover(self)
@@ -6266,7 +6268,7 @@ func _finish_formation(point: Vector2) -> void:
 		_refresh_command_mode()
 
 func _map_input(event: InputEvent) -> void:
-	if _match_menu_open() or (is_instance_valid(codex) and codex.visible):
+	if developer_tools.music_dialog_open() or _match_menu_open() or (is_instance_valid(codex) and codex.visible):
 		return
 	if (notice_ui.contains_point(map_canvas.get_global_mouse_position()) or conquest_ui.notifications_contain(map_canvas.get_global_mouse_position())):
 		return
@@ -6853,6 +6855,8 @@ func _on_economy_changed() -> void:
 	_profiling_publication = false
 
 func _input(event: InputEvent) -> void:
+	if developer_tools.music_dialog_open():
+		return
 	# Reserve Tab before GUI controls can consume it; no station fallback.
 	if event is InputEventKey and event.physical_keycode in [KEY_TAB, KEY_BACKTAB]:
 		if event.pressed and not event.echo and not event.ctrl_pressed and not event.alt_pressed and not event.meta_pressed and direct_control_id < 0 and is_instance_valid(match_menu) and str(session.get("phase")) == "match" and not _dev_console_modal_open() and not notice_ui.is_open():
@@ -6908,7 +6912,7 @@ func _input(event: InputEvent) -> void:
 	get_viewport().set_input_as_handled()
 
 func _unhandled_key_input(event: InputEvent) -> void:
-	if empire_ui.war_confirmation_visible():
+	if developer_tools.music_dialog_open() or empire_ui.war_confirmation_visible():
 		return
 	if (notice_ui.is_open()):
 		return
@@ -7095,7 +7099,7 @@ func _select_all_military() -> void:
 		map_canvas.queue_redraw()
 
 func _keyboard_pan(delta: float) -> void:
-	if direct_control_id >= 0:
+	if direct_control_id >= 0 or developer_tools.music_dialog_open():
 		return
 	if empire_ui.war_confirmation_visible():
 		return
@@ -7128,7 +7132,7 @@ func _keyboard_pan(delta: float) -> void:
 
 func _sync_match_mouse_mode() -> void:
 	var active: bool = str(session.get("phase")) == "match" and get_window().has_focus()
-	var modal: bool = notice_ui.is_open() or conquest_ui.dialog_visible() or empire_ui.dialog_visible() or empire_ui.war_confirmation_visible() or _match_menu_open() or (is_instance_valid(codex) and codex.visible) or (is_instance_valid(match_result_dialog) and match_result_dialog.visible)
+	var modal: bool = developer_tools.music_dialog_open() or notice_ui.is_open() or conquest_ui.dialog_visible() or empire_ui.dialog_visible() or empire_ui.war_confirmation_visible() or _match_menu_open() or (is_instance_valid(codex) and codex.visible) or (is_instance_valid(match_result_dialog) and match_result_dialog.visible)
 	var target: Input.MouseMode = Input.MOUSE_MODE_CONFINED if active and not modal else Input.MOUSE_MODE_VISIBLE
 	if Input.mouse_mode != target:
 		Input.mouse_mode = target
@@ -8408,7 +8412,7 @@ func _station_buildable(key: String, p: Dictionary) -> bool:
 
 # Local debug-build command registry. No evaluation and no development RPCs.
 func _dev_console_modal_open() -> bool:
-	if conquest_ui.dialog_visible() or empire_ui.dialog_visible():
+	if developer_tools.music_dialog_open() or conquest_ui.dialog_visible() or empire_ui.dialog_visible():
 		return true
 	for dialog in [match_menu, match_result_dialog, codex, match_settings.hotkey_dialog]:
 		if is_instance_valid(dialog) and dialog.visible:

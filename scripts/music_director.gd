@@ -21,6 +21,23 @@ const FADE_SECONDS: float = 6.0
 const MIN_TRACK_SECONDS: float = 60.0
 const SILENT_DB: float = -80.0
 const STATION_THREAT_RADIUS: float = 1800.0
+# Keep this family separate from legacy numeric-suffix playlists. Activate
+# only as a complete set; arena and result cues are never redirected.
+const FAMILY_TRACKS: Dictionary = {
+	1: "Automated Warships - Peace.mp3",
+	2: "Automated Warships - Mobilization.mp3",
+	3: "Automated Warships - Combat.mp3",
+}
+const DEFAULT_TUNING: Dictionary = {
+	"sample": SAMPLE_SECONDS, "rise": RISE_SECONDS, "fall": FALL_SECONDS,
+	"combat_hold": COMBAT_HOLD_SECONDS, "crisis_hold": CRISIS_HOLD_SECONDS,
+	"fade": FADE_SECONDS, "dwell": MIN_TRACK_SECONDS, "radius": STATION_THREAT_RADIUS,
+	"crisis_engagements": 3.0, "crisis_losses": 2.0,
+}
+const DEFAULT_SIGNALS: Dictionary = {
+	"threats": 0, "engagements": 0, "losses": 0,
+	"station_hit": 0, "station_threat": 0, "war": 0, "scenario": 0,
+}
 
 var intensity: int = 0
 var scenario_intensity: int = 0
@@ -43,6 +60,30 @@ var _last_destruction: int = -1
 var _combat_hold: float = 0.0
 var _crisis_hold: float = 0.0
 var _track_seconds: float = 0.0
+var family_ready: bool = false
+var tuning: Dictionary = DEFAULT_TUNING.duplicate()
+var debug_override: int = -1
+var debug_simulate: bool = false
+var debug_signals: Dictionary = DEFAULT_SIGNALS.duplicate()
+var last_signals: Dictionary = DEFAULT_SIGNALS.duplicate()
+var last_raw: int = 0
+
+static func family_level(wanted: int) -> int:
+	return clampi(wanted, 1, 3)
+
+func reset_debug_tuning() -> void:
+	tuning = DEFAULT_TUNING.duplicate()
+	debug_override = -1
+	debug_simulate = false
+	debug_signals = DEFAULT_SIGNALS.duplicate()
+	_pending_seconds = 0.0
+
+func debug_summary() -> String:
+	return "%s | raw %d / target %d / playing %d\n%s\nCombat hold %.1fs · crisis hold %.1fs\nVisible threats %d · engagements %d · losses %d · war %d" % [
+		"Automated Warships" if family_ready else "Legacy playlist", last_raw, intensity, playing_level,
+		_last_track.get_file(), _combat_hold, _crisis_hold,
+		int(last_signals["threats"]), int(last_signals["engagements"]), int(last_signals["losses"]), int(last_signals["war"]),
+	]
 
 static func track_level(filename: String) -> int:
 	if filename.get_extension().to_lower() != "mp3":
@@ -64,6 +105,10 @@ func configure(parent: Node, first: AudioStreamPlayer, arena_mode: bool = false)
 		_players.append(second)
 	_rng.randomize()
 	_arena_mode = arena_mode
+	family_ready = not arena_mode
+	for filename in FAMILY_TRACKS.values():
+		if not ResourceLoader.exists(MUSIC_DIR + str(filename), "AudioStream"):
+			family_ready = false
 	_reported_empty = false
 	_tracks.clear()
 	# Merge auto-discovery with the verified shipped filenames.
@@ -114,6 +159,9 @@ func stop() -> void:
 	_crisis_hold = 0.0
 	_last_track = ""
 	_track_seconds = 0.0
+	last_raw = 0
+	last_signals = DEFAULT_SIGNALS.duplicate()
+	reset_debug_tuning()
 
 func play_result() -> void:
 	if _result_played or _players.is_empty():
@@ -146,7 +194,7 @@ func observe_level(raw: int, seconds: float) -> void:
 		_pending = raw
 		_pending_seconds = 0.0
 	_pending_seconds += seconds
-	if _pending_seconds >= (RISE_SECONDS if raw > intensity else FALL_SECONDS):
+	if _pending_seconds >= (float(tuning["rise"]) if raw > intensity else float(tuning["fall"])):
 		intensity = raw
 		_pending_seconds = 0.0
 
@@ -154,7 +202,9 @@ func _available_level(wanted: int) -> int:
 	# Arena never falls back to quieter or menu tracks.
 	if _arena_mode:
 		return ARENA_LEVEL if not _tracks.get(ARENA_LEVEL, []).is_empty() else 0
-	# Zero is intentional silence, never a missing playlist fallback.
+	if family_ready:
+		return family_level(wanted)
+	# Legacy zero is intentional silence, never a missing playlist fallback.
 	if wanted <= 0:
 		return 0
 	if _tracks.has(wanted) and not _tracks[wanted].is_empty():
@@ -166,13 +216,21 @@ func _available_level(wanted: int) -> int:
 	return 0
 
 func _play_level(wanted: int, crossfade: bool) -> void:
-	if wanted <= 0 and not _arena_mode:
+	if wanted <= 0 and not _arena_mode and not family_ready:
 		return
 	var level: int = _available_level(wanted)
 	var path: String = ""
 	var stream: AudioStreamMP3
+	if family_ready:
+		path = MUSIC_DIR + str(FAMILY_TRACKS[level])
+		stream = load(path) as AudioStreamMP3
+		if stream == null or stream.get_length() <= 0.0:
+			push_warning("Adaptive family unavailable: " + path)
+			family_ready = false
+			_play_level(wanted, crossfade)
+			return
 	# Retry invalid imports immediately instead of leaving a silent round.
-	while level != 0:
+	while not family_ready and level != 0:
 		var choices: Array = _tracks[level].duplicate()
 		if choices.size() > 1:
 			choices.erase(_last_track)
@@ -221,27 +279,35 @@ func advance(delta: float, state: Dictionary, player: int, fog: RefCounted) -> v
 	if not _active:
 		return
 	_sample_elapsed += delta
-	if _sample_elapsed >= SAMPLE_SECONDS:
+	var sample_interval: float = maxf(0.1, float(tuning["sample"]))
+	if _sample_elapsed >= sample_interval:
 		var elapsed: float = _sample_elapsed
 		_sample_elapsed = 0.0
-		observe_level(_sample(state, player, fog, elapsed), minf(elapsed, SAMPLE_SECONDS))
+		last_raw = _sample(state, player, fog, elapsed)
+		if not OS.is_debug_build() or debug_override < 0:
+			observe_level(last_raw, minf(elapsed, sample_interval))
+	if OS.is_debug_build() and debug_override >= 0:
+		intensity = clampi(debug_override, 0, 5)
+		_pending = intensity
+		_pending_seconds = 0.0
 	_advance_playback(delta)
 
 func _advance_playback(delta: float) -> void:
 	_track_seconds += delta
 	if _fade >= 0.0:
 		_fade += delta
-		var fraction: float = clampf(_fade / FADE_SECONDS, 0.0, 1.0)
+		var fraction: float = clampf(_fade / maxf(0.1, float(tuning["fade"])), 0.0, 1.0)
 		_set_gain(_players[_current], sin(fraction * PI * 0.5))
 		_set_gain(_players[1 - _current], cos(fraction * PI * 0.5))
 		if fraction >= 1.0:
 			_players[1 - _current].stop()
 			_fade = -1.0
 		return
-	if intensity == 0:
+	var can_switch: bool = _track_seconds >= float(tuning["dwell"]) or (OS.is_debug_build() and debug_override >= 0)
+	if intensity == 0 and not family_ready:
 		if not _players[_current].playing:
 			playing_level = 0
-		elif _track_seconds >= MIN_TRACK_SECONDS:
+		elif can_switch:
 			# Crossfade to an empty player, then stop the outgoing stream.
 			_current = 1 - _current
 			_players[_current].stop()
@@ -251,7 +317,7 @@ func _advance_playback(delta: float) -> void:
 	if not _players[_current].playing:
 		# From intentional silence, fade in without waiting for track dwell.
 		_play_level(intensity, playing_level == 0)
-	elif _track_seconds >= MIN_TRACK_SECONDS and should_switch(playing_level, intensity) and _available_level(intensity) not in [0, playing_level]:
+	elif can_switch and should_switch(playing_level, _available_level(intensity)) and _available_level(intensity) != 0:
 		_play_level(intensity, true)
 
 # Pirates are always hostile, but do not constitute a declared war.
@@ -326,7 +392,7 @@ func _sample(state: Dictionary, player: int, fog: RefCounted, seconds: float) ->
 		threats += 1
 		if not station_threat:
 			for station_point in stations:
-				if point.distance_squared_to(station_point) <= STATION_THREAT_RADIUS * STATION_THREAT_RADIUS:
+				if point.distance_squared_to(station_point) <= pow(float(tuning["radius"]), 2.0):
 					station_threat = true
 					break
 	var losses: int = 0
@@ -338,18 +404,27 @@ func _sample(state: Dictionary, player: int, fog: RefCounted, seconds: float) ->
 		latest = maxi(latest, sequence)
 	_last_destruction = maxi(0, latest)
 	_health = current_health
+	last_signals = {
+		"threats": threats, "engagements": engagements, "losses": losses,
+		"station_hit": int(station_hit), "station_threat": int(station_threat),
+		"war": war_intensity_bonus(state, player), "scenario": scenario_intensity,
+	}
+	return evaluate_signals(debug_signals if OS.is_debug_build() and debug_simulate else last_signals, seconds)
+
+func evaluate_signals(signals: Dictionary, seconds: float) -> int:
 	_combat_hold = maxf(0.0, _combat_hold - seconds)
 	_crisis_hold = maxf(0.0, _crisis_hold - seconds)
+	var engagements: int = int(signals.get("engagements", 0))
+	var losses: int = int(signals.get("losses", 0))
 	if engagements > 0 or losses > 0:
-		_combat_hold = COMBAT_HOLD_SECONDS
-	if station_hit or engagements >= 3 or losses >= 2:
-		_crisis_hold = CRISIS_HOLD_SECONDS
+		_combat_hold = float(tuning["combat_hold"])
+	if bool(signals.get("station_hit", false)) or engagements >= int(tuning["crisis_engagements"]) or losses >= int(tuning["crisis_losses"]):
+		_crisis_hold = float(tuning["crisis_hold"])
 	var raw: int = 0
-	if threats > 0:
+	if int(signals.get("threats", 0)) > 0:
 		raw = 2
 	if _combat_hold > 0.0:
 		raw = 3
-	if _crisis_hold > 0.0 or station_threat:
+	if _crisis_hold > 0.0 or bool(signals.get("station_threat", false)):
 		raw = 4
-	# War adds a persistent intensity floor and can push active battles to 5.
-	return clampi(maxi(raw + war_intensity_bonus(state, player), scenario_intensity), 0, 5)
+	return clampi(maxi(raw + int(signals.get("war", 0)), int(signals.get("scenario", 0))), 0, 5)

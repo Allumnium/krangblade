@@ -10,6 +10,12 @@ var console_output: Callable
 var console_clear: Callable
 var reveal_requested: Callable
 var mining_audio_requested: Callable
+var music_host: Control
+var music_director: RefCounted
+var music_dialog: AcceptDialog
+var music_status: Label
+var music_sliders: Dictionary = {}
+var music_simulation: CheckButton
 var diagnostic_label: Label
 var info_label: Label
 var info_elapsed: float = 0.0
@@ -175,6 +181,8 @@ func update_perf(delta: float) -> void:
 func update_info(delta: float, state: Dictionary, player: int, intensity: int, playing: int) -> void:
 	if not OS.is_debug_build():
 		return
+	if music_dialog_open() and is_instance_valid(music_status):
+		music_status.text = str(music_director.call("debug_summary"))
 	info_elapsed += delta
 	if info_elapsed < 1.0:
 		return
@@ -250,12 +258,14 @@ func submit_command(raw: String) -> void:
 		"/miningaudio", "/testmining":
 			if mining_audio_requested.is_valid():
 				_dev_console_print(str(mining_audio_requested.call(words[0].to_lower() == "/testmining")))
+		"/music":
+			_show_music.call_deferred()
 		"/info":
 			if is_instance_valid(info_label):
 				info_label.visible = not info_label.visible
 				info_elapsed = 1.0
 		"/help":
-			_dev_console_print("/help · /clear · /status · /info · /devmode · /reveal · /miningaudio · /testmining" + (" · /speed <0|1|2|5> (host/solo)" if dev_mode else ""))
+			_dev_console_print("/help · /clear · /status · /info · /devmode · /reveal · /miningaudio · /testmining · /music" + (" · /speed <0|1|2|5> (host/solo)" if dev_mode else ""))
 		"/clear":
 			console_clear.call()
 		"/status":
@@ -273,3 +283,128 @@ func submit_command(raw: String) -> void:
 				_dev_console_print("Speed request: %sx" % words[1])
 		_:
 			_dev_console_print("Unknown command. Type /help.")
+
+# Local-only music test bench. Never changes the simulation or sends commands.
+func music_dialog_open() -> bool:
+	return is_instance_valid(music_dialog) and music_dialog.visible
+
+func _show_music() -> void:
+	if not OS.is_debug_build() or not is_instance_valid(music_host) or not is_instance_valid(music_director):
+		return
+	if not is_instance_valid(music_dialog):
+		_build_music_dialog()
+	_refresh_music_controls()
+	music_dialog.popup_centered_clamped(Vector2i(530, 570), 0.9)
+
+func _build_music_dialog() -> void:
+	music_dialog = AcceptDialog.new()
+	music_dialog.hide()
+	music_dialog.borderless = true
+	music_dialog.transient = true
+	music_dialog.exclusive = true
+	music_dialog.unresizable = true
+	music_dialog.theme = HUD.create(true)
+	music_dialog.ok_button_text = "Close"
+	music_host.add_child(music_dialog)
+	HUD.action(music_dialog.get_ok_button())
+	var content := VBoxContainer.new()
+	content.add_theme_constant_override("separation", 6)
+	music_dialog.add_child(content)
+	var heading := Label.new()
+	heading.text = "Adaptive music · developer controls"
+	heading.add_theme_font_size_override("font_size", 18)
+	content.add_child(heading)
+	music_status = Label.new()
+	music_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	content.add_child(music_status)
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(430, 300)
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	content.add_child(scroll)
+	var rows := VBoxContainer.new()
+	rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(rows)
+	_music_slider(rows, "Manual intensity (-1 = auto)", "override", "level", -1, 5, 1)
+	music_simulation = CheckButton.new()
+	music_simulation.text = "Simulate signals (auto intensity)"
+	rows.add_child(music_simulation)
+	music_simulation.toggled.connect(func(enabled: bool) -> void: music_director.set("debug_simulate", enabled))
+	for spec in [
+		["Visible hostile contacts", "threats", 0, 20, 1],
+		["Engaged units", "engagements", 0, 20, 1],
+		["Recent losses", "losses", 0, 10, 1],
+		["Station hit", "station_hit", 0, 1, 1],
+		["Station threatened", "station_threat", 0, 1, 1],
+		["War bonus", "war", 0, 2, 1],
+		["Scenario floor", "scenario", 0, 5, 1],
+	]:
+		_music_slider(rows, str(spec[0]), "signals", str(spec[1]), float(spec[2]), float(spec[3]), float(spec[4]))
+	var section := Label.new()
+	section.text = "Timing and thresholds"
+	rows.add_child(section)
+	for spec in [
+		["Sample interval (s)", "sample", 0.1, 5.0, 0.1],
+		["Rise confirmation (s)", "rise", 0, 60, 1],
+		["Fall confirmation (s)", "fall", 0, 180, 1],
+		["Combat hold (s)", "combat_hold", 0, 120, 1],
+		["Crisis hold (s)", "crisis_hold", 0, 180, 1],
+		["Crossfade (s)", "fade", 0.25, 15, 0.25],
+		["Minimum track dwell (s)", "dwell", 0, 180, 1],
+		["Station threat radius", "radius", 100, 5000, 100],
+		["Crisis engagements", "crisis_engagements", 1, 20, 1],
+		["Crisis losses", "crisis_losses", 1, 10, 1],
+	]:
+		_music_slider(rows, str(spec[0]), "tuning", str(spec[1]), float(spec[2]), float(spec[3]), float(spec[4]))
+	var reset := Button.new()
+	reset.text = "Reset to automatic defaults"
+	content.add_child(reset)
+	HUD.action(reset)
+	reset.pressed.connect(func() -> void:
+		music_director.call("reset_debug_tuning")
+		_refresh_music_controls()
+	)
+
+func _music_slider(parent: Container, title: String, group: String, key: String, minimum: float, maximum: float, step_size: float) -> void:
+	var row := HBoxContainer.new()
+	parent.add_child(row)
+	var label := Label.new()
+	label.text = title
+	label.custom_minimum_size.x = 200
+	row.add_child(label)
+	var slider := HSlider.new()
+	slider.min_value = minimum
+	slider.max_value = maximum
+	slider.step = step_size
+	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	slider.custom_minimum_size.x = 90
+	row.add_child(slider)
+	var amount := Label.new()
+	amount.custom_minimum_size.x = 52
+	row.add_child(amount)
+	music_sliders[group + ":" + key] = {"slider": slider, "label": amount, "group": group, "key": key}
+	slider.value_changed.connect(func(value: float) -> void:
+		amount.text = "%g" % value
+		match group:
+			"override": music_director.set("debug_override", int(value))
+			"signals":
+				var signals: Dictionary = music_director.get("debug_signals")
+				signals[key] = int(value)
+			"tuning":
+				var tuning_values: Dictionary = music_director.get("tuning")
+				tuning_values[key] = value
+	)
+
+func _refresh_music_controls() -> void:
+	music_simulation.set_pressed_no_signal(bool(music_director.get("debug_simulate")))
+	music_status.text = str(music_director.call("debug_summary"))
+	for entry in music_sliders.values():
+		var group: String = entry["group"]
+		var key: String = entry["key"]
+		var value: float = float(music_director.get("debug_override"))
+		if group == "signals":
+			value = float(music_director.get("debug_signals")[key])
+		elif group == "tuning":
+			value = float(music_director.get("tuning")[key])
+		entry["slider"].set_value_no_signal(value)
+		entry["label"].text = "%g" % value

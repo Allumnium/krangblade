@@ -1,5 +1,7 @@
 # Solarchy — active thoughts
 
+- Adaptive music experiment: Related Suno covers retain musical identity by ear (user confirmed), but source and covers have differing durations. Do not treat them as synchronized layers. Test horizontal crossfades at musical phrase boundaries after measuring beat maps; only introduce independently rendered or verified synchronized vertical stems. Three MP3 downloads await explicit Suno credit approval.
+
 Observations and proposals are not approved work; agreed tasks belong in [TODO.md](TODO.md). [THOUGHTS_ARCHIVE.md](THOUGHTS_ARCHIVE.md) preserves resolved observations, superseded designs and consolidated version history. Older notes below can still contain useful open questions; their historical version and validation status do not describe current main.
 
 - Nebula density: Some retains half of the clouds generated for its own layout. Small regional maps may still have clear regions; watch whether the preset provides enough terrain for flanking in play.
