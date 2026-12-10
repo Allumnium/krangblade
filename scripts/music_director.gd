@@ -24,9 +24,9 @@ const STATION_THREAT_RADIUS: float = 1800.0
 # Keep this family separate from legacy numeric-suffix playlists. Activate
 # only as a complete set; arena and result cues are never redirected.
 const FAMILY_TRACKS: Dictionary = {
-	1: "Automated Warships - Peace.mp3",
-	2: "Automated Warships - Mobilization.mp3",
-	3: "Automated Warships - Combat.mp3",
+	1: "Automated Warships — Peace.mp3",
+	2: "Automated Warships — Mobilization.mp3",
+	3: "Automated Warships — Combat.mp3",
 }
 const DEFAULT_TUNING: Dictionary = {
 	"sample": SAMPLE_SECONDS, "rise": RISE_SECONDS, "fall": FALL_SECONDS,

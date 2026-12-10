@@ -395,7 +395,28 @@ func _run() -> void:
 	music_host.add_child(music_player)
 	var director = preload("res://scripts/music_director.gd").new()
 	director.configure(music_host, music_player)
-	# The legacy policy is still exercised when the optional family is installed.
+	# Shipped family must load and start all three actual audio resources.
+	assert(director.family_ready)
+	for filename in director.FAMILY_TRACKS.values():
+		var arrangement := load(director.MUSIC_DIR + str(filename)) as AudioStreamMP3
+		assert(arrangement != null and arrangement.get_length() > 0.0)
+	director.start()
+	director._advance_playback(0.0)
+	assert(director.playing_level == 1)
+	director._advance_playback(director.FADE_SECONDS)
+	assert(director._last_track.ends_with(str(director.FAMILY_TRACKS[1])))
+	director.intensity = 2
+	director._advance_playback(director.MIN_TRACK_SECONDS)
+	assert(director.playing_level == 2 and director._fade >= 0.0)
+	director._advance_playback(director.FADE_SECONDS)
+	assert(director._last_track.ends_with(str(director.FAMILY_TRACKS[2])))
+	director.intensity = 5
+	director._advance_playback(director.MIN_TRACK_SECONDS)
+	assert(director.playing_level == 3 and director._fade >= 0.0)
+	director._advance_playback(director.FADE_SECONDS)
+	assert(director._last_track.ends_with(str(director.FAMILY_TRACKS[3])))
+	director.stop()
+	# The legacy fallback policy is still exercised independently.
 	director.family_ready = false
 	assert(director.family_level(0) == 1 and director.family_level(1) == 1)
 	assert(director.family_level(2) == 2 and director.family_level(3) == 3 and director.family_level(5) == 3)
