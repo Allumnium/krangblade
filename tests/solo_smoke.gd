@@ -420,6 +420,18 @@ func _run() -> void:
 	assert(director.tier_weights(0) == Vector3(1.0, 0.0, 0.0))
 	assert(director.tier_weights(2) == Vector3(0.0, 1.0, 0.0))
 	assert(director.tier_weights(5) == Vector3(0.0, 0.0, 1.0))
+	# Accepted real-audio affine profiles improve only the measured pairs.
+	var affine_fallback: Dictionary = {"position": 60.0, "mode": "proportional"}
+	var black_sun: Dictionary = director.AFFINE_PAIRS["Black Sun"]["1:2"]
+	var sleeping_foundry: Dictionary = director.AFFINE_PAIRS["The Sleeping Foundry"]["1:2"]
+	var black_seek: Dictionary = director.affine_seek(60.0, 192.0, 191.96, black_sun, false, affine_fallback)
+	assert(black_seek["mode"] == "affine" and is_equal_approx(float(black_seek["position"]), 60.0866956))
+	var foundry_seek: Dictionary = director.affine_seek(60.0, 191.6, 191.92, sleeping_foundry, false, affine_fallback)
+	assert(foundry_seek["mode"] == "affine" and is_equal_approx(float(foundry_seek["position"]), 61.2771376))
+	assert(is_equal_approx(float(director.affine_seek(float(foundry_seek["position"]), 191.92, 191.6, sleeping_foundry, true, affine_fallback)["position"]), 60.0))
+	assert(director.affine_seek(60.0, 200.0, 191.92, sleeping_foundry, false, affine_fallback) == affine_fallback)
+	assert(director.affine_seek(0.0, 191.92, 191.6, sleeping_foundry, true, affine_fallback) == affine_fallback)
+	assert(director.affine_seek(60.0, 191.6, 191.92, {}, false, affine_fallback) == affine_fallback)
 	# Alignment uses proportional fallback and reversible measured landmarks.
 	var alignment_entry: Dictionary = {"confidence": 0.9, "durations": [180.0, 182.0], "anchors": [[10.0, 11.0], [70.0, 73.0], [130.0, 132.0]]}
 	assert(is_equal_approx(float(director.aligned_seek(72.0, 180.0, 182.0, {})["position"]), 72.8))
@@ -475,7 +487,7 @@ func _run() -> void:
 	director.intensity = 2
 	director._advance_playback(director.MIN_TRACK_SECONDS)
 	assert(director.playing_level == 2 and director._fade >= 0.0)
-	assert(director._last_alignment_mode in ["proportional", "measured"])
+	assert(director._last_alignment_mode in ["proportional", "measured", "affine"])
 	director._advance_playback(director.FADE_SECONDS)
 	assert(director._last_track == director.family_path(first_family, 2))
 	director.intensity = 5
