@@ -1,5 +1,6 @@
 # Solarchy — completed work
 
+- v0.245.2: Hid cargo details for zero-capacity ship selections and smoothed command-card cooldown shading without changing readiness. Verified single, grouped and mixed selections and running/paused cooldowns on an isolated native display, plus two-peer ENet startup and host exit.
 - v0.245.1: New Crown skirmishes default to Hub (one star per region and Found Station). Explicit Radial and existing saves retain their rules and maps. Verified headless solo founding and save/restore, sparse topology, and two-peer Crown startup and gateway transit.
 - v0.245.0: Added seeded Lots, Some and None nebula density to solo and hosted skirmish setup. Verified whole-cloud thinning, fixed-seed replay, native solo preview/start parity and two- and three-player ENet.
 - 2026-12-09: Restored [main-branch Godot validation on v0.244.31](https://github.com/Allumnium/krangblade/actions/runs/48240225787) (`bf569b9`). Core (including economy, deterministic replay, solo, worker lifecycle and startup), all 16 ENet jobs, and required `validate` passed.
