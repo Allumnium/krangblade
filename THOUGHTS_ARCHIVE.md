@@ -1,5 +1,9 @@
 # Solarchy — thoughts archive
 
+## Combat performance observations
+
+- 2026-12-08 — Reusing cloud witnesses cut 400-hull batch p95 from 293 to 209 ms in dense cloud-edge combat and from 627 to 309 ms with spread fleets. On 2026-12-09, v0.246.1 reduced the remaining stance and mount candidate visits with fine cells and matched targeting, damage and replay in [the dense fleet fixtures](PERFORMANCE.md#v02461--fine-combat-target-cells-2026-12-09). The 400-hull budget remains open in [active thoughts](THOUGHTS.md).
+
 ## Superseded victory rules
 
 - 2026-12-08 - v0.244.8: Replaced the v0.201.0 Conquest territory rule (hold 60% of colonizable stars for 60 seconds; only stations counted) with station elimination.

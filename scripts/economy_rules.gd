@@ -15090,13 +15090,13 @@ static func _stance_valid(state: Dictionary, frame: COMBAT_FRAME, team: int, tar
 		return ship_visible_to_team(state, frame.by_id[target], team, point)
 	var witnesses: Dictionary = frame.cloud_witnesses.get_or_add(target, {})
 	if not witnesses.has(team):
-		witnesses[team] = _cloud_visible_to_team(state, point, team)
+		witnesses[team] = _cloud_visible_to_team(state, point, team, frame)
 	var cloud_visible: bool = witnesses[team]
 	if frame.by_id.has(target):
 		return _ship_visible_with_cloud(state, frame.by_id[target], team, cloud_visible)
 	return cloud_visible
 
-static func _stance_candidates(frame: COMBAT_FRAME, pos: Vector2, radius: float, state: Dictionary = {}, hostile_to: int = 0) -> Array:
+static func _stance_candidates(frame: COMBAT_FRAME, pos: Vector2, radius: float) -> Array:
 	if not frame.stance_cells_ready:
 		frame.stance_cells_ready = true
 		for id in frame.positions:
@@ -15107,22 +15107,13 @@ static func _stance_candidates(frame: COMBAT_FRAME, pos: Vector2, radius: float,
 			frame.stance_cells[cell].append(id)
 	var center := Vector2i(floori(pos.x / STANCE_CELL), floori(pos.y / STANCE_CELL))
 	var reach: int = ceili(radius / STANCE_CELL)
-	# Hostility is fixed during the combat pass; exact arc, region and
-	# visibility still run per consumer. Keep the original candidate order.
-	var key := Vector4i(center.x, center.y, reach, hostile_to)
+	var key := Vector3i(center.x, center.y, reach)
 	if frame.stance_neighborhoods.has(key):
 		return frame.stance_neighborhoods[key]
 	var result: Array = []
 	for x in range(-reach, reach + 1):
 		for y in range(-reach, reach + 1):
-			var candidates: Array = frame.stance_cells.get(center + Vector2i(x, y), [])
-			if hostile_to <= 0:
-				result.append_array(candidates)
-			else:
-				for id in candidates:
-					var other_team: int = int(frame.team_by_id.get(id, 0))
-					if other_team > 0 and _combat_groups_hostile(state, hostile_to, other_team):
-						result.append(id)
+			result.append_array(frame.stance_cells.get(center + Vector2i(x, y), []))
 	if frame.stance_neighborhoods.size() < 256 and frame.stance_neighborhood_entries + result.size() <= 65536:
 		frame.stance_neighborhoods[key] = result
 		frame.stance_neighborhood_entries += result.size()
@@ -15132,14 +15123,30 @@ static func _stance_nearest(state: Dictionary, frame: COMBAT_FRAME, pos: Vector2
 	var cell := Vector2i(floori(pos.x / LASER_RANGE), floori(pos.y / LASER_RANGE))
 	if not _combat_window_may_have_hostile(state, frame, team, cell, ceili(radius / LASER_RANGE)):
 		return -1
+	return _nearest_combat_target(state, frame, pos, team, radius, frame.has_nebulae, visual_range)
+
+static func _nearest_combat_target(state: Dictionary, frame: COMBAT_FRAME, pos: Vector2, team: int, radius: float, check_contact: bool, visual_range: float, mount_axis: Vector2 = Vector2.ZERO, half_arc: float = INF) -> int:
+	if team <= 0 or not pos.is_finite():
+		return -1
 	var best: float = radius * radius
 	var target: int = -1
-	for candidate in _stance_candidates(frame, pos, radius):
-		var id: int = int(candidate)
-		var distance: float = pos.distance_squared_to(frame.positions[id])
-		if distance <= best and (distance < best or target == -1 or id < target) and _contact_in_range(state["map"], pos, frame.positions[id], visual_range, radius) and _stance_valid(state, frame, team, id, pos):
-			best = distance
-			target = id
+	for cell: Array in frame.nearby_target_cells(pos, radius):
+		# An equal bound can still contain a lower-ID target at the same distance.
+		if float(cell[0]) > best:
+			break
+		for id: int in cell[1]:
+			var point: Vector2 = frame.positions[id]
+			var offset: Vector2 = point - pos
+			var distance: float = offset.length_squared()
+			if distance > best or (distance == best and target != -1 and id >= target):
+				continue
+			if not _mount_arc_contains(mount_axis, offset, half_arc):
+				continue
+			if check_contact and not _contact_in_range(state["map"], pos, point, visual_range, radius):
+				continue
+			if _stance_valid(state, frame, team, id, pos):
+				best = distance
+				target = id
 	return target
 
 # Respond to actual damage attribution, never merely to a hostile near an ally.
@@ -15306,21 +15313,14 @@ static func _best_weapon_heading(kind: String, heading: Vector2, delta: Vector2)
 	# Out of all ranges, face the contact rather than preserve a bad angle.
 	return direction if best_score <= 0.0 else best
 
-static func _mount_target(state: Dictionary, frame: COMBAT_FRAME, candidates: Array, mount: Dictionary, pos: Vector2, heading: Vector2, team: int, focus: int) -> int:
+static func _mount_target(state: Dictionary, frame: COMBAT_FRAME, mount: Dictionary, pos: Vector2, heading: Vector2, team: int, focus: int, allow_fallback: bool) -> int:
 	if focus != -1 and frame.positions.has(focus) and mount_can_fire(mount, heading, frame.positions[focus] - pos) and _stance_valid(state, frame, team, focus, pos):
 		return focus
-	var best: float = pow(float(mount["range"]), 2.0)
+	if not allow_fallback:
+		return -1
 	var axis: Vector2 = heading.rotated(deg_to_rad(float(mount["offset"])))
 	var half_arc: float = INF if float(mount["arc"]) >= 360.0 else deg_to_rad(float(mount["arc"]) * 0.5) + EPS
-	var result: int = -1
-	for candidate in candidates:
-		var id: int = int(candidate)
-		var delta: Vector2 = frame.positions[id] - pos
-		var distance: float = delta.length_squared()
-		if distance <= best and (distance < best or result == -1 or id < result) and _mount_arc_contains(axis, delta, half_arc) and _stance_valid(state, frame, team, id, pos):
-			best = distance
-			result = id
-	return result
+	return _nearest_combat_target(state, frame, pos, team, float(mount["range"]), false, INF, axis, half_arc)
 
 # Fixed, hull-size hit disks (world units), independent of screen zoom.
 # The first actual intersection wins; the cursor never supplies a target ID.
@@ -15380,8 +15380,6 @@ static func _direct_weapon_impact(state: Dictionary, frame: COMBAT_FRAME, ship: 
 static func _fire_mounted_weapons(state: Dictionary, frame: COMBAT_FRAME, ship: Dictionary, pos: Vector2, team: int, dt: float, focus: int, allow_fallback: bool, manual_aim: Vector2 = Vector2.INF) -> void:
 	var kind: String = str(ship["kind"])
 	var heading: Vector2 = ship.get("heading", Vector2.UP)
-	var candidates: Array = []
-	var candidates_ready: bool = not allow_fallback
 	var now: float = float(state["elapsed"])
 	var events: Array = ship.get("mounted_shots", [])
 	for i in range(events.size() - 1, -1, -1):
@@ -15413,10 +15411,7 @@ static func _fire_mounted_weapons(state: Dictionary, frame: COMBAT_FRAME, ship: 
 			target = int(ray["target"])
 			endpoint = ray["endpoint"]
 		else:
-			if not candidates_ready:
-				candidates = _stance_candidates(frame, pos, _stance_weapon_range(ship), state, team)
-				candidates_ready = true
-			target = _mount_target(state, frame, candidates, mount, pos, heading, team, focus)
+			target = _mount_target(state, frame, mount, pos, heading, team, focus, allow_fallback)
 			if target == -1:
 				continue
 			endpoint = frame.positions[target]
@@ -23100,11 +23095,13 @@ static func _refresh_reward_defenses(state: Dictionary, dt: float) -> void:
 const CLOAK_DETECTION_RANGE: float = 250.0
 const CLOAK_REVEAL_TIME: float = 5.0
 
-static func _cloud_visible_to_team(state: Dictionary, point: Vector2, team: int) -> bool:
+static func _cloud_visible_to_team(state: Dictionary, point: Vector2, team: int, frame: COMBAT_FRAME = null) -> bool:
 	var map_data: Dictionary = state.get("map", {})
 	var cloud: int = MAP.nebula_at(map_data, point)
 	if cloud < 0:
 		return true
+	if frame != null:
+		return _combat_cloud_witness(state, frame, point, team, cloud)
 	for source in state.get("ships", []):
 		if not source.has("position") or float(source.get("hp", 1.0)) <= EPS:
 			continue
@@ -23117,6 +23114,48 @@ static func _cloud_visible_to_team(state: Dictionary, point: Vector2, team: int)
 		var origin: Vector2 = source["position"]
 		if origin.distance_squared_to(point) <= sight * sight and MAP.nebula_at(map_data, origin) == cloud and MAP.nebula_clear_line(map_data["nebulae"], origin, point, map_data["nebulae"][cloud]):
 			return true
+	return false
+
+# Use the same fine cells for hulls with a live position. A derived combat
+# position or a structure without a hull cannot provide a cloud witness.
+static func _index_combat_cloud_sources(state: Dictionary, frame: COMBAT_FRAME) -> void:
+	if frame.cloud_source_cells_ready:
+		return
+	frame.cloud_source_cells_ready = true
+	for source in state.get("ships", []):
+		if not source.has("position") or float(source.get("hp", 1.0)) <= EPS:
+			continue
+		var origin: Vector2 = source["position"]
+		var cloud: int = MAP.nebula_at(state["map"], origin)
+		if cloud < 0:
+			continue
+		var owner: int = int(source["owner"])
+		var kind: String = str(source["kind"])
+		var factor: float = _player_factor(state, owner, "rank_sensor", 0.10) if military_hull(kind) else 1.0
+		var sight: float = _nebula_ship_sight(sight_radius(kind) * factor)
+		var groups: Dictionary = frame.cloud_source_cells.get_or_add(cloud, {})
+		var cells: Dictionary = groups.get_or_add(_combat_group(state, owner), {})
+		var sources: Array = cells.get_or_add(COMBAT_FRAME.target_cell(origin), [])
+		sources.append([origin, sight * sight])
+
+static func _combat_cloud_witness(state: Dictionary, frame: COMBAT_FRAME, point: Vector2, team: int, cloud: int) -> bool:
+	_index_combat_cloud_sources(state, frame)
+	var groups: Dictionary = frame.cloud_source_cells.get(cloud, {})
+	var clouds: Array = state["map"]["nebulae"]
+	var reach: int = ceili(NEBULA_SHIP_SIGHT_CAP / COMBAT_FRAME.TARGET_CELL_SIZE)
+	var center := COMBAT_FRAME.target_cell(point)
+	var window := Rect2i(center - Vector2i.ONE * reach, Vector2i.ONE * (2 * reach + 1))
+	for group: int in groups:
+		if not _shares_group_vision(state, team, group):
+			continue
+		var cells: Dictionary = groups[group]
+		for cell: Vector2i in cells:
+			if not window.has_point(cell):
+				continue
+			for source: Array in cells[cell]:
+				var origin: Vector2 = source[0]
+				if origin.distance_squared_to(point) <= float(source[1]) and MAP.nebula_clear_line(clouds, origin, point, clouds[cloud]):
+					return true
 	return false
 
 static func ship_visible_to_team(state: Dictionary, ship: Dictionary, team: int, point: Vector2 = Vector2.INF) -> bool:
