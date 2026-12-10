@@ -7820,6 +7820,7 @@ static func _best_mining_chunk(state: Dictionary, ship: Dictionary, teams: Array
 	var here: int = int(ship["at"])
 	var position: Vector2 = ship["position"]
 	var regional: bool = state["map"].has("regions")
+	var local_region: int = REGIONAL_TOPOLOGY.region_at(state["map"], position) if regional and assigned < 0 else -1
 	# Metals take priority over Crystals regardless of distance. Keep the
 	# original field and rock order within each resource for exact ties.
 	for resource: String in MINED_RESOURCES:
@@ -7833,6 +7834,8 @@ static func _best_mining_chunk(state: Dictionary, ship: Dictionary, teams: Array
 		var best_distance: float = INF
 		for index in range(first, end):
 			var field: Dictionary = fields[index]
+			if regional and assigned < 0 and (local_region < 0 or int(field.get("region", -1)) != local_region):
+				continue
 			if not field_plans.has(index):
 				field_plans[index] = _mining_field_plan(state, owner, index, field)
 			var plan: STEP_FRAME.MiningField = field_plans[index]
@@ -18908,6 +18911,15 @@ static func ship_activity(ship: Dictionary) -> ShipActivity:
 	if dest >= 0 and kind not in MILITARY_KINDS:
 		return ShipActivity.MOVING
 	return ShipActivity.IDLE
+
+static func idle_harvesters(state: Dictionary, player: int) -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	for ship in state.get("ships", []):
+		if int(ship.get("owner", 0)) != player or ship.get("kind", "") != "miner":
+			continue
+		if ship_activity(ship) == ShipActivity.IDLE and (autocast_ready(state, ship, "mine") or bool(ship.get("manual_mine", false))):
+			result.append(ship)
+	return result
 
 static func _is_idle_ship(ship: Dictionary) -> bool:
 	return ship_activity(ship) == ShipActivity.IDLE
