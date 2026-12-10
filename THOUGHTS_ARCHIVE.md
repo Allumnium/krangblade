@@ -6,6 +6,7 @@
 
 ## Resolved map observations
 
+- 2026-12-09 - v0.245.1: Crown defaulted to the denser Radial map, hiding Found Station unless Hub or Ring was selected. New Crown games now default to sparse Hub; Radial remains available and Conquest still defaults to Scramble.
 - 2026-12-08 - v0.243.6: Fixed the tendency of large nebulae to survive only at the frontier. A shorter noise wavelength and clearances carved before contour tracing produced 50 interstellar clouds on 14 of 16 seeded maps.
 
 ## Resolved interface observations

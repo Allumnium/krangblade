@@ -1522,9 +1522,9 @@ func _update_map_preview(preview: Control, entries: Dictionary, seed_value: int,
 func _map_layout_picker() -> OptionButton:
 	var picker := OptionButton.new()
 	for layout in MAP.LAYOUTS:
-		picker.add_item(layout + " (Preview)" if layout in ["Hub", "Ring"] else layout)
-	picker.select(0)
-	picker.tooltip_text = "Hub and Ring are experimental regional maps with jump gateways."
+		picker.add_item(layout)
+	picker.select(MAP.LAYOUTS.find(MAP.default_layout_for_mode(RULES.MODE_RTS)))
+	picker.tooltip_text = "Hub and Ring have one star per region and allow stations in unclaimed space."
 	picker.disabled = true
 	return picker
 

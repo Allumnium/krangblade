@@ -69,7 +69,7 @@ Never rearrange these phases or reuse stale cached routes across ownership chang
 
 Found Station stores its canonical target in the hull's unit order. Finished morphs wait in `StepFrame.ready_foundations` until movement and handoffs finish, then authority rechecks each claim before mutating the station roster. This keeps in-frame navigation and service readers on a consistent roster and prevents competing completions from both succeeding.
 
-New Hub and Ring Conquest/Crown skirmishes use the reduced-star variant. The `sparse_skirmish` map marker identifies the generator variant for fog reconstruction; `targeted_station_founding` controls order admission. The variant preserves field IDs, inventories and gates but assigns field access to the single remaining star in each region. Campaign, tutorial and saves without the marker keep their original geography.
+New Hub and Ring Conquest/Crown skirmishes use the reduced-star variant. Crown defaults to Hub; explicitly selecting Radial retains legacy star-only colonization. The `sparse_skirmish` map marker identifies the generator variant for fog reconstruction; `targeted_station_founding` controls order admission. The variant preserves field IDs, inventories and gates but assigns field access to the single remaining star in each region. Campaign, tutorial and saves without the marker keep their original geography.
 
 ## State ownership and lifecycle
 

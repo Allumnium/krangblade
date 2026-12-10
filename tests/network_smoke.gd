@@ -128,7 +128,12 @@ func _roster_changed() -> void:
 			if not color_requested:
 				color_requested = true
 				session.call("choose_game_mode", game_mode)
-				session.call("choose_map_layout", preset)
+				if mode == "regional-crown" and expected_players == 2:
+					if session.get("map_layout") != preset:
+						_fail("Hosted Crown did not default to Hub.")
+						return
+				else:
+					session.call("choose_map_layout", preset)
 				var prior_seed: int = int(session.get("lobby_map_seed"))
 				session.call("choose_map_setting", "map_knowledge", MAP.MAP_UNEXPLORED)
 				var unexplored_seed: int = int(session.get("lobby_map_seed"))
@@ -160,6 +165,7 @@ func _roster_changed() -> void:
 		if role == "host":
 			if not color_requested:
 				color_requested = true
+				session.call("choose_map_layout", _expected_layout())
 				session.call("choose_lobby_seed", 827)
 				session.call("choose_map_setting", "research_mode", "Shared")
 				if session.get("map_settings").has("research_mode"):
