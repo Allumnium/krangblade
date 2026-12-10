@@ -1,6 +1,6 @@
 # Solarchy — active thoughts
 
-- Adaptive music experiment: Related Suno covers retain musical identity by ear (user confirmed), but source and covers have differing durations. Do not treat them as synchronized layers. Test horizontal crossfades at musical phrase boundaries after measuring beat maps; only introduce independently rendered or verified synchronized vertical stems. Three MP3 downloads await explicit Suno credit approval.
+- Adaptive music experiment: Related Suno covers retain musical identity by ear (user confirmed), but source and covers have differing durations. Do not treat them as synchronized layers. Test horizontal crossfades at musical phrase boundaries after measuring beat maps; only introduce independently rendered or verified synchronized vertical stems. All three approved MP3s are uploaded; v0.247.1 matches the actual em-dash filenames and adds import sidecars and real-resource switching assertions. Audible transitions remain unverified.
 
 Observations and proposals are not approved work; agreed tasks belong in [TODO.md](TODO.md). [THOUGHTS_ARCHIVE.md](THOUGHTS_ARCHIVE.md) preserves resolved observations, superseded designs and consolidated version history. Older notes below can still contain useful open questions; their historical version and validation status do not describe current main.
 

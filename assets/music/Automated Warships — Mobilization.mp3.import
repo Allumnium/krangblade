@@ -1,0 +1,19 @@
+[remap]
+
+importer="mp3"
+type="AudioStreamMP3"
+uid="uid://b8fh4m5r2q7pc"
+path="res://.godot/imported/Automated Warships — Mobilization.mp3-1d3bd860c5ce37c39b73c61f39ac5cc6.mp3str"
+
+[deps]
+
+source_file="res://assets/music/Automated Warships — Mobilization.mp3"
+dest_files=["res://.godot/imported/Automated Warships — Mobilization.mp3-1d3bd860c5ce37c39b73c61f39ac5cc6.mp3str"]
+
+[params]
+
+loop=false
+loop_offset=0
+bpm=0
+beat_count=0
+bar_beats=4
