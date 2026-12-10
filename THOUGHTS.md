@@ -1674,3 +1674,5 @@ A running log of potential issues, UX improvements and gameplay ideas noticed du
 - v0.251.2: Industry base yield reduced 5→1; legacy Industry shares the rate. Music minor skirmishes and station proximity no longer trigger Combat via war bonuses; station damage and multiple losses remain crisis exceptions. Predictive alignment unchanged. Playtest tuning pending.
 
 - v0.251.3: User reports excessive max zoom; halve close-up scale (60%→30% viewport width). Middle double-click toggles endpoints using logarithmic midpoint, centers clicked world point on zoom-in and whole map on zoom-out; normal middle drag and wheel preserved. Direct piloting input unchanged. Visual playtest pending.
+
+- v0.251.4: Increase crystal-bearing field share from 3–20% to 10–35%, guaranteed regional belts from 8% to 20%; preserve total ore and ordinary metal-only orbital belts. Restrict unassigned mining searches to current physical region; explicit assignments and delivery routing unchanged. Idle warning derives from owned idle mining-enabled hulls, not a new replicated field. Playtest pending.

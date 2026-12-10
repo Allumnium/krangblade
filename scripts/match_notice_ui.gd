@@ -11,6 +11,9 @@ const TACTICAL_BELL_MS: int = 30000
 const ROUTINE_BELL_MS: int = 60000
 const MILESTONE_BELL_MS: int = 120000
 var tactical_hit_rects: Array[Dictionary] = []
+var idle_warning: Button
+var idle_targets: Array[Dictionary] = []
+var idle_cursor: int = 0
 var match_chat_edit: LineEdit
 var match_chat_panel: PanelContainer
 var match_chat_log: RichTextLabel
@@ -63,7 +66,21 @@ func build(canvas: Control, overlay: Control, session_node: Node, header: float,
 	match_chat_edit.max_length = 250
 	match_chat_content.add_child(match_chat_edit)
 	match_chat_panel.hide()
+	idle_warning = Button.new()
+	idle_warning.z_index = 6
+	idle_warning.focus_mode = Control.FOCUS_NONE
+	idle_warning.add_theme_color_override("font_color", Color("#ffb16b"))
+	idle_warning.add_theme_font_size_override("font_size", 13)
+	idle_warning.pressed.connect(_jump_idle_harvester)
+	map_canvas.add_child(idle_warning)
+	idle_warning.hide()
 
+func _jump_idle_harvester() -> void:
+	if idle_targets.is_empty():
+		return
+	var ship: Dictionary = idle_targets[idle_cursor % idle_targets.size()]
+	idle_cursor = (idle_cursor + 1) % idle_targets.size()
+	jump_location.call({"point": ship["position"], "target": ship["id"]})
 
 func attach_minimap(control: Control, timer: Control = null) -> void:
 	minimap = control
@@ -79,7 +96,7 @@ func is_open() -> bool:
 	return is_built() and match_chat_panel.visible
 
 func contains_point(point: Vector2) -> bool:
-	return is_open() and match_chat_panel.get_global_rect().has_point(point)
+	return (is_open() and match_chat_panel.get_global_rect().has_point(point)) or (is_instance_valid(idle_warning) and idle_warning.visible and idle_warning.get_global_rect().has_point(point))
 
 func open(state: Dictionary, alerts: Dictionary) -> void:
 	sync_history(state, alerts)
@@ -108,6 +125,10 @@ func layout() -> void:
 		return
 	var width: float = _notification_width()
 	var bottom: float = _notification_bottom()
+	if is_instance_valid(idle_warning) and idle_warning.visible:
+		idle_warning.size = Vector2(width, 26.0)
+		idle_warning.position = Vector2(_notification_left(), bottom - idle_warning.size.y)
+		bottom -= idle_warning.size.y + 4.0
 	var height: float = minf(300.0, maxf(80.0, bottom - header_height - 12.0))
 	match_chat_panel.size = Vector2(width, height)
 	match_chat_panel.position = Vector2(_notification_left(), bottom - match_chat_panel.size.y)
@@ -228,6 +249,12 @@ func post_campaign_message(chapter: int, message: Dictionary) -> void:
 func sync_history(state: Dictionary, alerts: Dictionary) -> void:
 	if not is_instance_valid(match_chat_panel) or str(session.get("phase")) != "match" or state.is_empty():
 		return
+	idle_targets = ECONOMY.idle_harvesters(state, int(local_player.call()))
+	idle_warning.text = "Warning: %d idle harvesters" % idle_targets.size()
+	var was_visible: bool = idle_warning.visible
+	idle_warning.visible = not idle_targets.is_empty()
+	if was_visible != idle_warning.visible:
+		layout()
 	var now: int = Time.get_ticks_msec()
 	var current: Dictionary = {}
 	var incoming: Array[Dictionary] = []
@@ -334,6 +361,8 @@ func draw(font: Font) -> void:
 	if is_instance_valid(match_chat_panel) and match_chat_panel.visible:
 		return
 	var bottom: float = _notification_bottom()
+	if is_instance_valid(idle_warning) and idle_warning.visible:
+		bottom -= idle_warning.size.y + 4.0
 	var width: float = _notification_width() - 12.0
 	var left: float = _notification_left() + 4.0
 	var now: int = Time.get_ticks_msec()

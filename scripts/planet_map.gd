@@ -69,7 +69,7 @@ const STAR_EDGE_BELT_RADII: float = 4.0
 const STAR_SITE_CHANCE: float = 0.30
 const ASTEROID_SITE_CHANCE: float = 0.35
 const ASTEROID_ORBIT_STEP: float = 1.0
-const MAX_CRYSTAL_SHARE: float = 0.2
+const MAX_CRYSTAL_SHARE: float = 0.35
 const NEBULA_STAR_CLEARANCE: float = 0.30
 const NEBULA_HOME_CLEARANCE: float = 0.46
 const NEBULA_MIN_AREA: float = 0.09
@@ -604,7 +604,7 @@ static func _seed_crystal_deposit(field: Dictionary) -> void:
 	var chunks: Array = (field["chunks"] as Array).filter(func(chunk: Dictionary) -> bool: return chunk["resource"] != "")
 	if chunks.size() < 2:
 		return
-	const FALLBACK_SHARE: float = 0.08
+	const FALLBACK_SHARE: float = 0.20
 	var crystal_count: int = clampi(roundi(float(chunks.size()) * FALLBACK_SHARE), 1, chunks.size() - 1)
 	var totals: Dictionary = {"Metals": 0.0, "Crystals": 0.0}
 	for index in range(chunks.size()):
@@ -1062,9 +1062,9 @@ static func _populate_field(field: Dictionary, rng: RandomNumberGenerator) -> vo
 		count = rng.randi_range(ORBIT_ROCK_MIN, ORBIT_ROCK_MAX) if orbital else (rng.randi_range(RANDOM_FIELD_ROCK_MIN, RANDOM_FIELD_ROCK_MAX) if patch else rng.randi_range(32, 44))
 	var profile: float = rng.randf()
 	# Seeded variety: some pure-metal fields, and other fields containing
-	# between 3% and 20% crystals by initial tonnage (not just rock count).
+	# between 10% and 35% crystals by initial tonnage (not just rock count).
 	# Antimatter keeps its separate inventory and concentration.
-	var crystal_share: float = 0.0 if profile < 0.15 or special else rng.randf_range(0.03, MAX_CRYSTAL_SHARE)
+	var crystal_share: float = 0.0 if profile < 0.15 or special else rng.randf_range(0.10, MAX_CRYSTAL_SHARE)
 	if orbital:
 		crystal_share = 0.0
 	var crystal_count: int = ceili(count * crystal_share)
