@@ -433,6 +433,12 @@ func _run() -> void:
 	assert(director.affine_seek(0.0, 191.92, 191.6, sleeping_foundry, true, affine_fallback) == affine_fallback)
 	assert(director.affine_seek(60.0, 191.6, 191.92, {}, false, affine_fallback) == affine_fallback)
 	# Alignment uses proportional fallback and reversible measured landmarks.
+	var local_entry: Dictionary = {"durations": [180.0, 182.0], "landmarks": [[42.0, 43.0, 0.8, 0.1]]}
+	var local_seek: Dictionary = director.predictive_seek(40.0, 180.0, 182.0, local_entry, false, 2.0, 6.0)
+	assert(local_seek["mode"] == "predictive" and is_equal_approx(float(local_seek["position"]), 41.0) and is_equal_approx(float(local_seek["fade"]), 4.0))
+	assert(is_equal_approx(float(director.predictive_seek(41.0, 182.0, 180.0, local_entry, true, 2.0, 6.0)["position"]), 40.0))
+	assert(director.predictive_seek(40.0, 180.0, 182.0, local_entry, false, 1.0, 6.0).is_empty())
+	assert(director.predictive_seek(40.0, 170.0, 182.0, local_entry, false, 2.0, 6.0).is_empty())
 	var alignment_entry: Dictionary = {"confidence": 0.9, "durations": [180.0, 182.0], "anchors": [[10.0, 11.0], [70.0, 73.0], [130.0, 132.0]]}
 	assert(is_equal_approx(float(director.aligned_seek(72.0, 180.0, 182.0, {})["position"]), 72.8))
 	assert(is_equal_approx(float(director.aligned_seek(40.0, 180.0, 182.0, alignment_entry)["position"]), 42.0))
@@ -487,7 +493,7 @@ func _run() -> void:
 	director.intensity = 2
 	director._advance_playback(director.MIN_TRACK_SECONDS)
 	assert(director.playing_level == 2 and director._fade >= 0.0)
-	assert(director._last_alignment_mode in ["proportional", "measured", "affine"])
+	assert(director._last_alignment_mode in ["proportional", "measured", "affine", "predictive"])
 	director._advance_playback(director.FADE_SECONDS)
 	assert(director._last_track == director.family_path(first_family, 2))
 	director.intensity = 5

@@ -24,6 +24,12 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends ffmpeg
           ffmpeg -version
+      - uses: actions/cache@v4
+        with:
+          path: .music-alignment-cache
+          key: music-local-v1-${{ runner.os }}-${{ hashFiles('tools/audio/analyze_music_alignment.py') }}-${{ github.sha }}
+          restore-keys: |
+            music-local-v1-${{ runner.os }}-${{ hashFiles('tools/audio/analyze_music_alignment.py') }}-
       - name: Measure cover timing
         run: python tools/audio/analyze_music_alignment.py
       - uses: actions/upload-artifact@v4

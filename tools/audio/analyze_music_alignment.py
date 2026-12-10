@@ -5,6 +5,10 @@ Requires numpy, scipy and ffmpeg. No paid services or asset mutations.
 Run from repository root: python tools/audio/analyze_music_alignment.py
 """
 import argparse
+import hashlib
+import os
+import tempfile
+import scipy
 import itertools
 import json
 import pathlib
@@ -204,6 +208,111 @@ def affine_fit(first, second):
             "reason": "passes affine gate" if accepted else "inconsistent or insufficient timing evidence"}
 
 
+def predictive(first, second):
+    """Local 6-second windows centered on prospective fade midpoints.
+    Independent subwindows reject drift/ambiguous repeated phrases. No global
+    affine acceptance requirement; both directions use the same landmarks.
+    """
+    da, a, fa, aa = first
+    db, b, fb, ab = second
+    points = []
+    half = 30
+    for center in range(half, len(a)-half, 10):
+        ix = np.arange(center-half, center+half)
+        if aa[ix].mean() < .65:
+            continue
+        expected = round(center * db / da)
+        candidates = np.arange(max(half, expected-100), min(len(b)-half, expected+101))
+        if len(candidates) < 5:
+            continue
+        iy = candidates[:, None] + np.arange(-half, half)
+        def scores(x, y):
+            av = a[x] - a[x].mean(axis=0)
+            bv = b[y] - b[y].mean(axis=1, keepdims=True)
+            harmonic = np.einsum("ij,kij->k", av, bv) / np.maximum(np.linalg.norm(av)*np.linalg.norm(bv, axis=(1,2)), 1e-8)
+            ar = fa[x] - fa[x].mean()
+            br = fb[y] - fb[y].mean(axis=1, keepdims=True)
+            rhythm = (br @ ar) / np.maximum(np.linalg.norm(ar)*np.linalg.norm(br, axis=1), 1e-8)
+            return .85*harmonic + .15*rhythm
+        score = scores(ix, iy)
+        score[ab[iy].mean(axis=1) < .65] = -1
+        k = int(np.argmax(score))
+        distant = np.abs(candidates-candidates[k]) >= 5
+        runner = max(score[distant], default=1.)
+        if score[k] < .48 or score[k]-runner < .045:
+            continue
+        # Check both halves independently near the candidate. Require local
+        # timing agreement within 200ms instead of extrapolating a global fit.
+        nearby = np.abs(candidates-candidates[k]) <= 5
+        left = scores(ix[:half], iy[nearby,:half])
+        right = scores(ix[half:], iy[nearby,half:])
+        local = candidates[nearby]
+        lk, rk = int(np.argmax(left)), int(np.argmax(right))
+        drift = max(abs(local[lk]-candidates[k]), abs(local[rk]-candidates[k]), abs(local[lk]-local[rk]))*STEP
+        if drift > .20001 or min(left[lk],right[rk]) < .35:
+            continue
+        points.append([round(center*STEP,3), round(float(candidates[k])*STEP,3), round(float(score[k]),3), round(float(drift),3)])
+    def availability(axis, horizon):
+        # An immediate fade of 2*horizon centers at the future landmark;
+        # runtime uses a shorter fade if the landmark is closer.
+        positions = np.arange(0, (da,db)[axis], .1)
+        covered = np.zeros(len(positions), dtype=bool)
+        for point in points:
+            lead = point[axis]-positions
+            covered |= (lead >= .25) & (lead <= horizon)
+        return round(float(covered.mean()),3) if len(positions) else 0.
+    return {"durations":[round(da,3),round(db,3)],"landmarks":points,
+            "availability_2s":[availability(i,2) for i in range(2)],
+            "availability_4s":[availability(i,4) for i in range(2)]}
+
+
+def digest(path):
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+class AnalysisCache:
+    def __init__(self, root, namespace):
+        self.root = root / namespace
+        self.root.mkdir(parents=True, exist_ok=True)
+        self.stats = {"feature_hits":0,"feature_misses":0,"pair_hits":0,"pair_misses":0}
+
+    def feature(self, path, key):
+        dest = self.root / (key + ".npz")
+        try:
+            with np.load(dest, allow_pickle=False) as z:
+                result = (float(z["duration"]), z["chroma"], z["flux"], z["active"])
+            if result[1].ndim != 2 or result[1].shape[1] != 12 or len(result[1]) != len(result[2]) or len(result[1]) != len(result[3]):
+                raise ValueError("invalid feature shape")
+            self.stats["feature_hits"] += 1
+            return result
+        except (OSError, ValueError, KeyError, EOFError):
+            result = features(path)
+            self.stats["feature_misses"] += 1
+            with tempfile.NamedTemporaryFile(dir=self.root, suffix=".npz", delete=False) as tmp:
+                np.savez_compressed(tmp, duration=result[0], chroma=result[1], flux=result[2], active=result[3])
+                name = tmp.name
+            os.replace(name, dest)
+            return result
+
+    def pair(self, keys, compute):
+        dest = self.root / ("pair-" + "-".join(keys) + ".json")
+        try:
+            result = json.loads(dest.read_text())
+            if not all(k in result for k in ("dtw","affine","predictive")):
+                raise ValueError("invalid pair")
+            self.stats["pair_hits"] += 1
+            return result
+        except (OSError, ValueError, TypeError):
+            result = compute()
+            self.stats["pair_misses"] += 1
+            with tempfile.NamedTemporaryFile(dir=self.root, mode="w", delete=False) as tmp:
+                json.dump(result, tmp, allow_nan=False)
+                name = tmp.name
+            os.replace(name, dest)
+            return result
+
+
 def self_test():
     rng = np.random.default_rng(19)
     # A distinctive sequence with a known 1.2-second delay.
@@ -231,7 +340,17 @@ def self_test():
     inconsistent = np.vstack([delayed[:600],seq[600:]])
     bad = affine_fit((120.,seq,z,active2),(120.,inconsistent,z,active2))
     assert not bad["accepted"], bad
-    print("Synthetic delay, ambiguity and affine consistency checks passed")
+    local = predictive((120.,seq,z,active2),(120.,delayed,z,active2))
+    assert local["landmarks"] and abs(np.median([y-x for x,y,_,_ in local["landmarks"]])-1.2) < .15, local
+    assert not predictive((40.,flat,zeros,active),(40.,flat,zeros,active))["landmarks"]
+    with tempfile.TemporaryDirectory() as root:
+        cache = AnalysisCache(pathlib.Path(root), "test")
+        value = {"dtw": {}, "affine": {}, "predictive": {}}
+        assert cache.pair(["a","b"], lambda: value) == value
+        assert cache.pair(["a","b"], lambda: None) == value
+        assert cache.pair(["a","c"], lambda: value) == value
+        assert cache.stats["pair_hits"] == 1 and cache.stats["pair_misses"] == 2
+    print("Synthetic delay, ambiguity, affine, local landmark and cache checks passed")
 
 
 def main():
@@ -239,24 +358,32 @@ def main():
     parser.add_argument("--music-dir", type=pathlib.Path, default=pathlib.Path("assets/music"))
     parser.add_argument("--output", type=pathlib.Path, default=pathlib.Path("music-alignment-report.json"))
     parser.add_argument("--self-test", action="store_true")
+    parser.add_argument("--cache-dir", type=pathlib.Path, default=pathlib.Path(".music-alignment-cache"))
     args = parser.parse_args()
     self_test()
     if args.self_test:
         return
-    report = {"maps": {}, "pairs": {}, "affine_pairs": {}, "synchronized": {}}
+    fingerprint = hashlib.sha256(pathlib.Path(__file__).read_bytes() + np.__version__.encode() + scipy.__version__.encode() + subprocess.check_output(["ffmpeg","-version"])).hexdigest()
+    cache = AnalysisCache(args.cache_dir, fingerprint)
+    report = {"maps": {}, "pairs": {}, "affine_pairs": {}, "synchronized": {}, "predictive": {}, "asset_hashes": {}}
     for path in sorted(args.music_dir.glob("* — Peace.mp3")):
         family = path.name.removesuffix(" — Peace.mp3")
         files = [args.music_dir / f"{family} — {tier}.mp3" for tier in TIERS]
         if not all(f.is_file() for f in files):
             continue
-        data = [features(f) for f in files]
+        keys = [digest(f) for f in files]
+        report["asset_hashes"][family] = keys
+        data = [cache.feature(f,k) for f,k in zip(files,keys)]
+        report["predictive"][family] = {}
         pairs = {}
         affine_pairs = {}
         accepted = {}
         for i, j in itertools.combinations(range(3), 2):
             key = f"{i+1}:{j+1}"
-            entry = align(data[i], data[j])
-            affine = affine_fit(data[i], data[j])
+            measured = cache.pair([keys[i], keys[j]], lambda: {"dtw":align(data[i],data[j]),"affine":affine_fit(data[i],data[j]),"predictive":predictive(data[i],data[j])})
+            entry, affine, local = measured["dtw"], measured["affine"], measured["predictive"]
+            report["predictive"][family][key] = local
+            print(f"{family} {key}: local landmarks={len(local['landmarks'])} availability_2s={local['availability_2s']} availability_4s={local['availability_4s']}", flush=True)
             affine_pairs[key] = affine
             print(f"{family} {key}: affine={json.dumps(affine, separators=(chr(44), chr(58)))}", flush=True)
             pairs[key] = entry
@@ -285,7 +412,10 @@ def main():
             report["maps"][family] = accepted
     if not report["pairs"]:
         raise SystemExit("No complete music families found")
+    report["cache"] = cache.stats
+    print("CACHE_STATS=" + json.dumps(cache.stats), flush=True)
     args.output.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    print("PREDICTIVE_MAPS=" + json.dumps(report["predictive"], ensure_ascii=False, separators=(",", ":")), flush=True)
     print("SYNC_FAMILIES=" + json.dumps(report["synchronized"], ensure_ascii=False, separators=(",", ":")), flush=True)
     print("RUNTIME_MAPS=" + json.dumps(report["maps"], ensure_ascii=False, separators=(",", ":")), flush=True)
 
