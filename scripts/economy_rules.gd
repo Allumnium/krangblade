@@ -7652,8 +7652,12 @@ static func command_miners(state: Dictionary, player: int, ids: Array, field_ind
 		return false
 	if field_index >= 0 and not _miners_can_work_field(state, player, selected, field_index, chunk_id):
 		return false
+	var dispatch := STEP_FRAME.MiningDispatch.new()
+	var cache: Dictionary = {"mining_dispatch": dispatch}
 	for ship in selected:
-		_reassign_miner(state, ship, field_index, chunk_id)
+		_reassign_miner(state, ship, field_index, chunk_id, cache)
+		if dispatch.claims_ready:
+			dispatch.refresh_claim(ship)
 	return true
 
 static func _selected_owned_miners(state: Dictionary, player: int, ids: Array) -> Array:
@@ -7701,7 +7705,7 @@ static func _miners_can_work_field(state: Dictionary, player: int, selected: Arr
 			return false
 	return true
 
-static func _reassign_miner(state: Dictionary, ship: Dictionary, field_index: int, chunk_id: int) -> void:
+static func _reassign_miner(state: Dictionary, ship: Dictionary, field_index: int, chunk_id: int, cache: Dictionary) -> void:
 	ship.erase("depot_pickup")
 	_cancel_salvage_order(ship)
 	_clear_tactical_order(ship)
@@ -7734,7 +7738,7 @@ static func _reassign_miner(state: Dictionary, ship: Dictionary, field_index: in
 	# Explicit retargets with room in the hold replace delivery and old
 	# outbound routes immediately, without moving or discarding carried ore.
 	# Use the normal access, policy and storage checks for the chosen rock.
-	var best: Dictionary = _best_mining_chunk(state, ship, planet_teams(state), {}, field_index, chunk_id)
+	var best: Dictionary = _best_mining_chunk(state, ship, planet_teams(state), cache, field_index, chunk_id)
 	if not best.is_empty():
 		_assign_mining_chunk(state, ship, int(best["field"]), int(best["anchor"]), best["chunk"])
 		ship["mining_active"] = false
@@ -7776,127 +7780,165 @@ static func _validate_mining_assignment(state: Dictionary, ship: Dictionary) -> 
 	if not preferred_usable:
 		ship["assigned_chunk"] = -1
 
-# Count live reservations across all empires, including ships en route.
-# Read current hull state once per search; do not cache stale claims.
+# Read-only count of live reservations across all empires.
 static func mining_claim_counts(state: Dictionary, excluded_id: int = -1) -> Dictionary:
 	var counts: Dictionary = {}
 	for miner in state["ships"]:
-		if int(miner.get("id", -1)) == excluded_id or miner.get("kind", "") != "miner" or miner.get("mining_mode", "") not in ["approach", "outbound", "mining"]:
+		if int(miner.get("id", -1)) == excluded_id:
 			continue
-		var key := Vector2i(int(miner.get("field", -1)), int(miner.get("chunk", -1)))
-		if key.x >= 0 and key.y >= 0:
+		var key: Vector2i = STEP_FRAME.MiningDispatch.claim_for(miner)
+		if key != STEP_FRAME.MiningDispatch.NO_CLAIM:
 			counts[key] = int(counts.get(key, 0)) + 1
 	return counts
 
-# Warehouse headroom less the miner's existing load of this ore.
-static func _mining_storage_room(state: Dictionary, ship: Dictionary, resource: String) -> float:
+# Warehouse headroom is live. The depot geometry can be reused because both
+# ores share each owner's station storage, independent of the chosen berth.
+static func _mining_storage_headroom(state: Dictionary, owner: int, resource: String) -> float:
 	var room: float = 0.0
 	for system in state["planets"]:
-		if int(system["owner"]) == int(ship["owner"]) and has_station(system):
+		if int(system["owner"]) == owner and has_station(system):
 			room += storage_capacity(system, resource) - float(system["stock"].get(resource, 0.0))
-	return maxf(0.0, room - float(ship.get("cargo", {}).get(resource, 0.0)))
+	return room
+
+static func _mining_storage_room(state: Dictionary, ship: Dictionary, resource: String) -> float:
+	return maxf(0.0, _mining_storage_headroom(state, int(ship["owner"]), resource) - float(ship.get("cargo", {}).get(resource, 0.0)))
 
 static func _best_mining_chunk(state: Dictionary, ship: Dictionary, teams: Array[int], cache: Dictionary, assigned: int, preferred: int, profile: Dictionary = {}) -> Dictionary:
 	var fields: Array = state["map"].get("fields", [])
+	var dispatch: STEP_FRAME.MiningDispatch = cache.get("mining_dispatch")
+	if dispatch == null:
+		dispatch = STEP_FRAME.MiningDispatch.new()
+	dispatch.begin_claims(state["ships"])
 	var owner: int = int(ship["owner"])
 	var team: int = _combat_group(state, owner)
-	var detailed_profile: bool = bool(profile.get("_detail", false))
-	var claims: Dictionary = mining_claim_counts(state, int(ship.get("id", -1)))
-	var best_distance: float = INF
-	var best: Dictionary = {}
-	var path_usec: int = 0
-	var depot_usec: int = 0
-	var scoring_usec: int = 0
-	var storage_room: Dictionary = {}
+	var own_claim: Vector2i = dispatch.claims_by_hull.get(int(ship.get("id", -1)), STEP_FRAME.MiningDispatch.NO_CLAIM)
+	var field_plans: Dictionary = dispatch.fields_by_owner.get_or_add(owner, {})
 	var minimum_room: float = EPS if bool(ship.get("manual_mine", false)) else minf(MINER_AUTO_TRIP_ROOM, cargo_free(ship))
-	for resource in MINED_RESOURCES:
-		var room: float = _mining_storage_room(state, ship, resource)
-		storage_room[resource] = room if room + EPS >= minimum_room else 0.0
-	var best_priority: int = 2
-	for i in range(fields.size()):
-		if assigned >= 0 and i != assigned:
+	var first: int = maxi(0, assigned)
+	var end: int = mini(assigned + 1, fields.size()) if assigned >= 0 else fields.size()
+	var detailed: bool = bool(profile.get("_detail", false))
+	var here: int = int(ship["at"])
+	var position: Vector2 = ship["position"]
+	var regional: bool = state["map"].has("regions")
+	# Metals take priority over Crystals regardless of distance. Keep the
+	# original field and rock order within each resource for exact ties.
+	for resource: String in MINED_RESOURCES:
+		if not mining_resource_allowed(ship, resource):
 			continue
-		var field: Dictionary = fields[i]
-		var candidate_key: String = "mine:candidates:%d:%d" % [owner, i]
-		if not cache.has(candidate_key):
-			var field_resources: Array[String] = []
-			if discovered(state, owner, "fields", i):
-				field_resources = _mining_resources(state, owner, i)
-			var field_chunks: Array = []
-			for chunk in field.get("chunks", []):
-				if field_resources.has(str(chunk["resource"])) and float(chunk["remaining"]) > EPS:
-					field_chunks.append(chunk)
-			cache[candidate_key] = {"resources": field_resources, "chunks": field_chunks}
-		var field_candidates: Dictionary = cache[candidate_key]
-		var resources: Array[String] = field_candidates["resources"]
-		if resources.is_empty():
+		var headroom: float = _mining_storage_headroom(state, owner, resource)
+		var room: float = headroom - float(ship.get("cargo", {}).get(resource, 0.0))
+		if headroom <= EPS or room <= EPS or room + EPS < minimum_room:
 			continue
-		# Cached references retain original order; live depletion is checked
-		# each search because earlier hulls may consume the same rock.
-		var eligible_chunks: Array = []
-		for chunk in field_candidates["chunks"]:
-			if not mining_resource_allowed(ship, str(chunk["resource"])) or float(storage_room.get(chunk["resource"], 0.0)) <= EPS:
+		var best: Dictionary = {}
+		var best_distance: float = INF
+		for index in range(first, end):
+			var field: Dictionary = fields[index]
+			if not field_plans.has(index):
+				field_plans[index] = _mining_field_plan(state, owner, index, field)
+			var plan: STEP_FRAME.MiningField = field_plans[index]
+			var ore: STEP_FRAME.MiningOre = plan.ore_by_resource.get(resource)
+			if ore == null:
 				continue
-			if preferred >= 0 and int(chunk["id"]) != preferred:
+			var path_started: int = Time.get_ticks_usec() if detailed else 0
+			var anchor: int = _mining_dispatch_anchor(state, teams, team, here, plan, cache)
+			if detailed:
+				_profile_stage(profile, "Miner access path", path_started)
+			if anchor < 0:
 				continue
-			if int(claims.get(Vector2i(i, int(chunk["id"])), 0)) >= MAX_MINERS_PER_ASTEROID:
+			var depot_started: int = Time.get_ticks_usec() if detailed else 0
+			var depot: Vector2 = _mining_dispatch_depot(state, ship, teams, team, anchor, resource, cache, field["position"], plan)
+			if detailed:
+				_profile_stage(profile, "Miner depot search", depot_started)
+			if not depot.is_finite():
 				continue
-			if float(chunk["remaining"]) <= EPS:
-				continue
-			eligible_chunks.append(chunk)
-		if eligible_chunks.is_empty():
-			continue
-		var access_key: String = "mine:access:%d" % i
-		if not cache.has(access_key):
-			cache[access_key] = field_access_systems(state["map"], field)
-		# Access anchors are eligibility metadata, never flight waypoints.
-		var entrances: Array = cache[access_key].duplicate()
-		var here: int = int(ship["at"])
-		if entrances.has(here):
-			entrances.erase(here)
-			entrances.push_front(here)
-		var reachable_anchor: int = -1
-		for anchor in entrances:
-			var path_started: int = Time.get_ticks_usec() if detailed_profile else 0
-			var path: Array[int] = _mining_path(state, teams, team, int(ship["at"]), anchor, cache)
-			if detailed_profile:
-				path_usec += Time.get_ticks_usec() - path_started
-			if not path.is_empty():
-				reachable_anchor = anchor
+			# Each distance to the rock bounds is a lower bound on its own
+			# leg in clear space. Gate travel can cross the void at a lower cost.
+			if not regional and is_finite(best_distance):
+				var bounds_cost: float = position.distance_to(position.clamp(ore.lower, ore.upper)) + depot.distance_to(depot.clamp(ore.lower, ore.upper))
+				if bounds_cost >= best_distance:
+					continue
+			var scoring_started: int = Time.get_ticks_usec() if detailed else 0
+			var pick: Array = _score_mining_rocks(state, owner, position, depot, ore, dispatch.counts, own_claim, preferred, best_distance, best.is_empty(), regional)
+			if detailed:
+				_profile_stage(profile, "Miner candidate distances", scoring_started)
+			if not pick.is_empty():
+				best_distance = pick[1]
+				best = {"field": index, "chunk": ore.chunks[pick[0]], "anchor": anchor}
+		if not best.is_empty():
+			return best
+	return {}
+
+static func _mining_field_plan(state: Dictionary, owner: int, index: int, field: Dictionary) -> STEP_FRAME.MiningField:
+	var plan := STEP_FRAME.MiningField.new()
+	if not discovered(state, owner, "fields", index):
+		return plan
+	for resource in _mining_resources(state, owner, index):
+		plan.ore_by_resource[resource] = STEP_FRAME.MiningOre.new()
+	for chunk in field.get("chunks", []):
+		var ore: STEP_FRAME.MiningOre = plan.ore_by_resource.get(chunk["resource"])
+		if ore != null and float(chunk["remaining"]) > EPS:
+			ore.add(chunk, index)
+	for resource in plan.ore_by_resource.keys():
+		if plan.ore_by_resource[resource].chunks.is_empty():
+			plan.ore_by_resource.erase(resource)
+	if not plan.ore_by_resource.is_empty():
+		plan.entrances = field_access_systems(state["map"], field)
+	return plan
+
+static func _mining_dispatch_anchor(state: Dictionary, teams: Array[int], team: int, here: int, plan: STEP_FRAME.MiningField, cache: Dictionary) -> int:
+	if plan.anchors_by_origin.has(here):
+		return plan.anchors_by_origin[here]
+	var anchor: int = -1
+	if plan.entrances.has(here) and not _mining_path(state, teams, team, here, here, cache).is_empty():
+		anchor = here
+	else:
+		for entrance in plan.entrances:
+			if entrance != here and not _mining_path(state, teams, team, here, entrance, cache).is_empty():
+				anchor = entrance
 				break
-		if reachable_anchor < 0:
+	plan.anchors_by_origin[here] = anchor
+	return anchor
+
+static func _mining_dispatch_depot(state: Dictionary, ship: Dictionary, teams: Array[int], team: int, anchor: int, resource: String, cache: Dictionary, center: Vector2, plan: STEP_FRAME.MiningField) -> Vector2:
+	if center.is_finite() and plan.depot_checked:
+		return plan.depot_position
+	# The caller already tested live empire storage. Allow full depots here
+	# to share the same geometry across ore types and across stock changes.
+	var depot: int = _mining_depot(state, ship, teams, team, anchor, resource, cache, center, true)
+	var point: Vector2 = station_position(state, depot, float(state["elapsed"])) if depot >= 0 else Vector2.INF
+	if center.is_finite():
+		plan.depot_checked = true
+		plan.depot_position = point
+	return point
+
+static func _score_mining_rocks(state: Dictionary, owner: int, position: Vector2, depot: Vector2, ore: STEP_FRAME.MiningOre, counts: Dictionary, own_claim: Vector2i, preferred: int, best_distance: float, accept_first: bool, regional: bool) -> Array:
+	if ore.return_depot != depot:
+		ore.return_depot = depot
+		ore.return_costs.resize(ore.chunks.size())
+		ore.return_costs.fill(-1.0)
+	var best_slot: int = -1
+	for slot in range(ore.chunks.size()):
+		var chunk: Dictionary = ore.chunks[slot]
+		if preferred >= 0 and int(chunk["id"]) != preferred:
 			continue
-		# Field-center depot selection and rock scoring do not depend on
-		# the access anchor; equal scores retain the first reachable one.
-		var depots: Dictionary = {}
-		var depot_positions: Dictionary = {}
-		for resource in resources:
-			var depot_started: int = Time.get_ticks_usec() if detailed_profile else 0
-			var depot_index: int = _mining_depot(state, ship, teams, team, reachable_anchor, resource, cache, field["position"])
-			depots[resource] = depot_index
-			if depot_index >= 0:
-				depot_positions[resource] = station_position(state, depot_index, float(state["elapsed"]))
-			if detailed_profile:
-				depot_usec += Time.get_ticks_usec() - depot_started
-		var scoring_started: int = Time.get_ticks_usec() if detailed_profile else 0
-		for chunk in eligible_chunks:
-			var chunk_depot: int = int(depots.get(chunk["resource"], -1))
-			if chunk_depot < 0:
-				continue
-			var rock: Vector2 = chunk["position"]
-			var distance: float = _civilian_known_cost(state, int(ship["owner"]), ship["position"], rock, MINER_SPEED) + _civilian_known_cost(state, int(ship["owner"]), rock, depot_positions[chunk["resource"]], MINER_SPEED)
-			var priority: int = 0 if chunk["resource"] == "Metals" else 1
-			if priority < best_priority or (priority == best_priority and distance < best_distance):
-				best_priority = priority
-				best_distance = distance
-				best = {"field": i, "chunk": chunk, "anchor": reachable_anchor}
-		if detailed_profile:
-			scoring_usec += Time.get_ticks_usec() - scoring_started
-	if detailed_profile:
-		profile["Miner access path"] = int(profile.get("Miner access path", 0)) + path_usec
-		profile["Miner depot search"] = int(profile.get("Miner depot search", 0)) + depot_usec
-		profile["Miner candidate distances"] = int(profile.get("Miner candidate distances", 0)) + scoring_usec
-	return best
+		var point: Vector2 = ore.points[slot]
+		var outbound: float = _civilian_known_cost(state, owner, position, point, MINER_SPEED) if regional else position.distance_to(point)
+		if is_finite(best_distance) and outbound >= best_distance:
+			continue
+		var key: Vector2i = ore.claim_keys[slot]
+		if int(counts.get(key, 0)) - int(key == own_claim) >= MAX_MINERS_PER_ASTEROID or float(chunk["remaining"]) <= EPS:
+			continue
+		var return_cost: float = ore.return_costs[slot]
+		if return_cost < 0.0:
+			return_cost = _civilian_known_cost(state, owner, point, depot, MINER_SPEED) if regional else point.distance_to(depot)
+			ore.return_costs[slot] = return_cost
+		var distance: float = outbound + return_cost
+		# A first eligible rock can retain an infinite regional score. Later
+		# rocks replace it only at a strictly smaller cost.
+		if distance < best_distance or (accept_first and best_slot < 0):
+			best_slot = slot
+			best_distance = distance
+	return [best_slot, best_distance] if best_slot >= 0 else []
 
 static func _assign_mining_chunk(state: Dictionary, ship: Dictionary, field_index: int, anchor: int, chunk: Dictionary) -> void:
 	ship.erase("last_mining_field")
@@ -21272,8 +21314,17 @@ static func step(state: Dictionary, dt: float, profile: Dictionary = {}, motion_
 	var regional: bool = state["map"].has("regions")
 	if regional:
 		REGIONAL_TRANSIT.begin_step(state)
+	var mining_dispatch := STEP_FRAME.MiningDispatch.new()
+	frame.cache["mining_dispatch"] = mining_dispatch
 	for ship in (state["ships"] as Array).duplicate():
 		_step_hull(state, frame, ship, dt)
+		if mining_dispatch.claims_ready:
+			var kind: String = str(ship.get("kind", ""))
+			if kind == "miner":
+				mining_dispatch.refresh_claim(ship)
+			elif kind == "colony_ship" and not _hulls_by_id.has(ship["id"]):
+				# A legacy colony can add a depot during the hull pass.
+				mining_dispatch.fields_by_owner.erase(int(ship["owner"]))
 	_step_settle_movement(state, frame, dt)
 	var pre_jump_positions: Dictionary = {}
 	if regional:

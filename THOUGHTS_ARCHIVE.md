@@ -1,5 +1,9 @@
 # Solarchy — thoughts archive
 
+## Logistics performance observations
+
+- v0.97.80 — Miner field selection drove the 1,000-hull logistics cold-start spike. Candidate-list and station-position reuse took the 1× opening batch from about 5.2 s to 1.852 s, with 1.539 s in selection. The 5× p95 was 1,056.529 ms and a per-rock depot-distance cache was discarded after it increased startup time. On 2026-12-09, v0.246.2 reduced opening dispatch cost with ordered reservations, bounded field search and shared return costs. The 400-hull results and remaining opening miss are recorded in [fleet benchmarks](PERFORMANCE.md#v02462--ordered-miner-dispatch-2026-12-09).
+
 ## Combat performance observations
 
 - 2026-12-08 — Reusing cloud witnesses cut 400-hull batch p95 from 293 to 209 ms in dense cloud-edge combat and from 627 to 309 ms with spread fleets. On 2026-12-09, v0.246.1 reduced the remaining stance and mount candidate visits with fine cells and matched targeting, damage and replay in [the dense fleet fixtures](PERFORMANCE.md#v02461--fine-combat-target-cells-2026-12-09). The 400-hull budget remains open in [active thoughts](THOUGHTS.md).
