@@ -1,5 +1,6 @@
 # Solarchy — completed work
 
+- v0.246.0: Replaced international markets and Auto-Trade with recurring Freighter orders and route-based 80/20 GC payouts on return to the nearest reachable owned station. Routes pause at blockades and cancel on station or permission loss. Old assignments are cleared without losing cargo or settled credits; domestic logistics remain separate. Verified once-only settlement across serialized restore, tutorial trade and favor, two- and three-peer ENet payouts, and native targeting and the Trade tab at two window sizes.
 - v0.245.2: Hid cargo details for zero-capacity ship selections and smoothed command-card cooldown shading without changing readiness. Verified single, grouped and mixed selections and running/paused cooldowns on an isolated native display, plus two-peer ENet startup and host exit.
 - v0.245.1: New Crown skirmishes default to Hub (one star per region and Found Station). Explicit Radial and existing saves retain their rules and maps. Verified headless solo founding and save/restore, sparse topology, and two-peer Crown startup and gateway transit.
 - v0.245.0: Added seeded Lots, Some and None nebula density to solo and hosted skirmish setup. Verified whole-cloud thinning, fixed-seed replay, native solo preview/start parity and two- and three-player ENet.

@@ -4,7 +4,6 @@ const HUD = preload("res://scripts/ui_theme.gd")
 const HOTKEYS = preload("res://scripts/command_hotkeys.gd")
 const UI_TEXT = preload("res://scripts/ui_text.gd")
 const ECONOMY = preload("res://scripts/economy_rules.gd")
-const TradeRange = preload("res://scripts/trade_range.gd")
 
 var owner: Control
 var session: Node
@@ -19,11 +18,7 @@ var council_ui: RefCounted
 var diplomacy_rows: VBoxContainer
 var diplomacy_signature: String = ""
 var war_confirmation: ConfirmationDialog
-var trade_controls: Dictionary = {}
-var pending_trade_policies: Dictionary = {}
-const TRADE_ACK_TIMEOUT_MS: int = 5000
-const BUY_COLOR := Color("#79d9ad")
-const SELL_COLOR := Color("#f3b36f")
+var trade_routes_label: Label
 var tutorial_message: Label
 var tutorial_overlay: Control
 var tutorial_trade_box: CheckBox
@@ -143,124 +138,17 @@ func _tab_page(tabs: TabContainer, title: String) -> VBoxContainer:
 	return rows
 
 func _build_trade_controls(parent: VBoxContainer) -> void:
-	var hint := _label("Trade needs an Auto-Trade Freighter and mutual permission with a non-hostile partner.", 12)
-	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	hint.modulate = HUD.MUTED
-	parent.add_child(hint)
-	for resource in ECONOMY.RESOURCES:
-		var panel := PanelContainer.new()
-		panel.add_theme_stylebox_override("panel", HUD.panel_box(6))
-		parent.add_child(panel)
-		var group := VBoxContainer.new()
-		group.add_theme_constant_override("separation", 4)
-		panel.add_child(group)
-		var row := HBoxContainer.new()
-		group.add_child(row)
-		var resource_icon := TextureRect.new()
-		HUD.fixed_icon(resource_icon, HUD.resource_icon(resource, 20), 20)
-		row.add_child(resource_icon)
-		var name_label := _label(HUD.resource_name(resource), 13)
-		name_label.modulate = HUD.COLORS[resource]
-		row.add_child(name_label)
-		name_label.autowrap_mode = TextServer.AUTOWRAP_OFF
-		var stock := _label("", 12)
-		stock.autowrap_mode = TextServer.AUTOWRAP_OFF
-		stock.custom_minimum_size.x = 160.0
-		stock.clip_text = true
-		stock.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		var price_row := HBoxContainer.new()
-		price_row.custom_minimum_size.x = 78.0
-		price_row.alignment = BoxContainer.ALIGNMENT_BEGIN
-		price_row.add_theme_constant_override("separation", 2)
-		row.add_child(price_row)
-		var credit_icon := TextureRect.new()
-		HUD.fixed_icon(credit_icon, HUD.resource_icon("GC", 12), 12)
-		price_row.add_child(credit_icon)
-		var price := _label("", 12)
-		price.autowrap_mode = TextServer.AUTOWRAP_OFF
-		price.custom_minimum_size.x = 84.0
-		price.clip_text = true
-		price.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		price_row.add_child(price)
-		var spacer := Control.new()
-		spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		row.add_child(spacer)
-		row.add_child(stock)
-		var slider := TradeRange.new()
-		slider.custom_minimum_size.y = 26
-		group.add_child(slider)
-		var switches := HBoxContainer.new()
-		group.add_child(switches)
-		var incoming := CheckButton.new()
-		incoming.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		incoming.custom_minimum_size.x = 150.0
-		incoming.add_theme_color_override("font_color", BUY_COLOR)
-		incoming.add_theme_color_override("font_pressed_color", BUY_COLOR)
-		incoming.add_theme_color_override("font_hover_color", BUY_COLOR)
-		switches.add_child(incoming)
-		var outgoing := CheckButton.new()
-		outgoing.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		outgoing.custom_minimum_size.x = 150.0
-		outgoing.add_theme_color_override("font_color", SELL_COLOR)
-		outgoing.add_theme_color_override("font_pressed_color", SELL_COLOR)
-		outgoing.add_theme_color_override("font_hover_color", SELL_COLOR)
-		switches.add_child(outgoing)
-		trade_controls[resource] = {"stock": stock, "price": price, "slider": slider, "import": incoming, "export": outgoing}
-		slider.committed.connect(_commit_trade_policy.bind(resource))
-		incoming.toggled.connect(_toggle_trade_policy.bind(resource))
-		outgoing.toggled.connect(_toggle_trade_policy.bind(resource))
-
-func _commit_trade_policy(minimum: float, maximum: float, resource: String) -> void:
-	var entry: Dictionary = trade_controls[resource]
-	# Keep the committed UI values until the authority echoes the latest edit.
-	var policy: Dictionary = {"min": minimum, "max": maximum, "import": entry["import"].button_pressed, "export": entry["export"].button_pressed}
-	pending_trade_policies[resource] = {"policy": policy, "until": Time.get_ticks_msec() + TRADE_ACK_TIMEOUT_MS}
-	session.call("request_thresholds", -1, resource, minimum, maximum, policy["import"], policy["export"])
-
-func _toggle_trade_policy(_enabled: bool, resource: String) -> void:
-	var entry: Dictionary = trade_controls[resource]
-	var slider: TradeRange = entry["slider"]
-	slider.import_enabled = entry["import"].button_pressed
-	slider.export_enabled = entry["export"].button_pressed
-	if slider.import_enabled and slider.export_enabled and slider.lower > slider.upper:
-		slider.upper = slider.lower
-	slider.queue_redraw()
-	_commit_trade_policy(slider.lower, slider.upper, resource)
+	trade_routes_label = _label("", 13)
+	trade_routes_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	parent.add_child(trade_routes_label)
 
 func _refresh_trade_controls(state: Dictionary) -> void:
-	var stock: Dictionary = ECONOMY.empire_station_stock(state, _me())
-	var inactive: bool = state.get("eliminated", []).has(_me()) or not state.get("match_result", {}).is_empty()
-	for resource in trade_controls:
-		var entry: Dictionary = trade_controls[resource]
-		var slider: TradeRange = entry["slider"]
-		var policy: Dictionary = ECONOMY.empire_trade_policy(state, _me(), resource)
-		if pending_trade_policies.has(resource):
-			var pending: Dictionary = pending_trade_policies[resource]
-			var expected: Dictionary = pending["policy"]
-			var acknowledged: bool = is_equal_approx(float(policy["min"]), float(expected["min"])) and is_equal_approx(float(policy["max"]), float(expected["max"])) and bool(policy["import"]) == bool(expected["import"]) and bool(policy["export"]) == bool(expected["export"])
-			if inactive or acknowledged or Time.get_ticks_msec() >= int(pending["until"]):
-				pending_trade_policies.erase(resource)
-			else:
-				policy = expected
-		var capacity: float = ECONOMY.empire_storage_capacity(state, _me(), resource)
-		entry["stock"].text = "%s / %s" % [UI_TEXT.resource_amount(float(stock[resource]), 0, true), UI_TEXT.resource_amount(capacity, 0, true)]
-		entry["price"].text = "%.2f/t" % ECONOMY.market_price(state, resource)
-		var imperial: int = int(state.get("imperial_owner", 0))
-		entry["price"].tooltip_text = "Shared market price"
-		if imperial > 0 and imperial != _me():
-			entry["price"].tooltip_text += "\nImperial buy: %.2f/t · sell: %.2f/t (before export bonus)" % [ECONOMY.trade_price(state, imperial, _me(), resource), ECONOMY.trade_price(state, _me(), imperial, resource)]
-		slider.set_stock(float(stock[resource]), capacity, HUD.COLORS[resource])
-		slider.enabled = not inactive
-		entry["import"].disabled = inactive
-		entry["export"].disabled = inactive
-		if slider.active_handle < 0:
-			slider.import_enabled = bool(policy["import"])
-			slider.export_enabled = bool(policy["export"])
-			entry["import"].set_pressed_no_signal(slider.import_enabled)
-			entry["export"].set_pressed_no_signal(slider.export_enabled)
-			slider.set_range(float(policy["min"]), float(policy["max"]))
-		entry["import"].text = "Buy below %d%%" % roundi(slider.lower)
-		entry["export"].text = "Sell above %d%%" % roundi(slider.upper)
+	var routes := PackedStringArray()
+	for craft in state.get("ships", []):
+		var order: Dictionary = craft.get("unit_order", {})
+		if int(craft["owner"]) == _me() and order.get("kind", "") == "trade_route":
+			routes.append("%s ↔ %s · %d GC to you · %d GC to %s" % [owner.call("_system_name", order["home"]), owner.call("_system_name", order["target"]), order["owner_gc"], order["partner_gc"], empire_name(order["partner"])])
+	trade_routes_label.text = "\n".join(routes) if not routes.is_empty() else "No trade routes"
 
 func _diplomacy_action(action: String, other: int, enabled: bool = true) -> void:
 	session.call("request_diplomacy", action, other, enabled)
@@ -401,7 +289,7 @@ func _refresh_diplomacy_rows(state: Dictionary) -> void:
 		_stance_checkbox(grid, hostile, inactive or truce or (hostile and peace_offer == me), hostile_hint, hostile_action)
 		for permission in ["vision", "trade"]:
 			var local_enabled: bool = ECONOMY.diplomacy_grants(state, me, other, permission)
-			var hint: String = "Share your vision with this faction." if permission == "vision" else "Permit trade with this faction; either side may grant access."
+			var hint: String = "Share your vision with this faction." if permission == "vision" else "Both sides must permit trade."
 			_stance_checkbox(grid, local_enabled, inactive or hostile, hint, _diplomacy_action.bind(permission, other, not local_enabled))
 			if permission == "trade" and other == 2:
 				tutorial_trade_box = grid.get_child(grid.get_child_count() - 1)

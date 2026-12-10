@@ -1262,6 +1262,8 @@ func _activate_match(snapshot: Dictionary, map_seed: int, saved_state: Dictionar
 	diagnostic_snapshot_bytes = 0
 	var awaiting_restore: bool = not restore_title.is_empty() and not multiplayer.is_server()
 	economy = {} if awaiting_restore else (_create_match_economy(map_seed, campaign_fleet) if saved_state.is_empty() else saved_state)
+	if not economy.is_empty():
+		ECONOMY.enable_commanded_trade(economy)
 	restored_game = restored_game or not restore_title.is_empty()
 	_network_save_roster_complete = true
 	if not is_solo and multiplayer.is_server():

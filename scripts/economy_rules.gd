@@ -4160,6 +4160,97 @@ static func _award_imperial_trade_favor(state: Dictionary, seller: int, buyer: i
 	elif is_imperial_owner(state, buyer):
 		adjust_imperial_favor(state, seller, settled_gc / IMPERIAL_TRADE_GC_PER_FAVOR, "Imperial trade")
 
+static func enable_commanded_trade(state: Dictionary) -> void:
+	if bool(state.get("commanded_trade", false)):
+		return
+	state["commanded_trade"] = true
+	for craft in state["ships"]:
+		if craft.get("kind", "") != "ship":
+			continue
+		if craft.get("freight_mode", "") == "trade" or not craft.get("armada_trade_plan", {}).is_empty() or int(craft.get("trade_export_partner", 0)) > 0:
+			_armada_trade_clear_job(state, craft)
+		craft.erase("armada_trade_plan")
+		craft["trade_auto"] = false
+
+static func _trade_route_partner(state: Dictionary, owner: int, target: int) -> int:
+	var planets: Array = state["planets"]
+	if target < 0 or target >= planets.size() or not has_station(planets[target]):
+		return 0
+	var partner: int = int(planets[target]["owner"])
+	if partner <= 0 or partner == owner or state.get("eliminated", []).has(partner) or not diplomacy_allows(state, owner, partner, "trade"):
+		return 0
+	return partner
+
+static func trade_route_quote(state: Dictionary, craft: Dictionary, target: int) -> Dictionary:
+	if not bool(state.get("commanded_trade", false)) or craft.get("kind", "") != "ship" or craft.get("campaign_unit", "") == "narrows_freighter" or bool(craft.get("rogue", false)) or direct_control_active(craft):
+		return {}
+	var owner: int = int(craft["owner"])
+	var partner: int = _trade_route_partner(state, owner, target)
+	if partner == 0 or not _trade_sector_known(state, owner, target):
+		return {}
+	var elapsed: float = float(state["elapsed"])
+	var destination: Vector2 = station_position(state, target, elapsed)
+	var home: int = -1
+	var nearest: float = INF
+	var round_trip: float = 0.0
+	for node in range(state["planets"].size()):
+		var system: Dictionary = state["planets"][node]
+		if int(system["owner"]) != owner or not has_station(system):
+			continue
+		var dock: Vector2 = station_position(state, node, elapsed)
+		var approach: float = _civilian_known_cost(state, owner, craft["position"], dock, FREIGHTER_SPEED)
+		if approach >= nearest or dock.distance_to(destination) <= 2.0 * STATION_DOCK_RANGE:
+			continue
+		var legs: float = _civilian_known_cost(state, owner, dock, destination, FREIGHTER_SPEED) + _civilian_known_cost(state, owner, destination, dock, FREIGHTER_SPEED)
+		if not is_finite(legs):
+			continue
+		home = node
+		nearest = approach
+		round_trip = legs / FREIGHTER_SPEED
+	if home < 0:
+		return {}
+	var share: int = maxi(1, roundi(sqrt(round_trip * 20.0) * 0.8))
+	return {"home": home, "partner": partner, "owner_gc": share * 4, "partner_gc": share, "round_trip": round_trip}
+
+static func _cancel_trade_route(craft: Dictionary) -> void:
+	craft.erase("unit_order")
+	craft.erase("_regional_gate_intent")
+	_finish_manual(craft)
+	craft["navigation_target"] = craft["position"]
+
+static func _work_trade_route(state: Dictionary, graph: Dictionary, craft: Dictionary, dt: float) -> void:
+	var order: Dictionary = craft["unit_order"]
+	var owner: int = int(craft["owner"])
+	var home: int = int(order["home"])
+	var target: int = int(order["target"])
+	var partner: int = int(order["partner"])
+	var planets: Array = state["planets"]
+	if owner != int(order["owner"]) or home < 0 or home >= planets.size() or not has_station(planets[home]) or int(planets[home]["owner"]) != owner or partner <= 0 or _trade_route_partner(state, owner, target) != partner:
+		_cancel_trade_route(craft)
+		return
+	var phase: String = order["phase"]
+	var node: int = target if phase == "outbound" else home
+	if bool(planets[home].get("planet_blockaded", false)) or bool(planets[target].get("planet_blockaded", false)):
+		craft.erase("_regional_gate_intent")
+		craft["navigation_target"] = craft["position"]
+		return
+	if not _manual_travel(state, graph, craft, node, station_position(state, node, float(state["elapsed"])), dt, STATION_DOCK_RANGE):
+		return
+	order["phase"] = "return" if phase == "outbound" else "outbound"
+	if phase != "return":
+		return
+	_refund_credits(state, owner, float(order["owner_gc"]))
+	_refund_credits(state, partner, float(order["partner_gc"]))
+	_stat_add(state, owner, "trade", float(order["owner_gc"]))
+	_stat_add(state, partner, "trade", float(order["partner_gc"]))
+	if is_imperial_owner(state, partner):
+		adjust_imperial_favor(state, owner, 0.5, "Imperial trade")
+	if owner == 1 and state.has("tutorial_lesson"):
+		if partner == 2:
+			state["tutorial_lesson"]["neighbor_trade"] = true
+		elif is_imperial_owner(state, partner):
+			state["tutorial_lesson"]["imperial_trade"] = true
+
 static func _move_market_price(state: Dictionary, resource: String, quantity: float, purchase: bool) -> void:
 	var prices: Dictionary = state.get("market_prices", {})
 	var base: float = float(CONSTRUCTION_REFERENCE_VALUES[resource])
@@ -8726,6 +8817,11 @@ static func _write_diplomacy(state: Dictionary, a: int, b: int, entry: Dictionar
 		entry["aggressor"] = int(previous.get("aggressor", 0)) if previous.get("relation", "") == DIPLO_WAR else a
 	state["diplomacy"][_diplomacy_pair(a, b)] = entry
 	state["diplomacy_revision"] = int(state.get("diplomacy_revision", 0)) + 1
+	if bool(state.get("commanded_trade", false)) and not diplomacy_allows(state, a, b, "trade"):
+		for craft in state["ships"]:
+			var order: Dictionary = craft.get("unit_order", {})
+			if order.get("kind", "") == "trade_route" and _diplomacy_pair(int(order["owner"]), int(order["partner"])) == _diplomacy_pair(a, b):
+				_cancel_trade_route(craft)
 
 static func diplomacy_declare_war(state: Dictionary, a: int, b: int) -> bool:
 	if not _can_change_diplomacy(state, a, b) or diplomatic_relation(state, a, b) != DIPLO_NEUTRAL:
@@ -9407,9 +9503,13 @@ static func _stop_waiting(state: Dictionary, ship: Dictionary) -> bool:
 	return float(ship.get("stop_until", 0.0)) > float(state["elapsed"]) + EPS
 
 static func autocast_ready(state: Dictionary, ship: Dictionary, mode: String) -> bool:
+	if mode == "trade" and bool(state.get("commanded_trade", false)):
+		return false
 	return not _stop_waiting(state, ship) and autocast_enabled(ship, mode) and autocast_remaining(state, ship, mode) <= EPS
 
 static func set_autocast(state: Dictionary, player: int, ids: Array, mode: String, enabled: bool) -> bool:
+	if mode == "trade" and bool(state.get("commanded_trade", false)):
+		return false
 	var units: Array = _owned_units(state, player, ids)
 	if not AUTOCAST_MODES.has(mode) or units.is_empty() or units.any(func(ship: Dictionary) -> bool: return not supports_autocast(ship, mode)):
 		return false
@@ -10438,7 +10538,7 @@ static func _regional_travel(map_data: Dictionary, ship: Dictionary, point: Vect
 	var gate_id: int = -1
 	# Actual movement must use the same observed route as civilian planning.
 	# Explicit moves and emergency withdrawal retain their authority behavior.
-	if not _movement_wall_state.is_empty() and (_civilian_auto_travel(ship) or ship.get("unit_order", {}).get("kind", "") in ["colonize", "found_station"]):
+	if not _movement_wall_state.is_empty() and (_civilian_auto_travel(ship) or ship.get("unit_order", {}).get("kind", "") in ["colonize", "found_station", "trade_route"]):
 		var known: Variant = _civilian_known_gates(_movement_wall_state, int(ship["owner"]))
 		var threats: Array = _civilian_local_threats(_movement_wall_state, ship) if _civilian_auto_travel(ship) else []
 		var allowed: Variant = _civilian_safe_gates(_movement_wall_state, source, known, threats)
@@ -11023,6 +11123,10 @@ static func unit_order_point(state: Dictionary, graph: Dictionary, ship: Diction
 				return colony_approach_position(state, target, ship["position"])
 		"found_station":
 			return order.get("point", Vector2.INF)
+		"trade_route":
+			var node: int = target if order.get("phase", "") == "outbound" else int(order.get("home", -1))
+			if node >= 0 and node < state["planets"].size():
+				return station_position(state, node, float(state["elapsed"]))
 		"sector":
 			if target >= 0 and target < graph["points"].size():
 				return graph["points"][target]
@@ -11100,6 +11204,8 @@ static func _unit_order_running(ship: Dictionary) -> bool:
 			return int(ship.get("dest", -1)) >= 0
 		"warp_travel", "direct_control", "found_station":
 			return true
+		"trade_route":
+			return ship.get("order_queue", []).is_empty()
 		"collect":
 			return ship["kind"] == "science_ship" and cargo_resource_free(ship, ANTIMATTER) >= 1.0 - EPS
 		"mine":
@@ -11135,6 +11241,8 @@ static func _valid_unit_order(state: Dictionary, graph: Dictionary, ship: Dictio
 		return not connection.is_empty() and REGIONAL_TOPOLOGY.region_at(state["map"], origin) == int(connection["region"])
 	if kind == "found_station":
 		return not append and _valid_foundation_order(state, ship, order)
+	if kind == "trade_route":
+		return not append and order.get("target") is int and not trade_route_quote(state, ship, int(order["target"])).is_empty()
 	if kind == "build_wall":
 		return false
 	if kind in ["build_cannon", "upgrade_cannon"]:
@@ -11303,6 +11411,14 @@ static func _execute_unit_order(state: Dictionary, player: int, ids: Array, orde
 				ship.erase("foundation_failed_at")
 				_set_unit_order(state, ship, {"kind": "found_station", "target": target, "point": site})
 				ship["navigation_target"] = site
+			return true
+		"trade_route":
+			for ship in _owned_units(state, player, ids):
+				var route: Dictionary = trade_route_quote(state, ship, target)
+				_reset_unit_for_order(ship)
+				_finish_manual(ship)
+				route.merge({"kind": "trade_route", "target": target, "owner": player, "phase": "home"})
+				_set_unit_order(state, ship, route)
 			return true
 		"follow":
 			return _order_follow(state, player, ids, order, target)
@@ -13650,6 +13766,11 @@ static func _destroy_station(state: Dictionary, graph: Dictionary, index: int) -
 	for slot in range(p["yards"].size()):
 		_record_ship_destruction(state, graph, {"id": shipyard_target_id(state, index, slot), "kind": "shipyard", "owner": owner, "position": shipyard_position(state, index, slot, float(state["elapsed"])), "heading": Vector2.UP})
 	p["station"] = {}
+	if bool(state.get("commanded_trade", false)):
+		for craft in state["ships"]:
+			var order: Dictionary = craft.get("unit_order", {})
+			if order.get("kind", "") == "trade_route" and (order["home"] == index or order["target"] == index):
+				_cancel_trade_route(craft)
 	p["owner"] = 0
 	if individual_research_enabled(state):
 		p.erase("council_enriched")
@@ -16909,7 +17030,7 @@ static func _armada_trade_set_rally(state: Dictionary, plan: Dictionary, group: 
 	plan["done"] = {}
 
 static func _prepare_armada_trade(state: Dictionary, frame: STEP_FRAME, dt: float) -> void:
-	if not state.has("diplomacy"):
+	if not state.has("diplomacy") or bool(state.get("commanded_trade", false)):
 		return
 	var groups: Dictionary = {}
 	for craft in state["ships"]:
@@ -17305,6 +17426,32 @@ static func _ai_favor_goal(state: Dictionary, player: int, index: int, census: D
 		return ["fighter", ""]
 	return []
 
+static func _ai_assign_trade_route(state: Dictionary, player: int) -> void:
+	var available: Dictionary = {}
+	for craft in state["ships"]:
+		if int(craft["owner"]) != player or craft["kind"] != "ship":
+			continue
+		if craft.get("unit_order", {}).get("kind", "") == "trade_route":
+			return
+		if available.is_empty() and not _unit_order_running(craft) and not bool(craft.get("retreating", false)) and cargo_total(craft) <= EPS and int(craft.get("dest", -1)) < 0 and not bool(craft.get("holding", false)) and not bool(craft.get("rogue", false)) and not direct_control_active(craft):
+			available = craft
+	if available.is_empty():
+		return
+	var best: int = -1
+	var best_rate: float = 0.0
+	for node in range(state["planets"].size()):
+		if bool(state["planets"][node].get("planet_blockaded", false)):
+			continue
+		var quote: Dictionary = trade_route_quote(state, available, node)
+		if quote.is_empty() or bool(state["planets"][quote["home"]].get("planet_blockaded", false)):
+			continue
+		var income_rate: float = float(quote["owner_gc"]) / maxf(EPS, float(quote["round_trip"]))
+		if income_rate > best_rate:
+			best_rate = income_rate
+			best = node
+	if best >= 0:
+		issue_unit_order(state, player, [available["id"]], {"kind": "trade_route", "target": best}, false)
+
 static func _ai_turn(state: Dictionary, graph: Dictionary, player: int) -> void:
 	if player == 2 and state.has("tutorial_lesson") and not bool(state["tutorial_lesson"].get("complete", false)):
 		return
@@ -17322,6 +17469,8 @@ static func _ai_turn(state: Dictionary, graph: Dictionary, player: int) -> void:
 	if home < 0:
 		_ai_resettle(state, player)
 		return
+	if bool(state.get("commanded_trade", false)):
+		_ai_assign_trade_route(state, player)
 	var planets: Array = state["planets"]
 	var census: Dictionary = _ai_census(state, player, home)
 	var owned: Array[int] = census["owned"]
@@ -17427,7 +17576,7 @@ static func _ai_trade_escorts(state: Dictionary, player: int, fighters: Array) -
 		if int(craft["owner"]) != player or craft["kind"] != "ship" or direct_control_active(craft):
 			continue
 		freighters[int(craft["id"])] = craft
-		var key: Vector2i = Vector2i(int(craft.get("source", -1)), int(craft.get("dest", -1)))
+		var key: Vector2i = _escort_freight_route(craft)
 		groups[key] = int(groups.get(key, 0)) + 1
 	for craft in fighters:
 		if armada_id(craft) > 0 and not bool(craft.get("ai_convoy_armada", false)):
@@ -17448,7 +17597,7 @@ static func _ai_trade_escorts(state: Dictionary, player: int, fighters: Array) -
 		available.append(craft)
 	for target in freighters:
 		var freight: Dictionary = freighters[target]
-		var key := Vector2i(int(freight.get("source", -1)), int(freight.get("dest", -1)))
+		var key: Vector2i = _escort_freight_route(freight)
 		for kind in ["fighter", "cruiser"]:
 			if (kind == "fighter" and guarded.has(target)) or (kind == "cruiser" and (cruiser_guarded.has(target) or int(groups.get(key, 0)) < 3 or key.y < 0)):
 				continue
@@ -17472,6 +17621,12 @@ static func _ai_trade_escorts(state: Dictionary, player: int, fighters: Array) -
 					cruiser_guarded[target] = true
 	_sync_ai_convoy_armadas(state, player, freighters, fighters)
 	return available
+
+static func _escort_freight_route(craft: Dictionary) -> Vector2i:
+	var order: Dictionary = craft.get("unit_order", {})
+	if order.get("kind", "") == "trade_route":
+		return Vector2i(int(order["home"]), int(order["target"]))
+	return Vector2i(int(craft.get("source", -1)), int(craft.get("dest", -1)))
 
 # Use Armada membership for compatible nearby cargo hulls and their
 # escorts without substituting combat orders for trade or guard work.
@@ -21313,7 +21468,7 @@ static func _grow_station_populations(state: Dictionary, dt: float) -> void:
 # Only excess above half capacity is consumed; no credits or favor are created.
 static func _service_imperial_market(state: Dictionary, dt: float) -> void:
 	var imperial: int = int(state.get("imperial_owner", 0))
-	if imperial <= 0 or dt <= EPS:
+	if bool(state.get("commanded_trade", false)) or imperial <= 0 or dt <= EPS:
 		return
 	for station in state["planets"]:
 		if int(station["owner"]) != imperial or not has_station(station):
@@ -21331,7 +21486,8 @@ static func _step_economy(state: Dictionary, frame: STEP_FRAME, dt: float, econo
 	var bases: Dictionary = _prepare_economy_rates(state, economy_rates_enabled)
 	var wage_tables: Dictionary = _prepare_wage_tables(state, economy_rates_enabled)
 	_accrue_base_galactic_income(state, dt)
-	_recover_market_prices(state, dt)
+	if not bool(state.get("commanded_trade", false)):
+		_recover_market_prices(state, dt)
 	_decay_imperial_favor(state, dt)
 	# Shield Contest is shelved; research continues without a tournament.
 	_select_council_research(state)
@@ -21992,6 +22148,9 @@ static func _step_hull_services(state: Dictionary, frame: STEP_FRAME, ship: Dict
 	var combat_graph: Dictionary = frame.graph
 	var service_refs: Dictionary = frame.service_refs
 	var salvage_ship_id: int = int(ship["id"])
+	if ship.get("unit_order", {}).get("kind", "") == "trade_route":
+		_work_trade_route(state, combat_graph, ship, dt)
+		return true
 	if _work_cargo_order(state, combat_graph, ship, service_refs, dt):
 		return true
 	if _work_launch_rally(state, ship, dt, service_refs):

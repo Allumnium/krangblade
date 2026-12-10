@@ -22,7 +22,7 @@ const DEFINITIONS = {
 	"fleet_unload": ["Fleet", KEY_D, "Drop Cargo"],
 	"fleet_repair": ["Fleet", KEY_R, "Repair target"],
 	"fleet_deliver_farm": ["Fleet", KEY_E, "Deliver cargo to nearest station"],
-	"fleet_auto_trade": ["Fleet", KEY_T, "Auto-Trade"],
+	"fleet_auto_trade": ["Fleet", KEY_T, "Trade Route"],
 	"fleet_auto_logistics": ["Fleet", KEY_F, "Auto-Logistics"],
 	"fleet_auto_repair": ["Fleet", KEY_K, "Auto-Repair"],
 	"fleet_auto_mine": ["Fleet", KEY_G, "Auto-Mine Metal"],
@@ -162,7 +162,7 @@ static func fleet_slots(kind: String, _armada: bool, warp_available: bool) -> Di
 				slots["auto_mine_crystal"] = 9
 				slots["auto_mine"] = 13
 			"ship":
-				slots["auto_trade"] = 12
+				slots["trade_route"] = 12
 				slots["auto_logistics"] = 13
 			"colony_ship":
 				slots["transform"] = 7

@@ -228,6 +228,9 @@ func _phase_changed() -> void:
 			session.call_deferred("leave_session")
 	elif phase == "match" and not saw_match:
 		saw_match = true
+		if mode == "trade":
+			call_deferred("_begin_trade_network_check")
+			return
 		if mode == "founding":
 			call_deferred("_begin_founding_network_check")
 			return
@@ -2173,6 +2176,75 @@ func _wait_for_guest_completion() -> void:
 		_pass()
 	else:
 		create_timer(0.25).timeout.connect(_wait_for_guest_completion)
+
+func _begin_trade_network_check() -> void:
+	var self_id: int = session.multiplayer.get_unique_id()
+	var owners: Array[int] = RULES.ordered_peers(session.get("players"))
+	var trader_owner: int = owners[1]
+	var target: int = 0
+	const TRADE_TEST_BALANCE: float = 100000.0
+	var state: Dictionary = session.get("economy")
+	var freighter: Dictionary = {}
+	for craft in state["ships"]:
+		if craft["owner"] == trader_owner and craft["kind"] == "ship":
+			freighter = craft
+			break
+	if freighter.is_empty() or int(state["planets"][target]["owner"]) != 1 or not bool(state.get("commanded_trade", false)):
+		_fail("Trade fixture has no Freighter, host station, or route rules.")
+		return
+	var id: int = int(freighter["id"])
+	if self_id == 1:
+		state["fog_of_war"] = false
+		session.call("request_diplomacy", "trade", trader_owner, true)
+	elif self_id == trader_owner:
+		session.call("request_diplomacy", "trade", 1, true)
+	var sent: bool = false
+	var phase_reached: String = ""
+	var quote: Dictionary = {}
+	var deadline: int = Time.get_ticks_msec() + (30000 if expected_players == 2 else 60000)
+	while str(session.get("phase")) == "match":
+		state = session.get("economy")
+		if self_id == trader_owner and not sent and not bool(state.get("fog_of_war", true)) and ECON.diplomacy_allows(state, trader_owner, 1, "trade"):
+			sent = true
+			session.call("request_unit_orders", [{"ids": [id], "order": {"kind": "trade_route", "target": target}}])
+		var craft: Dictionary = ECON.service_targets(state, id).get(id, {}).get("entity", {})
+		var order: Dictionary = craft.get("unit_order", {})
+		if order.get("kind", "") == "trade_route":
+			if order.get("target") != target or order.get("partner") != 1 or int(order["owner_gc"]) != 4 * int(order["partner_gc"]):
+				_fail("Wrong route or split replicated.")
+				return
+			quote = order
+			var phase: String = str(order["phase"])
+			if self_id == 1 and phase != phase_reached:
+				phase_reached = phase
+				var dock: int = target if phase == "outbound" else int(order["home"])
+				craft["position"] = ECON.station_position(state, dock, state["elapsed"])
+				if phase == "return":
+					state["galactic_credits"][1] = TRADE_TEST_BALANCE
+					state["galactic_credits"][trader_owner] = TRADE_TEST_BALANCE
+		var rows: Dictionary = state.get("match_statistics", {})
+		var earned: float = float(rows.get(trader_owner, {}).get("trade", 0.0))
+		var received: float = float(rows.get(1, {}).get("trade", 0.0))
+		if self_id == 1 and (earned > 0.0 or received > 0.0):
+			if quote.is_empty() or earned != float(quote["owner_gc"]) or received != float(quote["partner_gc"]):
+				_fail("Round-trip earnings did not match the assigned route.")
+				return
+			state["time_speed"] = 0
+			session.call("_publish_economy")
+			_wait_for_guest_completion()
+			return
+		if self_id != 1 and not quote.is_empty() and ECON.credit_balance(state, 1) >= TRADE_TEST_BALANCE and ECON.credit_balance(state, trader_owner) >= TRADE_TEST_BALANCE:
+			var owner_delta: float = ECON.credit_balance(state, trader_owner) - TRADE_TEST_BALANCE
+			var partner_delta: float = ECON.credit_balance(state, 1) - TRADE_TEST_BALANCE
+			# Host statistics assert the exact split. Guests receive the same
+			# credits plus the base income, taxes and wages of one substep.
+			if absf(owner_delta - float(quote["owner_gc"])) < 5.0 and absf(partner_delta - float(quote["partner_gc"])) < 5.0 and owner_delta >= float(quote["owner_gc"]) and partner_delta >= float(quote["partner_gc"]):
+				_pass()
+				return
+		if Time.get_ticks_msec() >= deadline:
+			_fail("Trade did not settle on this peer (sent=%s, leg=%s, credits=%.2f/%.2f, shares=%s/%s)." % [sent, order.get("phase", ""), ECON.credit_balance(state, trader_owner), ECON.credit_balance(state, 1), quote.get("owner_gc", 0), quote.get("partner_gc", 0)])
+			return
+		await process_frame
 
 func _pass() -> void:
 	print("PASS: network %s %d players (%s)" % [role, expected_players, mode])

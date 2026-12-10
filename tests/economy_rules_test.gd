@@ -3386,6 +3386,53 @@ func _test_freighter_reverse_cooldown() -> void:
 	assert(not ECON.freighter_transfer_ready(state, ship, false))
 	print("PASS: freighter direction cooldown, continuous loading and blocked campaign wreck recovery")
 
+func _test_commanded_trade() -> void:
+	var state: Dictionary = _funded_fixture(_planetary_fixture(426), {1: {"team": 1}, 2: {"team": 2}, 3: {"team": 3}}, [1, 2, 3])
+	state["fog_of_war"] = false
+	ECON.initialize_diplomacy(state)
+	var craft: Dictionary = state["ships"].filter(func(ship: Dictionary) -> bool: return ship["owner"] == 1 and ship["kind"] == "ship")[0]
+	craft["cargo"]["Metals"] = 9.0
+	craft["freight_mode"] = "trade"
+	ECON.enable_commanded_trade(state)
+	assert(not craft.has("freight_mode") and craft["cargo"]["Metals"] == 9.0)
+	var order := {"kind": "trade_route", "target": 1, "owner_gc": 99999999}
+	assert(not ECON.issue_unit_order(state, 1, [craft["id"]], order, false))
+	assert(ECON.diplomacy_set_permission(state, 1, 2, "trade", true))
+	assert(not ECON.issue_unit_order(state, 1, [craft["id"]], order, false))
+	assert(ECON.diplomacy_set_permission(state, 2, 1, "trade", true))
+	var quote: Dictionary = ECON.trade_route_quote(state, craft, 1)
+	assert(not quote.is_empty() and quote["home"] == 0 and quote["owner_gc"] == 4 * quote["partner_gc"])
+	assert(not ECON.issue_unit_order(state, 2, [craft["id"]], order, false))
+	assert(ECON.issue_unit_order(state, 1, [craft["id"]], order, false))
+	var stock: Array = [state["planets"][0]["stock"].duplicate(), state["planets"][1]["stock"].duplicate()]
+	var owner_gc: float = ECON.credit_balance(state, 1)
+	var partner_gc: float = ECON.credit_balance(state, 2)
+	var graph: Dictionary = ECON.military_graph(state)
+	for node in [0, 1]:
+		craft["position"] = ECON.station_position(state, node, state["elapsed"])
+		ECON._work_trade_route(state, graph, craft, 0.0)
+		assert(ECON.credit_balance(state, 1) == owner_gc and ECON.credit_balance(state, 2) == partner_gc)
+	assert(craft["unit_order"]["phase"] == "return")
+	var id: int = craft["id"]
+	state = bytes_to_var(var_to_bytes(state))
+	craft = state["ships"].filter(func(ship: Dictionary) -> bool: return ship["id"] == id)[0]
+	craft["position"] = ECON.station_position(state, 0, state["elapsed"])
+	state["planets"][1]["planet_blockaded"] = true
+	ECON._work_trade_route(state, graph, craft, 0.0)
+	assert(craft["unit_order"]["phase"] == "return" and ECON.credit_balance(state, 1) == owner_gc)
+	state["planets"][1]["planet_blockaded"] = false
+	for attempt in range(2):
+		ECON._work_trade_route(state, graph, craft, 0.0)
+		assert(ECON.credit_balance(state, 1) == owner_gc + quote["owner_gc"])
+		assert(ECON.credit_balance(state, 2) == partner_gc + quote["partner_gc"])
+	assert(craft["cargo"]["Metals"] == 9.0 and state["planets"][0]["stock"] == stock[0] and state["planets"][1]["stock"] == stock[1])
+	craft["position"] = ECON.station_position(state, 1, state["elapsed"])
+	ECON._work_trade_route(state, graph, craft, 0.0)
+	assert(craft["unit_order"]["phase"] == "return")
+	assert(ECON.diplomacy_set_permission(state, 2, 1, "trade", false))
+	assert(not craft.has("unit_order") and ECON.credit_balance(state, 1) == owner_gc + quote["owner_gc"])
+	print("Commanded trade round trip, shared GC, migration, restore and revocation passed")
+
 func _test_imperial_trade_favor() -> void:
 	var state: Dictionary = _funded_fixture(_planetary_fixture(426), {1: {"team": 1}, 2: {"team": 2}, 3: {"team": 3}}, [1, 2, 3], false)
 	# Treat fixture owner 2 as the Empire; ordinary player 3 remains neutral.
@@ -5098,6 +5145,10 @@ func _test_civilian_threat_navigation() -> void:
 	print("PASS: civilian threat segment detours, outward escape, explicit orders and retreat exclusion")
 
 func _initialize() -> void:
+	if "--commanded-trade-only" in OS.get_cmdline_user_args():
+		_test_commanded_trade()
+		quit()
+		return
 	if "--territory-placement-only" in OS.get_cmdline_user_args():
 		_test_radial_territory_and_reveal()
 		quit()
@@ -5229,6 +5280,7 @@ func _initialize() -> void:
 	_test_getting_started()
 	_test_imperial_favor_decay()
 	_test_favor_victory()
+	_test_commanded_trade()
 	_test_imperial_trade_favor()
 	_test_freighter_reverse_cooldown()
 	_test_imperial_combat_favor()
