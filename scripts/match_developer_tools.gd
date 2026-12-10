@@ -17,6 +17,7 @@ var music_panel: PanelContainer
 var music_status: Label
 var music_sliders: Dictionary = {}
 var music_simulation: CheckButton
+var music_family_select: OptionButton
 var diagnostic_label: Label
 var info_label: Label
 var info_elapsed: float = 0.0
@@ -362,6 +363,17 @@ func _build_music_dialog() -> void:
 	rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	rows.add_theme_constant_override("separation", 5)
 	scroll.add_child(rows)
+	var family_row := HBoxContainer.new()
+	rows.add_child(family_row)
+	var family_label := Label.new()
+	family_label.text = "Musical family"
+	family_row.add_child(family_label)
+	music_family_select = OptionButton.new()
+	music_family_select.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	family_row.add_child(music_family_select)
+	music_family_select.item_selected.connect(func(index: int) -> void:
+		music_director.call("set_debug_family", str(music_family_select.get_item_metadata(index)))
+	)
 	_music_slider(rows, "Manual intensity (-1 = auto)", "override", "level", -1, 5, 1)
 	music_simulation = CheckButton.new()
 	music_simulation.text = "Simulate signals (auto intensity)"
@@ -391,6 +403,10 @@ func _build_music_dialog() -> void:
 		["Station threat radius", "radius", 100, 5000, 100],
 		["Crisis engagements", "crisis_engagements", 1, 20, 1],
 		["Crisis losses", "crisis_losses", 1, 10, 1],
+		["Rotate families (0 = off)", "rotate_families", 0, 1, 1],
+		["Rotate during combat", "rotate_in_combat", 0, 1, 1],
+		["Minimum family time (s)", "family_dwell", 0, 600, 5],
+		["Natural ending fade (s)", "ending_fade", 0.25, 15, 0.25],
 	]:
 		_music_slider(rows, str(spec[0]), "tuning", str(spec[1]), float(spec[2]), float(spec[3]), float(spec[4]))
 	var reset := Button.new()
@@ -433,6 +449,20 @@ func _music_slider(parent: Container, title: String, group: String, key: String,
 	)
 
 func _refresh_music_controls() -> void:
+	music_family_select.clear()
+	music_family_select.add_item("Automatic rotation")
+	music_family_select.set_item_metadata(0, "")
+	var selected_family: String = str(music_director.get("debug_family"))
+	var available: Array = music_director.call("available_families")
+	var selected_index: int = 0
+	for family in available:
+		music_family_select.add_item(str(family))
+		var index: int = music_family_select.item_count - 1
+		music_family_select.set_item_metadata(index, str(family))
+		if str(family) == selected_family:
+			selected_index = index
+	music_family_select.select(selected_index)
+	music_family_select.disabled = available.is_empty()
 	music_simulation.set_pressed_no_signal(bool(music_director.get("debug_simulate")))
 	music_status.text = str(music_director.call("debug_summary"))
 	for entry in music_sliders.values():
