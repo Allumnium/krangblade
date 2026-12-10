@@ -413,6 +413,13 @@ func _run() -> void:
 	assert(is_equal_approx(director.ending_crossfade(180.0, 3.0, 4.0), 3.0))
 	assert(is_equal_approx(director.ending_crossfade(2.0, 0.5, 4.0), 0.5))
 	assert(director.ending_crossfade(2.0, 1.0, 4.0) == 0.0)
+	# Shared clock bounds and power targets for the continuous mixer.
+	var shared_window: Vector2 = director.synchronized_window([180.0, 182.0, 179.0], [0.0, 1.0, -1.0], [1.0, 1.0, 1.0])
+	assert(is_equal_approx(shared_window.x, 1.0) and is_equal_approx(shared_window.y, 180.0))
+	assert(director.synchronized_window([180.0, 182.0, 179.0], [0.0, 1.0, -1.0], [1.0, 1.5, 1.0]) == Vector2.ZERO)
+	assert(director.tier_weights(0) == Vector3(1.0, 0.0, 0.0))
+	assert(director.tier_weights(2) == Vector3(0.0, 1.0, 0.0))
+	assert(director.tier_weights(5) == Vector3(0.0, 0.0, 1.0))
 	# Alignment uses proportional fallback and reversible measured landmarks.
 	var alignment_entry: Dictionary = {"confidence": 0.9, "durations": [180.0, 182.0], "anchors": [[10.0, 11.0], [70.0, 73.0], [130.0, 132.0]]}
 	assert(is_equal_approx(float(director.aligned_seek(72.0, 180.0, 182.0, {})["position"]), 72.8))
