@@ -915,9 +915,7 @@ Historical/current implementation and validation below remain applicable until R
 
 ## Commanded trade routes (agreed 2026-12-09)
 
-- [ ] Replace international resource buying and selling with GC paid once per completed round trip. A Freighter must dock at the designated foreign station and return to its designated home station. Neither side transfers stock or pays from its treasury. Split the total payout between the Freighter owner and the partner (provisional 80/20); keep Imperial favor separate. Quote from the route, not distance actually flown, so detours cannot inflate the payout.
-- [ ] Assign routes explicitly from a Freighter's command card. Repeat the assigned route without fresh orders; remove Auto-Trade and automatic partner selection. AI must issue the same validated route command. Keep domestic cargo logistics separate and unchanged. Replace market prices and import/export thresholds with the route and each side's GC payout; keep diplomatic permission distinct from route assignment.
-- [ ] Before implementation, settle home-station selection, route suspension/cancellation when stations or permissions change, and migration of existing market jobs and cargo. Tune the payout curve and Imperial favor independently. Verify no payment on the outbound leg, cancellation or failed return; exact once-only split at home, permission enforcement, save/restore and two-/three-peer replication. Update the tutorial and Codex when the new system ships.
+- [ ] Playtest GC income after travel time, escort costs and Freighter upkeep; tune the provisional 80/20 payout curve and Imperial favor independently. See [verified implementation](COMPLETED.md).
 
 ## Global economy overhaul (agreed 2026-11-29)
 - [ ] Complete shared spendable resource pool: global capacity, production/deposit/withdrawal/refund paths; station loss drops only excess at loss location; no capture transfer. Preserve one authoritative ledger. Mobile/depot cargo remains physical and outside spendable stock; deliberate drops and destruction create recoverable piles.

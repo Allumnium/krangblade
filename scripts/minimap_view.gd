@@ -86,6 +86,17 @@ func order_hint(mouse: InputEventMouseButton, state: Dictionary, pending_command
 		return {}
 	var world: Vector2 = (mouse.position - area.position) / area.size * map_size.call()
 	var hint: Dictionary = {"world": world, "entity": -1, "field": -1, "wreck": -1, "star": -1}
+	if pending_command == "trade_route":
+		var closest: float = 5.0
+		for node in range(state["planets"].size()):
+			if not fog_state.station_visible(state, node, map_size.call()):
+				continue
+			var dock: Vector2 = ECONOMY.station_position(state, node, float(state["elapsed"]))
+			var distance: float = mouse.position.distance_to(_minimap_point(dock, area))
+			if distance < closest:
+				closest = distance
+				hint["station"] = node
+		return hint
 	if not mouse.alt_pressed:
 		hint["regional_gate"] = REGIONAL_VIEW.hit(state["map"], mouse.position, func(p: Vector2) -> Vector2: return _minimap_point(p, area), area.size.x / map_size.call().x, func(id: int) -> bool: return not ECONOMY.regional_gate_connection(state, local_player.call(), id).is_empty(), true)
 	var graph: Dictionary = ECONOMY.military_graph(state)

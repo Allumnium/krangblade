@@ -45,6 +45,7 @@ func _initialize() -> void:
 	var tutorial_order: Array[int] = [1]
 	var tutorial_state: Dictionary = ECON.create_match(tutorial_map, tutorial_players, tutorial_order)
 	ECON.initialize_diplomacy(tutorial_state)
+	ECON.enable_commanded_trade(tutorial_state)
 	assert(tutorial_state["planets"].size() == 4 and int(tutorial_state["planets"][0]["owner"]) == 1)
 	assert(not ECON.discovered(tutorial_state, 1, "planets", 1))
 	assert(not ECON.tutorial_advance(tutorial_state))
@@ -102,7 +103,8 @@ func _initialize() -> void:
 	assert(ECON.authority_diplomacy_for(tutorial_state, 1, "trade", 2, true))
 	assert(ECON.diplomacy_allows(tutorial_state, 1, 2, "trade"))
 	assert(not ECON.tutorial_advance(tutorial_state))
-	ECON._award_imperial_trade_favor(tutorial_state, 2, 1, 25.0)
+	var trader: Dictionary = tutorial_state["ships"].filter(func(ship: Dictionary) -> bool: return ship["owner"] == 1 and ship["kind"] == "ship")[0]
+	_complete_tutorial_trade(tutorial_state, trader, 2)
 	assert(tutorial_state["tutorial_lesson"]["neighbor_trade"])
 	assert(not ECON.tutorial_advance(tutorial_state))
 	tutorial_state["tutorial_lesson"]["patrol"] = true
@@ -125,10 +127,6 @@ func _initialize() -> void:
 	assert(ECON.diplomacy_grants(tutorial_state, 1, tutorial_imperial, "trade"))
 	assert(ECON.diplomacy_allows(tutorial_state, 1, tutorial_imperial, "trade"))
 	assert(ECON.diplomacy_grants(tutorial_state, tutorial_imperial, 1, "vision"))
-	var market_core: Dictionary = tutorial_state["planets"][3]
-	market_core["stock"]["Metals"] = ECON.storage_capacity(market_core, "Metals")
-	ECON._service_imperial_market(tutorial_state, 1.0)
-	assert(ECON.empire_import_need(tutorial_state, tutorial_imperial, "Metals") > ECON.EPS)
 	assert(ECON.station_target_id(tutorial_state, 0) == old_station_id)
 	assert(not ECON.tutorial_advance(tutorial_state))
 	assert(not tutorial_state.has("shared_research"))
@@ -136,7 +134,9 @@ func _initialize() -> void:
 	assert(not ECON.has_research_facility(tutorial_state, 1))
 	assert(not ECON.authority_select_research_for(tutorial_state, 1, TUTORIAL_PROJECT))
 	assert(not ECON.tutorial_advance(tutorial_state))
-	ECON._award_imperial_trade_favor(tutorial_state, 1, int(tutorial_state["imperial_owner"]), 100.0, "Metals")
+	var favor_before_trip: float = ECON.imperial_favor(tutorial_state, 1)
+	_complete_tutorial_trade(tutorial_state, trader, 3)
+	assert(ECON.imperial_favor(tutorial_state, 1) > favor_before_trip)
 	assert(not ECON.tutorial_advance(tutorial_state))
 	var research_station: Dictionary = tutorial_state["planets"][1]
 	assert(ECON.authority_operation_for(tutorial_state, 1, 1, "station_expansion", ""))
@@ -1299,6 +1299,14 @@ func _run_lighting_test(module_lighting_only: bool) -> void:
 	quit(0 if all_valid else 1)
 
 # Exercise target acquisition against a frozen combat snapshot without movement.
+func _complete_tutorial_trade(state: Dictionary, trader: Dictionary, target: int) -> void:
+	assert(ECON.authority_unit_orders_for(state, 1, [{"ids": [trader["id"]], "order": {"kind": "trade_route", "target": target}}], false))
+	var home: int = trader["unit_order"]["home"]
+	var graph: Dictionary = ECON.military_graph(state)
+	for node in [home, target, home]:
+		trader["position"] = ECON.station_position(state, node, state["elapsed"])
+		ECON._work_trade_route(state, graph, trader, 0.0)
+
 func _test_stance_acquisition() -> void:
 	var state: Dictionary = {"map": {}, "teams": {1: 1, 2: 2, 3: 1}, "elapsed": 10.0}
 	var frame = preload("res://scripts/combat_frame.gd").new()

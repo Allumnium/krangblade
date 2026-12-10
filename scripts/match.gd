@@ -4,7 +4,6 @@ const MAP = preload("res://scripts/planet_map.gd")
 const HUD = preload("res://scripts/ui_theme.gd")
 const UI_TEXT = preload("res://scripts/ui_text.gd")
 const CostButton = preload("res://scripts/cost_button.gd")
-const TradeRange = preload("res://scripts/trade_range.gd")
 const QUEUE_VIEW = preload("res://scripts/construction_queue_view.gd")
 const COMMAND_CARD_UI = preload("res://scripts/command_card_ui.gd")
 const COMMAND_HOTKEYS = preload("res://scripts/command_hotkeys.gd")
@@ -32,7 +31,7 @@ const UI_COMMAND_DETAILS = {
 	"auto_mine": "Automatically mine Metals and deliver cargo.",
 	"auto_mine_crystal": "Automatically mine Crystals and deliver cargo.",
 	"auto_repair": "Automatically repair nearby eligible damaged friendly units and structures.",
-	"auto_trade": "Buy and sell cargo across teams at discovered foreign stations.",
+	"trade_route": "Select a foreign station.",
 	"auto_logistics": "Support team miners, supply construction and depots, and redistribute cargo within your team.",
 	"collect": "Select a Pulsar to collect antimatter; right-click toggles automatic collection.",
 }
@@ -66,7 +65,7 @@ const OVERVIEW_WIDTH: float = 286.0
 const YARD_WIDTH: float = 252.0
 const HEADER_HEIGHT: float = 42.0
 const LENS_STRIP_WIDTH: float = 32.0
-const AUTOCAST_SLOTS = {"auto_mine": "mine_metal", "auto_mine_crystal": "mine_crystal", "auto_salvage": "salvage", "auto_repair": "repair", "auto_trade": "trade", "auto_logistics": "logistics", "scan": "scan"}
+const AUTOCAST_SLOTS = {"auto_mine": "mine_metal", "auto_mine_crystal": "mine_crystal", "auto_salvage": "salvage", "auto_repair": "repair", "auto_logistics": "logistics", "scan": "scan"}
 const TRADE_MAX_EXTRA_HEIGHT: float = 48.0
 # Projected system radius in logical screen pixels, independent of selection.
 
@@ -137,13 +136,11 @@ const EVA_TUTORIAL = {
 	"Construct a Fighter\nFighters defend your territory and engage hostile ships. Select your shipyard and queue a Fighter. Ships cost credits to maintain. Disband releases a ship with its crew and cargo, without a refund; it will become a pirate.": "tutorial_build_fighter",
 	"Tutorial session ended. Return to the menu to replay.": "tutorial_session_ended",
 	"Open trade\nOpen Empire → Diplomacy. Enable Trade with Neighbor; both sides must permit it.": "tutorial_enable_neighbor_trade",
-	"Make a trade\nEnable Buy below for Crystals in Empire → Trade. Set the import limit above current stock. Select your Freighter and disable Logistics so it prioritizes Trade.": "tutorial_enable_crystal_imports",
 	"Make a trade\nFreighters transport resources and trade between empires. Build one at a shipyard, then allow it to trade.": "tutorial_build_freighter",
 	"Defend your territory\nSelect a Fighter, choose Patrol or Move, and order it to a point in your territory. Ships engage enemies automatically; watch for attack and loss alerts.": "tutorial_patrol_territory",
 	"Combat\nSensors detect ships beyond vision without revealing the surrounding space. Select your Fighter to see its sensing radius. Attack the training pirate. If health runs low, move back into allied territory to repair.": "tutorial_attack_pirate",
 	"Combat\nBuild a replacement Fighter at your Shipyard.": "tutorial_replace_fighter",
 	"The Imperial Core is opening.": "tutorial_imperial_core_opening",
-	"Export Metals\nOpen Empire → Trade. Enable Sell above for Metals and set the export limit below your stock. Disable Logistics on your Freighter. Sell Metals to the Empire to earn favor.": "tutorial_imperial_trade",
 	"Tutorial objectives complete.": "tutorial_objectives_complete",
 	"Repair your Fighter\nMove your damaged Fighter into allied territory. Wait for its health to recover before attacking again.": "tutorial_repair_fighter",
 	"Defend your territory\nBuild a replacement Fighter at your Shipyard.": "tutorial_replace_fighter",
@@ -151,7 +148,6 @@ const EVA_TUTORIAL = {
 	"Prepare a shipyard\nConstruction underway. Wait for the queued job to complete.": "tutorial_construction_wait",
 	"Prepare a shipyard\nSelect a Small shipyard and upgrade it to Medium.": "tutorial_upgrade_shipyard_medium",
 	"Imperial trade\nBuild a replacement Freighter at your Shipyard.": "tutorial_build_freighter",
-	"Export Metals\nEnable Sell above for Metals in Empire → Trade and set the limit below current stock.": "tutorial_enable_metal_exports",
 	"Build a Colony Ship\nConstruction underway. Wait for the queued job to complete.": "tutorial_construction_wait",
 	"Build Industry\nConstruction underway. Wait for the queued job to complete.": "tutorial_construction_wait",
 	"Build a Farm\nConstruction underway. Wait for the queued job to complete.": "tutorial_construction_wait",
@@ -382,9 +378,6 @@ var initial_selection_done: bool = false
 var game_visual_clock: float = 0.0
 var info: Label
 var visual_clock: float = 0.0
-var trade_sliders: Dictionary = {}
-var trade_checks: Dictionary = {}
-var trade_stock_labels: Dictionary = {}
 var population_icons: Dictionary = {}
 var production_summary: VBoxContainer
 var production_values: Dictionary = {}
@@ -689,8 +682,6 @@ func _tutorial_step_key(hint: String) -> String:
 		return "Combat"
 	if heading in ["Prepare a shipyard", "Earn Imperial favor"]:
 		return "Earn Imperial favor"
-	if heading in ["Imperial trade", "Export Metals"]:
-		return "Export Metals"
 	if heading == "Make a trade":
 		return "Build Freighter" if str(EVA_TUTORIAL.get(hint, "")) == "tutorial_build_freighter" else "Make a trade"
 	if heading == "Claim the frontier" and str(EVA_TUTORIAL.get(hint, "")) == "tutorial_select_colony_ship":
@@ -877,21 +868,15 @@ func _refresh_tutorial_later_hint(state: Dictionary, yards: Control) -> void:
 			_tutorial_mark_visible(empire_button)
 		elif not bool(lesson.get("neighbor_trade", false)):
 			var freighter: Dictionary = _tutorial_owned_hull(state, "ship")
-			hint = "Make a trade\nEnable Buy below for Crystals in Empire → Trade. Set the import limit above current stock. Select your Freighter and disable Logistics so it prioritizes Trade."
-			var crystal_import: bool = bool(ECONOMY.empire_trade_policy(state, _me(), "Crystals")["import"])
-			modal_hint = "Enable Buy below for Crystals." if not crystal_import else "Raise the import limit above current stock if needed; close Empire to watch your freighter."
-			modal_tab = 3
-			var controls: Dictionary = empire_ui.trade_controls.get("Crystals", {})
-			modal_controls = [controls.get("slider"), empire_ui.tutorial_close] if crystal_import else [controls.get("import")]
+			hint = "Make a trade\nSelect a Freighter, choose Trade Route, then select the Neighbor's station."
 			if freighter.is_empty():
 				hint = "Make a trade\nFreighters transport resources and trade between empires. Build one at a shipyard, then allow it to trade."
 				if not _tutorial_has_queued_hull(state, "ship"):
 					_tutorial_mark_button(yard_commands.get("ship"), yards)
 			else:
 				_tutorial_ship_cue(freighter)
-				if selected_units.has(int(freighter["id"])) and ECONOMY.autocast_enabled(freighter, "logistics"):
-					_tutorial_mark_visible(command_buttons.get("auto_logistics"))
-				_tutorial_mark_visible(empire_button)
+				if selected_units.has(int(freighter["id"])):
+					_tutorial_mark_visible(command_buttons.get("trade_route"))
 		elif not bool(lesson.get("patrol", false)):
 			hint = "Defend your territory\nSelect a Fighter, choose Patrol or Move, and order it to a point in your territory. Ships engage enemies automatically; watch for attack and loss alerts."
 			var fighter: Dictionary = _tutorial_owned_hull(state, "fighter")
@@ -933,7 +918,7 @@ func _refresh_tutorial_later_hint(state: Dictionary, yards: Control) -> void:
 		else:
 			hint = "The Imperial Core is opening."
 	elif not bool(lesson.get("imperial_trade", false)):
-		hint = "Export Metals\nOpen Empire → Trade. Enable Sell above for Metals and set the export limit below your stock. Disable Logistics on your Freighter. Sell Metals to the Empire to earn favor."
+		hint = "Imperial trade\nSet a Trade Route to the Imperial station. The return earns favor."
 		tutorial_world_system = 3
 		tutorial_world_kind = "frontier"
 		_tutorial_goal_zone(state, 3, "Empire")
@@ -952,15 +937,10 @@ func _refresh_tutorial_later_hint(state: Dictionary, yards: Control) -> void:
 			tutorial_world_kind = ""
 			if not _tutorial_has_queued_hull(state, "ship"):
 				_tutorial_mark_button(yard_commands.get("ship"), yards)
-		elif not bool(ECONOMY.empire_trade_policy(state, _me(), "Metals")["export"]) or ECONOMY.empire_export_surplus(state, _me(), "Metals") <= ECONOMY.EPS:
-			hint = "Export Metals\nEnable Sell above for Metals in Empire → Trade and set the limit below current stock."
-			modal_hint = "Enable Sell above for Metals and lower the export limit below current stock."
-			modal_tab = 3
-			modal_controls = [empire_ui.trade_controls.get("Metals", {}).get("export"), empire_ui.trade_controls.get("Metals", {}).get("slider")]
-		elif ECONOMY.autocast_enabled(freighter, "logistics"):
+		else:
 			_tutorial_ship_cue(freighter)
 			if selected_units.has(int(freighter["id"])):
-				_tutorial_mark_visible(command_buttons.get("auto_logistics"))
+				_tutorial_mark_visible(command_buttons.get("trade_route"))
 	elif not ECONOMY.has_research_facility(state, _me()):
 		var lab_site := _find_laboratory_port()
 		var station_shortcut: Control = global_selection_strip.get_child(0)
@@ -1722,7 +1702,10 @@ func _minimap_order(mouse: InputEventMouseButton) -> void:
 		return
 	var point: Vector2 = _screen_point(hint["world"])
 	var mode: String = pending_command
-	if mode in ["repair", "unload", "load", "collect", "guard", "scan", "transform"]:
+	if mode == "trade_route" and mouse.button_index == MOUSE_BUTTON_RIGHT:
+		pending_command = ""
+		_refresh_command_mode()
+	elif mode in ["repair", "unload", "load", "collect", "guard", "scan", "transform", "trade_route"]:
 		_execute_pending_command(point, mouse.shift_pressed, hint)
 	elif mode == "rally" or (mode.is_empty() and selected_yard >= 0):
 		_set_rally_at(point, hint, mouse.alt_pressed)
@@ -1994,7 +1977,7 @@ func _select_yard_station() -> void:
 func _station_button(grid: GridContainer, caption: String, key: String, action: Callable) -> Button:
 	var button: Button = _button("", action, grid, true)
 	var art: TextureRect = command_card_ui.set_face(button, caption, command_card_ui.icon(key))
-	var navigation: Dictionary = {"build": "Build\nConstruct resource production, housing, storage, defenses or shipyards.", "trade": "Trade\nSet empire-wide import and export thresholds.", "return": "Return"}
+	var navigation: Dictionary = {"build": "Build\nConstruct resource production, housing, storage, defenses or shipyards.", "trade": "Trade Routes", "return": "Return"}
 	if navigation.has(key):
 		command_card_ui.set_hint(button, navigation[key])
 	button.set_meta("portrait", art)
@@ -2826,6 +2809,8 @@ func _draw_command_overlay_content(state: Dictionary) -> void:
 			elif ref.get("kind", "") == "ship" and not fog_state.observing and fog_state.is_sensor_contact(id):
 				sensed_points[id] = _sensor_marker_point(state, ref["entity"])
 	_draw_construction_preview(state)
+	if pending_command == "trade_route":
+		_draw_trade_route_preview(state)
 	var hack_poses: Dictionary = _ship_poses(state)
 	for lab in state["ships"]:
 		if not lab.has("hack_target") or not hack_poses.has(int(lab["id"])):
@@ -3002,6 +2987,28 @@ func _draw_construction_preview(state: Dictionary) -> void:
 		var kind: String = "resource_depot" if pending_command == "build_depot" else "defense_cannon"
 		order_view.draw_destination_ghost(kind, mouse, Vector2.UP, HUD.ACCENT, queued_order_overlay, true)
 
+func _draw_trade_route_preview(state: Dictionary) -> void:
+	if _match_menu_open() or (is_instance_valid(codex) and codex.visible):
+		return
+	var mouse: Vector2 = map_canvas.get_local_mouse_position()
+	if not _in_visible_playfield(mouse):
+		return
+	var target: int = _station_hit(mouse, state)
+	if target < 0:
+		return
+	var owner_gc: int = 0
+	var partner_gc: int = 0
+	for craft in _selected_ship_entries(state):
+		if _command_entry(craft):
+			var quote: Dictionary = ECONOMY.trade_route_quote(state, craft, target)
+			owner_gc += int(quote.get("owner_gc", 0))
+			partner_gc += int(quote.get("partner_gc", 0))
+	var text: String = "%d GC to you · %d GC to partner / round trip" % [owner_gc, partner_gc] if owner_gc > 0 else "Trade route unavailable"
+	var font: Font = get_theme_default_font()
+	var baseline := Vector2(clampf(mouse.x - 150.0, 0.0, maxf(0.0, map_canvas.size.x - 300.0)), maxf(16.0, mouse.y - 24.0))
+	queued_order_overlay.draw_string_outline(font, baseline, text, HORIZONTAL_ALIGNMENT_CENTER, 300, 12, 4, Color.BLACK)
+	queued_order_overlay.draw_string(font, baseline, text, HORIZONTAL_ALIGNMENT_CENTER, 300, 12, HUD.TEXT)
+
 func _draw_fog() -> void:
 	_begin_draw_projection()
 	_draw_fog_content()
@@ -3133,7 +3140,7 @@ func _command_slot(id: String, hint: String, action: Callable, existing_slot: Co
 	button.expand_icon = true
 	button.add_theme_constant_override("icon_max_width", 32)
 	button.focus_mode = Control.FOCUS_NONE
-	button.icon = command_card_ui.icon({"auto_repair": "repair", "auto_trade": "trade", "deliver_farm": "unload"}.get(id, id))
+	button.icon = command_card_ui.icon({"auto_repair": "repair", "trade_route": "trade", "deliver_farm": "unload"}.get(id, id))
 	button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	command_card_ui.set_hint(button, hint + "\n" + UI_COMMAND_DETAILS.get(id, ""))
 	button.toggle_mode = true
@@ -3143,8 +3150,9 @@ func _command_slot(id: String, hint: String, action: Callable, existing_slot: Co
 	button.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	command_buttons[id] = button
 	button.set_meta("active_border", command_card_ui.add_outline(button, Color("#7de4ff")))
-	if COMMAND_HOTKEYS.DEFINITIONS.has("fleet_" + id):
-		hotkeys.register(button, "fleet_" + id)
+	var binding: String = "fleet_auto_trade" if id == "trade_route" else "fleet_" + id
+	if COMMAND_HOTKEYS.DEFINITIONS.has(binding):
+		hotkeys.register(button, binding)
 	return button
 
 func _build_command_card(parent: VBoxContainer) -> void:
@@ -3161,7 +3169,8 @@ func _build_command_card(parent: VBoxContainer) -> void:
 	var stance: Button = _command_slot("stance", "Defensive stance", _toggle_autocast.bind("aggressive"), command_card.get_child(8))
 	stance.set_meta("stance_art", command_card_ui.set_face(stance, "Defensive", command_card_ui.icon("hold")))
 	stance.hide()
-	for id in ["collect", "auto_farm", "auto_trade", "auto_repair", "auto_mine", "auto_salvage", "reserved", "auto_explore", "auto_mine_crystal", "auto_logistics"]:
+	_command_slot("trade_route", "Trade Route", _arm_command.bind("trade_route"))
+	for id in ["collect", "auto_farm", "auto_repair", "auto_mine", "auto_salvage", "reserved", "auto_explore", "auto_mine_crystal", "auto_logistics"]:
 		if id in ["collect", "auto_farm", "reserved"]:
 			command_card_ui.add_spacer(command_card)
 			continue
@@ -3444,6 +3453,7 @@ func _active_command(ship: Dictionary) -> String:
 		"attack": return "attack"
 		"patrol": return "patrol"
 		"found_station": return "transform"
+		"trade_route": return "trade_route"
 		"repair": return "repair"
 		"deposit", "drop", "unload": return "unload"
 		"salvage": return "load"
@@ -3639,6 +3649,17 @@ func _execute_pending_command(point: Vector2, append: bool = false, minimap_hint
 			if _can_target_foundation(craft):
 				ids.append(int(craft["id"]))
 		_issue_order(ids, {"kind": "found_station", "target": anchor, "point": site})
+	elif mode == "trade_route":
+		var state: Dictionary = _state()
+		var target: int = _station_hit(point, state) if minimap_hint.is_empty() else int(minimap_hint.get("station", -1))
+		var ids: Array[int] = []
+		for craft in _selected_ship_entries(state):
+			if _command_entry(craft) and not ECONOMY.trade_route_quote(state, craft, target).is_empty():
+				ids.append(int(craft["id"]))
+		if ids.is_empty():
+			notice_ui.post_action_error("No eligible trade route to this station.")
+		else:
+			_issue_order(ids, {"kind": "trade_route", "target": target})
 	elif mode in ["station_cannon", "station_depot"]:
 		var world: Vector2 = minimap_hint.get("world", _world_point(point))
 		if ECONOMY.station_site_position_valid(_state(), _me(), selected, world):
@@ -3938,7 +3959,6 @@ func _ship_task_text(state: Dictionary, ship: Dictionary) -> String:
 	var order: Dictionary = ship.get("unit_order", {})
 	var task: String = str(order.get("kind", ""))
 	var target: int = int(order.get("target", -1))
-	var source: int = int(ship.get("source", -1))
 	var dest: int = int(ship.get("dest", -1))
 	var cargo: String = _task_resources(ship)
 	if bool(ship.get("retreating", false)):
@@ -3966,32 +3986,20 @@ func _ship_task_text(state: Dictionary, ship: Dictionary) -> String:
 		"patrol": return "Patrolling"
 		"colonize": return "Colonizing %s" % _system_name(dest)
 		"found_station": return "Founding station"
+		"trade_route":
+			return ("Trading with %s" % _system_name(target)) if order.get("phase", "") == "outbound" else ("Returning to %s" % _system_name(int(order["home"])))
 		"collect": return "Collecting antimatter"
 		"deposit", "drop", "unload": return "Delivering %s" % cargo
 		"load": return "Loading cargo"
 		"position", "sector_entry": return "Moving"
 	if kind == "ship":
-		var planets: Array = state["planets"]
-		if ship.has("trade_export_partner") and dest >= 0:
-			return "Selling %s to %s" % [cargo, _system_name(dest)]
-		if source >= 0 and source < planets.size() and dest >= 0 and dest < planets.size():
-			var seller: int = int(planets[source]["owner"])
-			var buyer: int = int(planets[dest]["owner"])
-			var resources: PackedStringArray = []
-			for resource in ECONOMY.RESOURCES:
-				if ECONOMY.market_trade_quantity(state, seller, buyer, resource) > ECONOMY.EPS:
-					resources.append(str(resource))
-			var goods: String = ", ".join(resources) if not resources.is_empty() else "goods"
-			if seller != int(ship["owner"]):
-				return "Buying %s from %s" % [goods, _system_name(source)]
-			return "Collecting %s to sell to %s" % [goods, _system_name(dest)]
 		if ship.has("resource_stage"):
 			return "Collecting mining cargo"
 		if ship.has("construction_supply_site"):
 			return "Delivering construction materials"
 		if dest >= 0:
 			return "Delivering %s to %s" % [cargo, _system_name(dest)]
-		return "Seeking trade"
+		return "Awaiting orders"
 	if kind == "miner":
 		var mode: String = str(ship.get("mining_mode", "idle"))
 		if mode in ["mining", "outbound", "approach"]:
@@ -4528,14 +4536,6 @@ func _refresh() -> void:
 		return
 	var owned: bool = station_selected and system_live and int(p.get("owner", 0)) == _me() and phase == "match"
 	_refresh_colony_choices(state, p, phase)
-	for slider in trade_sliders.values():
-		slider.enabled = owned
-		for resource in trade_checks:
-			for check in trade_checks[resource]:
-				check.disabled = not owned
-		if not owned:
-			slider.active_handle = -1
-		slider.queue_redraw()
 	if p.is_empty():
 		info.text = "Select a system."
 		raw_antimatter_label.hide()
