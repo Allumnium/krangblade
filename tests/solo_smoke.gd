@@ -395,15 +395,16 @@ func _run() -> void:
 	music_host.add_child(music_player)
 	var director = preload("res://scripts/music_director.gd").new()
 	director.configure(music_host, music_player)
-	# All uploaded complete families must load their actual audio resources.
+	# The retained family must load and play all three actual audio resources.
 	assert(director.family_ready)
-	var shipped_families: Array[String] = [
-		"Automated Warships", "Interstellar Civilisation", "The Weight of Command",
-		"Crown of Suns", "Xenogenesis", "Celestial Cartography",
-		"After the Last Sun", "The Stellar Exchange",
-	]
+	var shipped_families: Array[String] = director.available_families()
+	for retained in ["Interstellar Civilisation", "The Sleeping Foundry", "Black Sun", "Luminous Expanse", "The Silent Architects", "Home Among the Stars"]:
+		assert(shipped_families.has(retained))
+	for rejected in ["Automated Warships", "The Weight of Command", "Crown of Suns", "Xenogenesis", "Celestial Cartography", "After the Last Sun", "The Stellar Exchange"]:
+		assert(not shipped_families.has(rejected))
+		for level in [1, 2, 3]:
+			assert(not ResourceLoader.exists(director.family_path(rejected, level), "AudioStream"))
 	for family in shipped_families:
-		assert(director.available_families().has(family))
 		for level in [1, 2, 3]:
 			var arrangement := load(director.family_path(family, level)) as AudioStreamMP3
 			assert(arrangement != null and arrangement.get_length() > 0.0)
@@ -412,19 +413,30 @@ func _run() -> void:
 	assert(is_equal_approx(director.ending_crossfade(180.0, 3.0, 4.0), 3.0))
 	assert(is_equal_approx(director.ending_crossfade(2.0, 0.5, 4.0), 0.5))
 	assert(director.ending_crossfade(2.0, 1.0, 4.0) == 0.0)
-	# A shuffle cycle visits every available family, without an immediate repeat.
+	# Preserve multi-family policy coverage with a synthetic roster.
+	var policy_families: Array[String] = ["A", "B", "C"]
+	director.family_names = policy_families.duplicate()
 	director._family_bag.clear()
-	director.current_family = "Automated Warships"
+	director.current_family = "A"
 	var seen_families: Array[String] = []
-	for index in range(director.available_families().size()):
+	for index in range(policy_families.size()):
 		var next_family: String = director._next_family()
 		assert(not seen_families.has(next_family))
 		assert(next_family != director.current_family)
 		seen_families.append(next_family)
 		director._activate_family(next_family)
+	var before_rotation: String = director.current_family
+	director._family_seconds = director.FAMILY_DWELL_SECONDS
+	director.intensity = 5
+	director._rotate_at_ending()
+	assert(director.current_family == before_rotation)
+	director.intensity = 0
+	director._rotate_at_ending()
+	assert(director.current_family != before_rotation)
+	director.family_names = shipped_families.duplicate()
 	director.current_family = ""
 	director._family_bag.clear()
-	# Exercise real playback for every uploaded arrangement, not just loading.
+	# Exercise real playback for every installed arrangement.
 	for family in shipped_families:
 		director.set_debug_family(family)
 		director.start()
@@ -433,43 +445,47 @@ func _run() -> void:
 			assert(director._last_track == director.family_path(family, level))
 			assert(director._players[director._current].playing)
 		director.stop()
-	director.set_debug_family("Automated Warships")
+	var first_family: String = "Interstellar Civilisation"
+	director.set_debug_family(first_family)
 	director.start()
 	director._advance_playback(0.0)
 	assert(director.playing_level == 1)
 	director._advance_playback(director.FADE_SECONDS)
-	assert(director._last_track == director.family_path("Automated Warships", 1))
+	assert(director._last_track == director.family_path(first_family, 1))
 	director.intensity = 2
 	director._advance_playback(director.MIN_TRACK_SECONDS)
 	assert(director.playing_level == 2 and director._fade >= 0.0)
 	director._advance_playback(director.FADE_SECONDS)
-	assert(director._last_track == director.family_path("Automated Warships", 2))
+	assert(director._last_track == director.family_path(first_family, 2))
 	director.intensity = 5
 	director._advance_playback(director.MIN_TRACK_SECONDS)
 	assert(director.playing_level == 3 and director._fade >= 0.0)
 	director._advance_playback(director.FADE_SECONDS)
-	assert(director._last_track == director.family_path("Automated Warships", 3))
-	# A manual family change works even at the same intensity.
-	director.set_debug_family("Xenogenesis")
-	director._advance_playback(0.0)
-	assert(director.playing_level == 3 and director.current_family == "Xenogenesis")
-	director._advance_playback(director.FADE_SECONDS)
-	assert(director._last_track == director.family_path("Xenogenesis", 3))
+	assert(director._last_track == director.family_path(first_family, 3))
+	if shipped_families.size() > 1:
+		var other_family: String = shipped_families[1]
+		director.set_debug_family(other_family)
+		director._advance_playback(0.0)
+		assert(director.playing_level == 3 and director.current_family == other_family)
+		director._advance_playback(director.FADE_SECONDS)
+		assert(director._last_track == director.family_path(other_family, 3))
+		first_family = other_family
 	# A natural ending during combat stays in the same family.
 	director.set_debug_family("")
 	director._family_seconds = director.FAMILY_DWELL_SECONDS
 	director._players[director._current].stop()
 	director._advance_playback(0.0)
-	assert(director.current_family == "Xenogenesis")
+	assert(director.current_family == first_family)
 	director._advance_playback(director.ENDING_FADE_SECONDS)
-	# At peace, a natural ending after the minimum family time rotates.
+	# At peace, rotate only if a second complete family is installed.
 	director.intensity = 0
 	director._advance_playback(director.MIN_TRACK_SECONDS)
 	director._advance_playback(director.FADE_SECONDS)
-	assert(director.playing_level == 1 and director.current_family == "Xenogenesis")
+	assert(director.playing_level == 1 and director.current_family == first_family)
 	director._players[director._current].stop()
 	director._advance_playback(0.0)
-	assert(director.current_family != "Xenogenesis" and director.playing_level == 1)
+	assert(director.playing_level == 1)
+	assert((director.current_family != first_family) == (shipped_families.size() > 1))
 	assert(director._last_track == director.family_path(director.current_family, 1))
 	director.stop()
 	# The legacy fallback policy is still exercised independently.

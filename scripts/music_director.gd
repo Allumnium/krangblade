@@ -25,9 +25,8 @@ const STATION_THREAT_RADIUS: float = 1800.0
 # Complete families are independent of the legacy numeric-suffix playlist.
 # Explicit names cover exported builds; directory discovery supports future sets.
 const FAMILY_NAMES: Array[String] = [
-	"Automated Warships", "Interstellar Civilisation", "The Weight of Command",
-	"Frontier Echoes", "Crown of Suns", "Xenogenesis", "Celestial Cartography",
-	"After the Last Sun", "The Stellar Exchange",
+	"Interstellar Civilisation", "The Sleeping Foundry", "Black Sun",
+	"Luminous Expanse", "The Silent Architects", "Home Among the Stars",
 ]
 const FAMILY_SUFFIXES: Dictionary = {
 	1: " — Peace.mp3",
