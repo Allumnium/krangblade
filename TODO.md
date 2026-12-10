@@ -1951,3 +1951,5 @@ See THOUGHTS.md for active observations and THOUGHTS_ARCHIVE.md for resolved or 
 - [ ] v0.64.0: Validate direct exact-point, formation, patrol and manual service travel across nonadjacent sectors, including neutral/hostile transit, arrival anchors, queues, avoidance and two-/three-peer replication. Follow up by separating autonomous logistics and military strategic route selection from physical waypoint travel; retain safety and adjacency rules. Benchmark large fleets.
 
 - [ ] v0.251.2: Playtest Industry base Metals yield 1/s per level (existing modifiers retained), and adaptive escalation: three simultaneous engagement signals for Combat, five for crisis; minor combat, war and nearby threats capped at Mobilization absent crisis. Verify economy pacing and audio in live matches.
+
+- [ ] v0.251.3: Playtest reduced camera maximum (fighter framing 30% width), middle double-click cursor-centered close-up / map-centered overview, ordinary drag and scroll, resize, follow cancellation and Codex controls.
