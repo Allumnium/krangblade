@@ -134,6 +134,76 @@ def align(first, second):
             "coverage": round(coverage, 3)}
 
 
+def affine_fit(first, second):
+    """Estimate target_time = offset + rate * source_time.
+
+    Independent local feature matching is deliberately conservative. The 100 ms
+    feature grid limits precision: errors are landmark estimates, not sample alignment.
+    """
+    da, a, fa, aa = first
+    db, b, fb, ab = second
+    n, m = len(a), len(b)
+    # Local 8-second harmonic/novelty windows, searched near proportional time.
+    # Centered features reduce false positives from sustained similar harmony.
+    points = []
+    half = 40
+    for center in range(half + 20, n - half - 20, 60):
+        ix = np.arange(center-half, center+half)
+        if aa[ix].mean() < .7:
+            continue
+        expected = round(center * db / da)
+        candidates = np.arange(max(half, expected-100), min(m-half, expected+101))
+        if len(candidates) < 10:
+            continue
+        iy = candidates[:, None] + np.arange(-half, half)
+        av = a[ix] - a[ix].mean(axis=0)
+        bv = b[iy] - b[iy].mean(axis=1, keepdims=True)
+        av_norm = np.linalg.norm(av)
+        bv_norm = np.linalg.norm(bv, axis=(1,2))
+        if av_norm < .25:
+            continue
+        harmonic = np.einsum("ij,kij->k", av, bv) / np.maximum(av_norm*bv_norm, 1e-8)
+        ar = fa[ix] - fa[ix].mean()
+        br = fb[iy] - fb[iy].mean(axis=1, keepdims=True)
+        rhythm = (br @ ar) / np.maximum(np.linalg.norm(ar)*np.linalg.norm(br, axis=1), 1e-8)
+        score = .85*harmonic + .15*rhythm
+        score[ab[iy].mean(axis=1) < .7] = -1
+        k = int(np.argmax(score))
+        separated = np.abs(candidates - candidates[k]) >= 8
+        runner = np.max(score[separated]) if separated.any() else 1
+        if score[k] < .35 or score[k] - runner < .045:
+            continue
+        # Quadratic peak interpolation, not a claim of sub-frame accuracy.
+        frac = 0.0
+        if 0 < k < len(score)-1:
+            l, c, rr = score[k-1:k+2]
+            if l+c+rr > -2.0 and l-2*c+rr < -1e-6:
+                frac = float(np.clip(.5*(l-rr)/(l-2*c+rr), -.5, .5))
+        points.append((center*STEP, (candidates[k]+frac)*STEP, float(score[k])))
+    result = {"accepted": False, "durations": [round(da,3), round(db,3)],
+              "landmarks": len(points), "resolution_ms": STEP*1000}
+    if len(points) < 8:
+        return {**result, "reason": "insufficient distinctive matching windows"}
+    x, y, scores = np.asarray(points).T
+    # Robust initial estimate; final metrics include ALL matched windows.
+    from scipy.stats import theilslopes
+    rate, offset, _, _ = theilslopes(y, x)
+    residual = y - (offset + rate*x)
+    coverage = (x.max()-x.min()) / da
+    median = float(np.median(np.abs(residual)))
+    p95 = float(np.percentile(np.abs(residual),95))
+    max_error = float(np.max(np.abs(residual)))
+    accepted = (coverage >= .70 and len(x) >= max(8, int(da/12))
+                and .97 <= rate <= 1.03 and abs(offset) <= 5
+                and median <= .08 and p95 <= .15 and max_error <= .25
+                and np.median(scores) >= .50)
+    return {**result, "accepted": bool(accepted), "offset": round(float(offset),6),
+            "rate": round(float(rate),8), "median_ms": round(median*1000,1),
+            "p95_ms": round(p95*1000,1), "max_ms": round(max_error*1000,1),
+            "coverage": round(float(coverage),3), "median_similarity": round(float(np.median(scores)),3),
+            "reason": "passes affine gate" if accepted else "inconsistent or insufficient timing evidence"}
+
+
 def self_test():
     rng = np.random.default_rng(19)
     # A distinctive sequence with a known 1.2-second delay.
@@ -149,7 +219,19 @@ def self_test():
     flat = np.tile(a[0], (len(a), 1))
     ambiguous = align((40.0, flat, zeros, active), (40.0, flat, zeros, active))
     assert ambiguous["confidence"] < MIN_CONFIDENCE, ambiguous
-    print("Synthetic delay and ambiguity checks passed")
+    # Longer distinctive sequence for the independent affine fit.
+    seq = np.repeat(rng.random((200,12)), 6, axis=0)
+    seq /= np.linalg.norm(seq, axis=1, keepdims=True)
+    shift = 12
+    delayed = np.vstack([np.zeros((shift,12)),seq[:-shift]])
+    z = np.zeros(len(seq))
+    active2 = np.ones(len(seq),dtype=bool)
+    fit = affine_fit((120.,seq,z,active2),(120.,delayed,z,active2))
+    assert fit["accepted"] and abs(fit["offset"]-1.2) < .15, fit
+    inconsistent = np.vstack([delayed[:600],seq[600:]])
+    bad = affine_fit((120.,seq,z,active2),(120.,inconsistent,z,active2))
+    assert not bad["accepted"], bad
+    print("Synthetic delay, ambiguity and affine consistency checks passed")
 
 
 def main():
@@ -161,7 +243,7 @@ def main():
     self_test()
     if args.self_test:
         return
-    report = {"maps": {}, "pairs": {}}
+    report = {"maps": {}, "pairs": {}, "affine_pairs": {}, "synchronized": {}}
     for path in sorted(args.music_dir.glob("* — Peace.mp3")):
         family = path.name.removesuffix(" — Peace.mp3")
         files = [args.music_dir / f"{family} — {tier}.mp3" for tier in TIERS]
@@ -169,20 +251,42 @@ def main():
             continue
         data = [features(f) for f in files]
         pairs = {}
+        affine_pairs = {}
         accepted = {}
         for i, j in itertools.combinations(range(3), 2):
             key = f"{i+1}:{j+1}"
             entry = align(data[i], data[j])
+            affine = affine_fit(data[i], data[j])
+            affine_pairs[key] = affine
+            print(f"{family} {key}: affine={json.dumps(affine, separators=(chr(44), chr(58)))}", flush=True)
             pairs[key] = entry
             if entry["confidence"] >= MIN_CONFIDENCE:
                 accepted[key] = {k: entry[k] for k in ("confidence", "durations", "anchors")}
             print(f"{family} {key}: confidence={entry['confidence']}", flush=True)
         report["pairs"][family] = pairs
+        report["affine_pairs"][family] = affine_pairs
+        if all(v["accepted"] for v in affine_pairs.values()):
+            ab, ac, bc = (affine_pairs[k] for k in ("1:2","1:3","2:3"))
+            # All three independently estimated pairs must agree across the timeline.
+            expected_rate = ac["rate"]/ab["rate"]
+            expected_offset = ac["offset"]-expected_rate*ab["offset"]
+            span = data[1][0]
+            disagreement = max(abs(expected_offset-bc["offset"]),
+                               abs(expected_offset-bc["offset"]+(expected_rate-bc["rate"])*span))
+            if disagreement <= .15:
+                report["synchronized"][family] = {
+                    "durations": [round(d[0],3) for d in data],
+                    "offsets": [0.0, ab["offset"], ac["offset"]],
+                    "rates": [1.0, ab["rate"], ac["rate"]],
+                    "cycle_error_ms": round(disagreement*1000,1)}
+            else:
+                print(f"{family}: rejected cycle disagreement {disagreement:.3f}s", flush=True)
         if accepted:
             report["maps"][family] = accepted
     if not report["pairs"]:
         raise SystemExit("No complete music families found")
     args.output.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    print("SYNC_FAMILIES=" + json.dumps(report["synchronized"], ensure_ascii=False, separators=(",", ":")), flush=True)
     print("RUNTIME_MAPS=" + json.dumps(report["maps"], ensure_ascii=False, separators=(",", ":")), flush=True)
 
 
