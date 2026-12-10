@@ -27,3 +27,7 @@ Thumbs.db
 
 # Krita and other editor backup files
 *~
+
+# Offline audio alignment cache and report
+.music-alignment-cache/
+music-alignment-report.json
