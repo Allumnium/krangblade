@@ -1,0 +1,19 @@
+[remap]
+
+importer="mp3"
+type="AudioStreamMP3"
+uid="uid://niyr2v7kgc5t"
+path="res://.godot/imported/The Silent Architects — Peace.mp3-de556087d2e6eaecfd2624cd3016fda6.mp3str"
+
+[deps]
+
+source_file="res://assets/music/The Silent Architects — Peace.mp3"
+dest_files=["res://.godot/imported/The Silent Architects — Peace.mp3-de556087d2e6eaecfd2624cd3016fda6.mp3str"]
+
+[params]
+
+loop=false
+loop_offset=0
+bpm=0
+beat_count=0
+bar_beats=4

@@ -1,0 +1,19 @@
+[remap]
+
+importer="mp3"
+type="AudioStreamMP3"
+uid="uid://u6i555hsoj26"
+path="res://.godot/imported/The Silent Architects — Combat.mp3-337ea11037ae463228b0615d9762ad6d.mp3str"
+
+[deps]
+
+source_file="res://assets/music/The Silent Architects — Combat.mp3"
+dest_files=["res://.godot/imported/The Silent Architects — Combat.mp3-337ea11037ae463228b0615d9762ad6d.mp3str"]
+
+[params]
+
+loop=false
+loop_offset=0
+bpm=0
+beat_count=0
+bar_beats=4

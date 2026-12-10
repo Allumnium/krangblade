@@ -1,0 +1,19 @@
+[remap]
+
+importer="mp3"
+type="AudioStreamMP3"
+uid="uid://qvbvouaqbqog"
+path="res://.godot/imported/The Sleeping Foundry — Mobilization.mp3-5fd0a6cf6edd5f3bcfccee3fc5507059.mp3str"
+
+[deps]
+
+source_file="res://assets/music/The Sleeping Foundry — Mobilization.mp3"
+dest_files=["res://.godot/imported/The Sleeping Foundry — Mobilization.mp3-5fd0a6cf6edd5f3bcfccee3fc5507059.mp3str"]
+
+[params]
+
+loop=false
+loop_offset=0
+bpm=0
+beat_count=0
+bar_beats=4
