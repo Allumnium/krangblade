@@ -1988,7 +1988,7 @@ static func _pirate_initial_patch(state: Dictionary, preferred: Vector2, placed:
 	var result := Vector2.INF
 	var fields: Array = state["map"].get("fields", [])
 	var bounds: Vector2 = state["map"]["size"]
-	for index in range(state["planets"].size(), fields.size()):
+	for index in range(navigation_system_count(state["map"]), fields.size()):
 		var field: Dictionary = fields[index]
 		if bool(field.get("antimatter", false)):
 			continue
@@ -2080,6 +2080,10 @@ static func _pirate_station_sources(state: Dictionary) -> Array:
 	return sources
 
 static func _pirate_neutral_site(state: Dictionary, node: int) -> bool:
+	# Only generated stars are colony sites; destroyed deep-space stations
+	# retain roster entries but have no generated star coordinate.
+	if node < 0 or node >= navigation_system_count(state["map"]):
+		return false
 	var system: Dictionary = state["planets"][node]
 	if int(system["owner"]) != 0 or has_station(system):
 		return false
@@ -2093,7 +2097,7 @@ static func _pirate_expansion_goal(state: Dictionary, point: Vector2, bases: Arr
 		return Vector2.INF
 	var best: float = INF
 	var goal: Vector2 = Vector2.INF
-	for node in range(state["planets"].size()):
+	for node in range(navigation_system_count(state["map"])):
 		if not _pirate_neutral_site(state, node):
 			continue
 		var target: Vector2 = colony_approach_position(state, node, point)
@@ -2102,7 +2106,7 @@ static func _pirate_expansion_goal(state: Dictionary, point: Vector2, bases: Arr
 			best = score
 			goal = target
 	var fields: Array = state["map"].get("fields", [])
-	for i in range(state["planets"].size(), fields.size()):
+	for i in range(navigation_system_count(state["map"]), fields.size()):
 		var field: Dictionary = fields[i]
 		if bool(field.get("antimatter", false)):
 			continue
@@ -2136,7 +2140,7 @@ static func _expand_pirate_bases(state: Dictionary, bases: Array, counts: Dictio
 		var point: Vector2 = craft["position"]
 		if _pirate_claim_depth(point, claims, 100.0) > EPS or not _point_clear_of_rocks(point):
 			continue
-		for node in range(state["planets"].size()):
+		for node in range(navigation_system_count(state["map"])):
 			if not _pirate_neutral_site(state, node):
 				continue
 			var target: Vector2 = colony_approach_position(state, node, point)
@@ -2147,7 +2151,7 @@ static func _expand_pirate_bases(state: Dictionary, bases: Array, counts: Dictio
 			system["yards"] = [_starting_shipyard()]
 			system["station"] = {"hp": STATION_HP, "weapons": [_new_pds(), _new_pds()], "orbit_phase": (target - (state["map"]["points"][node] as Vector2)).angle() - float(state["elapsed"]) * 0.008}
 			return
-		for i in range(state["planets"].size(), fields.size()):
+		for i in range(navigation_system_count(state["map"]), fields.size()):
 			var field: Dictionary = fields[i]
 			if bool(field.get("antimatter", false)):
 				continue

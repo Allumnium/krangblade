@@ -4524,6 +4524,7 @@ func _test_pirate_aggression_ramp() -> void:
 	print("PASS: neutral pirate opening and deterministic monotonic faction aggression ramp")
 
 func _test_pirate_reinforcements() -> void:
+	_test_pirate_expansion_roster()
 	var state: Dictionary = ECON.create(MAP.generate(827, 2), {1: {"team": 1}, 2: {"team": 2}}, [1, 2], false)
 	assert(ECON.initialize_frontier_pirates(state))
 	assert(not ECON.initialize_frontier_pirates(state))
@@ -4575,6 +4576,22 @@ func _test_pirate_reinforcements() -> void:
 		assert(count == (6 if faction == destroyed_id else cap))
 	assert(not state["ships"].has(destroyed))
 	print("PASS: pirate reinforcement cadence, yard launches, faction cap and destroyed-base permanence")
+
+func _test_pirate_expansion_roster() -> void:
+	var state: Dictionary = ECON.create(MAP.generate(827, 2), {1: {"team": 1}, 2: {"team": 2}}, [1, 2], false)
+	var count: int = ECON.navigation_system_count(state["map"])
+	var origin: Vector2 = state["map"]["points"][0]
+	var before: Vector2 = ECON._pirate_expansion_goal(state, origin, [], [])
+	var abandoned: Dictionary = state["planets"][0].duplicate(true)
+	abandoned["owner"] = 0
+	abandoned["station"] = {}
+	abandoned["yards"] = []
+	abandoned["planetless"] = true
+	abandoned["deep_space_position"] = origin + Vector2(100, 0)
+	state["planets"].append(abandoned)
+	assert(not ECON._pirate_neutral_site(state, count))
+	assert(ECON._pirate_expansion_goal(state, origin, [], []) == before)
+	print("PASS: pirate expansion ignores abandoned deep-space roster entries and preserves field candidates")
 
 func _test_pirate_base_recruitment() -> void:
 	var state: Dictionary = ECON.create(MAP.generate(827, 2), {1: {"team": 1}, 2: {"team": 2}}, [1, 2], false)
