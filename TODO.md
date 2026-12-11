@@ -1,5 +1,20 @@
 # Solarchy — development TODO
 
+## Current development order — user approved 2026-12-10
+
+This sequence supersedes earlier campaign-first, completion-first and regional implementation sequencing where they conflict. Follow in order; ordinary fixes and necessary regression validation continue throughout. Existing detailed design and acceptance requirements remain in force; unresolved mechanics still require design review.
+
+1. Flagships (REG-4).
+2. Gateway system (REG-1P and remaining regional gateway acceptance).
+3. Steam integration (Stage B).
+4. Multiplayer architecture and replication (Stage C).
+5. Dedicated servers and optional hosting (Stage D).
+6. Listening posts.
+7. Station economy (REG-2).
+8. Localization (L10N).
+
+Campaign expansion and playable faction selection remain outside this active sequence. Flagship foundations precede faction selection; preserve faction-specific design targets without prematurely implementing playable factions. No deployment or spending authorization is implied.
+
 - [ ] v0.251.1: Installed 21 predictive pair profiles from run 48498801410 for all seven families. Validate real transitions and cache reuse (workflow retriggered without analyzer/audio edits). Audition Meridian Signal, Interstellar Civilisation, Black Sun first; weaker Combat pairs remain fallback eligible. Invalidate installed maps on source changes, including equal-duration replacements. Runtime midpoint maximum 3s due to 6s window; 4s report availability is diagnostic, not achieved in full.
 - [ ] v0.251.0: Predictive local-landmark analyzer and content-addressed cache; run across seven families, inspect availability and install measured maps. Verify warm-cache behavior, forward/reverse seeks, bounds, fallback, silence, arena and audible transitions. No global affine gate for local eligibility.
 - [ ] v0.250.3: Meridian Signal R2 Combat (b6ac08bf-98a3-4e0a-bb07-d2ee57a2647c) replaces original canonical Combat asset; review playlist https://suno.com/playlist/bdb21a20-9c2d-4744-9e56-4f2e7d3a4252. Run waveform analysis on canonical paths; install full profile only if all three pairs pass and listening confirms. R1 Peace/Mobilization passed (11.641ms offset, rate 1.00012559, median/p95/max 11.6/17.0/19.4ms); R1 Combat failed both pairs. Preserve Peace/Mobilization files.
@@ -10,7 +25,7 @@
 - [ ] v0.249.0: Validate scheduled peaceful silence (one or two peaceful endings, 8–15s fade, 30–90s quiet, 7s return, 2s threat interruption), real-time playback, manual preview, family continuity, Music/Master settings and unchanged arena/result/legacy behavior. Solo smoke assertions added; actual listening and CI pending. Tune silence frequency after playtesting.
 - [ ] v0.248.2 adaptive music: audition the retained Interstellar Civilisation family and five newly installed qualifying families and verify natural-ending rotation, family locks, unequal-length transitions and combat continuity. User confirmed the original horizontal system works in playtesting. Measure phrase alignment and retain full-mix covers; extracted Suno stems are rejected. Follow AGENTS.md adaptive soundtrack generation/curation guidance: offline compatibility analyzer, playback refinement, deliberate peaceful silence, intensity tuning, additional curated families and listening tests. These are approved design targets, not implemented features. Debug `/music` controls expose live tier, manual preview, simulated threat/combat/loss/war inputs and timing. v0.247.2 replaces oversized dialog with a bounded scrollable same-viewport modal, fixed close/reset controls, explicit Escape and numeric readouts; verify resize, slider interaction and dismissal at normal and constrained resolutions. Full mixes use horizontal crossfades, not phase-locked stems. Verify parser, CI and interactive playback; preserve legacy playlist fallback and menu/arena/result isolation.
 
-Current feature priority: [the first two campaign missions](#cam-5d--progressive-campaign-ui-and-civilian-opening-approved-v02081). Playable faction selection is on hold until those missions are established and faction work is explicitly resumed. See [COMPLETED.md](COMPLETED.md) for verified work, [validation backlog](#existing-validation-backlog) for outstanding checks and the [retired task archive](THOUGHTS_ARCHIVE.md#retired-todo-items) for superseded or rejected work.
+Previous campaign milestone (deferred from the active development sequence): [the first two campaign missions](#cam-5d--progressive-campaign-ui-and-civilian-opening-approved-v02081). Playable faction selection is on hold until those missions are established and faction work is explicitly resumed. See [COMPLETED.md](COMPLETED.md) for verified work, [validation backlog](#existing-validation-backlog) for outstanding checks and the [retired task archive](THOUGHTS_ARCHIVE.md#retired-todo-items) for superseded or rejected work.
 
 - [ ] CAM-5b v0.206.0: Verify splash layout at 1024×680 and 1920×1080, final poem scrolling/credit, immediate keyboard navigation and page cleanup; author eight unique spoiler-safe splash PNGs with lower-right negative space, then layered motion and recorded dialogue. - v0.206.0: Campaign splash presentation: edge-to-edge chapter artwork with replaceable splash_01–08 PNG hooks, spoiler-safe existing vector fallbacks, lower-right serif verse and local gradient, exact final poem/credit, scrollable overflow, focused immediate Continue and page-owned fades. Existing story/voice and mission authority unchanged. Final art, layered motion, recorded voices and local graphical/ENet validation pending.
 
