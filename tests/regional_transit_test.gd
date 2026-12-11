@@ -9,6 +9,7 @@ const WORKER = preload("res://scripts/authority_worker.gd")
 func _initialize() -> void:
 	_test_reactor_charge()
 	_test_gateway_lifecycle()
+	_test_hyperspace_motion()
 	var map_data: Dictionary = T.generate(827, 2, 10000.0, "Hub")
 	var gate: Dictionary = map_data["gates"][0]
 	var exit: Dictionary = map_data["gates"][1]
@@ -158,6 +159,46 @@ func _test_gateway_lifecycle() -> void:
 	G.advance_gateway_lifecycle(state, 10.0)
 	assert(G.gateway_is_open(copy, partner) and not G.gateway_is_open(state, partner))
 	print("PASS: independent endpoint race, bidirectional opening, idle maintenance, traveler hold, pause, timeout and reset")
+
+
+func _test_hyperspace_motion() -> void:
+	var map_data: Dictionary = T.generate(827, 2, 10000.0, "Hub")
+	var gate: Dictionary = map_data["gates"][0]
+	var partner: Dictionary = map_data["gates"][1]
+	var start: Vector2 = gate["position"]
+	var finish: Vector2 = partner["position"]
+	var ship: Dictionary = {"id": 91, "kind": "fighter", "owner": 1, "hp": 7.0, "position": start, "cargo": {"Metals": 5.0}, "unit_order": {"kind": "regional_gate", "target": 0}, "order_queue": [{"kind": "stop"}]}
+	var state: Dictionary = {"map": map_data, "ships": [ship], "regional_open_pairs": {0: 0.0}}
+	var common_speed: float = E.conventional_max_ship_speed()
+	assert(common_speed >= E.ship_speed("scout"))
+	for kind in E.SHIP_KINDS:
+		assert(common_speed >= E.ship_speed(kind))
+	assert(not G.enter_hyperspace(state, ship, 0, common_speed))
+	ship["_regional_gate_intent"] = 0
+	ship["position"] = start.move_toward(map_data["regions"][gate["region"]]["center"], 50.0)
+	assert(not G.enter_hyperspace(state, ship, 0, common_speed))
+	ship["position"] = start
+	assert(G.enter_hyperspace(state, ship, 0, common_speed))
+	assert(not G.enter_hyperspace(state, ship, 0, common_speed))
+	assert(G.endpoint_reactor_totals(state).is_empty())
+	assert(G.hyperspace_traveler_counts(state) == {0: 1})
+	var duration: float = start.distance_to(finish) / (common_speed * 10.0)
+	assert(not G.advance_hyperspace(map_data, ship, 0.0))
+	assert(ship["position"] == start)
+	assert(not G.advance_hyperspace(map_data, ship, duration * 0.5))
+	assert((ship["position"] as Vector2).distance_to(start.lerp(finish, 0.5)) < 0.1)
+	G.advance_gateway_lifecycle(state, 100.0, G.hyperspace_traveler_counts(state))
+	assert(G.gateway_is_open(state, gate))
+	assert(G.advance_hyperspace(map_data, ship, duration))
+	assert(not G.in_hyperspace(ship) and ship["position"] == finish)
+	assert(T.region_at(map_data, ship["position"]) == partner["region"])
+	assert(ship["regional_jump_sequence"] == 1 and int(ship["at"]) in map_data["regions"][partner["region"]]["systems"])
+	assert(ship["owner"] == 1 and ship["hp"] == 7.0 and ship["cargo"]["Metals"] == 5.0)
+	assert(ship["unit_order"]["target"] == 0 and ship["order_queue"].size() == 1)
+	assert(not G.advance_hyperspace(map_data, ship, duration))
+	assert(G.hyperspace_traveler_counts(state).is_empty())
+	assert(is_equal_approx(float(G.endpoint_reactor_totals(state)[1]), 1.0))
+	print("PASS: hyperspace intent/center entry, common speed, continuous motion, pause, traveler hold and exact arrival")
 
 func _test_authority() -> void:
 	var map_data: Dictionary = M.generate(827, 2, "", M.DEFAULT_PIRATES, {}, M.MODE_CONQUEST, "Hub")
