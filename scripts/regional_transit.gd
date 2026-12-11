@@ -77,6 +77,81 @@ static func advance_reactor_charge(charge: Dictionary, power: float, dt: float) 
 		charge["progress"] = progress
 	return progress
 
+
+const GATE_INACTIVITY_SECONDS: float = 10.0
+
+## Shared open records are keyed by the smaller endpoint ID; charge records
+## are keyed by each directed endpoint. Both dictionaries belong to the match.
+static func gateway_pair_id(gate: Dictionary) -> int:
+	return mini(int(gate["id"]), int(gate["destination"]))
+
+static func gateway_is_open(state: Dictionary, gate: Dictionary) -> bool:
+	return state.get("regional_open_pairs", {}).has(gateway_pair_id(gate))
+
+static func gateway_charge_progress(state: Dictionary, gate: Dictionary) -> float:
+	if gateway_is_open(state, gate):
+		return 1.0
+	return float(state.get("regional_reactor_charges", {}).get(int(gate["id"]), {}).get("progress", 0.0))
+
+## Advance the shared lifecycle once per positive simulation step, using the
+## same frozen census for both ends. The transit owner will supply counts of
+## in-flight hulls keyed by pair; travelers sustain a connection without
+## contributing reactor power. No mutation of immutable map data.
+static func advance_gateway_lifecycle(state: Dictionary, dt: float, travelers_by_pair: Dictionary = {}) -> void:
+	if dt <= 0.0:
+		return
+	var gates: Array = state["map"].get("gates", [])
+	var charges: Dictionary = state.get("regional_reactor_charges", {})
+	var open_pairs: Dictionary = state.get("regional_open_pairs", {})
+	var blocked: Dictionary = CAMPAIGN.blocked_gates(state)
+	var totals: Dictionary = endpoint_reactor_totals(state)
+	for gate in gates:
+		var id: int = int(gate["id"])
+		var partner_id: int = int(gate["destination"])
+		if id > partner_id:
+			continue
+		var partner: Dictionary = gates[partner_id]
+		var in_flight: bool = int(travelers_by_pair.get(id, 0)) > 0
+		var locked: bool = blocked.has(id) or blocked.has(partner_id) or bool(gate.get("offline", false)) or bool(partner.get("offline", false))
+		if locked:
+			charges.erase(id)
+			charges.erase(partner_id)
+			# Existing travelers finish, but the locked connection does not
+			# admit new entrants; callers also check the campaign lock.
+			if not in_flight:
+				open_pairs.erase(id)
+			continue
+		var local_power: float = float(totals.get(id, 0.0))
+		var remote_power: float = float(totals.get(partner_id, 0.0))
+		if open_pairs.has(id):
+			var inactive: float = 0.0 if local_power > 0.0 or remote_power > 0.0 or in_flight else float(open_pairs[id]) + dt
+			if inactive >= GATE_INACTIVITY_SECONDS - 0.000001:
+				open_pairs.erase(id)
+				charges.erase(id)
+				charges.erase(partner_id)
+			else:
+				open_pairs[id] = inactive
+			continue
+		var local: Dictionary = charges.get(id, {})
+		var remote: Dictionary = charges.get(partner_id, {})
+		var local_progress: float = advance_reactor_charge(local, local_power, dt)
+		var remote_progress: float = advance_reactor_charge(remote, remote_power, dt)
+		if local_progress >= 1.0 - 0.000001 or remote_progress >= 1.0 - 0.000001:
+			open_pairs[id] = 0.0
+			charges.erase(id)
+			charges.erase(partner_id)
+		else:
+			if local.is_empty():
+				charges.erase(id)
+			else:
+				charges[id] = local
+			if remote.is_empty():
+				charges.erase(partner_id)
+			else:
+				charges[partner_id] = remote
+	state["regional_reactor_charges"] = charges
+	state["regional_open_pairs"] = open_pairs
+
 static func next_gate(map_data: Dictionary, origin: Vector2, goal: Vector2, allowed: Variant = null) -> int:
 	var from_region: int = TOPOLOGY.region_at(map_data, origin)
 	var to_region: int = TOPOLOGY.region_at(map_data, goal)

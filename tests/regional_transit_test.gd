@@ -8,6 +8,7 @@ const WORKER = preload("res://scripts/authority_worker.gd")
 
 func _initialize() -> void:
 	_test_reactor_charge()
+	_test_gateway_lifecycle()
 	var map_data: Dictionary = T.generate(827, 2, 10000.0, "Hub")
 	var gate: Dictionary = map_data["gates"][0]
 	var exit: Dictionary = map_data["gates"][1]
@@ -106,6 +107,57 @@ func _test_reactor_charge() -> void:
 	assert(is_equal_approx(G.advance_reactor_charge(left, totals[0], 15.0), 0.5))
 	assert(G.advance_reactor_charge(right, totals[1], 15.0) < 0.2)
 	print("PASS: reactor roster, independent mixed-owner charging, dynamic rate, grace, decay and resumption")
+
+
+func _test_gateway_lifecycle() -> void:
+	var map_data: Dictionary = T.generate(827, 2, 10000.0, "Hub")
+	var gate: Dictionary = map_data["gates"][0]
+	var partner: Dictionary = map_data["gates"][1]
+	var left: Dictionary = {"kind": "fighter", "owner": 1, "hp": 1.0, "position": gate["position"]}
+	var right: Dictionary = {"kind": "fighter", "owner": 2, "hp": 1.0, "position": partner["position"]}
+	var state: Dictionary = {"map": map_data, "ships": [left, right], "elapsed": 0.0}
+	G.advance_gateway_lifecycle(state, 30.0)
+	assert(not G.gateway_is_open(state, gate))
+	assert(is_equal_approx(G.gateway_charge_progress(state, gate), 0.5))
+	assert(is_equal_approx(G.gateway_charge_progress(state, partner), 0.5))
+	state["ships"].append({"kind": "cruiser", "owner": 2, "hp": 0.1, "position": gate["position"]})
+	G.advance_gateway_lifecycle(state, 15.0)
+	assert(G.gateway_is_open(state, gate) and G.gateway_is_open(state, partner))
+	assert(state["regional_open_pairs"].size() == 1)
+	assert(state["regional_reactor_charges"].is_empty())
+	# One idle ship on the remote side is sufficient to maintain both ends.
+	state["ships"] = [right]
+	G.advance_gateway_lifecycle(state, 100.0)
+	assert(G.gateway_is_open(state, gate))
+	state["ships"] = []
+	G.advance_gateway_lifecycle(state, 9.5)
+	G.advance_gateway_lifecycle(state, 0.0)
+	assert(G.gateway_is_open(state, partner))
+	# An in-flight traveler resets inactivity even without local power.
+	G.advance_gateway_lifecycle(state, 100.0, {0: 1})
+	G.advance_gateway_lifecycle(state, 9.5)
+	assert(G.gateway_is_open(state, gate))
+	state["ships"] = [left]
+	G.advance_gateway_lifecycle(state, 0.5)
+	state["ships"] = []
+	G.advance_gateway_lifecycle(state, 9.5)
+	assert(G.gateway_is_open(state, partner))
+	G.advance_gateway_lifecycle(state, 0.5)
+	assert(not G.gateway_is_open(state, gate) and not G.gateway_is_open(state, partner))
+	assert(is_zero_approx(G.gateway_charge_progress(state, gate)))
+	assert(is_zero_approx(G.gateway_charge_progress(state, partner)))
+	# Reset starts a fresh independent charge.
+	state["ships"] = [right]
+	G.advance_gateway_lifecycle(state, 30.0)
+	assert(is_equal_approx(G.gateway_charge_progress(state, partner), 0.5))
+	assert(is_zero_approx(G.gateway_charge_progress(state, gate)))
+	G.advance_gateway_lifecycle(state, 30.0)
+	assert(G.gateway_is_open(state, gate))
+	var copy: Dictionary = state.duplicate(true)
+	state["ships"] = []
+	G.advance_gateway_lifecycle(state, 10.0)
+	assert(G.gateway_is_open(copy, partner) and not G.gateway_is_open(state, partner))
+	print("PASS: independent endpoint race, bidirectional opening, idle maintenance, traveler hold, pause, timeout and reset")
 
 func _test_authority() -> void:
 	var map_data: Dictionary = M.generate(827, 2, "", M.DEFAULT_PIRATES, {}, M.MODE_CONQUEST, "Hub")
