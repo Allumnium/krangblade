@@ -1443,6 +1443,8 @@ static func discovered(state: Dictionary, player: int, kind: String, index: int)
 		if kind == "gates":
 			return index < (state.get("map", {}).get("gates", []) as Array).size()
 		return false
+	if kind == "gates" and state.get("regional_public_gates", {}).has(index):
+		return true
 	var explored: Dictionary = state.get("explored", {})
 	if pirate_aligned(state, player) and bool(explored.get(PIRATE_COMBAT_GROUP, {}).get(kind, {}).get(index, false)):
 		return true
@@ -1506,6 +1508,8 @@ static func regional_gate_status_ids(state: Dictionary, player: int) -> Dictiona
 		for gate in gates:
 			result[gate["id"]] = true
 		return result
+	for id in REGIONAL_TRANSIT.public_gateway_activity(state):
+		result[id] = true
 	var occupied: Dictionary = {}
 	for craft in state.get("ships", []):
 		if REGIONAL_TRANSIT.in_hyperspace(craft):

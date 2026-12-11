@@ -2794,7 +2794,7 @@ func _draw_escort_search(state: Dictionary, route: Dictionary, mission: Dictiona
 func _draw_command_overlay_content(state: Dictionary) -> void:
 	var viewport_bounds := Rect2(Vector2.ZERO, map_canvas.size)
 	var gate_status: Dictionary = ECONOMY.regional_gate_status_ids(state, _me())
-	REGIONAL_VIEW.draw(queued_order_overlay, state["map"], _screen_point, _fit() * camera.zoom, func(id: int) -> bool: return fog_state.discovered(state, _me(), "gates", id), state.get("regional_gate_deadlines", {}), float(state["elapsed"]), true, func(id: int) -> bool: return gate_status.has(id) or _fog_visible(state["map"]["gates"][id]["position"]), ECONOMY.CAMPAIGN_MISSION.blocked_gates(state))
+	REGIONAL_VIEW.draw(queued_order_overlay, state["map"], _screen_point, _fit() * camera.zoom, func(id: int) -> bool: return fog_state.discovered(state, _me(), "gates", id), state.get("regional_gate_deadlines", {}), float(state["elapsed"]), true, func(id: int) -> bool: return gate_status.has(id) or _fog_visible(state["map"]["gates"][id]["position"]), ECONOMY.CAMPAIGN_MISSION.blocked_gates(state), true, ECONOMY.REGIONAL_TRANSIT.public_gateway_activity(state), ECONOMY.REGIONAL_TRANSIT.public_hyperspace_trails(state))
 	_draw_convoy_trail(state)
 	var poses: Dictionary = {}
 	var service_refs: Dictionary = {}
@@ -3059,6 +3059,8 @@ func _draw_rock_selection(canvas: Control, rock: Dictionary, scale: float, posit
 
 # Names are static generated map geography, not live tactical information.
 func _ship_visible(state: Dictionary, ship: Dictionary) -> bool:
+	if ECONOMY.REGIONAL_TRANSIT.in_hyperspace(ship):
+		return int(ship["owner"]) == _me()
 	if fog_state.revealed or not state.get("match_result", {}).is_empty() or state.get("eliminated", []).has(_me()):
 		return true
 	var team: int = ECONOMY.combat_group(state, _me())
@@ -3930,7 +3932,11 @@ func _refresh_regional_gate_panel(state: Dictionary, gate: Dictionary) -> void:
 		ship_detail.text = "Status unknown"
 	else:
 		var deadlines: Dictionary = state.get("regional_gate_deadlines", {})
-		if deadlines.has(id):
+		if ECONOMY.REGIONAL_TRANSIT.gateway_is_open(state, gate):
+			ship_detail.text = "Open"
+		elif ECONOMY.REGIONAL_TRANSIT.gateway_charge_progress(state, gate) > 0.0:
+			ship_detail.text = "Charging"
+		elif deadlines.has(id):
 			ship_detail.text = "Charging · %ds" % ceili(maxf(0.0, float(deadlines[id]) - float(state["elapsed"])))
 	ship_detail.visible = not ship_detail.text.is_empty()
 
@@ -7405,6 +7411,8 @@ func _frame_service_refs(state: Dictionary) -> Dictionary:
 
 # _ship_visible with the owner's shared-vision result memoized per pose pass.
 func _pose_ship_visible(state: Dictionary, ship: Dictionary) -> bool:
+	if ECONOMY.REGIONAL_TRANSIT.in_hyperspace(ship):
+		return int(ship["owner"]) == _me()
 	if fog_state.observing:
 		return true
 	var owner: int = int(ship["owner"])

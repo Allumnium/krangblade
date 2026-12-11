@@ -134,6 +134,8 @@ func discovered(state: Dictionary, player: int, kind: String, index: int) -> boo
 		return false
 	if revealed or not state.get("match_result", {}).is_empty():
 		return index >= 0 and ((kind == "planets" and index < state.get("planets", []).size()) or (kind == "fields" and index < state.get("map", {}).get("fields", []).size()) or (kind == "gates" and index < state.get("map", {}).get("gates", []).size()))
+	if kind == "gates" and state.get("regional_public_gates", {}).has(index):
+		return true
 	if kind == "gates" and ECONOMY.CAMPAIGN_MISSION.hides_alternate_gate(state, index):
 		return false
 	return ECONOMY.discovered(state, player, kind, index)
