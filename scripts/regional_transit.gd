@@ -297,6 +297,29 @@ static func begin_step(state: Dictionary) -> void:
 	for ship in state["ships"]:
 		ship.erase("_regional_gate_intent")
 
+
+## Integrated authority path for migration fixtures. Settle existing travelers
+## after conventional movement; new entrants start at zero distance this step.
+## Return pre-transit samples so salvage never sweeps across hyperspace.
+static func settle_reactor_transit(state: Dictionary, dt: float, conventional_speed: float) -> Dictionary:
+	var samples: Dictionary = {}
+	if dt <= 0.0:
+		return samples
+	var map_data: Dictionary = state["map"]
+	advance_gateway_lifecycle(state, dt, hyperspace_traveler_counts(state))
+	for ship in state["ships"]:
+		if in_hyperspace(ship):
+			advance_hyperspace(map_data, ship, dt)
+			# No conventional approach segment on an arrival step.
+			samples[ship["id"]] = ship["position"]
+			ship.erase("_regional_gate_intent")
+			continue
+		var gate_id: int = int(ship.get("_regional_gate_intent", -1))
+		if gate_id >= 0 and enter_hyperspace(state, ship, gate_id, conventional_speed):
+			samples[ship["id"]] = ship["position"]
+		ship.erase("_regional_gate_intent")
+	return samples
+
 static func settle(state: Dictionary) -> Dictionary:
 	var map_data: Dictionary = state["map"]
 	var gates: Array = map_data.get("gates", [])
