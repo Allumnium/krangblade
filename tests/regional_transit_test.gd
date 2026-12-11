@@ -7,6 +7,7 @@ const CODEC = preload("res://scripts/snapshot_codec.gd")
 const WORKER = preload("res://scripts/authority_worker.gd")
 
 func _initialize() -> void:
+	_test_reactor_charge()
 	var map_data: Dictionary = T.generate(827, 2, 10000.0, "Hub")
 	var gate: Dictionary = map_data["gates"][0]
 	var exit: Dictionary = map_data["gates"][1]
@@ -63,6 +64,48 @@ func _initialize() -> void:
 	_test_weapon_ranges()
 	_test_indexed_targeting()
 	quit()
+
+
+func _test_reactor_charge() -> void:
+	for kind in E.SHIP_KINDS:
+		assert(G.reactor_power(kind) > 0.0, "Missing reactor power for " + str(kind))
+	assert(G.reactor_power("defense_cannon") == 0.0)
+	assert(is_inf(G.reactor_charge_seconds(0.0)))
+	assert(is_equal_approx(G.reactor_charge_seconds(1.0), 60.0))
+	assert(is_equal_approx(G.reactor_charge_seconds(4.0), 30.0))
+	assert(is_equal_approx(G.reactor_charge_seconds(400.0), 3.0))
+	assert(is_equal_approx(G.reactor_charge_seconds(10000.0), 3.0))
+	var charge: Dictionary = {}
+	assert(is_equal_approx(G.advance_reactor_charge(charge, 1.0, 15.0), 0.25))
+	assert(is_equal_approx(G.advance_reactor_charge(charge, 4.0, 15.0), 0.75))
+	assert(is_equal_approx(G.advance_reactor_charge(charge, 0.0, 0.5), 0.75))
+	assert(is_equal_approx(G.advance_reactor_charge(charge, 0.0, 2.5), 0.375))
+	assert(is_equal_approx(G.advance_reactor_charge(charge, 0.0, 0.0), 0.375))
+	assert(is_equal_approx(G.advance_reactor_charge(charge, 1.0, 7.5), 0.5))
+	assert(is_equal_approx(G.advance_reactor_charge(charge, 0.0, 3.0), 0.25))
+	assert(is_zero_approx(G.advance_reactor_charge(charge, 0.0, 2.5)))
+	assert(charge.is_empty())
+	assert(is_equal_approx(G.advance_reactor_charge(charge, 1.0, 60.0), 1.0))
+	assert(is_zero_approx(G.advance_reactor_charge(charge, 0.0, 5.5)))
+	var map_data: Dictionary = T.generate(827, 2, 10000.0, "Hub")
+	var a: Vector2 = map_data["gates"][0]["position"]
+	var b: Vector2 = map_data["gates"][1]["position"]
+	var state: Dictionary = {"map": map_data, "ships": [
+		{"kind": "fighter", "owner": 1, "hp": 1.0, "position": a},
+		{"kind": "cruiser", "owner": 2, "hp": 0.1, "position": a},
+		{"kind": "scout", "owner": 2, "hp": 1.0, "position": b},
+		{"kind": "destroyer", "owner": 1, "hp": 0.0, "position": a},
+		{"kind": "defense_cannon", "owner": 1, "hp": 100.0, "position": a},
+		{"kind": "fighter", "owner": 1, "hp": 10.0, "position": a.lerp(b, 0.5)},
+	]}
+	var totals: Dictionary = G.endpoint_reactor_totals(state)
+	assert(is_equal_approx(float(totals.get(0, 0.0)), 4.0))
+	assert(is_equal_approx(float(totals.get(1, 0.0)), 0.5))
+	var left: Dictionary = {}
+	var right: Dictionary = {}
+	assert(is_equal_approx(G.advance_reactor_charge(left, totals[0], 15.0), 0.5))
+	assert(G.advance_reactor_charge(right, totals[1], 15.0) < 0.2)
+	print("PASS: reactor roster, independent mixed-owner charging, dynamic rate, grace, decay and resumption")
 
 func _test_authority() -> void:
 	var map_data: Dictionary = M.generate(827, 2, "", M.DEFAULT_PIRATES, {}, M.MODE_CONQUEST, "Hub")
