@@ -12949,9 +12949,69 @@ static func _order_position(state: Dictionary, player: int, ids: Array, order: D
 
 # All mutation takes place on the authority. A pending command never reserves
 # salvage or changes the current route until it actually starts.
+
+# Validate deferred orders against the destination rather than the
+# inaccessible in-flight pose. Revalidate against live state on arrival.
+static func _hyperspace_order_proxy(state: Dictionary, ship: Dictionary) -> Dictionary:
+	var proxy: Dictionary = ship.duplicate(true)
+	var destination: int = int(ship["regional_hyperspace"]["destination"])
+	var gate: Dictionary = state["map"]["gates"][destination]
+	proxy.erase("regional_hyperspace")
+	proxy["position"] = gate["position"]
+	var nearest: int = -1
+	var distance: float = INF
+	for node in state["map"]["regions"][int(gate["region"])]["systems"]:
+		var candidate: float = (gate["position"] as Vector2).distance_squared_to(state["map"]["points"][node])
+		if candidate < distance:
+			nearest = int(node)
+			distance = candidate
+	proxy["at"] = nearest
+	return proxy
+
+static func _defer_hyperspace_order(ship: Dictionary, order: Dictionary, append: bool) -> bool:
+	var pending: Array = ship.get("regional_deferred_orders", [])
+	if not append:
+		pending = []
+	elif pending.size() + (ship.get("order_queue", []) as Array).size() >= MAX_UNIT_ORDERS:
+		return false
+	pending.append({"order": order.duplicate(true), "append": append})
+	ship["regional_deferred_orders"] = pending
+	return true
+
+static func _resume_hyperspace_orders(state: Dictionary, ship: Dictionary) -> void:
+	if REGIONAL_TRANSIT.in_hyperspace(ship) or not ship.has("regional_deferred_orders"):
+		return
+	var pending: Array = ship["regional_deferred_orders"]
+	ship.erase("regional_deferred_orders")
+	for entry in pending:
+		issue_unit_order(state, int(ship["owner"]), [ship["id"]], entry["order"], bool(entry["append"]))
+
 static func issue_unit_order(state: Dictionary, player: int, ids: Array, order: Dictionary, append: bool) -> bool:
 	if order.has("automatic") or order.has("exploration"):
 		return false
+	var selected: Array = _owned_units(state, player, ids)
+	if selected.any(func(craft: Dictionary) -> bool: return REGIONAL_TRANSIT.in_hyperspace(craft)):
+		var deferred_graph: Dictionary = military_graph(state)
+		if not campaign_allows(state, player, "combat") and (str(order.get("kind", "")) not in ["position", "sector", "sector_entry", "regional_gate", "stop", "hold", "follow", "explore"] or bool(order.get("guard", false))):
+			return false
+		# Immediate abilities have their own admission paths; do not execute
+		# them against a traveler or pretend a deferred activation succeeded.
+		if str(order.get("kind", "")) in ["engine_boost", "relic_missile", "warp_link", "scan", "direct_control"]:
+			return false
+		for craft in selected:
+			var proxy: Dictionary = _hyperspace_order_proxy(state, craft) if REGIONAL_TRANSIT.in_hyperspace(craft) else craft
+			if not _valid_unit_order(state, deferred_graph, proxy, order, append):
+				return false
+		var changed: bool = false
+		var conventional: Array = []
+		for craft in selected:
+			if REGIONAL_TRANSIT.in_hyperspace(craft):
+				changed = _defer_hyperspace_order(craft, order, append) or changed
+			else:
+				conventional.append(craft["id"])
+		if not conventional.is_empty():
+			changed = issue_unit_order(state, player, conventional, order, append) or changed
+		return changed
 	if order.get("kind") == "engine_boost":
 		return not append and _activate_engine_boost(state, player, ids)
 	if order.get("kind") == "relic_missile":
@@ -13042,6 +13102,7 @@ static func _advance_unit_orders(state: Dictionary, graph: Dictionary) -> void:
 	for ship in (state["ships"] as Array).duplicate():
 		if REGIONAL_TRANSIT.in_hyperspace(ship):
 			continue
+		_resume_hyperspace_orders(state, ship)
 		# Without an active or queued order, every branch below is a no-op.
 		# Check live keys at the original phase, so new orders wake immediately.
 		if not ship.has("unit_order") and not ship.has("order_queue"):

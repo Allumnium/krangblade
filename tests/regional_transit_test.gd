@@ -11,6 +11,7 @@ func _initialize() -> void:
 	_test_gateway_lifecycle()
 	_test_hyperspace_motion()
 	_test_hyperspace_isolation()
+	_test_hyperspace_deferred_orders()
 	var map_data: Dictionary = T.generate(827, 2, 10000.0, "Hub")
 	var gate: Dictionary = map_data["gates"][0]
 	var exit: Dictionary = map_data["gates"][1]
@@ -223,6 +224,33 @@ func _test_hyperspace_isolation() -> void:
 	ship.erase("regional_hyperspace")
 	assert(E.service_targets(state, id).has(id))
 	print("PASS: hyperspace combat, damage, visibility and service isolation")
+
+
+func _test_hyperspace_deferred_orders() -> void:
+	var map_data: Dictionary = M.generate(827, 2, "", M.DEFAULT_PIRATES, {}, M.MODE_CONQUEST, "Hub")
+	var state: Dictionary = E.create(map_data, {1: {"team": 1}, 2: {"team": 2}}, [1, 2])
+	var ship: Dictionary = state["ships"][3]
+	var owner: int = int(ship["owner"])
+	var id: int = int(ship["id"])
+	ship["position"] = map_data["gates"][0]["position"]
+	ship["_regional_gate_intent"] = 0
+	state["regional_open_pairs"] = {0: 0.0}
+	assert(G.enter_hyperspace(state, ship, 0, E.conventional_max_ship_speed()))
+	var before: Dictionary = ship.get("unit_order", {}).duplicate(true)
+	var pose: Vector2 = ship["position"]
+	assert(not E.issue_unit_order(state, 2 if owner == 1 else 1, [id], {"kind": "hold"}, false))
+	assert(E.issue_unit_order(state, owner, [id], {"kind": "stop"}, false))
+	assert(E.issue_unit_order(state, owner, [id], {"kind": "hold"}, false))
+	assert(ship["regional_deferred_orders"].size() == 1)
+	assert(ship["regional_deferred_orders"][0]["order"]["kind"] == "hold")
+	assert(ship.get("unit_order", {}) == before and ship["position"] == pose)
+	E._advance_unit_orders(state, E.military_graph(state))
+	assert(G.in_hyperspace(ship) and ship.has("regional_deferred_orders"))
+	assert(G.advance_hyperspace(map_data, ship, 100000.0))
+	E._resume_hyperspace_orders(state, ship)
+	assert(not ship.has("regional_deferred_orders"))
+	assert(bool(ship.get("holding", false)))
+	print("PASS: deferred replacement command, ownership rejection, no in-flight mutation and arrival dispatch")
 
 func _test_authority() -> void:
 	var map_data: Dictionary = M.generate(827, 2, "", M.DEFAULT_PIRATES, {}, M.MODE_CONQUEST, "Hub")
