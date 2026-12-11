@@ -3976,12 +3976,14 @@ func _test_station_crystals() -> void:
 
 class SnapshotSoundProbe extends Node:
 	var heard: Array[String] = []
+	var origins: Array[Vector2] = []
 
 	func play_cue(cue: String) -> void:
 		heard.append(cue)
 
-	func offer(cue: String, _gain: float, _point: Vector2) -> void:
+	func offer(cue: String, _gain: float, point: Vector2) -> void:
 		heard.append(cue)
+		origins.append(point)
 
 	func flush() -> void:
 		pass
@@ -5206,6 +5208,12 @@ func _test_civilian_threat_navigation() -> void:
 	print("PASS: civilian threat segment detours, outward escape, explicit orders and retreat exclusion")
 
 func _initialize() -> void:
+	if "--deep-space-indices-only" in OS.get_cmdline_user_args():
+		_test_deep_space_weapon_audio()
+		_test_deep_space_construction_indices()
+		_test_deep_space_imperial_reserve()
+		quit()
+		return
 	if "--commanded-trade-only" in OS.get_cmdline_user_args():
 		_test_commanded_trade()
 		quit()
@@ -5485,6 +5493,9 @@ func _initialize() -> void:
 	_test_ai_defensive_orders()
 	_test_ai_deep_space_raid()
 	_test_ai_deep_space_convoy()
+	_test_deep_space_weapon_audio()
+	_test_deep_space_construction_indices()
+	_test_deep_space_imperial_reserve()
 	_test_match_elimination()
 	_test_radial_nearest_ports()
 	_test_map_layouts()
@@ -8926,6 +8937,60 @@ func _test_ai_deep_space_convoy() -> void:
 	assert(is_equal_approx(ECON._locomotion_speed_caps[follower["id"]], ECON.base_ship_speed("ship")))
 	ECON._locomotion_speed_caps.clear()
 	print("PASS: AI convoy matches pace toward a deep-space station")
+
+func _deep_space_index_fixture(starting_fleet: bool = false) -> Dictionary:
+	var field := {"position": Vector2(2000, 0), "radius": 120.0, "orbit_radius": 100.0, "anchor": 0, "chunks": []}
+	var map_data := {"seed": 42, "size": Vector2(6000, 5000), "points": [Vector2.ZERO, Vector2(5000, 0)], "edges": [[0, 1]], "fields": [field, field, field]}
+	var state: Dictionary = _funded_fixture(map_data, {1: {"team": 1}, 2: {"team": 2}}, [1, 2], starting_fleet)
+	state["fog_of_war"] = false
+	var site: Dictionary = state["planets"][0].duplicate(true)
+	site["deep_space_position"] = Vector2(3400, 1800)
+	site["planetless"] = true
+	site["home"] = false
+	state["planets"].append(site)
+	return state
+
+func _test_deep_space_weapon_audio() -> void:
+	var state: Dictionary = _deep_space_index_fixture()
+	var tracker = preload("res://scripts/match_audio_tracker.gd").new()
+	var probe := SnapshotSoundProbe.new()
+	var site: Dictionary = state["planets"].back()
+	var position: Vector2 = site["deep_space_position"]
+	site["station"]["weapons"] = [{"laser_until": 0.2}]
+	var sample := func() -> void:
+		tracker.sync_world_audio(state, 1, position, 1000.0, 8.0, Callable(), probe)
+	sample.call()
+	assert(probe.heard.is_empty(), "An initial snapshot must not replay old shots.")
+	state["elapsed"] = 1.0
+	site["station"]["weapons"][0]["laser_until"] = 1.2
+	sample.call()
+	state["elapsed"] = 1.1
+	sample.call()
+	assert(probe.heard == ["laser"] and probe.origins == [position], "Play the new shot once at the deep-space station.")
+	probe.free()
+	print("PASS: deep-space station shots play once at their actual coordinates")
+
+func _test_deep_space_construction_indices() -> void:
+	var state: Dictionary = _deep_space_index_fixture()
+	var index: int = state["planets"].size() - 1
+	var site: Dictionary = state["planets"][index]
+	var point: Vector2 = site["deep_space_position"] + Vector2(160, 0)
+	assert(not ECON.station_place_site(state, 2, index, point, "resource_depot"))
+	assert(ECON.station_place_site(state, 1, index, point, "resource_depot"), "Validate depot placement relative to the owning station.")
+	assert(ECON.station_perimeter_points(state, index).is_empty(), "A deep-space station must not inherit a field's wall perimeter.")
+	print("PASS: deep-space depot placement and generated-star-only wall perimeters")
+
+func _test_deep_space_imperial_reserve() -> void:
+	var state: Dictionary = _deep_space_index_fixture(true)
+	state["imperial_owner"] = 1
+	state["planets"][0]["owner"] = 0
+	var fighter: Dictionary = state["ships"].filter(func(ship: Dictionary) -> bool: return ship["owner"] == 1 and ship["kind"] == "fighter")[0]
+	state["ships"] = [fighter]
+	var frame = ECON.STEP_FRAME.new()
+	frame.graph = ECON.military_graph(state)
+	ECON._step_ai(state, frame, 0.1)
+	assert(fighter.get("operation_target", -1) == 1, "Imperial reserves should defend the nearest star sector, not the field sharing the station ID.")
+	print("PASS: Imperial reserve uses the navigation sector of its deep-space home")
 
 func _test_ai_deep_space_raid() -> void:
 	var field_point := Vector2(2500, 0)

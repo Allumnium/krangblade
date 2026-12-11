@@ -8398,7 +8398,7 @@ static func _station_navigation_node(state: Dictionary, index: int) -> int:
 	var count: int = navigation_system_count(state["map"])
 	if index < count:
 		return index
-	var region: int = _site_region(state, index)
+	var region: int = _site_region(state, index) if state["map"].has("regions") else -1
 	var candidates: Array = state["map"]["regions"][region]["systems"] if region >= 0 else range(count)
 	var center: Vector2 = station_position(state, index, 0.0)
 	var best: float = INF
@@ -11731,7 +11731,7 @@ const STATION_SITE_RATE: float = 10.0
 static func station_site_position_valid(state: Dictionary, owner: int, index: int, point: Vector2, ignore_id: int = -1) -> bool:
 	if _get_owned(state, owner, index).is_empty() or not point.is_finite() or not Rect2(Vector2.ZERO, state["map"]["size"]).has_point(point):
 		return false
-	var center: Vector2 = state["map"]["points"][index]
+	var center: Vector2 = station_position(state, index, float(state["elapsed"]))
 	if center.distance_to(point) > TERRITORY_CLAIM_RADIUS:
 		return false
 	var scores: Dictionary = _station_claim_scores(state, _station_claim_sources(state), point)
@@ -11751,7 +11751,7 @@ static func station_site_position_valid(state: Dictionary, owner: int, index: in
 	return _point_clear_of_rocks(point, 8.0)
 
 static func station_perimeter_points(state: Dictionary, index: int) -> PackedVector2Array:
-	if index < 0 or index >= state["planets"].size() or index >= state["map"]["fields"].size():
+	if index < 0 or index >= navigation_system_count(state["map"]) or index >= state["map"]["fields"].size():
 		return PackedVector2Array()
 	var belt: Dictionary = state["map"]["fields"][index]
 	if float(belt.get("orbit_radius", 0.0)) <= 0.0:
@@ -21612,7 +21612,7 @@ static func _step_ai(state: Dictionary, frame: STEP_FRAME, dt: float) -> void:
 		var imperial_fleet: Array = state["ships"].filter(func(craft: Dictionary) -> bool: return int(craft["owner"]) == empire and craft["kind"] in MILITARY_KINDS and not bool(craft.get("peacekeeper", false)) and int(craft.get("paid_escort_for", 0)) == 0)
 		var imperial_ready: Array = _ai_trade_escorts(state, empire, imperial_fleet)
 		if not _ai_hunt_pirates(state, empire, imperial_ready):
-			var home: int = military_home(state, empire)
+			var home: int = _station_navigation_node(state, military_home(state, empire))
 			_ai_task_forces(state, frame.graph, empire, home, -1, -1, imperial_ready, home, imperial_ready.size())
 		ai_schedule[empire] = _next_ai_slot(ai_now, empire)
 	state["_ai_schedule"] = ai_schedule

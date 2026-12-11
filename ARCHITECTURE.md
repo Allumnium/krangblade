@@ -53,6 +53,8 @@ AI local raid response uses sector containment for generated systems and the sta
 
 Civilian routes and AI convoy pacing use station-roster coordinates, including the deep-space suffix, rather than the star-only map points.
 
+Weapon audio and depot placement use the authoritative station position. Belt perimeters and fallback star markers only apply to generated systems; Imperial reserves resolve their home station to a military navigation node before issuing sector orders.
+
 For circle guards, EconomyRules assigns each hull a `unit_order.rally_point` when accepting the order. It persists through interception and travels with the existing order snapshot; replacing the order discards it. The shared `point` and `radius` still define the defended area.
 
 ## Simulation phase order
@@ -165,6 +167,7 @@ After `godot --headless --path . --import`:
 - `godot --headless --path . --script res://tests/construction_queries_test.gd` — base work/recipe costs, queue lookup and immutable input recipes.
 - `godot --headless --path . --script res://tests/snapshot_codec_test.gd` — codec round trip, full-state fallback and malformed-input guards.
 - `godot --headless --path . --script res://tests/economy_rules_test.gd` — economy, navigation, combat, construction and related invariants.
+- `godot --headless --path . --script res://tests/economy_rules_test.gd -- --deep-space-indices-only` — station weapon audio origins, depot and perimeter eligibility, and Imperial reserve routing when station and field IDs overlap.
 - `godot --headless --path . --script res://tests/economy_rules_test.gd -- --peaceful-combat-only` — focused formation pace/projection and exact peaceful combat parity, including guard state and weapon timer cleanup.
 - `godot --path . --script res://tests/campaign_playtest.gd` — opens the regular menu with a fresh, separate save profile. Have a first-time tester play Chapters 1 and 2 in order at 1×; open on a private display when needed. `CAMPAIGN_PLAYTEST` console output gives active wall milliseconds and objective splits; pauses, unfocused time, briefings, and resumes are excluded, and changing above 1× invalidates the result. Note where the tester spent time planning, traveling, and fighting separately from the objective timings.
 - `godot --headless --path . --script res://tests/economy_rules_test.gd -- --mining-selection-only` — ore selection, storage thresholds, mixed cargo, and manual mining retargets.
