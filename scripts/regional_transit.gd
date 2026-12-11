@@ -39,7 +39,7 @@ static func endpoint_reactor_totals(state: Dictionary) -> Dictionary:
 			by_region[region] = []
 		by_region[region].append(gate)
 	for ship in state["ships"]:
-		if float(ship.get("hp", 0.0)) <= 0.0:
+		if in_hyperspace(ship) or float(ship.get("hp", 0.0)) <= 0.0:
 			continue
 		var power: float = reactor_power(str(ship.get("kind", "")))
 		if power <= 0.0:
@@ -151,6 +151,82 @@ static func advance_gateway_lifecycle(state: Dictionary, dt: float, travelers_by
 				charges[partner_id] = remote
 	state["regional_reactor_charges"] = charges
 	state["regional_open_pairs"] = open_pairs
+
+
+const HYPERSPACE_SPEED_MULTIPLIER: float = 10.0
+# Center tolerance covers float32 world-coordinate rounding, not the
+# much larger reactor assembly area.
+const GATE_ENTRY_EPS: float = 0.05
+
+static func in_hyperspace(ship: Dictionary) -> bool:
+	return ship.has("regional_hyperspace")
+
+static func hyperspace_traveler_counts(state: Dictionary) -> Dictionary:
+	var counts: Dictionary = {}
+	for ship in state["ships"]:
+		if not in_hyperspace(ship):
+			continue
+		var pair: int = int(ship["regional_hyperspace"]["pair"])
+		counts[pair] = int(counts.get(pair, 0)) + 1
+	return counts
+
+## The movement owner supplies the common, unmodified conventional speed
+## ceiling. Entry is only permitted for an authority-issued transit intent.
+static func enter_hyperspace(state: Dictionary, ship: Dictionary, gate_id: int, conventional_speed: float) -> bool:
+	var map_data: Dictionary = state["map"]
+	var gates: Array = map_data.get("gates", [])
+	if gate_id < 0 or gate_id >= gates.size() or in_hyperspace(ship) or conventional_speed <= 0.0:
+		return false
+	if not is_finite(conventional_speed) or float(ship.get("hp", 0.0)) <= 0.0 or reactor_power(str(ship.get("kind", ""))) <= 0.0:
+		return false
+	if int(ship.get("_regional_gate_intent", -1)) != gate_id:
+		return false
+	var gate: Dictionary = gates[gate_id]
+	var partner_id: int = int(gate["destination"])
+	var partner: Dictionary = gates[partner_id]
+	var blocked: Dictionary = CAMPAIGN.blocked_gates(state)
+	if not gateway_is_open(state, gate) or blocked.has(gate_id) or blocked.has(partner_id) or bool(gate.get("offline", false)) or bool(partner.get("offline", false)):
+		return false
+	var entry: Vector2 = gate["position"]
+	var exit: Vector2 = partner["position"]
+	if TOPOLOGY.region_at(map_data, ship["position"]) != int(gate["region"]) or (ship["position"] as Vector2).distance_to(entry) > GATE_ENTRY_EPS:
+		return false
+	var length: float = entry.distance_to(exit)
+	if length <= GATE_ENTRY_EPS:
+		return false
+	var speed: float = conventional_speed * HYPERSPACE_SPEED_MULTIPLIER
+	ship["regional_hyperspace"] = {"source": gate_id, "destination": partner_id, "pair": gateway_pair_id(gate), "distance": 0.0, "length": length, "speed": speed}
+	ship.erase("_regional_gate_intent")
+	ship["position"] = entry
+	ship["navigation_target"] = exit
+	ship["heading"] = entry.direction_to(exit)
+	ship["motion_velocity"] = entry.direction_to(exit) * speed
+	ship["motion_angular_velocity"] = 0.0
+	ship["motion_thrust"] = Vector2.ZERO
+	ship["motion_turn_thrust"] = 0.0
+	ship["cruise_time"] = 0.0
+	return true
+
+## Only the transit owner advances these ships. Distance, not the rounded
+## Vector2 pose, is the authoritative progress accumulator.
+## Return true exactly once, on arrival. Ignore subsequent gateway locks.
+static func advance_hyperspace(map_data: Dictionary, ship: Dictionary, dt: float) -> bool:
+	if not in_hyperspace(ship) or dt <= 0.0:
+		return false
+	var transit: Dictionary = ship["regional_hyperspace"]
+	var source: Dictionary = map_data["gates"][int(transit["source"])]
+	var destination: Dictionary = map_data["gates"][int(transit["destination"])]
+	var start: Vector2 = source["position"]
+	var finish: Vector2 = destination["position"]
+	var length: float = float(transit["length"])
+	var distance: float = minf(length, float(transit["distance"]) + float(transit["speed"]) * dt)
+	transit["distance"] = distance
+	ship["position"] = start.lerp(finish, distance / length)
+	if distance < length:
+		return false
+	ship.erase("regional_hyperspace")
+	_arrive(map_data, ship, destination, finish)
+	return true
 
 static func next_gate(map_data: Dictionary, origin: Vector2, goal: Vector2, allowed: Variant = null) -> int:
 	var from_region: int = TOPOLOGY.region_at(map_data, origin)
@@ -272,6 +348,10 @@ static func _jump(map_data: Dictionary, ship: Dictionary, source: Dictionary, de
 	var spread: Vector2 = Vector2.from_angle(float(ship["id"]) * 2.399963) * 12.0
 	var arrival: Vector2 = exit.move_toward(center, TOPOLOGY.ASSEMBLY_RADIUS * 2.0) + offset + spread
 	arrival = center + (arrival - center).limit_length(maxf(0.0, float(region["radius"]) - 1.0))
+	_arrive(map_data, ship, destination, arrival)
+
+static func _arrive(map_data: Dictionary, ship: Dictionary, destination: Dictionary, arrival: Vector2) -> void:
+	var region: Dictionary = map_data["regions"][int(destination["region"])]
 	var nearest: int = -1
 	var distance: float = INF
 	for system in region["systems"]:

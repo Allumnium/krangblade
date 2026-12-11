@@ -6241,6 +6241,15 @@ const CRUISE_ACCELERATION_TIMES = {1: 5.0, 2: 7.5, 3: 10.0}
 static func ship_speed(kind: String) -> float:
 	return base_ship_speed(kind) * (CRUISE_SPEED_MULTIPLIER if SHIP_KINDS.has(kind) else 1.0)
 
+
+# Stable common ceiling for regional hyperspace; excludes temporary buffs,
+# probes and structures, and derives from the actual conventional roster.
+static func conventional_max_ship_speed() -> float:
+	var speed: float = 0.0
+	for kind in SHIP_KINDS:
+		speed = maxf(speed, ship_speed(kind))
+	return speed
+
 static func cruise_multiplier(kind: String, seconds: float) -> float:
 	var duration: float = float(CRUISE_ACCELERATION_TIMES[ship_size(kind)])
 	var t: float = clampf(seconds, 0.0, duration)
