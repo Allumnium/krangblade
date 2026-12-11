@@ -10,6 +10,7 @@ func _initialize() -> void:
 	_test_reactor_charge()
 	_test_gateway_lifecycle()
 	_test_hyperspace_motion()
+	_test_hyperspace_isolation()
 	var map_data: Dictionary = T.generate(827, 2, 10000.0, "Hub")
 	var gate: Dictionary = map_data["gates"][0]
 	var exit: Dictionary = map_data["gates"][1]
@@ -199,6 +200,29 @@ func _test_hyperspace_motion() -> void:
 	assert(G.hyperspace_traveler_counts(state).is_empty())
 	assert(is_equal_approx(float(G.endpoint_reactor_totals(state)[1]), 1.0))
 	print("PASS: hyperspace intent/center entry, common speed, continuous motion, pause, traveler hold and exact arrival")
+
+
+func _test_hyperspace_isolation() -> void:
+	var map_data: Dictionary = M.generate(827, 2, "", M.DEFAULT_PIRATES, {}, M.MODE_CONQUEST, "Hub")
+	var state: Dictionary = E.create(map_data, {1: {"team": 1}, 2: {"team": 2}}, [1, 2])
+	var ship: Dictionary = state["ships"][3]
+	var id: int = int(ship["id"])
+	var owner: int = int(ship["owner"])
+	ship["regional_hyperspace"] = {"pair": 0}
+	ship["cloaked"] = true
+	assert(not E.service_targets(state, id).has(id))
+	assert(not E.ship_visible_to_team(state, ship, 2 if owner == 1 else 1))
+	assert(E.ship_visible_to_team(state, ship, owner))
+	var frame = E._build_combat_frame(state, E.military_graph(state), state["ships"], {}, false)
+	assert(not frame.positions.has(id) and not frame.hull_slots.has(id) and not frame.by_id.has(id))
+	assert(frame.hull_positions.size() == frame.hull_slots.size())
+	var hp: float = float(ship["hp"])
+	frame.damage[id] = 10000.0
+	E._resolve_combat_damage(state, E.military_graph(state), frame, state["ships"])
+	assert(float(ship["hp"]) == hp and state["ships"].has(ship))
+	ship.erase("regional_hyperspace")
+	assert(E.service_targets(state, id).has(id))
+	print("PASS: hyperspace combat, damage, visibility and service isolation")
 
 func _test_authority() -> void:
 	var map_data: Dictionary = M.generate(827, 2, "", M.DEFAULT_PIRATES, {}, M.MODE_CONQUEST, "Hub")
