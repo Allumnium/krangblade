@@ -12,6 +12,7 @@ func _initialize() -> void:
 	_test_hyperspace_motion()
 	_test_hyperspace_isolation()
 	_test_hyperspace_deferred_orders()
+	_test_integrated_reactor_transit()
 	var map_data: Dictionary = T.generate(827, 2, 10000.0, "Hub")
 	var gate: Dictionary = map_data["gates"][0]
 	var exit: Dictionary = map_data["gates"][1]
@@ -251,6 +252,36 @@ func _test_hyperspace_deferred_orders() -> void:
 	assert(not ship.has("regional_deferred_orders"))
 	assert(bool(ship.get("holding", false)))
 	print("PASS: deferred replacement command, ownership rejection, no in-flight mutation and arrival dispatch")
+
+
+func _test_integrated_reactor_transit() -> void:
+	var map_data: Dictionary = M.generate(827, 2, "", M.DEFAULT_PIRATES, {}, M.MODE_CONQUEST, "Hub")
+	var state: Dictionary = E.create(map_data, {1: {"team": 1}, 2: {"team": 2}}, [1, 2])
+	state["_regional_reactor_migration"] = true
+	state["fog_of_war"] = false
+	var ship: Dictionary = state["ships"][3]
+	var id: int = int(ship["id"])
+	var owner: int = int(ship["owner"])
+	var gate: Dictionary = map_data["gates"][0]
+	var partner: Dictionary = map_data["gates"][1]
+	ship["position"] = gate["position"]
+	assert(E.issue_unit_order(state, owner, [id], {"kind": "regional_gate", "target": 0}, false))
+	var entered: bool = false
+	var arrived: bool = false
+	for tick in range(240):
+		E.step(state, 0.5)
+		if G.in_hyperspace(ship):
+			entered = true
+			assert(G.gateway_is_open(state, gate))
+			assert(not E.service_targets(state, id).has(id))
+		elif entered:
+			arrived = true
+			assert(ship["position"] == partner["position"])
+			assert(int(ship.get("regional_jump_sequence", 0)) == 1)
+			break
+	assert(entered and arrived)
+	assert(not state.has("regional_gate_deadlines") or state["regional_gate_deadlines"].is_empty())
+	print("PASS: integrated authority reactor charging, physical traversal and arrival")
 
 func _test_authority() -> void:
 	var map_data: Dictionary = M.generate(827, 2, "", M.DEFAULT_PIRATES, {}, M.MODE_CONQUEST, "Hub")
