@@ -4,6 +4,79 @@ extends RefCounted
 const TOPOLOGY = preload("res://scripts/regional_topology.gd")
 const CAMPAIGN = preload("res://scripts/campaign_mission.gd")
 
+
+# REG-1P charge kernel. Kept separate from legacy deadline settlement until
+# the shared open-state migration; no second live charge state is installed.
+const REACTOR_POWER: Dictionary = {
+	"scout": 0.5, "fighter": 1.0, "miner": 1.0,
+	"ship": 2.0, "construction_ship": 2.0, "science_ship": 2.0,
+	"colony_ship": 3.0, "cruiser": 3.0, "destroyer": 5.0,
+	"railgun_ship": 5.0,
+}
+const REACTOR_BASE_SECONDS: float = 60.0
+const REACTOR_MIN_SECONDS: float = 3.0
+const REACTOR_DECAY_GRACE: float = 0.5
+const REACTOR_DECAY_SECONDS: float = 5.0
+
+static func reactor_power(kind: String) -> float:
+	return float(REACTOR_POWER.get(kind, 0.0))
+
+static func reactor_charge_seconds(power: float) -> float:
+	if power <= 0.0:
+		return INF
+	return maxf(REACTOR_MIN_SECONDS, REACTOR_BASE_SECONDS / sqrt(power))
+
+## Return independent totals keyed by endpoint ID. The region check prevents
+## contributions across the void even on unusually close regional layouts.
+static func endpoint_reactor_totals(state: Dictionary) -> Dictionary:
+	var map_data: Dictionary = state["map"]
+	var gates: Array = map_data.get("gates", [])
+	var by_region: Dictionary = {}
+	var totals: Dictionary = {}
+	for gate in gates:
+		var region: int = int(gate["region"])
+		if not by_region.has(region):
+			by_region[region] = []
+		by_region[region].append(gate)
+	for ship in state["ships"]:
+		if float(ship.get("hp", 0.0)) <= 0.0:
+			continue
+		var power: float = reactor_power(str(ship.get("kind", "")))
+		if power <= 0.0:
+			continue
+		var point: Vector2 = ship["position"]
+		var region: int = TOPOLOGY.region_at(map_data, point)
+		for gate in by_region.get(region, []):
+			if in_assembly(gate, point):
+				var id: int = int(gate["id"])
+				totals[id] = float(totals.get(id, 0.0)) + power
+	return totals
+
+## Mutate one endpoint's private charge record. A fresh no-power interval
+## captures its remaining charge; a large timestep can cross the grace
+## boundary without losing or double-counting time. Positive power cancels
+## decay immediately. The caller owns shared opening and lifecycle resets.
+static func advance_reactor_charge(charge: Dictionary, power: float, dt: float) -> float:
+	var progress: float = clampf(float(charge.get("progress", 0.0)), 0.0, 1.0)
+	if dt <= 0.0:
+		return progress
+	if power > 0.0:
+		charge.erase("unpowered_seconds")
+		charge.erase("decay_origin")
+		progress = minf(1.0, progress + dt / reactor_charge_seconds(power))
+	elif progress > 0.0:
+		if not charge.has("decay_origin"):
+			charge["decay_origin"] = progress
+		var absent: float = float(charge.get("unpowered_seconds", 0.0)) + dt
+		charge["unpowered_seconds"] = absent
+		var fraction: float = clampf((absent - REACTOR_DECAY_GRACE) / REACTOR_DECAY_SECONDS, 0.0, 1.0)
+		progress = float(charge["decay_origin"]) * (1.0 - fraction)
+	if progress <= 0.0:
+		charge.clear()
+	else:
+		charge["progress"] = progress
+	return progress
+
 static func next_gate(map_data: Dictionary, origin: Vector2, goal: Vector2, allowed: Variant = null) -> int:
 	var from_region: int = TOPOLOGY.region_at(map_data, origin)
 	var to_region: int = TOPOLOGY.region_at(map_data, goal)
