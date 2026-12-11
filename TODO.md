@@ -4,14 +4,14 @@
 
 This sequence supersedes earlier campaign-first, completion-first and regional implementation sequencing where they conflict. Follow in order; ordinary fixes and necessary regression validation continue throughout. Existing detailed design and acceptance requirements remain in force; unresolved mechanics still require design review.
 
-1. Flagships (REG-4).
-2. Gateway system (REG-1P and remaining regional gateway acceptance).
-3. Steam integration (Stage B).
-4. Multiplayer architecture and replication (Stage C).
-5. Dedicated servers and optional hosting (Stage D).
-6. Listening posts.
-7. Station economy (REG-2).
-8. Localization (L10N).
+1. Gateway system (REG-1P and remaining regional gateway acceptance).
+2. Steam integration (Stage B).
+3. Multiplayer architecture and replication (Stage C).
+4. Dedicated servers and optional hosting (Stage D).
+5. Listening posts.
+6. Station economy (REG-2).
+7. Localization (L10N).
+8. Flagships (REG-4).
 
 Campaign expansion and playable faction selection remain outside this active sequence. Flagship foundations precede faction selection; preserve faction-specific design targets without prematurely implementing playable factions. No deployment or spending authorization is implied.
 
