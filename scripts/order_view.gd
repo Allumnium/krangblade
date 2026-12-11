@@ -162,7 +162,7 @@ func _ship_target_ring(state: Dictionary, poses: Dictionary, refs: Dictionary, s
 	if destination >= 0 and destination < state["planets"].size():
 		if refs.has(ECONOMY.station_target_id(state, destination)):
 			return _target_ring_entity(state, poses, refs, ECONOMY.station_target_id(state, destination))
-		if not ECONOMY.discovered(state, local_player.call(), "planets", destination):
+		if destination >= ECONOMY.navigation_system_count(state["map"]) or not ECONOMY.discovered(state, local_player.call(), "planets", destination):
 			return {}
 		return {"point": screen_point.call(state["map"]["points"][destination]), "radius": maxf(8.0, celestial_view.star_draw_radius(planet_radius.call(destination, state)) + 5.0), "owner": state["planets"][destination]["owner"]}
 	return {}

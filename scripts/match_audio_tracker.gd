@@ -205,7 +205,8 @@ func sync_world_audio(state: Dictionary, local_player: int, center: Vector2, rad
 				if _weapon_edge("p:%d:%d" % [index, int(slot)], float(battery.get("laser_until", -1.0)) - 0.2, observed, initial):
 					firing = true
 			if firing and ECONOMY.discovered(state, local_player, "planets", index):
-				sound_mixer.offer("laser", SFX.weapon_spatial_gain((state["map"]["points"][index] as Vector2).distance_to(center), radius, zoom_level), state["map"]["points"][index])
+				var point: Vector2 = ECONOMY.station_position(state, index, now)
+				sound_mixer.offer("laser", SFX.weapon_spatial_gain(point.distance_to(center), radius, zoom_level), point)
 		weapon_stamps = observed
 	sound_elapsed = now
 	sound_mixer.flush()
