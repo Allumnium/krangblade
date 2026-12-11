@@ -724,6 +724,8 @@ static func team_sensor_contacts(state: Dictionary, team: int, live: Dictionary,
 	var clouds: Array = map_data.get("nebulae", [])
 	var regional: bool = map_data.has("regions")
 	for ship in state.get("ships", []):
+		if REGIONAL_TRANSIT.in_hyperspace(ship):
+			continue
 		var kind: String = str(ship["kind"])
 		var radius: float = sensor_radius(kind)
 		if radius <= 0.0 or not ship.has("position"):
@@ -1016,6 +1018,8 @@ static func _regional_team_vision(state: Dictionary, team: int, ship_cache: Vari
 	var map_data: Dictionary = state["map"]
 	var active: Dictionary = {}
 	for ship in state.get("ships", []):
+		if REGIONAL_TRANSIT.in_hyperspace(ship):
+			continue
 		if ship.has("position") and _shares_group_vision(state, team, _combat_group(state, int(ship["owner"]))):
 			var region_id: int = REGIONAL_TOPOLOGY.region_at(map_data, ship["position"])
 			if region_id >= 0:
@@ -1287,6 +1291,8 @@ static func _team_vision_sources(state: Dictionary, team: int, ship_cache: Varia
 	var owner_shares: Dictionary = {}
 	var owner_sensor: Dictionary = {}
 	for ship in state.get("ships", []):
+		if REGIONAL_TRANSIT.in_hyperspace(ship):
+			continue
 		var owner: int = int(ship["owner"])
 		if not owner_shares.has(owner):
 			owner_shares[owner] = _shares_group_vision(state, team, _combat_group(state, owner))
@@ -1502,6 +1508,8 @@ static func regional_gate_status_ids(state: Dictionary, player: int) -> Dictiona
 		return result
 	var occupied: Dictionary = {}
 	for craft in state.get("ships", []):
+		if REGIONAL_TRANSIT.in_hyperspace(craft):
+			continue
 		if int(craft.get("owner", 0)) != player or not craft.has("position") or float(craft.get("hp", 1.0)) <= 0.0:
 			continue
 		var region: int = REGIONAL_TOPOLOGY.region_at(map_data, craft["position"])
@@ -1574,6 +1582,8 @@ static func update_exploration(state: Dictionary) -> void:
 				_merge_pirate_knowledge(state, int(player))
 		return
 	for ship in state["ships"]:
+		if REGIONAL_TRANSIT.in_hyperspace(ship):
+			continue
 		if float(ship.get("hp", 0.0)) <= 0.0:
 			continue
 		var owner: int = int(ship["owner"])
@@ -9359,6 +9369,8 @@ static func service_targets(state: Dictionary, only_id: int = -1, requested: Var
 	elif only_id == -1 and requested is Dictionary and _can_index_hull_subset(state, requested):
 		hulls = _ordered_indexed_hull_subset(requested)
 	for ship in hulls:
+		if REGIONAL_TRANSIT.in_hyperspace(ship):
+			continue
 		if (only_id != -1 and int(ship["id"]) != only_id) or (requested != null and not requested.has(int(ship["id"]))):
 			continue
 		var position: Vector2 = ship.get("position", Vector2.INF)
@@ -10929,6 +10941,8 @@ static func _update_tactical_orders(state: Dictionary, graph: Dictionary) -> voi
 	var by_id: Dictionary = {}
 	var paths: Dictionary = {}
 	for craft in state["ships"]:
+		if REGIONAL_TRANSIT.in_hyperspace(craft):
+			continue
 		if direct_control_active(craft) or bool(craft.get("rogue", false)) or not armed(craft) or bool(craft.get("retreating", false)):
 			continue
 		var goal: int = -1
@@ -13026,6 +13040,8 @@ static func _extend_patrol_from_queue(state: Dictionary, graph: Dictionary, ship
 
 static func _advance_unit_orders(state: Dictionary, graph: Dictionary) -> void:
 	for ship in (state["ships"] as Array).duplicate():
+		if REGIONAL_TRANSIT.in_hyperspace(ship):
+			continue
 		# Without an active or queued order, every branch below is a no-op.
 		# Check live keys at the original phase, so new orders wake immediately.
 		if not ship.has("unit_order") and not ship.has("order_queue"):
@@ -14034,6 +14050,8 @@ static func _reuse_combat_threats(state: Dictionary, graph: Dictionary, combat_i
 		return _salvage_threats(state, graph, combat_index)
 	var count: int = 0
 	for craft in state["ships"]:
+		if REGIONAL_TRANSIT.in_hyperspace(craft):
+			continue
 		if not armed(craft) or not craft.get("position", Vector2.INF).is_finite():
 			continue
 		count += 1
@@ -14051,6 +14069,8 @@ static func _salvage_threats(state: Dictionary, graph: Dictionary, combat_index:
 	var teams := PackedInt32Array()
 	var ids := PackedInt64Array()
 	for craft in state["ships"]:
+		if REGIONAL_TRANSIT.in_hyperspace(craft):
+			continue
 		if not armed(craft) or not craft.get("position", Vector2.INF).is_finite():
 			continue
 		var team: int = _combat_group(state, int(craft["owner"]))
@@ -14923,6 +14943,9 @@ static func _build_combat_frame(state: Dictionary, graph: Dictionary, ships: Arr
 	var threat_count: int = 0
 	var all_sectors: Array = []
 	for ship in ships:
+		if REGIONAL_TRANSIT.in_hyperspace(ship):
+			by_id.erase(ship["id"])
+			continue
 		var needs_threat: bool = collect_threats and armed(ship) and ship.get("position", Vector2.INF).is_finite()
 		if threat_only and not needs_threat:
 			continue
@@ -14993,6 +15016,11 @@ static func _build_combat_frame(state: Dictionary, graph: Dictionary, ships: Arr
 	frame.has_nebulae = not state.get("map", {}).get("nebulae", []).is_empty()
 	if threat_only:
 		return frame
+	hull_positions.resize(hull_slots.size())
+	hull_health.resize(hull_slots.size())
+	hull_teams.resize(hull_slots.size())
+	previous_targets.resize(hull_slots.size())
+	ship_sectors.resize(hull_slots.size())
 	frame.positions = positions
 	frame.by_id = by_id
 	frame.team_by_id = team_by_id
@@ -15549,6 +15577,8 @@ static func _pirate_retaliation_target(state: Dictionary, frame: COMBAT_FRAME, s
 	return -1
 
 static func _combat_hull(state: Dictionary, frame: COMBAT_FRAME, ship: Dictionary, dt: float, peaceful: bool = false) -> void:
+	if REGIONAL_TRANSIT.in_hyperspace(ship):
+		return
 	ship.erase("guard_circle_contact")
 	if ship.has("hack_target"):
 		return
@@ -16197,6 +16227,8 @@ static func _resolve_combat_damage(state: Dictionary, graph: Dictionary, frame: 
 	if damage.is_empty():
 		return
 	for ship in ships.duplicate():
+		if REGIONAL_TRANSIT.in_hyperspace(ship):
+			continue
 		if bool(ship.get("wall_removed", false)):
 			continue
 		var id: int = int(ship["id"])
@@ -18662,9 +18694,13 @@ static func _prepare_withdrawals(state: Dictionary, graph: Dictionary) -> void:
 	var threat_index_ready: bool = false
 	var providers: Array = []
 	for craft in state["ships"]:
+		if REGIONAL_TRANSIT.in_hyperspace(craft):
+			continue
 		if supports_autocast(craft, "repair") and not bool(craft.get("rogue", false)):
 			providers.append(craft)
 	for ship in state["ships"]:
+		if REGIONAL_TRANSIT.in_hyperspace(ship):
+			continue
 		if ship.get("kind", "") not in SHIP_KINDS or bool(ship.get("rogue", false)) or colony_morphing(ship) or direct_control_active(ship):
 			continue
 		var withdrawing: bool = bool(ship.get("retreating", false))
@@ -21638,6 +21674,8 @@ static func _prepare_combat_hulls(state: Dictionary, combat_graph: Dictionary, d
 	var needs_threats: bool = false
 	var expired_probes: Array = []
 	for craft in state["ships"]:
+		if REGIONAL_TRANSIT.in_hyperspace(craft):
+			continue
 		if _probe_expired(state, craft):
 			expired_probes.append(craft)
 			continue
@@ -21732,6 +21770,8 @@ static func _index_postcombat_hulls(state: Dictionary, frame: STEP_FRAME) -> voi
 	if frame.persistent_logistics_enabled:
 		_begin_logistics_indexes(state)
 	for craft in state["ships"]:
+		if REGIONAL_TRANSIT.in_hyperspace(craft):
+			continue
 		_mark_hull_salvage_busy(craft, frame.salvage_busy)
 		if direct_control_active(craft):
 			continue
@@ -21830,6 +21870,8 @@ static func _step_formations(state: Dictionary, frame: STEP_FRAME, dt: float) ->
 	var combat_positions: Dictionary = frame.combat_positions
 	var guard_squads: Dictionary = {}
 	for craft in state["ships"]:
+		if REGIONAL_TRANSIT.in_hyperspace(craft):
+			continue
 		var id: int = int(craft["id"])
 		combat_positions[id] = craft["position"]
 		if not is_static_structure(craft):
@@ -21943,6 +21985,8 @@ static func _try_direct_order_dispatch(state: Dictionary, frame: STEP_FRAME, shi
 	return _work_local_move(frame.graph, ship, dt, state, frame.armada_transit.get(int(ship["id"]), Vector2.INF))
 
 static func _step_hull(state: Dictionary, frame: STEP_FRAME, ship: Dictionary, dt: float) -> void:
+	if REGIONAL_TRANSIT.in_hyperspace(ship):
+		return
 	if ship.has("hack_target"):
 		frame.repair_parked[int(ship["id"])] = true
 		ship["navigation_target"] = ship["position"]
@@ -22425,6 +22469,8 @@ static func _collect_resource_drops(state: Dictionary, frame: STEP_FRAME, dt: fl
 		if owner > 0 and has_station(station) and not stations.has(owner):
 			stations[owner] = station
 	for ship in state["ships"]:
+		if REGIONAL_TRANSIT.in_hyperspace(ship):
+			continue
 		var owner: int = int(ship["owner"])
 		if not stations.has(owner) or not SHIP_KINDS.has(ship.get("kind", "")) or bool(ship.get("rogue", false)) or colony_morphing(ship):
 			continue
@@ -22460,6 +22506,8 @@ static func _step_settle_movement(state: Dictionary, frame: STEP_FRAME, dt: floa
 	# This avoids dependence on whether the recipient precedes its healer
 	# in the fleet array. Explicit movement and other work remain legal.
 	for ship in state["ships"]:
+		if REGIONAL_TRANSIT.in_hyperspace(ship):
+			continue
 		var id: int = int(ship["id"])
 		if frame.repaired_hulls.has(id) and _is_idle_ship(ship) and not _unit_order_running(ship) and ship["position"] == frame.combat_positions.get(id):
 			repair_parked[id] = true
@@ -22485,6 +22533,8 @@ static func _step_settle_movement(state: Dictionary, frame: STEP_FRAME, dt: floa
 	# Hulls may overlap. The earlier bounded navigation steering is the
 	# only spacing preference; never push settled hulls off their orders.
 	for craft in state["ships"]:
+		if REGIONAL_TRANSIT.in_hyperspace(craft):
+			continue
 		if is_static_structure(craft):
 			continue
 		var id: int = int(craft["id"])
@@ -23179,6 +23229,8 @@ static func _cloud_visible_to_team(state: Dictionary, point: Vector2, team: int,
 	if frame != null:
 		return _combat_cloud_witness(state, frame, point, team, cloud)
 	for source in state.get("ships", []):
+		if REGIONAL_TRANSIT.in_hyperspace(source):
+			continue
 		if not source.has("position") or float(source.get("hp", 1.0)) <= EPS:
 			continue
 		var owner: int = int(source["owner"])
@@ -23199,6 +23251,8 @@ static func _index_combat_cloud_sources(state: Dictionary, frame: COMBAT_FRAME) 
 		return
 	frame.cloud_source_cells_ready = true
 	for source in state.get("ships", []):
+		if REGIONAL_TRANSIT.in_hyperspace(source):
+			continue
 		if not source.has("position") or float(source.get("hp", 1.0)) <= EPS:
 			continue
 		var origin: Vector2 = source["position"]
@@ -23238,6 +23292,8 @@ static func ship_visible_to_team(state: Dictionary, ship: Dictionary, team: int,
 	return _ship_visible_with_cloud(state, ship, team, _cloud_visible_to_team(state, point if point.is_finite() else ship.get("position", Vector2.INF), team))
 
 static func _ship_visible_with_cloud(state: Dictionary, ship: Dictionary, team: int, cloud_visible: bool) -> bool:
+	if REGIONAL_TRANSIT.in_hyperspace(ship):
+		return team == _combat_group(state, int(ship.get("owner", -1)))
 	if not cloud_visible:
 		return _shares_group_vision(state, team, _combat_group(state, int(ship.get("owner", -1))))
 	if not bool(ship.get("cloaked", false)) or team == PIRATE_COMBAT_GROUP:
@@ -23252,6 +23308,8 @@ static func _ship_visible_with_cloud(state: Dictionary, ship: Dictionary, team: 
 static func _detect_cloaked(state: Dictionary, ships: Array, cells: Dictionary, positions: Dictionary, team_by_id: Dictionary) -> void:
 	var reach: int = ceili(maxf(STATION_SIGHT, maxf(sight_radius("science_ship"), CLOAK_DETECTION_RANGE)) / LASER_RANGE)
 	for ship in ships:
+		if REGIONAL_TRANSIT.in_hyperspace(ship):
+			continue
 		if not bool(ship.get("cloaked", false)):
 			continue
 		var id: int = int(ship["id"])
