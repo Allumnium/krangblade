@@ -45,7 +45,7 @@ static func draw_visible_nebulae(canvas: Control, rows: Dictionary, area: Rect2,
 			if band.has_area():
 				canvas.draw_rect(band, Color(NEBULA_TINT, 0.48))
 
-static func draw(canvas: Control, map_data: Dictionary, project: Callable, scale: float, known: Callable, deadlines: Dictionary, elapsed: float, detailed: bool, status_known: Callable = Callable(), blocked: Dictionary = {}, show_nebulae: bool = true) -> void:
+static func draw(canvas: Control, map_data: Dictionary, project: Callable, scale: float, known: Callable, deadlines: Dictionary, elapsed: float, detailed: bool, status_known: Callable = Callable(), blocked: Dictionary = {}, show_nebulae: bool = true, activity: Dictionary = {}, trails: Array = []) -> void:
 	var bounds := Rect2(Vector2.ZERO, canvas.size)
 	if show_nebulae:
 		draw_nebulae(canvas, map_data, project, scale, detailed)
@@ -76,6 +76,12 @@ static func draw(canvas: Control, map_data: Dictionary, project: Callable, scale
 			# Avoid generating thousands of dashes at close-up zoom.
 			if start.distance_to(end) <= bounds.size.length() * 3.0:
 				canvas.draw_dashed_line(start, end, Color(TINT, 0.36), 1.0, 6.0 if detailed else 3.0, true, true)
+	for trail in trails:
+		var head: Vector2 = project.call(trail["point"])
+		var tail: Vector2 = project.call(trail["tail"])
+		if bounds.grow(8.0).has_point(head) or bounds.grow(8.0).has_point(tail):
+			canvas.draw_line(tail, head, Color("#d6f6ff"), 2.0 if detailed else 1.0, true)
+			canvas.draw_circle(head, 2.0, Color("#d6f6ff"))
 	for gate in gates:
 		var id: int = int(gate["id"])
 		var surveyed: bool = bool(known.call(id))
@@ -88,8 +94,9 @@ static func draw(canvas: Control, map_data: Dictionary, project: Callable, scale
 		var live: bool = not status_known.is_valid() or bool(status_known.call(id))
 		var offline: bool = bool(gate.get("offline", false))
 		var blockaded: bool = surveyed and blocked.has(id)
-		var charging: bool = live and not offline and not blockaded and deadlines.has(id)
-		var tint: Color = CHARGING if charging else (TINT if live else UNKNOWN)
+		var opened: bool = bool(activity.get(id, {}).get("open", false)) and not offline and not blockaded
+		var charging: bool = live and not offline and not blockaded and not opened and (deadlines.has(id) or activity.has(id))
+		var tint: Color = Color("#8af5db") if opened else (CHARGING if charging else (TINT if live else UNKNOWN))
 		if offline or blockaded:
 			tint = UNKNOWN if offline else CHARGING
 		canvas.draw_circle(point, radius + 2.0, Color("#08131e"))
@@ -108,8 +115,9 @@ static func draw(canvas: Control, map_data: Dictionary, project: Callable, scale
 			if assembly > radius + 4.0:
 				canvas.draw_arc(point, assembly, 0.0, TAU, 48, Color(tint, 0.26), 1.0, true)
 			if charging:
-				var remaining: float = maxf(0.0, float(deadlines[id]) - elapsed)
-				var progress: float = clampf(1.0 - remaining / TOPOLOGY.CHARGE_SECONDS, 0.0, 1.0)
+				var progress: float = float(activity.get(id, {}).get("progress", 0.0))
+				if deadlines.has(id):
+					progress = clampf(1.0 - maxf(0.0, float(deadlines[id]) - elapsed) / TOPOLOGY.CHARGE_SECONDS, 0.0, 1.0)
 				canvas.draw_arc(point, radius + 4.0, -PI * 0.5, -PI * 0.5 + TAU * progress, 32, tint, 3.0, true)
 
 static func _charted_link(gate: Dictionary, partner: Dictionary, known: Callable) -> bool:

@@ -100,7 +100,7 @@ func sync(state: Dictionary, session: Node) -> void:
 			var previous: Dictionary = ship_visuals.get(id, {})
 			# A gate jump is discontinuous even if its fast pose arrives before
 			# the economy snapshot. Never interpolate a hull through the void.
-			if state["map"].has("regions") and not previous.is_empty() and REGIONAL.region_at(state["map"], previous["to"]) != REGIONAL.region_at(state["map"], target):
+			if not ship.has("regional_hyperspace") and state["map"].has("regions") and not previous.is_empty() and REGIONAL.region_at(state["map"], previous["to"]) != REGIONAL.region_at(state["map"], target):
 				previous = {}
 			var interval: float = duration if not sample.is_empty() else SNAPSHOT_SECONDS
 			var authority_velocity: Vector2 = sample.get("velocity", ship.get("motion_velocity", Vector2.ZERO))

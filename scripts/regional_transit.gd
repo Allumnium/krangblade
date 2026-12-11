@@ -228,6 +228,38 @@ static func advance_hyperspace(map_data: Dictionary, ship: Dictionary, dt: float
 	_arrive(map_data, ship, destination, finish)
 	return true
 
+
+## Public activity contains no owner, hull ID, cargo or other entity metadata.
+static func public_gateway_activity(state: Dictionary) -> Dictionary:
+	var activity: Dictionary = {}
+	for gate in state["map"].get("gates", []):
+		var id: int = int(gate["id"])
+		var progress: float = gateway_charge_progress(state, gate)
+		if progress > 0.0:
+			activity[id] = {"progress": progress, "open": gateway_is_open(state, gate)}
+	return activity
+
+static func public_hyperspace_trails(state: Dictionary) -> Array:
+	var trails: Array = []
+	for ship in state.get("ships", []):
+		if not in_hyperspace(ship):
+			continue
+		var transit: Dictionary = ship["regional_hyperspace"]
+		var gates: Array = state["map"]["gates"]
+		var origin: Vector2 = gates[int(transit["source"])]["position"]
+		var destination: Vector2 = gates[int(transit["destination"])]["position"]
+		var fraction: float = clampf(float(transit["distance"]) / float(transit["length"]), 0.0, 1.0)
+		trails.append({"point": origin.lerp(destination, fraction), "tail": origin.lerp(destination, maxf(0.0, fraction - 0.035))})
+	return trails
+
+static func reveal_active_gateways(state: Dictionary) -> void:
+	var revealed: Dictionary = state.get("regional_public_gates", {})
+	var gates: Array = state["map"].get("gates", [])
+	for id in public_gateway_activity(state):
+		revealed[id] = true
+		revealed[int(gates[id]["destination"])] = true
+	state["regional_public_gates"] = revealed
+
 static func next_gate(map_data: Dictionary, origin: Vector2, goal: Vector2, allowed: Variant = null) -> int:
 	var from_region: int = TOPOLOGY.region_at(map_data, origin)
 	var to_region: int = TOPOLOGY.region_at(map_data, goal)
@@ -307,6 +339,7 @@ static func settle_reactor_transit(state: Dictionary, dt: float, conventional_sp
 		return samples
 	var map_data: Dictionary = state["map"]
 	advance_gateway_lifecycle(state, dt, hyperspace_traveler_counts(state))
+	reveal_active_gateways(state)
 	for ship in state["ships"]:
 		if in_hyperspace(ship):
 			advance_hyperspace(map_data, ship, dt)
