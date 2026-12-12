@@ -13,6 +13,7 @@ func _initialize() -> void:
 	_test_hyperspace_isolation()
 	_test_hyperspace_deferred_orders()
 	_test_integrated_reactor_transit()
+	_test_always_open_transit()
 	var map_data: Dictionary = T.generate(827, 2, 10000.0, "Hub")
 	var gate: Dictionary = map_data["gates"][0]
 	var exit: Dictionary = map_data["gates"][1]
@@ -283,6 +284,26 @@ func _test_integrated_reactor_transit() -> void:
 	assert(not state.has("regional_gate_deadlines") or state["regional_gate_deadlines"].is_empty())
 	print("PASS: integrated authority reactor charging, physical traversal and arrival")
 
+
+func _test_always_open_transit() -> void:
+	var map_data: Dictionary = T.generate(827, 2, 10000.0, "Hub")
+	var gate: Dictionary = map_data["gates"][0]
+	var partner: Dictionary = map_data["gates"][1]
+	var ship: Dictionary = {"id": 5, "kind": "fighter", "owner": 1, "hp": 1.0, "position": gate["position"]}
+	var state: Dictionary = {"map": map_data, "ships": [ship], "regional_always_open": true}
+	assert(G.gateway_is_open(state, gate) and G.gateway_is_open(state, partner))
+	G.settle_reactor_transit(state, 100.0, E.conventional_max_ship_speed())
+	assert(G.gateway_is_open(state, gate) and not G.in_hyperspace(ship))
+	assert(state.get("regional_public_gates", {}).is_empty())
+	ship["_regional_gate_intent"] = 0
+	G.settle_reactor_transit(state, 0.5, E.conventional_max_ship_speed())
+	assert(G.in_hyperspace(ship))
+	assert(state["regional_public_gates"].has(0) and state["regional_public_gates"].has(1))
+	G.settle_reactor_transit(state, 100000.0, E.conventional_max_ship_speed())
+	assert(ship["position"] == partner["position"] and not G.in_hyperspace(ship))
+	assert(G.gateway_is_open(state, gate) and not state.has("regional_reactor_charges"))
+	print("PASS: permanently open gateways, intent-only entry and activity discovery")
+
 func _test_authority() -> void:
 	var map_data: Dictionary = M.generate(827, 2, "", M.DEFAULT_PIRATES, {}, M.MODE_CONQUEST, "Hub")
 	var state: Dictionary = E.create(map_data, {1: {"team": 1}, 2: {"team": 2}}, [1, 2])
@@ -296,20 +317,21 @@ func _test_authority() -> void:
 	var invalid: Array = [{"ids": [ship["id"]], "order": {"kind": "position", "target": 2, "point": (gate["position"] as Vector2).lerp(map_data["gates"][1]["position"], 0.5)}}]
 	assert(not E.authority_unit_orders_for(state, 1, invalid, false))
 	assert(E.authority_unit_orders_for(state, 1, command, false))
-	for tick in range(20):
-		E.step(state, 1.0)
-		assert(T.region_at(map_data, ship["position"]) == gate["region"])
-	assert(state["regional_gate_deadlines"].has(0))
+	E.step(state, 1.0)
+	assert(G.in_hyperspace(ship))
 	var worker = WORKER.new()
 	var before_jump: Dictionary = worker._copy_snapshot(state)
 	var wire: Dictionary = CODEC.encode_replica(before_jump, before_jump["map"], true)
-	assert(wire["regional_gate_deadlines"] == before_jump["regional_gate_deadlines"])
+	assert(wire["regional_always_open"])
 	assert(CODEC.restore_map_ore(wire["_wire_map_template"], wire["_wire_ore"])["gates"] == map_data["gates"])
-	E.step(state, 1.0)
+	for tick in range(240):
+		E.step(state, 0.5)
+		if not G.in_hyperspace(ship):
+			break
 	assert(T.region_at(map_data, ship["position"]) == 2)
 	assert(ship["regional_jump_sequence"] == 1)
 	var after_jump: Dictionary = worker._copy_snapshot(state)
-	assert(before_jump["regional_gate_deadlines"].has(0) and not after_jump["regional_gate_deadlines"].has(0))
+	assert(G.in_hyperspace(before_jump["ships"][3]) and not G.in_hyperspace(after_jump["ships"][3]))
 	assert(before_jump["ships"][3]["position"] != after_jump["ships"][3]["position"])
 	assert(ship["local_move_target"] == goal)
 	var before: float = (ship["position"] as Vector2).distance_to(goal)

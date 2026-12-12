@@ -86,7 +86,16 @@ static func gateway_pair_id(gate: Dictionary) -> int:
 	return mini(int(gate["id"]), int(gate["destination"]))
 
 static func gateway_is_open(state: Dictionary, gate: Dictionary) -> bool:
-	return state.get("regional_open_pairs", {}).has(gateway_pair_id(gate))
+	var partner_id: int = int(gate["destination"])
+	var partner: Dictionary = state["map"]["gates"][partner_id]
+	var blocked: Dictionary = CAMPAIGN.blocked_gates(state)
+	if blocked.has(int(gate["id"])) or blocked.has(partner_id) or bool(gate.get("offline", false)) or bool(partner.get("offline", false)):
+		return false
+	# Explicit reactor records are retained for campaign opt-in and focused
+	# lifecycle fixtures. Ordinary matches use permanent connections.
+	if bool(state.get("_regional_reactor_migration", false)) or (state.has("regional_open_pairs") and not bool(state.get("regional_always_open", false))):
+		return state.get("regional_open_pairs", {}).has(gateway_pair_id(gate))
+	return bool(state.get("regional_always_open", false))
 
 static func gateway_charge_progress(state: Dictionary, gate: Dictionary) -> float:
 	if gateway_is_open(state, gate):
@@ -235,7 +244,7 @@ static func public_gateway_activity(state: Dictionary) -> Dictionary:
 	for gate in state["map"].get("gates", []):
 		var id: int = int(gate["id"])
 		var progress: float = gateway_charge_progress(state, gate)
-		if progress > 0.0:
+		if progress > 0.0 and (not bool(state.get("regional_always_open", false)) or state.get("regional_public_gates", {}).has(id)):
 			activity[id] = {"progress": progress, "open": gateway_is_open(state, gate)}
 	return activity
 
@@ -338,8 +347,13 @@ static func settle_reactor_transit(state: Dictionary, dt: float, conventional_sp
 	if dt <= 0.0:
 		return samples
 	var map_data: Dictionary = state["map"]
-	advance_gateway_lifecycle(state, dt, hyperspace_traveler_counts(state))
-	reveal_active_gateways(state)
+	if not bool(state.get("regional_always_open", false)):
+		advance_gateway_lifecycle(state, dt, hyperspace_traveler_counts(state))
+		reveal_active_gateways(state)
+	else:
+		state.erase("regional_gate_deadlines")
+		state.erase("regional_open_pairs")
+		state.erase("regional_reactor_charges")
 	for ship in state["ships"]:
 		if in_hyperspace(ship):
 			advance_hyperspace(map_data, ship, dt)
@@ -350,6 +364,10 @@ static func settle_reactor_transit(state: Dictionary, dt: float, conventional_sp
 		var gate_id: int = int(ship.get("_regional_gate_intent", -1))
 		if gate_id >= 0 and enter_hyperspace(state, ship, gate_id, conventional_speed):
 			samples[ship["id"]] = ship["position"]
+			var revealed: Dictionary = state.get("regional_public_gates", {})
+			revealed[gate_id] = true
+			revealed[int(map_data["gates"][gate_id]["destination"])] = true
+			state["regional_public_gates"] = revealed
 		ship.erase("_regional_gate_intent")
 	return samples
 

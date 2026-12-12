@@ -10657,7 +10657,7 @@ static func _regional_travel(map_data: Dictionary, ship: Dictionary, point: Vect
 		return true
 	var gate: Dictionary = map_data["gates"][gate_id]
 	ship["_regional_gate_intent"] = gate_id
-	if not bool(_movement_wall_state.get("_regional_reactor_migration", false)) and REGIONAL_TRANSIT.in_assembly(gate, pos):
+	if pos.distance_to(gate["position"]) <= REGIONAL_TRANSIT.GATE_ENTRY_EPS:
 		ship["navigation_target"] = pos
 	else:
 		var gate_point: Vector2 = gate["position"]
@@ -13312,7 +13312,7 @@ static func _work_local_move(graph: Dictionary, ship: Dictionary, dt: float, sta
 		var gate: Dictionary = state["map"]["gates"][int(connection["id"])]
 		ship["_regional_gate_intent"] = gate["id"]
 		var gate_point: Vector2 = gate["position"]
-		if not bool(state.get("_regional_reactor_migration", false)) and REGIONAL_TRANSIT.in_assembly(gate, ship["position"]):
+		if (ship["position"] as Vector2).distance_to(gate_point) <= REGIONAL_TRANSIT.GATE_ENTRY_EPS:
 			ship["navigation_target"] = ship["position"]
 		else:
 			_navigate(ship, gate_point, _navigation_budget(ship, gate_point, dt))
@@ -19413,7 +19413,7 @@ static func _dispatch_explorers(state: Dictionary, graph: Dictionary) -> void:
 				craft["explore_progress"] = {"point": craft["position"], "time": now}
 			elif now >= float(progress["time"]) + 12.0:
 				var gate_id: int = REGIONAL_TRANSIT.next_gate(state["map"], craft["position"], craft["local_move_target"])
-				if gate_id >= 0 and (state.get("regional_gate_deadlines", {}).has(gate_id) or (bool(state.get("_regional_reactor_migration", false)) and REGIONAL_TRANSIT.gateway_charge_progress(state, state["map"]["gates"][gate_id]) > 0.0)) and REGIONAL_TRANSIT.in_assembly(state["map"]["gates"][gate_id], craft["position"]):
+				if gate_id >= 0 and REGIONAL_TRANSIT.gateway_charge_progress(state, state["map"]["gates"][gate_id]) > 0.0 and REGIONAL_TRANSIT.in_assembly(state["map"]["gates"][gate_id], craft["position"]):
 					craft["explore_progress"] = {"point": craft["position"], "time": now}
 					continue
 				if (craft["position"] as Vector2).distance_to(progress["point"]) < VISION_CELL:
@@ -21471,6 +21471,7 @@ static func step(state: Dictionary, dt: float, profile: Dictionary = {}, motion_
 		_begin_motion_sleep(state)
 	var regional: bool = state["map"].has("regions")
 	if regional:
+		state["regional_always_open"] = not bool(state.get("_regional_reactor_migration", false))
 		REGIONAL_TRANSIT.begin_step(state)
 	var mining_dispatch := STEP_FRAME.MiningDispatch.new()
 	frame.cache["mining_dispatch"] = mining_dispatch
@@ -21487,10 +21488,7 @@ static func step(state: Dictionary, dt: float, profile: Dictionary = {}, motion_
 	var pre_jump_positions: Dictionary = {}
 	if regional:
 		if dt > 0.0:
-			if bool(state.get("_regional_reactor_migration", false)):
-				pre_jump_positions = REGIONAL_TRANSIT.settle_reactor_transit(state, dt, conventional_max_ship_speed())
-			else:
-				pre_jump_positions = REGIONAL_TRANSIT.settle(state)
+			pre_jump_positions = REGIONAL_TRANSIT.settle_reactor_transit(state, dt, conventional_max_ship_speed())
 		else:
 			REGIONAL_TRANSIT.begin_step(state)
 	_finish_hacks(state)
